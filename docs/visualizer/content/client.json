@@ -3668,9 +3668,26 @@
         "Success notices and heads-ups clear after a reading interval, while failures remain for acknowledgement and can offer an operation-specific retry or undo. A heads-up (kind info) has a ringed i and is read out politely, as a success is (E13b).",
         "A bounded stack pauses countdowns during hover/focus and preserves a nearby focus destination when a notice is removed. Notices never make the workspace inert.",
         "A notice rises in out of a slight blur. One dismissed by pointer or by its timer fades as its row folds away, so the notices after it slide up; one closed from the keyboard goes at once, so focus can move to its neighbour.",
-        "useTryNotice is for one control's tries, such as joining a huddle or turning the camera on: each new try takes the last one's notice back, so a failure such as a blocked microphone does not stay up beside a try that has since worked (X4)."
+        "useTryNotice is for one control's tries, such as joining a huddle or turning the camera on: each new try takes the last one's notice back, so a failure such as a blocked microphone does not stay up beside a try that has since worked (X4).",
+        "Each notice is drawn by ToastItem, a preloadable part ToastProvider fetches as the app starts. The two regions are drawn from the start; a notice that comes before its drawing waits in its region and shows once it arrives, and another notice asks again if that fetch failed."
       ],
-      "concepts": ["nonblocking feedback", "bounded notices", "retry actions", "focus continuity"]
+      "concepts": [
+        "nonblocking feedback",
+        "bounded notices",
+        "retry actions",
+        "focus continuity",
+        "code splitting"
+      ]
+    },
+    {
+      "path": "packages/ui/src/components/ToastItem.tsx",
+      "plain": "Draws one notice with its icon, its message and its buttons, and takes it away when its time is up. It downloads in the background, so the app opens a little faster.",
+      "summary": "ToastItem, one notice in the stack: countdown, way out, Escape, and the action and Dismiss buttons.",
+      "details": [
+        "A success clears after 5 seconds and one with an action after 10, paused while the pointer or focus is on any notice; a failure stays until it is dismissed.",
+        "Split from Toast to make room for five feature slices, after the open menu moved to MenuPanel: about 1.9 kB less for every first download."
+      ],
+      "concepts": ["nonblocking feedback", "lazy chunk", "entry budget"]
     },
     {
       "path": "packages/ui/src/components/Motion.tsx",
