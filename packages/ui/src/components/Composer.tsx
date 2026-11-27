@@ -496,7 +496,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     const answer = client.send(channelId, markdownLinks(trimmed), {
       threadRootId,
       files: attached,
-      alsoSendToChannel: alsoToChannel && mayPostInChannel,
+      alsoSendToChannel: alsoToChannel,
       ...(replyTarget ? { replyTo: quoteOf(replyTarget.message, replyTarget.ping) } : {}),
     });
     if (answer.kind === "refused") {
@@ -602,10 +602,6 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
       text.length > MESSAGE_TEXT_MAX
     )
       return;
-    if (room && !mayNotify && broadcastsIn(text).size > 0) {
-      setScheduleOpen(false);
-      return setScheduleError(NOTIFY_REFUSAL);
-    }
     scheduleLock.current = true;
     setScheduling(true);
     setScheduleOpen(false);
@@ -621,7 +617,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
         text,
         files: attached,
         sendAt: at.getTime(),
-        alsoToChannel: alsoToChannel && mayPostInChannel,
+        alsoToChannel,
         ...(repeat ? { repeat } : {}),
       },
       controller.signal,

@@ -104,9 +104,8 @@ function sendFailureReason(error: unknown): string {
       return "This account is deactivated.";
     // The workspace's or the channel's rules (K23), in the server's words.
     case "broadcast_restricted":
-      return "Only owners and admins can notify the whole channel here.";
     case "posting_restricted":
-      return refusalReason(error) ?? "Only channel managers and admins post here.";
+      return refusalReason(error) ?? "This message was refused.";
     default:
       return error.status >= 500
         ? "The workspace could not save this. Press Retry to try again."

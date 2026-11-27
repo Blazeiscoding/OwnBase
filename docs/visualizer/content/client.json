@@ -2715,8 +2715,9 @@
     {
       "path": "packages/ui/src/components/Blocking.tsx",
       "plain": "What stands in for the message box in a direct message with someone blocked, and the list of blocked people in Account settings.",
-      "summary": "BlockedComposer and BlockedPeople, both with Unblock (E12).",
+      "summary": "BlockedComposer and BlockedPeople, both with Unblock (E12); DeactivatedComposer; OnlyReplies (K23).",
       "details": [
+        "OnlyReplies takes the composer's place in an announcement channel the reader does not manage: only its managers and admins post there, and everyone can still reply in threads. Like the others it is fetched when first shown.",
         "BlockedComposer takes the composer's place in a one-to-one DM with someone blocked: it says so, and Unblock brings the composer back. BlockedPeople lists everyone blocked under Security, each with Unblock, and says when there is nobody; it is absent where the server does not block.",
         "Both unblock through setBlocked and say when that did not work."
       ],

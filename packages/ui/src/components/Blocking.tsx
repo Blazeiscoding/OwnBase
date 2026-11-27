@@ -75,6 +75,18 @@ export function DeactivatedComposer({ userId }: { userId: ID }) {
   );
 }
 
+/** In place of the composer in an announcement channel this account does not manage (K23). */
+export function OnlyReplies() {
+  return (
+    <div className="shrink-0 px-4 pb-5">
+      <p className="flex items-center gap-3 rounded-xl border border-edge bg-ink/[0.03] px-4 py-3 text-sm text-ink-dim">
+        <Icon name="megaphone" size={16} className="shrink-0 text-ink-faint" />
+        Only channel managers and admins post here. You can reply in threads.
+      </p>
+    </div>
+  );
+}
+
 function BlockedRow({ userId }: { userId: ID }) {
   const user = useWorkspace((s) => s.users[userId]);
   const { busy, failed, unblock } = useUnblock(userId);

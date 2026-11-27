@@ -92,12 +92,15 @@ import { preloadAll } from "../lib/preloadable.js";
 import { UnreadOutside } from "../components/UnreadOutside.js";
 
 // What stands in for the composer in a conversation with someone blocked or
-// deactivated, which few conversations are.
+// deactivated, or in an announcement channel, which few conversations are.
 const BlockedComposer = lazy(() =>
   import("../components/Blocking.js").then((module) => ({ default: module.BlockedComposer })),
 );
 const DeactivatedComposer = lazy(() =>
   import("../components/Blocking.js").then((module) => ({ default: module.DeactivatedComposer })),
+);
+const OnlyReplies = lazy(() =>
+  import("../components/Blocking.js").then((module) => ({ default: module.OnlyReplies })),
 );
 
 // Asked once per device, and only by a browser that has not answered yet.
@@ -130,18 +133,6 @@ function Courtesy({ children }: { children: ReactNode }) {
     </ErrorBoundary>
   );
 }
-/** In place of the composer in an announcement channel this account does not manage (K23). */
-function OnlyReplies() {
-  return (
-    <div className="shrink-0 px-4 pb-5">
-      <p className="flex items-center gap-3 rounded-xl border border-edge bg-ink/[0.03] px-4 py-3 text-sm text-ink-dim">
-        <Icon name="megaphone" size={16} className="shrink-0 text-ink-faint" />
-        Only channel managers and admins post here. You can reply in threads.
-      </p>
-    </div>
-  );
-}
-
 /** The device question before a first huddle, with the call preferences it reads. */
 const DeviceCheckHost = lazy(() =>
   import("../components/DeviceCheckHost.js").then((module) => ({
@@ -872,7 +863,9 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
                       <DeactivatedComposer userId={deactivatedHere} />
                     </Courtesy>
                   ) : onlyReplies ? (
-                    <OnlyReplies />
+                    <Courtesy>
+                      <OnlyReplies />
+                    </Courtesy>
                   ) : (
                     <Composer
                       channelId={channelId}
