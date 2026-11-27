@@ -176,6 +176,11 @@ export function registerPeople(ctx: ServerContext) {
     return { schedule };
   });
 
+  route(endpoints.setGettingStarted, async ({ user: me, body }) => {
+    store.people.setGettingStartedDone(me.id, body.done);
+    return { done: body.done };
+  });
+
   // Statuses that ended while the server was stopped clear as it starts.
   ctx.lifecycle.onStart(() => statusExpiry.arm());
 
@@ -186,6 +191,7 @@ export function registerPeople(ctx: ServerContext) {
       blocked: store.people.blockedIds(user.id),
       notifySchedule: store.people.notifySchedule(user.id),
       keywords: store.people.keywords(user.id),
+      gettingStartedDone: store.people.gettingStartedDone(user.id),
     }),
   };
 }

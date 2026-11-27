@@ -919,6 +919,14 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (user_id, keyword)
   );
   `,
+  // K26 — onboarding for new members: whether each account is done with
+  // Getting started (everyone here before it is), and whether its welcome
+  // message waits for its first sign-in.
+  `
+  ALTER TABLE users ADD COLUMN getting_started_done INTEGER NOT NULL DEFAULT 0;
+  UPDATE users SET getting_started_done = 1;
+  ALTER TABLE users ADD COLUMN welcome_pending INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 /** The schema this build understands. A workspace above it cannot be opened. */

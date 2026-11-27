@@ -135,6 +135,9 @@ export const ERROR_CODES = [
   "unsupported_icon_type",
   "uploads_disabled",
 
+  // The welcome message (K26)
+  "welcome_empty",
+
   // Custom emoji
   "emoji_adding_restricted",
   "emoji_limit",

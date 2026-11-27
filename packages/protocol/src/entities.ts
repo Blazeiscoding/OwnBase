@@ -160,6 +160,16 @@ export interface CustomEmoji {
 }
 
 /**
+ * What the workspace sends each new member as a direct message (K26), from
+ * the workspace rather than a person. Its words are mrkdwn, and `#name` links
+ * the public channel of that name. Kept while turned off.
+ */
+export interface WelcomeMessage {
+  enabled: boolean;
+  text: string;
+}
+
+/**
  * A user group (J13): people an admin put under one handle, such as
  * `@design`, so a message can name them all at once. Messages write it as
  * `<!subteam^id|@handle>`. Handles share one name space with people's.
@@ -465,6 +475,7 @@ export type AuditAction =
   | "workspace.icon_changed"
   | "workspace.link_previews_changed"
   | "workspace.emoji_adding_changed"
+  | "workspace.welcome_changed"
   | "emoji.added"
   | "emoji.removed"
   | "group.created"

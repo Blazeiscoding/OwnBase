@@ -33,6 +33,7 @@ import type {
   ThreadFollow,
   User,
   Webhook,
+  WelcomeMessage,
   WorkspaceCopy,
   WorkspaceStatus,
 } from "./entities.js";
@@ -1444,6 +1445,28 @@ export const endpoints = {
     answer: json<{ adminsOnly: boolean }>(),
   }),
 
+  /** What the workspace sends each new member (K26), for the owner and admins, on or off. */
+  welcomeMessage: endpoint({
+    method: "GET",
+    path: "/api/admin/workspace/welcome",
+    access: "admin",
+    answer: json<{ welcome: WelcomeMessage }>(),
+  }),
+
+  /**
+   * Sets what the workspace sends each new member (K26), for the owner and
+   * admins. It goes once, as a direct message from the workspace, to each
+   * member account made from then on: at its first sign-in, for one made by
+   * single sign-on or SCIM. Guests get none.
+   */
+  setWelcomeMessage: endpoint({
+    method: "PUT",
+    path: "/api/admin/workspace/welcome",
+    access: "admin",
+    body: "welcomeMessageBody",
+    answer: json<{ welcome: WelcomeMessage }>(),
+  }),
+
   /** This account's profile picture, sent whole as the image itself, as the icon is (E9). */
   setAvatar: endpoint({
     method: "PUT",
@@ -1734,6 +1757,15 @@ export const endpoints = {
     access: "guest",
     body: "notifyScheduleBody",
     answer: json<{ schedule: NotifySchedule | null }>(),
+  }),
+
+  /** Whether this account is done with Getting started (K26): finished, or put away, on every device. */
+  setGettingStarted: endpoint({
+    method: "PUT",
+    path: "/api/me/getting-started",
+    access: "member",
+    body: "gettingStartedBody",
+    answer: json<{ done: boolean }>(),
   }),
 
   /** This account's keywords (K11): a message holding one notifies as a mention does. */

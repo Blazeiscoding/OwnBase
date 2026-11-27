@@ -4353,6 +4353,62 @@
         }
       }
     },
+    "/api/admin/workspace/welcome": {
+      "get": {
+        "operationId": "getAdminWorkspaceWelcome",
+        "tags": [
+          "admin"
+        ],
+        "summary": "What the workspace sends each new member (K26), for the owner and admins, on or off.",
+        "description": "What the workspace sends each new member (K26), for the owner and admins, on or off.\n\nNeeds an administrator or the owner.",
+        "x-access": "admin",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putAdminWorkspaceWelcome",
+        "tags": [
+          "admin"
+        ],
+        "summary": "Sets what the workspace sends each new member (K26), for the owner and admins.",
+        "description": "Sets what the workspace sends each new member (K26), for the owner and admins. It goes once, as a direct message from the workspace, to each member account made from then on: at its first sign-in, for one made by single sign-on or SCIM. Guests get none.\n\nNeeds an administrator or the owner.",
+        "x-access": "admin",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WelcomeMessageBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/admin/workspace/icon": {
       "put": {
         "operationId": "putAdminWorkspaceIcon",
@@ -5349,6 +5405,40 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/NotifyScheduleBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/me/getting-started": {
+      "put": {
+        "operationId": "putMeGettingStarted",
+        "tags": [
+          "me"
+        ],
+        "summary": "Whether this account is done with Getting started (K26): finished, or put away, on every device.",
+        "description": "Whether this account is done with Getting started (K26): finished, or put away, on every device.\n\nNeeds a signed-in account.",
+        "x-access": "member",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GettingStartedBody"
               }
             }
           }
@@ -7412,6 +7502,22 @@
           "adminsOnly"
         ]
       },
+      "WelcomeMessageBody": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 12000
+          }
+        },
+        "required": [
+          "enabled",
+          "text"
+        ]
+      },
       "ViewSubmitBody": {
         "type": "object",
         "properties": {
@@ -7724,6 +7830,17 @@
         },
         "required": [
           "schedule"
+        ]
+      },
+      "GettingStartedBody": {
+        "type": "object",
+        "properties": {
+          "done": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "done"
         ]
       },
       "KeywordsBody": {

@@ -1907,6 +1907,17 @@
       "concepts": ["user groups", "feature module", "permissions"]
     },
     {
+      "path": "packages/server/src/welcome/feature.ts",
+      "plain": "Sends each new member the welcome message an admin wrote, once, as a direct message from the workspace.",
+      "summary": "The welcome message (K26): its routes for the owner and admins (read, and set with on or off), and greet, which sends it to an account held one as it was made.",
+      "details": [
+        "A member account is held a welcome as it is made, and sent it at its first sign-in: at once for someone who joins, later for one made by single sign-on or SCIM. Guests are never held one; a guest who makes an account is.",
+        "It comes from the workspace's own account, a bot user nobody signs in as, made the first time a welcome goes, kept in the welcome_sender setting and renamed to the workspace's name as it sends.",
+        "#name in its words becomes the link to that public channel, so admins write it as people read it. Sending it spends nobody's message budget."
+      ],
+      "concepts": ["feature module", "permissions", "events"]
+    },
+    {
       "path": "packages/server/src/groups/store.ts",
       "plain": "Keeps the workspace's user groups and who is in each.",
       "summary": "GroupStore: the user_groups and user_group_members tables' queries (v60), and namedIn, whom a group mention names in a conversation.",

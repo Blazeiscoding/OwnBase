@@ -608,6 +608,15 @@ export const addCustomEmojiQuery = z.object({ name: z.string().max(64) });
 
 export const emojiAddingBody = z.object({ adminsOnly: z.boolean() });
 
+/** `PUT /api/admin/workspace/welcome` (K26): words kept while it is off, and needed to turn it on. */
+export const welcomeMessageBody = z.object({
+  enabled: z.boolean(),
+  text: z.string().max(MESSAGE_TEXT_MAX),
+});
+
+/** `PUT /api/me/getting-started` (K26): whether this account is done with Getting started. */
+export const gettingStartedBody = z.object({ done: z.boolean() });
+
 /**
  * The handles nobody and no group may have (J13): `@here`, `@channel` and
  * `@everyone` already mean the whole room.

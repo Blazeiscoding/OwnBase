@@ -52,6 +52,7 @@ import { registerSaved } from "./saved/feature.js";
 import { registerScheduled } from "./scheduled/feature.js";
 import { registerSearch } from "./search/feature.js";
 import { registerExtensions } from "./extensionHost.js";
+import { registerWelcome } from "./welcome/feature.js";
 import { EVENT_PRUNE_STEP, Store } from "./store.js";
 import { registerThreads } from "./threads/feature.js";
 import { SERVER_VERSION } from "./version.js";
@@ -347,10 +348,12 @@ async function startWorkspaceServer(
   const { joinPublicChannels } = channels;
 
   const email = registerEmail(ctx);
+  const welcome = registerWelcome(ctx, { posting });
   const accounts = registerAccounts(ctx, {
     joinPublicChannels,
     iconVersion: () => workspace.icon()?.version ?? null,
     emailOn: email.on,
+    welcome,
   });
   const admin = registerAdmin(ctx, {
     instanceId,
@@ -385,7 +388,7 @@ async function startWorkspaceServer(
     ...search.snapshot(user),
   }));
 
-  await registerExtensions(ctx, { accounts });
+  await registerExtensions(ctx, { accounts, welcome });
   metrics?.serve({
     status: admin.status,
     liveSessions: () => store.accounts.liveSessions(),

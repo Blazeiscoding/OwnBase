@@ -6,6 +6,7 @@ import type { Accounts } from "./accounts/feature.js";
 import { setDeactivated } from "./admin/members.js";
 import { hashPassword } from "./auth.js";
 import type { ServerContext } from "./core/context.js";
+import type { Welcome } from "./welcome/feature.js";
 import { HttpError } from "./httpError.js";
 import { secretToken } from "./ids.js";
 
@@ -19,7 +20,10 @@ const memberName = registerBody.pick({ handle: true, displayName: true });
  */
 export async function registerExtensions(
   ctx: ServerContext,
-  { accounts }: { accounts: Pick<Accounts, "makeMember" | "startSession"> },
+  {
+    accounts,
+    welcome,
+  }: { accounts: Pick<Accounts, "makeMember" | "startSession">; welcome: Pick<Welcome, "greet"> },
 ) {
   const { opts, app, store, settings, route, mutate, network, gateway, lifecycle, ticketFor } = ctx;
   const filesDir = opts.dataDir === ":memory:" ? null : join(opts.dataDir, "files");
@@ -100,7 +104,10 @@ export async function registerExtensions(
       startSession: (userId, req) => {
         const user = store.people.get(userId);
         if (!user || user.deactivated) throw new HttpError(401, "invalid_credentials");
-        return { token: accounts.startSession(req, user.id), user };
+        const token = accounts.startSession(req, user.id);
+        // One made by SCIM was held a welcome until now (K26).
+        welcome.greet(user.id);
+        return { token, user };
       },
       publicUrl: () => network.publicUrl(),
       audit: {

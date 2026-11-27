@@ -49,6 +49,7 @@ const friendshipRow = shape({
 });
 const blockedRow = shape({ blocked_id: "text" });
 const notifyScheduleRow = shape({ notify_schedule: "text?" });
+const gettingStartedRow = shape({ getting_started_done: "number" });
 const keywordRow = shape({ keyword: "text", added_at: "number" });
 const nextExpiryRow = shape({ next: "number?" });
 const avatarRow = shape({ type: "text", bytes: "bytes", avatar_version: "text?" });
@@ -158,6 +159,38 @@ export class PeopleStore {
       .prepare("UPDATE users SET notify_schedule = ? WHERE id = ?")
       .run(schedule ? JSON.stringify(schedule) : null, userId);
     this.store.outbox.person(userId, { type: "notify.schedule", schedule });
+  }
+
+  /** Whether this account finished or put away Getting started (K26). */
+  gettingStartedDone(userId: ID): boolean {
+    return (
+      gettingStartedRow.get(
+        this.db.prepare("SELECT getting_started_done FROM users WHERE id = ?"),
+        userId,
+      )?.getting_started_done === 1
+    );
+  }
+
+  /** Every device of this account hears of it, so the list goes from each. */
+  setGettingStartedDone(userId: ID, done: boolean): void {
+    this.db
+      .prepare("UPDATE users SET getting_started_done = ? WHERE id = ?")
+      .run(done ? 1 : 0, userId);
+    this.store.outbox.person(userId, { type: "gettingStarted", done });
+  }
+
+  /** Holds the workspace's welcome for this account until it first signs in (K26). */
+  holdWelcome(userId: ID): void {
+    this.db.prepare("UPDATE users SET welcome_pending = 1 WHERE id = ?").run(userId);
+  }
+
+  /** Whether a welcome waited for this account; it waits no longer either way. */
+  takeWelcome(userId: ID): boolean {
+    return (
+      this.db
+        .prepare("UPDATE users SET welcome_pending = 0 WHERE id = ? AND welcome_pending = 1")
+        .run(userId).changes === 1
+    );
   }
 
   /** The people this account blocked, oldest first. */

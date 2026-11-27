@@ -20,6 +20,7 @@ import {
 import { type Channels } from "../channels/feature.js";
 import type { RecordEvent } from "../core/commit.js";
 import { type ServerContext } from "../core/context.js";
+import type { Welcome } from "../welcome/feature.js";
 import { bearerToken } from "../core/network.js";
 import { HttpError } from "../httpError.js";
 import { secretToken } from "../ids.js";
@@ -126,11 +127,14 @@ export function registerAccounts(
     joinPublicChannels,
     iconVersion,
     emailOn,
+    welcome,
   }: {
     joinPublicChannels: Channels["joinPublicChannels"];
     iconVersion: () => string | null;
     /** Whether the server sends email (G10). */
     emailOn: () => boolean;
+    /** The welcome message new members are sent (K26). */
+    welcome: Welcome;
   },
 ) {
   const { opts, store, settings, gateway, route, requireUser, ration, mutate, network } = ctx;
@@ -156,7 +160,7 @@ export function registerAccounts(
       : undefined;
   };
 
-  /** Makes an account that joins: in every public channel, and everyone told. */
+  /** Makes an account that joins: in every public channel, everyone told, and a welcome held. */
   const makeMember = (
     emit: RecordEvent,
     account: {
@@ -170,6 +174,7 @@ export function registerAccounts(
     const user = store.people.create(account);
     emit({ type: "user.joined", user });
     joinPublicChannels(user.id, emit);
+    welcome.hold(user);
     return user;
   };
 
@@ -250,6 +255,7 @@ export function registerAccounts(
     // A handle that is now yours was not a guess at someone else's, and a new
     // account mistyping its own password twice should not then be locked out.
     authSucceeded(body.handle);
+    welcome.greet(user.id);
     return { token, user };
   });
 
@@ -299,6 +305,8 @@ export function registerAccounts(
         credentials.hash,
         credentials.salt,
       );
+      // A guest gets no welcome; the member it becomes does.
+      welcome.hold(user);
       const revoked = store.accounts.revokeSessions(me.id);
       const token = startSession(req, me.id);
       emit({ type: "user.updated", user });
@@ -306,6 +314,7 @@ export function registerAccounts(
     });
     for (const tokenHash of revoked) gateway.disconnectSession(tokenHash);
     authSucceeded(body.handle);
+    welcome.greet(user.id);
     return { token, user };
   });
 
@@ -369,6 +378,7 @@ export function registerAccounts(
     }
     authSucceeded(auth.handle);
     const token = startSession(req, auth.id);
+    welcome.greet(auth.id);
     const { passwordHash: _p, salt: _s, ...user } = latest;
     return { token, user, mustChangePassword: store.accounts.mustChangePassword(auth.id) };
   });
@@ -441,6 +451,7 @@ export function registerAccounts(
     if (!mayUsePassword(auth.role)) throw ssoRequired("signs people in");
     authSucceeded(auth.handle);
     const token = startSession(req, auth.id);
+    welcome.greet(auth.id);
     const { passwordHash: _p, salt: _s, ...user } = auth;
     return {
       token,
