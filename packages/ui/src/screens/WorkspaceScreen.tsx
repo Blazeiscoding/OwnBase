@@ -15,6 +15,7 @@ import {
   WorkspaceClient,
   blockedPartner,
   deactivatedPartner,
+  draftKey,
   mentionsElsewhere,
   waitsForAttention,
 } from "@ownbase/client-core";
@@ -581,7 +582,8 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
       )}
       <Sidebar
         gettingStarted={
-          self?.role === "owner" && (
+          self &&
+          self.role !== "guest" && (
             <ErrorBoundary fallback={<span hidden />}>
               <GettingStarted
                 onNewChannel={() => runAction(actions, "new-channel")}
@@ -593,6 +595,23 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
                   })
                 }
                 onNameWorkspace={() => runAction(actions, "workspace-settings")}
+                onProfilePicture={() =>
+                  nav.navigate({ to: "dialog", dialog: { kind: "account", section: "profile" } })
+                }
+                onBrowseChannels={() => runAction(actions, "browse")}
+                onSayHello={(id) => {
+                  // Written for them, never sent: they finish it and press Send.
+                  const key = draftKey(id, null);
+                  if (!client.state.drafts[key]?.trim()) client.setDraft(key, "Hello everyone! ");
+                  nav.navigate({ to: "conversation", channelId: id });
+                  requestAnimationFrame(() =>
+                    document
+                      .querySelector<HTMLTextAreaElement>(
+                        ".workspace-main .composer-shell textarea",
+                      )
+                      ?.focus(),
+                  );
+                }}
                 activeChannelName={activeChannel && room ? `#${activeChannel.name}` : null}
                 onTryHuddle={() => {
                   if (!channelId) return;

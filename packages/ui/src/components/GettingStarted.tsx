@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useId, useMemo, useState } from "react";
 import { DEFAULT_WORKSPACE_NAME, isRoom } from "@ownbase/protocol";
 import { useToast } from "./Toast.js";
-import { usePlatform, useWorkspace } from "../context.js";
+import { useClient, usePlatform, useWorkspace } from "../context.js";
 import { writeWorkspaceStorage } from "@ownbase/client-core";
 import { useAccountKey, useAccountRead } from "../lib/accountStorage.js";
 import { Icon } from "./Icon.js";
@@ -12,7 +12,14 @@ interface Saved {
   huddleTried?: boolean;
   /** Every step listed rather than only the next, as a sidebar category stays open. */
   expanded?: boolean;
+  /** A member's steps (K26) that leave nothing to look at later, noted as they happen. */
+  helloSaid?: boolean;
+  browsed?: boolean;
+  appOffered?: boolean;
 }
+
+/** Where the desktop app is downloaded, as its own update notices say. */
+export const DESKTOP_DOWNLOAD_URL = "https://ownbase.site/#download";
 
 /**
  * Where the list's last known state is copied, outside the device store and
@@ -22,15 +29,16 @@ interface Saved {
  */
 export const GETTING_STARTED_COPY_KEY = "ownbase-getting-started";
 
+const KEPT = ["dismissed", "huddleTried", "helloSaid", "browsed", "appOffered"];
+
 /** Only what is kept, so nothing else stored there is drawn from. */
 function cleaned(value: unknown): Saved | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const { dismissed, huddleTried, expanded } = value as Record<string, unknown>;
-  return {
-    ...(dismissed === true ? { dismissed } : {}),
-    ...(huddleTried === true ? { huddleTried } : {}),
-    ...(typeof expanded === "boolean" ? { expanded } : {}),
-  };
+  const kept: Record<string, boolean> = {};
+  for (const [name, mark] of Object.entries(value as Record<string, unknown>))
+    if (name === "expanded" ? typeof mark === "boolean" : mark === true && KEPT.includes(name))
+      kept[name] = mark as boolean;
+  return kept;
 }
 
 function copies(): Record<string, unknown> {
@@ -65,11 +73,25 @@ function notificationsOn(kind: "web" | "desktop"): boolean {
   return typeof Notification !== "undefined" && Notification.permission === "granted";
 }
 
+interface Step {
+  label: string;
+  done: boolean;
+  action: string;
+  onClick: () => void;
+  /** Opened in a new tab, the row being a link. */
+  href?: string;
+}
+
 /**
- * A short list for whoever set the workspace up: make a channel, bring
- * someone in, turn notifications on, try a huddle. Each step ticks itself
- * off from what has actually happened, the list goes once all four have, and
- * it can be put away sooner. Kept per workspace and account on this device.
+ * A short list of first steps, ticking each off from what has actually
+ * happened, and gone once all have or when put away.
+ *
+ * Whoever set the workspace up gets theirs: make a channel, bring someone in,
+ * turn notifications on, try a huddle, kept per workspace and account on this
+ * device. Every other member gets their own (K26): a profile picture,
+ * notifications, a hello in #general, a look through the channels, and the
+ * desktop app in a browser. Theirs is put away for the account on every
+ * device, by the server, and accounts from before it never see it.
  *
  * It sits above the channels, so it shows only the next step: a header with
  * the count and Hide, the progress, and that one row, leaving six channels in
@@ -84,7 +106,13 @@ export function GettingStarted(props: {
   onNameWorkspace: () => void;
   activeChannelName: string | null;
   onTryHuddle: () => void;
+  /** Account settings, where the picture is added. */
+  onProfilePicture: () => void;
+  /** Opens the channel with a hello waiting in its message box, never sent. */
+  onSayHello: (channelId: string) => void;
+  onBrowseChannels: () => void;
 }) {
+  const client = useClient();
   const platform = usePlatform();
   const toast = useToast();
   const self = useWorkspace((s) => s.self);
@@ -92,15 +120,34 @@ export function GettingStarted(props: {
   const users = useWorkspace((s) => s.users);
   const workspaceName = useWorkspace((s) => s.workspaceName);
   const inHuddle = useWorkspace((s) => s.huddle !== null);
+  const doneEverywhere = useWorkspace((s) => s.gettingStartedDone);
+  const owner = self?.role === "owner";
+  const member = self?.role === "member" || self?.role === "admin";
+  const general = useMemo(
+    () =>
+      Object.values(channels).find(
+        (c) => c.type === "public" && c.name === "general" && !c.archived,
+      ),
+    [channels],
+  );
+  // Seen in what #general has loaded, and noted, as older messages unload.
+  const helloSeen = useWorkspace(
+    (s) =>
+      member &&
+      !doneEverywhere &&
+      !!general &&
+      !!s.timelines[general.id]?.ids.some((id) => s.messages[id]?.userId === self.id),
+  );
   const key = useAccountKey("getting-started");
   const read = useAccountRead(key, savedOf, NOTHING_SAVED);
   // A press, even on the copy, is newer than any read.
   const [pressed, setPressed] = useState<{ key: string; value: Saved } | null>(null);
   // Drawn from with the sidebar until the store is read. None on a device
-  // that has never shown the list, which then appears once it is read.
+  // that has never shown the list, which then appears once it is read; but a
+  // member's appears with the snapshot that says it is still to do.
   const copy = useMemo(() => (key ? cleaned(copies()[key.key]) : null), [key]);
   const loaded = key ? (pressed?.key === key.key ? pressed.value : (read ?? null)) : null;
-  const current = loaded ?? copy;
+  const current = loaded ?? copy ?? (member ? NOTHING_SAVED : null);
   // Notification permission changes outside the app, so look again on return.
   const [, recheck] = useState(0);
   // How often the whole list has been opened: its rows come in afresh each time.
@@ -118,10 +165,13 @@ export function GettingStarted(props: {
     writeWorkspaceStorage(platform, key, next).catch(() => {});
   };
 
-  const noteHuddleTried = useEffectEvent((seen: Saved) => save({ ...seen, huddleTried: true }));
+  const note = useEffectEvent((seen: Saved, mark: keyof Saved) => save({ ...seen, [mark]: true }));
   useEffect(() => {
-    if (inHuddle && loaded && !loaded.huddleTried) noteHuddleTried(loaded);
+    if (inHuddle && loaded && !loaded.huddleTried) note(loaded, "huddleTried");
   }, [inHuddle, loaded]);
+  useEffect(() => {
+    if (helloSeen && loaded && !loaded.helloSaid) note(loaded, "helloSaid");
+  }, [helloSeen, loaded]);
 
   useEffect(() => {
     const again = () => recheck((n) => n + 1);
@@ -129,54 +179,101 @@ export function GettingStarted(props: {
     return () => window.removeEventListener("focus", again);
   }, []);
 
-  if (self?.role !== "owner" || !current || current.dismissed) return null;
-  const rooms = Object.values(channels).filter((c) => isRoom(c.type) && !c.archived);
-  const others = Object.values(users).filter((u) => u.id !== self.id && !u.isBot && !u.deactivated);
-  // Asked only while it still has the name it started with: one started
-  // with its own name, or since named, has nothing to tick off. First, as an
-  // invite says the workspace's name.
-  const naming =
-    workspaceName === DEFAULT_WORKSPACE_NAME
-      ? [
-          {
-            label: "Name your workspace",
-            done: false,
-            action: "Name it",
-            onClick: props.onNameWorkspace,
-          },
-        ]
-      : [];
-  const steps = [
-    ...naming,
-    {
-      label: "Create a channel",
-      done: rooms.some((c) => c.name !== "general"),
-      action: "New channel",
-      onClick: props.onNewChannel,
-    },
-    {
-      label: "Invite someone",
-      done: others.length > 0,
-      action: "Invite",
-      onClick: props.onInvite,
-    },
-    {
-      label: "Turn on notifications",
-      done: notificationsOn(platform.kind),
-      action: "Settings",
-      onClick: props.onNotifications,
-    },
-    {
-      label: props.activeChannelName
-        ? `Try a huddle in ${props.activeChannelName}`
-        : "Try a huddle",
-      done: current.huddleTried === true || inHuddle,
-      action: "Start",
-      onClick: props.onTryHuddle,
-    },
-  ];
+  const notifications: Step = {
+    label: "Turn on notifications",
+    done: notificationsOn(platform.kind),
+    action: "Settings",
+    onClick: props.onNotifications,
+  };
+  let steps: Step[] = [];
+  if (owner && current) {
+    const rooms = Object.values(channels).filter((c) => isRoom(c.type) && !c.archived);
+    const others = Object.values(users).filter(
+      (u) => u.id !== self.id && !u.isBot && !u.deactivated,
+    );
+    // Asked only while it still has the name it started with: one started
+    // with its own name, or since named, has nothing to tick off. First, as an
+    // invite says the workspace's name.
+    if (workspaceName === DEFAULT_WORKSPACE_NAME)
+      steps.push({
+        label: "Name your workspace",
+        done: false,
+        action: "Name it",
+        onClick: props.onNameWorkspace,
+      });
+    steps.push(
+      {
+        label: "Create a channel",
+        done: rooms.some((c) => c.name !== "general"),
+        action: "New channel",
+        onClick: props.onNewChannel,
+      },
+      {
+        label: "Invite someone",
+        done: others.length > 0,
+        action: "Invite",
+        onClick: props.onInvite,
+      },
+      notifications,
+      {
+        label: props.activeChannelName
+          ? `Try a huddle in ${props.activeChannelName}`
+          : "Try a huddle",
+        done: current.huddleTried === true || inHuddle,
+        action: "Start",
+        onClick: props.onTryHuddle,
+      },
+    );
+  } else if (member && current) {
+    steps = [
+      {
+        label: "Add a profile picture",
+        done: !!self.avatarVersion,
+        action: "Profile",
+        onClick: props.onProfilePicture,
+      },
+      notifications,
+      ...(general
+        ? [
+            {
+              label: "Say hello in #general",
+              done: current.helloSaid === true || helloSeen,
+              action: "Write",
+              onClick: () => props.onSayHello(general.id),
+            },
+          ]
+        : []),
+      {
+        label: "Look through channels",
+        done: current.browsed === true,
+        action: "Browse",
+        onClick: () => {
+          save({ ...current, browsed: true });
+          props.onBrowseChannels();
+        },
+      },
+      // The desktop app has nothing to offer itself.
+      ...(platform.kind === "web"
+        ? [
+            {
+              label: "Get the desktop app",
+              done: current.appOffered === true,
+              action: "Download",
+              onClick: () => save({ ...current, appOffered: true }),
+              href: DESKTOP_DOWNLOAD_URL,
+            },
+          ]
+        : []),
+    ];
+  }
   const left = steps.filter((step) => !step.done).length;
-  if (left === 0) return null;
+  const finished = member && !doneEverywhere && steps.length > 0 && left === 0;
+  // Every step done here puts the list away on the account's other devices too.
+  useEffect(() => {
+    if (finished) void client.setGettingStartedDone(true);
+  }, [finished, client]);
+
+  if (!current || left === 0 || (owner ? current.dismissed : doneEverywhere)) return null;
 
   const done = steps.length - left;
   const expanded = current.expanded === true;
@@ -197,12 +294,15 @@ export function GettingStarted(props: {
         <button
           onClick={() => {
             const before = current;
-            save({ ...current, dismissed: true });
+            // A member's is put away on every device; the owner's on this one.
+            const hide = (hidden: boolean) =>
+              owner ? save({ ...before, dismissed: hidden }) : client.setGettingStartedDone(hidden);
+            void hide(true);
             // Nothing else brings the list back, so a hide by mistake can be undone.
             toast({
               message: "Getting started is hidden.",
               kind: "info",
-              action: { label: "Undo", run: () => save({ ...before, dismissed: false }) },
+              action: { label: "Undo", run: () => void hide(false) },
             });
           }}
           className="-mr-1.5 ml-auto h-6 shrink-0 rounded-md px-1.5 text-[12px] text-ink-faint transition-colors hover:bg-ink/[0.07] hover:text-ink"
@@ -249,6 +349,8 @@ export function GettingStarted(props: {
               {step.done && <Icon name="check" size={10} strokeWidth={3} />}
             </span>
           );
+          // A step done somewhere else, such as a download, is a link there.
+          const Row = step.href ? "a" : "button";
           return (
             <li key={step.label} className="text-[13px]">
               {step.done ? (
@@ -261,8 +363,9 @@ export function GettingStarted(props: {
                 </span>
               ) : (
                 // The whole row is the step: one target, named for what it does.
-                <button
+                <Row
                   onClick={step.onClick}
+                  {...(step.href ? { href: step.href, target: "_blank", rel: "noreferrer" } : {})}
                   aria-label={`${step.action}: ${step.label}`}
                   className="group flex h-7 w-full items-center gap-2.5 rounded-md px-1.5 text-left text-ink-dim transition-colors hover:bg-ink/[0.06] hover:text-ink"
                 >
@@ -273,7 +376,7 @@ export function GettingStarted(props: {
                     size={12}
                     className="text-ink-faint opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
                   />
-                </button>
+                </Row>
               )}
             </li>
           );

@@ -52,6 +52,8 @@ function checklist(
     kind?: Platform["kind"];
     /** What the workspace is called; named by its owner unless said. */
     workspaceName?: string;
+    /** What the server says of the account's own list (K26); still to do unless said. */
+    doneEverywhere?: boolean;
   } = {},
 ) {
   globalThis.Notification = { permission: "default" } as unknown as typeof Notification;
@@ -76,7 +78,14 @@ function checklist(
     users: { U_OWNER: owner },
     channels: { C_GENERAL: room("C_GENERAL", "general") },
     status: "online",
+    gettingStartedDone: options.doneEverywhere ?? false,
   });
+  const hidden: boolean[] = [];
+  client.setGettingStartedDone = async (done) => {
+    hidden.push(done);
+    client.store.setState({ gettingStartedDone: done });
+    return null;
+  };
   const calls: string[] = [];
   const utils = render(
     <PlatformContext.Provider value={platform}>
@@ -88,11 +97,14 @@ function checklist(
           onNameWorkspace={() => calls.push("name")}
           activeChannelName="#general"
           onTryHuddle={() => calls.push("huddle")}
+          onProfilePicture={() => calls.push("profile")}
+          onSayHello={(id) => calls.push(`hello ${id}`)}
+          onBrowseChannels={() => calls.push("browse")}
         />
       </ClientContext.Provider>
     </PlatformContext.Provider>,
   );
-  return { client, values, calls, ...utils, user: userEvent.setup() };
+  return { client, values, calls, hidden, ...utils, user: userEvent.setup() };
 }
 
 const section = () => screen.findByRole("region", { name: "Getting started" });
@@ -173,8 +185,8 @@ describe("getting started, for whoever set the workspace up", () => {
     expect(stepNames(card)).toEqual(["Create a channel"]);
   });
 
-  it("is not shown to anyone else", async () => {
-    const { container } = checklist({ role: "member" });
+  it("is not shown to a guest", async () => {
+    const { container } = checklist({ role: "guest" });
     await act(async () => {});
     expect(container).toBeEmptyDOMElement();
   });
@@ -295,5 +307,120 @@ describe("getting started, for whoever set the workspace up", () => {
       await waitFor(() => expect(values.get(SLOT)).toEqual({ dismissed: true }));
       expect(copy()).toEqual({ [SLOT]: { dismissed: true } });
     });
+  });
+});
+
+describe("getting started, for every other member (K26)", () => {
+  const message = (id: string, userId: string) => ({
+    id,
+    channelId: "C_GENERAL",
+    userId,
+    text: "Hello everyone!",
+    threadRootId: null,
+    broadcast: false,
+    seq: 1,
+    createdAt: 0,
+    editedAt: null,
+    nonce: null,
+    replyCount: 0,
+    reactions: [],
+    files: [],
+    pinned: false,
+    actions: [],
+    previews: [],
+  });
+
+  it("lists five steps in a browser, each doing its own thing, drawn with the snapshot", async () => {
+    const { calls, values, user } = checklist({ role: "member", unread: true });
+    // In the first frame, before the device store answers: no layout shift.
+    const card = screen.getByRole("region", { name: "Getting started" });
+    expect(card).toHaveTextContent("5 of 5 left");
+    expect(stepNames(card)).toEqual(["Add a profile picture"]);
+    await user.click(allSteps(card));
+    expect(stepNames(card)).toEqual([
+      "Add a profile picture",
+      "Turn on notifications",
+      "Say hello in #general",
+      "Look through channels",
+      "Get the desktop app",
+    ]);
+    for (const name of [
+      "Profile: Add a profile picture",
+      "Settings: Turn on notifications",
+      "Write: Say hello in #general",
+      "Browse: Look through channels",
+    ])
+      await user.click(within(card).getByRole("button", { name }));
+    expect(calls).toEqual(["profile", "notifications", "hello C_GENERAL", "browse"]);
+    // The desktop app is a download, opened as a link in a new tab.
+    const download = within(card).getByRole("link", { name: "Download: Get the desktop app" });
+    expect(download).toHaveAttribute("href", "https://ownbase.site/#download");
+    expect(download).toHaveAttribute("target", "_blank");
+    expect(await accessibilityProblems(card)).toEqual([]);
+    expect(values.size).toBe(0);
+  });
+
+  it("leaves the desktop app out of the desktop app", async () => {
+    checklist({ role: "member", kind: "desktop" });
+    const card = await section();
+    // Notifications count as on there too.
+    expect(card).toHaveTextContent("3 of 4 left");
+  });
+
+  it("ticks steps off from what has happened, and goes for the account once all are done", async () => {
+    const { client, values, hidden, container, user } = checklist({ role: "admin" });
+    const card = await section();
+    await user.click(allSteps(card));
+    act(() =>
+      client.store.setState((s) => ({
+        self: { ...s.self!, avatarVersion: "v1" },
+        messages: { M1: message("M1", "U_OWNER") as never },
+        timelines: {
+          C_GENERAL: { ids: ["M1"], hasMore: false, hasMoreNewer: false, loaded: true },
+        },
+      })),
+    );
+    expect(card).toHaveTextContent("3 of 5 left");
+    expect(within(card).getByText("Say hello in #general")).toHaveTextContent(
+      "Say hello in #general, done",
+    );
+    // Noted, so it stays ticked once the message has scrolled out of what is loaded.
+    await waitFor(() => expect(values.get(SLOT)).toMatchObject({ helloSaid: true }));
+    act(() => client.store.setState({ timelines: {} }));
+    expect(card).toHaveTextContent("3 of 5 left");
+
+    await user.click(within(card).getByRole("button", { name: "Browse: Look through channels" }));
+    await user.click(within(card).getByRole("link", { name: "Download: Get the desktop app" }));
+    expect(card).toHaveTextContent("1 of 5 left");
+    expect(hidden).toEqual([]);
+
+    globalThis.Notification = { permission: "granted" } as unknown as typeof Notification;
+    act(() => void window.dispatchEvent(new Event("focus")));
+    expect(container).toBeEmptyDOMElement();
+    // Done here, so done on every device.
+    expect(hidden).toEqual([true]);
+  });
+
+  it("hides for the account on every device, and shows again if the account says so", async () => {
+    const { client, hidden, values, user } = checklist({ role: "member" });
+    await user.click(within(await section()).getByRole("button", { name: "Hide" }));
+    expect(screen.queryByRole("region", { name: "Getting started" })).toBeNull();
+    expect(hidden).toEqual([true]);
+    // Not kept on this device alone, as the owner's is.
+    expect(values.get(SLOT)).toBeUndefined();
+    act(() => client.store.setState({ gettingStartedDone: false }));
+    expect(await section()).toBeInTheDocument();
+  });
+
+  it("is not drawn once the account is done with it, whatever this device remembers", async () => {
+    const { container } = checklist({ role: "member", doneEverywhere: true, saved: {} });
+    await act(async () => {});
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("drops the hello when the workspace has no #general", async () => {
+    const { client } = checklist({ role: "member" });
+    act(() => client.store.setState({ channels: {} }));
+    expect(await section()).toHaveTextContent("4 of 4 left");
   });
 });

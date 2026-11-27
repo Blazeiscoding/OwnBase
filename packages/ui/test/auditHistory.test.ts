@@ -177,6 +177,12 @@ describe("an entry, as an administrator would say it", () => {
     expect(say(entry("workspace.emoji_adding_changed", { details: { adminsOnly: false } }))).toBe(
       "Alice let every member add emoji",
     );
+    expect(say(entry("workspace.welcome_changed", { details: { enabled: true } }))).toBe(
+      "Alice turned on the welcome message",
+    );
+    expect(say(entry("workspace.welcome_changed", { details: { enabled: false } }))).toBe(
+      "Alice turned off the welcome message",
+    );
   });
 
   it("says who made and downloaded a copy of the workspace", () => {
@@ -231,6 +237,7 @@ describe("an entry, as an administrator would say it", () => {
       "workspace.icon_changed",
       "workspace.link_previews_changed",
       "workspace.emoji_adding_changed",
+      "workspace.welcome_changed",
       "emoji.added",
       "emoji.removed",
       "group.created",

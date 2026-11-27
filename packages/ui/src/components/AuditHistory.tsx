@@ -86,6 +86,10 @@ export function describeAuditEntry(
       return d.adminsOnly === true
         ? `${actor} kept adding emoji to admins`
         : `${actor} let every member add emoji`;
+    case "workspace.welcome_changed":
+      return d.enabled === true
+        ? `${actor} turned on the welcome message`
+        : `${actor} turned off the welcome message`;
     case "emoji.added":
       return has("name") ? `${actor} added the emoji :${d.name}:` : `${actor} added an emoji`;
     case "emoji.removed":
