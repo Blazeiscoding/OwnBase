@@ -1660,16 +1660,12 @@ export class WorkspaceClient {
 
   /**
    * Whether this account is done with Getting started (K26), shown at once and
-   * kept for every device; put back when the server refused, resolving with why.
+   * kept for every device. A refusal is only said: the next snapshot has the
+   * server's word.
    */
   setGettingStartedDone(done: boolean): Promise<ApiError | null> {
-    const before = this.state.gettingStartedDone;
     this.store.setState({ gettingStartedDone: done });
-    return doneOf(() => this.api.setGettingStarted(done)).then((refused) => {
-      if (refused && !this.stopped && this.state.gettingStartedDone === done)
-        this.store.setState({ gettingStartedDone: before });
-      return refused;
-    });
+    return doneOf(() => this.api.setGettingStarted(done));
   }
 
   /**

@@ -74,13 +74,11 @@ describe("Getting started for a new member", () => {
     await until(laptop, (s) => !s.gettingStartedDone);
   });
 
-  it("puts it back when the server refuses", async () => {
+  it("says when the server refuses", async () => {
     // A token that is no session: the server refuses the change.
     const stranger = new WorkspaceClient(base, "not-a-session-token");
     onTestFinished(() => stranger.destroy());
-    stranger.store.setState({ gettingStartedDone: false });
     expect(await stranger.setGettingStartedDone(true)).toBeInstanceOf(ApiError);
-    expect(stranger.state.gettingStartedDone).toBe(false);
   });
 });
 

@@ -588,29 +588,17 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
               <GettingStarted
                 onNewChannel={() => runAction(actions, "new-channel")}
                 onInvite={() => runAction(actions, "invite")}
-                onNotifications={() =>
-                  nav.navigate({
-                    to: "dialog",
-                    dialog: { kind: "account", section: "notifications" },
-                  })
+                onAccount={(section) =>
+                  nav.navigate({ to: "dialog", dialog: { kind: "account", section } })
                 }
                 onNameWorkspace={() => runAction(actions, "workspace-settings")}
-                onProfilePicture={() =>
-                  nav.navigate({ to: "dialog", dialog: { kind: "account", section: "profile" } })
-                }
                 onBrowseChannels={() => runAction(actions, "browse")}
                 onSayHello={(id) => {
                   // Written for them, never sent: they finish it and press Send.
+                  // Opening the channel puts the cursor in its message box.
                   const key = draftKey(id, null);
                   if (!client.state.drafts[key]?.trim()) client.setDraft(key, "Hello everyone! ");
                   nav.navigate({ to: "conversation", channelId: id });
-                  requestAnimationFrame(() =>
-                    document
-                      .querySelector<HTMLTextAreaElement>(
-                        ".workspace-main .composer-shell textarea",
-                      )
-                      ?.focus(),
-                  );
                 }}
                 activeChannelName={activeChannel && room ? `#${activeChannel.name}` : null}
                 onTryHuddle={() => {

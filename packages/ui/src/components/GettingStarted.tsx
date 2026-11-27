@@ -101,13 +101,12 @@ interface Step {
 export function GettingStarted(props: {
   onNewChannel: () => void;
   onInvite: () => void;
-  onNotifications: () => void;
+  /** Account settings, open at notifications or the profile picture. */
+  onAccount: (section: "notifications" | "profile") => void;
   /** Workspace settings, where it is named. */
   onNameWorkspace: () => void;
   activeChannelName: string | null;
   onTryHuddle: () => void;
-  /** Account settings, where the picture is added. */
-  onProfilePicture: () => void;
   /** Opens the channel with a hello waiting in its message box, never sent. */
   onSayHello: (channelId: string) => void;
   onBrowseChannels: () => void;
@@ -123,12 +122,8 @@ export function GettingStarted(props: {
   const doneEverywhere = useWorkspace((s) => s.gettingStartedDone);
   const owner = self?.role === "owner";
   const member = self?.role === "member" || self?.role === "admin";
-  const general = useMemo(
-    () =>
-      Object.values(channels).find(
-        (c) => c.type === "public" && c.name === "general" && !c.archived,
-      ),
-    [channels],
+  const general = Object.values(channels).find(
+    (c) => c.type === "public" && c.name === "general" && !c.archived,
   );
   // Seen in what #general has loaded, and noted, as older messages unload.
   const helloSeen = useWorkspace(
@@ -179,13 +174,14 @@ export function GettingStarted(props: {
     return () => window.removeEventListener("focus", again);
   }, []);
 
-  const notifications: Step = {
-    label: "Turn on notifications",
-    done: notificationsOn(platform.kind),
-    action: "Settings",
-    onClick: props.onNotifications,
-  };
-  let steps: Step[] = [];
+  const steps: Step[] = [];
+  // Positional, as nine steps spelling out their keys cost the entry chunk.
+  const step = (label: string, done: boolean, action: string, onClick: () => void, href?: string) =>
+    steps.push({ label, done, action, onClick, href });
+  const notifications = () =>
+    step("Turn on notifications", notificationsOn(platform.kind), "Settings", () =>
+      props.onAccount("notifications"),
+    );
   if (owner && current) {
     const rooms = Object.values(channels).filter((c) => isRoom(c.type) && !c.archived);
     const others = Object.values(users).filter(
@@ -195,76 +191,43 @@ export function GettingStarted(props: {
     // with its own name, or since named, has nothing to tick off. First, as an
     // invite says the workspace's name.
     if (workspaceName === DEFAULT_WORKSPACE_NAME)
-      steps.push({
-        label: "Name your workspace",
-        done: false,
-        action: "Name it",
-        onClick: props.onNameWorkspace,
-      });
-    steps.push(
-      {
-        label: "Create a channel",
-        done: rooms.some((c) => c.name !== "general"),
-        action: "New channel",
-        onClick: props.onNewChannel,
-      },
-      {
-        label: "Invite someone",
-        done: others.length > 0,
-        action: "Invite",
-        onClick: props.onInvite,
-      },
-      notifications,
-      {
-        label: props.activeChannelName
-          ? `Try a huddle in ${props.activeChannelName}`
-          : "Try a huddle",
-        done: current.huddleTried === true || inHuddle,
-        action: "Start",
-        onClick: props.onTryHuddle,
-      },
+      step("Name your workspace", false, "Name it", props.onNameWorkspace);
+    step(
+      "Create a channel",
+      rooms.some((c) => c.name !== "general"),
+      "New channel",
+      props.onNewChannel,
+    );
+    step("Invite someone", others.length > 0, "Invite", props.onInvite);
+    notifications();
+    step(
+      props.activeChannelName ? `Try a huddle in ${props.activeChannelName}` : "Try a huddle",
+      current.huddleTried === true || inHuddle,
+      "Start",
+      props.onTryHuddle,
     );
   } else if (member && current) {
-    steps = [
-      {
-        label: "Add a profile picture",
-        done: !!self.avatarVersion,
-        action: "Profile",
-        onClick: props.onProfilePicture,
-      },
-      notifications,
-      ...(general
-        ? [
-            {
-              label: "Say hello in #general",
-              done: current.helloSaid === true || helloSeen,
-              action: "Write",
-              onClick: () => props.onSayHello(general.id),
-            },
-          ]
-        : []),
-      {
-        label: "Look through channels",
-        done: current.browsed === true,
-        action: "Browse",
-        onClick: () => {
-          save({ ...current, browsed: true });
-          props.onBrowseChannels();
-        },
-      },
-      // The desktop app has nothing to offer itself.
-      ...(platform.kind === "web"
-        ? [
-            {
-              label: "Get the desktop app",
-              done: current.appOffered === true,
-              action: "Download",
-              onClick: () => save({ ...current, appOffered: true }),
-              href: DESKTOP_DOWNLOAD_URL,
-            },
-          ]
-        : []),
-    ];
+    step("Add a profile picture", !!self.avatarVersion, "Profile", () =>
+      props.onAccount("profile"),
+    );
+    notifications();
+    if (general)
+      step("Say hello in #general", current.helloSaid === true || helloSeen, "Write", () =>
+        props.onSayHello(general.id),
+      );
+    step("Look through channels", current.browsed === true, "Browse", () => {
+      save({ ...current, browsed: true });
+      props.onBrowseChannels();
+    });
+    // The desktop app has nothing to offer itself.
+    if (platform.kind === "web")
+      step(
+        "Get the desktop app",
+        current.appOffered === true,
+        "Download",
+        () => save({ ...current, appOffered: true }),
+        DESKTOP_DOWNLOAD_URL,
+      );
   }
   const left = steps.filter((step) => !step.done).length;
   const finished = member && !doneEverywhere && steps.length > 0 && left === 0;

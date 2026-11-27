@@ -93,11 +93,10 @@ function checklist(
         <GettingStarted
           onNewChannel={() => calls.push("new channel")}
           onInvite={() => calls.push("invite")}
-          onNotifications={() => calls.push("notifications")}
+          onAccount={(section) => calls.push(section)}
           onNameWorkspace={() => calls.push("name")}
           activeChannelName="#general"
           onTryHuddle={() => calls.push("huddle")}
-          onProfilePicture={() => calls.push("profile")}
           onSayHello={(id) => calls.push(`hello ${id}`)}
           onBrowseChannels={() => calls.push("browse")}
         />
