@@ -3597,9 +3597,21 @@
         "Ticked items are menuitemradio, one of a set, unless the menu is multiple: then each is a menuitemcheckbox, as search's From and Has filters are (UX-51).",
         "A heading, such as the account menu's name and picture, sits atop the items in a dropdown and a sheet alike, only to look at, since the trigger already names it. An item can have a description, a quieter line under its label, and keys, drawn as small keycaps after it in a dropdown (not in a sheet) and said with aria-keyshortcuts. An emoji takes a line icon's 16 px square at 13 px, since a colour emoji draws larger and heavier than its size.",
         "The first item has focus as the menu opens, for the keyboard, but is drawn as chosen only once the pointer or an arrow key has been on the items (engaged), or where :focus-visible shows it after a key opened the menu. Opened with a click, nothing looks picked before it is.",
-        "Its button stays the same element for the menu's whole life, so focus has somewhere to go back to. A button with a hint used to be swapped for a bare one while the menu was open, to keep the hint away: the modal layer then found the button it remembered detached, and focus fell to the page on Escape, Tab or a choice. The hint now stays on the button, turned off with Tooltip's disabled while the menu is open."
+        "Its button stays the same element for the menu's whole life, so focus has somewhere to go back to. A button with a hint used to be swapped for a bare one while the menu was open, to keep the hint away: the modal layer then found the button it remembered detached, and focus fell to the page on Escape, Tab or a choice. The hint now stays on the button, turned off with Tooltip's disabled while the menu is open.",
+        "The open menu is MenuPanel, a preloadable part fetched as the workspace opens. Opened before it has arrived, the button says it is expanded and the items appear once they come; if they cannot come, the menu closes again, so the next press asks afresh."
       ],
-      "concepts": ["action menu", "keyboard navigation", "floating position"]
+      "concepts": ["action menu", "keyboard navigation", "floating position", "code splitting"]
+    },
+    {
+      "path": "packages/ui/src/components/MenuPanel.tsx",
+      "plain": "Draws an open menu's items under its button, or as a sheet along the bottom of a phone, and moves between them with the arrow keys. It downloads in the background, so the app opens a little faster.",
+      "summary": "MenuPanel, the open half of Menu: placement, keys, items and the sheet on a phone.",
+      "details": [
+        "Placed under its trigger, or above it when the bottom would run off the screen, and moved with it on every scroll and resize. A trigger that is gone closes it.",
+        "Arrows, Home and End move past disabled items, Enter or Space chooses, Tab closes without being trapped by the modal layer.",
+        "Split from Menu to make room for five feature slices when the desktop entry stood at 747.9 kB of 750 kB: about 5.4 kB less for every first download."
+      ],
+      "concepts": ["action menu", "lazy chunk", "entry budget"]
     },
     {
       "path": "packages/ui/src/components/Sheet.tsx",

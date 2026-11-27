@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { Menu, type MenuItem } from "../src/components/Menu.js";
@@ -263,5 +263,59 @@ describe("a menu whose trigger has a hint", () => {
     act(() => void vi.advanceTimersByTime(1000));
     expect(screen.getByRole("menu")).toBeVisible();
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+});
+
+describe("a menu opened before its items have arrived", () => {
+  afterEach(() => {
+    vi.doUnmock("../src/components/MenuPanel.js");
+    vi.resetModules();
+  });
+
+  /** Menu and the notices around it from one fresh copy, since the open menu reads their context. */
+  async function freshMenu() {
+    const [{ Menu }, { render }] = await Promise.all([
+      import("../src/components/Menu.js"),
+      import("./render.js"),
+    ]);
+    return { Menu, render };
+  }
+
+  it("opens once they have, with the first item chosen and focus back on the trigger after", async () => {
+    // A copy of the module that has not fetched the open menu yet, as in the
+    // first moment after the app starts.
+    vi.resetModules();
+    const fresh = await freshMenu();
+    const { items } = actions();
+    const user = userEvent.setup();
+    fresh.render(<fresh.Menu label="Actions for Sam Rivera" items={items} />);
+    const trigger = screen.getByRole("button", { name: "Actions for Sam Rivera" });
+    act(() => trigger.focus());
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+    expect(await screen.findByRole("menu", { name: "Actions for Sam Rivera" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "Make admin" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
+  it("closes again when they cannot arrive, and the next press asks for them afresh", async () => {
+    vi.resetModules();
+    vi.doMock("../src/components/MenuPanel.js", () => {
+      throw new Error("offline");
+    });
+    const fresh = await freshMenu();
+    const { items } = actions();
+    fresh.render(<fresh.Menu label="Actions for Sam Rivera" items={items} />);
+    const trigger = screen.getByRole("button", { name: "Actions for Sam Rivera" });
+    fireEvent.click(trigger);
+    await waitFor(() => expect(trigger).toHaveAttribute("aria-expanded", "false"));
+
+    vi.doUnmock("../src/components/MenuPanel.js");
+    fireEvent.click(trigger);
+    expect(await screen.findByRole("menu", { name: "Actions for Sam Rivera" })).toBeVisible();
   });
 });

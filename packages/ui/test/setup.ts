@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, configure, getConfig } from "@testing-library/react";
 import { afterEach } from "vitest";
 import { loadTooltipBubble } from "../src/components/Tooltip.js";
+import { loadMenuPanel } from "../src/components/Menu.js";
 
 // A findBy or waitFor ends as soon as what it looks for is on the page. Outside
 // act, React draws that in one task of its scheduler and may run the effects of
@@ -24,10 +25,11 @@ configure({
     }),
 });
 
-// A hint's floating text comes in a chunk of its own, which an open workspace
-// fetches at once. Have it from the start here too, so a hint opens in the same
-// tick as in the app; tooltip.dom.test.tsx covers one opened before it arrives.
-await loadTooltipBubble();
+// A hint's floating text and an open menu come in chunks of their own, which an
+// open workspace fetches at once. Have them from the start here too, so they
+// open in the same tick as in the app; tooltip.dom.test.tsx and
+// menu.dom.test.tsx cover one opened before it arrives.
+await Promise.all([loadTooltipBubble(), loadMenuPanel()]);
 
 // Testing Library unmounts after each test by itself only when vitest's globals
 // are on, and they are not.
