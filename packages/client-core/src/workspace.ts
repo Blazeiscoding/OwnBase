@@ -472,6 +472,7 @@ export class WorkspaceClient {
       friends: snap.friends,
       blocked: snap.blocked,
       keywords: snap.keywords,
+      gettingStartedDone: snap.gettingStartedDone,
       openReports: snap.openReports ?? null,
       memberNotice: snap.memberNotice ?? null,
       serverNotices: snap.notices ?? [],
@@ -780,6 +781,9 @@ export class WorkspaceClient {
         break;
       case "keywords":
         this.store.setState({ keywords: event.keywords });
+        break;
+      case "gettingStarted":
+        this.store.setState({ gettingStartedDone: event.done });
         break;
       case "reports":
         this.store.setState({ openReports: event.open });
@@ -1651,6 +1655,20 @@ export class WorkspaceClient {
     return doneOf(async () => {
       const result = await this.api.setKeywords(keywords);
       if (!this.stopped) this.store.setState({ keywords: result.keywords });
+    });
+  }
+
+  /**
+   * Whether this account is done with Getting started (K26), shown at once and
+   * kept for every device; put back when the server refused, resolving with why.
+   */
+  setGettingStartedDone(done: boolean): Promise<ApiError | null> {
+    const before = this.state.gettingStartedDone;
+    this.store.setState({ gettingStartedDone: done });
+    return doneOf(() => this.api.setGettingStarted(done)).then((refused) => {
+      if (refused && !this.stopped && this.state.gettingStartedDone === done)
+        this.store.setState({ gettingStartedDone: before });
+      return refused;
     });
   }
 

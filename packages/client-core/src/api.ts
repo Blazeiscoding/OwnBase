@@ -3,6 +3,7 @@ import {
   endpoints,
   extensionRoutes,
   type AccessPolicy,
+  type WelcomeMessage,
   type AppReceive,
   type AppScope,
   type ChannelPrefsBody,
@@ -391,6 +392,18 @@ export class Api {
 
   deleteUserGroup(id: ID) {
     return this.http.json(endpoints.deleteUserGroup, { params: { id } });
+  }
+
+  welcomeMessage() {
+    return this.http.json(endpoints.welcomeMessage);
+  }
+
+  setWelcomeMessage(welcome: WelcomeMessage) {
+    return this.http.json(endpoints.setWelcomeMessage, { body: welcome });
+  }
+
+  setGettingStarted(done: boolean) {
+    return this.http.json(endpoints.setGettingStarted, { body: { done } });
   }
 
   setEmojiAdding(adminsOnly: boolean) {

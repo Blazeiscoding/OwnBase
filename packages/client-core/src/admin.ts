@@ -1,4 +1,10 @@
-import type { CreateInviteBody, ID, ReportResolution, User } from "@ownbase/protocol";
+import type {
+  CreateInviteBody,
+  ID,
+  ReportResolution,
+  User,
+  WelcomeMessage,
+} from "@ownbase/protocol";
 import { serverPath, type Api } from "./api.js";
 import { answerOf, doneOf } from "./answers.js";
 
@@ -109,6 +115,16 @@ export class AdminActions {
   }
 
   /** The panels the server's extensions add to Workspace settings (P9). */
+  /** What the workspace sends each new member (K26). */
+  welcomeMessage() {
+    return answerOf(async () => (await this.api.welcomeMessage()).welcome);
+  }
+
+  /** Keeps the welcome message; answers it as the server kept it. */
+  setWelcomeMessage(welcome: WelcomeMessage) {
+    return answerOf(async () => (await this.api.setWelcomeMessage(welcome)).welcome);
+  }
+
   extensionSettings() {
     return answerOf(async () => (await this.api.extensionSettings()).panels);
   }

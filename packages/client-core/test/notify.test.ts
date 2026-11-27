@@ -63,6 +63,7 @@ function state(over: Partial<WorkspaceState> = {}): WorkspaceState {
     friends: [],
     blocked: [],
     keywords: [],
+    gettingStartedDone: true,
     serverProtocolVersion: null,
     openReports: null,
     memberNotice: null,
