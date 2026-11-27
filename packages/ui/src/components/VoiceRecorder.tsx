@@ -1,13 +1,11 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { captureFailure, voiceFile, type VoiceFile } from "@ownbase/client-core";
 import {
-  captureFailure,
   startVoiceRecording,
-  voiceFile,
   voiceFileName,
-  type VoiceFile,
   type VoiceRecording,
   type VoiceTake,
-} from "@ownbase/client-core";
+} from "@ownbase/client-core/voice";
 import { VOICE_MAX_MS } from "@ownbase/protocol";
 import { usePlatform } from "../context.js";
 import { callPreferencesOf, microphoneOf } from "../lib/callPreferences.js";

@@ -1,4 +1,5 @@
 import { VOICE_MAX_MS, VOICE_WAVEFORM_POINTS, type VoiceNote } from "@ownbase/protocol";
+export { voiceFile, voiceOf, type VoiceFile } from "./voiceFile.js";
 import {
   levelMeter,
   openMicrophone,
@@ -67,20 +68,6 @@ export function waveformOf(levels: readonly number[], points = VOICE_WAVEFORM_PO
   // Near silence throughout stays flat rather than blown up to full height.
   const scale = loudest < 0.02 ? 0 : 100 / loudest;
   return peaks.map((peak) => Math.min(100, Math.max(0, Math.round(peak * scale))));
-}
-
-/** A voice message as the composer sends it: a sound file that carries its `VoiceNote`. */
-export interface VoiceFile extends File {
-  readonly voice: VoiceNote;
-}
-
-export function voiceFile(blob: Blob, name: string, voice: VoiceNote): VoiceFile {
-  return Object.assign(new File([blob], name, { type: blob.type }), { voice });
-}
-
-export function voiceOf(file: Blob): VoiceNote | null {
-  const voice = (file as Partial<VoiceFile>).voice;
-  return voice && typeof voice.durationMs === "number" ? voice : null;
 }
 
 /** A file name that says what it is and when, so downloads do not overwrite each other. */

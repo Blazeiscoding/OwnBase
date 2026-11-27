@@ -61,18 +61,9 @@ export {
 } from "./callKeyChoices.js";
 export type { CallKeyAction, CallKeys, HeldCallKeys } from "./callKeyChoices.js";
 export { captureFailure } from "./capture.js";
-export {
-  VOICE_FORMATS,
-  VOICE_SAMPLE_MS,
-  canRecordVoice,
-  startVoiceRecording,
-  voiceFile,
-  voiceFileName,
-  voiceFormat,
-  voiceOf,
-  waveformOf,
-} from "./voice.js";
-export type { VoiceFile, VoiceFormat, VoiceRecording, VoiceTake } from "./voice.js";
+// Recording itself is "@ownbase/client-core/voice", so only the recorder's chunk carries it.
+export { voiceFile, voiceOf } from "./voiceFile.js";
+export type { VoiceFile } from "./voiceFile.js";
 export type { CaptureKind } from "./capture.js";
 export { applyOutboxChanges, readStoredOutbox, unwrapStoredOutbox } from "./outbox.js";
 export type { OutboxChanges, StoredOutbox } from "./outbox.js";

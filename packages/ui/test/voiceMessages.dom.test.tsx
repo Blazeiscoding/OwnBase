@@ -73,7 +73,7 @@ const platform: Platform = {
   notify: () => {},
 };
 
-function composer() {
+async function composer() {
   const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
   const self: User = {
     id: "U_SAM",
@@ -104,6 +104,9 @@ function composer() {
       </ClientContext.Provider>
     </PlatformContext.Provider>,
   );
+  // The button is fetched as the workspace opens.
+  if ("MediaRecorder" in globalThis)
+    await screen.findByRole("button", { name: "Record a voice message" });
   return { client, send };
 }
 
@@ -160,7 +163,7 @@ const mic = (name: string | RegExp = "Record a voice message") =>
 
 describe("recording a voice message", () => {
   it("records from the chosen microphone on a click, stops on the next, and sends what it heard", async () => {
-    const { send } = composer();
+    const { send } = await composer();
     fireEvent.click(mic());
     const region = await screen.findByRole("region", { name: "Voice message" });
     await within(region).findByText("Recording. Press the microphone button again to stop.");
@@ -191,7 +194,7 @@ describe("recording a voice message", () => {
   });
 
   it("throws the recording away on Discard, sending nothing", async () => {
-    const { send } = composer();
+    const { send } = await composer();
     fireEvent.click(mic());
     const region = await screen.findByRole("region", { name: "Voice message" });
     await within(region).findByText(/^Recording\./);
@@ -204,7 +207,7 @@ describe("recording a voice message", () => {
   });
 
   it("stops by itself at five minutes, and says so", async () => {
-    composer();
+    await composer();
     fireEvent.click(mic());
     const region = await screen.findByRole("region", { name: "Voice message" });
     await within(region).findByText(/^Recording\./);
@@ -216,7 +219,7 @@ describe("recording a voice message", () => {
   });
 
   it("records on a touchscreen while held, and stops when let go", async () => {
-    composer();
+    await composer();
     const button = mic();
     fireEvent.pointerDown(button, { pointerType: "touch", pointerId: 1, clientX: 10, clientY: 10 });
     const region = await screen.findByRole("region", { name: "Voice message" });
@@ -232,7 +235,7 @@ describe("recording a voice message", () => {
   });
 
   it("throws it away when the held finger slides off", async () => {
-    const { send } = composer();
+    const { send } = await composer();
     const button = mic();
     fireEvent.pointerDown(button, { pointerType: "touch", pointerId: 1, clientX: 10, clientY: 10 });
     await screen.findByText(/^Recording\./);
@@ -251,7 +254,7 @@ describe("recording a voice message", () => {
   });
 
   it("says how to record when a touch was only a tap", async () => {
-    composer();
+    await composer();
     const button = mic();
     fireEvent.pointerDown(button, { pointerType: "touch", pointerId: 1, clientX: 10, clientY: 10 });
     fireEvent.pointerUp(button, { pointerType: "touch", pointerId: 1 });
@@ -263,7 +266,7 @@ describe("recording a voice message", () => {
 
   it("says what to do when the microphone is blocked", async () => {
     refuse = new DOMException("Permission denied", "NotAllowedError");
-    composer();
+    await composer();
     fireEvent.click(mic());
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Recording needs your microphone, and access to it is blocked. Allow it in your browser or system settings, then try again.",
@@ -271,9 +274,9 @@ describe("recording a voice message", () => {
     expect(mic()).toBeEnabled();
   });
 
-  it("offers no microphone where the browser cannot record", () => {
+  it("offers no microphone where the browser cannot record", async () => {
     delete (globalThis as { MediaRecorder?: unknown }).MediaRecorder;
-    composer();
+    await composer();
     expect(screen.queryByRole("button", { name: "Record a voice message" })).toBeNull();
   });
 });

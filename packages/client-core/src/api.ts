@@ -28,7 +28,7 @@ import {
   type UpdateUserGroupBody,
 } from "@ownbase/protocol";
 import { ApiError, Transport } from "./transport.js";
-import { voiceOf } from "./voice.js";
+import { voiceOf } from "./voiceFile.js";
 
 export { ApiError };
 export type { AppDetail, CommandHint, LoginResult, SignedIn } from "@ownbase/protocol";

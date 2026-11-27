@@ -1,4 +1,5 @@
-import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { VoiceFile } from "@ownbase/client-core";
 import { ErrorBoundary } from "./ErrorBoundary.js";
 import { Icon } from "./Icon.js";
@@ -15,19 +16,20 @@ const SLIDE_TO_CANCEL_PX = 64;
 
 /**
  * The composer's voice message (K20): its microphone button and, while one
- * is being made, the recorder above the box. With a mouse or keyboard the
- * button starts and stops recording; on a touchscreen it records while held
- * and throws the recording away when the finger slides off.
+ * is being made, the recorder, drawn into `slot` above the box. With a mouse
+ * or keyboard the button starts and stops recording; on a touchscreen it
+ * records while held and throws the recording away when the finger slides
+ * off. Unmounting throws away a recording being made.
  */
-export function useVoiceMessage({
-  enabled,
+export function VoiceButton({
+  slot,
   onSend,
   onNote,
 }: {
-  enabled: boolean;
+  slot: HTMLElement | null;
   onSend: (file: VoiceFile) => boolean;
   onNote: (note: string | null) => void;
-}): { button: ReactNode; recorder: ReactNode; discard: () => void } {
+}) {
   const [voice, setVoice] = useState<{ hold: boolean; stop: boolean } | null>(null);
   const [phase, setPhase] = useState<VoicePhase>("starting");
   const button = useRef<HTMLButtonElement>(null);
@@ -51,82 +53,82 @@ export function useVoiceMessage({
   const recording = voice !== null && phase !== "review";
   const label = recording ? "Stop recording" : "Record a voice message";
 
-  return {
-    discard: () => setVoice(null),
-    button:
-      enabled && "MediaRecorder" in globalThis ? (
-        <Tooltip label={label}>
-          <button
-            ref={button}
-            type="button"
-            aria-label={label}
-            disabled={voice !== null && phase === "review"}
-            onPointerDown={(e) => {
-              if (e.pointerType !== "touch" || voice) return;
-              e.currentTarget.setPointerCapture?.(e.pointerId);
-              held.current = { x: e.clientX, y: e.clientY };
-              skipClick.current = true;
-              begin(true);
-            }}
-            onPointerMove={(e) => {
-              const from = held.current;
-              if (!from) return;
-              if (Math.hypot(e.clientX - from.x, e.clientY - from.y) > SLIDE_TO_CANCEL_PX)
-                close("Recording discarded.");
-            }}
-            onPointerUp={() => {
-              if (!held.current) return;
-              held.current = null;
-              setVoice((now) => now && { ...now, stop: true });
-              letGo();
-            }}
-            onPointerCancel={() => {
-              if (!held.current) return;
-              close("Recording discarded.");
-              letGo();
-            }}
-            onClick={() => {
-              if (skipClick.current) return;
-              if (!voice) begin(false);
-              // A recorder that never came asked to stop again is let go of.
-              else if (voice.stop) close();
-              else setVoice({ ...voice, stop: true });
-            }}
-            onContextMenu={(e) => e.preventDefault()}
-            className={`flex size-8 touch-none select-none items-center justify-center rounded-lg transition-colors [-webkit-touch-callout:none] disabled:opacity-40 ${
-              recording
-                ? "bg-alert/15 text-alert"
-                : "text-ink-faint hover:bg-ink/[0.07] hover:text-ink"
-            }`}
-          >
-            <Icon name="mic" size={17} />
-          </button>
-        </Tooltip>
-      ) : null,
-    recorder: voice && (
-      <ErrorBoundary
+  const recorder = voice && (
+    <ErrorBoundary
+      fallback={
+        <p role="alert" className="border-b border-edge px-4 py-2.5 text-xs text-ink-dim">
+          Voice recording could not load. Reload the app to try again.
+        </p>
+      }
+    >
+      <Suspense
         fallback={
-          <p role="alert" className="border-b border-edge px-4 py-2.5 text-xs text-ink-dim">
-            Voice recording could not load. Reload the app to try again.
+          <p role="status" className="border-b border-edge px-4 py-2.5 text-xs text-ink-dim">
+            Starting your microphone…
           </p>
         }
       >
-        <Suspense
-          fallback={
-            <p role="status" className="border-b border-edge px-4 py-2.5 text-xs text-ink-dim">
-              Starting your microphone…
-            </p>
-          }
+        <VoiceRecorder
+          hold={voice.hold}
+          stop={voice.stop}
+          onPhase={setPhase}
+          onSend={onSend}
+          onClose={close}
+        />
+      </Suspense>
+    </ErrorBoundary>
+  );
+
+  return (
+    <>
+      {recorder && slot && createPortal(recorder, slot)}
+      <Tooltip label={label}>
+        <button
+          ref={button}
+          type="button"
+          aria-label={label}
+          disabled={voice !== null && phase === "review"}
+          onPointerDown={(e) => {
+            if (e.pointerType !== "touch" || voice) return;
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+            held.current = { x: e.clientX, y: e.clientY };
+            skipClick.current = true;
+            begin(true);
+          }}
+          onPointerMove={(e) => {
+            const from = held.current;
+            if (!from) return;
+            if (Math.hypot(e.clientX - from.x, e.clientY - from.y) > SLIDE_TO_CANCEL_PX)
+              close("Recording discarded.");
+          }}
+          onPointerUp={() => {
+            if (!held.current) return;
+            held.current = null;
+            setVoice((now) => now && { ...now, stop: true });
+            letGo();
+          }}
+          onPointerCancel={() => {
+            if (!held.current) return;
+            close("Recording discarded.");
+            letGo();
+          }}
+          onClick={() => {
+            if (skipClick.current) return;
+            if (!voice) begin(false);
+            // A recorder that never came asked to stop again is let go of.
+            else if (voice.stop) close();
+            else setVoice({ ...voice, stop: true });
+          }}
+          onContextMenu={(e) => e.preventDefault()}
+          className={`flex size-8 touch-none select-none items-center justify-center rounded-lg transition-colors [-webkit-touch-callout:none] disabled:opacity-40 ${
+            recording
+              ? "bg-alert/15 text-alert"
+              : "text-ink-faint hover:bg-ink/[0.07] hover:text-ink"
+          }`}
         >
-          <VoiceRecorder
-            hold={voice.hold}
-            stop={voice.stop}
-            onPhase={setPhase}
-            onSend={onSend}
-            onClose={close}
-          />
-        </Suspense>
-      </ErrorBoundary>
-    ),
-  };
+          <Icon name="mic" size={17} />
+        </button>
+      </Tooltip>
+    </>
+  );
 }
