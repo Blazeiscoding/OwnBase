@@ -12,8 +12,8 @@ import { preloadable } from "../lib/preloadable.js";
 
 // The sound player (K20) is fetched as the workspace opens, not with the first screen.
 const audioPlayer = preloadable(() => import("./AudioPlayer.js"));
-const LazyAudioPlayer = lazy(() =>
-  audioPlayer.load().then((module) => ({ default: module.AudioPlayer })),
+const LazySound = lazy(() =>
+  audioPlayer.load().then((module) => ({ default: module.SoundAttachment })),
 );
 
 /** Largest an inline image is drawn at; the real file opens in the lightbox. */
@@ -55,11 +55,9 @@ export function MessageAttachments({
   );
 }
 
-/** A voice message or other sound, played in place; fetched only once someone presses Play. */
+/** A voice message or other sound, played in place (K20). */
 function SoundAttachment({ file }: { file: FileMeta }) {
-  const [wanted, setWanted] = useState(false);
-  const { url, error, retry } = useFileResource(file.id, wanted);
-  const Player = audioPlayer.loaded()?.AudioPlayer ?? LazyAudioPlayer;
+  const Player = audioPlayer.loaded()?.SoundAttachment ?? LazySound;
   return (
     <div className="flex min-w-0 max-w-full">
       <ErrorBoundary fallback={<FileCard file={file} />}>
@@ -71,12 +69,7 @@ function SoundAttachment({ file }: { file: FileMeta }) {
             />
           }
         >
-          <Player
-            name={file.name}
-            voice={file.voice}
-            file={file}
-            source={{ url, error, retry, want: () => setWanted(true) }}
-          />
+          <Player file={file} />
         </Suspense>
       </ErrorBoundary>
     </div>

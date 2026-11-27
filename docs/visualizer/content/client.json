@@ -397,9 +397,19 @@
       "details": [
         "voiceFormat picks Opus in WebM where the engine records it, then AAC in MP4 for WebKit, by asking MediaRecorder.isTypeSupported; tests fake that check for each engine.",
         "startVoiceRecording opens the microphone through openMicrophone, so the device and cleaning chosen in Voice & video apply, samples its level every 50 ms for the live meter and the waveform, and stops by itself at five minutes or when the microphone goes.",
-        "voiceFile marks the recorded File with its VoiceNote, and Api.uploadFile sends that as a voice form field ahead of the bytes, so the server keeps it with the file."
+        "It is the package's ./voice entry rather than part of the index, so only the recorder's chunk carries it and the first download does not."
       ],
       "concepts": ["MediaRecorder", "waveform", "voice messages"]
+    },
+    {
+      "path": "packages/client-core/src/voiceFile.ts",
+      "plain": "Marks a recorded sound file as a voice message, with its length and waveform, so uploading it sends them along.",
+      "summary": "VoiceFile: a File carrying its VoiceNote, read by Api.uploadFile (K20).",
+      "details": [
+        "voiceFile wraps the recording in a File with a voice property; voiceOf reads it back. Api.uploadFile sends it as the voice form field ahead of the bytes, so the server reads it before the file.",
+        "Kept apart from voice.ts because uploading is in the first download and recording is not. A retried send keeps the same File object, so its voice note goes with every try."
+      ],
+      "concepts": ["voice messages", "uploads"]
     },
     {
       "path": "packages/client-core/src/notify.ts",
@@ -2289,7 +2299,7 @@
       "summary": "Composer hook for the voice-message button and the lazily loaded recorder (K20).",
       "details": [
         "A touch pointerdown starts a held recording with pointer capture; letting go asks it to stop, and sliding 64 px away throws it away. The click a touch leaves behind is skipped, so a mouse, the keyboard and screen readers get click to start and click to stop.",
-        "The recorder itself is VoiceRecorder.tsx, loaded on the first press, so only the button is in the first download. Notes such as Recording discarded go to the composer's attachment note."
+        "The button is fetched as the workspace opens and the recorder, VoiceRecorder.tsx, on the first press, so neither is in the first download. The recorder is drawn through a portal into a slot the composer keeps above the box. Notes such as Recording discarded go to the composer's attachment note."
       ],
       "concepts": ["press and hold", "lazy loading", "voice messages"]
     },

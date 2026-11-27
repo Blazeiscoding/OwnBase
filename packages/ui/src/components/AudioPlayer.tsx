@@ -7,7 +7,7 @@ import {
   type PointerEvent,
 } from "react";
 import type { FileMeta, VoiceNote } from "@ownbase/protocol";
-import { useFileDownload } from "./Attachments.js";
+import { useFileDownload, useFileResource } from "./Attachments.js";
 
 /** The speeds a voice message plays at, in the order the button steps through them. */
 export const PLAYBACK_RATES = [1, 1.5, 2] as const;
@@ -301,6 +301,20 @@ export function AudioPlayer({
         </p>
       )}
     </div>
+  );
+}
+
+/** A sound file in a message, fetched only once someone presses Play. */
+export function SoundAttachment({ file }: { file: FileMeta }) {
+  const [wanted, setWanted] = useState(false);
+  const { url, error, retry } = useFileResource(file.id, wanted);
+  return (
+    <AudioPlayer
+      name={file.name}
+      voice={file.voice}
+      file={file}
+      source={{ url, error, retry, want: () => setWanted(true) }}
+    />
   );
 }
 
