@@ -468,3 +468,65 @@ describe("a copy to download (P4)", () => {
     expect(within(older.dialog).queryByRole("region", { name: "Download a copy" })).toBeNull();
   });
 });
+
+describe("the welcome message (K26)", () => {
+  async function welcome(kept = { enabled: false, text: "" }) {
+    const opened = page();
+    const read = vi.spyOn(opened.client.api, "welcomeMessage").mockResolvedValue({ welcome: kept });
+    const keep = vi
+      .spyOn(opened.client.api, "setWelcomeMessage")
+      .mockImplementation(async (welcome) => ({ welcome }));
+    await opened.user.click(within(opened.dialog).getByRole("tab", { name: "Welcome" }));
+    await within(opened.dialog).findByRole("checkbox", {
+      name: /Send each new member a welcome message/,
+    });
+    return { ...opened, read, keep };
+  }
+
+  it("is off and empty to start, and previews the words as the member will read them", async () => {
+    const { dialog, user } = await welcome();
+    const on = within(dialog).getByRole("checkbox", { name: /Send each new member/ });
+    expect(on).not.toBeChecked();
+    const preview = within(dialog).getByRole("group", { name: "Welcome message preview" });
+    expect(preview).toHaveTextContent("Write a message to see how it reads.");
+
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "Message" }),
+      "Hi *there*, start in #general",
+    );
+    // Sent from the workspace, bold drawn, and #general a link to the channel.
+    expect(preview).toHaveTextContent("Rocket Team");
+    expect(within(preview).getByText("there").tagName).toBe("STRONG");
+    expect(within(preview).getByText("#general")).toBeInTheDocument();
+    expect(await accessibilityProblems(dialog)).toEqual([]);
+  });
+
+  it("needs words before it is turned on, then saves both", async () => {
+    const { dialog, user, keep } = await welcome();
+    await user.click(within(dialog).getByRole("checkbox", { name: /Send each new member/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "Write the welcome message before turning it on.",
+    );
+    expect(keep).not.toHaveBeenCalled();
+    const box = within(dialog).getByRole("textbox", { name: "Message" });
+    expect(box).toHaveFocus();
+
+    await user.type(box, "  Welcome aboard.  ");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(keep).toHaveBeenCalledWith({ enabled: true, text: "Welcome aboard." });
+    await waitFor(() => expect(box).toHaveValue("Welcome aboard."));
+  });
+
+  it("shows what is kept, and says when the server refused", async () => {
+    const { dialog, user, keep } = await welcome({ enabled: true, text: "Hello." });
+    expect(within(dialog).getByRole("checkbox", { name: /Send each new member/ })).toBeChecked();
+    expect(within(dialog).getByRole("textbox", { name: "Message" })).toHaveValue("Hello.");
+    keep.mockRejectedValueOnce(new ApiError(403, "admin_only"));
+    await user.click(within(dialog).getByRole("checkbox", { name: /Send each new member/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Only the workspace's owner and admins can change the welcome message.",
+    );
+  });
+});

@@ -2817,6 +2817,16 @@
       "concepts": ["workspace settings", "join policy", "check on send", "UX-60"]
     },
     {
+      "path": "packages/ui/src/components/WelcomeSettings.tsx",
+      "plain": "The Welcome tab of Workspace settings, where owners and admins write the message each new member is sent, turn it on or off, and see how it reads.",
+      "summary": "Workspace settings, Welcome (K26): the welcome message's on/off checkbox, its words and a preview, kept with Save.",
+      "details": [
+        "It reads what the server keeps through client.admin.welcomeMessage as the tab opens, and saves both the checkbox and the words with one Save. Turning it on with no words says so under the field and puts the cursor there, as the server would refuse it.",
+        "The preview draws the words with Mrkdwn beside the workspace's icon and name, #name turned into the channel's link by linkChannelNames as the server does when it sends."
+      ],
+      "concepts": ["workspace settings", "check on send"]
+    },
+    {
       "path": "packages/ui/src/components/ExtensionPanels.tsx",
       "plain": "Draws the settings that the server's add-ons, such as single sign-on, put in Workspace settings, and saves them.",
       "summary": "Generic settings panels from the server's extensions (P9).",

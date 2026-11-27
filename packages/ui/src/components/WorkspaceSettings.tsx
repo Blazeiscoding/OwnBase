@@ -22,12 +22,14 @@ import { JoinPolicyChoice } from "./JoinPolicyChoice.js";
 import { SettingsWindow } from "./SettingsWindow.js";
 import { ExtensionPanels, useExtensionPanels } from "./ExtensionPanels.js";
 import { TextField } from "./TextField.js";
+import { WelcomeSettings } from "./WelcomeSettings.js";
 import { WorkspaceIcon } from "./WorkspaceIcon.js";
 
 /** The sections of Workspace settings, in the order its tabs show them. */
 const SECTIONS = [
   { id: "general", label: "General" },
   { id: "joining", label: "Who can join" },
+  { id: "welcome", label: "Welcome" },
   // Only where the server's extensions add settings, for the owner (P9, P12).
   { id: "signin", label: "Sign-in" },
   { id: "compliance", label: "Compliance" },
@@ -109,6 +111,7 @@ export function WorkspaceSettings({
           </>
         )}
         {section === "joining" && <JoiningSection hostedHere={hostedHere} />}
+        {section === "welcome" && <WelcomeSettings />}
         {(section === "signin" || section === "compliance") && (
           <ExtensionPanels
             panels={extensions.panels.filter((p) => sectionOf(p) === section)}
