@@ -904,7 +904,15 @@ function ChannelIntro({
         ) : (
           <span className="intro-tile flex size-[68px] items-center justify-center rounded-2xl">
             <Icon
-              name={room ? (channel.type === "private" ? "lock" : "hash") : "friends"}
+              name={
+                !room
+                  ? "friends"
+                  : channel.whoCanPost === "managers"
+                    ? "megaphone"
+                    : channel.type === "private"
+                      ? "lock"
+                      : "hash"
+              }
               size={36}
             />
           </span>
