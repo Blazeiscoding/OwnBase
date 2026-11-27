@@ -31,6 +31,7 @@ const channelRow = shape({
   creator_id: "text",
   archived: "number",
   created_at: "number",
+  who_can_post: oneOf({ everyone: true, managers: true }),
 });
 type ChannelRow = RowOf<typeof channelRow.columns>;
 const channelIdRow = channelRow.pick("id");
@@ -108,6 +109,7 @@ export class ChannelStore {
       creatorId: r.creator_id,
       archived: r.archived === 1,
       createdAt: r.created_at,
+      ...(r.who_can_post === "managers" ? { whoCanPost: "managers" as const } : {}),
     };
     if (ch.type === "dm" || ch.type === "group_dm") {
       ch.memberIds = people ? (people.members.get(r.id) ?? []) : this.memberIds(r.id);
@@ -193,7 +195,13 @@ export class ChannelStore {
 
   update(
     id: ID,
-    patch: { name?: string; topic?: string; description?: string; archived?: boolean },
+    patch: {
+      name?: string;
+      topic?: string;
+      description?: string;
+      archived?: boolean;
+      whoCanPost?: "everyone" | "managers";
+    },
   ): Channel {
     const sets: string[] = [];
     const params: SQLInputValue[] = [];
@@ -212,6 +220,10 @@ export class ChannelStore {
     if (patch.archived !== undefined) {
       sets.push("archived = ?");
       params.push(patch.archived ? 1 : 0);
+    }
+    if (patch.whoCanPost !== undefined) {
+      sets.push("who_can_post = ?");
+      params.push(patch.whoCanPost);
     }
     if (sets.length > 0) {
       this.db.prepare(`UPDATE channels SET ${sets.join(", ")} WHERE id = ?`).run(...params, id);

@@ -3,6 +3,7 @@ import {
   canSetChannelManager,
   channelPermissions,
   endpoints,
+  mayCreateChannel,
   SIDEBAR_SECTIONS_MAX,
   type ID,
   type User,
@@ -12,7 +13,7 @@ import { HttpError } from "../httpError.js";
 
 /** Conversations: rooms and DMs, who is in them, each member's prefs and read place, and the sidebar. */
 export function registerChannels(ctx: ServerContext) {
-  const { store, route, recordEvent, mutate } = ctx;
+  const { store, settings, route, recordEvent, mutate } = ctx;
 
   /** Puts someone new in every open public channel, as a new channel takes in everyone. */
   const joinPublicChannels = (userId: ID, emit: typeof recordEvent) => {
@@ -34,6 +35,12 @@ export function registerChannels(ctx: ServerContext) {
   route(endpoints.createChannel, async ({ reply, user: me, body }) => {
     return mutate((emit) => {
       if (body.type === "public" || body.type === "private") {
+        if (!mayCreateChannel(settings.get("workspacePermissions"), body.type, me.role))
+          throw new HttpError(
+            403,
+            "channel_creation_restricted",
+            `Only owners and admins can create ${body.type} channels here.`,
+          );
         if (store.channels.byName(body.name)) throw new HttpError(409, "name_taken");
         // A public channel takes in everyone here, as Discord's do, so it
         // shows up for them at once; each can leave it. A private one only

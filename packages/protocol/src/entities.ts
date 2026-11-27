@@ -36,6 +36,28 @@ export const ACCESS_POLICIES: readonly AccessPolicy[] = [
 export const isAccessPolicy = (value: unknown): value is AccessPolicy =>
   typeof value === "string" && (ACCESS_POLICIES as readonly string[]).includes(value);
 
+/**
+ * What the owner and admins may keep to themselves (K23). Each is
+ * `everyone`, as a workspace starts, or `admins`. Guests do none of these
+ * but @channel, whatever is chosen; inviting also needs a member's own
+ * permission (`User.canInvite`).
+ */
+export const WORKSPACE_PERMISSIONS = [
+  "createPublicChannels",
+  "createPrivateChannels",
+  "notifyChannel",
+  "invitePeople",
+] as const;
+export type WorkspacePermission = (typeof WORKSPACE_PERMISSIONS)[number];
+export type PermissionHolders = "everyone" | "admins";
+export type WorkspacePermissions = Record<WorkspacePermission, PermissionHolders>;
+export const DEFAULT_WORKSPACE_PERMISSIONS: WorkspacePermissions = {
+  createPublicChannels: "everyone",
+  createPrivateChannels: "everyone",
+  notifyChannel: "everyone",
+  invitePeople: "everyone",
+};
+
 export interface User {
   id: ID;
   handle: string;
@@ -97,6 +119,12 @@ export interface Channel {
   memberIds?: ID[];
   /** Delegated room managers; authority ends when their membership ends. */
   managerIds?: ID[];
+  /**
+   * An announcement channel (K23): only its managers and workspace admins
+   * post in it, and the apps added to it. Everyone else still reacts and
+   * replies in threads. Absent while everyone posts.
+   */
+  whoCanPost?: "managers";
 }
 
 export const NOTIFY_LEVELS = ["all", "mentions", "nothing"] as const;
@@ -465,6 +493,7 @@ export type AuditAction =
   | "workspace.icon_changed"
   | "workspace.link_previews_changed"
   | "workspace.emoji_adding_changed"
+  | "workspace.permissions_changed"
   | "emoji.added"
   | "emoji.removed"
   | "group.created"

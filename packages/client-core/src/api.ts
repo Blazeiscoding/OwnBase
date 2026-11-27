@@ -4,6 +4,7 @@ import {
   extensionRoutes,
   type AccessPolicy,
   type AppReceive,
+  type WorkspacePermissions,
   type AppScope,
   type ChannelPrefsBody,
   type CreateChannelBody,
@@ -391,6 +392,14 @@ export class Api {
 
   deleteUserGroup(id: ID) {
     return this.http.json(endpoints.deleteUserGroup, { params: { id } });
+  }
+
+  /**
+   * Keeps what is named to the owner and admins, or opens it to everyone
+   * (K23). Everyone signed in hears `workspace.permissions`.
+   */
+  setWorkspacePermissions(patch: Partial<WorkspacePermissions>) {
+    return this.http.json(endpoints.setWorkspacePermissions, { body: patch });
   }
 
   setEmojiAdding(adminsOnly: boolean) {

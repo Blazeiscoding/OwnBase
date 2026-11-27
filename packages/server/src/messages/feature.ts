@@ -1,4 +1,5 @@
 import {
+  broadcastsIn,
   canDeleteMessage,
   customEmojiName,
   editRefusal,
@@ -15,6 +16,7 @@ import {
 import { HttpError } from "../httpError.js";
 import { fetchLinkPreview, previewLinks, type FetchedPreview } from "../linkPreview.js";
 import { createPosting } from "../messages/posting.js";
+import { requireBroadcastAllowed } from "./postingRules.js";
 import type { Keep } from "./store.js";
 
 /**
@@ -390,6 +392,10 @@ export function registerMessages(ctx: ServerContext) {
         "This message has changed. Choose which version to keep before saving.",
       );
     }
+    // An edit that adds @channel or @here notifies the room as a new message would.
+    const before = broadcastsIn(existing.text);
+    if ([...broadcastsIn(body.text)].some((b) => !before.has(b)))
+      requireBroadcastAllowed(store, me.id, store.channels.get(existing.channelId)!, body.text);
     return { message: updateMessage(existing, body.text) };
   });
 

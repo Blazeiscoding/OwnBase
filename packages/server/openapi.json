@@ -4353,6 +4353,40 @@
         }
       }
     },
+    "/api/admin/workspace/permissions": {
+      "put": {
+        "operationId": "putAdminWorkspacePermissions",
+        "tags": [
+          "admin"
+        ],
+        "summary": "Keeps creating channels, notifying a whole channel or inviting people to the owner and admins, or opens each to everyone again (K23).",
+        "description": "Keeps creating channels, notifying a whole channel or inviting people to the owner and admins, or opens each to everyone again (K23). Those left out stay as they are.\n\nNeeds an administrator or the owner.",
+        "x-access": "admin",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspacePermissionsBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/admin/workspace/icon": {
       "put": {
         "operationId": "putAdminWorkspaceIcon",
@@ -6959,6 +6993,13 @@
           },
           "archived": {
             "type": "boolean"
+          },
+          "whoCanPost": {
+            "type": "string",
+            "enum": [
+              "everyone",
+              "managers"
+            ]
           }
         }
       },
@@ -7411,6 +7452,39 @@
         "required": [
           "adminsOnly"
         ]
+      },
+      "WorkspacePermissionsBody": {
+        "type": "object",
+        "properties": {
+          "createPublicChannels": {
+            "type": "string",
+            "enum": [
+              "everyone",
+              "admins"
+            ]
+          },
+          "createPrivateChannels": {
+            "type": "string",
+            "enum": [
+              "everyone",
+              "admins"
+            ]
+          },
+          "notifyChannel": {
+            "type": "string",
+            "enum": [
+              "everyone",
+              "admins"
+            ]
+          },
+          "invitePeople": {
+            "type": "string",
+            "enum": [
+              "everyone",
+              "admins"
+            ]
+          }
+        }
       },
       "ViewSubmitBody": {
         "type": "object",

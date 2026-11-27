@@ -331,6 +331,8 @@ export const updateChannelBody = z.object({
   topic: z.string().max(CHANNEL_TOPIC_MAX).optional(),
   description: z.string().max(CHANNEL_DESCRIPTION_MAX).optional(),
   archived: z.boolean().optional(),
+  /** Makes it an announcement channel, or opens it to everyone again (K23). */
+  whoCanPost: z.enum(["everyone", "managers"]).optional(),
 });
 
 export const channelManagerBody = z.object({ manager: z.boolean() });
@@ -607,6 +609,15 @@ export const CUSTOM_EMOJI_LIMIT = 1000;
 export const addCustomEmojiQuery = z.object({ name: z.string().max(64) });
 
 export const emojiAddingBody = z.object({ adminsOnly: z.boolean() });
+
+/** Who may do each thing the workspace can keep to its owner and admins (K23); any left out stay. */
+const permissionHolders = z.enum(["everyone", "admins"]);
+export const workspacePermissionsBody = z.object({
+  createPublicChannels: permissionHolders.optional(),
+  createPrivateChannels: permissionHolders.optional(),
+  notifyChannel: permissionHolders.optional(),
+  invitePeople: permissionHolders.optional(),
+});
 
 /**
  * The handles nobody and no group may have (J13): `@here`, `@channel` and

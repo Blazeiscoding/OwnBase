@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { ReadySnapshot, ServerToClient, User } from "@ownbase/protocol";
+import { DEFAULT_WORKSPACE_PERMISSIONS } from "@ownbase/protocol";
 import { WorkspaceClient } from "../src/index.js";
 import { network } from "./network.js";
 
@@ -52,6 +53,7 @@ const ready = (over: Partial<ReadySnapshot> = {}): ReadySnapshot => ({
   linkPreviews: true,
   customEmoji: [],
   emojiAddingAdminsOnly: false,
+  workspacePermissions: DEFAULT_WORKSPACE_PERMISSIONS,
   userGroups: [],
   workspaceName: "W",
   workspaceId: "W1",

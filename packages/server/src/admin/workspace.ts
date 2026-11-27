@@ -9,6 +9,7 @@ import {
   type MemberNotice,
   type ServerNotice,
   type User,
+  type WorkspacePermissions,
 } from "@ownbase/protocol";
 import type { ServerContext } from "../core/context.js";
 import { secretToken } from "../ids.js";
@@ -201,6 +202,33 @@ export function createWorkspace(ctx: ServerContext) {
     gateway.tellEveryone({ type: "workspace.linkPreviews", enabled });
   };
 
+  /**
+   * Changes what the owner and admins keep to themselves (K23): those named
+   * in `patch`, the rest as they are. Gives back all of them.
+   */
+  const setPermissions = (patch: Partial<WorkspacePermissions>, by: ID): WorkspacePermissions => {
+    const before = settings.get("workspacePermissions");
+    const after = { ...before, ...patch };
+    const changed = Object.fromEntries(
+      Object.entries(after).filter(
+        ([name, holders]) => before[name as keyof typeof before] !== holders,
+      ),
+    );
+    if (Object.keys(changed).length === 0) return before;
+    store.transaction(() => {
+      settings.set("workspacePermissions", after);
+      store.audit.record({
+        actorId: by,
+        action: "workspace.permissions_changed",
+        targetType: "workspace",
+        targetId: null,
+        details: changed,
+      });
+    });
+    gateway.tellEveryone({ type: "workspace.permissions", permissions: after });
+    return after;
+  };
+
   /** The plan's member notice and the extensions' notices, when there are any. */
   const notices = (): { memberNotice?: MemberNotice; notices?: ServerNotice[] } => {
     const notice = opts.memberNotice ?? null;
@@ -218,6 +246,7 @@ export function createWorkspace(ctx: ServerContext) {
     accessPolicy: accessPolicy(),
     iconVersion: icon?.version ?? null,
     linkPreviews: settings.get("linkPreviews"),
+    workspacePermissions: settings.get("workspacePermissions"),
     workspaceName: settings.get("workspaceName"),
     workspaceId: settings.get("workspaceId"),
     ...(isAdministrator(user.role) ? { openReports: store.reports.openCount(), ...notices() } : {}),
@@ -231,6 +260,7 @@ export function createWorkspace(ctx: ServerContext) {
     setIcon,
     removeIcon: (by: ID) => changeIcon(null, by),
     setLinkPreviews,
+    setPermissions,
     snapshot,
     onChange(listener: (change: WorkspaceChange) => void): () => void {
       listeners.add(listener);

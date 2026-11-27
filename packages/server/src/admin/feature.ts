@@ -186,6 +186,10 @@ export function registerAdmin(
     return { enabled: ctx.settings.get("linkPreviews") };
   });
 
+  route(endpoints.setWorkspacePermissions, async ({ user: me, body }) => {
+    return { permissions: workspace.setPermissions(body, me.id) };
+  });
+
   route(endpoints.setWorkspaceIcon, async ({ req, user: me, body }) => {
     return { iconVersion: workspace.setIcon(body, declaredPictureType(req), me.id) };
   });

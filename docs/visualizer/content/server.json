@@ -26,6 +26,17 @@
       "concepts": ["posting rules", "rate limits", "Slack compatibility", "error mapping"]
     },
     {
+      "path": "packages/server/src/messages/postingRules.ts",
+      "plain": "The rules a workspace and a channel set on posting: announcement channels, and who may notify a whole channel.",
+      "summary": "checkPostingRules(store, attempt) runs POSTING_RULES in order for post() and schedule(); requireBroadcastAllowed also guards an edit that adds @channel or @here (K23).",
+      "details": [
+        "A PostAttempt names the poster, the channel, whether it is a thread reply and whether that reply is also sent to the channel, and its words. Each rule throws an HttpError with a code and plain words, or returns. Further posting limits, such as slowmode and timeouts, join the list.",
+        "announcementChannel: in a channel whose whoCanPost is managers, only those channelPermissions lets manage it (its creator, its managers, workspace admins) post in its timeline, and an app only once added. Others reply in threads; a reply also sent to the channel counts as posting. Refused as posting_restricted, which Slack's transports read as restricted_action.",
+        "broadcastMentions: <!channel>, <!here> and <!everyone> in a room from someone the workspace's notifyChannel permission does not cover are refused as broadcast_restricted rather than posted as plain words. In a direct conversation they are only words. Apps are not asked."
+      ],
+      "concepts": ["posting rules", "announcement channels", "workspace permissions"]
+    },
+    {
       "path": "packages/server/src/events/registry.ts",
       "plain": "The one list of everything the server tells apps and devices, saying for each who hears it.",
       "summary": "DURABLE_EVENTS and EPHEMERAL_AUDIENCE: every event type's audience, effects and app delivery, put together from each feature's declarations (untangle U3).",

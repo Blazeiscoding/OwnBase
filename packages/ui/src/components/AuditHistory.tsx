@@ -86,6 +86,22 @@ export function describeAuditEntry(
       return d.adminsOnly === true
         ? `${actor} kept adding emoji to admins`
         : `${actor} let every member add emoji`;
+    case "workspace.permissions_changed": {
+      // Each permission changed, by who holds it now (K23).
+      const said = (holders: string) =>
+        Object.entries(PERMISSION_WORDS)
+          .filter(([name]) => d[name] === holders)
+          .map(([, words]) => words);
+      const admins = said("admins");
+      const everyone = said("everyone");
+      const parts = [
+        ...(admins.length > 0 ? [`let only owners and admins ${listed(admins)}`] : []),
+        ...(everyone.length > 0 ? [`let everyone ${listed(everyone)}`] : []),
+      ];
+      return parts.length > 0
+        ? `${actor} ${parts.join(", and ")}`
+        : `${actor} changed the workspace's permissions`;
+    }
     case "emoji.added":
       return has("name") ? `${actor} added the emoji :${d.name}:` : `${actor} added an emoji`;
     case "emoji.removed":
@@ -175,6 +191,19 @@ const WHO_CAN_JOIN: Record<string, string> = {
   account_required: "anyone who creates an account",
   guest_allowed: "anyone, guests included",
 };
+
+/** What each workspace permission lets someone do, as the record's sentences say it. */
+const PERMISSION_WORDS: Record<string, string> = {
+  createPublicChannels: "create public channels",
+  createPrivateChannels: "create private channels",
+  notifyChannel: "use @channel and @here",
+  invitePeople: "invite people",
+};
+
+/** "a", "a and b", "a, b and c". */
+function listed(items: string[]): string {
+  return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+}
 
 /** A user group as an entry names it: by the handle it had then. */
 function groupOf(details: AuditEntry["details"]): string {

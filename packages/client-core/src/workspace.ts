@@ -6,6 +6,7 @@ import {
   type AccessPolicy,
   type Channel,
   type ChannelPrefs,
+  type WorkspacePermissions,
   type CustomEmoji,
   type CreateUserGroupBody,
   type UpdateUserGroupBody,
@@ -453,6 +454,7 @@ export class WorkspaceClient {
       iconVersion: snap.iconVersion,
       customEmoji: Object.fromEntries(snap.customEmoji.map((emoji) => [emoji.name, emoji])),
       emojiAddingAdminsOnly: snap.emojiAddingAdminsOnly,
+      workspacePermissions: snap.workspacePermissions,
       userGroups: Object.fromEntries(snap.userGroups.map((group) => [group.id, group])),
       // Whatever was said while this client was away was not heard.
       scheduledChanges: prev.scheduledChanges + 1,
@@ -804,6 +806,9 @@ export class WorkspaceClient {
         break;
       case "workspace.emojiAdding":
         this.store.setState({ emojiAddingAdminsOnly: event.adminsOnly });
+        break;
+      case "workspace.permissions":
+        this.store.setState({ workspacePermissions: event.permissions });
         break;
       case "userGroup.saved":
         this.settings.keepGroup(event.group);
@@ -1343,6 +1348,11 @@ export class WorkspaceClient {
   /** Removes a custom emoji, for whoever added it and for admins, at once here too. */
   removeCustomEmoji(emoji: CustomEmoji): Promise<ApiError | null> {
     return this.settings.removeCustomEmoji(emoji);
+  }
+
+  /** Keeps what is named to the owner and admins, or opens it to everyone (K23). */
+  setWorkspacePermissions(patch: Partial<WorkspacePermissions>): Promise<ApiError | null> {
+    return this.settings.setWorkspacePermissions(patch);
   }
 
   /** Keeps adding custom emoji to the owner and admins, or opens it to every member. */

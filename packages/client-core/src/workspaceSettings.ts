@@ -5,6 +5,7 @@ import type {
   ID,
   UpdateUserGroupBody,
   UserGroup,
+  WorkspacePermissions,
 } from "@ownbase/protocol";
 import type { StoreApi } from "zustand/vanilla";
 import { answerOf, doneOf } from "./answers.js";
@@ -79,6 +80,13 @@ export class WorkspaceSettings {
     return doneOf(async () => {
       const answer = await this.api.setEmojiAdding(adminsOnly);
       if (!this.stopped) this.store.setState({ emojiAddingAdminsOnly: answer.adminsOnly });
+    });
+  }
+
+  setWorkspacePermissions(patch: Partial<WorkspacePermissions>): Promise<ApiError | null> {
+    return doneOf(async () => {
+      const answer = await this.api.setWorkspacePermissions(patch);
+      if (!this.stopped) this.store.setState({ workspacePermissions: answer.permissions });
     });
   }
 

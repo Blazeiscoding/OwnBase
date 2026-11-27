@@ -1,5 +1,6 @@
 import type {
   AccessPolicy,
+  WorkspacePermissions,
   Channel,
   ChannelPrefs,
   ChannelRemoval,
@@ -113,6 +114,8 @@ export type EphemeralEvent =
   | { type: "emoji.removed"; id: ID; name: string }
   /** Adding custom emoji was kept to admins, or opened to members again. */
   | { type: "workspace.emojiAdding"; adminsOnly: boolean }
+  /** What the owner and admins keep to themselves changed (K23). Told to everyone signed in. */
+  | { type: "workspace.permissions"; permissions: WorkspacePermissions }
   /**
    * A user group was made, or its handle, name, description or people
    * changed (J13). Told to everyone signed in but guests, who see none.
@@ -323,6 +326,8 @@ export interface ReadySnapshot {
   customEmoji: CustomEmoji[];
   /** Whether only the owner and admins may add custom emoji. */
   emojiAddingAdminsOnly: boolean;
+  /** What the owner and admins keep to themselves (K23). */
+  workspacePermissions: WorkspacePermissions;
   /** The workspace's user groups with who is in each (J13); none for a guest. */
   userGroups: UserGroup[];
   workspaceName: string;

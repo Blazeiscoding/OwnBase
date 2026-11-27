@@ -1,6 +1,7 @@
 import { bytes, endpoint, json, text, type EndpointSpec } from "./endpoint.js";
 import type {
   AccessPolicy,
+  WorkspacePermissions,
   App,
   AuditEntry,
   Channel,
@@ -1442,6 +1443,19 @@ export const endpoints = {
     access: "admin",
     body: "emojiAddingBody",
     answer: json<{ adminsOnly: boolean }>(),
+  }),
+
+  /**
+   * Keeps creating channels, notifying a whole channel or inviting people to
+   * the owner and admins, or opens each to everyone again (K23). Those left
+   * out stay as they are.
+   */
+  setWorkspacePermissions: endpoint({
+    method: "PUT",
+    path: "/api/admin/workspace/permissions",
+    access: "admin",
+    body: "workspacePermissionsBody",
+    answer: json<{ permissions: WorkspacePermissions }>(),
   }),
 
   /** This account's profile picture, sent whole as the image itself, as the icon is (E9). */

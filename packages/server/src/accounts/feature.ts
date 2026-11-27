@@ -1,12 +1,14 @@
 import {
   endpoints,
   isAdministrator,
+  mayInvitePeople,
   mayManageInvite,
   PROTOCOL_VERSION,
   type ID,
   type Role,
   type ServerInfo,
   type User,
+  type WorkspacePermissions,
 } from "@ownbase/protocol";
 import type { FastifyRequest } from "fastify";
 import {
@@ -44,6 +46,26 @@ const MAX_GUEST_SESSIONS = 200;
 
 /** Identifies an invite in the audit log without writing down the code itself. */
 export const inviteFingerprint = (code: string) => hashToken(code).slice(0, 12);
+
+/**
+ * Refuses an invite from someone who may not make one: a member the owner
+ * and admins have not allowed (`made` says what they were making), or any
+ * member while the workspace keeps inviting to its owner and admins (K23).
+ */
+export function requireInvitePermission(
+  me: User,
+  permissions: WorkspacePermissions,
+  made: string,
+): void {
+  if (mayInvitePeople(me, permissions)) return;
+  throw new HttpError(
+    403,
+    "invite_permission_required",
+    me.canInvite
+      ? "Only owners and admins can invite people to this workspace."
+      : `Only people an administrator has allowed can ${made}.`,
+  );
+}
 
 /**
  * The password rules accounts and email share: who may still use a password
@@ -581,13 +603,7 @@ export function registerAccounts(
   route(endpoints.createInvite, async ({ user: me, body }) => {
     // A code is a way into the workspace, so making one is something a member
     // is given. Owners and admins always may; see `canInvite` on the user.
-    if (!me.canInvite) {
-      throw new HttpError(
-        403,
-        "invite_permission_required",
-        "Only people an administrator has allowed can create invite codes.",
-      );
-    }
+    requireInvitePermission(me, settings.get("workspacePermissions"), "create invite codes");
     const invite = store.transaction(() => {
       const created = store.accounts.createInvite({
         createdBy: me.id,

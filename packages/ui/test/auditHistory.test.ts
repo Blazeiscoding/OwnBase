@@ -179,6 +179,24 @@ describe("an entry, as an administrator would say it", () => {
     );
   });
 
+  it("says which workspace permissions changed, and to whom", () => {
+    const changed = (details: Record<string, string>) =>
+      say(entry("workspace.permissions_changed", { details }));
+    expect(changed({ notifyChannel: "admins" })).toBe(
+      "Alice let only owners and admins use @channel and @here",
+    );
+    expect(
+      changed({
+        createPublicChannels: "admins",
+        createPrivateChannels: "admins",
+        invitePeople: "everyone",
+      }),
+    ).toBe(
+      "Alice let only owners and admins create public channels and create private channels, and let everyone invite people",
+    );
+    expect(changed({})).toBe("Alice changed the workspace's permissions");
+  });
+
   it("says who made and downloaded a copy of the workspace", () => {
     const copy = { targetType: "workspace" as const, targetId: null };
     expect(say(entry("workspace.copy_made", copy))).toBe(
@@ -231,6 +249,7 @@ describe("an entry, as an administrator would say it", () => {
       "workspace.icon_changed",
       "workspace.link_previews_changed",
       "workspace.emoji_adding_changed",
+      "workspace.permissions_changed",
       "emoji.added",
       "emoji.removed",
       "group.created",

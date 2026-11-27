@@ -1,8 +1,12 @@
 import {
   DEFAULT_WORKSPACE_NAME,
+  DEFAULT_WORKSPACE_PERMISSIONS,
   isAccessPolicy,
+  WORKSPACE_PERMISSIONS,
   type AccessPolicy,
   type ID,
+  type WorkspacePermission,
+  type WorkspacePermissions,
 } from "@ownbase/protocol";
 import type { ExtensionStorage } from "../extensions.js";
 import { ulid } from "../ids.js";
@@ -36,6 +40,14 @@ export interface Setting<T> {
   kept?: true;
 }
 
+/** The `meta` row that holds each workspace permission. */
+export const PERMISSION_ROWS: Record<WorkspacePermission, string> = {
+  createPublicChannels: "permission_create_public",
+  createPrivateChannels: "permission_create_private",
+  notifyChannel: "permission_notify_channel",
+  invitePeople: "permission_invite",
+};
+
 /** What each workspace setting holds. */
 interface SettingValues {
   workspaceId: ID;
@@ -44,6 +56,7 @@ interface SettingValues {
   inviteOnlyBefore: boolean;
   linkPreviews: boolean;
   emojiAddingAdminsOnly: boolean;
+  workspacePermissions: WorkspacePermissions;
   claimCode: string | null;
   icon: WorkspaceIcon | null;
 }
@@ -101,6 +114,23 @@ export const SETTINGS: { [K in keyof SettingValues]: Setting<SettingValues[K]> }
     },
     write: (adminsOnly) => [["emoji_adding", adminsOnly ? "admins" : "members"]],
     fallback: false,
+  },
+  /**
+   * What the owner and admins keep to themselves (K23), a row for each that
+   * one of them changed. A row that is missing or holds anything else means
+   * everyone, as before these existed.
+   */
+  workspacePermissions: {
+    read: (row) =>
+      Object.fromEntries(
+        WORKSPACE_PERMISSIONS.map((name) => [
+          name,
+          row(PERMISSION_ROWS[name]) === "admins" ? "admins" : "everyone",
+        ]),
+      ) as WorkspacePermissions,
+    write: (permissions) =>
+      WORKSPACE_PERMISSIONS.map((name): Row => [PERMISSION_ROWS[name], permissions[name]]),
+    fallback: DEFAULT_WORKSPACE_PERMISSIONS,
   },
   /**
    * The code that claims a workspace nobody owns yet; null once claimed. The

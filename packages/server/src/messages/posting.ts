@@ -17,6 +17,7 @@ import { hashToken } from "../auth.js";
 import { HttpError } from "../httpError.js";
 import type { Limits } from "../limits.js";
 import type { Store } from "../store.js";
+import { checkPostingRules } from "./postingRules.js";
 
 /**
  * Who a message is from, which decides the rules it meets. Every way into a
@@ -219,6 +220,15 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
             "This was already sent, and has since been removed with older messages.",
           );
       }
+      if (!input.call)
+        checkPostingRules(store, {
+          poster,
+          userId,
+          channel,
+          inThread: input.threadRootId !== null,
+          alsoToChannel: input.broadcast ?? false,
+          text: input.text,
+        });
       // A poll is a question and its choices; files or a forward would be a second message.
       if (input.poll && (input.fileIds.length > 0 || input.forwardFromId))
         throw new HttpError(400, "bad_poll", "A poll cannot carry files or a forwarded message.");
@@ -340,6 +350,14 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
           return { scheduled, replayed: true };
         }
       }
+      checkPostingRules(store, {
+        poster,
+        userId: input.userId,
+        channel,
+        inThread: input.threadRootId !== null,
+        alsoToChannel: input.broadcast,
+        text: input.text,
+      });
       if (input.sendAt <= Date.now()) {
         throw new HttpError(400, "send_at_in_past", "Choose a time in the future.");
       }
@@ -435,6 +453,9 @@ export function slackRefusal(err: unknown): {
       return { status: 404, error: "channel_not_found" };
     case "empty_message":
       return { status: 400, error: "no_text" };
+    // Slack's word for posting where the channel's posting permissions do not reach.
+    case "posting_restricted":
+      return { status: 403, error: "restricted_action" };
     default:
       return { status: err.statusCode, error: err.code, ...needed };
   }

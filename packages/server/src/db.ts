@@ -919,6 +919,11 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (user_id, keyword)
   );
   `,
+  // K23 — announcement channels: 'managers' keeps a channel's own timeline
+  // to its managers, workspace admins and the apps added to it.
+  `
+  ALTER TABLE channels ADD COLUMN who_can_post TEXT NOT NULL DEFAULT 'everyone';
+  `,
 ];
 
 /** The schema this build understands. A workspace above it cannot be opened. */

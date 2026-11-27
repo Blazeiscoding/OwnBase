@@ -104,6 +104,10 @@ export {
   mentionsElsewhere,
   selfIsAdministrator,
   selfMay,
+  selfMayCreateChannel,
+  selfMayInvite,
+  selfMayNotifyChannel,
+  selfMayPostIn,
   unreadThreadCount,
 } from "./selectors.js";
 export {

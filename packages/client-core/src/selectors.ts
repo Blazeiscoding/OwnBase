@@ -1,6 +1,10 @@
 import {
   endpoints,
   isAdministrator,
+  mayCreateChannel,
+  mayInvitePeople,
+  mayPostInChannel,
+  mayUnder,
   roleMayCall,
   type Channel,
   type ID,
@@ -92,6 +96,44 @@ export function selfMay(
   name: keyof typeof endpoints,
 ): boolean {
   return roleMayCall(endpoints[name].access, state.self?.role);
+}
+
+type PermissionState = Pick<WorkspaceState, "self" | "workspacePermissions">;
+
+/**
+ * Whether this account may create a channel of `type` now, or of either
+ * kind when none is named (K23): the server's rule, so nothing is offered
+ * that would only be refused.
+ */
+export function selfMayCreateChannel(state: PermissionState, type?: "public" | "private"): boolean {
+  const may = (kind: "public" | "private") =>
+    mayCreateChannel(state.workspacePermissions, kind, state.self?.role);
+  return type ? may(type) : may("public") || may("private");
+}
+
+/** Whether this account may invite people to the workspace now (K23). */
+export function selfMayInvite(state: PermissionState): boolean {
+  return mayInvitePeople(state.self, state.workspacePermissions);
+}
+
+/** Whether this account may notify a whole channel with @channel or @here now (K23). */
+export function selfMayNotifyChannel(state: PermissionState): boolean {
+  return mayUnder(state.workspacePermissions, "notifyChannel", state.self?.role);
+}
+
+/**
+ * Whether this account may post in a channel's own timeline, rather than
+ * only reply in its threads: everywhere but an announcement channel it does
+ * not manage (K23).
+ */
+export function selfMayPostIn(
+  state: Pick<WorkspaceState, "self" | "channels" | "memberships">,
+  channelId: ID,
+): boolean {
+  const channel = state.channels[channelId];
+  return (
+    !channel || mayPostInChannel(state.self ?? undefined, channel, channelId in state.memberships)
+  );
 }
 
 /** Followed threads with replies this account has not read. */
