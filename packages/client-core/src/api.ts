@@ -28,6 +28,7 @@ import {
   type UpdateUserGroupBody,
 } from "@ownbase/protocol";
 import { ApiError, Transport } from "./transport.js";
+import { voiceOf } from "./voice.js";
 
 export { ApiError };
 export type { AppDetail, CommandHint, LoginResult, SignedIn } from "@ownbase/protocol";
@@ -542,7 +543,11 @@ export class Api {
     return this.http.json(endpoints.removeReaction, { params: { id: messageId, emoji } });
   }
 
-  /** Uploads one file to a channel; attach the returned id to a message. */
+  /**
+   * Uploads one file to a channel; attach the returned id to a message. A
+   * voice message (`voiceFile`) goes with its length and waveform, ahead of
+   * the bytes so the server reads them first.
+   */
   uploadFile(
     channelId: ID,
     file: Blob,
@@ -550,6 +555,8 @@ export class Api {
     opts: { onProgress?: (fraction: number) => void; signal?: AbortSignal } = {},
   ) {
     const form = new FormData();
+    const voice = voiceOf(file);
+    if (voice) form.append("voice", JSON.stringify(voice));
     form.append("file", file, name);
     return this.http.upload(endpoints.uploadFile, { params: { id: channelId } }, form, opts);
   }

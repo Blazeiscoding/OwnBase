@@ -391,6 +391,17 @@
       "concepts": ["capture errors", "permission UX", "pure rules"]
     },
     {
+      "path": "packages/client-core/src/voice.ts",
+      "plain": "Records a voice message from the microphone a call would use, and works out its length and the shape of its sound before it is sent.",
+      "summary": "Records voice messages with MediaRecorder and computes their duration and 64-point waveform on the client (K20).",
+      "details": [
+        "voiceFormat picks Opus in WebM where the engine records it, then AAC in MP4 for WebKit, by asking MediaRecorder.isTypeSupported; tests fake that check for each engine.",
+        "startVoiceRecording opens the microphone through openMicrophone, so the device and cleaning chosen in Voice & video apply, samples its level every 50 ms for the live meter and the waveform, and stops by itself at five minutes or when the microphone goes.",
+        "voiceFile marks the recorded File with its VoiceNote, and Api.uploadFile sends that as a voice form field ahead of the bytes, so the server keeps it with the file."
+      ],
+      "concepts": ["MediaRecorder", "waveform", "voice messages"]
+    },
+    {
       "path": "packages/client-core/src/notify.ts",
       "plain": "Decides whether a message should notify you, checks whether you are already looking at it, and words the notification.",
       "summary": "Keeps notification eligibility and message visibility rules consistent across shells.",
