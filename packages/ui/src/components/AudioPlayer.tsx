@@ -244,12 +244,12 @@ export function AudioPlayer({
           className="relative flex h-8 min-w-0 flex-1 cursor-pointer touch-none items-center rounded-md outline-offset-2"
         >
           {voice ? (
-            <span className="flex h-6 w-full items-center gap-[2px]">
+            <span className="flex h-6 w-full items-center gap-px overflow-hidden">
               {voice.waveform.map((level, i) => (
                 <span
                   key={i}
                   data-played={(i + 0.5) / voice.waveform.length <= played || undefined}
-                  className="min-w-px flex-1 rounded-full bg-ink-faint/45 data-[played]:bg-copper"
+                  className="min-w-0 flex-1 rounded-full bg-ink-faint/45 data-[played]:bg-copper"
                   style={{ height: `${Math.max(12, level)}%` }}
                 />
               ))}
