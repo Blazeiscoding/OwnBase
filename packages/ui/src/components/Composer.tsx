@@ -47,6 +47,7 @@ import { useListbox } from "../lib/useListbox.js";
 import { SuggestionList, useSuggestions } from "./Suggestions.js";
 import { markdownLinks } from "../lib/markdownLinks.js";
 import { useToast } from "./Toast.js";
+import { useVoiceMessage } from "./VoiceMessage.js";
 import { preloadable } from "../lib/preloadable.js";
 import type { CommandOutcome } from "../lib/appCommands.js";
 import { ScheduledSends, type ScheduleAnswer } from "@ownbase/client-core";
@@ -173,6 +174,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
 
   // Declared further down; read when the conversation changes, not a reason to reset.
   const closeSuggestions = useEffectEvent(() => suggestions.close());
+  const discardVoice = useEffectEvent(() => voice.discard());
   // Switching conversations swaps in that conversation's draft and clears attachments.
   useEffect(() => {
     edited.current = false;
@@ -180,6 +182,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     setText(synced.current);
     setAttached([]);
     closeSuggestions();
+    discardVoice();
     setPreview(false);
     setAttachmentNote(null);
     setSendRefusal(null);
@@ -413,6 +416,32 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     rewrite(next.text, next.selectionStart, next.selectionEnd);
   }
   const toolbar = useRef<FormattingToolbarHandle>(null);
+  // A voice message goes on its own, as a reply or in the thread like any send.
+  const voice = useVoiceMessage({
+    enabled: !guest && !archived,
+    onNote: setAttachmentNote,
+    onSend: (file) => {
+      if (archived || recoveryBlocksSend) return false;
+      const answer = client.send(channelId, "", {
+        threadRootId,
+        files: [file],
+        alsoSendToChannel: alsoToChannel,
+        ...(replyTarget ? { replyTo: quoteOf(replyTarget.message, replyTarget.ping) } : {}),
+      });
+      if (answer.kind === "refused") {
+        setSendRefusal(
+          answer.reason === "outbox_full"
+            ? `${OUTBOX_LIMIT} messages are already waiting to send. You can send this one once they go out, or after you discard some.`
+            : "Could not send this voice message. Try again.",
+        );
+        return false;
+      }
+      setSendRefusal(null);
+      setAlsoToChannel(false);
+      cancelReply(client, draftKey);
+      return true;
+    },
+  });
 
   function insertEmoji(emoji: string) {
     const next = field.replaceSelection(emoji);
@@ -1012,6 +1041,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
             ))}
           </ul>
         )}
+        {voice.recorder}
         <div className="relative">
           <MentionTags doc={field.doc} box={box} />
           <textarea
@@ -1167,6 +1197,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
                 </button>
               </Tooltip>
             )}
+            {voice.button}
             <Tooltip label="Send message" keys={shortcutLabel(enterSends ? "Enter" : "Mod+Enter")}>
               <button
                 // Focus stays in the box, so a phone's keyboard stays up for the next message.

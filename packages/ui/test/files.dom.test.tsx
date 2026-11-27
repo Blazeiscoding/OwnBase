@@ -161,6 +161,14 @@ describe("the file browser", () => {
       { files: [], nextCursor: null },
     ]);
     await waitFor(() => expect(rows()).toHaveLength(2));
+    // Voice messages and other sound have a kind of their own (K20).
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "All",
+      "Images",
+      "Documents",
+      "Audio",
+      "Other",
+    ]);
 
     await user.click(screen.getByRole("tab", { name: "Images" }));
     await waitFor(() =>

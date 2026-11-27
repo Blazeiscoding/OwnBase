@@ -162,11 +162,12 @@ export async function startVoiceRecording(
     fail = reject;
   });
 
+  // The microphone goes first, so nothing after can keep it open.
   const release = () => {
     clearInterval(timer);
     feed.device?.removeEventListener("ended", lost);
-    meter?.stop();
     feed.stop();
+    meter?.stop();
   };
   const end = (why: VoiceTake["ended"]) => {
     if (endedAt !== null) return;
