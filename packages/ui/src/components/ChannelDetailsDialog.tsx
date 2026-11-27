@@ -10,6 +10,7 @@ import {
   DEFAULT_CHANNEL_PREFS,
   isDirect,
   isRoom,
+  type Channel,
   type ID,
   type NotifyLevel,
 } from "@ownbase/protocol";
@@ -204,6 +205,16 @@ export function ChannelDetailsDialog(props: {
       );
   }
 
+  /** Makes it an announcement channel, or opens it to everyone again (K23). */
+  async function setWhoCanPost(whoCanPost: "everyone" | "managers") {
+    if (!permissions.manage || busy) return;
+    setBusy(true);
+    setError(null);
+    const refused = await client.updateChannel(props.channelId, { whoCanPost });
+    setBusy(false);
+    if (refused) setError(channelError(refused, "Could not change who can post."));
+  }
+
   async function removeMember(userId: ID) {
     if (busy) return;
     setBusy(true);
@@ -320,6 +331,11 @@ export function ChannelDetailsDialog(props: {
                     </AboutLine>
                     <AboutLine term="Topic">{channel.topic || null}</AboutLine>
                     <AboutLine term="Description">{channel.description || null}</AboutLine>
+                    {channel.whoCanPost === "managers" && (
+                      <AboutLine term="Who can post">
+                        Channel managers and admins. Everyone can reply in threads.
+                      </AboutLine>
+                    )}
                   </dl>
                   <p className="text-[13px] text-ink-faint">
                     Only the person who made this channel, its managers and workspace admins can
@@ -374,6 +390,13 @@ export function ChannelDetailsDialog(props: {
                     onCancel={() => setConfirmLeave(false)}
                   />
                 </div>
+              )}
+              {permissions.manage && !channel.archived && (
+                <WhoCanPost
+                  channel={channel}
+                  busy={busy}
+                  onChange={(whoCanPost) => void setWhoCanPost(whoCanPost)}
+                />
               )}
               {/* Only for someone who can archive, or once it is archived: an
                 explanation with nothing to press under it reads as broken. */}
@@ -779,6 +802,47 @@ function AboutFields(props: {
 }
 
 /** One of a channel's details for someone who may read but not change them. */
+/** Who posts in the channel's own timeline, for those who manage it (K23). */
+function WhoCanPost(props: {
+  channel: Channel;
+  busy: boolean;
+  onChange: (whoCanPost: "everyone" | "managers") => void;
+}) {
+  const id = useId();
+  const current = props.channel.whoCanPost ?? "everyone";
+  const choices = [
+    { value: "everyone", label: "Everyone" },
+    { value: "managers", label: "Channel managers and admins" },
+  ] as const;
+  return (
+    <fieldset
+      className="rounded-lg border border-edge p-3 text-sm"
+      aria-describedby={`${id}-hint`}
+      disabled={props.busy}
+    >
+      <legend className="px-1 text-[13px] font-medium text-ink-dim">Who can post</legend>
+      <div className="flex flex-col gap-1.5">
+        {choices.map((choice) => (
+          <label key={choice.value} className="flex cursor-pointer items-center gap-2 text-ink">
+            <input
+              type="radio"
+              name={id}
+              checked={current === choice.value}
+              onChange={() => props.onChange(choice.value)}
+              className="accent-[var(--color-copper)]"
+            />
+            {choice.label}
+          </label>
+        ))}
+      </div>
+      <p id={`${id}-hint`} className="mt-2 text-[13px] text-ink-faint">
+        With channel managers and admins, it becomes an announcement channel. Everyone else can
+        still react and reply in threads, and apps added to it can post.
+      </p>
+    </fieldset>
+  );
+}
+
 function AboutLine({ term, children }: { term: string; children: ReactNode }) {
   return (
     <div>

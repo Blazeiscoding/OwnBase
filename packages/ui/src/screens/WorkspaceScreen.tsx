@@ -16,6 +16,7 @@ import {
   blockedPartner,
   deactivatedPartner,
   mentionsElsewhere,
+  selfMayPostIn,
   waitsForAttention,
 } from "@ownbase/client-core";
 import { ClientContext, OpenMessageContext, useClient, useWorkspace } from "../context.js";
@@ -129,6 +130,18 @@ function Courtesy({ children }: { children: ReactNode }) {
     </ErrorBoundary>
   );
 }
+/** In place of the composer in an announcement channel this account does not manage (K23). */
+function OnlyReplies() {
+  return (
+    <div className="shrink-0 px-4 pb-5">
+      <p className="flex items-center gap-3 rounded-xl border border-edge bg-ink/[0.03] px-4 py-3 text-sm text-ink-dim">
+        <Icon name="megaphone" size={16} className="shrink-0 text-ink-faint" />
+        Only channel managers and admins post here. You can reply in threads.
+      </p>
+    </div>
+  );
+}
+
 /** The device question before a first huddle, with the call preferences it reads. */
 const DeviceCheckHost = lazy(() =>
   import("../components/DeviceCheckHost.js").then((module) => ({
@@ -487,6 +500,10 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
   const deactivatedHere = useWorkspace((s) =>
     channelId ? deactivatedPartner(s.channels[channelId], s.self?.id, s.users) : null,
   );
+  /** An announcement channel this account only replies in (K23); archived says more. */
+  const onlyReplies = useWorkspace(
+    (s) => !!channelId && !s.channels[channelId]?.archived && !selfMayPostIn(s, channelId),
+  );
 
   const announcer = useMessageAnnouncer();
   const { hear, forget } = announcer;
@@ -632,7 +649,16 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
               <h2 className="shrink-0 truncate text-[16px] font-semibold leading-tight">
                 {room ? (
                   <>
-                    {activeChannel?.type === "private" ? (
+                    {activeChannel?.whoCanPost === "managers" ? (
+                      <span
+                        role="img"
+                        aria-label="Announcement channel"
+                        title="Announcement channel"
+                        className="mr-1.5 inline-flex align-[-1px] text-ink-faint"
+                      >
+                        <Icon name="megaphone" size={14} />
+                      </span>
+                    ) : activeChannel?.type === "private" ? (
                       // A lock, as the sidebar and the channel's intro draw it.
                       <span
                         role="img"
@@ -845,6 +871,8 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
                     <Courtesy>
                       <DeactivatedComposer userId={deactivatedHere} />
                     </Courtesy>
+                  ) : onlyReplies ? (
+                    <OnlyReplies />
                   ) : (
                     <Composer
                       channelId={channelId}

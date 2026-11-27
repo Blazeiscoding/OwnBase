@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import {
+  broadcastsIn,
   isRoom,
   MESSAGE_TEXT_MAX,
   offeredCommands,
@@ -22,6 +23,8 @@ import {
   OUTBOX_LIMIT,
   draftKey as draftKeyOf,
   quoteOf,
+  selfMayNotifyChannel,
+  selfMayPostIn,
   threadReplies,
   timelineMessages,
 } from "@ownbase/client-core";
@@ -84,6 +87,10 @@ interface Props {
   onLeft?: () => void;
 }
 
+/** Why a send that would notify the whole room is not sent; the words stay in the box. */
+const NOTIFY_REFUSAL =
+  "Only owners and admins can notify the whole channel here. Remove @channel or @here to send this.";
+
 /** Enter follows the device preference; @ opens mention autocomplete. */
 export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLeft }: Props) {
   const client = useClient();
@@ -97,6 +104,10 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   const channelType = useWorkspace((s) => s.channels[channelId]?.type);
   const archived = useWorkspace((s) => s.channels[channelId]?.archived ?? false);
   const room = isRoom(channelType);
+  /** Whether @channel and @here may go from here (K23). */
+  const mayNotify = useWorkspace(selfMayNotifyChannel);
+  /** In an announcement channel only its managers send a reply to the channel too (K23). */
+  const mayPostInChannel = useWorkspace((s) => selfMayPostIn(s, channelId));
   // A guest writes, but does not upload, schedule or run an app's commands.
   const guest = useWorkspace((s) => s.self?.role === "guest");
   /** The question the poll window opens with; null while it is closed. */
@@ -480,11 +491,12 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     const trimmed = text.trim();
     if ((!trimmed && attached.length === 0) || text.length > MESSAGE_TEXT_MAX) return;
     if (runningCommand.current) return;
+    if (room && !mayNotify && broadcastsIn(trimmed).size > 0) return setSendRefusal(NOTIFY_REFUSAL);
     // "[words](address)", as Discord and Markdown write a link, goes as Mrkdwn's own.
     const answer = client.send(channelId, markdownLinks(trimmed), {
       threadRootId,
       files: attached,
-      alsoSendToChannel: alsoToChannel,
+      alsoSendToChannel: alsoToChannel && mayPostInChannel,
       ...(replyTarget ? { replyTo: quoteOf(replyTarget.message, replyTarget.ping) } : {}),
     });
     if (answer.kind === "refused") {
@@ -590,6 +602,10 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
       text.length > MESSAGE_TEXT_MAX
     )
       return;
+    if (room && !mayNotify && broadcastsIn(text).size > 0) {
+      setScheduleOpen(false);
+      return setScheduleError(NOTIFY_REFUSAL);
+    }
     scheduleLock.current = true;
     setScheduling(true);
     setScheduleOpen(false);
@@ -601,7 +617,13 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     client.setDraft(draftKey, text);
     const answer = await schedules.schedule(
       { channelId, threadRootId },
-      { text, files: attached, sendAt: at.getTime(), alsoToChannel, ...(repeat ? { repeat } : {}) },
+      {
+        text,
+        files: attached,
+        sendAt: at.getTime(),
+        alsoToChannel: alsoToChannel && mayPostInChannel,
+        ...(repeat ? { repeat } : {}),
+      },
       controller.signal,
     );
     if (scheduleContext.current !== context) return;
@@ -1088,7 +1110,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
             {text.length > MESSAGE_TEXT_MAX ? " · Shorten your message to send it." : ""}
           </p>
         )}
-        {threadRootId && (
+        {threadRootId && mayPostInChannel && (
           // On a line of its own, as in Slack: in a thread panel the toolbar
           // row has no width to spare, and the checkbox wrapped beside it.
           <label className="mx-4 mb-1 flex w-fit cursor-pointer items-center gap-2 text-[13px] text-ink-dim">

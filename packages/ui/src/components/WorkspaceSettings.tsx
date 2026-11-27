@@ -3,7 +3,9 @@ import { UnsavedGuard } from "../lib/dismissGuard.js";
 import {
   WORKSPACE_NAME_MAX,
   type AccessPolicy,
+  type PermissionHolders,
   type SettingsPanel,
+  type WorkspacePermission,
   type WorkspaceCopy,
 } from "@ownbase/protocol";
 import { ApiError, type WorkspaceState } from "@ownbase/client-core";
@@ -28,6 +30,7 @@ import { WorkspaceIcon } from "./WorkspaceIcon.js";
 const SECTIONS = [
   { id: "general", label: "General" },
   { id: "joining", label: "Who can join" },
+  { id: "permissions", label: "Permissions" },
   // Only where the server's extensions add settings, for the owner (P9, P12).
   { id: "signin", label: "Sign-in" },
   { id: "compliance", label: "Compliance" },
@@ -109,6 +112,7 @@ export function WorkspaceSettings({
           </>
         )}
         {section === "joining" && <JoiningSection hostedHere={hostedHere} />}
+        {section === "permissions" && <PermissionsSection />}
         {(section === "signin" || section === "compliance") && (
           <ExtensionPanels
             panels={extensions.panels.filter((p) => sectionOf(p) === section)}
@@ -730,6 +734,115 @@ function JoiningSection({ hostedHere }: { hostedHere: boolean }) {
             you choose there who can join through it. While the public link is open, Manage hosting
             shows this same setting and can change it.
           </span>
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** Each thing the workspace can keep to its owner and admins (K23), in the words its choice uses. */
+const PERMISSIONS: { id: WorkspacePermission; title: string; hint?: string }[] = [
+  { id: "createPublicChannels", title: "Create public channels" },
+  { id: "createPrivateChannels", title: "Create private channels" },
+  {
+    id: "notifyChannel",
+    title: "Use @channel and @here",
+    hint: "These notify everyone in a channel. A message that uses them without permission is not sent.",
+  },
+  {
+    id: "invitePeople",
+    title: "Invite people to the workspace",
+    hint: "With Everyone, a member still needs your permission in People to invite. With Owners and admins, members cannot invite, whatever People says, and invite links they made stop working until you choose Everyone again.",
+  },
+];
+
+const HOLDERS: { id: PermissionHolders; label: string }[] = [
+  { id: "everyone", label: "Everyone" },
+  { id: "admins", label: "Owners and admins" },
+];
+
+/** Who may do each of four things, each saved the moment it is chosen. */
+function PermissionsSection() {
+  const client = useClient();
+  const saved = useSaved();
+  const alive = useAlive();
+  const current = useWorkspace((s) => s.workspacePermissions);
+  /** Choices made and not yet kept, shown meanwhile. */
+  const [choosing, setChoosing] = useState<Partial<typeof current>>({});
+  const [error, setError] = useState<string | null>(null);
+  const request = useRef(0);
+  const shown = { ...current, ...choosing };
+
+  async function choose(id: WorkspacePermission, holders: PermissionHolders) {
+    if (holders === shown[id]) return;
+    const ticket = ++request.current;
+    setChoosing((now) => ({ ...now, [id]: holders }));
+    setError(null);
+    const refused = await client.setWorkspacePermissions({ [id]: holders });
+    if (!alive.current) return;
+    setChoosing(({ [id]: _kept, ...rest }) => rest);
+    if (ticket !== request.current) return;
+    if (!refused) saved();
+    else setError(failureText("Permissions were not changed.", refused, "Try again."));
+  }
+
+  return (
+    <section aria-label="Permissions">
+      <p className="mb-5 text-sm text-ink-dim">
+        Choose who can do each of these. Owners and admins always can, and guests never create
+        channels or invite people. Your choice applies right away.
+      </p>
+      <div className="space-y-6">
+        {PERMISSIONS.map((permission) => (
+          <fieldset
+            key={permission.id}
+            aria-describedby={permission.hint ? `${permission.id}-hint` : undefined}
+          >
+            <legend className="mb-1.5 text-sm font-medium text-ink">{permission.title}</legend>
+            {permission.hint && (
+              <p id={`${permission.id}-hint`} className="mb-2 text-[13px] text-ink-dim">
+                {permission.hint}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              {HOLDERS.map((holders) => {
+                const chosen = shown[permission.id] === holders.id;
+                return (
+                  <label
+                    key={holders.id}
+                    className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-copper ${
+                      chosen
+                        ? "border-ink/30 bg-ink/[0.04] text-ink"
+                        : "border-edge text-ink-dim hover:border-ink/20"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name={permission.id}
+                      value={holders.id}
+                      checked={chosen}
+                      onChange={() => void choose(permission.id, holders.id)}
+                      className="sr-only"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className={`flex size-4 shrink-0 items-center justify-center rounded-full border ${
+                        chosen ? "border-copper" : "border-edge"
+                      }`}
+                    >
+                      {chosen && <span className="fc-fill size-2 rounded-full bg-copper" />}
+                    </span>
+                    {holders.label}
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        ))}
+      </div>
+      {error && (
+        <p role="alert" className="mt-4 text-sm text-alert">
+          {error}
         </p>
       )}
     </section>

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { ApiError } from "@ownbase/client-core";
+import { ApiError, selfMayInvite } from "@ownbase/client-core";
 import {
   desktopLink,
+  isAdministrator,
   mayManageInvite,
   pageLink,
   type Invite,
@@ -68,7 +69,9 @@ export function InviteDialog(props: {
   const users = useWorkspace((s) => s.users);
   const selfId = useWorkspace((s) => s.self?.id);
   const self = useWorkspace((s) => s.self);
-  const canInvite = useWorkspace((s) => s.self?.canInvite === true);
+  const canInvite = useWorkspace(selfMayInvite);
+  /** The workspace keeps inviting to its owner and admins (K23): members' codes stop working. */
+  const adminsOnly = useWorkspace((s) => s.workspacePermissions.invitePeople === "admins");
   const [invite, setInvite] = useState<Invite | null>(null);
   /** Undefined until the first answer; null when the list could not be read. */
   const [invites, setInvites] = useState<Invite[] | null | undefined>(undefined);
@@ -84,8 +87,9 @@ export function InviteDialog(props: {
       Object.values(users)
         .map((user) => `${user.id}:${user.role}:${user.canInvite}:${user.deactivated}`)
         .sort()
+        .concat(adminsOnly ? ["admins-only"] : [])
         .join("|"),
-    [users],
+    [users, adminsOnly],
   );
   const { copy, label } = useCopy();
   const shareable = useShareableServer();
@@ -394,7 +398,9 @@ export function InviteDialog(props: {
               const status =
                 inv.status !== "revoked" && author?.deactivated
                   ? "creator_deactivated"
-                  : inv.status !== "revoked" && author?.canInvite === false
+                  : inv.status !== "revoked" &&
+                      (author?.canInvite === false ||
+                        (adminsOnly && !isAdministrator(author?.role)))
                     ? "creator_not_permitted"
                     : inv.status;
               const creator =
