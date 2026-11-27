@@ -1,4 +1,4 @@
-import { endpoints } from "@ownbase/protocol";
+import { endpoints, voiceNoteField, type VoiceNote } from "@ownbase/protocol";
 import { createWriteStream, mkdirSync } from "node:fs";
 import { open, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
@@ -137,6 +137,7 @@ export function registerFiles(ctx: ServerContext) {
 
     const part = await req.file();
     if (!part) throw new HttpError(400, "no_file");
+    const voice = voiceNoteOf(part.fields.voice, part.mimetype);
 
     const id = ulid();
     let size = 0;
@@ -184,6 +185,7 @@ export function registerFiles(ctx: ServerContext) {
         size,
         width: dims?.width ?? null,
         height: dims?.height ?? null,
+        ...(voice ? { voice } : {}),
       });
       return { file };
     } catch (err) {
@@ -302,3 +304,27 @@ export function registerFiles(ctx: ServerContext) {
 }
 
 export type Files = ReturnType<typeof registerFiles>;
+
+/**
+ * The `voice` form field that marks an upload a voice message (K20), sent
+ * before the file so it is read before the bytes. Only sound can be one.
+ */
+function voiceNoteOf(field: unknown, mime: string): VoiceNote | null {
+  if (field === undefined) return null;
+  const value =
+    typeof field === "object" && field !== null && "value" in field && !Array.isArray(field)
+      ? (field as { value: unknown }).value
+      : undefined;
+  let parsed: unknown;
+  try {
+    parsed = typeof value === "string" ? JSON.parse(value) : undefined;
+  } catch {
+    parsed = undefined;
+  }
+  const voice = voiceNoteField.safeParse(parsed);
+  if (!voice.success)
+    throw new HttpError(400, "invalid_voice", "A voice message needs its length and waveform.");
+  if (!mime.toLowerCase().startsWith("audio/"))
+    throw new HttpError(400, "invalid_voice", "Only a sound file can be a voice message.");
+  return voice.data;
+}

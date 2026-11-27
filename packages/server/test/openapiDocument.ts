@@ -262,12 +262,16 @@ export function openApiDocument() {
     } else if (endpoint.body === "file") {
       requestBody = {
         required: true,
-        description: "One file, as the form's `file` field.",
+        description:
+          "One file, as the form's `file` field. A voice message (K20) sends a `voice` field before it: JSON with `durationMs` and a 64-point `waveform` from 0 to 100.",
         content: {
           "multipart/form-data": {
             schema: {
               type: "object",
-              properties: { file: { type: "string", format: "binary" } },
+              properties: {
+                voice: { type: "string", contentMediaType: "application/json" },
+                file: { type: "string", format: "binary" },
+              },
               required: ["file"],
             },
           },

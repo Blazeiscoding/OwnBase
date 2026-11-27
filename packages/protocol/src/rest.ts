@@ -14,6 +14,8 @@ import {
   POLL_OPTIONS_MAX,
   POLL_OPTIONS_MIN,
   POLL_QUESTION_MAX,
+  VOICE_MAX_MS,
+  VOICE_WAVEFORM_POINTS,
 } from "./entities.js";
 import { FILE_KINDS, SEARCH_SORTS, currentZoneName, isTimeZone } from "./search.js";
 import { idSchema } from "./socket.js";
@@ -276,6 +278,16 @@ export const sharedFilesQuery = z.object({
   channelId: idSchema.optional(),
   q: z.string().trim().max(SEARCH_WORDS_MAX).optional(),
 });
+/**
+ * An upload's `voice` form field, as JSON, sent before the file: it marks an
+ * audio file as a voice message, with its length and waveform (K20).
+ */
+export const voiceNoteField = z
+  .object({
+    durationMs: z.number().int().min(1).max(VOICE_MAX_MS),
+    waveform: z.array(z.number().int().min(0).max(100)).length(VOICE_WAVEFORM_POINTS),
+  })
+  .strict();
 export const followedThreadsQuery = savedMessagesQuery.extend({
   unreadOnly: z.enum(["true", "false"]).default("false"),
 });
