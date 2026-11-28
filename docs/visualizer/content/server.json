@@ -1222,6 +1222,17 @@
       "concepts": ["limits", "shared rule", "first load", "untangle round 2"]
     },
     {
+      "path": "packages/protocol/src/profile.ts",
+      "plain": "Names how long pronouns, a title, About and a phone number may be, and tidies each before it is kept.",
+      "summary": "Profile field limits (K27), oneLine and aboutText.",
+      "details": [
+        "rest.ts's PATCH /api/me schema uses them, and so do SCIM provisioning and the Slack import, which cut a value to fit rather than refuse it.",
+        "oneLine turns runs of spaces and line breaks into one space, for pronouns, a title and a phone number.",
+        "aboutText writes each mention token out as plain words, so About never notifies anyone."
+      ],
+      "concepts": ["limits", "profiles", "shared rule"]
+    },
+    {
       "path": "packages/protocol/src/messageRules.ts",
       "plain": "Decides who may edit or delete a message, and whom a message names, with the same rule in the app and on the server.",
       "summary": "The edit and delete rules the server enforces and the message menu offers.",
