@@ -429,6 +429,17 @@
       "concepts": ["selectors", "unread", "untangle U1"]
     },
     {
+      "path": "packages/client-core/src/moderation.ts",
+      "plain": "Whether a time out keeps this account from writing in a conversation, and until when slowmode holds its next message.",
+      "summary": "selfTimedOutIn and slowmodeUntil (K24), from the entry point @ownbase/client-core/moderation.",
+      "details": [
+        "selfTimedOutIn reads the time out against the server's clock, since the server says nothing when one ends, and leaves a direct message whose others are all owners or admins open.",
+        "slowmodeUntil follows the server's rule from this account's own messages and those still sending: a thread has a window of its own, and a reply also sent to the channel meets the channel's too. Those who manage the channel are not held.",
+        "Its own entry point rather than the index, which is on the app's first screen with everything it names; only the composer's lazily fetched limits ask it."
+      ],
+      "concepts": ["slowmode", "time outs", "K24"]
+    },
+    {
       "path": "packages/client-core/src/messageCache.ts",
       "plain": "Where the app keeps the messages it has loaded: each one once, with the channel timelines and threads listing them by id, and the one place that applies changes to them.",
       "summary": "MessageCache, reduceMessages, keepMessages, windowTimeline and the timelineMessages, threadReplies and threadRootMessage selectors.",
@@ -2715,9 +2726,9 @@
     {
       "path": "packages/ui/src/components/Blocking.tsx",
       "plain": "What stands in for the message box in a direct message with someone blocked, and the list of blocked people in Account settings.",
-      "summary": "BlockedComposer and BlockedPeople, both with Unblock (E12); DeactivatedComposer; OnlyReplies (K23); SlowmodeLine and TimedOut (K24).",
+      "summary": "BlockedComposer and BlockedPeople, both with Unblock (E12); DeactivatedComposer; OnlyReplies (K23); ComposerLimits (K24).",
       "details": [
-        "SlowmodeLine sits above the composer in a slowed channel: how often each person may send, and while this account waits, a countdown. Send pressed meanwhile is told to a screen reader once. TimedOut takes the composer's place while an admin has the reader timed out, with when it ends and the reason given.",
+        "ComposerLimits sits above the composer wherever slowmode or a time out could touch it. In a slowed channel it says how often each person may send, and while this account waits, counts down; it gives the composer the check that keeps a message inside the window in the box, and says so once to a screen reader. While an admin has the reader timed out it takes the composer's place, with when it ends and the reason given, and gives it back at the end.",
         "OnlyReplies takes the composer's place in an announcement channel the reader does not manage: only its managers and admins post there, and everyone can still reply in threads. Like the others it is fetched when first shown.",
         "BlockedComposer takes the composer's place in a one-to-one DM with someone blocked: it says so, and Unblock brings the composer back. BlockedPeople lists everyone blocked under Security, each with Unblock, and says when there is nobody; it is absent where the server does not block.",
         "Both unblock through setBlocked and say when that did not work."

@@ -1,7 +1,6 @@
 import type {
   AccessPolicy,
   WorkspacePermissions,
-  Timeout,
   Channel,
   ChannelPrefs,
   ChannelRemoval,
@@ -18,6 +17,7 @@ import type {
   SidebarSection,
   UserGroup,
 } from "./entities.js";
+import type { Timeout } from "./moderation.js";
 import type { HuddleAskRefusal, HuddleRing, HuddleSignal } from "./huddle.js";
 import type { MemberNotice } from "./plan.js";
 import type { NotifySchedule } from "./notifySchedule.js";

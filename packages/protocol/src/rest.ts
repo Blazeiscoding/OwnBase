@@ -14,10 +14,8 @@ import {
   POLL_OPTIONS_MAX,
   POLL_OPTIONS_MIN,
   POLL_QUESTION_MAX,
-  SLOWMODE_CHOICES,
-  TIMEOUT_CHOICES,
-  TIMEOUT_REASON_MAX,
 } from "./entities.js";
+import { SLOWMODE_CHOICES, TIMEOUT_CHOICES, TIMEOUT_REASON_MAX } from "./moderation.js";
 import { FILE_KINDS, SEARCH_SORTS, currentZoneName, isTimeZone } from "./search.js";
 import { idSchema } from "./socket.js";
 import { appEventType } from "./appEvents.js";
@@ -340,9 +338,12 @@ export const updateChannelBody = z.object({
   slowmodeSeconds: z.literal(SLOWMODE_CHOICES).optional(),
 });
 
-/** Timing someone out for an hour, a day or a week, with a reason for them to read (K24). */
+/**
+ * Timing someone out for an hour, a day or a week, with a reason for them to
+ * read, or ending it early with 0 (K24).
+ */
 export const timeOutBody = z.object({
-  seconds: z.literal(TIMEOUT_CHOICES),
+  seconds: z.literal([0, ...TIMEOUT_CHOICES]),
   reason: z.string().trim().max(TIMEOUT_REASON_MAX).optional(),
 });
 

@@ -274,6 +274,10 @@ function createPreferences(platform: Platform) {
     },
     retry: () => (store.getState().saving ? initialization : (initialization = load())),
     joinHuddle: async (client, channelId, stillWanted = () => true) => {
+      // Before the device question and the microphone, which the server would only refuse (K24).
+      const { timeout, clockSkewMs } = client.state;
+      if (timeout && timeout.until - (clockSkewMs ?? 0) > Date.now())
+        throw new Error("You're timed out, so you can't start or join calls until it ends.");
       // Wait for the latest choice, even if the read a Retry replaced stays hung.
       while (!store.getState().loaded || store.getState().saving) {
         await new Promise<void>((resolve) => {

@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { slowmodeEvery, slowmodeLeft, type ID } from "@ownbase/protocol";
 import { selfIsAdministrator } from "@ownbase/client-core";
+import { selfTimedOutIn, slowmodeUntil } from "@ownbase/client-core/moderation";
 import { useClient, useWorkspace } from "../context.js";
 import { settingMark } from "../lib/accountSections.js";
 import { Avatar } from "./Avatar.js";
@@ -90,67 +91,94 @@ export function OnlyReplies() {
 }
 
 /**
- * Near the composer in a slowed channel (K24): how often each person may
- * send, and, while this account waits, how long is left. Send pressed
- * meanwhile is said once to a screen reader, not every second.
+ * Above the composer wherever slowmode or a time out could touch it (K24).
+ * A time out stands in for the composer, which `onTimedOut` hides, saying
+ * until when and why, except in a direct message with an owner or admin; it
+ * goes at its end, which the server does not announce. Slowmode puts a line
+ * above the composer and gives it `hold`, which keeps a message inside the
+ * window in the box.
  */
-export function SlowmodeLine(props: { seconds: number; until: number; asked: number }) {
+export function ComposerLimits(props: {
+  channelId: ID;
+  threadRootId?: ID;
+  alsoToChannel: boolean;
+  hold: RefObject<(() => boolean) | null>;
+  onTimedOut: (timedOut: boolean) => void;
+}) {
+  const { channelId, threadRootId, alsoToChannel, hold, onTimedOut } = props;
   const [now, setNow] = useState(Date.now);
+  const timeout = useWorkspace((s) => s.timeout);
+  const skew = useWorkspace((s) => s.clockSkewMs ?? 0);
+  const timedOut = useWorkspace((s) => selfTimedOutIn(s, channelId, now));
+  const seconds = useWorkspace((s) => s.channels[channelId]?.slowmodeSeconds ?? 0);
+  const until = useWorkspace((s) => slowmodeUntil(s, channelId, threadRootId, alsoToChannel));
+  /** Send pressed while waiting, with the words then said to a screen reader. */
+  const [asked, setAsked] = useState<{ at: number; words: string } | null>(null);
+  const end = timeout ? timeout.until - skew : 0;
+  // A second's tick while counting down; one wake-up when a time out ends.
+  const next = until > now ? 250 : end > now ? Math.min(end - now, 2 ** 31 - 1) : null;
   useEffect(() => {
-    setNow(Date.now());
-    if (props.until <= Date.now()) return;
-    const timer = setInterval(() => {
-      setNow(Date.now());
-      if (Date.now() >= props.until) clearInterval(timer);
-    }, 250);
-    return () => clearInterval(timer);
-  }, [props.until]);
-  const left = Math.ceil((props.until - now) / 1000);
+    if (next === null) return;
+    const timer = setTimeout(() => setNow(Date.now()), next);
+    return () => clearTimeout(timer);
+  }, [next, now]);
+  const left = Math.ceil((until - now) / 1000);
   const waiting = left > 0 ? `You can send again in ${slowmodeLeft(left)}.` : null;
-  const [said, setSaid] = useState<{ asked: number; words: string } | null>(null);
-  if (props.asked > 0 && said?.asked !== props.asked && waiting)
-    setSaid({ asked: props.asked, words: waiting });
+  useEffect(() => {
+    hold.current = () => {
+      const wait = Math.ceil((until - Date.now()) / 1000);
+      if (wait <= 0) {
+        setAsked(null);
+        return false;
+      }
+      setNow(Date.now());
+      setAsked({ at: Date.now(), words: `You can send again in ${slowmodeLeft(wait)}.` });
+      return true;
+    };
+    return () => {
+      hold.current = null;
+    };
+  }, [hold, until]);
+
+  useEffect(() => {
+    onTimedOut(timedOut);
+    return () => onTimedOut(false);
+  }, [onTimedOut, timedOut]);
+
+  if (timedOut && timeout)
+    return (
+      <div className="shrink-0 px-4 pb-5">
+        <div className="flex items-start gap-3 rounded-xl border border-edge bg-ink/[0.03] px-4 py-3 text-sm text-ink-dim">
+          <Icon name="clock" size={16} className="mt-0.5 shrink-0 text-ink-faint" />
+          <div className="min-w-0">
+            <p>
+              You're timed out until {sameDay(end, now) ? formatTime(end) : formatReminderTime(end)}
+              . You can still read.
+            </p>
+            {timeout.reason && (
+              <p dir="auto" className="mt-1 break-words text-ink-faint">
+                Reason: {timeout.reason}
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  if (seconds === 0) return null;
   return (
     <p
-      className={`mb-2 flex items-center gap-1.5 text-xs ${
-        waiting && said?.asked === props.asked ? "text-ink" : "text-ink-faint"
+      className={`flex shrink-0 items-center gap-1.5 px-5 pb-1.5 text-xs ${
+        waiting && asked ? "text-ink" : "text-ink-faint"
       }`}
     >
       <Icon name="clock" size={13} className="shrink-0" />
-      {waiting ?? `Slowmode is on: one message every ${slowmodeEvery(props.seconds)}.`}
-      {said && (
-        <span key={said.asked} role="alert" className="sr-only">
-          {said.words}
+      {waiting ?? `Slowmode is on: one message every ${slowmodeEvery(seconds)}.`}
+      {asked && (
+        <span key={asked.at} role="alert" className="sr-only">
+          {asked.words}
         </span>
       )}
     </p>
-  );
-}
-
-/**
- * In place of the composer while an admin has this account timed out (K24):
- * until when, and why, when they said.
- */
-export function TimedOut() {
-  const timeout = useWorkspace((s) => s.timeout);
-  const skew = useWorkspace((s) => s.clockSkewMs ?? 0);
-  if (!timeout) return null;
-  const end = timeout.until - skew;
-  const when = sameDay(end, Date.now()) ? formatTime(end) : formatReminderTime(end);
-  return (
-    <div className="shrink-0 px-4 pb-5">
-      <div className="flex items-start gap-3 rounded-xl border border-edge bg-ink/[0.03] px-4 py-3 text-sm text-ink-dim">
-        <Icon name="clock" size={16} className="mt-0.5 shrink-0 text-ink-faint" />
-        <div className="min-w-0">
-          <p>You're timed out until {when}. You can still read.</p>
-          {timeout.reason && (
-            <p dir="auto" className="mt-1 break-words text-ink-faint">
-              Reason: {timeout.reason}
-            </p>
-          )}
-        </div>
-      </div>
-    </div>
   );
 }
 

@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ReadySnapshot, ServerToClient, User } from "@ownbase/protocol";
+import type { Channel, ReadySnapshot, ServerToClient, User } from "@ownbase/protocol";
 import { DEFAULT_WORKSPACE_PERMISSIONS } from "@ownbase/protocol";
 import { WorkspaceClient } from "../src/index.js";
+import { selfTimedOutIn } from "../src/moderation.js";
 import { network } from "./network.js";
 
 const net = network({ offline: true });
 
 /**
  * A time out ends by itself (K24), and the server says nothing when it does,
- * so the client puts it away at its end by the server's clock.
+ * so the client reads it against the server's clock.
  */
 const self: User = {
   id: "U1",
@@ -21,6 +22,17 @@ const self: User = {
   isBot: false,
   deactivated: false,
   dndUntil: null,
+  createdAt: 0,
+};
+
+const room: Channel = {
+  id: "C1",
+  type: "public",
+  name: "general",
+  topic: "",
+  description: "",
+  creatorId: "U2",
+  archived: false,
   createdAt: 0,
 };
 
@@ -77,35 +89,35 @@ function client() {
 }
 
 describe("a time out", () => {
-  it("is put away at its end, by the server's clock", () => {
+  it("ends at its time by the server's clock, with nothing said", () => {
     vi.useFakeTimers({ now: 1_000_000 });
     const { client: c, receive } = client();
     // The server's clock runs a minute ahead of this device's.
-    receive(ready({ serverTime: 1_060_000, timeout: { until: 1_060_000 + 3_600_000 } }));
+    receive(
+      ready({
+        serverTime: 1_060_000,
+        channels: [room],
+        timeout: { until: 1_060_000 + 3_600_000 },
+      }),
+    );
     expect(c.state.timeout).toEqual({ until: 4_660_000 });
-    vi.advanceTimersByTime(3_600_000 - 1);
-    expect(c.state.timeout).not.toBeNull();
-    vi.advanceTimersByTime(1);
-    expect(c.state.timeout).toBeNull();
+    expect(selfTimedOutIn(c.state, room.id)).toBe(true);
+    expect(selfTimedOutIn(c.state, room.id, 1_000_000 + 3_600_000 - 1)).toBe(true);
+    expect(selfTimedOutIn(c.state, room.id, 1_000_000 + 3_600_000)).toBe(false);
   });
 
   it("follows the server when an admin gives one or ends it early", () => {
-    vi.useFakeTimers({ now: 1_000_000 });
     const { client: c, receive } = client();
     receive(ready({}));
     expect(c.state.timeout).toBeNull();
-    receive({
-      type: "ephemeral",
-      event: { type: "timeout", timeout: { until: 2_000_000, reason: "Too many links" } },
-    });
-    expect(c.state.timeout).toEqual({ until: 2_000_000, reason: "Too many links" });
+    const timeout = { until: Date.now() + 3_600_000, reason: "Too many links" };
+    receive({ type: "ephemeral", event: { type: "timeout", timeout } });
+    expect(c.state.timeout).toEqual(timeout);
     receive({ type: "ephemeral", event: { type: "timeout", timeout: null } });
     expect(c.state.timeout).toBeNull();
-    // The ended one's timer is gone with it, and a later one keeps its own.
-    receive({ type: "ephemeral", event: { type: "timeout", timeout: { until: 3_000_000 } } });
-    vi.advanceTimersByTime(1_000_000);
-    expect(c.state.timeout).toEqual({ until: 3_000_000 });
-    vi.advanceTimersByTime(1_000_000);
+    // A new snapshot without one clears it too.
+    receive({ type: "ephemeral", event: { type: "timeout", timeout } });
+    receive(ready({}));
     expect(c.state.timeout).toBeNull();
   });
 });

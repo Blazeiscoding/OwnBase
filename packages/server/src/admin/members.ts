@@ -104,8 +104,26 @@ export function registerMemberAdmin(
     return target;
   };
 
+  /** Ends someone's time out early; nothing changes, nor is recorded, for one not timed out. */
+  const endTimeout = (me: User, target: User): { timeout: null } => {
+    const ended = store.transaction(() => {
+      if (!store.people.timeout(target.id)) return false;
+      store.people.setTimeout(target.id, null);
+      store.audit.record({
+        actorId: me.id,
+        action: "user.timeout_ended",
+        targetType: "user",
+        targetId: target.id,
+      });
+      return true;
+    });
+    if (ended) gateway.tellPerson(target.id, { type: "timeout", timeout: null });
+    return { timeout: null };
+  };
+
   route(endpoints.timeOutUser, async ({ user: me, params, body }) => {
     const target = timeoutTarget(me, params.id);
+    if (body.seconds === 0) return endTimeout(me, target);
     const reason = body.reason?.trim();
     const timeout: Timeout = {
       until: Date.now() + body.seconds * 1000,
@@ -123,23 +141,6 @@ export function registerMemberAdmin(
     });
     gateway.tellPerson(target.id, { type: "timeout", timeout });
     return { timeout };
-  });
-
-  route(endpoints.endUserTimeout, async ({ user: me, params }) => {
-    const target = timeoutTarget(me, params.id);
-    const ended = store.transaction(() => {
-      if (!store.people.timeout(target.id)) return false;
-      store.people.setTimeout(target.id, null);
-      store.audit.record({
-        actorId: me.id,
-        action: "user.timeout_ended",
-        targetType: "user",
-        targetId: target.id,
-      });
-      return true;
-    });
-    if (ended) gateway.tellPerson(target.id, { type: "timeout", timeout: null });
-    return { ok: true as const };
   });
 
   route(endpoints.updateUserAdmin, async ({ user: me, body, params }) => {

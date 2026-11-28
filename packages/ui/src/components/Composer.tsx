@@ -25,8 +25,6 @@ import {
   quoteOf,
   selfMayNotifyChannel,
   selfMayPostIn,
-  selfTimedOutIn,
-  slowmodeUntil,
   threadReplies,
   timelineMessages,
 } from "@ownbase/client-core";
@@ -77,12 +75,9 @@ const TimePopover = lazy(() =>
 const PollDialog = lazy(() =>
   import("./PollDialog.js").then((module) => ({ default: module.PollDialog })),
 );
-// Slowmode's line and a time out's stand-in (K24), with the other stand-ins.
-const SlowmodeLine = lazy(() =>
-  import("./Blocking.js").then((module) => ({ default: module.SlowmodeLine })),
-);
-const TimedOut = lazy(() =>
-  import("./Blocking.js").then((module) => ({ default: module.TimedOut })),
+// Slowmode and time outs (K24), with the other stand-ins for the composer.
+const Limits = lazy(() =>
+  import("./Blocking.js").then((module) => ({ default: module.ComposerLimits })),
 );
 // And running a command the app answers itself; fetched as the workspace opens.
 const appCommands = preloadable(() => import("../lib/appCommands.js"));
@@ -152,11 +147,11 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   const [preview, setPreview] = useState(false);
   /** Replies only: also show this one in the channel's own timeline. */
   const [alsoToChannel, setAlsoToChannel] = useState(false);
-  const timedOut = useWorkspace((s) => selfTimedOutIn(s, channelId));
-  const slowSeconds = useWorkspace((s) => s.channels[channelId]?.slowmodeSeconds ?? 0);
-  const slowUntil = useWorkspace((s) => slowmodeUntil(s, channelId, threadRootId, alsoToChannel));
-  /** Send pressed while slowmode holds the next message: the line says how long is left. */
-  const [slowAsked, setSlowAsked] = useState(0);
+  const limited = useWorkspace((s) => !!s.timeout || !!s.channels[channelId]?.slowmodeSeconds);
+  /** Slowmode's, once fetched: whether the next message waits, saying how long if so. */
+  const slowHold = useRef<() => boolean>(null);
+  /** A time out stands in for the composer here; said by Limits once fetched. */
+  const [timedOut, setTimedOut] = useState(false);
   const [attachmentNote, setAttachmentNote] = useState<string | null>(null);
   /** Why the last send was not taken, while the draft waits in the box. */
   const [sendRefusal, setSendRefusal] = useState<string | null>(null);
@@ -507,7 +502,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     if (runningCommand.current) return;
     if (room && !mayNotify && broadcastsIn(trimmed).size > 0) return setSendRefusal(NOTIFY_REFUSAL);
     // Kept in the box, never sent by itself once the wait is over.
-    if (slowUntil > Date.now() && !parseCommand(trimmed)) return setSlowAsked((n) => n + 1);
+    if (!parseCommand(trimmed) && slowHold.current?.()) return;
     // "[words](address)", as Discord and Markdown write a link, goes as Mrkdwn's own.
     const answer = client.send(channelId, markdownLinks(trimmed), {
       threadRootId,
@@ -786,14 +781,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     </span>
   );
 
-  if (timedOut)
-    return (
-      <Suspense fallback={null}>
-        <TimedOut />
-      </Suspense>
-    );
-
-  return (
+  const composer = (
     <div ref={shell} className="composer-shell @container relative shrink-0 px-4 pb-5">
       {dropArea && (
         <div
@@ -867,11 +855,6 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
         <p role="alert" className="mb-2 text-sm text-ink-dim">
           {sendRefusal}
         </p>
-      )}
-      {slowSeconds > 0 && (
-        <Suspense fallback={null}>
-          <SlowmodeLine seconds={slowSeconds} until={slowUntil} asked={slowAsked} />
-        </Suspense>
       )}
       {/* Gone once the words it was asked with change. */}
       {commandCheck?.key === draftKey && commandCheck.text === text && (
@@ -1287,6 +1270,22 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
         </ErrorBoundary>
       )}
     </div>
+  );
+  return (
+    <>
+      {limited && (
+        <Suspense fallback={null}>
+          <Limits
+            channelId={channelId}
+            threadRootId={threadRootId}
+            alsoToChannel={alsoToChannel}
+            hold={slowHold}
+            onTimedOut={setTimedOut}
+          />
+        </Suspense>
+      )}
+      {!timedOut && composer}
+    </>
   );
 }
 

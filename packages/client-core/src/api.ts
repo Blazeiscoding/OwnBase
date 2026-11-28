@@ -219,16 +219,9 @@ export class Api {
     return this.http.json(endpoints.disableTwoStep, { body: { password } });
   }
 
-  /** Times someone out for an hour, a day or a week (K24); they hear `timeout`. */
-  timeOutUser(userId: ID, seconds: TimeoutSeconds, reason?: string) {
-    return this.http.json(endpoints.timeOutUser, {
-      params: { id: userId },
-      body: { seconds, ...(reason ? { reason } : {}) },
-    });
-  }
-
-  endUserTimeout(userId: ID) {
-    return this.http.json(endpoints.endUserTimeout, { params: { id: userId } });
+  /** Times someone out (K24), or with 0 seconds ends it; they hear `timeout`. */
+  timeOutUser(userId: ID, body: { seconds: TimeoutSeconds | 0; reason?: string }) {
+    return this.http.json(endpoints.timeOutUser, { params: { id: userId }, body });
   }
 
   resetTwoStep(userId: ID) {

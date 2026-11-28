@@ -296,9 +296,7 @@ describe("a time out", () => {
     expect(listed.data.users.find((u) => u.id === sam.id)?.timeout).toEqual(ready.timeout);
     expect(listed.data.users.find((u) => u.id === alex.id)).not.toHaveProperty("timeout");
 
-    expect((await call(`/api/admin/users/${sam.id}/timeout`, priya.token, "DELETE")).status).toBe(
-      200,
-    );
+    expect((await timeOut(priya.token, sam.id, { seconds: 0 })).status).toBe(200);
     await expect
       .poll(() =>
         frames.some(
@@ -308,7 +306,7 @@ describe("a time out", () => {
       .toBe(true);
     expect((await post(sam.token, general(), { text: "thanks" })).status).toBe(201);
     // Ending one that is not running records nothing.
-    await call(`/api/admin/users/${sam.id}/timeout`, priya.token, "DELETE");
+    await timeOut(priya.token, sam.id, { seconds: 0 });
 
     const entries = server.store.audit
       .list({ limit: 10 })

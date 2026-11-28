@@ -50,13 +50,9 @@ export class AdminActions {
     return doneOf(() => this.api.resetTwoStep(userId));
   }
 
-  /** Times someone out (K24), giving back until when. */
-  timeOut(userId: ID, seconds: TimeoutSeconds, reason?: string) {
-    return answerOf(async () => (await this.api.timeOutUser(userId, seconds, reason)).timeout);
-  }
-
-  endTimeout(userId: ID) {
-    return doneOf(() => this.api.endUserTimeout(userId));
+  /** Times someone out (K24), or with 0 seconds ends it, giving back what stands then. */
+  timeOut(userId: ID, seconds: TimeoutSeconds | 0, reason?: string) {
+    return answerOf(async () => (await this.api.timeOutUser(userId, { seconds, reason })).timeout);
   }
 
   transferOwnership(userId: ID) {

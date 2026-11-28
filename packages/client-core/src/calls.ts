@@ -73,11 +73,6 @@ export class Calls {
     const attempt = this.huddleAttempt;
     const selfId = this.state.self?.id;
     if (!selfId) return;
-    // Before the microphone is asked for, which the server would only refuse (K24).
-    if (this.state.timeout)
-      throw new HuddleJoinRefusedError(
-        "You're timed out, so you can't start or join calls until it ends.",
-      );
     this.store.setState({ huddleEnded: null, ringNotice: null });
 
     let config: RTCConfiguration;

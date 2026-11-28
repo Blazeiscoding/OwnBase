@@ -2,7 +2,6 @@ import { bytes, endpoint, json, text, type EndpointSpec } from "./endpoint.js";
 import type {
   AccessPolicy,
   WorkspacePermissions,
-  Timeout,
   App,
   AuditEntry,
   Channel,
@@ -38,6 +37,7 @@ import type {
   WorkspaceCopy,
   WorkspaceStatus,
 } from "./entities.js";
+import type { Timeout } from "./moderation.js";
 import type { CallLogEntry } from "./huddle.js";
 import type { UnreadSummary } from "./rest.js";
 import type { NotifySchedule } from "./notifySchedule.js";
@@ -1319,22 +1319,14 @@ export const endpoints = {
    * Times someone out for an hour, a day or a week (K24): they keep reading,
    * but do not post, react or join calls, and write only to owners and
    * admins. Owners, admins and apps cannot be timed out. A second time out
-   * replaces the first. They hear `timeout`.
+   * replaces the first, and `seconds: 0` ends one early. They hear `timeout`.
    */
   timeOutUser: endpoint({
     method: "PUT",
     path: "/api/admin/users/:id/timeout",
     access: "admin",
     body: "timeOutBody",
-    answer: json<{ timeout: Timeout }>(),
-  }),
-
-  /** Ends someone's time out before its time (K24); nothing changes for someone not timed out. */
-  endUserTimeout: endpoint({
-    method: "DELETE",
-    path: "/api/admin/users/:id/timeout",
-    access: "admin",
-    answer: json<{ ok: true }>(),
+    answer: json<{ timeout: Timeout | null }>(),
   }),
 
   /**

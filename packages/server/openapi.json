@@ -4010,7 +4010,7 @@
           "admin"
         ],
         "summary": "Times someone out for an hour, a day or a week (K24): they keep reading, but do not post, react or join calls, and write only to owners and admins.",
-        "description": "Times someone out for an hour, a day or a week (K24): they keep reading, but do not post, react or join calls, and write only to owners and admins. Owners, admins and apps cannot be timed out. A second time out replaces the first. They hear `timeout`.\n\nNeeds an administrator or the owner.",
+        "description": "Times someone out for an hour, a day or a week (K24): they keep reading, but do not post, react or join calls, and write only to owners and admins. Owners, admins and apps cannot be timed out. A second time out replaces the first, and `seconds: 0` ends one early. They hear `timeout`.\n\nNeeds an administrator or the owner.",
         "x-access": "admin",
         "security": [
           {
@@ -4037,38 +4037,6 @@
             }
           }
         },
-        "responses": {
-          "200": {
-            "description": "Done."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      },
-      "delete": {
-        "operationId": "deleteAdminUsersByIdTimeout",
-        "tags": [
-          "admin"
-        ],
-        "summary": "Ends someone's time out before its time (K24); nothing changes for someone not timed out.",
-        "description": "Ends someone's time out before its time (K24); nothing changes for someone not timed out.\n\nNeeds an administrator or the owner.",
-        "x-access": "admin",
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "description": "Done."
@@ -7464,6 +7432,7 @@
           "seconds": {
             "type": "number",
             "enum": [
+              0,
               3600,
               86400,
               604800

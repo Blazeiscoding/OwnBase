@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
-import { Api, selfTimedOutIn, slowmodeUntil, WorkspaceClient } from "../src/index.js";
+import { Api, WorkspaceClient } from "../src/index.js";
+import { selfTimedOutIn, slowmodeUntil } from "../src/moderation.js";
 
 /**
  * Slowmode and time outs (K24) as the client holds them: until when its next
@@ -96,7 +97,7 @@ describe("a time out", () => {
     const dm = await member.openDm([ownerId]);
     if (dm instanceof Error) throw dm;
     const timeout = await owner.admin.timeOut(memberId, 3600, "Too many links");
-    if (timeout instanceof Error) throw timeout;
+    if (!timeout || timeout instanceof Error) throw new Error("not timed out");
     await expect.poll(() => member.state.timeout).toEqual(timeout);
     expect(timeout.reason).toBe("Too many links");
     expect(selfTimedOutIn(member.state, generalId)).toBe(true);
@@ -124,13 +125,7 @@ describe("a time out", () => {
     const message = Object.values(member.state.messages).find((m) => m.text === "Welcome")!;
     expect((await member.toggleReaction(message, "👍"))?.code).toBe("timed_out");
 
-    // Before the microphone is asked for.
-    await expect(member.joinHuddle(generalId)).rejects.toThrow(
-      "You're timed out, so you can't start or join calls until it ends.",
-    );
-    expect(member.state.huddleEnded).toBeNull();
-
-    expect(await owner.admin.endTimeout(memberId)).toBeNull();
+    expect(await owner.admin.timeOut(memberId, 0)).toBeNull();
     await expect.poll(() => member.state.timeout).toBeNull();
     expect(selfTimedOutIn(member.state, generalId)).toBe(false);
   });

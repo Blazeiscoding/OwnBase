@@ -218,10 +218,10 @@ export function PeopleDialog({ onClose }: { onClose: () => void }) {
     setError(null);
     setNotice(null);
     setBusy(person.id);
-    const failed = await client.admin.endTimeout(person.id);
+    const failed = await client.admin.timeOut(person.id, 0);
     if (!alive.current) return;
     setBusy(null);
-    if (failed) return setError(changeError(failed, person.displayName));
+    if (failed instanceof ApiError) return setError(changeError(failed, person.displayName));
     setPeople(
       (list) => list?.map((p) => (p.id === person.id ? { ...p, timeout: undefined } : p)) ?? list,
     );

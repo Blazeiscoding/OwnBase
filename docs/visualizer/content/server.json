@@ -1210,6 +1210,17 @@
       "concepts": ["authorization", "delegated managers", "shared policy"]
     },
     {
+      "path": "packages/protocol/src/moderation.ts",
+      "plain": "The slowmode waits a channel can have and how long an admin can time someone out for, and how those waits are said.",
+      "summary": "SLOWMODE_CHOICES, TIMEOUT_CHOICES, the Timeout shape, and slowmodeEvery and slowmodeLeft for the words (K24).",
+      "details": [
+        "The request schemas accept only these choices, and Channel details and People offer only these.",
+        "slowmodeEvery says a wait as \"30 seconds\" or \"5 minutes\"; slowmodeLeft says what is left as \"18 s\" or \"4 min 5 s\", in the composer's countdown and the server's refusal alike.",
+        "A file of its own so the app fetches it with the settings and lines that use it, not on its first screen."
+      ],
+      "concepts": ["slowmode", "time outs", "K24"]
+    },
+    {
       "path": "packages/protocol/src/pageLinks.ts",
       "plain": "Builds and reads the links that open a place in the app, such as an invite, a password reset or one message, the same way everywhere.",
       "summary": "PageLink, pageHash/readPageHash, pageLink, desktopLink and the id pattern every link carries.",

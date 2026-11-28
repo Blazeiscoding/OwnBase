@@ -169,6 +169,12 @@ describe("a time out", () => {
     // Ended early, the composer is back.
     act(() => workspace.store.setState({ timeout: null }));
     expect(await screen.findByRole("textbox", { name: "Message" })).toBeVisible();
+
+    // And at its end, though nothing says so.
+    act(() => workspace.store.setState({ timeout: { until: Date.now() + 300 } }));
+    expect(await screen.findByText(/^You're timed out until/)).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+    expect(await screen.findByRole("textbox", { name: "Message" })).toBeVisible();
   });
 
   it("leaves the composer in a direct message with the owner, not with a member", async () => {
@@ -237,10 +243,11 @@ describe("People, Time out", () => {
     vi.spyOn(workspace.api, "listAudit").mockResolvedValue({ entries: [], nextCursor: null });
     const timeOut = vi
       .spyOn(workspace.api, "timeOutUser")
-      .mockImplementation(async (_id, seconds, reason) => ({
-        timeout: { until: Date.now() + seconds * 1000, ...(reason ? { reason } : {}) },
+      .mockImplementation(async (_id, { seconds, reason }) => ({
+        timeout: seconds
+          ? { until: Date.now() + seconds * 1000, ...(reason ? { reason } : {}) }
+          : null,
       }));
-    const end = vi.spyOn(workspace.api, "endUserTimeout").mockResolvedValue({ ok: true });
     render(
       <ClientContext.Provider value={workspace}>
         <NavigationContext.Provider
@@ -252,7 +259,7 @@ describe("People, Time out", () => {
     );
     const root = screen.getByRole("dialog", { name: "People" });
     await within(root).findByText("@sam");
-    return { dialog: within(root), root, timeOut, end, user: userEvent.setup() };
+    return { dialog: within(root), root, timeOut, user: userEvent.setup() };
   }
 
   it("times a member out for as long as chosen, with a reason", async () => {
@@ -266,7 +273,7 @@ describe("People, Time out", () => {
     await user.click(dialog.getByRole("radio", { name: "1 day" }));
     await user.type(dialog.getByRole("textbox", { name: "Reason (optional)" }), "Spamming links");
     await user.click(dialog.getByRole("button", { name: "Time out" }));
-    expect(timeOut).toHaveBeenCalledWith(sam.id, 86_400, "Spamming links");
+    expect(timeOut).toHaveBeenCalledWith(sam.id, { seconds: 86_400, reason: "Spamming links" });
     expect(
       await dialog.findByText(/^Sam is timed out until tomorrow at .+\. They can still read\.$/),
     ).toHaveAttribute("role", "status");
@@ -274,12 +281,12 @@ describe("People, Time out", () => {
   });
 
   it("ends one early, and offers neither to an owner", async () => {
-    const { dialog, end, user } = await people({ until: Date.now() + 3600_000 });
+    const { dialog, timeOut, user } = await people({ until: Date.now() + 3600_000 });
     const row = dialog.getByText("@sam").closest("li")!;
     expect(row).toHaveTextContent("timed out until");
     await user.click(within(row).getByRole("button", { name: "Actions for Sam" }));
     await user.click(screen.getByRole("menuitem", { name: "End time out" }));
-    expect(end).toHaveBeenCalledWith(sam.id);
+    expect(timeOut).toHaveBeenCalledWith(sam.id, { seconds: 0 });
     expect(
       await dialog.findByText("Sam's time out has ended. They can post again."),
     ).toHaveAttribute("role", "status");

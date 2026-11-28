@@ -156,7 +156,7 @@ export interface WorkspaceState extends MessageCache {
   emojiAddingAdminsOnly: boolean;
   /** What the owner and admins keep to themselves (K23), as the server last said. */
   workspacePermissions: WorkspacePermissions;
-  /** This account's time out while it lasts (K24), by the server's clock. */
+  /** This account's time out as the server last said (K24); it ends at `until`, unannounced. */
   timeout: Timeout | null;
   /** The workspace's user groups by id, with who is in each (J13); none for a guest. */
   userGroups: Record<ID, UserGroup>;
