@@ -231,6 +231,11 @@ export function SuggestionChoices({
               <span className="font-medium">{option.user.displayName}</span>
               <span className="font-mono text-xs text-ink-faint">@{option.user.handle}</span>
               {option.user.id === selfId && <span className="text-xs text-ink-faint">(you)</span>}
+              {option.user.title && (
+                <span dir="auto" className="min-w-0 flex-1 truncate text-xs text-ink-faint">
+                  {option.user.title}
+                </span>
+              )}
             </>
           ) : option.kind === "group" ? (
             <>

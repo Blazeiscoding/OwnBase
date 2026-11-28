@@ -432,6 +432,11 @@ export function PeopleDialog({ onClose }: { onClose: () => void }) {
                         </span>
                       )}
                     </div>
+                    {person.title && (
+                      <div dir="auto" className="truncate text-[12px] text-ink-dim">
+                        {person.title}
+                      </div>
+                    )}
                     <div className="text-[11px] text-ink-faint">
                       {person.deactivated
                         ? "Deactivated"
