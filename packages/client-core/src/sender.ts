@@ -102,9 +102,11 @@ function sendFailureReason(error: unknown): string {
       return "This was already sent once. Discard it to clear it.";
     case "account_deactivated":
       return "This account is deactivated.";
-    // The workspace's or the channel's rules (K23), in the server's words.
+    // The workspace's or the channel's rules (K23, K24), in the server's words.
     case "broadcast_restricted":
     case "posting_restricted":
+    case "timed_out":
+    case "slowmode":
       return refusalReason(error) ?? "This message was refused.";
     default:
       return error.status >= 500

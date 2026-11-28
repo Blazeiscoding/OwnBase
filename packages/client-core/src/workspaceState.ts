@@ -19,6 +19,7 @@ import type {
   User,
   UserGroup,
   WorkspacePermissions,
+  Timeout,
 } from "@ownbase/protocol";
 import { DEFAULT_WORKSPACE_PERMISSIONS } from "@ownbase/protocol";
 import type { CommandHint } from "./api.js";
@@ -155,6 +156,8 @@ export interface WorkspaceState extends MessageCache {
   emojiAddingAdminsOnly: boolean;
   /** What the owner and admins keep to themselves (K23), as the server last said. */
   workspacePermissions: WorkspacePermissions;
+  /** This account's time out while it lasts (K24), by the server's clock. */
+  timeout: Timeout | null;
   /** The workspace's user groups by id, with who is in each (J13); none for a guest. */
   userGroups: Record<ID, UserGroup>;
   /**
@@ -280,6 +283,7 @@ export const initialState: WorkspaceState = {
   customEmoji: {},
   emojiAddingAdminsOnly: false,
   workspacePermissions: DEFAULT_WORKSPACE_PERMISSIONS,
+  timeout: null,
   userGroups: {},
   scheduledChanges: 0,
   self: null,

@@ -7,6 +7,7 @@ import {
   type Channel,
   type ChannelPrefs,
   type WorkspacePermissions,
+  type Timeout,
   type CustomEmoji,
   type CreateUserGroupBody,
   type UpdateUserGroupBody,
@@ -250,6 +251,7 @@ export class WorkspaceClient {
     // Release the microphone before the socket goes, so no call is left open.
     this.leaveHuddle();
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    if (this.timeoutTimer) clearTimeout(this.timeoutTimer);
     this.sender.stopWaiting();
     if (this.listeningOnline) window.removeEventListener("online", this.onNetworkBack);
     this.listeningOnline = false;
@@ -488,6 +490,22 @@ export class WorkspaceClient {
     this.writes.reshow();
     this.history.reloadAfterReady(channels);
     this.calls.resumeHuddle(snap);
+    this.keepTimeout(snap.timeout ?? null);
+  }
+
+  private timeoutTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /**
+   * This account's time out (K24). It ends by itself and nothing says so,
+   * so it is put away at its end, by the server's clock.
+   */
+  private keepTimeout(timeout: Timeout | null): void {
+    if (this.timeoutTimer) clearTimeout(this.timeoutTimer);
+    this.timeoutTimer = null;
+    this.store.setState({ timeout });
+    if (!timeout || this.stopped) return;
+    const left = timeout.until - (this.state.clockSkewMs ?? 0) - Date.now();
+    this.timeoutTimer = setTimeout(() => this.keepTimeout(null), Math.min(left, 2 ** 31 - 1));
   }
 
   private resetHistory(): void {
@@ -809,6 +827,9 @@ export class WorkspaceClient {
         break;
       case "workspace.permissions":
         this.store.setState({ workspacePermissions: event.permissions });
+        break;
+      case "timeout":
+        this.keepTimeout(event.timeout);
         break;
       case "userGroup.saved":
         this.settings.keepGroup(event.group);

@@ -1,4 +1,10 @@
-import type { CreateInviteBody, ID, ReportResolution, User } from "@ownbase/protocol";
+import type {
+  CreateInviteBody,
+  ID,
+  ReportResolution,
+  TimeoutSeconds,
+  User,
+} from "@ownbase/protocol";
 import { serverPath, type Api } from "./api.js";
 import { answerOf, doneOf } from "./answers.js";
 
@@ -42,6 +48,15 @@ export class AdminActions {
   /** Turns someone's two-step sign-in off, for one who lost their app and codes. */
   resetTwoStep(userId: ID) {
     return doneOf(() => this.api.resetTwoStep(userId));
+  }
+
+  /** Times someone out (K24), giving back until when. */
+  timeOut(userId: ID, seconds: TimeoutSeconds, reason?: string) {
+    return answerOf(async () => (await this.api.timeOutUser(userId, seconds, reason)).timeout);
+  }
+
+  endTimeout(userId: ID) {
+    return doneOf(() => this.api.endUserTimeout(userId));
   }
 
   transferOwnership(userId: ID) {

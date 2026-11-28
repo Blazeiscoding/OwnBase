@@ -108,6 +108,8 @@ export {
   selfMayInvite,
   selfMayNotifyChannel,
   selfMayPostIn,
+  selfTimedOutIn,
+  slowmodeUntil,
   unreadThreadCount,
 } from "./selectors.js";
 export {

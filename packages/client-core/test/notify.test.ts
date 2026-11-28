@@ -87,6 +87,7 @@ function state(over: Partial<WorkspaceState> = {}): WorkspaceState {
     customEmoji: {},
     emojiAddingAdminsOnly: false,
     workspacePermissions: DEFAULT_WORKSPACE_PERMISSIONS,
+    timeout: null,
     userGroups: {},
     scheduledChanges: 0,
     self: me,

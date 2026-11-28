@@ -138,6 +138,7 @@ export const SLOWMODE_CHOICES = [0, 5, 30, 60, 300, 900, 3600] as const;
 
 /** How long an admin can time someone out for, in seconds: an hour, a day or a week (K24). */
 export const TIMEOUT_CHOICES = [3600, 86_400, 604_800] as const;
+export type TimeoutSeconds = (typeof TIMEOUT_CHOICES)[number];
 export const TIMEOUT_REASON_MAX = 300;
 
 /**

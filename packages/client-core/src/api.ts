@@ -24,6 +24,7 @@ import {
   type ScheduleMessageBody,
   type SearchSort,
   type SendMessageBody,
+  type TimeoutSeconds,
   type UpdateChannelBody,
   type UpdateMeBody,
   type UpdateUserGroupBody,
@@ -216,6 +217,18 @@ export class Api {
 
   disableTwoStep(password: string) {
     return this.http.json(endpoints.disableTwoStep, { body: { password } });
+  }
+
+  /** Times someone out for an hour, a day or a week (K24); they hear `timeout`. */
+  timeOutUser(userId: ID, seconds: TimeoutSeconds, reason?: string) {
+    return this.http.json(endpoints.timeOutUser, {
+      params: { id: userId },
+      body: { seconds, ...(reason ? { reason } : {}) },
+    });
+  }
+
+  endUserTimeout(userId: ID) {
+    return this.http.json(endpoints.endUserTimeout, { params: { id: userId } });
   }
 
   resetTwoStep(userId: ID) {
