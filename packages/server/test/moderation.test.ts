@@ -328,7 +328,7 @@ describe("a time out", () => {
     expect(made.status).toBe(201);
     await timeOut(priya.token, sam.id, { seconds: 3600 });
     later(61_000);
-    await server.flushScheduled();
+    server.flushScheduled();
     expect(server.store.scheduled.get(made.data.scheduled.id)).toMatchObject({
       status: "held",
       failureReason: "You were timed out when this was due. It goes once your time out ends.",
