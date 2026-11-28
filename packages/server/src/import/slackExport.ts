@@ -61,6 +61,9 @@ const userRow = shape({
   is_bot: "number",
   deactivated: "number",
   time_zone: "text?",
+  title: "text?",
+  pronouns: "text?",
+  phone: "text?",
 });
 const channelRow = shape({
   id: "text",
@@ -230,7 +233,7 @@ class Exporter {
   async run() {
     const users = userRow.all(
       this.db.prepare(
-        "SELECT id, handle, display_name, role, is_bot, deactivated, time_zone FROM users ORDER BY created_at, id",
+        "SELECT id, handle, display_name, role, is_bot, deactivated, time_zone, title, pronouns, phone FROM users ORDER BY created_at, id",
       ),
     );
     for (const user of users) this.handles.set(user.id, user.handle);
@@ -248,7 +251,13 @@ class Exporter {
         // A guest here reads public channels only, as Slack's single-channel guests read theirs.
         is_restricted: u.role === "guest",
         ...(u.time_zone ? { tz: u.time_zone } : {}),
-        profile: { display_name: u.display_name, real_name: u.display_name },
+        profile: {
+          display_name: u.display_name,
+          real_name: u.display_name,
+          ...(u.title ? { title: u.title } : {}),
+          ...(u.pronouns ? { pronouns: u.pronouns } : {}),
+          ...(u.phone ? { phone: u.phone } : {}),
+        },
       })),
     );
     this.result.people = users.length;

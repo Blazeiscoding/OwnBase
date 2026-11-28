@@ -218,3 +218,22 @@ describe("profiles on the client", () => {
     expect(quiet.state.self?.avatarVersion).toBeUndefined();
   });
 });
+
+describe("a richer profile on the client (K27)", () => {
+  it("shows a title from the answer, and reads a phone number apart from the user", async () => {
+    const quiet = new WorkspaceClient(base, aliceToken);
+    onTestFinished(() => quiet.destroy());
+    const { user } = await quiet.api.me();
+    quiet.store.setState({ self: user, users: { [user.id]: user } });
+    expect(
+      await quiet.updateProfile({ title: "Product designer", pronouns: "she/her", phone: "42" }),
+    ).toBeNull();
+    expect(quiet.state.self).toMatchObject({ title: "Product designer", pronouns: "she/her" });
+    expect(await quiet.myProfile()).toEqual({ phone: "42", titleFromProvider: false });
+    const bob = new WorkspaceClient(base, bobToken);
+    onTestFinished(() => bob.destroy());
+    expect(await bob.phoneOf(aliceId)).toBe("42");
+    const missing = await bob.phoneOf("nobody");
+    expect(missing).toBeInstanceOf(ApiError);
+  });
+});

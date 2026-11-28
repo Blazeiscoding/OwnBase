@@ -81,6 +81,8 @@ export type EphemeralEvent =
   | { type: "blocks"; blocked: ID[] }
   /** This account's keywords after a change (K11), to its own sockets. */
   | { type: "keywords"; keywords: string[] }
+  /** Whether this account is done with Getting started, after a change (K26), to its own sockets. */
+  | { type: "gettingStarted"; done: boolean }
   /**
    * How many reported messages wait for an admin now (E12). Told to the owner
    * and admins only, at each report and each one resolved.
@@ -342,6 +344,11 @@ export interface ReadySnapshot {
   blocked: ID[];
   /** This account's keywords (K11): a message holding one notifies as a mention does. */
   keywords: string[];
+  /**
+   * Whether this account finished or put away Getting started (K26), on every
+   * device. Accounts from before K26 count as done.
+   */
+  gettingStartedDone: boolean;
   /** How many reported messages wait for an admin (E12). Given to the owner and admins only. */
   openReports?: number;
   /**

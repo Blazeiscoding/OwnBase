@@ -1244,6 +1244,17 @@
       "concepts": ["limits", "shared rule", "first load", "untangle round 2"]
     },
     {
+      "path": "packages/protocol/src/profile.ts",
+      "plain": "Names how long pronouns, a title, About and a phone number may be, and tidies each before it is kept.",
+      "summary": "Profile field limits (K27), oneLine and aboutText.",
+      "details": [
+        "rest.ts's PATCH /api/me schema uses them, and so do SCIM provisioning and the Slack import, which cut a value to fit rather than refuse it.",
+        "oneLine turns runs of spaces and line breaks into one space, for pronouns, a title and a phone number.",
+        "aboutText writes each mention token out as plain words, so About never notifies anyone."
+      ],
+      "concepts": ["limits", "profiles", "shared rule"]
+    },
+    {
       "path": "packages/protocol/src/messageRules.ts",
       "plain": "Decides who may edit or delete a message, and whom a message names, with the same rule in the app and on the server.",
       "summary": "The edit and delete rules the server enforces and the message menu offers.",
@@ -1927,6 +1938,17 @@
         "A handle is checked against people's, other groups' and here, channel and everyone through people.handleTaken; apps cannot be in a group."
       ],
       "concepts": ["user groups", "feature module", "permissions"]
+    },
+    {
+      "path": "packages/server/src/welcome/feature.ts",
+      "plain": "Sends each new member the welcome message an admin wrote, once, as a direct message from the workspace.",
+      "summary": "The welcome message (K26): its routes for the owner and admins (read, and set with on or off), and greet, which sends it to an account held one as it was made.",
+      "details": [
+        "A member account is held a welcome as it is made, and sent it at its first sign-in: at once for someone who joins, later for one made by single sign-on or SCIM. Guests are never held one; a guest who makes an account is.",
+        "It comes from the workspace's own account, a bot user nobody signs in as, made the first time a welcome goes, kept in the welcome_sender setting and renamed to the workspace's name as it sends.",
+        "#name in its words becomes the link to that public channel, so admins write it as people read it. Sending it spends nobody's message budget."
+      ],
+      "concepts": ["feature module", "permissions", "events"]
     },
     {
       "path": "packages/server/src/groups/store.ts",

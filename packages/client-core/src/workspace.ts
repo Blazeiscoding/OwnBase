@@ -475,6 +475,7 @@ export class WorkspaceClient {
       friends: snap.friends,
       blocked: snap.blocked,
       keywords: snap.keywords,
+      gettingStartedDone: snap.gettingStartedDone,
       openReports: snap.openReports ?? null,
       memberNotice: snap.memberNotice ?? null,
       serverNotices: snap.notices ?? [],
@@ -783,6 +784,9 @@ export class WorkspaceClient {
         break;
       case "keywords":
         this.store.setState({ keywords: event.keywords });
+        break;
+      case "gettingStarted":
+        this.store.setState({ gettingStartedDone: event.done });
         break;
       case "reports":
         this.store.setState({ openReports: event.open });
@@ -1669,6 +1673,16 @@ export class WorkspaceClient {
   }
 
   /**
+   * Whether this account is done with Getting started (K26), shown at once and
+   * kept for every device. A refusal is only said: the next snapshot has the
+   * server's word.
+   */
+  setGettingStartedDone(done: boolean): Promise<ApiError | null> {
+    this.store.setState({ gettingStartedDone: done });
+    return doneOf(() => this.api.setGettingStarted(done));
+  }
+
+  /**
    * What conversations notify about unless one was set on its own (v53),
    * shown at once; put back when the server refused, resolving with why.
    */
@@ -1731,6 +1745,17 @@ export class WorkspaceClient {
   /** Changes this account's name or status; resolves with the server's refusal, or null. */
   updateProfile(body: UpdateMeBody): Promise<ApiError | null> {
     return this.changeSelf(() => this.api.updateMe(body));
+  }
+
+  /** This account's phone number, and whether its title comes from the identity provider (K27). */
+  myProfile(): Promise<{ phone: string; titleFromProvider: boolean } | ApiError> {
+    return answerOf(() => this.api.myProfile());
+  }
+
+  /** Someone's phone number, "" for none (K27); a guest is refused. */
+  async phoneOf(userId: ID): Promise<string | ApiError> {
+    const answer = await answerOf(() => this.api.phone(userId));
+    return answer instanceof ApiError ? answer : answer.phone;
   }
 
   setFriendship(userId: ID, action: "request" | "accept" | "remove"): Promise<ApiError | null> {

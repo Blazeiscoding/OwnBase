@@ -110,6 +110,9 @@ function contents(dataDir: string) {
         deactivated: u.deactivated,
         isBot: u.isBot,
         timeZone: u.timeZone ?? null,
+        title: u.title ?? null,
+        pronouns: u.pronouns ?? null,
+        phone: store.people.phone(u.id),
       })),
       conversations: conversations.sort((a, b) => (a.key < b.key ? -1 : 1)),
     };
@@ -151,6 +154,11 @@ describe("exporting a workspace", () => {
     const after = contents(second);
     // Not a comparison of two empty things.
     expect(before.conversations.flatMap((c) => c.messages)).toHaveLength(13);
+    expect(before.people.find((p) => p.handle === "alice")).toMatchObject({
+      title: "Head of product",
+      pronouns: "she/her",
+      phone: "+1 555 0100",
+    });
     expect(before.conversations.flatMap((c) => c.messages).filter((m) => m.thread)).toHaveLength(3);
     expect(after).toEqual(before);
   });

@@ -7,6 +7,7 @@ import {
   type ID,
   type WorkspacePermission,
   type WorkspacePermissions,
+  type WelcomeMessage,
 } from "@ownbase/protocol";
 import type { ExtensionStorage } from "../extensions.js";
 import { ulid } from "../ids.js";
@@ -57,6 +58,8 @@ interface SettingValues {
   linkPreviews: boolean;
   emojiAddingAdminsOnly: boolean;
   workspacePermissions: WorkspacePermissions;
+  welcome: WelcomeMessage;
+  welcomeSender: ID | null;
   claimCode: string | null;
   icon: WorkspaceIcon | null;
 }
@@ -114,6 +117,24 @@ export const SETTINGS: { [K in keyof SettingValues]: Setting<SettingValues[K]> }
     },
     write: (adminsOnly) => [["emoji_adding", adminsOnly ? "admins" : "members"]],
     fallback: false,
+  },
+  /** What each new member is sent (K26): off, with no words, until an owner or admin says. */
+  welcome: {
+    read: (row) => {
+      const text = row("welcome_text");
+      return text === null ? null : { enabled: row("welcome") === "on", text };
+    },
+    write: ({ enabled, text }) => [
+      ["welcome", enabled ? "on" : "off"],
+      ["welcome_text", text],
+    ],
+    fallback: { enabled: false, text: "" },
+  },
+  /** The account the workspace sends its welcome from (K26), made the first time one is sent. */
+  welcomeSender: {
+    read: (row) => row("welcome_sender") || null,
+    write: (id) => [["welcome_sender", id]],
+    fallback: null,
   },
   /**
    * What the owner and admins keep to themselves (K23), a row for each that

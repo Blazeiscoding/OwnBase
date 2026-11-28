@@ -116,6 +116,10 @@ export function describeAuditEntry(
         ? `${actor} set slowmode in ${channel} to one message every ${slowmodeEvery(d.to)}`
         : `${actor} turned off slowmode in ${channel}`;
     }
+    case "workspace.welcome_changed":
+      return d.enabled === true
+        ? `${actor} turned on the welcome message`
+        : `${actor} turned off the welcome message`;
     case "emoji.added":
       return has("name") ? `${actor} added the emoji :${d.name}:` : `${actor} added an emoji`;
     case "emoji.removed":

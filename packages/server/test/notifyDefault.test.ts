@@ -167,6 +167,12 @@ describe("the default for what notifies", () => {
       CREATE INDEX idx_download_tokens_file ON download_tokens(file_id);
       CREATE INDEX idx_download_tokens_session ON download_tokens(session_hash);
     `);
+    db.exec("ALTER TABLE users DROP COLUMN phone");
+    db.exec("ALTER TABLE users DROP COLUMN about");
+    db.exec("ALTER TABLE users DROP COLUMN title");
+    db.exec("ALTER TABLE users DROP COLUMN pronouns");
+    db.exec("ALTER TABLE users DROP COLUMN welcome_pending");
+    db.exec("ALTER TABLE users DROP COLUMN getting_started_done");
     db.exec("ALTER TABLE channels DROP COLUMN slowmode_seconds");
     db.exec("ALTER TABLE users DROP COLUMN timed_out_until");
     db.exec("ALTER TABLE users DROP COLUMN timed_out_reason");

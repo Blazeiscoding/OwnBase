@@ -360,3 +360,15 @@ describe("finding people and keeping the list current", () => {
     expect(within(row()).getByText(/last seen/)).toBeVisible();
   });
 });
+
+describe("a person's title in People (K27)", () => {
+  it("shows under their name, cut short when long, read in its own direction", async () => {
+    const titled = { ...member, title: "مدير المنتج ".repeat(6).trim() };
+    const { dialog, root } = await people(() => {}, [owner, titled]);
+    const row = dialog.getByText("@alex").closest("li")!;
+    const title = within(row as HTMLElement).getByText(titled.title);
+    expect(title).toHaveAttribute("dir", "auto");
+    expect(title).toHaveClass("truncate");
+    expect(await accessibilityProblems(root)).toEqual([]);
+  });
+});

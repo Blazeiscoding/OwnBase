@@ -87,6 +87,12 @@ export interface User {
    * and it changes only when the picture does (E9). Absent when they have none.
    */
   avatarVersion?: string;
+  /** Their pronouns, such as "she/her" (K27). Absent when not given. */
+  pronouns?: string;
+  /** What they do, such as "Product designer" (K27). Absent when not given. */
+  title?: string;
+  /** A few lines about them, as mrkdwn without mentions (K27). Absent when not given. */
+  about?: string;
   /**
    * Whether this account may create invite codes: always for an owner or admin,
    * and for a member only when an administrator has allowed it.
@@ -191,6 +197,16 @@ export interface CustomEmoji {
   name: string;
   /** Who added it, who may remove it as admins can. */
   createdBy: ID;
+}
+
+/**
+ * What the workspace sends each new member as a direct message (K26), from
+ * the workspace rather than a person. Its words are mrkdwn, and `#name` links
+ * the public channel of that name. Kept while turned off.
+ */
+export interface WelcomeMessage {
+  enabled: boolean;
+  text: string;
 }
 
 /**
@@ -503,6 +519,7 @@ export type AuditAction =
   | "user.timed_out"
   | "user.timeout_ended"
   | "channel.slowmode_changed"
+  | "workspace.welcome_changed"
   | "emoji.added"
   | "emoji.removed"
   | "group.created"

@@ -76,6 +76,11 @@ export interface WorkspaceState extends MessageCache {
   blocked: ID[];
   /** This account's keywords (K11): a message holding one notifies as a mention does. */
   keywords: string[];
+  /**
+   * Whether this account finished or put away Getting started (K26), as every
+   * device of it hears. True until the snapshot says otherwise.
+   */
+  gettingStartedDone: boolean;
   /** How many reported messages wait for an admin (E12); null unless this account is one. */
   openReports: number | null;
   /**
@@ -260,6 +265,7 @@ export const initialState: WorkspaceState = {
   friends: [],
   blocked: [],
   keywords: [],
+  gettingStartedDone: true,
   openReports: null,
   memberNotice: null,
   serverNotices: [],

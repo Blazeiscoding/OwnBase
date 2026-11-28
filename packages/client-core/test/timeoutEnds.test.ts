@@ -62,6 +62,7 @@ const ready = (over: Partial<ReadySnapshot>): ReadySnapshot => ({
   friends: [],
   blocked: [],
   keywords: [],
+  gettingStartedDone: true,
   replayFrom: null,
   accessPolicy: "account_required",
   linkPreviews: true,

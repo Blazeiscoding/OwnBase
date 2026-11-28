@@ -220,6 +220,9 @@ describe("account settings, a section at a time", () => {
       statusText: "Heads down",
       // Typed, it stays until changed.
       statusExpiresAt: null,
+      pronouns: "",
+      about: "",
+      title: "",
     });
     // In a notice over the dialog, which stays open.
     expect(await screen.findByText("Profile saved.")).toBeVisible();

@@ -55,7 +55,13 @@ export function slackExport(): Record<string, unknown> {
         is_admin: true,
         is_owner: true,
         tz: "Europe/London",
-        profile: { display_name: "Alice", real_name: "Alice Adams" },
+        profile: {
+          display_name: "Alice",
+          real_name: "Alice Adams",
+          title: "Head of product",
+          pronouns: "she/her",
+          phone: "+1 555 0100",
+        },
       },
       {
         id: "U2",

@@ -60,6 +60,7 @@ export const ERROR_CODES = [
   "owner_is_protected",
   "owner_only",
   "timeout_protected",
+  "title_from_provider",
   "unknown_user",
   "user_not_found",
 
@@ -140,6 +141,9 @@ export const ERROR_CODES = [
   "storage_quota_exceeded",
   "unsupported_icon_type",
   "uploads_disabled",
+
+  // The welcome message (K26)
+  "welcome_empty",
 
   // Custom emoji
   "emoji_adding_restricted",

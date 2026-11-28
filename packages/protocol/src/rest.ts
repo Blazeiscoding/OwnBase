@@ -42,6 +42,7 @@ import {
   USER_GROUP_DESCRIPTION_MAX,
   USER_GROUP_NAME_MAX,
 } from "./limits.js";
+import { ABOUT_MAX, PHONE_MAX, PRONOUNS_MAX, TITLE_MAX, aboutText, oneLine } from "./profile.js";
 
 export const handleSchema = z
   .string()
@@ -170,6 +171,13 @@ export const updateMeBody = z.object({
     .optional(),
   /** Away by hand, until set back (E9). */
   away: z.boolean().optional(),
+  /** Pronouns, a title and About (K27); "" removes one. */
+  pronouns: z.string().max(PRONOUNS_MAX).transform(oneLine).optional(),
+  /** Refused for a member while the identity provider sets titles. */
+  title: z.string().max(TITLE_MAX).transform(oneLine).optional(),
+  about: z.string().max(ABOUT_MAX).transform(aboutText).optional(),
+  /** Shown to members only; a guest has none. */
+  phone: z.string().max(PHONE_MAX).transform(oneLine).optional(),
 });
 
 export const channelPrefsBody = z.object({
@@ -630,6 +638,15 @@ export const workspacePermissionsBody = z.object({
   notifyChannel: permissionHolders.optional(),
   invitePeople: permissionHolders.optional(),
 });
+
+/** `PUT /api/admin/workspace/welcome` (K26): words kept while it is off, and needed to turn it on. */
+export const welcomeMessageBody = z.object({
+  enabled: z.boolean(),
+  text: z.string().max(MESSAGE_TEXT_MAX),
+});
+
+/** `PUT /api/me/getting-started` (K26): whether this account is done with Getting started. */
+export const gettingStartedBody = z.object({ done: z.boolean() });
 
 /**
  * The handles nobody and no group may have (J13): `@here`, `@channel` and

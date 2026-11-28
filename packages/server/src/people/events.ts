@@ -34,4 +34,5 @@ export const peopleEphemeral = {
   "notify.schedule": "person",
   keywords: "person",
   timeout: "person",
+  gettingStarted: "person",
 } as const satisfies Partial<EphemeralRegistry>;

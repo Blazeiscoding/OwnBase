@@ -65,6 +65,8 @@ interface Stored {
 export interface Provisioning {
   register(context: ExtensionContext): void;
   settingsPanels(): SettingsPanel[];
+  /** Whether provisioning is on and the owner said titles come from the provider (K27). */
+  titleFromProvider(): boolean;
   /**
    * The person the provider added with this address, as their userName or
    * one of their emails, for single sign-on to link at their first sign-in.
@@ -109,6 +111,18 @@ export function displayNameFrom(attributes: Attributes): string {
   return (candidates.find(Boolean) ?? "").slice(0, DISPLAY_NAME_MAX).trim();
 }
 
+/** The phone number shown here: the provider's primary one, else a work one, else the first. */
+export function phoneFrom(attributes: Attributes): string {
+  const numbers = attribute(attributes, "phoneNumbers");
+  if (!Array.isArray(numbers)) return "";
+  const given = numbers.filter(isObject).filter((n) => textOf(attribute(n, "value")));
+  const chosen =
+    given.find((n) => attribute(n, "primary") === true) ??
+    given.find((n) => textOf(attribute(n, "type")).toLowerCase() === "work") ??
+    given[0];
+  return chosen ? textOf(attribute(chosen, "value")) : "";
+}
+
 /** Every address the provider gave a person: their userName when it is one, and their emails. */
 function addresses(attributes: Attributes): string[] {
   const emails = attribute(attributes, "emails");
@@ -140,6 +154,7 @@ export function provisioning(opts: { licensed: () => boolean; now?: () => number
   const storedOf = (userId: string) => parse<Stored>(store().get(`scim:user:${userId}`));
   const nameKey = (userName: string) => `scim:name:${userName.toLowerCase()}`;
   const base = () => `${context?.publicUrl() ?? ""}/scim/v2`;
+  const titleSetting = () => store().get("scim:title-from-provider") === "1";
 
   /** A person the provider may see: not an app, not a guest, not one it deleted. */
   const visible = (user: User | null, stored = user ? storedOf(user.id) : null): user is User =>
@@ -198,8 +213,19 @@ export function provisioning(opts: { licensed: () => boolean; now?: () => number
       Object.entries(given).filter(([key]) => !NOT_STORED.has(key.toLowerCase())),
     );
     const displayName = displayNameFrom(attributes) || user.handle;
-    const patch: { displayName?: string; deactivated?: boolean } = {};
+    const patch: { displayName?: string; deactivated?: boolean; title?: string; phone?: string } =
+      {};
     if (displayName !== user.displayName) patch.displayName = displayName;
+    // A title or phone number the provider never sent leaves the person's own;
+    // one it sent before and leaves out now is removed.
+    const had = before?.attributes ?? {};
+    if (attribute(attributes, "title") !== undefined || attribute(had, "title") !== undefined)
+      patch.title = textOf(attribute(attributes, "title"));
+    if (
+      attribute(attributes, "phoneNumbers") !== undefined ||
+      attribute(had, "phoneNumbers") !== undefined
+    )
+      patch.phone = phoneFrom(attributes);
     if (typeof active === "boolean" && active === user.deactivated) patch.deactivated = !active;
     let updated = user;
     if (Object.keys(patch).length) {
@@ -511,6 +537,22 @@ export function provisioning(opts: { licensed: () => boolean; now?: () => number
       };
     });
 
+    route(eeEndpoints.scimSettings, async ({ body, user }) => {
+      const wanted = body?.titleFromProvider;
+      if (wanted !== undefined && wanted !== titleSetting()) {
+        if (wanted) store().set("scim:title-from-provider", "1");
+        else store().delete("scim:title-from-provider");
+        given.audit.record({
+          actorId: user.id,
+          did: wanted
+            ? "made titles come from the identity provider"
+            : "let people change their own titles again",
+          details: { method: "scim" },
+        });
+      }
+      return { ok: true };
+    });
+
     route(eeEndpoints.scimTurnOff, async ({ user }) => {
       if (token())
         given.audit.record({
@@ -567,8 +609,20 @@ export function provisioning(opts: { licensed: () => boolean; now?: () => number
       {
         id: "scim",
         title: "Provisioning with SCIM",
-        description: `Your identity provider, such as Okta or Microsoft Entra ID, can add people here, keep their names current and deactivate them when they leave. In its SCIM settings, give it the address ${address}, and a token made here as the bearer token.`,
-        fields: [],
+        description: `Your identity provider, such as Okta or Microsoft Entra ID, can add people here, keep their names, titles and phone numbers current and deactivate them when they leave. In its SCIM settings, give it the address ${address}, and a token made here as the bearer token.`,
+        // Asked once provisioning is on, since only then is there a provider to set titles.
+        fields: made
+          ? [
+              {
+                key: "titleFromProvider",
+                label: "Titles come from your identity provider",
+                kind: "toggle",
+                help: "People see the title it sends and cannot change their own. The owner and admins still can.",
+                value: titleSetting(),
+              },
+            ]
+          : [],
+        ...(made ? { save: eeEndpoints.scimSettings.path } : {}),
         ...(!opts.licensed()
           ? {
               problem:
@@ -588,6 +642,7 @@ export function provisioning(opts: { licensed: () => boolean; now?: () => number
   return {
     register,
     settingsPanels,
+    titleFromProvider: () => !!context && !!token() && titleSetting(),
     accountFor(email) {
       if (!context) return null;
       const wanted = email.toLowerCase();
@@ -639,6 +694,22 @@ const SCHEMAS = [
         uniqueness: "server",
       }),
       text("displayName", "The name people see here."),
+      text("title", "Shown under the person's name here."),
+      {
+        name: "phoneNumbers",
+        type: "complex",
+        multiValued: true,
+        description:
+          "The primary one, else a work one, else the first, is shown to members here, never to guests.",
+        required: false,
+        mutability: "readWrite",
+        returned: "default",
+        subAttributes: [
+          text("value", "The number"),
+          text("type", "work, mobile, home or other"),
+          { ...text("primary", "The main number"), type: "boolean" },
+        ],
+      },
       {
         name: "name",
         type: "complex",

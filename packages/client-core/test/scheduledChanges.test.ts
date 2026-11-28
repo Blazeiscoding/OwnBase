@@ -60,6 +60,7 @@ const ready = (over: Partial<ReadySnapshot> = {}): ReadySnapshot => ({
   friends: [],
   blocked: [],
   keywords: [],
+  gettingStartedDone: true,
   replayFrom: null,
   ...over,
 });

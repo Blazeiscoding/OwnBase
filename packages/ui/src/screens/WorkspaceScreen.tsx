@@ -15,6 +15,7 @@ import {
   WorkspaceClient,
   blockedPartner,
   deactivatedPartner,
+  draftKey,
   mentionsElsewhere,
   selfMayPostIn,
   waitsForAttention,
@@ -589,18 +590,24 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
       )}
       <Sidebar
         gettingStarted={
-          self?.role === "owner" && (
+          self &&
+          self.role !== "guest" && (
             <ErrorBoundary fallback={<span hidden />}>
               <GettingStarted
                 onNewChannel={() => runAction(actions, "new-channel")}
                 onInvite={() => runAction(actions, "invite")}
-                onNotifications={() =>
-                  nav.navigate({
-                    to: "dialog",
-                    dialog: { kind: "account", section: "notifications" },
-                  })
+                onAccount={(section) =>
+                  nav.navigate({ to: "dialog", dialog: { kind: "account", section } })
                 }
                 onNameWorkspace={() => runAction(actions, "workspace-settings")}
+                onBrowseChannels={() => runAction(actions, "browse")}
+                onSayHello={(id) => {
+                  // Written for them, never sent: they finish it and press Send.
+                  // Opening the channel puts the cursor in its message box.
+                  const key = draftKey(id, null);
+                  if (!client.state.drafts[key]?.trim()) client.setDraft(key, "Hello everyone! ");
+                  nav.navigate({ to: "conversation", channelId: id });
+                }}
                 activeChannelName={activeChannel && room ? `#${activeChannel.name}` : null}
                 onTryHuddle={() => {
                   if (!channelId) return;
