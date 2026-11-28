@@ -251,14 +251,24 @@ describe("getting started, kept for every device", () => {
     const dir = mkdtempSync(join(tmpdir(), "ownbase-welcome-upgrade-"));
     dirs.push(dir);
     const path = join(dir, "workspace.db");
-    const old = openDbAtVersion(path, SCHEMA_VERSION - 1);
-    const member = new Store(old).people.create({
-      handle: "sam",
-      displayName: "Sam",
-      passwordHash: "unused",
-      salt: "unused",
-      role: "member",
-    });
+    // The last schema before Getting started, wherever later migrations put
+    // it, with a member written as that server wrote one: today's store reads
+    // columns it lacks.
+    let before = SCHEMA_VERSION;
+    for (; before > 0; before--) {
+      const db = openDbAtVersion(":memory:", before);
+      const columns = db.prepare("PRAGMA table_info(users)").all() as { name: string }[];
+      db.close();
+      if (!columns.some((c) => c.name === "getting_started_done")) break;
+    }
+    const old = openDbAtVersion(path, before);
+    const member = { id: "U_SAM" };
+    old
+      .prepare(
+        `INSERT INTO users (id, handle, display_name, password_hash, salt, role, created_at)
+         VALUES (?, 'sam', 'Sam', 'unused', 'unused', 'member', 0)`,
+      )
+      .run(member.id);
     old.close();
     const upgraded = openDb(path);
     try {
