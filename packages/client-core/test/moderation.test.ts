@@ -77,8 +77,8 @@ describe("slowmode", () => {
   });
 
   it("says how long is left when the server holds a message the client did not", async () => {
-    await owner.updateChannel(generalId, { slowmodeSeconds: 60 });
-    await expect.poll(() => member.state.channels[generalId]?.slowmodeSeconds).toBe(60);
+    await owner.updateChannel(generalId, { slowmodeSeconds: 30 });
+    await expect.poll(() => member.state.channels[generalId]?.slowmodeSeconds).toBe(30);
     member.send(generalId, "first");
     member.send(generalId, "second");
     await expect
@@ -123,6 +123,12 @@ describe("a time out", () => {
       .toBeDefined();
     const message = Object.values(member.state.messages).find((m) => m.text === "Welcome")!;
     expect((await member.toggleReaction(message, "👍"))?.code).toBe("timed_out");
+
+    // Before the microphone is asked for.
+    await expect(member.joinHuddle(generalId)).rejects.toThrow(
+      "You're timed out, so you can't start or join calls until it ends.",
+    );
+    expect(member.state.huddleEnded).toBeNull();
 
     expect(await owner.admin.endTimeout(memberId)).toBeNull();
     await expect.poll(() => member.state.timeout).toBeNull();

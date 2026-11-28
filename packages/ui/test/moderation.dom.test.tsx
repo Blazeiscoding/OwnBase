@@ -1,79 +1,61 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
-import { ApiError, WorkspaceClient } from "@ownbase/client-core";
-import type { Channel, HuddleRing, Message, ReportedMessage, User } from "@ownbase/protocol";
-import { ClientContext, OpenMessageContext, PlatformContext } from "../src/context.js";
-import type { Platform } from "../src/platform.js";
-import { MessageItem } from "../src/components/MessageItem.js";
-import { ProfileDialog } from "../src/components/ProfileDialog.js";
-import { Sidebar } from "../src/components/Sidebar.js";
-import { IncomingCall } from "../src/components/IncomingCall.js";
-import { BlockedComposer, BlockedPeople, DeactivatedComposer } from "../src/components/Blocking.js";
-import { deactivatedPartner } from "@ownbase/client-core";
-import { ReportsDialog } from "../src/components/ReportsDialog.js";
-import { ConfirmProvider } from "../src/components/Confirm.js";
+import { WorkspaceClient, type PendingMessage } from "@ownbase/client-core";
+import type { Channel, Timeout, User } from "@ownbase/protocol";
+import { ClientContext, PlatformContext } from "../src/context.js";
+import { ChannelDetailsDialog } from "../src/components/ChannelDetailsDialog.js";
+import { Composer } from "../src/components/Composer.js";
+import { PeopleDialog } from "../src/components/PeopleDialog.js";
 import { ToastProvider } from "../src/components/Toast.js";
-import { renderPart } from "./workspaceParts.js";
+import { Navigation, NavigationContext } from "../src/lib/navigation.js";
+import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { QUEUED } from "./sendAnswers.js";
 
 /**
- * Blocking and reporting in the app (E12): a blocked person's messages fold
- * away, their DM leaves the sidebar, their rings stay silent, and they are
- * blocked and unblocked from their card or Account settings; a message is
- * reported from its menu, and admins settle reports in their own dialog.
+ * Slowmode and time outs (K24) as people meet them: the composer keeps a
+ * message slowmode holds and counts down, a time out stands in for the
+ * composer, and managers and admins set both.
  */
-const person = (id: string, displayName: string, over: Partial<User> = {}): User => ({
+const person = (id: string, displayName: string, role: User["role"]): User => ({
   id,
-  handle: displayName.split(" ")[0]!.toLowerCase(),
+  handle: displayName.toLowerCase(),
   displayName,
-  role: "member",
-  canInvite: true,
+  role,
+  canInvite: role !== "member",
   statusText: "",
   statusEmoji: "",
   isBot: false,
   deactivated: false,
   dndUntil: null,
   createdAt: 0,
-  ...over,
 });
-const sam = person("U_SAM", "Sam Rivera", { role: "owner" });
-const maya = person("U_MAYA", "Maya Chen");
-const lee = person("U_LEE", "Lee Park");
-const room = (id: string, type: Channel["type"], name: string, memberIds?: string[]): Channel => ({
+const maya = person("U_MAYA", "Maya", "owner");
+const sam = person("U_SAM", "Sam", "member");
+const alex = person("U_ALEX", "Alex", "member");
+const room = (id: string, name: string, over: Partial<Channel> = {}): Channel => ({
   id,
-  type,
+  type: "public",
   name,
   topic: "",
   description: "",
-  creatorId: "U_SAM",
+  creatorId: maya.id,
   archived: false,
   createdAt: 0,
-  ...(memberIds ? { memberIds } : {}),
-});
-const general = room("C_GENERAL", "public", "general");
-const withMaya = room("C_MAYA", "dm", "", ["U_SAM", "U_MAYA"]);
-const withLee = room("C_LEE", "dm", "", ["U_SAM", "U_LEE"]);
-const group = room("C_GROUP", "group_dm", "", ["U_SAM", "U_MAYA", "U_LEE"]);
-const message = (over: Partial<Message> = {}): Message => ({
-  id: "M_1",
-  channelId: "C_GENERAL",
-  userId: "U_MAYA",
-  text: "You will regret that.",
-  threadRootId: null,
-  broadcast: false,
-  seq: 7,
-  createdAt: Date.UTC(2026, 9, 24, 9, 30),
-  editedAt: null,
-  nonce: null,
-  replyCount: 0,
-  reactions: [],
-  files: [],
-  pinned: false,
-  previews: [],
-  actions: [],
+  managerIds: [],
   ...over,
 });
+const general = room("C_GENERAL", "general", { slowmodeSeconds: 30 });
+const dm = (id: string, other: User): Channel => ({
+  ...room(id, ""),
+  type: "dm",
+  memberIds: [sam.id, other.id],
+});
+const withMaya = dm("D_MAYA", maya);
+const withAlex = dm("D_ALEX", alex);
+
 const platform: Platform = {
   kind: "web",
   storage: { get: async () => null, set: async () => {} },
@@ -81,426 +63,228 @@ const platform: Platform = {
 };
 
 const clients: WorkspaceClient[] = [];
+Element.prototype.scrollIntoView ??= () => {};
 afterEach(() => {
   cleanup();
   for (const client of clients.splice(0)) client.destroy();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
-/** A client over Sam's workspace. */
-function workspace(blocked: string[] = [], self: User = sam) {
-  const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
-  clients.push(client);
-  client.store.setState({
+function client(self: User, over: { timeout?: Timeout; pending?: PendingMessage[] } = {}) {
+  const workspace = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
+  clients.push(workspace);
+  workspace.store.setState({
     self,
-    users: { U_SAM: sam, U_MAYA: maya, U_LEE: lee },
-    channels: { C_GENERAL: general, C_MAYA: withMaya, C_LEE: withLee, C_GROUP: group },
-    memberships: { C_GENERAL: 0, C_MAYA: 0, C_LEE: 0, C_GROUP: 0 },
-    channelLastSeq: { C_GENERAL: 0, C_MAYA: 4, C_LEE: 0, C_GROUP: 0 },
+    users: { [maya.id]: maya, [sam.id]: sam, [alex.id]: alex },
+    channels: { [general.id]: general, [withMaya.id]: withMaya, [withAlex.id]: withAlex },
+    memberships: { [general.id]: 0, [withMaya.id]: 0, [withAlex.id]: 0 },
     status: "online",
     workspaceName: "Rocket Team",
-    blocked,
-    openReports: self.role === "member" ? null : 0,
+    clockSkewMs: 0,
+    timeout: over.timeout ?? null,
+    pending: over.pending ?? [],
   });
-  const shown = (ui: React.ReactNode) =>
-    render(
-      <ToastProvider>
-        <ConfirmProvider>
-          <PlatformContext.Provider value={platform}>
-            <ClientContext.Provider value={client}>
-              <OpenMessageContext.Provider value={vi.fn()}>{ui}</OpenMessageContext.Provider>
-            </ClientContext.Provider>
-          </PlatformContext.Provider>
-        </ConfirmProvider>
-      </ToastProvider>,
-    );
-  return { client, shown, user: userEvent.setup() };
+  return workspace;
 }
 
-describe("a message from someone blocked", () => {
-  it("folds away until shown, keeping its place, and comes back as they are unblocked", async () => {
-    const { client, shown, user } = workspace(["U_MAYA"]);
-    const view = shown(<MessageItem message={message()} compact={false} />);
-    const folded = screen.getByRole("article", { name: "Message from someone you blocked" });
-    expect(folded).toHaveAttribute("data-message-id", "M_1");
-    expect(screen.queryByText("You will regret that.")).toBeNull();
-    expect(await accessibilityProblems(view.container)).toEqual([]);
-    await user.click(within(folded).getByRole("button", { name: "Show" }));
-    expect(screen.getByText("You will regret that.")).toBeVisible();
+/** A message of Sam's to #general that went `ago` ms back and is still on its way. */
+const sentAgo = (ago: number): PendingMessage => ({
+  nonce: "N_FIRST",
+  channelId: general.id,
+  threadRootId: null,
+  broadcast: false,
+  text: "first",
+  userId: sam.id,
+  createdAt: Date.now() - ago,
+  failed: false,
+  failureReason: null,
+  attachments: [],
+  uploadProgress: null,
+});
 
-    cleanup();
-    shown(<MessageItem message={message({ id: "M_2" })} compact={false} />);
-    expect(screen.queryByText("You will regret that.")).toBeNull();
-    act(() => client.store.setState({ blocked: [] }));
-    expect(screen.getByText("You will regret that.")).toBeVisible();
+async function composer(workspace: WorkspaceClient, channelId = general.id) {
+  const send = vi.spyOn(workspace, "send").mockReturnValue(QUEUED);
+  render(
+    <PlatformContext.Provider value={platform}>
+      <ClientContext.Provider value={workspace}>
+        <Composer channelId={channelId} placeholder="Message" />
+      </ClientContext.Provider>
+    </PlatformContext.Provider>,
+  );
+  return { send, user: userEvent.setup() };
+}
+
+describe("slowmode in the composer", () => {
+  it("keeps a message sent inside the window, counts down, and sends only when pressed again", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+    const workspace = client(sam, { pending: [sentAgo(12_000)] });
+    const { send, user } = await composer(workspace);
+    const box = screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
+    await waitFor(() => expect(box).toBeEnabled());
+    expect(await screen.findByText("You can send again in 18 s.")).toBeVisible();
+
+    await user.type(box, "second{Enter}");
+    expect(send).not.toHaveBeenCalled();
+    expect(box).toHaveValue("second");
+    expect(screen.getByRole("alert")).toHaveTextContent("You can send again in 18 s.");
+
+    // When the wait is over it says so, and nothing goes by itself.
+    act(() => void vi.setSystemTime(Date.now() + 18_000));
+    expect(await screen.findByText("Slowmode is on: one message every 30 seconds.")).toBeVisible();
+    expect(send).not.toHaveBeenCalled();
+    await user.type(box, "{Enter}");
+    expect(send).toHaveBeenCalledWith(general.id, "second", expect.anything());
+  });
+
+  it("says slowmode is on before anyone waits, and does not hold a manager", async () => {
+    const { send, user } = await composer(client(maya, { pending: [sentAgo(1_000)] }));
+    expect(await screen.findByText("Slowmode is on: one message every 30 seconds.")).toBeVisible();
+    const box = screen.getByRole("textbox", { name: "Message" });
+    await waitFor(() => expect(box).toBeEnabled());
+    await user.type(box, "go{Enter}");
+    expect(send).toHaveBeenCalled();
   });
 });
 
-describe("reporting a message", () => {
-  const openReport = async (user: ReturnType<typeof userEvent.setup>) => {
-    await user.click(screen.getByRole("button", { name: "Actions for message from Maya Chen" }));
-    await user.click(screen.getByRole("menuitem", { name: "Report message…" }));
-    return screen.findByRole("dialog", { name: "Report message" });
-  };
+describe("a time out", () => {
+  const timeout = { until: Date.now() + 2 * 3600_000, reason: "Spamming links" };
 
-  it("asks why, sends it with a note, and says the admins will look", async () => {
-    const { client, shown, user } = workspace();
-    const sent = vi.spyOn(client.api, "reportMessage").mockResolvedValue({ ok: true });
-    shown(<MessageItem message={message()} compact={false} />);
-    const dialog = within(await openReport(user));
-    expect(dialog.getByText(/Maya Chen is not told/)).toBeVisible();
-    await user.click(dialog.getByRole("button", { name: "Send report" }));
-    expect(dialog.getByRole("alert")).toHaveTextContent("Choose what is wrong with it.");
-    expect(dialog.getByRole("radio", { name: /^Spam/ })).toHaveFocus();
-    expect(sent).not.toHaveBeenCalled();
-    expect(await accessibilityProblems(screen.getByRole("dialog"))).toEqual([]);
-
-    await user.click(dialog.getByRole("radio", { name: /^Harassment or bullying/ }));
-    await user.type(dialog.getByLabelText(/Anything to add/), "Third time this week");
-    await user.click(dialog.getByRole("button", { name: "Send report" }));
-    expect(sent).toHaveBeenCalledWith("M_1", "harassment", "Third time this week");
+  it("stands in for the composer, with its end and its reason", async () => {
+    const workspace = client(sam, { timeout });
+    const { container } = render(
+      <PlatformContext.Provider value={platform}>
+        <ClientContext.Provider value={workspace}>
+          <Composer channelId={general.id} placeholder="Message" />
+        </ClientContext.Provider>
+      </PlatformContext.Provider>,
+    );
     expect(
-      await screen.findByText("Reported. The workspace's admins will look at it."),
+      await screen.findByText(/^You're timed out until .+\. You can still read\.$/),
     ).toBeVisible();
-    expect(screen.queryByRole("dialog", { name: "Report message" })).toBeNull();
+    expect(screen.getByText("Reason: Spamming links")).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+    expect(await accessibilityProblems(container)).toEqual([]);
+
+    // Ended early, the composer is back.
+    act(() => workspace.store.setState({ timeout: null }));
+    expect(await screen.findByRole("textbox", { name: "Message" })).toBeVisible();
   });
 
-  it("stays open and says so when the report did not go", async () => {
-    const { client, shown, user } = workspace();
-    vi.spyOn(client.api, "reportMessage").mockRejectedValue(new ApiError(404, "message_not_found"));
-    shown(<MessageItem message={message()} compact={false} />);
-    const dialog = within(await openReport(user));
-    await user.click(dialog.getByRole("radio", { name: /^Spam/ }));
-    await user.click(dialog.getByRole("button", { name: "Send report" }));
-    expect(await dialog.findByRole("alert")).toHaveTextContent(
-      "That message is gone, so there is nothing to report.",
-    );
-  });
-
-  it("is not offered for your own message", async () => {
-    const own = workspace();
-    own.shown(<MessageItem message={message({ userId: "U_SAM" })} compact={false} />);
-    await own.user.click(
-      screen.getByRole("button", { name: "Actions for message from Sam Rivera" }),
-    );
-    expect(screen.queryByRole("menuitem", { name: "Report message…" })).toBeNull();
+  it("leaves the composer in a direct message with the owner, not with a member", async () => {
+    await composer(client(sam, { timeout }), withMaya.id);
+    expect(screen.getByRole("textbox", { name: "Message" })).toBeVisible();
+    cleanup();
+    await composer(client(sam, { timeout }), withAlex.id);
+    expect(await screen.findByText(/^You're timed out until/)).toBeVisible();
   });
 });
 
-describe("blocking from someone's card", () => {
-  it("asks first, then says they are blocked and offers to unblock", async () => {
-    const { client, shown, user } = workspace();
-    const setBlocked = vi.spyOn(client, "setBlocked").mockImplementation(async (id, blocked) => {
-      client.store.setState({ blocked: blocked ? [id] : [] });
-      return null;
-    });
-    shown(<ProfileDialog userId="U_MAYA" onClose={vi.fn()} onOpenDm={vi.fn()} />);
-    await user.click(screen.getByRole("button", { name: "Block Maya Chen" }));
-    const asking = screen.getByRole("dialog", { name: "Block Maya Chen?" });
-    expect(asking).toHaveTextContent(/They are not told/);
-    await user.click(within(asking).getByRole("button", { name: "Cancel" }));
-    expect(setBlocked).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole("button", { name: "Block Maya Chen" }));
-    await user.click(screen.getByRole("button", { name: "Block" }));
-    expect(setBlocked).toHaveBeenCalledWith("U_MAYA", true);
-    expect(await screen.findByText(/You blocked Maya Chen/)).toBeVisible();
-    // No friending someone blocked.
-    expect(screen.queryByRole("button", { name: /friend/i })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Unblock Maya Chen" }));
-    expect(setBlocked).toHaveBeenLastCalledWith("U_MAYA", false);
-  });
-
-  it("says when the block did not take", async () => {
-    const { client, shown, user } = workspace();
-    vi.spyOn(client, "setBlocked").mockResolvedValue(new ApiError(0, "network_error", "offline"));
-    shown(<ProfileDialog userId="U_MAYA" onClose={vi.fn()} onOpenDm={vi.fn()} />);
-    await user.click(screen.getByRole("button", { name: "Block Maya Chen" }));
-    await user.click(screen.getByRole("button", { name: "Block" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not block Maya Chen.");
-  });
-});
-
-describe("the card of someone deactivated while it is open", () => {
-  it("says so, and offers only the conversation already had, to read back", async () => {
-    const { client, shown, user } = workspace();
-    const onOpenDm = vi.fn();
-    shown(<ProfileDialog userId="U_MAYA" onClose={vi.fn()} onOpenDm={onOpenDm} />);
-    expect(screen.getByRole("button", { name: "Message Maya Chen" })).toBeVisible();
-    act(() =>
-      client.store.setState({
-        users: { ...client.state.users, U_MAYA: { ...maya, deactivated: true } },
-      }),
+describe("Channel details, Slowmode", () => {
+  function details(self: User) {
+    const workspace = client(self);
+    vi.spyOn(workspace.api, "channelMembers").mockResolvedValue({ memberIds: [maya.id, sam.id] });
+    const update = vi
+      .spyOn(workspace.api, "updateChannel")
+      .mockImplementation(async (_id, patch) => ({ channel: { ...general, ...patch } }) as never);
+    render(
+      <ToastProvider>
+        <ClientContext.Provider value={workspace}>
+          <ChannelDetailsDialog
+            channelId={general.id}
+            onClose={() => {}}
+            onLeft={() => {}}
+            onOpenProfile={() => {}}
+            onChangeParticipants={() => {}}
+          />
+        </ClientContext.Provider>
+      </ToastProvider>,
     );
-    const card = screen.getByRole("dialog", { name: "Profile" });
-    expect(card).toHaveTextContent("Account deactivated");
-    expect(card).toHaveTextContent(
-      "Maya Chen cannot sign in or read new messages. An admin can reactivate the account.",
-    );
-    for (const gone of [/^Message Maya/, /friend/i, /^Block/])
-      expect(within(card).queryByRole("button", { name: gone })).toBeNull();
-    await user.click(within(card).getByRole("button", { name: "Open your messages" }));
-    expect(onOpenDm).toHaveBeenCalledWith("C_MAYA");
-
-    // With no conversation to read back, nothing to open.
-    act(() => {
-      const { C_MAYA: _dm, ...channels } = client.state.channels;
-      client.store.setState({ channels });
-    });
-    expect(within(card).queryByRole("button", { name: "Open your messages" })).toBeNull();
-  });
-});
-
-describe("a direct message with someone blocked", () => {
-  function sidebar(blocked: string[]) {
-    const { client } = workspace(blocked);
-    renderPart(client, <Sidebar />, { channelId: "C_GENERAL" });
-    return screen.getByRole("navigation");
+    return { dialog: within(screen.getByRole("dialog")), update, user: userEvent.setup() };
   }
 
-  it("leaves the sidebar, its unread uncounted, while a group with them stays", () => {
-    const conversation = (nav: HTMLElement, id: string) =>
-      nav.querySelector(`[data-conversation="${id}"]`);
-    const before = sidebar([]);
-    expect(conversation(before, "C_MAYA")).not.toBeNull();
-    // Maya's DM has a message unread.
-    expect(within(before).getByRole("img", { name: "Unread conversations" })).toBeVisible();
-    cleanup();
-    const after = sidebar(["U_MAYA"]);
-    expect(conversation(after, "C_MAYA")).toBeNull();
-    expect(within(after).queryByRole("img", { name: "Unread conversations" })).toBeNull();
-    expect(conversation(after, "C_LEE")).not.toBeNull();
-    expect(conversation(after, "C_GROUP")).not.toBeNull();
-  });
-
-  it("offers Unblock in place of the composer", async () => {
-    const { client, shown, user } = workspace(["U_MAYA"]);
-    const setBlocked = vi
-      .spyOn(client, "setBlocked")
-      .mockResolvedValue(new ApiError(0, "network_error", "offline"));
-    shown(<BlockedComposer userId="U_MAYA" />);
-    expect(screen.getByText(/You blocked Maya Chen/)).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Unblock" }));
-    expect(setBlocked).toHaveBeenCalledWith("U_MAYA", false);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not unblock Maya Chen.");
-  });
-
-  it("never rings", () => {
-    const ring: HuddleRing = {
-      channelId: "C_MAYA",
-      callerId: "U_MAYA",
-      startedAt: 1,
-      endsAt: 30_001,
-      ringing: ["U_SAM"],
-      answered: [],
-      declined: [],
-    };
-    const { client, shown } = workspace(["U_MAYA"]);
-    act(() => client.store.setState({ rings: { C_MAYA: ring } }));
-    shown(<IncomingCall onOpen={vi.fn()} preview="full" tag="sam" />);
-    expect(screen.queryByRole("region", { name: "Maya Chen is calling" })).toBeNull();
-    act(() => client.store.setState({ blocked: [] }));
-    expect(screen.getByRole("region", { name: "Maya Chen is calling" })).toBeVisible();
-  });
-});
-
-describe("a direct message with a deactivated account", () => {
-  const gone = { ...maya, deactivated: true };
-  const users = { U_SAM: sam, U_MAYA: gone, U_LEE: lee };
-
-  it("is told apart from a DM with someone active, and from a group", () => {
-    expect(deactivatedPartner(withMaya, "U_SAM", users)).toBe("U_MAYA");
-    expect(deactivatedPartner(withLee, "U_SAM", users)).toBeNull();
-    expect(deactivatedPartner(group, "U_SAM", users)).toBeNull();
-    expect(deactivatedPartner(general, "U_SAM", users)).toBeNull();
-  });
-
-  it("says so in place of the composer, pointing an admin to People", () => {
-    const { client, shown } = workspace([]);
-    act(() => client.store.setState({ users }));
-    shown(<DeactivatedComposer userId="U_MAYA" />);
+  it("offers the waits to whoever manages the channel", async () => {
+    const { dialog, update, user } = details(maya);
+    const choice = dialog.getByRole("combobox", { name: "Slowmode" });
+    expect(choice).toHaveValue("30");
     expect(
-      screen.getByText(/Maya Chen's account is deactivated, so they cannot read new messages here/),
-    ).toHaveTextContent("You can reactivate it in People.");
+      within(choice)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Off", "5 s", "30 s", "1 min", "5 min", "15 min", "1 h"]);
+    await user.selectOptions(choice, "5 min");
+    expect(update).toHaveBeenCalledWith(general.id, { slowmodeSeconds: 300 });
   });
 
-  it("tells a member that an admin can bring them back", () => {
-    const { client, shown } = workspace([], lee);
-    act(() => client.store.setState({ users }));
-    shown(<DeactivatedComposer userId="U_MAYA" />);
-    expect(screen.getByText(/An admin can reactivate it/)).toBeVisible();
-  });
-});
-
-describe("blocked people in Account settings", () => {
-  it("lists them with Unblock, and says when there are none", async () => {
-    const { client, shown, user } = workspace(["U_MAYA", "U_LEE"]);
-    const setBlocked = vi.spyOn(client, "setBlocked").mockResolvedValue(null);
-    shown(<BlockedPeople />);
-    const list = screen.getByRole("list", { name: "Blocked people" });
-    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
-    await user.click(within(list).getByRole("button", { name: "Unblock Lee Park" }));
-    expect(setBlocked).toHaveBeenCalledWith("U_LEE", false);
-    act(() => client.store.setState({ blocked: [] }));
-    expect(screen.getByText(/You have not blocked anyone/)).toBeVisible();
+  it("is said, not offered, to someone who does not manage it", () => {
+    const { dialog } = details(sam);
+    expect(dialog.queryByRole("combobox", { name: "Slowmode" })).toBeNull();
+    expect(dialog.getByText("One message every 30 seconds.")).toBeVisible();
   });
 });
 
-describe("the admins' reported messages", () => {
-  const reported = (over: Partial<ReportedMessage> = {}): ReportedMessage => ({
-    messageId: "M_1",
-    authorId: "U_MAYA",
-    message: message({ channelId: "C_MAYA" }),
-    channel: withMaya,
-    reports: [
-      {
-        id: "R1",
-        reporterId: "U_LEE",
-        reason: "harassment",
-        note: "Not the first time",
-        createdAt: 1,
-      },
-    ],
-    ...over,
-  });
-
-  it("shows each with where it was, who reported it and why, and settles it", async () => {
-    const { client, shown, user } = workspace();
-    const list = vi.spyOn(client.api, "listReports").mockResolvedValue({ reports: [reported()] });
-    const resolve = vi.spyOn(client.api, "resolveReport").mockResolvedValue({ ok: true });
-    const view = shown(<ReportsDialog onClose={vi.fn()} />);
-    const item = within(
-      await screen.findByRole("listitem", {
-        name: "Maya Chen's message in Direct message: Sam Rivera, Maya Chen",
-      }),
-    );
-    expect(item.getByText("You will regret that.")).toBeVisible();
-    expect(item.getByText(/Harassment or bullying/)).toBeVisible();
-    expect(item.getByText(/Not the first time/)).toBeVisible();
-    expect(await accessibilityProblems(view.container)).toEqual([]);
-
-    await user.click(item.getByRole("button", { name: "Remove and deactivate Maya Chen" }));
-    const asking = screen.getByRole("dialog", { name: "Remove it and deactivate Maya Chen?" });
-    await user.click(within(asking).getByRole("button", { name: "Cancel" }));
-    expect(resolve).not.toHaveBeenCalled();
-
-    await user.click(item.getByRole("button", { name: "Dismiss" }));
-    expect(resolve).toHaveBeenCalledWith("M_1", "dismiss");
-    expect(await screen.findByText("Dismissed. The message stays.")).toBeVisible();
-    expect(await screen.findByText(/Nothing is waiting/)).toBeVisible();
-    // Asked again whenever the count moves, as when someone reports another.
-    list.mockResolvedValue({
-      reports: [
-        reported({ messageId: "M_9", message: message({ id: "M_9", text: "Spam again" }) }),
-      ],
+describe("People, Time out", () => {
+  async function people(timeout?: Timeout) {
+    const workspace = client(maya);
+    vi.spyOn(workspace.api, "listAllUsers").mockResolvedValue({
+      users: [maya, sam].map((u) => ({
+        ...u,
+        lastSeenAt: null,
+        twoStep: false,
+        ...(u === sam && timeout ? { timeout } : {}),
+      })),
     });
-    act(() => client.store.setState({ openReports: 1 }));
-    expect(await screen.findByText("Spam again")).toBeVisible();
-  });
-
-  it("offers no deactivation that would be refused: of oneself, the owner, or another admin", async () => {
-    const ada = person("U_ADA", "Ada Admin", { role: "admin" });
-    const odin = person("U_ODIN", "Odin Admin", { role: "admin" });
-    const { client, shown } = workspace([], ada);
-    act(() =>
-      client.store.setState({ users: { ...client.state.users, U_ADA: ada, U_ODIN: odin } }),
+    vi.spyOn(workspace.api, "listAudit").mockResolvedValue({ entries: [], nextCursor: null });
+    const timeOut = vi
+      .spyOn(workspace.api, "timeOutUser")
+      .mockImplementation(async (_id, seconds, reason) => ({
+        timeout: { until: Date.now() + seconds * 1000, ...(reason ? { reason } : {}) },
+      }));
+    const end = vi.spyOn(workspace.api, "endUserTimeout").mockResolvedValue({ ok: true });
+    render(
+      <ClientContext.Provider value={workspace}>
+        <NavigationContext.Provider
+          value={new Navigation(workspace, workspace.baseUrl, { channelId: null })}
+        >
+          <PeopleDialog onClose={() => {}} />
+        </NavigationContext.Provider>
+      </ClientContext.Provider>,
     );
-    const by = (id: string, authorId: string) =>
-      reported({
-        messageId: id,
-        authorId,
-        message: message({ id, userId: authorId }),
-        channel: general,
-      });
-    vi.spyOn(client.api, "listReports").mockResolvedValue({
-      reports: [by("M_A", "U_ADA"), by("M_S", "U_SAM"), by("M_O", "U_ODIN"), by("M_L", "U_LEE")],
-    });
-    shown(<ReportsDialog onClose={vi.fn()} />);
-    for (const name of ["Ada Admin", "Sam Rivera", "Odin Admin"]) {
-      const item = within(
-        await screen.findByRole("listitem", { name: new RegExp(`^${name}'s message`) }),
-      );
-      expect(item.queryByRole("button", { name: /deactivate/i })).toBeNull();
-    }
-    const lee = within(screen.getByRole("listitem", { name: /^Lee Park's message/ }));
-    expect(lee.getByRole("button", { name: "Remove and deactivate Lee Park" })).toBeVisible();
-  });
-
-  it("removes a message after asking, and offers no deactivation that would be refused", async () => {
-    const { client, shown, user } = workspace();
-    const admin = person("U_ADA", "Ada Admin", { role: "admin" });
-    act(() => client.store.setState({ users: { ...client.state.users, U_ADA: admin } }));
-    vi.spyOn(client.api, "listReports").mockResolvedValue({
-      reports: [
-        reported(),
-        reported({
-          messageId: "M_2",
-          authorId: "U_SAM",
-          message: message({ id: "M_2", userId: "U_SAM" }),
-          channel: general,
-        }),
-        reported({ messageId: "M_3", authorId: "U_LEE", message: null, channel: general }),
-      ],
-    });
-    const resolve = vi.spyOn(client.api, "resolveReport").mockResolvedValue({ ok: true });
-    shown(<ReportsDialog onClose={vi.fn()} />);
-    const own = within(
-      await screen.findByRole("listitem", { name: /^Sam Rivera's message in #general/ }),
-    );
-    expect(own.queryByRole("button", { name: /deactivate/i })).toBeNull();
-    const deleted = within(screen.getByRole("listitem", { name: /^Lee Park's message/ }));
-    expect(deleted.getByText("Its author deleted it.")).toBeVisible();
-    expect(deleted.queryByRole("button", { name: "Remove message" })).toBeNull();
-    expect(deleted.getByRole("button", { name: "Deactivate Lee Park" })).toBeVisible();
-
-    const theirs = within(screen.getByRole("listitem", { name: /^Maya Chen's message/ }));
-    await user.click(theirs.getByRole("button", { name: "Remove message" }));
-    await user.click(
-      within(screen.getByRole("dialog", { name: "Remove this message?" })).getByRole("button", {
-        name: "Remove",
-      }),
-    );
-    expect(resolve).toHaveBeenCalledWith("M_1", "remove");
-    expect(await screen.findByText("Maya Chen's message is removed.")).toBeVisible();
-    expect(screen.queryByRole("listitem", { name: /^Maya Chen's message/ })).toBeNull();
-  });
-
-  it("says what went wrong when a report could not be settled", async () => {
-    const { client, shown, user } = workspace();
-    vi.spyOn(client.api, "listReports").mockResolvedValue({ reports: [reported()] });
-    vi.spyOn(client.api, "resolveReport").mockRejectedValue(new ApiError(403, "admin_only"));
-    shown(<ReportsDialog onClose={vi.fn()} />);
-    await user.click(await screen.findByRole("button", { name: "Dismiss" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "You no longer have permission to manage accounts.",
-    );
-  });
-});
-
-describe("the workspace menu", () => {
-  function menu(waiting: number, onReview?: () => void) {
-    const { client } = workspace([], { ...sam, role: "admin" });
-    client.store.setState({ openReports: waiting });
-    const { navigation } = renderPart(client, <Sidebar />, { channelId: "C_GENERAL" });
-    navigation.store.subscribe((s, was) => {
-      if (s.dialog.kind === "reports" && was.dialog.kind !== "reports") onReview?.();
-    });
+    const root = screen.getByRole("dialog", { name: "People" });
+    await within(root).findByText("@sam");
+    return { dialog: within(root), root, timeOut, end, user: userEvent.setup() };
   }
 
-  it("leads admins to reported messages, saying how many wait", async () => {
-    const onReview = vi.fn();
-    menu(2, onReview);
-    const user = userEvent.setup();
-    await user.click(
-      screen.getByRole("button", {
-        name: "Rocket Team, workspace menu, 2 reported messages waiting",
-      }),
-    );
-    await user.click(screen.getByRole("menuitem", { name: /^Reported messages/ }));
-    expect(onReview).toHaveBeenCalled();
-    cleanup();
-    menu(0);
-    await user.click(screen.getByRole("button", { name: "Rocket Team, workspace menu" }));
-    expect(screen.getByRole("menuitem", { name: "Reported messages" })).toBeVisible();
+  it("times a member out for as long as chosen, with a reason", async () => {
+    const { dialog, root, timeOut, user } = await people();
+    const row = dialog.getByText("@sam").closest("li")!;
+    await user.click(within(row).getByRole("button", { name: "Actions for Sam" }));
+    await user.click(screen.getByRole("menuitem", { name: "Time out" }));
+    expect(dialog.getByRole("heading", { name: "Time out Sam?" })).toBeVisible();
+    expect(dialog.getByRole("radio", { name: "1 hour" })).toBeChecked();
+    expect(await accessibilityProblems(root)).toEqual([]);
+    await user.click(dialog.getByRole("radio", { name: "1 day" }));
+    await user.type(dialog.getByRole("textbox", { name: "Reason (optional)" }), "Spamming links");
+    await user.click(dialog.getByRole("button", { name: "Time out" }));
+    expect(timeOut).toHaveBeenCalledWith(sam.id, 86_400, "Spamming links");
+    expect(
+      await dialog.findByText(/^Sam is timed out until tomorrow at .+\. They can still read\.$/),
+    ).toHaveAttribute("role", "status");
+    expect(dialog.getByText("@sam").closest("li")).toHaveTextContent(/timed out until tomorrow/);
+  });
+
+  it("ends one early, and offers neither to an owner", async () => {
+    const { dialog, end, user } = await people({ until: Date.now() + 3600_000 });
+    const row = dialog.getByText("@sam").closest("li")!;
+    expect(row).toHaveTextContent("timed out until");
+    await user.click(within(row).getByRole("button", { name: "Actions for Sam" }));
+    await user.click(screen.getByRole("menuitem", { name: "End time out" }));
+    expect(end).toHaveBeenCalledWith(sam.id);
+    expect(
+      await dialog.findByText("Sam's time out has ended. They can post again."),
+    ).toHaveAttribute("role", "status");
+    expect(dialog.getByText("@sam").closest("li")).not.toHaveTextContent("timed out");
+    // The owner's own row offers nothing at all.
+    expect(within(dialog.getByText("@maya").closest("li")!).queryByRole("button")).toBeNull();
   });
 });

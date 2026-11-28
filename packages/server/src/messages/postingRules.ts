@@ -6,6 +6,7 @@ import {
   isRoom,
   mayPostInChannel,
   mayUnder,
+  slowmodeLeft,
   type Channel,
   type ID,
 } from "@ownbase/protocol";
@@ -122,7 +123,12 @@ const slowmode: PostingRule = (store, attempt) => {
   }
   if (last === 0) return;
   const left = Math.max(1, Math.ceil((last + seconds * 1000 - now) / 1000));
-  throw new HttpError(403, "slowmode", `Slowmode is on. You can send again in ${left} s.`, left);
+  throw new HttpError(
+    403,
+    "slowmode",
+    `Slowmode is on. You can send again in ${slowmodeLeft(left)}.`,
+    left,
+  );
 };
 
 /**

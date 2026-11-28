@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { changePersonRefusal, isAdministrator, type ID, type User } from "@ownbase/protocol";
+import {
+  changePersonRefusal,
+  isAdministrator,
+  TIMEOUT_CHOICES,
+  TIMEOUT_REASON_MAX,
+  type ID,
+  type Timeout,
+  type TimeoutSeconds,
+  type User,
+} from "@ownbase/protocol";
 import { ApiError } from "@ownbase/client-core";
 import { useClient, useWorkspace } from "../context.js";
 import { Dialog } from "./Dialog.js";
@@ -17,6 +26,8 @@ import { ListStatus } from "./ListStatus.js";
 import { isImeKey } from "../lib/textInput.js";
 import { useConfirm } from "./Confirm.js";
 import { When } from "./When.js";
+import { formatTime, sameDay } from "../lib/format.js";
+import { formatReminderTime } from "../lib/schedule.js";
 
 /** What an account change did, in a sentence that names the person. */
 export function changeNotice(
@@ -32,8 +43,23 @@ export function changeNotice(
   return `${name}'s account is updated.`;
 }
 
-type Person = User & { lastSeenAt: number | null; twoStep?: boolean };
-type Action = "reset" | "twoStep" | "transfer";
+type Person = User & { lastSeenAt: number | null; twoStep?: boolean; timeout?: Timeout };
+type Action = "reset" | "twoStep" | "transfer" | "timeout";
+
+/** A time out's three lengths, as the choice says them (K24). */
+const TIMEOUT_LABELS: Record<TimeoutSeconds, string> = {
+  3600: "1 hour",
+  86_400: "1 day",
+  604_800: "1 week",
+};
+
+/** When a time out ends: "3:00 PM" today, "tomorrow at 3:00 PM" or a day after. */
+function timeoutEnd(until: number): string {
+  return sameDay(until, Date.now()) ? formatTime(until) : formatReminderTime(until);
+}
+
+/** A time out still running, by this device's clock. */
+const running = (person: Person) => !!person.timeout && person.timeout.until > Date.now();
 
 /**
  * Running the workspace: who has an account, what they can do, and taking that
@@ -61,6 +87,9 @@ export function PeopleDialog({ onClose }: { onClose: () => void }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [action, setAction] = useState<{ kind: Action; person: Person } | null>(null);
   const [confirmation, setConfirmation] = useState("");
+  /** The time out being given: how long, and the reason the person will read. */
+  const [timeoutFor, setTimeoutFor] = useState<TimeoutSeconds>(3600);
+  const [timeoutReason, setTimeoutReason] = useState("");
   /** Why Transfer did not go ahead, said under the username once it is pressed. */
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const confirmField = useRef<HTMLInputElement>(null);
@@ -151,7 +180,9 @@ export function PeopleDialog({ onClose }: { onClose: () => void }) {
         ? await client.admin.resetPassword(person.id)
         : kind === "twoStep"
           ? await client.admin.resetTwoStep(person.id)
-          : await client.admin.transferOwnership(person.id);
+          : kind === "timeout"
+            ? await client.admin.timeOut(person.id, timeoutFor, timeoutReason.trim() || undefined)
+            : await client.admin.transferOwnership(person.id);
     if (!alive.current) return;
     setBusy(null);
     if (answer instanceof ApiError) {
@@ -159,8 +190,14 @@ export function PeopleDialog({ onClose }: { onClose: () => void }) {
       return;
     }
     if (kind === "reset") {
-      setIssued({ person, password: answer! });
+      setIssued({ person, password: answer as string });
       setReveal(false);
+    } else if (kind === "timeout") {
+      const timeout = answer as Timeout;
+      setPeople((list) => list?.map((p) => (p.id === person.id ? { ...p, timeout } : p)) ?? list);
+      setNotice(
+        `${person.displayName} is timed out until ${timeoutEnd(timeout.until)}. They can still read.`,
+      );
     } else if (kind === "twoStep") {
       setPeople(
         (list) => list?.map((p) => (p.id === person.id ? { ...p, twoStep: false } : p)) ?? list,
@@ -175,8 +212,26 @@ export function PeopleDialog({ onClose }: { onClose: () => void }) {
     setConfirmation("");
   }
 
+  /** Ends a time out early (K24); nothing to confirm, since it gives back. */
+  async function endTimeout(person: Person) {
+    if (busy) return;
+    setError(null);
+    setNotice(null);
+    setBusy(person.id);
+    const failed = await client.admin.endTimeout(person.id);
+    if (!alive.current) return;
+    setBusy(null);
+    if (failed) return setError(changeError(failed, person.displayName));
+    setPeople(
+      (list) => list?.map((p) => (p.id === person.id ? { ...p, timeout: undefined } : p)) ?? list,
+    );
+    setNotice(`${person.displayName}'s time out has ended. They can post again.`);
+  }
+
   function beginAction(kind: Action, person: Person) {
     setAction({ kind, person });
+    setTimeoutFor(3600);
+    setTimeoutReason("");
     setConfirmation("");
     setConfirmError(null);
     setError(null);
@@ -192,6 +247,7 @@ export function PeopleDialog({ onClose }: { onClose: () => void }) {
         ...user,
         lastSeenAt: listed?.lastSeenAt ?? null,
         ...(listed?.twoStep !== undefined ? { twoStep: listed.twoStep } : {}),
+        ...(listed?.timeout ? { timeout: listed.timeout } : {}),
       });
     }
     return (
@@ -303,17 +359,50 @@ export function PeopleDialog({ onClose }: { onClose: () => void }) {
               ? `Reset ${action.person.displayName}'s password?`
               : action.kind === "twoStep"
                 ? `Turn off ${action.person.displayName}'s two-step sign-in?`
-                : `Transfer ownership to ${action.person.displayName}?`}
+                : action.kind === "timeout"
+                  ? `Time out ${action.person.displayName}?`
+                  : `Transfer ownership to ${action.person.displayName}?`}
           </h3>
           <p className="mt-2 text-sm text-ink-dim">
             {action.kind === "reset"
               ? `This replaces @${action.person.handle}'s password and signs out all their devices. A temporary password will appear here for you to share privately.`
               : action.kind === "twoStep"
                 ? `Use this when someone has lost their phone and their recovery codes. @${action.person.handle} will sign in with only their password until they set up two-step sign-in again. Their devices stay signed in. Make sure the request really comes from them.`
-                : `@${action.person.handle} will become the workspace owner. You will remain an administrator. Only the new owner will be able to transfer ownership again.`}
+                : action.kind === "timeout"
+                  ? `@${action.person.handle} can still read, and write to owners and admins in direct messages. Until it ends they can't post, react or join calls. They see when it ends and your reason.`
+                  : `@${action.person.handle} will become the workspace owner. You will remain an administrator. Only the new owner will be able to transfer ownership again.`}
           </p>
           {/* Transfer always answers: without the username typed, it says so under the field. */}
           <form noValidate onSubmit={(event) => void confirmAction(event)}>
+            {action.kind === "timeout" && (
+              <>
+                <fieldset className="mt-4 text-sm" disabled={!!busy}>
+                  <legend className="mb-1.5 text-[13px] font-medium text-ink-dim">How long</legend>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+                    {TIMEOUT_CHOICES.map((seconds) => (
+                      <label key={seconds} className="flex cursor-pointer items-center gap-2">
+                        <input
+                          type="radio"
+                          name="timeout-length"
+                          checked={timeoutFor === seconds}
+                          onChange={() => setTimeoutFor(seconds)}
+                          className="accent-[var(--color-copper)]"
+                        />
+                        {TIMEOUT_LABELS[seconds]}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <TextField
+                  className="mt-4"
+                  label="Reason (optional)"
+                  value={timeoutReason}
+                  maxLength={TIMEOUT_REASON_MAX}
+                  onChange={(event) => setTimeoutReason(event.target.value)}
+                  readOnly={!!busy}
+                />
+              </>
+            )}
             {action.kind === "transfer" && (
               <TextField
                 ref={confirmField}
@@ -359,7 +448,9 @@ export function PeopleDialog({ onClose }: { onClose: () => void }) {
                     ? "Reset password"
                     : action.kind === "twoStep"
                       ? "Turn off two-step sign-in"
-                      : "Transfer ownership"}
+                      : action.kind === "timeout"
+                        ? "Time out"
+                        : "Transfer ownership"}
               </button>
             </div>
           </form>
@@ -444,6 +535,9 @@ export function PeopleDialog({ onClose }: { onClose: () => void }) {
                               : person.canInvite && !person.isBot
                                 ? "Member · can invite"
                                 : "Member"}
+                      {!person.deactivated && running(person) && (
+                        <> · timed out until {timeoutEnd(person.timeout!.until)}</>
+                      )}
                       {/* Someone here now is here now, not "last seen today". */}
                       {!person.deactivated &&
                         (presence[person.id] === "online" ? (
@@ -467,6 +561,7 @@ export function PeopleDialog({ onClose }: { onClose: () => void }) {
                         disabled={!!busy}
                         onChange={(person, patch) => void change(person, patch)}
                         onBeginAction={beginAction}
+                        onEndTimeout={(person) => void endTimeout(person)}
                       />
                     </div>
                   )}
@@ -513,6 +608,7 @@ function PersonMenu({
   disabled,
   onChange,
   onBeginAction,
+  onEndTimeout,
 }: {
   person: Person;
   isOwner: boolean;
@@ -522,6 +618,7 @@ function PersonMenu({
     patch: { role?: "member" | "admin"; deactivated?: boolean; canInvite?: boolean },
   ) => void;
   onBeginAction: (kind: Action, person: Person) => void;
+  onEndTimeout: (person: Person) => void;
 }) {
   const items: MenuItem[] = [];
   // A guest has no password and becomes a member only by creating an account
@@ -567,6 +664,14 @@ function PersonMenu({
       });
     }
   }
+  // Members and guests only: the server refuses owners, admins and apps (K24).
+  if (!person.isBot && !person.deactivated && !isAdministrator(person.role)) {
+    items.push(
+      running(person)
+        ? { id: "timeout", label: "End time out", onSelect: () => onEndTimeout(person) }
+        : { id: "timeout", label: "Time out", onSelect: () => onBeginAction("timeout", person) },
+    );
+  }
   // Last and set apart, as Delete is in a message's menu, not between the rest.
   items.push({
     id: "deactivated",
@@ -601,6 +706,8 @@ function changeError(error: ApiError, name: string): string {
       return "Admins can always invite people.";
     case "admin_only":
       return "You do not have permission to do that.";
+    case "timeout_protected":
+      return "Owners, admins and apps can't be timed out.";
     default:
       return failureText(`Could not change ${name}'s account.`, error, "Try again.");
   }

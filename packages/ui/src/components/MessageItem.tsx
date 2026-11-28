@@ -256,7 +256,10 @@ const MessageRow = memo(function MessageRow({
       if (!error) return;
       toast({
         message: failureText(failure, error),
-        action: { label: "Try again", run: () => reportRefusal(failure, run) },
+        // Trying again changes nothing while a time out lasts (K24).
+        ...(error.code === "timed_out"
+          ? {}
+          : { action: { label: "Try again", run: () => reportRefusal(failure, run) } }),
       });
     });
   }

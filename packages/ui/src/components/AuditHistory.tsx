@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import type { AuditEntry, ID, User } from "@ownbase/protocol";
+import { slowmodeEvery, type AuditEntry, type ID, type User } from "@ownbase/protocol";
 import { ApiError } from "@ownbase/client-core";
 import { useClient, useWorkspace } from "../context.js";
 import { formatDay, formatTime, possessive } from "../lib/format.js";
@@ -102,6 +102,20 @@ export function describeAuditEntry(
         ? `${actor} ${parts.join(", and ")}`
         : `${actor} changed the workspace's permissions`;
     }
+    case "user.timed_out": {
+      // How long and why, as the admin gave them (K24).
+      const long = typeof d.seconds === "number" ? TIMEOUT_WORDS[d.seconds] : undefined;
+      const why = typeof d.reason === "string" && d.reason ? `: “${d.reason}”` : "";
+      return `${actor} timed out ${target}${long ? ` for ${long}` : ""}${why}`;
+    }
+    case "user.timeout_ended":
+      return `${actor} ended ${possessive(target)} time out`;
+    case "channel.slowmode_changed": {
+      const channel = has("name") ? `#${d.name}` : "a channel";
+      return typeof d.to === "number" && d.to > 0
+        ? `${actor} set slowmode in ${channel} to one message every ${slowmodeEvery(d.to)}`
+        : `${actor} turned off slowmode in ${channel}`;
+    }
     case "emoji.added":
       return has("name") ? `${actor} added the emoji :${d.name}:` : `${actor} added an emoji`;
     case "emoji.removed":
@@ -190,6 +204,13 @@ const WHO_CAN_JOIN: Record<string, string> = {
   invite_only: "people with an invite",
   account_required: "anyone who creates an account",
   guest_allowed: "anyone, guests included",
+};
+
+/** How long a time out was given for, by its seconds (K24). */
+const TIMEOUT_WORDS: Record<number, string> = {
+  3600: "an hour",
+  86_400: "a day",
+  604_800: "a week",
 };
 
 /** What each workspace permission lets someone do, as the record's sentences say it. */

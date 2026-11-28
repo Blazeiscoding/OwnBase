@@ -10,6 +10,8 @@ import {
   DEFAULT_CHANNEL_PREFS,
   isDirect,
   isRoom,
+  SLOWMODE_CHOICES,
+  slowmodeEvery,
   type Channel,
   type ID,
   type NotifyLevel,
@@ -215,6 +217,16 @@ export function ChannelDetailsDialog(props: {
     if (refused) setError(channelError(refused, "Could not change who can post."));
   }
 
+  /** Slows the channel to one message per person every so often, or stops (K24). */
+  async function setSlowmode(slowmodeSeconds: (typeof SLOWMODE_CHOICES)[number]) {
+    if (!permissions.manage || busy) return;
+    setBusy(true);
+    setError(null);
+    const refused = await client.updateChannel(props.channelId, { slowmodeSeconds });
+    setBusy(false);
+    if (refused) setError(channelError(refused, "Could not change slowmode."));
+  }
+
   async function removeMember(userId: ID) {
     if (busy) return;
     setBusy(true);
@@ -336,6 +348,11 @@ export function ChannelDetailsDialog(props: {
                         Channel managers and admins. Everyone can reply in threads.
                       </AboutLine>
                     )}
+                    {!!channel.slowmodeSeconds && (
+                      <AboutLine term="Slowmode">
+                        One message every {slowmodeEvery(channel.slowmodeSeconds)}.
+                      </AboutLine>
+                    )}
                   </dl>
                   <p className="text-[13px] text-ink-faint">
                     Only the person who made this channel, its managers and workspace admins can
@@ -396,6 +413,13 @@ export function ChannelDetailsDialog(props: {
                   channel={channel}
                   busy={busy}
                   onChange={(whoCanPost) => void setWhoCanPost(whoCanPost)}
+                />
+              )}
+              {permissions.manage && !channel.archived && (
+                <Slowmode
+                  seconds={channel.slowmodeSeconds ?? 0}
+                  busy={busy}
+                  onChange={(seconds) => void setSlowmode(seconds)}
                 />
               )}
               {/* Only for someone who can archive, or once it is archived: an
@@ -840,6 +864,47 @@ function WhoCanPost(props: {
         still react and reply in threads, and apps added to it can post.
       </p>
     </fieldset>
+  );
+}
+
+/** How long each person waits between messages, for those who manage the channel (K24). */
+function Slowmode(props: {
+  seconds: number;
+  busy: boolean;
+  onChange: (seconds: (typeof SLOWMODE_CHOICES)[number]) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="rounded-lg border border-edge p-3 text-sm">
+      <label className="flex flex-wrap items-center justify-between gap-2 text-[13px] font-medium text-ink-dim">
+        Slowmode
+        <select
+          value={props.seconds}
+          disabled={props.busy}
+          aria-describedby={`${id}-hint`}
+          onChange={(event) =>
+            props.onChange(Number(event.target.value) as (typeof SLOWMODE_CHOICES)[number])
+          }
+          className="rounded border border-edge bg-ground px-2 py-1 font-normal text-ink"
+        >
+          {SLOWMODE_CHOICES.map((seconds) => (
+            <option key={seconds} value={seconds}>
+              {seconds === 0
+                ? "Off"
+                : seconds < 60
+                  ? `${seconds} s`
+                  : seconds < 3600
+                    ? `${seconds / 60} min`
+                    : `${seconds / 3600} h`}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p id={`${id}-hint`} className="mt-2 text-[13px] text-ink-faint">
+        Each person waits this long between messages, and between replies in each thread. Channel
+        managers and admins do not wait.
+      </p>
+    </div>
   );
 }
 

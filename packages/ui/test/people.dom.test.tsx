@@ -108,6 +108,7 @@ describe("people actions", () => {
       "Stop them inviting people",
       "Reset password",
       "Transfer ownership",
+      "Time out",
       "Deactivate",
     ]);
     expect(await accessibilityProblems(root)).toEqual([]);
