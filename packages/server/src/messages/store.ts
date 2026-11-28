@@ -736,7 +736,7 @@ export class MessageStore {
     const files = new Map<ID, FileMeta[]>();
     for (const f of attachedFileRow.all(
       this.db.prepare(
-        `SELECT id, message_id, name, mime, size, width, height FROM files
+        `SELECT id, message_id, name, mime, size, width, height, voice FROM files
          WHERE message_id IN (SELECT value FROM json_each(?)) ORDER BY created_at`,
       ),
       JSON.stringify(rows.map((r) => r.id)),
@@ -936,7 +936,7 @@ export class MessageStore {
 
     const fileRows = attachedFileRow.all(
       this.db.prepare(
-        `SELECT id, message_id, name, mime, size, width, height FROM files
+        `SELECT id, message_id, name, mime, size, width, height, voice FROM files
          WHERE message_id IN (${ph}) ORDER BY created_at`,
       ),
       ...ids,
@@ -1011,7 +1011,7 @@ export class MessageStore {
       const ids = [...originals.keys()];
       for (const f of attachedFileRow.all(
         this.db.prepare(
-          `SELECT id, message_id, name, mime, size, width, height FROM files
+          `SELECT id, message_id, name, mime, size, width, height, voice FROM files
            WHERE message_id IN (${ids.map(() => "?").join(",")}) ORDER BY created_at`,
         ),
         ...ids,

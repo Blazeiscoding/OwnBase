@@ -391,6 +391,27 @@
       "concepts": ["capture errors", "permission UX", "pure rules"]
     },
     {
+      "path": "packages/client-core/src/voice.ts",
+      "plain": "Records a voice message from the microphone a call would use, and works out its length and the shape of its sound before it is sent.",
+      "summary": "Records voice messages with MediaRecorder and computes their duration and 64-point waveform on the client (K20).",
+      "details": [
+        "voiceFormat picks Opus in WebM where the engine records it, then AAC in MP4 for WebKit, by asking MediaRecorder.isTypeSupported; tests fake that check for each engine.",
+        "startVoiceRecording opens the microphone through openMicrophone, so the device and cleaning chosen in Voice & video apply, samples its level every 50 ms for the live meter and the waveform, and stops by itself at five minutes or when the microphone goes.",
+        "It is the package's ./voice entry rather than part of the index, so only the recorder's chunk carries it and the first download does not."
+      ],
+      "concepts": ["MediaRecorder", "waveform", "voice messages"]
+    },
+    {
+      "path": "packages/client-core/src/voiceFile.ts",
+      "plain": "Marks a recorded sound file as a voice message, with its length and waveform, so uploading it sends them along.",
+      "summary": "VoiceFile: a File carrying its VoiceNote, read by Api.uploadFile (K20).",
+      "details": [
+        "voiceFile wraps the recording in a File with a voice property; voiceOf reads it back. Api.uploadFile sends it as the voice form field ahead of the bytes, so the server reads it before the file.",
+        "Kept apart from voice.ts because uploading is in the first download and recording is not. A retried send keeps the same File object, so its voice note goes with every try."
+      ],
+      "concepts": ["voice messages", "uploads"]
+    },
+    {
       "path": "packages/client-core/src/notify.ts",
       "plain": "Decides whether a message should notify you, checks whether you are already looking at it, and words the notification.",
       "summary": "Keeps notification eligibility and message visibility rules consistent across shells.",
@@ -2267,9 +2288,42 @@
         "A resource is bound to the active client/file and can show loading, failure, retry or invalidated state. N10 cache notices make open previews become unavailable when their owner message/thread is removed.",
         "Pending attachments use temporary local previews; lightboxes share the modal focus layer. The UI distinguishes a failed download from successful handoff rather than claiming the browser/OS completed it.",
         "The full-size viewer itself is Lightbox.tsx, loaded on first use behind an error boundary; this file keeps the shared useFileResource and saveUrl it reads through.",
-        "useFileDownload is FileCard's saving, taken out so the file browser saves a file the same way (E7); opensAsPicture says which files open in the viewer, a picture under the native-download size."
+        "useFileDownload is FileCard's saving, taken out so the file browser saves a file the same way (E7); opensAsPicture says which files open in the viewer, a picture under the native-download size.",
+        "A sound file shows AudioPlayer (K20), fetched as the workspace opens through preloadable, and its bytes only once Play is pressed."
       ],
       "concepts": ["lazy images", "file resource lifetime", "downloads", "lightbox", "N10"]
+    },
+    {
+      "path": "packages/ui/src/components/AudioPlayer.tsx",
+      "plain": "Plays a voice message or other sound in a message: play and pause, a waveform to scrub, the time, the speed and a download.",
+      "summary": "Compact keyboard-accessible audio player with waveform scrubbing and 1x/1.5x/2x speed (K20).",
+      "details": [
+        "The waveform is the 64 points the recording app sent with the file, drawn as bars that fill as it plays; a sound without one gets a plain bar. Its duration comes from the voice note, since Chromium's recorded WebM reports no length.",
+        "The position is a slider: arrows move five seconds, Page keys a tenth, Home and End the ends, and a pointer scrubs. Its value is read out as minutes and seconds.",
+        "A module-level reference to the one playing element makes starting another pause it. The sound is fetched only when Play is pressed, then starts by itself."
+      ],
+      "concepts": ["audio player", "waveform", "slider", "voice messages"]
+    },
+    {
+      "path": "packages/ui/src/components/VoiceMessage.tsx",
+      "plain": "The composer's microphone button: click to start and stop recording, or on a phone hold to record and slide away to cancel.",
+      "summary": "Composer hook for the voice-message button and the lazily loaded recorder (K20).",
+      "details": [
+        "A touch pointerdown starts a held recording with pointer capture; letting go asks it to stop, and sliding 64 px away throws it away. The click a touch leaves behind is skipped, so a mouse, the keyboard and screen readers get click to start and click to stop.",
+        "The button is fetched as the workspace opens and the recorder, VoiceRecorder.tsx, on the first press, so neither is in the first download. The recorder is drawn through a portal into a slot the composer keeps above the box. Notes such as Recording discarded go to the composer's attachment note."
+      ],
+      "concepts": ["press and hold", "lazy loading", "voice messages"]
+    },
+    {
+      "path": "packages/ui/src/components/VoiceRecorder.tsx",
+      "plain": "Records a voice message above the message box, with the time and a live level, then lets it be heard, sent or discarded.",
+      "summary": "Lazy recorder strip: microphone from Voice & video, 5-minute limit, review with Send and Discard (K20).",
+      "details": [
+        "It waits for the call preferences, then records with startVoiceRecording through the chosen microphone, the browser's cleaning and the strong noise filter and system microphone a call would use.",
+        "The status line says what is happening and what to do: recording, stopped at 5 minutes, the microphone went, or ready to send. A blocked microphone is worded for recording rather than for joining a huddle.",
+        "A held recording shorter than 0.6 s counts as a tap and explains how to hold. Send makes a voiceFile and hands it to the composer, which sends it as a reply or into the thread like any other send."
+      ],
+      "concepts": ["MediaRecorder", "review before send", "voice messages"]
     },
     {
       "path": "packages/ui/src/components/Lightbox.tsx",

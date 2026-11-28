@@ -304,6 +304,7 @@ describe("self-hosted product", () => {
           INSERT INTO messages_fts(rowid, text) VALUES (new.rowid, new.text);
         END;
       `);
+      db.exec("ALTER TABLE files DROP COLUMN voice");
       db.exec("ALTER TABLE users DROP COLUMN phone");
       db.exec("ALTER TABLE users DROP COLUMN about");
       db.exec("ALTER TABLE users DROP COLUMN title");

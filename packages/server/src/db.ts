@@ -948,6 +948,11 @@ const MIGRATIONS: string[] = [
   ALTER TABLE users ADD COLUMN about TEXT;
   ALTER TABLE users ADD COLUMN phone TEXT;
   `,
+  // K20 — voice messages: a recorded file's length and waveform, as the
+  // JSON the recording app sent; null for every other file.
+  `
+  ALTER TABLE files ADD COLUMN voice TEXT;
+  `,
 ];
 
 /** The schema this build understands. A workspace above it cannot be opened. */

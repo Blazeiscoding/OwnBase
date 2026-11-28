@@ -251,7 +251,23 @@ export interface FileMeta {
   /** Present for images the server could measure — lets clients reserve space before load. */
   width: number | null;
   height: number | null;
+  /** Present only on a voice message recorded in the composer (K20). */
+  voice?: VoiceNote;
 }
+
+/**
+ * What the recording app worked out about a voice message (K20): how long it
+ * is, and how loud it is along its length, for drawing before it plays.
+ */
+export interface VoiceNote {
+  durationMs: number;
+  /** `VOICE_WAVEFORM_POINTS` values from 0 (silence) to 100 (its loudest), evenly along it. */
+  waveform: number[];
+}
+
+/** The longest a voice message records for: five minutes. */
+export const VOICE_MAX_MS = 5 * 60_000;
+export const VOICE_WAVEFORM_POINTS = 64;
 
 /**
  * A file as the file browser lists it (E7): the file, and the message that

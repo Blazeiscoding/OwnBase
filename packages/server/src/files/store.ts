@@ -1,5 +1,5 @@
-import type { FileKind, FileMeta, ID, SharedFile } from "@ownbase/protocol";
-import { FILE_KIND_TYPES, FILE_TYPE_MATCH } from "@ownbase/protocol";
+import type { FileKind, FileMeta, ID, SharedFile, VoiceNote } from "@ownbase/protocol";
+import { FILE_KIND_TYPES, FILE_KINDS, FILE_TYPE_MATCH, voiceNoteField } from "@ownbase/protocol";
 import type { DatabaseSync } from "node:sqlite";
 import { shape, type RowOf } from "../core/rows.js";
 import { ulid } from "../ids.js";
@@ -15,14 +15,36 @@ export const fileRow = shape({
   size: "number",
   width: "number?",
   height: "number?",
+  /** A voice message's `VoiceNote` as JSON (K20); null for every other file. */
+  voice: "text?",
   created_at: "number",
 });
 
 /** The columns a file's `FileMeta` is read from. */
-export const fileMetaRow = fileRow.pick("id", "name", "mime", "size", "width", "height");
+export const fileMetaRow = fileRow.pick("id", "name", "mime", "size", "width", "height", "voice");
 
 export function toFileMeta(r: RowOf<typeof fileMetaRow.columns>): FileMeta {
-  return { id: r.id, name: r.name, mime: r.mime, size: r.size, width: r.width, height: r.height };
+  const voice = voiceOf(r.voice);
+  return {
+    id: r.id,
+    name: r.name,
+    mime: r.mime,
+    size: r.size,
+    width: r.width,
+    height: r.height,
+    ...(voice ? { voice } : {}),
+  };
+}
+
+/** A stored voice note, or nothing for a file that is none or one that no longer reads as one. */
+function voiceOf(stored: string | null): VoiceNote | null {
+  if (stored === null) return null;
+  try {
+    const parsed = voiceNoteField.safeParse(JSON.parse(stored));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
 }
 
 const sharedFileRow = fileMetaRow.with({
@@ -59,14 +81,16 @@ export class FileStore {
     size: number;
     width: number | null;
     height: number | null;
+    /** Marks it a voice message (K20). */
+    voice?: VoiceNote;
     /** When it was shared somewhere else, for a file brought in from another app. */
     createdAt?: number;
   }): FileMeta {
     const id = input.id ?? ulid();
     this.db
       .prepare(
-        `INSERT INTO files (id, channel_id, user_id, name, mime, size, width, height, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO files (id, channel_id, user_id, name, mime, size, width, height, voice, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -77,6 +101,7 @@ export class FileStore {
         input.size,
         input.width,
         input.height,
+        input.voice ? JSON.stringify(input.voice) : null,
         input.createdAt ?? Date.now(),
       );
     return {
@@ -86,22 +111,14 @@ export class FileStore {
       size: input.size,
       width: input.width,
       height: input.height,
+      ...(input.voice ? { voice: input.voice } : {}),
     };
   }
 
   get(id: ID): (FileMeta & { channelId: ID; userId: ID }) | null {
     const r = fileRow.get(this.db.prepare("SELECT * FROM files WHERE id = ?"), id);
     if (!r) return null;
-    return {
-      id: r.id,
-      channelId: r.channel_id,
-      userId: r.user_id,
-      name: r.name,
-      mime: r.mime,
-      size: r.size,
-      width: r.width,
-      height: r.height,
-    };
+    return { ...toFileMeta(r), channelId: r.channel_id, userId: r.user_id };
   }
 
   /**
@@ -135,7 +152,7 @@ export class FileStore {
     }
     if (query.kind) {
       // By `type:`'s patterns, so the browser and search agree on every file.
-      const matching = (kind: "image" | "document") => {
+      const matching = (kind: Exclude<FileKind, "other">) => {
         const tests = FILE_KIND_TYPES[kind].flatMap((type) => [
           ...FILE_TYPE_MATCH[type].mime.map((mime) => ["lower(f.mime) LIKE ?", mime] as const),
           ...FILE_TYPE_MATCH[type].ext.map((ext) => ["lower(f.name) LIKE ?", `%.${ext}`] as const),
@@ -145,18 +162,19 @@ export class FileStore {
           params: tests.map(([, v]) => v),
         };
       };
-      const image = matching("image");
-      const document = matching("document");
-      if (query.kind === "image") {
-        where.push(image.sql);
-        params.push(...image.params);
-      } else if (query.kind === "document") {
-        // A picture is a picture, whatever its name ends with.
-        where.push(`${document.sql} AND NOT ${image.sql}`);
-        params.push(...document.params, ...image.params);
-      } else {
-        where.push(`NOT (${image.sql} OR ${document.sql})`);
-        params.push(...image.params, ...document.params);
+      // A file is of the first kind it matches: a picture is a picture,
+      // whatever its name ends with.
+      const kinds = FILE_KINDS.filter((kind) => kind !== "other");
+      const at = query.kind === "other" ? kinds.length : kinds.indexOf(query.kind);
+      const earlier = kinds.slice(0, at).map(matching);
+      const own = query.kind === "other" ? null : matching(query.kind);
+      if (own) {
+        where.push(own.sql);
+        params.push(...own.params);
+      }
+      for (const kind of earlier) {
+        where.push(`NOT ${kind.sql}`);
+        params.push(...kind.params);
       }
     }
     if (query.userId) {
@@ -180,7 +198,7 @@ export class FileStore {
     // message and sorted them all, where this stops once a page is full.
     const rows = sharedFileRow.all(
       this.db.prepare(
-        `SELECT f.id, f.name, f.mime, f.size, f.width, f.height, f.message_id,
+        `SELECT f.id, f.name, f.mime, f.size, f.width, f.height, f.voice, f.message_id,
                 m.channel_id, m.thread_root_id, m.user_id, m.created_at
          FROM files f
          CROSS JOIN messages m ON m.id = f.message_id

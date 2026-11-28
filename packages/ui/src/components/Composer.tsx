@@ -79,6 +79,13 @@ const PollDialog = lazy(() =>
 const Limits = lazy(() =>
   import("./Blocking.js").then((module) => ({ default: module.ComposerLimits })),
 );
+const OUTBOX_FULL = `${OUTBOX_LIMIT} messages are already waiting to send. You can send this one once they go out, or after you discard some.`;
+
+// The voice message button (K20), fetched as the workspace opens.
+const voiceButton = preloadable(() => import("./VoiceMessage.js"));
+const LazyVoiceButton = lazy(() =>
+  voiceButton.load().then((module) => ({ default: module.VoiceButton })),
+);
 // And running a command the app answers itself; fetched as the workspace opens.
 const appCommands = preloadable(() => import("../lib/appCommands.js"));
 
@@ -433,6 +440,30 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     rewrite(next.text, next.selectionStart, next.selectionEnd);
   }
   const toolbar = useRef<FormattingToolbarHandle>(null);
+  const [voiceSlot, setVoiceSlot] = useState<HTMLDivElement | null>(null);
+  // A voice message goes on its own, as a reply or in the thread like any send.
+  function sendVoice(file: File) {
+    if (archived || recoveryBlocksSend) return false;
+    const answer = client.send(channelId, "", {
+      threadRootId,
+      files: [file],
+      alsoSendToChannel: alsoToChannel,
+      ...(replyTarget ? { replyTo: quoteOf(replyTarget.message, replyTarget.ping) } : {}),
+    });
+    if (answer.kind === "refused") {
+      setSendRefusal(
+        answer.reason === "outbox_full"
+          ? OUTBOX_FULL
+          : "Could not send this voice message. Try again.",
+      );
+      return false;
+    }
+    setSendRefusal(null);
+    setAlsoToChannel(false);
+    cancelReply(client, draftKey);
+    return true;
+  }
+  const VoiceButton = voiceButton.loaded()?.VoiceButton ?? LazyVoiceButton;
 
   function insertEmoji(emoji: string) {
     const next = field.replaceSelection(emoji);
@@ -514,7 +545,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
       // Nothing was taken, so the words stay here rather than only in memory.
       setSendRefusal(
         answer.reason === "outbox_full"
-          ? `${OUTBOX_LIMIT} messages are already waiting to send. You can send this one once they go out, or after you discard some.`
+          ? OUTBOX_FULL
           : "Could not send this message. Your text is still here. Try again.",
       );
       return;
@@ -1041,6 +1072,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
             ))}
           </ul>
         )}
+        <div ref={setVoiceSlot} />
         <div className="relative">
           <MentionTags doc={field.doc} box={box} />
           <textarea
@@ -1195,6 +1227,19 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
                   <Icon name="clock" size={17} />
                 </button>
               </Tooltip>
+            )}
+            {!guest && !archived && "MediaRecorder" in globalThis && (
+              <ErrorBoundary fallback={null}>
+                <Suspense fallback={null}>
+                  {/* A new conversation throws away a recording being made. */}
+                  <VoiceButton
+                    key={draftKey}
+                    slot={voiceSlot}
+                    onSend={sendVoice}
+                    onNote={setAttachmentNote}
+                  />
+                </Suspense>
+              </ErrorBoundary>
             )}
             <Tooltip label="Send message" keys={shortcutLabel(enterSends ? "Enter" : "Mod+Enter")}>
               <button
