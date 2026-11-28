@@ -729,3 +729,82 @@ describe("SCIM filters and patches", () => {
     ).toThrow(ScimError);
   });
 });
+
+describe("titles and phone numbers (K27)", () => {
+  it("keeps the provider's title on the person, and gives it back", async () => {
+    await start();
+    const { owner, member } = await people();
+    const token = await makeToken(owner);
+    const made = await scim(token, "POST", "/Users", {
+      userName: "priya@acme.com",
+      displayName: "Priya Natarajan",
+      title: "Product designer",
+      phoneNumbers: [
+        { value: "+44 20 7946 0000", type: "home" },
+        { value: "+44 20 7946 0123", type: "work" },
+      ],
+    });
+    expect(made.status).toBe(201);
+    const id = made.data.id as string;
+    expect((await person(owner, id))?.title).toBe("Product designer");
+    expect((await call(`/api/users/${id}/phone`, member.token, undefined, "GET")).data).toEqual({
+      phone: "+44 20 7946 0123",
+    });
+    expect((await scim(token, "GET", `/Users/${id}`)).data.title).toBe("Product designer");
+
+    const patched = await scim(token, "PATCH", `/Users/${id}`, {
+      schemas: ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+      Operations: [{ op: "replace", path: "title", value: "Design lead" }],
+    });
+    expect(patched.data.title).toBe("Design lead");
+    expect((await person(owner, id))?.title).toBe("Design lead");
+
+    // Left out of a replace after being sent, it goes.
+    await scim(token, "PUT", `/Users/${id}`, {
+      userName: "priya@acme.com",
+      displayName: "Priya Natarajan",
+    });
+    expect((await person(owner, id))?.title).toBeUndefined();
+    expect((await call(`/api/users/${id}/phone`, member.token, undefined, "GET")).data.phone).toBe(
+      "",
+    );
+  });
+
+  it("leaves a title the provider never sent", async () => {
+    await start();
+    const { owner, member } = await people();
+    const token = await makeToken(owner);
+    await call("/api/me", member.token, { title: "Engineer" }, "PATCH");
+    const found = await scim(token, "GET", q('userName eq "member"'));
+    const id = found.data.Resources[0].id as string;
+    await scim(token, "PUT", `/Users/${id}`, { userName: "member", displayName: "Member" });
+    expect((await person(owner, id))?.title).toBe("Engineer");
+  });
+
+  it("lets the owner make titles come from the provider, once provisioning is on", async () => {
+    await start();
+    const { owner, member } = await people();
+    expect((await panels(owner)).find((p) => p.id === "scim")!.fields).toEqual([]);
+    await makeToken(owner);
+    const panel = (await panels(owner)).find((p) => p.id === "scim")!;
+    expect(panel.save).toBe("/api/scim/settings");
+    expect(panel.fields).toMatchObject([
+      { key: "titleFromProvider", kind: "toggle", value: false },
+    ]);
+    expect((await call("/api/me", member.token, { title: "Mine" }, "PATCH")).status).toBe(200);
+
+    expect(
+      (await call("/api/scim/settings", owner.token, { titleFromProvider: true }, "PUT")).status,
+    ).toBe(200);
+    expect((await call("/api/me/profile", member.token, undefined, "GET")).data).toMatchObject({
+      titleFromProvider: true,
+    });
+    const refused = await call("/api/me", member.token, { title: "Other" }, "PATCH");
+    expect(refused.data.error).toBe("title_from_provider");
+    expect((await call("/api/me", owner.token, { title: "Founder" }, "PATCH")).status).toBe(200);
+
+    // Turning provisioning off gives people their titles back.
+    await call("/api/scim/off", owner.token);
+    expect((await call("/api/me", member.token, { title: "Other" }, "PATCH")).status).toBe(200);
+  });
+});

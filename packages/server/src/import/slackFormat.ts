@@ -45,7 +45,15 @@ export const slackUser = z.object({
   is_restricted: flag,
   is_ultra_restricted: flag,
   tz: words,
-  profile: z.object({ display_name: words, real_name: words }).nullish(),
+  profile: z
+    .object({
+      display_name: words,
+      real_name: words,
+      title: words,
+      phone: words,
+      pronouns: words,
+    })
+    .nullish(),
 });
 export type SlackUser = z.infer<typeof slackUser>;
 

@@ -15,7 +15,11 @@ import {
   DEFAULT_WORKSPACE_NAME,
   type CustomEmojiType,
   MESSAGE_TEXT_MAX,
+  oneLine,
+  PHONE_MAX,
+  PRONOUNS_MAX,
   RESERVED_HANDLES,
+  TITLE_MAX,
   type ChannelType,
   type ID,
   type WorkspaceEvent,
@@ -481,6 +485,10 @@ class SlackImport {
       // Everyone but the owner waits to be brought back, from People.
       deactivated: !isOwner,
       ...(user.tz && isTimeZone(user.tz) ? { timeZone: user.tz } : {}),
+      // K27: cut to fit, as anything else the export says of a person is.
+      title: oneLine(user.profile?.title ?? "").slice(0, TITLE_MAX),
+      pronouns: oneLine(user.profile?.pronouns ?? "").slice(0, PRONOUNS_MAX),
+      phone: oneLine(user.profile?.phone ?? "").slice(0, PHONE_MAX),
     });
     this.people.set(user.id, person.id);
     this.counts.people++;

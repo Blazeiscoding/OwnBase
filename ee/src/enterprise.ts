@@ -182,6 +182,7 @@ export function enterprise(opts: {
     notice: () => words(license(), members(), now()).notice,
     signInMethods: () => [...sso.signInMethods(), ...saml.signInMethods()],
     requiresSingleSignOn: () => sso.requiresSingleSignOn() || saml.requiresSingleSignOn(),
+    titleFromProvider: scim.titleFromProvider,
     settingsPanels: () => [
       ...sso.settingsPanels(),
       ...saml.settingsPanels(),
