@@ -20,6 +20,7 @@ export * from "./messageRules.js";
 export * from "./plan.js";
 export * from "./errors.js";
 export * from "./email.js";
+export * from "./gifs.js";
 export * from "./pageLinks.js";
 export * from "./limits.js";
 export * from "./profile.js";

@@ -28,6 +28,14 @@ import { NOTIFICATION_PREVIEWS } from "./notify.js";
 import type { NotifyScheduleKind } from "./notifySchedule.js";
 import { KEYWORD_LENGTH_MAX, KEYWORDS_MAX } from "./keywords.js";
 import {
+  GIF_ADDRESS_MAX,
+  GIF_KEY_MAX,
+  GIF_LOADING,
+  GIF_PROVIDERS,
+  GIF_QUERY_MAX,
+  GIF_RATINGS,
+} from "./gifs.js";
+import {
   CHANNEL_DESCRIPTION_MAX,
   CHANNEL_NAME_MAX,
   CHANNEL_TOPIC_MAX,
@@ -378,6 +386,22 @@ export const avatarQuery = workspaceIconQuery;
 /** A one-time ticket standing in for the session, on a browser's navigation. */
 export const downloadQuery = z.object({ download: z.string().max(128).optional() });
 
+/** An address on a GIF provider's servers, as a search result gave it. */
+const gifAddress = z
+  .string()
+  .max(2048)
+  .refine((value) => /^https?:\/\//i.test(value) && URL.canParse(value), "a web address");
+
+/** A GIF as a person sends it (K21); the server checks it came from the workspace's provider. */
+export const gifChoice = z.object({
+  provider: z.enum(GIF_PROVIDERS),
+  id: z.string().min(1).max(128),
+  title: z.string().max(200),
+  url: gifAddress,
+  width: z.number().int().min(1).max(4096),
+  height: z.number().int().min(1).max(4096),
+});
+
 export const sendMessageBody = z
   .object({
     text: z.string().max(MESSAGE_TEXT_MAX),
@@ -393,6 +417,8 @@ export const sendMessageBody = z
     replyPing: z.boolean().optional(),
     /** A message to pass on under this one's words, from anywhere the sender can read. */
     forwardFrom: z.string().max(64).optional(),
+    /** A GIF from the workspace's GIF search (K21), shown under any words. */
+    gif: gifChoice.optional(),
     /** Makes the message a poll, its words the question (E6). */
     poll: z
       .object({
@@ -410,8 +436,17 @@ export const sendMessageBody = z
       .optional(),
   })
   .refine(
-    (b) => b.text.trim().length > 0 || (b.fileIds?.length ?? 0) > 0 || b.forwardFrom !== undefined,
+    (b) =>
+      b.text.trim().length > 0 ||
+      (b.fileIds?.length ?? 0) > 0 ||
+      b.forwardFrom !== undefined ||
+      b.gif !== undefined,
     { message: "message must have text or files" },
+  )
+  // A GIF is a message of its own: with words, but not with files, a poll or a forward.
+  .refine(
+    (b) => !b.gif || ((b.fileIds?.length ?? 0) === 0 && !b.poll && b.forwardFrom === undefined),
+    { message: "a GIF goes with words only" },
   )
   // A poll's words are its question: there, and short enough to read as one.
   .refine(
@@ -603,6 +638,38 @@ export const workspaceNameSchema = z
 export const workspaceNameBody = z.object({ name: workspaceNameSchema });
 
 export const linkPreviewsBody = z.object({ enabled: z.boolean() });
+
+/**
+ * Workspace settings → GIFs (K21). A key, when given, replaces the one kept
+ * for that provider; an empty one removes it. Left out, the kept one stays.
+ */
+export const gifSettingsBody = z.object({
+  provider: z.enum(GIF_PROVIDERS).nullable(),
+  key: z.string().trim().max(GIF_KEY_MAX).optional(),
+  address: z.string().trim().max(GIF_ADDRESS_MAX).optional(),
+  rating: z.enum(GIF_RATINGS),
+  loading: z.enum(GIF_LOADING),
+});
+
+/** One search with these settings, before or after saving; with no key, the kept one. */
+export const gifTestBody = z.object({
+  provider: z.enum(GIF_PROVIDERS),
+  key: z.string().trim().max(GIF_KEY_MAX).optional(),
+  address: z.string().trim().max(GIF_ADDRESS_MAX).optional(),
+  rating: z.enum(GIF_RATINGS),
+});
+
+/** `GET /api/gifs`: words to search for, and where a page starts. */
+export const gifSearchQuery = z.object({
+  q: z.string().trim().min(1).max(GIF_QUERY_MAX),
+  pos: z.string().max(200).optional(),
+});
+
+/** `GET /api/gifs/trending`. */
+export const gifTrendingQuery = z.object({ pos: z.string().max(200).optional() });
+
+/** `GET /api/gifs/media`: a picture from a search result, through this server. */
+export const gifMediaQuery = z.object({ url: gifAddress });
 
 export const accessPolicyBody = z.object({
   accessPolicy: z.enum(ACCESS_POLICIES),

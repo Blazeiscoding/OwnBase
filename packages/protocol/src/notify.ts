@@ -139,13 +139,14 @@ export function reminderNotifyDecision(
  * them is kept. A message with no words says what it carries.
  */
 export function notificationWords(
-  message: Pick<Message, "text" | "files" | "forwardedFrom">,
+  message: Pick<Message, "text" | "files" | "forwardedFrom" | "gif">,
   labels: MentionLabels,
 ): string {
   const text = plainText(message.text, labels);
   const words = text.replaceAll(/```\n?/g, "");
   if (words.trim()) return words;
   if (text.trim()) return text;
+  if (message.gif) return "Sent a GIF";
   const count = message.files.length;
   // A forward with no words of its own carries neither words nor files.
   if (count === 0) return message.forwardedFrom ? "Forwarded a message" : "Sent a message";

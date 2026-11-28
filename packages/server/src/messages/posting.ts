@@ -9,6 +9,7 @@ import {
   type ID,
   type Message,
   type MessageAction,
+  type MessageGif,
   type RepeatRule,
   type ScheduledMessage,
   type WorkspaceEvent,
@@ -52,6 +53,8 @@ export interface PostInput {
   forwardFromId?: ID | null;
   /** Makes it a poll, its words the question (E6). */
   poll?: { options: string[]; multiple: boolean; anonymous: boolean } | null;
+  /** A GIF from the workspace's GIF search (K21), already checked against its provider. */
+  gif?: MessageGif | null;
   /** Delivers this queue row, marked sent in the same transaction as the message. */
   scheduledId?: ID;
   /** Makes it the server's note about a call (E10); never from a request. */
@@ -186,7 +189,13 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
           "guest_not_allowed",
           "Guests cannot make polls. Create an account to make one.",
         );
-      requireText(input.text, input.fileIds.length > 0 || !!input.forwardFromId);
+      if (input.gif && store.people.get(userId)?.role === "guest")
+        throw new HttpError(
+          403,
+          "guest_not_allowed",
+          "Guests cannot send GIFs. Create an account to send one.",
+        );
+      requireText(input.text, input.fileIds.length > 0 || !!input.forwardFromId || !!input.gif);
       const requestHash = hashToken(
         JSON.stringify([
           input.channelId,
@@ -198,6 +207,7 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
           ...(input.replyToId ? [input.replyToId, input.replyPing ?? false] : []),
           ...(input.forwardFromId ? [{ forward: input.forwardFromId }] : []),
           ...(input.poll ? [{ poll: input.poll }] : []),
+          ...(input.gif ? [{ gif: input.gif.url }] : []),
         ]),
       );
       if (input.nonce !== null) {
@@ -301,6 +311,7 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
         replyPing: input.replyPing,
         forwardedFromId,
         call: input.call,
+        gif: input.gif ?? null,
       });
       if (input.poll) store.polls.create(createdId, input.poll);
       if (

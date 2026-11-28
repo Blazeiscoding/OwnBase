@@ -1,9 +1,15 @@
 import {
   DEFAULT_WORKSPACE_NAME,
   DEFAULT_WORKSPACE_PERMISSIONS,
+  GIF_LOADING,
+  GIF_RATINGS,
   isAccessPolicy,
+  isGifProvider,
   WORKSPACE_PERMISSIONS,
   type AccessPolicy,
+  type GifLoading,
+  type GifProvider,
+  type GifRating,
   type ID,
   type WorkspacePermission,
   type WorkspacePermissions,
@@ -49,6 +55,51 @@ export const PERMISSION_ROWS: Record<WorkspacePermission, string> = {
   invitePeople: "permission_invite",
 };
 
+/**
+ * GIF search as kept (K21): the provider in use, or null while GIFs are off,
+ * and a key for each provider given one, so changing back needs none typed again.
+ */
+export interface StoredGifs {
+  provider: GifProvider | null;
+  keys: Partial<Record<GifProvider, string>>;
+  address: string | null;
+  rating: GifRating;
+  loading: GifLoading;
+}
+
+const NO_GIFS: StoredGifs = {
+  provider: null,
+  keys: {},
+  address: null,
+  rating: "g",
+  loading: "proxy",
+};
+
+/** The `gifs` row, read field by field: one it cannot read leaves GIFs off. */
+function readGifs(row: string | null): StoredGifs | null {
+  if (row === null) return null;
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(row) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null) return null;
+  const keys: StoredGifs["keys"] = {};
+  if (typeof parsed.keys === "object" && parsed.keys !== null)
+    for (const [provider, key] of Object.entries(parsed.keys))
+      if (isGifProvider(provider) && typeof key === "string" && key) keys[provider] = key;
+  const pick = <T extends string>(values: readonly T[], value: unknown, fallback: T): T =>
+    (values as readonly unknown[]).includes(value) ? (value as T) : fallback;
+  return {
+    provider: isGifProvider(parsed.provider) ? parsed.provider : null,
+    keys,
+    address: typeof parsed.address === "string" && parsed.address ? parsed.address : null,
+    rating: pick(GIF_RATINGS, parsed.rating, NO_GIFS.rating),
+    loading: pick(GIF_LOADING, parsed.loading, NO_GIFS.loading),
+  };
+}
+
 /** What each workspace setting holds. */
 interface SettingValues {
   workspaceId: ID;
@@ -56,6 +107,7 @@ interface SettingValues {
   accessPolicy: AccessPolicy;
   inviteOnlyBefore: boolean;
   linkPreviews: boolean;
+  gifs: StoredGifs;
   emojiAddingAdminsOnly: boolean;
   workspacePermissions: WorkspacePermissions;
   welcome: WelcomeMessage;
@@ -108,6 +160,12 @@ export const SETTINGS: { [K in keyof SettingValues]: Setting<SettingValues[K]> }
     },
     write: (on) => [["link_previews", on ? "on" : "off"]],
     fallback: true,
+  },
+  /** GIF search (K21): off, with no provider, until an owner or admin chooses one. */
+  gifs: {
+    read: (row) => readGifs(row("gifs")),
+    write: (gifs) => [["gifs", JSON.stringify(gifs)]],
+    fallback: NO_GIFS,
   },
   /** Whether only the owner and admins may add custom emoji (J12): any member may until one says. */
   emojiAddingAdminsOnly: {

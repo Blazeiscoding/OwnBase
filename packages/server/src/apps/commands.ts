@@ -7,6 +7,7 @@ import {
   type User,
 } from "@ownbase/protocol";
 import { requireChannelAccess, type ServerContext } from "../core/context.js";
+import { gifsLive } from "../gifs/feature.js";
 import { HttpError } from "../httpError.js";
 import type { Posting } from "../messages/posting.js";
 import type { AppCalls } from "./calls.js";
@@ -128,8 +129,11 @@ export function registerCommands(
     // in K14) keeps it, so an installed integration does not stop working:
     // listed as the app's, the name goes to the app as before.
     const appNames = new Set(fromApps.map((c) => c.command));
+    // /gif is offered only while the workspace has GIFs on (K21).
+    const gifs = gifsLive(settings.get("gifs"), ctx.opts.isolated);
     const builtins = [...BUILTIN_COMMANDS.entries(), ...Object.entries(IN_APP_COMMANDS)]
       .filter(([command]) => !(isInAppCommand(command) && appNames.has(command)))
+      .filter(([command]) => command !== "gif" || gifs)
       .map(([command, b]) => ({
         command,
         description: b.description,
@@ -147,7 +151,11 @@ export function registerCommands(
     const parsed = parseCommand(body.text);
     if (!parsed) throw new HttpError(400, "not_a_command");
     const { name, args } = parsed;
-    if (isInAppCommand(name) && !store.apps.commandByName(name))
+    if (
+      isInAppCommand(name) &&
+      !store.apps.commandByName(name) &&
+      (name !== "gif" || gifsLive(settings.get("gifs"), ctx.opts.isolated))
+    )
       throw new HttpError(400, "in_app_command", `/${name} is run by the app, not the server.`);
 
     const builtin = BUILTIN_COMMANDS.get(name);

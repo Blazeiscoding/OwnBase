@@ -451,6 +451,7 @@ export class WorkspaceClient {
       ),
       accessPolicy: snap.accessPolicy,
       linkPreviews: snap.linkPreviews,
+      gifs: snap.gifs,
       iconVersion: snap.iconVersion,
       customEmoji: Object.fromEntries(snap.customEmoji.map((emoji) => [emoji.name, emoji])),
       emojiAddingAdminsOnly: snap.emojiAddingAdminsOnly,
@@ -799,6 +800,11 @@ export class WorkspaceClient {
         break;
       case "workspace.linkPreviews":
         this.store.setState({ linkPreviews: event.enabled });
+        break;
+      case "workspace.gifs":
+        this.store.setState({ gifs: event.gifs });
+        // /gif is listed only while GIFs are on.
+        void this.commands.loadCommands();
         break;
       case "workspace.icon":
         this.store.setState({ iconVersion: event.iconVersion });

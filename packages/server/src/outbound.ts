@@ -351,16 +351,24 @@ export interface FetchedPage {
  * is a new address and goes through the same check as the first, so a public
  * page cannot hand the server a private one; at most `maxRedirects` are
  * followed. `timeoutMs` covers every hop together, and with `truncate` a long
- * answer is cut at `maxBytes` rather than refused.
+ * answer is cut at `maxBytes` rather than refused. With `allowHost`, every
+ * hop must also be to a host it allows, such as a GIF provider's own servers.
  */
 export async function getFromUrl(
   url: string,
-  opts: OutboundOptions & { accept: string; maxRedirects?: number; truncate?: boolean },
+  opts: OutboundOptions & {
+    accept: string;
+    maxRedirects?: number;
+    truncate?: boolean;
+    allowHost?: (hostname: string) => boolean;
+  },
 ): Promise<FetchedPage> {
   const until = Date.now() + (opts.timeoutMs ?? OUTBOUND_TIMEOUT_MS);
   let current = parseUrl(url);
   for (let hop = 0; ; hop++) {
     if (current instanceof OutboundError) throw current;
+    if (opts.allowHost && !opts.allowHost(current.hostname.toLowerCase()))
+      throw new OutboundError("blocked_host", `${current.hostname} is not an allowed host`);
     const left = until - Date.now();
     if (left <= 0) throw new OutboundError("timeout", "the endpoint did not answer in time");
     const res = await exchange(

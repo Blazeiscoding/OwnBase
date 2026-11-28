@@ -167,6 +167,7 @@ describe("the default for what notifies", () => {
       CREATE INDEX idx_download_tokens_file ON download_tokens(file_id);
       CREATE INDEX idx_download_tokens_session ON download_tokens(session_hash);
     `);
+    db.exec("ALTER TABLE messages DROP COLUMN gif");
     db.exec("ALTER TABLE files DROP COLUMN voice");
     db.exec("ALTER TABLE users DROP COLUMN phone");
     db.exec("ALTER TABLE users DROP COLUMN about");

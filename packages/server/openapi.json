@@ -52,6 +52,10 @@
       "description": "Friend requests between members."
     },
     {
+      "name": "gifs",
+      "description": "GIF search from the workspace's provider, and its pictures through the server."
+    },
+    {
       "name": "health",
       "description": "Whether the server is up."
     },
@@ -2406,6 +2410,180 @@
         }
       }
     },
+    "/api/gifs": {
+      "get": {
+        "operationId": "getGifs",
+        "tags": [
+          "gifs"
+        ],
+        "summary": "GIFs for words (K21) from a Tenor-compatible service, searched by the server with a key no client sees, and kept ten minutes.",
+        "description": "GIFs for words (K21) from a Tenor-compatible service, searched by the server with a key no client sees, and kept ten minutes. GIPHY and KLIPY are searched by each device instead, as their terms ask.\n\nNeeds a signed-in account.",
+        "x-access": "member",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "pos",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/gifs/key": {
+      "get": {
+        "operationId": "getGifsKey",
+        "tags": [
+          "gifs"
+        ],
+        "summary": "The key members' apps search GIPHY or KLIPY with (K21), whose terms ask that each device call them.",
+        "description": "The key members' apps search GIPHY or KLIPY with (K21), whose terms ask that each device call them. A Tenor-compatible service's key is never given out: the server searches it.\n\nNeeds a signed-in account.",
+        "x-access": "member",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/gifs/trending": {
+      "get": {
+        "operationId": "getGifsTrending",
+        "tags": [
+          "gifs"
+        ],
+        "summary": "The GIFs a Tenor-compatible service says are popular now (K21), as `searchGifs` gets them.",
+        "description": "The GIFs a Tenor-compatible service says are popular now (K21), as `searchGifs` gets them.\n\nNeeds a signed-in account.",
+        "x-access": "member",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "pos",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/gifs/media": {
+      "get": {
+        "operationId": "getGifsMedia",
+        "tags": [
+          "gifs"
+        ],
+        "summary": "A picture from a search result, fetched by the server from the service's own servers and no others, so the service never sees the reader (K21).",
+        "description": "A picture from a search result, fetched by the server from the service's own servers and no others, so the service never sees the reader (K21).\n\nNeeds a signed-in account.",
+        "x-access": "member",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/messages/{id}/gif": {
+      "get": {
+        "operationId": "getMessagesByIdGif",
+        "tags": [
+          "messages"
+        ],
+        "summary": "A sent GIF from a Tenor-compatible service, through the server, for whoever can read its message (K21).",
+        "description": "A sent GIF from a Tenor-compatible service, through the server, for whoever can read its message (K21).\n\nNeeds a signed-in account. Guests may call it too.",
+        "x-access": "member",
+        "x-guests": true,
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/storage": {
       "get": {
         "operationId": "getStorage",
@@ -4413,6 +4591,96 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/LinkPreviewsBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/admin/workspace/gifs": {
+      "get": {
+        "operationId": "getAdminWorkspaceGifs",
+        "tags": [
+          "admin"
+        ],
+        "summary": "Workspace settings → GIFs (K21).",
+        "description": "Workspace settings → GIFs (K21). Says which keys are kept, never what they are.\n\nNeeds an administrator or the owner.",
+        "x-access": "admin",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putAdminWorkspaceGifs",
+        "tags": [
+          "admin"
+        ],
+        "summary": "Turns GIFs on with a provider, changes how they are rated and loaded, or turns them off (K21).",
+        "description": "Turns GIFs on with a provider, changes how they are rated and loaded, or turns them off (K21). A key is kept on the server and never sent back.\n\nNeeds an administrator or the owner.",
+        "x-access": "admin",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GifSettingsBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/admin/workspace/gifs/test": {
+      "post": {
+        "operationId": "postAdminWorkspaceGifsTest",
+        "tags": [
+          "admin"
+        ],
+        "summary": "Runs one search with these settings and says plainly whether it worked (K21).",
+        "description": "Runs one search with these settings and says plainly whether it worked (K21).\n\nNeeds an administrator or the owner.",
+        "x-access": "admin",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GifTestBody"
               }
             }
           }
@@ -7315,6 +7583,50 @@
             "type": "string",
             "maxLength": 64
           },
+          "gif": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string",
+                "enum": [
+                  "giphy",
+                  "klipy",
+                  "tenor"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "url": {
+                "type": "string",
+                "maxLength": 2048
+              },
+              "width": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4096
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4096
+              }
+            },
+            "required": [
+              "provider",
+              "id",
+              "title",
+              "url",
+              "width",
+              "height"
+            ]
+          },
           "poll": {
             "type": "object",
             "properties": {
@@ -7687,6 +7999,81 @@
         },
         "required": [
           "enabled"
+        ]
+      },
+      "GifSettingsBody": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "nullable": true,
+            "type": "string",
+            "enum": [
+              "giphy",
+              "klipy",
+              "tenor"
+            ]
+          },
+          "key": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "rating": {
+            "type": "string",
+            "enum": [
+              "g",
+              "pg",
+              "pg-13"
+            ]
+          },
+          "loading": {
+            "type": "string",
+            "enum": [
+              "proxy",
+              "direct"
+            ]
+          }
+        },
+        "required": [
+          "provider",
+          "rating",
+          "loading"
+        ]
+      },
+      "GifTestBody": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "giphy",
+              "klipy",
+              "tenor"
+            ]
+          },
+          "key": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "rating": {
+            "type": "string",
+            "enum": [
+              "g",
+              "pg",
+              "pg-13"
+            ]
+          }
+        },
+        "required": [
+          "provider",
+          "rating"
         ]
       },
       "EmojiAddingBody": {

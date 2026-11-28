@@ -953,6 +953,12 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE files ADD COLUMN voice TEXT;
   `,
+  // K21 — GIF search: the GIF a message carries (its provider, id, address,
+  // size, title and attribution) as JSON, so it plays whatever the workspace
+  // chooses later; null for every other message.
+  `
+  ALTER TABLE messages ADD COLUMN gif TEXT;
+  `,
 ];
 
 /** The schema this build understands. A workspace above it cannot be opened. */

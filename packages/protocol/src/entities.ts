@@ -1,4 +1,5 @@
 import type { AppEventType } from "./appEvents.js";
+import type { MessageGif } from "./gifs.js";
 
 /** All ids are ULID-style sortable strings. */
 export type ID = string;
@@ -341,6 +342,12 @@ export interface Message {
    * Absent from every other message.
    */
   call?: CallNotice;
+  /**
+   * A GIF from the workspace's GIF search (K21), under any words it has.
+   * It plays from where it was sent, whatever the workspace chooses later.
+   * Absent from every other message.
+   */
+  gif?: MessageGif;
 }
 
 export interface CallNotice {
@@ -530,6 +537,7 @@ export type AuditAction =
   | "workspace.access_policy_changed"
   | "workspace.icon_changed"
   | "workspace.link_previews_changed"
+  | "workspace.gifs_changed"
   | "workspace.emoji_adding_changed"
   | "workspace.permissions_changed"
   | "user.timed_out"

@@ -39,6 +39,7 @@ import type {
   WorkspaceStatus,
 } from "./entities.js";
 import type { Timeout } from "./moderation.js";
+import type { GifPage, GifSettings, GifTestResult } from "./gifs.js";
 import type { CallLogEntry } from "./huddle.js";
 import type { UnreadSummary } from "./rest.js";
 import type { NotifySchedule } from "./notifySchedule.js";
@@ -812,6 +813,64 @@ export const endpoints = {
     answer: json<{ ok: true }>(),
   }),
 
+  // ---------- GIFs ----------
+
+  /**
+   * GIFs for words (K21) from a Tenor-compatible service, searched by the
+   * server with a key no client sees, and kept ten minutes. GIPHY and KLIPY
+   * are searched by each device instead, as their terms ask.
+   */
+  searchGifs: endpoint({
+    method: "GET",
+    path: "/api/gifs",
+    access: "member",
+    query: "gifSearchQuery",
+    answer: json<GifPage>(),
+  }),
+
+  /**
+   * The key members' apps search GIPHY or KLIPY with (K21), whose terms ask
+   * that each device call them. A Tenor-compatible service's key is never
+   * given out: the server searches it.
+   */
+  gifKey: endpoint({
+    method: "GET",
+    path: "/api/gifs/key",
+    access: "member",
+    answer: json<{ key: string }>(),
+  }),
+
+  /** The GIFs a Tenor-compatible service says are popular now (K21), as `searchGifs` gets them. */
+  trendingGifs: endpoint({
+    method: "GET",
+    path: "/api/gifs/trending",
+    access: "member",
+    query: "gifTrendingQuery",
+    answer: json<GifPage>(),
+  }),
+
+  /**
+   * A picture from a search result, fetched by the server from the service's
+   * own servers and no others, so the service never sees the reader (K21).
+   */
+  gifMedia: endpoint({
+    method: "GET",
+    path: "/api/gifs/media",
+    access: "member",
+    query: "gifMediaQuery",
+    answer: bytes,
+    timeoutMs: 60000,
+  }),
+
+  /** A sent GIF from a Tenor-compatible service, through the server, for whoever can read its message (K21). */
+  messageGif: endpoint({
+    method: "GET",
+    path: "/api/messages/:id/gif",
+    access: "guest",
+    answer: bytes,
+    timeoutMs: 60000,
+  }),
+
   // ---------- files ----------
 
   /** How much room uploads take and have left, and the largest file the server takes. */
@@ -1472,6 +1531,36 @@ export const endpoints = {
     access: "admin",
     body: "linkPreviewsBody",
     answer: json<{ enabled: boolean }>(),
+  }),
+
+  /** Workspace settings → GIFs (K21). Says which keys are kept, never what they are. */
+  gifSettings: endpoint({
+    method: "GET",
+    path: "/api/admin/workspace/gifs",
+    access: "admin",
+    answer: json<{ settings: GifSettings }>(),
+  }),
+
+  /**
+   * Turns GIFs on with a provider, changes how they are rated and loaded, or
+   * turns them off (K21). A key is kept on the server and never sent back.
+   */
+  setGifSettings: endpoint({
+    method: "PUT",
+    path: "/api/admin/workspace/gifs",
+    access: "admin",
+    body: "gifSettingsBody",
+    answer: json<{ settings: GifSettings }>(),
+  }),
+
+  /** Runs one search with these settings and says plainly whether it worked (K21). */
+  testGifSettings: endpoint({
+    method: "POST",
+    path: "/api/admin/workspace/gifs/test",
+    access: "admin",
+    body: "gifTestBody",
+    answer: json<GifTestResult>(),
+    timeoutMs: 20000,
   }),
 
   /** Keeps adding custom emoji to the owner and admins, or opens it to every member (J12). */
