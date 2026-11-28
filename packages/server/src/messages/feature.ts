@@ -440,6 +440,13 @@ export function registerMessages(ctx: ServerContext) {
   route(endpoints.addReaction, async ({ user: me, params }) => {
     const msg = requireVisibleMessage(store, params.id, me);
     const emoji = decodeURIComponent(params.emoji).slice(0, 64);
+    // Taking one back is not reacting, so only adding is refused (K24).
+    if (store.people.timeout(me.id))
+      throw new HttpError(
+        403,
+        "timed_out",
+        "You're timed out, so you can't react until it ends. You can still read.",
+      );
     // A custom emoji's token is taken only while that emoji exists (J12);
     // any other text is a reaction as it always was.
     const custom = customEmojiName(emoji);

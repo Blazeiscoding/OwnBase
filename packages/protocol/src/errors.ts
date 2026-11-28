@@ -59,6 +59,7 @@ export const ERROR_CODES = [
   "not_a_guest",
   "owner_is_protected",
   "owner_only",
+  "timeout_protected",
   "unknown_user",
   "user_not_found",
 
@@ -123,7 +124,9 @@ export const ERROR_CODES = [
   "scheduled_limit",
   "scheduled_removed",
   "send_at_in_past",
+  "slowmode",
   "thread_not_found",
+  "timed_out",
 
   // Files, pictures and storage
   "file_not_found",

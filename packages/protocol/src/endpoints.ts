@@ -2,6 +2,7 @@ import { bytes, endpoint, json, text, type EndpointSpec } from "./endpoint.js";
 import type {
   AccessPolicy,
   WorkspacePermissions,
+  Timeout,
   App,
   AuditEntry,
   Channel,
@@ -1309,7 +1310,31 @@ export const endpoints = {
     method: "GET",
     path: "/api/admin/users",
     access: "admin",
-    answer: json<{ users: (User & { lastSeenAt: number | null; twoStep: boolean })[] }>(),
+    answer: json<{
+      users: (User & { lastSeenAt: number | null; twoStep: boolean; timeout?: Timeout })[];
+    }>(),
+  }),
+
+  /**
+   * Times someone out for an hour, a day or a week (K24): they keep reading,
+   * but do not post, react or join calls, and write only to owners and
+   * admins. Owners, admins and apps cannot be timed out. A second time out
+   * replaces the first. They hear `timeout`.
+   */
+  timeOutUser: endpoint({
+    method: "PUT",
+    path: "/api/admin/users/:id/timeout",
+    access: "admin",
+    body: "timeOutBody",
+    answer: json<{ timeout: Timeout }>(),
+  }),
+
+  /** Ends someone's time out before its time (K24); nothing changes for someone not timed out. */
+  endUserTimeout: endpoint({
+    method: "DELETE",
+    path: "/api/admin/users/:id/timeout",
+    access: "admin",
+    answer: json<{ ok: true }>(),
   }),
 
   /**

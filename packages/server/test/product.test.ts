@@ -304,6 +304,9 @@ describe("self-hosted product", () => {
           INSERT INTO messages_fts(rowid, text) VALUES (new.rowid, new.text);
         END;
       `);
+      db.exec("ALTER TABLE channels DROP COLUMN slowmode_seconds");
+      db.exec("ALTER TABLE users DROP COLUMN timed_out_until");
+      db.exec("ALTER TABLE users DROP COLUMN timed_out_reason");
       db.exec("ALTER TABLE channels DROP COLUMN who_can_post");
       db.exec("DROP TABLE user_keywords");
       db.exec("ALTER TABLE users DROP COLUMN notify_schedule");

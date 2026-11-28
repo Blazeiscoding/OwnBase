@@ -20,7 +20,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { shape, type RowOf } from "../core/rows.js";
 import { IN_CHANNEL_TIMELINE } from "../core/sqlRules.js";
 import { fileMetaRow, toFileMeta } from "../files/store.js";
-import { orderedUlid, ulid } from "../ids.js";
+import { orderedUlid, ulid, ulidFloor } from "../ids.js";
 import { previewLinks, type FetchedPreview } from "../linkPreview.js";
 import type { Store } from "../store.js";
 import { redactMessages, reforward, requote } from "./eventLog.js";
@@ -50,6 +50,7 @@ export type MessageRow = RowOf<typeof messageRow.columns>;
 const idRow = messageRow.pick("id");
 const authorRow = messageRow.pick("user_id");
 const sendKeyRow = shape({ messageId: "text", requestHash: "text?" });
+const lastPostRow = shape({ at: "number?" });
 const forwardSourceRow = messageRow
   .pick("id", "channel_id", "deleted_at", "forwarded_from_id", "text")
   .with({ file_count: "number" });
@@ -128,6 +129,33 @@ export class MessageStore {
     private readonly db: DatabaseSync,
     private readonly store: Store,
   ) {}
+
+  /**
+   * When `userId` last posted in a channel's own timeline since `since`, or
+   * in one thread when `threadRootId` is given, for slowmode (K24). A reply
+   * also sent to the channel counts in both; deleting a message does not
+   * take it back, and the server's notes about calls are not posts. Read by
+   * id, whose first part is the time, so only that stretch is looked at.
+   */
+  lastPostAt(
+    where: { channelId: ID; threadRootId: ID | null },
+    userId: ID,
+    since: number,
+  ): number | null {
+    const sql =
+      where.threadRootId === null
+        ? `SELECT MAX(created_at) AS at FROM messages
+           WHERE channel_id = ? AND id >= ? AND user_id = ? AND call_kind IS NULL
+             AND ${IN_CHANNEL_TIMELINE}`
+        : `SELECT MAX(created_at) AS at FROM messages
+           WHERE thread_root_id = ? AND id >= ? AND user_id = ? AND call_kind IS NULL`;
+    return lastPostRow.get(
+      this.db.prepare(sql),
+      where.threadRootId ?? where.channelId,
+      ulidFloor(since),
+      userId,
+    )!.at;
+  }
 
   request(userId: ID, nonce: string): { messageId: ID; requestHash: string | null } | null {
     return (

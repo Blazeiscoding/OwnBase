@@ -118,6 +118,15 @@ export function registerChannels(ctx: ServerContext) {
     }
     return mutate((emit) => {
       const channel = store.channels.update(existing.id, body);
+      const slowmodeBefore = existing.slowmodeSeconds ?? 0;
+      if (body.slowmodeSeconds !== undefined && body.slowmodeSeconds !== slowmodeBefore)
+        store.audit.record({
+          actorId: me.id,
+          action: "channel.slowmode_changed",
+          targetType: "channel",
+          targetId: channel.id,
+          details: { name: channel.name, from: slowmodeBefore, to: body.slowmodeSeconds },
+        });
       emit({ type: "channel.updated", channel });
       return { channel };
     });

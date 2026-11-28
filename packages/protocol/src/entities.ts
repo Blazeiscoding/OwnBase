@@ -125,6 +125,30 @@ export interface Channel {
    * replies in threads. Absent while everyone posts.
    */
   whoCanPost?: "managers";
+  /**
+   * Slowmode (K24): someone who does not manage the channel waits this many
+   * seconds between messages in it, and between replies in each of its
+   * threads. Absent while it is off.
+   */
+  slowmodeSeconds?: number;
+}
+
+/** The waits Channel details offers for slowmode, in seconds; 0 is off (K24). */
+export const SLOWMODE_CHOICES = [0, 5, 30, 60, 300, 900, 3600] as const;
+
+/** How long an admin can time someone out for, in seconds: an hour, a day or a week (K24). */
+export const TIMEOUT_CHOICES = [3600, 86_400, 604_800] as const;
+export const TIMEOUT_REASON_MAX = 300;
+
+/**
+ * Someone timed out by an admin (K24): until then they read, but do not
+ * post, react or join calls, and write only to owners and admins.
+ */
+export interface Timeout {
+  /** Epoch ms, by the server's clock, when it ends by itself. */
+  until: number;
+  /** Why, as the admin wrote it; absent when they gave none. */
+  reason?: string;
 }
 
 export const NOTIFY_LEVELS = ["all", "mentions", "nothing"] as const;
@@ -494,6 +518,9 @@ export type AuditAction =
   | "workspace.link_previews_changed"
   | "workspace.emoji_adding_changed"
   | "workspace.permissions_changed"
+  | "user.timed_out"
+  | "user.timeout_ended"
+  | "channel.slowmode_changed"
   | "emoji.added"
   | "emoji.removed"
   | "group.created"
@@ -530,6 +557,7 @@ export type AuditAction =
 
 export type AuditTargetType =
   | "user"
+  | "channel"
   | "app"
   | "webhook"
   | "command"

@@ -1,4 +1,4 @@
-import type { Friendship, ID, NotifySchedule, Role, User } from "@ownbase/protocol";
+import type { Friendship, ID, NotifySchedule, Role, Timeout, User } from "@ownbase/protocol";
 import { isAdministrator, keywordKey, RESERVED_HANDLES } from "@ownbase/protocol";
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { countOf, oneOf, shape, type RowOf } from "../core/rows.js";
@@ -53,6 +53,12 @@ const keywordRow = shape({ keyword: "text", added_at: "number" });
 const nextExpiryRow = shape({ next: "number?" });
 const avatarRow = shape({ type: "text", bytes: "bytes", avatar_version: "text?" });
 const lastSeenRow = shape({ user_id: "text", seen: "number" });
+const timeoutRow = shape({ id: "text", timed_out_until: "number", timed_out_reason: "text?" });
+
+const timeoutOf = (r: { timed_out_until: number; timed_out_reason: string | null }): Timeout => ({
+  until: r.timed_out_until,
+  ...(r.timed_out_reason ? { reason: r.timed_out_reason } : {}),
+});
 
 export function toUser(r: UserRow): User {
   return {
@@ -320,6 +326,39 @@ export class PeopleStore {
         "SELECT MIN(status_expires_at) AS next FROM users WHERE status_expires_at IS NOT NULL",
       ),
     )!.next;
+  }
+
+  /**
+   * Someone's time out while it lasts (K24), or null. It ends by itself:
+   * one whose time has passed is not asked about, and stays until the next.
+   */
+  timeout(id: ID, now = Date.now()): Timeout | null {
+    const r = timeoutRow.get(
+      this.db.prepare(
+        "SELECT id, timed_out_until, timed_out_reason FROM users WHERE id = ? AND timed_out_until > ?",
+      ),
+      id,
+      now,
+    );
+    return r ? timeoutOf(r) : null;
+  }
+
+  /** Every time out still running, by person, for the admins' list of people. */
+  timeouts(now = Date.now()): Map<ID, Timeout> {
+    const rows = timeoutRow.all(
+      this.db.prepare(
+        "SELECT id, timed_out_until, timed_out_reason FROM users WHERE timed_out_until > ?",
+      ),
+      now,
+    );
+    return new Map(rows.map((r) => [r.id, timeoutOf(r)]));
+  }
+
+  /** Times someone out until `timeout.until`, or ends it with null (K24). */
+  setTimeout(id: ID, timeout: Timeout | null): void {
+    this.db
+      .prepare("UPDATE users SET timed_out_until = ?, timed_out_reason = ? WHERE id = ?")
+      .run(timeout?.until ?? null, timeout?.reason ?? null, id);
   }
 
   /** The explicit member grant, independent of permission conferred by an admin role. */

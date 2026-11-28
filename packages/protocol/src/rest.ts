@@ -14,6 +14,9 @@ import {
   POLL_OPTIONS_MAX,
   POLL_OPTIONS_MIN,
   POLL_QUESTION_MAX,
+  SLOWMODE_CHOICES,
+  TIMEOUT_CHOICES,
+  TIMEOUT_REASON_MAX,
 } from "./entities.js";
 import { FILE_KINDS, SEARCH_SORTS, currentZoneName, isTimeZone } from "./search.js";
 import { idSchema } from "./socket.js";
@@ -333,6 +336,14 @@ export const updateChannelBody = z.object({
   archived: z.boolean().optional(),
   /** Makes it an announcement channel, or opens it to everyone again (K23). */
   whoCanPost: z.enum(["everyone", "managers"]).optional(),
+  /** Seconds between one person's messages, one of SLOWMODE_CHOICES; 0 turns it off (K24). */
+  slowmodeSeconds: z.literal(SLOWMODE_CHOICES).optional(),
+});
+
+/** Timing someone out for an hour, a day or a week, with a reason for them to read (K24). */
+export const timeOutBody = z.object({
+  seconds: z.literal(TIMEOUT_CHOICES),
+  reason: z.string().trim().max(TIMEOUT_REASON_MAX).optional(),
 });
 
 export const channelManagerBody = z.object({ manager: z.boolean() });

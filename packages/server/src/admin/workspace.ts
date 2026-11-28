@@ -10,6 +10,7 @@ import {
   type ServerNotice,
   type User,
   type WorkspacePermissions,
+  type Timeout,
 } from "@ownbase/protocol";
 import type { ServerContext } from "../core/context.js";
 import { secretToken } from "../ids.js";
@@ -229,6 +230,12 @@ export function createWorkspace(ctx: ServerContext) {
     return after;
   };
 
+  /** Their own time out, while it lasts (K24). */
+  const timeoutOf = (userId: ID): { timeout?: Timeout } => {
+    const timeout = store.people.timeout(userId);
+    return timeout ? { timeout } : {};
+  };
+
   /** The plan's member notice and the extensions' notices, when there are any. */
   const notices = (): { memberNotice?: MemberNotice; notices?: ServerNotice[] } => {
     const notice = opts.memberNotice ?? null;
@@ -247,6 +254,7 @@ export function createWorkspace(ctx: ServerContext) {
     iconVersion: icon?.version ?? null,
     linkPreviews: settings.get("linkPreviews"),
     workspacePermissions: settings.get("workspacePermissions"),
+    ...timeoutOf(user.id),
     workspaceName: settings.get("workspaceName"),
     workspaceId: settings.get("workspaceId"),
     ...(isAdministrator(user.role) ? { openReports: store.reports.openCount(), ...notices() } : {}),

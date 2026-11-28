@@ -4003,6 +4003,82 @@
         }
       }
     },
+    "/api/admin/users/{id}/timeout": {
+      "put": {
+        "operationId": "putAdminUsersByIdTimeout",
+        "tags": [
+          "admin"
+        ],
+        "summary": "Times someone out for an hour, a day or a week (K24): they keep reading, but do not post, react or join calls, and write only to owners and admins.",
+        "description": "Times someone out for an hour, a day or a week (K24): they keep reading, but do not post, react or join calls, and write only to owners and admins. Owners, admins and apps cannot be timed out. A second time out replaces the first. They hear `timeout`.\n\nNeeds an administrator or the owner.",
+        "x-access": "admin",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeOutBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAdminUsersByIdTimeout",
+        "tags": [
+          "admin"
+        ],
+        "summary": "Ends someone's time out before its time (K24); nothing changes for someone not timed out.",
+        "description": "Ends someone's time out before its time (K24); nothing changes for someone not timed out.\n\nNeeds an administrator or the owner.",
+        "x-access": "admin",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/admin/users/{id}": {
       "patch": {
         "operationId": "patchAdminUsersById",
@@ -7000,6 +7076,18 @@
               "everyone",
               "managers"
             ]
+          },
+          "slowmodeSeconds": {
+            "type": "number",
+            "enum": [
+              0,
+              5,
+              30,
+              60,
+              300,
+              900,
+              3600
+            ]
           }
         }
       },
@@ -7368,6 +7456,26 @@
         },
         "required": [
           "text"
+        ]
+      },
+      "TimeOutBody": {
+        "type": "object",
+        "properties": {
+          "seconds": {
+            "type": "number",
+            "enum": [
+              3600,
+              86400,
+              604800
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "seconds"
         ]
       },
       "AdminUserBody": {

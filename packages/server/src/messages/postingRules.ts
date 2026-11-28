@@ -1,5 +1,8 @@
 import {
   broadcastsIn,
+  channelPermissions,
+  isAdministrator,
+  isDirect,
   isRoom,
   mayPostInChannel,
   mayUnder,
@@ -22,8 +25,15 @@ export interface PostAttempt {
   channel: Channel;
   /** A reply in a thread; with `alsoToChannel`, shown in the channel as well. */
   inThread: boolean;
+  /** The thread it replies in, when it does. */
+  threadRootId: ID | null;
   alsoToChannel: boolean;
   text: string;
+  /**
+   * When it goes: `now`, `later` while it is being scheduled, or `scheduled`
+   * as a scheduled message comes due.
+   */
+  when: "now" | "later" | "scheduled";
 }
 
 /** One rule: refuses the attempt with a code and words, or lets it by. */
@@ -65,11 +75,67 @@ const broadcastMentions: PostingRule = (store, attempt) => {
 };
 
 /**
- * Every rule a post meets beyond who may write in the conversation at all,
- * in the order they are asked. Further limits on posting, such as slowmode
- * and timeouts (K24), are added here.
+ * Someone an admin timed out reads but does not post (K24), except in a
+ * direct message whose others are all owners or admins, so they can still
+ * ask about it. Scheduling is posting later, so it is refused too.
  */
-const POSTING_RULES: readonly PostingRule[] = [announcementChannel, broadcastMentions];
+const timedOut: PostingRule = (store, attempt) => {
+  if (attempt.poster.kind !== "person") return;
+  if (!store.people.timeout(attempt.userId)) return;
+  const { channel } = attempt;
+  if (isDirect(channel.type)) {
+    const others = store.channels.memberIds(channel.id).filter((id) => id !== attempt.userId);
+    if (others.length > 0 && others.every((id) => isAdministrator(store.people.get(id)?.role)))
+      return;
+  }
+  throw new HttpError(
+    403,
+    "timed_out",
+    isDirect(channel.type)
+      ? "You're timed out, so you can't send messages until it ends. You can still write to owners and admins."
+      : "You're timed out, so you can't send messages until it ends. You can still read.",
+  );
+};
+
+/**
+ * Slowmode (K24): someone who does not manage the channel waits between
+ * messages in its timeline, and between replies in each thread. A thread
+ * keeps a window of its own, as Slack users expect a thread to be its own
+ * conversation; a reply also sent to the channel meets the channel's window
+ * too. Apps are not slowed, and a scheduled message goes at its time, though
+ * it counts for the next one.
+ */
+const slowmode: PostingRule = (store, attempt) => {
+  const { channel, userId } = attempt;
+  const seconds = channel.slowmodeSeconds ?? 0;
+  if (seconds === 0 || attempt.poster.kind !== "person" || attempt.when !== "now") return;
+  const member = store.channels.isMember(channel.id, userId);
+  if (channelPermissions(store.people.get(userId) ?? undefined, channel, member).manage) return;
+  const now = Date.now();
+  const since = now - seconds * 1000;
+  const windows: (ID | null)[] = attempt.inThread ? [attempt.threadRootId] : [null];
+  if (attempt.inThread && attempt.alsoToChannel) windows.push(null);
+  let last = 0;
+  for (const threadRootId of windows) {
+    const at = store.messages.lastPostAt({ channelId: channel.id, threadRootId }, userId, since);
+    if (at !== null && at > since) last = Math.max(last, at);
+  }
+  if (last === 0) return;
+  const left = Math.max(1, Math.ceil((last + seconds * 1000 - now) / 1000));
+  throw new HttpError(403, "slowmode", `Slowmode is on. You can send again in ${left} s.`, left);
+};
+
+/**
+ * Every rule a post meets beyond who may write in the conversation at all,
+ * in the order they are asked: a time out first, since nothing else then
+ * matters, and slowmode last, since waiting would not help with the others.
+ */
+const POSTING_RULES: readonly PostingRule[] = [
+  timedOut,
+  announcementChannel,
+  broadcastMentions,
+  slowmode,
+];
 
 /** Refuses a post that one of the workspace's or the conversation's rules does not allow. */
 export function checkPostingRules(store: Store, attempt: PostAttempt): void {

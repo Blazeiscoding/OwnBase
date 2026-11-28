@@ -226,8 +226,10 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
           userId,
           channel,
           inThread: input.threadRootId !== null,
+          threadRootId: input.threadRootId,
           alsoToChannel: input.broadcast ?? false,
           text: input.text,
+          when: input.scheduledId ? "scheduled" : "now",
         });
       // A poll is a question and its choices; files or a forward would be a second message.
       if (input.poll && (input.fileIds.length > 0 || input.forwardFromId))
@@ -355,8 +357,10 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
         userId: input.userId,
         channel,
         inThread: input.threadRootId !== null,
+        threadRootId: input.threadRootId,
         alsoToChannel: input.broadcast,
         text: input.text,
+        when: "later",
       });
       if (input.sendAt <= Date.now()) {
         throw new HttpError(400, "send_at_in_past", "Choose a time in the future.");

@@ -1,6 +1,7 @@
 import type {
   AccessPolicy,
   WorkspacePermissions,
+  Timeout,
   Channel,
   ChannelPrefs,
   ChannelRemoval,
@@ -116,6 +117,8 @@ export type EphemeralEvent =
   | { type: "workspace.emojiAdding"; adminsOnly: boolean }
   /** What the owner and admins keep to themselves changed (K23). Told to everyone signed in. */
   | { type: "workspace.permissions"; permissions: WorkspacePermissions }
+  /** This account was timed out, or its time out ended early; null when it ends (K24). */
+  | { type: "timeout"; timeout: Timeout | null }
   /**
    * A user group was made, or its handle, name, description or people
    * changed (J13). Told to everyone signed in but guests, who see none.
@@ -328,6 +331,8 @@ export interface ReadySnapshot {
   emojiAddingAdminsOnly: boolean;
   /** What the owner and admins keep to themselves (K23). */
   workspacePermissions: WorkspacePermissions;
+  /** This account's time out while it lasts (K24); absent otherwise. */
+  timeout?: Timeout;
   /** The workspace's user groups with who is in each (J13); none for a guest. */
   userGroups: UserGroup[];
   workspaceName: string;

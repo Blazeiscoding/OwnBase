@@ -924,6 +924,13 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE channels ADD COLUMN who_can_post TEXT NOT NULL DEFAULT 'everyone';
   `,
+  // K24 — slowmode, and admins timing someone out: until when (epoch ms) and
+  // the reason they gave. A time out that has ended stays until the next one.
+  `
+  ALTER TABLE channels ADD COLUMN slowmode_seconds INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN timed_out_until INTEGER;
+  ALTER TABLE users ADD COLUMN timed_out_reason TEXT;
+  `,
 ];
 
 /** The schema this build understands. A workspace above it cannot be opened. */
