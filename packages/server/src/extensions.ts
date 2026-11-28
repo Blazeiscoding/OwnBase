@@ -44,6 +44,12 @@ export interface ServerExtension {
    * breaks, and makes no new account: both are refused with `sso_required`.
    */
   requiresSingleSignOn?(): boolean;
+  /**
+   * Whether the extension sets everyone's title now, as SCIM provisioning
+   * does when the owner says so (K27). Only the owner and admins then change
+   * a title here; a member's profile shows the one it set.
+   */
+  titleFromProvider?(): boolean;
   /** Panels the owner sees in Workspace settings, saved through the extension's own routes. */
   settingsPanels?(): SettingsPanel[];
   /**
@@ -111,12 +117,23 @@ export interface ExtensionContext {
      */
     create(input: { handle: string; displayName: string }): Promise<User>;
     /**
-     * Renames, deactivates or reactivates a person, as an admin would, and
+     * Renames, deactivates or reactivates a person, or sets their title or
+     * phone number, as an admin would, and
      * tells everyone. Deactivating ends their sessions at once. A change of
      * `deactivated` goes in the audit log as made by `by`, such as "SCIM
      * provisioning". Refused for an app, and for deactivating the owner.
      */
-    update(id: string, patch: { displayName?: string; deactivated?: boolean }, by: string): User;
+    update(
+      id: string,
+      patch: {
+        displayName?: string;
+        deactivated?: boolean;
+        /** K27: one line each, cut to fit; "" removes one. */
+        title?: string;
+        phone?: string;
+      },
+      by: string,
+    ): User;
   };
   /** Signs `userId` in, as a password would: a new session, and its token. */
   startSession(userId: string, req: FastifyRequest): { token: string; user: User };

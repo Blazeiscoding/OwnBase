@@ -1,6 +1,6 @@
 import { createReadStream } from "node:fs";
 import { join } from "node:path";
-import { planMembers, registerBody } from "@ownbase/protocol";
+import { PHONE_MAX, TITLE_MAX, oneLine, planMembers, registerBody } from "@ownbase/protocol";
 import { OutboundError, postToUrl } from "./outbound.js";
 import type { Accounts } from "./accounts/feature.js";
 import { setDeactivated } from "./admin/members.js";
@@ -55,9 +55,14 @@ export async function registerExtensions(
   /** A person changed by an extension, such as SCIM provisioning deactivating someone who left (P10). */
   const updateMember = (
     id: string,
-    patch: { displayName?: string; deactivated?: boolean },
+    patch: { displayName?: string; deactivated?: boolean; title?: string; phone?: string },
     by: string,
   ) => {
+    // What a provider sends is cut to fit rather than refused (K27).
+    const profile = {
+      ...(patch.title !== undefined ? { title: oneLine(patch.title).slice(0, TITLE_MAX) } : {}),
+      ...(patch.phone !== undefined ? { phone: oneLine(patch.phone).slice(0, PHONE_MAX) } : {}),
+    };
     if (
       patch.displayName !== undefined &&
       !memberName.shape.displayName.safeParse(patch.displayName).success
@@ -73,10 +78,14 @@ export async function registerExtensions(
           "owner_is_protected",
           "The workspace's owner cannot be deactivated.",
         );
-      let updated = store.people.update(id, { displayName: patch.displayName });
+      let updated = store.people.update(id, { displayName: patch.displayName, ...profile });
       if (patch.deactivated !== undefined)
         updated = setDeactivated(ctx, afterCommit, target, patch.deactivated, { extension: by });
-      if (updated.displayName !== target.displayName || updated.deactivated !== target.deactivated)
+      if (
+        updated.displayName !== target.displayName ||
+        updated.deactivated !== target.deactivated ||
+        updated.title !== target.title
+      )
         emit({ type: "user.updated", user: updated });
       return updated;
     });

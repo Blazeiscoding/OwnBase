@@ -59,6 +59,7 @@ export const ERROR_CODES = [
   "not_a_guest",
   "owner_is_protected",
   "owner_only",
+  "title_from_provider",
   "unknown_user",
   "user_not_found",
 

@@ -927,6 +927,15 @@ const MIGRATIONS: string[] = [
   UPDATE users SET getting_started_done = 1;
   ALTER TABLE users ADD COLUMN welcome_pending INTEGER NOT NULL DEFAULT 0;
   `,
+  // K27 — richer profiles: pronouns, a title, About and a phone number, each
+  // null when not given. The phone number is never part of a user as events
+  // and snapshots carry it, since guests must not see it.
+  `
+  ALTER TABLE users ADD COLUMN pronouns TEXT;
+  ALTER TABLE users ADD COLUMN title TEXT;
+  ALTER TABLE users ADD COLUMN about TEXT;
+  ALTER TABLE users ADD COLUMN phone TEXT;
+  `,
 ];
 
 /** The schema this build understands. A workspace above it cannot be opened. */

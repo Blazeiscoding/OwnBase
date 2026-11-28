@@ -20,6 +20,7 @@ export * from "./errors.js";
 export * from "./email.js";
 export * from "./pageLinks.js";
 export * from "./limits.js";
+export * from "./profile.js";
 export * from "./endpoint.js";
 export * from "./endpoints.js";
 

@@ -33,6 +33,9 @@ export const userRow = shape({
   time_zone: "text?",
   away: "number",
   avatar_version: "text?",
+  pronouns: "text?",
+  title: "text?",
+  about: "text?",
 });
 export type UserRow = RowOf<typeof userRow.columns>;
 
@@ -51,6 +54,7 @@ const blockedRow = shape({ blocked_id: "text" });
 const notifyScheduleRow = shape({ notify_schedule: "text?" });
 const gettingStartedRow = shape({ getting_started_done: "number" });
 const keywordRow = shape({ keyword: "text", added_at: "number" });
+const phoneRow = shape({ phone: "text?" });
 const nextExpiryRow = shape({ next: "number?" });
 const avatarRow = shape({ type: "text", bytes: "bytes", avatar_version: "text?" });
 const lastSeenRow = shape({ user_id: "text", seen: "number" });
@@ -72,6 +76,9 @@ export function toUser(r: UserRow): User {
     ...(r.time_zone ? { timeZone: r.time_zone } : {}),
     ...(r.away === 1 ? { away: true as const } : {}),
     ...(r.avatar_version ? { avatarVersion: r.avatar_version } : {}),
+    ...(r.pronouns ? { pronouns: r.pronouns } : {}),
+    ...(r.title ? { title: r.title } : {}),
+    ...(r.about ? { about: r.about } : {}),
   };
 }
 
@@ -376,6 +383,11 @@ export class PeopleStore {
       canInvite?: boolean;
       timeZone?: string | null;
       away?: boolean;
+      /** K27: "" or null removes one. */
+      pronouns?: string | null;
+      title?: string | null;
+      about?: string | null;
+      phone?: string | null;
     },
   ): User {
     const sets: string[] = [];
@@ -420,6 +432,11 @@ export class PeopleStore {
       sets.push("away = ?");
       params.push(patch.away ? 1 : 0);
     }
+    for (const field of ["pronouns", "title", "about", "phone"] as const) {
+      if (patch[field] === undefined) continue;
+      sets.push(`${field} = ?`);
+      params.push(patch[field] || null);
+    }
     if (sets.length > 0) {
       this.db.prepare(`UPDATE users SET ${sets.join(", ")} WHERE id = ?`).run(...params, id);
     }
@@ -428,6 +445,13 @@ export class PeopleStore {
     if (patch.deactivated === true)
       this.store.scheduled.stopRepeatsOf({ userId: id }, REPEAT_STOPPED.deactivated);
     return this.get(id)!;
+  }
+
+  /** Someone's phone number (K27), "" when they gave none. Never for a guest to read. */
+  phone(userId: ID): string {
+    return (
+      phoneRow.get(this.db.prepare("SELECT phone FROM users WHERE id = ?"), userId)?.phone ?? ""
+    );
   }
 
   /** Whether this account set itself away by hand (E9). */

@@ -65,6 +65,12 @@ export interface User {
    * and it changes only when the picture does (E9). Absent when they have none.
    */
   avatarVersion?: string;
+  /** Their pronouns, such as "she/her" (K27). Absent when not given. */
+  pronouns?: string;
+  /** What they do, such as "Product designer" (K27). Absent when not given. */
+  title?: string;
+  /** A few lines about them, as mrkdwn without mentions (K27). Absent when not given. */
+  about?: string;
   /**
    * Whether this account may create invite codes: always for an owner or admin,
    * and for a member only when an administrator has allowed it.

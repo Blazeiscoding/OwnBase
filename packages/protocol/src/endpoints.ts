@@ -448,7 +448,8 @@ export const endpoints = {
 
   /**
    * Changes the signed-in account's display name, status, Do Not Disturb,
-   * away and time zone. Everyone's devices hear of the change.
+   * away, time zone and profile. Everyone's devices hear of the change, but
+   * not of the phone number, which members ask for (`phone`).
    */
   updateMe: endpoint({
     method: "PATCH",
@@ -456,6 +457,25 @@ export const endpoints = {
     access: "guest",
     body: "updateMeBody",
     answer: json<{ user: User }>(),
+  }),
+
+  /**
+   * The signed-in account's phone number, and whether titles come from the
+   * identity provider (K27). Only the owner and admins then change a title here.
+   */
+  myProfile: endpoint({
+    method: "GET",
+    path: "/api/me/profile",
+    access: "guest",
+    answer: json<{ phone: string; titleFromProvider: boolean }>(),
+  }),
+
+  /** Someone's phone number (K27), "" when they gave none. Members only: guests never see one. */
+  phone: endpoint({
+    method: "GET",
+    path: "/api/users/:id/phone",
+    access: "member",
+    answer: json<{ phone: string }>(),
   }),
 
   /**

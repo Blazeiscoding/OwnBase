@@ -931,8 +931,8 @@
         "tags": [
           "me"
         ],
-        "summary": "Changes the signed-in account's display name, status, Do Not Disturb, away and time zone.",
-        "description": "Changes the signed-in account's display name, status, Do Not Disturb, away and time zone. Everyone's devices hear of the change.\n\nNeeds a signed-in account. Guests may call it too.",
+        "summary": "Changes the signed-in account's display name, status, Do Not Disturb, away, time zone and profile.",
+        "description": "Changes the signed-in account's display name, status, Do Not Disturb, away, time zone and profile. Everyone's devices hear of the change, but not of the phone number, which members ask for (`phone`).\n\nNeeds a signed-in account. Guests may call it too.",
         "x-access": "member",
         "x-guests": true,
         "security": [
@@ -950,6 +950,65 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/me/profile": {
+      "get": {
+        "operationId": "getMeProfile",
+        "tags": [
+          "me"
+        ],
+        "summary": "The signed-in account's phone number, and whether titles come from the identity provider (K27).",
+        "description": "The signed-in account's phone number, and whether titles come from the identity provider (K27). Only the owner and admins then change a title here.\n\nNeeds a signed-in account. Guests may call it too.",
+        "x-access": "member",
+        "x-guests": true,
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/users/{id}/phone": {
+      "get": {
+        "operationId": "getUsersByIdPhone",
+        "tags": [
+          "users"
+        ],
+        "summary": "Someone's phone number (K27), \"\" when they gave none.",
+        "description": "Someone's phone number (K27), \"\" when they gave none. Members only: guests never see one.\n\nNeeds a signed-in account.",
+        "x-access": "member",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Done."
@@ -6916,6 +6975,22 @@
           },
           "away": {
             "type": "boolean"
+          },
+          "pronouns": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "about": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 32
           }
         }
       },

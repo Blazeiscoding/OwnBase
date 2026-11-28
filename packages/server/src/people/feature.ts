@@ -1,4 +1,4 @@
-import { endpoints, keywordKey, type User } from "@ownbase/protocol";
+import { endpoints, isAdministrator, keywordKey, type User } from "@ownbase/protocol";
 import {
   declaredPictureType,
   guestRestricted,
@@ -37,7 +37,35 @@ export function registerPeople(ctx: ServerContext) {
 
   route(endpoints.me, async ({ user }) => ({ user }));
 
+  const extensions = ctx.opts.extensions ?? [];
+  const titleFromProvider = () =>
+    extensions.some((extension) => extension.titleFromProvider?.() === true);
+
+  route(endpoints.myProfile, async ({ user }) => ({
+    phone: user.role === "guest" ? "" : store.people.phone(user.id),
+    titleFromProvider: titleFromProvider(),
+  }));
+
+  route(endpoints.phone, async ({ params }) => {
+    if (!store.people.get(params.id)) throw new HttpError(404, "user_not_found");
+    return { phone: store.people.phone(params.id) };
+  });
+
   route(endpoints.updateMe, async ({ user: me, body }) => {
+    // Nobody but members sees a phone number, so a guest keeps none.
+    if (body.phone !== undefined && me.role === "guest")
+      throw new HttpError(403, "guest_restricted", "Guests cannot add a phone number.");
+    if (
+      body.title !== undefined &&
+      body.title !== (me.title ?? "") &&
+      titleFromProvider() &&
+      !isAdministrator(me.role)
+    )
+      throw new HttpError(
+        403,
+        "title_from_provider",
+        "Your organisation sets your title. Ask an admin to change it.",
+      );
     const statusChanged =
       body.statusText !== undefined ||
       body.statusEmoji !== undefined ||
