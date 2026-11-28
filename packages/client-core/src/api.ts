@@ -359,6 +359,14 @@ export class Api {
     return this.http.json(endpoints.updateMe, { body });
   }
 
+  myProfile() {
+    return this.http.json(endpoints.myProfile);
+  }
+
+  phone(userId: ID) {
+    return this.http.json(endpoints.phone, { params: { id: userId } });
+  }
+
   /** Keeps this picture as this account's own (E9): the image itself, made small first. */
   setAvatar(image: Blob) {
     return this.http.json(endpoints.setAvatar, { body: image });

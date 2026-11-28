@@ -1733,6 +1733,17 @@ export class WorkspaceClient {
     return this.changeSelf(() => this.api.updateMe(body));
   }
 
+  /** This account's phone number, and whether its title comes from the identity provider (K27). */
+  myProfile(): Promise<{ phone: string; titleFromProvider: boolean } | ApiError> {
+    return answerOf(() => this.api.myProfile());
+  }
+
+  /** Someone's phone number, "" for none (K27); a guest is refused. */
+  async phoneOf(userId: ID): Promise<string | ApiError> {
+    const answer = await answerOf(() => this.api.phone(userId));
+    return answer instanceof ApiError ? answer : answer.phone;
+  }
+
   setFriendship(userId: ID, action: "request" | "accept" | "remove"): Promise<ApiError | null> {
     return doneOf(async () => {
       const { friends } = await this.api.updateFriend(userId, action);
