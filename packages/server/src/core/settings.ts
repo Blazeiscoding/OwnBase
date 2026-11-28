@@ -1,8 +1,13 @@
 import {
   DEFAULT_WORKSPACE_NAME,
+  DEFAULT_WORKSPACE_PERMISSIONS,
   isAccessPolicy,
+  WORKSPACE_PERMISSIONS,
   type AccessPolicy,
   type ID,
+  type WorkspacePermission,
+  type WorkspacePermissions,
+  type WelcomeMessage,
 } from "@ownbase/protocol";
 import type { ExtensionStorage } from "../extensions.js";
 import { ulid } from "../ids.js";
@@ -36,6 +41,14 @@ export interface Setting<T> {
   kept?: true;
 }
 
+/** The `meta` row that holds each workspace permission. */
+export const PERMISSION_ROWS: Record<WorkspacePermission, string> = {
+  createPublicChannels: "permission_create_public",
+  createPrivateChannels: "permission_create_private",
+  notifyChannel: "permission_notify_channel",
+  invitePeople: "permission_invite",
+};
+
 /** What each workspace setting holds. */
 interface SettingValues {
   workspaceId: ID;
@@ -44,6 +57,9 @@ interface SettingValues {
   inviteOnlyBefore: boolean;
   linkPreviews: boolean;
   emojiAddingAdminsOnly: boolean;
+  workspacePermissions: WorkspacePermissions;
+  welcome: WelcomeMessage;
+  welcomeSender: ID | null;
   claimCode: string | null;
   icon: WorkspaceIcon | null;
 }
@@ -101,6 +117,41 @@ export const SETTINGS: { [K in keyof SettingValues]: Setting<SettingValues[K]> }
     },
     write: (adminsOnly) => [["emoji_adding", adminsOnly ? "admins" : "members"]],
     fallback: false,
+  },
+  /** What each new member is sent (K26): off, with no words, until an owner or admin says. */
+  welcome: {
+    read: (row) => {
+      const text = row("welcome_text");
+      return text === null ? null : { enabled: row("welcome") === "on", text };
+    },
+    write: ({ enabled, text }) => [
+      ["welcome", enabled ? "on" : "off"],
+      ["welcome_text", text],
+    ],
+    fallback: { enabled: false, text: "" },
+  },
+  /** The account the workspace sends its welcome from (K26), made the first time one is sent. */
+  welcomeSender: {
+    read: (row) => row("welcome_sender") || null,
+    write: (id) => [["welcome_sender", id]],
+    fallback: null,
+  },
+  /**
+   * What the owner and admins keep to themselves (K23), a row for each that
+   * one of them changed. A row that is missing or holds anything else means
+   * everyone, as before these existed.
+   */
+  workspacePermissions: {
+    read: (row) =>
+      Object.fromEntries(
+        WORKSPACE_PERMISSIONS.map((name) => [
+          name,
+          row(PERMISSION_ROWS[name]) === "admins" ? "admins" : "everyone",
+        ]),
+      ) as WorkspacePermissions,
+    write: (permissions) =>
+      WORKSPACE_PERMISSIONS.map((name): Row => [PERMISSION_ROWS[name], permissions[name]]),
+    fallback: DEFAULT_WORKSPACE_PERMISSIONS,
   },
   /**
    * The code that claims a workspace nobody owns yet; null once claimed. The

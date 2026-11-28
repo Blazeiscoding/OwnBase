@@ -8,6 +8,13 @@ import { Icon, type IconName } from "./Icon.js";
 import { ErrorBoundary } from "./ErrorBoundary.js";
 import { failureText } from "../lib/failure.js";
 import { Modal } from "./Modal.js";
+import { preloadable } from "../lib/preloadable.js";
+
+// The sound player (K20) is fetched as the workspace opens, not with the first screen.
+const audioPlayer = preloadable(() => import("./AudioPlayer.js"));
+const LazySound = lazy(() =>
+  audioPlayer.load().then((module) => ({ default: module.SoundAttachment })),
+);
 
 /** Largest an inline image is drawn at; the real file opens in the lightbox. */
 const MAX_W = 380;
@@ -38,10 +45,33 @@ export function MessageAttachments({
       {files.map((f) =>
         opensAsPicture(f) ? (
           <ImageAttachment key={f.id} file={f} onOpen={() => onOpenImage(f, pictures)} />
+        ) : f.mime.startsWith("audio/") ? (
+          <SoundAttachment key={f.id} file={f} />
         ) : (
           <FileCard key={f.id} file={f} />
         ),
       )}
+    </div>
+  );
+}
+
+/** A voice message or other sound, played in place (K20). */
+function SoundAttachment({ file }: { file: FileMeta }) {
+  const Player = audioPlayer.loaded()?.SoundAttachment ?? LazySound;
+  return (
+    <div className="flex min-w-0 max-w-full">
+      <ErrorBoundary fallback={<FileCard file={file} />}>
+        <Suspense
+          fallback={
+            <div
+              aria-busy="true"
+              className="h-[46px] w-[320px] max-w-full rounded-xl border border-edge bg-raised"
+            />
+          }
+        >
+          <Player file={file} />
+        </Suspense>
+      </ErrorBoundary>
     </div>
   );
 }

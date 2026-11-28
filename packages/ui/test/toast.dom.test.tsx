@@ -332,4 +332,30 @@ describe("shared notices", () => {
     expect(within(polite).getByText("Saved for later.")).toBeVisible();
     expect(await accessibilityProblems(document.body)).toEqual([]);
   });
+
+  it("keeps a notice that comes before its drawing has arrived, and shows it in its region once it has", async () => {
+    // A copy of the module that has not fetched a notice's drawing yet, as in
+    // the first moment after the app starts.
+    vi.resetModules();
+    const fresh = await import("../src/components/Toast.js");
+    function FreshRaiser() {
+      const toast = fresh.useToast();
+      return (
+        <button type="button" onClick={() => toast({ message: "Could not pin that message." })}>
+          Fail
+        </button>
+      );
+    }
+    render(
+      <fresh.ToastProvider>
+        <FreshRaiser />
+      </fresh.ToastProvider>,
+    );
+    const assertive = stack().querySelector<HTMLElement>('[aria-live="assertive"]')!;
+    fireEvent.click(screen.getByRole("button", { name: "Fail" }));
+    expect(assertive).toBeEmptyDOMElement();
+
+    expect(await within(assertive).findByText("Could not pin that message.")).toBeVisible();
+    expect(within(assertive).getByRole("button", { name: "Dismiss" })).toBeVisible();
+  });
 });

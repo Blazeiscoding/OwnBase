@@ -1,4 +1,12 @@
-import type { ID, Invite, InviteStatus, SessionInfo, User } from "@ownbase/protocol";
+import {
+  isAdministrator,
+  type ID,
+  type Invite,
+  type InviteStatus,
+  type Role,
+  type SessionInfo,
+  type User,
+} from "@ownbase/protocol";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { countOf, oneOfOrNull, shape, type RowOf } from "../core/rows.js";
 import { inviteCode, ulid } from "../ids.js";
@@ -371,6 +379,18 @@ export class AccountStore {
     );
   }
 
+  /**
+   * Whether the workspace lets someone of `role` invite (K23): a member's
+   * codes stop working while it keeps inviting to its owner and admins, and
+   * work again if it opens inviting back up.
+   */
+  private membersInvite(role: Role | null): boolean {
+    return (
+      isAdministrator(role) ||
+      this.store.settings.get("workspacePermissions").invitePeople === "everyone"
+    );
+  }
+
   private toInvite(r: RowOf<typeof inviteRow.columns>, now: number): Invite {
     // Revoked first: it is the one somebody chose, and it stays true whatever
     // else changes. A creator who has been deactivated comes next, and unlike
@@ -380,7 +400,8 @@ export class AccountStore {
         ? "revoked"
         : r.creator_deactivated !== 0
           ? "creator_deactivated"
-          : !mayInvite(r.creator_role, r.creator_is_bot ?? 0, r.creator_can_invite)
+          : !mayInvite(r.creator_role, r.creator_is_bot ?? 0, r.creator_can_invite) ||
+              !this.membersInvite(r.creator_role)
             ? "creator_not_permitted"
             : r.expires_at !== null && now > r.expires_at
               ? "expired"

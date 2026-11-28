@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ApiError } from "@ownbase/client-core";
+import { ApiError, selfMayCreateChannel } from "@ownbase/client-core";
 import {
   CHANNEL_DESCRIPTION_MAX,
   CHANNEL_NAME_MAX,
@@ -24,9 +24,12 @@ import { useTabs } from "../lib/useTabs.js";
 
 export function NewChannelDialog(props: { onClose: () => void; onCreated: (ch: Channel) => void }) {
   const client = useClient();
+  // The workspace may keep either kind to its owner and admins (K23).
+  const mayPublic = useWorkspace((s) => selfMayCreateChannel(s, "public"));
+  const mayPrivate = useWorkspace((s) => selfMayCreateChannel(s, "private"));
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [isPrivate, setIsPrivate] = useState(false);
+  const [isPrivate, setIsPrivate] = useState(!mayPublic);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const nameInput = useRef<HTMLInputElement>(null);
@@ -148,13 +151,19 @@ export function NewChannelDialog(props: { onClose: () => void; onCreated: (ch: C
         </div>
         <fieldset className="space-y-2">
           <legend className="mb-1.5 text-[13px] font-medium text-ink-dim">Who can see it</legend>
-          {choice(
-            false,
-            "hash",
-            "Public",
-            "Everyone in the workspace is added, and anyone can leave.",
+          {mayPublic &&
+            choice(
+              false,
+              "hash",
+              "Public",
+              "Everyone in the workspace is added, and anyone can leave.",
+            )}
+          {mayPrivate && choice(true, "lock", "Private", "Only invited members can see it.")}
+          {(!mayPublic || !mayPrivate) && (
+            <p className="text-[13px] text-ink-faint">
+              Only owners and admins can create {mayPublic ? "private" : "public"} channels here.
+            </p>
           )}
-          {choice(true, "lock", "Private", "Only invited members can see it.")}
         </fieldset>
         {error && (
           <p role="alert" className="text-sm text-alert">

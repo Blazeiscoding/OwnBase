@@ -17,19 +17,22 @@ import { hashToken } from "../auth.js";
 import { HttpError } from "../httpError.js";
 import type { Limits } from "../limits.js";
 import type { Store } from "../store.js";
+import { checkPostingRules } from "./postingRules.js";
 
 /**
  * Who a message is from, which decides the rules it meets. Every way into a
  * conversation names one: the app's own composer and built-in commands post
  * as a person; Slack's chat.postMessage as an app's bot, by its token; an
  * incoming webhook as its app's bot, for whoever holds its url; and an app's
- * answer to a command or a button as its bot, through what that person did.
+ * answer to a command or a button as its bot, through what that person did;
+ * and the welcome a new member is sent as the workspace's own account (K26).
  */
 export type Poster =
   | { kind: "person"; userId: ID }
   | { kind: "bot"; app: App }
   | { kind: "webhook"; app: App; webhookId: ID }
-  | { kind: "appReply"; botUserId: ID };
+  | { kind: "appReply"; botUserId: ID }
+  | { kind: "workspace"; botUserId: ID };
 
 export interface PostInput {
   poster: Poster;
@@ -116,7 +119,7 @@ export interface Posting {
 const userIdOf = (poster: Poster): ID =>
   poster.kind === "person"
     ? poster.userId
-    : poster.kind === "appReply"
+    : poster.kind === "appReply" || poster.kind === "workspace"
       ? poster.botUserId
       : poster.app.botUserId;
 
@@ -170,8 +173,8 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
     if (poster.kind === "bot" && !poster.app.scopes.includes("chat:write"))
       throw new ScopeNeeded("missing_scope", "chat:write");
     // Queuing a message spent the budget once, so its delivery is never held
-    // back; a note about a call is the server's, not a request.
-    if (!input.scheduledId && !input.call) spend(poster);
+    // back; a note about a call, or a welcome, is the server's, not a request.
+    if (!input.scheduledId && !input.call && poster.kind !== "workspace") spend(poster);
     const userId = userIdOf(poster);
 
     const message = mutate((record) => {
@@ -219,6 +222,17 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
             "This was already sent, and has since been removed with older messages.",
           );
       }
+      if (!input.call)
+        checkPostingRules(store, {
+          poster,
+          userId,
+          channel,
+          inThread: input.threadRootId !== null,
+          threadRootId: input.threadRootId,
+          alsoToChannel: input.broadcast ?? false,
+          text: input.text,
+          when: input.scheduledId ? "scheduled" : "now",
+        });
       // A poll is a question and its choices; files or a forward would be a second message.
       if (input.poll && (input.fileIds.length > 0 || input.forwardFromId))
         throw new HttpError(400, "bad_poll", "A poll cannot carry files or a forwarded message.");
@@ -340,6 +354,16 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
           return { scheduled, replayed: true };
         }
       }
+      checkPostingRules(store, {
+        poster,
+        userId: input.userId,
+        channel,
+        inThread: input.threadRootId !== null,
+        threadRootId: input.threadRootId,
+        alsoToChannel: input.broadcast,
+        text: input.text,
+        when: "later",
+      });
       if (input.sendAt <= Date.now()) {
         throw new HttpError(400, "send_at_in_past", "Choose a time in the future.");
       }
@@ -435,6 +459,9 @@ export function slackRefusal(err: unknown): {
       return { status: 404, error: "channel_not_found" };
     case "empty_message":
       return { status: 400, error: "no_text" };
+    // Slack's word for posting where the channel's posting permissions do not reach.
+    case "posting_restricted":
+      return { status: 403, error: "restricted_action" };
     default:
       return { status: err.statusCode, error: err.code, ...needed };
   }

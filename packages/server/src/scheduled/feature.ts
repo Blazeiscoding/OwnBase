@@ -141,6 +141,8 @@ export function registerScheduled(ctx: ServerContext, { posting }: { posting: Po
         return "That channel is archived.";
       case "account_deactivated":
         return "Your account is deactivated.";
+      case "timed_out":
+        return "You were timed out when this was due. It goes once your time out ends.";
       default:
         return null;
     }

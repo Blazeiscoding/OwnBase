@@ -75,14 +75,16 @@ export const FILE_TYPE_MATCH: Record<
 
 /**
  * What the file browser sorts files into (E7): pictures, documents (PDFs,
- * documents, spreadsheets and presentations, by `FILE_TYPE_MATCH`) and
- * everything else. A picture is never also a document.
+ * documents, spreadsheets and presentations, by `FILE_TYPE_MATCH`), sound
+ * (voice messages among it, K20) and everything else. Each file is of the
+ * first kind it matches, so a picture is never also a document.
  */
-export const FILE_KINDS = ["image", "document", "other"] as const;
+export const FILE_KINDS = ["image", "document", "audio", "other"] as const;
 export type FileKind = (typeof FILE_KINDS)[number];
 export const FILE_KIND_TYPES: Record<Exclude<FileKind, "other">, readonly FileType[]> = {
   image: ["image"],
   document: ["pdf", "document", "spreadsheet", "presentation"],
+  audio: ["audio"],
 };
 
 /** Whether a file is of a `type:` kind, as the server's LIKE patterns say. */
@@ -97,7 +99,7 @@ export function isFileType(type: FileType, mime: string, name: string): boolean 
 }
 
 export function fileKind(mime: string, name: string): FileKind {
-  for (const kind of ["image", "document"] as const)
+  for (const kind of ["image", "document", "audio"] as const)
     if (FILE_KIND_TYPES[kind].some((type) => isFileType(type, mime, name))) return kind;
   return "other";
 }

@@ -187,4 +187,31 @@ describe("shared confirmations", () => {
     await expect(answer).resolves.toBe(false);
     expect(screen.queryByRole("dialog", { name: "Delete this old message?" })).toBeNull();
   });
+
+  it("draws a question asked before its drawing has arrived once it has, starting on Cancel", async () => {
+    // A copy of the module that has not fetched the question's drawing yet, as
+    // in the first moment after the app starts.
+    vi.resetModules();
+    const fresh = await import("../src/components/Confirm.js");
+    let ask: ReturnType<typeof fresh.useConfirm> | null = null;
+    function Capture() {
+      ask = fresh.useConfirm();
+      return null;
+    }
+    render(
+      <fresh.ConfirmProvider>
+        <Capture />
+      </fresh.ConfirmProvider>,
+    );
+    let answer!: Promise<boolean>;
+    act(() => {
+      answer = ask!({ title: "Delete this message?", confirmLabel: "Delete", destructive: true });
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    const question = await screen.findByRole("dialog", { name: "Delete this message?" });
+    expect(within(question).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    fireEvent.click(within(question).getByRole("button", { name: "Delete" }));
+    await expect(answer).resolves.toBe(true);
+  });
 });

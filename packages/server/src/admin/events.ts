@@ -9,5 +9,6 @@ export const adminEphemeral = {
   "workspace.accessPolicy": "everyone",
   "workspace.icon": "everyone",
   "workspace.linkPreviews": "everyone",
+  "workspace.permissions": "everyone",
   reports: "admins",
 } as const satisfies Partial<EphemeralRegistry>;

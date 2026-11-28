@@ -2,6 +2,10 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, configure, getConfig } from "@testing-library/react";
 import { afterEach } from "vitest";
 import { loadTooltipBubble } from "../src/components/Tooltip.js";
+import { loadMenuPanel } from "../src/components/Menu.js";
+import { loadToastItem } from "../src/components/Toast.js";
+import { loadConfirmDialog } from "../src/components/Confirm.js";
+import { loadDeletedEditNote } from "../src/components/DeletedEdit.js";
 
 // A findBy or waitFor ends as soon as what it looks for is on the page. Outside
 // act, React draws that in one task of its scheduler and may run the effects of
@@ -24,10 +28,19 @@ configure({
     }),
 });
 
-// A hint's floating text comes in a chunk of its own, which an open workspace
-// fetches at once. Have it from the start here too, so a hint opens in the same
-// tick as in the app; tooltip.dom.test.tsx covers one opened before it arrives.
-await loadTooltipBubble();
+// A hint's floating text, an open menu, a notice, a question and the note an
+// unsaved edit leaves come in chunks of their own, which the app fetches at
+// once. Have them from the start here too, so they show in the same tick as in
+// the app; tooltip.dom.test.tsx, menu.dom.test.tsx, toast.dom.test.tsx,
+// confirm.dom.test.tsx and editedMessageDeleted.dom.test.tsx cover one wanted
+// before it arrives.
+await Promise.all([
+  loadTooltipBubble(),
+  loadMenuPanel(),
+  loadToastItem(),
+  loadConfirmDialog(),
+  loadDeletedEditNote(),
+]);
 
 // Testing Library unmounts after each test by itself only when vitest's globals
 // are on, and they are not.

@@ -173,6 +173,9 @@ describe("editing your own profile", () => {
       statusEmoji: "",
       statusText: "Heads down",
       statusExpiresAt: null,
+      pronouns: "",
+      about: "",
+      title: "",
     });
     // Said in a notice over the window, not in a line that moves the form.
     expect(await screen.findByText("Profile saved.")).toBeInTheDocument();
@@ -200,7 +203,7 @@ describe("editing your own profile", () => {
     );
     await user.click(screen.getByRole("button", { name: "Save profile" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "A display name can be up to 80 characters and a status up to 120.",
+      "a display name and a title can be up to 80 characters, a status 120, pronouns 40 and About 500.",
     );
   });
 });
@@ -354,5 +357,153 @@ describe("statusEnd", () => {
     expect(statusEnd("week", now)).toBe(new Date(2026, 9, 19).getTime() - 1);
     expect(statusEnd("week", new Date(2026, 9, 18, 9))).toBe(new Date(2026, 9, 19).getTime() - 1);
     expect(statusEnd("week", new Date(2026, 9, 19, 9))).toBe(new Date(2026, 9, 26).getTime() - 1);
+  });
+});
+
+describe("pronouns, a title, About and a phone number (K27)", () => {
+  const described = {
+    ...priya,
+    pronouns: "she/her",
+    title: "Product designer",
+    about: "Designs the *calls* screen. Ask about <https://example.com|the kit>.",
+  };
+
+  function card(self: User = sam, them: User = described) {
+    const client = workspace();
+    client.store.setState({ self, users: { [self.id]: self, [them.id]: them } });
+    const phone = vi.spyOn(client.api, "phone").mockResolvedValue({ phone: "+44 20 7946 0123" });
+    render(
+      <ClientContext.Provider value={client}>
+        <ProfileDialog userId={them.id} onClose={() => {}} onOpenDm={() => {}} />
+      </ClientContext.Provider>,
+    );
+    return { client, phone, dialog: screen.getByRole("dialog", { name: "Profile" }) };
+  }
+
+  it("shows pronouns beside the name, the title under it, About and the phone number", async () => {
+    const { dialog, phone } = card();
+    const heading = screen.getByRole("heading", { level: 2 });
+    expect(heading.textContent).toBe("Priya Natarajan(she/her)");
+    const title = screen.getByText("Product designer");
+    // Under the name, before the handle.
+    expect(heading.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      title.compareDocumentPosition(screen.getByText("@priya")) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    const about = screen.getByRole("region", { name: "About" });
+    expect(about).toHaveTextContent("Designs the calls screen. Ask about the kit.");
+    expect(about.querySelector("strong")).toHaveTextContent("calls");
+    expect(screen.getByRole("link", { name: "the kit" })).toHaveAttribute(
+      "href",
+      "https://example.com",
+    );
+    const call = await screen.findByRole("link", { name: "+44 20 7946 0123" });
+    expect(call).toHaveAttribute("href", "tel:+442079460123");
+    expect(phone).toHaveBeenCalledWith(priya.id);
+    expect(await accessibilityProblems(dialog)).toEqual([]);
+  });
+
+  it("never asks for a phone number for a guest", async () => {
+    const guest = { ...sam, role: "guest" as const };
+    const { phone } = card(guest);
+    await screen.findByText("Product designer");
+    expect(phone).not.toHaveBeenCalled();
+    expect(screen.queryByText(/7946/)).toBeNull();
+  });
+
+  it("reads long and right-to-left values the right way, cut short where they would not fit", () => {
+    const long = "x".repeat(80);
+    card(sam, {
+      ...priya,
+      displayName: "بريا ناتاراجان",
+      pronouns: "هي/لها and a great many more words",
+      title: long,
+      about: "مرحبا",
+    });
+    const heading = screen.getByRole("heading", { level: 2 });
+    const [name, pronouns] = heading.querySelectorAll("span");
+    expect(name).toHaveAttribute("dir", "auto");
+    expect(name).toHaveClass("truncate", "shrink-0");
+    expect(pronouns).toHaveAttribute("dir", "auto");
+    expect(pronouns).toHaveClass("truncate", "min-w-0");
+    const title = screen.getByText(long);
+    expect(title).toHaveAttribute("dir", "auto");
+    expect(title).toHaveClass("line-clamp-2", "break-words");
+    expect(screen.getByText("مرحبا").closest("[dir]")).toHaveAttribute("dir", "auto");
+  });
+
+  function form(over: Partial<User> = {}, extra = { phone: "", titleFromProvider: false }) {
+    const client = workspace();
+    const self = { ...sam, ...over };
+    client.store.setState({ self, users: { [self.id]: self } });
+    const myProfile = vi.spyOn(client.api, "myProfile").mockResolvedValue(extra);
+    const updateMe = vi
+      .spyOn(client.api, "updateMe")
+      .mockImplementation(async (body) => ({ user: { ...self, ...body } as User }));
+    render(
+      <ClientContext.Provider value={client}>
+        <ToastProvider>
+          <ProfileForm />
+        </ToastProvider>
+      </ClientContext.Provider>,
+    );
+    return { client, myProfile, updateMe };
+  }
+
+  it("are edited and saved in your profile", async () => {
+    const user = userEvent.setup();
+    const { updateMe } = form({}, { phone: "+1 555 0100", titleFromProvider: false });
+    const phone = await screen.findByRole("textbox", { name: "Phone" });
+    expect(phone).toHaveValue("+1 555 0100");
+    expect(phone).toHaveAttribute("maxlength", "32");
+    await user.type(screen.getByRole("textbox", { name: "Pronouns" }), "he/him");
+    await user.type(screen.getByRole("textbox", { name: "Title" }), "Engineer");
+    await user.type(screen.getByRole("textbox", { name: "About" }), "Builds the *server*.");
+    await user.clear(phone);
+    await user.type(phone, "+1 555 0199");
+    expect(screen.getByRole("textbox", { name: "Pronouns" })).toHaveAttribute("maxlength", "40");
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveAttribute("maxlength", "80");
+    expect(screen.getByRole("textbox", { name: "About" })).toHaveAttribute("maxlength", "500");
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(updateMe).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        pronouns: "he/him",
+        title: "Engineer",
+        about: "Builds the *server*.",
+        phone: "+1 555 0199",
+      }),
+    );
+    expect(await screen.findByText("Profile saved.")).toBeInTheDocument();
+  });
+
+  it("shows the title the organisation set, which a member cannot change", async () => {
+    const user = userEvent.setup();
+    const { updateMe } = form(
+      { title: "Product designer" },
+      { phone: "", titleFromProvider: true },
+    );
+    const title = screen.getByRole("textbox", { name: "Title" });
+    await screen.findByText("Your organisation sets your title. Ask an admin to change it.");
+    expect(title).toHaveAttribute("readonly");
+    expect(title).toHaveValue("Product designer");
+    expect(title).toHaveAccessibleDescription(
+      "Your organisation sets your title. Ask an admin to change it.",
+    );
+    await user.type(screen.getByRole("textbox", { name: "Pronouns" }), "she/her");
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(updateMe.mock.lastCall![0]).not.toHaveProperty("title");
+  });
+
+  it("lets an admin change a title the organisation sets", async () => {
+    form({ role: "admin" }, { phone: "", titleFromProvider: true });
+    await screen.findByRole("textbox", { name: "Phone" });
+    expect(screen.getByRole("textbox", { name: "Title" })).not.toHaveAttribute("readonly");
+  });
+
+  it("offers a guest no phone number", async () => {
+    const { myProfile } = form({ role: "guest" });
+    await vi.waitFor(() => expect(myProfile).toHaveBeenCalled());
+    await screen.findByRole("textbox", { name: "Pronouns" });
+    expect(screen.queryByRole("textbox", { name: "Phone" })).toBeNull();
   });
 });

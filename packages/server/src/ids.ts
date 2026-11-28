@@ -24,6 +24,11 @@ export function ulid(now = Date.now()): string {
   return timePart(now) + encode(randomDigits());
 }
 
+/** The smallest id one made at `now` or later can have, for a range of ids by time. */
+export function ulidFloor(now: number): string {
+  return timePart(now) + "0".repeat(16);
+}
+
 let lastOrdered: { now: number; digits: number[] } | null = null;
 
 /**

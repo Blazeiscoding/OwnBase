@@ -391,6 +391,27 @@
       "concepts": ["capture errors", "permission UX", "pure rules"]
     },
     {
+      "path": "packages/client-core/src/voice.ts",
+      "plain": "Records a voice message from the microphone a call would use, and works out its length and the shape of its sound before it is sent.",
+      "summary": "Records voice messages with MediaRecorder and computes their duration and 64-point waveform on the client (K20).",
+      "details": [
+        "voiceFormat picks Opus in WebM where the engine records it, then AAC in MP4 for WebKit, by asking MediaRecorder.isTypeSupported; tests fake that check for each engine.",
+        "startVoiceRecording opens the microphone through openMicrophone, so the device and cleaning chosen in Voice & video apply, samples its level every 50 ms for the live meter and the waveform, and stops by itself at five minutes or when the microphone goes.",
+        "It is the package's ./voice entry rather than part of the index, so only the recorder's chunk carries it and the first download does not."
+      ],
+      "concepts": ["MediaRecorder", "waveform", "voice messages"]
+    },
+    {
+      "path": "packages/client-core/src/voiceFile.ts",
+      "plain": "Marks a recorded sound file as a voice message, with its length and waveform, so uploading it sends them along.",
+      "summary": "VoiceFile: a File carrying its VoiceNote, read by Api.uploadFile (K20).",
+      "details": [
+        "voiceFile wraps the recording in a File with a voice property; voiceOf reads it back. Api.uploadFile sends it as the voice form field ahead of the bytes, so the server reads it before the file.",
+        "Kept apart from voice.ts because uploading is in the first download and recording is not. A retried send keeps the same File object, so its voice note goes with every try."
+      ],
+      "concepts": ["voice messages", "uploads"]
+    },
+    {
       "path": "packages/client-core/src/notify.ts",
       "plain": "Decides whether a message should notify you, checks whether you are already looking at it, and words the notification.",
       "summary": "Keeps notification eligibility and message visibility rules consistent across shells.",
@@ -427,6 +448,17 @@
         "snoozedUntil and isSnoozed read Do Not Disturb; notifications, the incoming-call ring, the sidebar and the account settings share them."
       ],
       "concepts": ["selectors", "unread", "untangle U1"]
+    },
+    {
+      "path": "packages/client-core/src/moderation.ts",
+      "plain": "Whether a time out keeps this account from writing in a conversation, and until when slowmode holds its next message.",
+      "summary": "selfTimedOutIn and slowmodeUntil (K24), from the entry point @ownbase/client-core/moderation.",
+      "details": [
+        "selfTimedOutIn reads the time out against the server's clock, since the server says nothing when one ends, and leaves a direct message whose others are all owners or admins open.",
+        "slowmodeUntil follows the server's rule from this account's own messages and those still sending: a thread has a window of its own, and a reply also sent to the channel meets the channel's too. Those who manage the channel are not held.",
+        "Its own entry point rather than the index, which is on the app's first screen with everything it names; only the composer's lazily fetched limits ask it."
+      ],
+      "concepts": ["slowmode", "time outs", "K24"]
     },
     {
       "path": "packages/client-core/src/messageCache.ts",
@@ -2042,9 +2074,20 @@
         "Reads workspace and account identity from the ready replica, then checks the local trusted-address record. The gate shows checking, explicit approval, saving or retryable error before mounting drafts/search-history consumers.",
         "Approval explains that the address can access saved local work and may resume queued sends. Effects fence results to their current client/workspace/account scope.",
         "The gate relies on the trust helper's answer and cannot compensate for an incorrectly admitted address; Q02 closed the helper's simultaneous first-registration gap.",
-        "While it waits it shows the workspace's banner across the top (such as sign-ins this device could not save) and, under its message, this computer's hosting line, so a hosted workspace that will not start still offers Manage hosting (UX-25)."
+        "While it waits it shows the workspace's banner across the top (such as sign-ins this device could not save) and, under its message, this computer's hosting line, so a hosted workspace that will not start still offers Manage hosting (UX-25).",
+        "The question itself is WorkspaceAddressDialog, fetched only when an address is new; until it arrives the gate keeps saying it is checking the address."
       ],
-      "concepts": ["local-work admission", "explicit trust", "scope fencing", "Q02"]
+      "concepts": ["local-work admission", "explicit trust", "scope fencing", "Q02", "lazy chunk"]
+    },
+    {
+      "path": "packages/ui/src/components/WorkspaceAddressDialog.tsx",
+      "plain": "Asks whether to trust a workspace you used before that now answers at a different address, listing the old addresses and the new one.",
+      "summary": "The Confirm workspace address question, drawn by WorkspaceStorageGate.",
+      "details": [
+        "Says that the new address gets this device's drafts and recent searches, and may get messages waiting to send, before offering Trust address and continue or Back to workspaces.",
+        "Split from WorkspaceStorageGate, which fetches it only when an address is new, to make room for the K23 to K27 and K20 slices: about 1 kB less for every first download."
+      ],
+      "concepts": ["explicit trust", "lazy chunk", "entry budget"]
     },
     {
       "path": "packages/ui/src/components/ViewModal.tsx",
@@ -2256,9 +2299,42 @@
         "A resource is bound to the active client/file and can show loading, failure, retry or invalidated state. N10 cache notices make open previews become unavailable when their owner message/thread is removed.",
         "Pending attachments use temporary local previews; lightboxes share the modal focus layer. The UI distinguishes a failed download from successful handoff rather than claiming the browser/OS completed it.",
         "The full-size viewer itself is Lightbox.tsx, loaded on first use behind an error boundary; this file keeps the shared useFileResource and saveUrl it reads through.",
-        "useFileDownload is FileCard's saving, taken out so the file browser saves a file the same way (E7); opensAsPicture says which files open in the viewer, a picture under the native-download size."
+        "useFileDownload is FileCard's saving, taken out so the file browser saves a file the same way (E7); opensAsPicture says which files open in the viewer, a picture under the native-download size.",
+        "A sound file shows AudioPlayer (K20), fetched as the workspace opens through preloadable, and its bytes only once Play is pressed."
       ],
       "concepts": ["lazy images", "file resource lifetime", "downloads", "lightbox", "N10"]
+    },
+    {
+      "path": "packages/ui/src/components/AudioPlayer.tsx",
+      "plain": "Plays a voice message or other sound in a message: play and pause, a waveform to scrub, the time, the speed and a download.",
+      "summary": "Compact keyboard-accessible audio player with waveform scrubbing and 1x/1.5x/2x speed (K20).",
+      "details": [
+        "The waveform is the 64 points the recording app sent with the file, drawn as bars that fill as it plays; a sound without one gets a plain bar. Its duration comes from the voice note, since Chromium's recorded WebM reports no length.",
+        "The position is a slider: arrows move five seconds, Page keys a tenth, Home and End the ends, and a pointer scrubs. Its value is read out as minutes and seconds.",
+        "A module-level reference to the one playing element makes starting another pause it. The sound is fetched only when Play is pressed, then starts by itself."
+      ],
+      "concepts": ["audio player", "waveform", "slider", "voice messages"]
+    },
+    {
+      "path": "packages/ui/src/components/VoiceMessage.tsx",
+      "plain": "The composer's microphone button: click to start and stop recording, or on a phone hold to record and slide away to cancel.",
+      "summary": "Composer hook for the voice-message button and the lazily loaded recorder (K20).",
+      "details": [
+        "A touch pointerdown starts a held recording with pointer capture; letting go asks it to stop, and sliding 64 px away throws it away. The click a touch leaves behind is skipped, so a mouse, the keyboard and screen readers get click to start and click to stop.",
+        "The button is fetched as the workspace opens and the recorder, VoiceRecorder.tsx, on the first press, so neither is in the first download. The recorder is drawn through a portal into a slot the composer keeps above the box. Notes such as Recording discarded go to the composer's attachment note."
+      ],
+      "concepts": ["press and hold", "lazy loading", "voice messages"]
+    },
+    {
+      "path": "packages/ui/src/components/VoiceRecorder.tsx",
+      "plain": "Records a voice message above the message box, with the time and a live level, then lets it be heard, sent or discarded.",
+      "summary": "Lazy recorder strip: microphone from Voice & video, 5-minute limit, review with Send and Discard (K20).",
+      "details": [
+        "It waits for the call preferences, then records with startVoiceRecording through the chosen microphone, the browser's cleaning and the strong noise filter and system microphone a call would use.",
+        "The status line says what is happening and what to do: recording, stopped at 5 minutes, the microphone went, or ready to send. A blocked microphone is worded for recording rather than for joining a huddle.",
+        "A held recording shorter than 0.6 s counts as a tap and explains how to hold. Send makes a voiceFile and hands it to the composer, which sends it as a reply or into the thread like any other send."
+      ],
+      "concepts": ["MediaRecorder", "review before send", "voice messages"]
     },
     {
       "path": "packages/ui/src/components/Lightbox.tsx",
@@ -2382,9 +2458,20 @@
       "summary": "Keeps an unsaved edit visible after its message is deleted by someone else.",
       "details": [
         "The message row and its editor leave with the deleted message, so the timeline and the thread listen for deletions and remember each deleted message that still had an edit draft on this device.",
-        "The note sits between the messages it was sent between and offers Copy text and Discard. Discard clears the edit draft, and the note goes as soon as the draft does, wherever it was cleared."
+        "The note sits between the messages it was sent between and offers Copy text and Discard. Discard clears the edit draft, and the note goes as soon as the draft does, wherever it was cleared.",
+        "The note itself is DeletedEditNote, a preloadable part fetched as the workspace opens; one wanted before it arrives is drawn once it has."
       ],
-      "concepts": ["changes under you", "drafts", "message editing"]
+      "concepts": ["changes under you", "drafts", "message editing", "lazy chunk"]
+    },
+    {
+      "path": "packages/ui/src/components/DeletedEditNote.tsx",
+      "plain": "The note left where a message you were editing was, after someone else deleted it, with your words, Copy text and Discard. It downloads in the background, so the app opens a little faster.",
+      "summary": "DeletedEditNote, the note DeletedEdit places in the timeline and the thread.",
+      "details": [
+        "Reads the edit draft itself, so it goes as soon as the draft is cleared, wherever that happened.",
+        "Split from DeletedEdit to make room for the K23 to K27 and K20 slices: about 0.9 kB less for every first download."
+      ],
+      "concepts": ["drafts", "lazy chunk", "entry budget"]
     },
     {
       "path": "packages/ui/src/components/ForwardCard.tsx",
@@ -2715,8 +2802,10 @@
     {
       "path": "packages/ui/src/components/Blocking.tsx",
       "plain": "What stands in for the message box in a direct message with someone blocked, and the list of blocked people in Account settings.",
-      "summary": "BlockedComposer and BlockedPeople, both with Unblock (E12).",
+      "summary": "BlockedComposer and BlockedPeople, both with Unblock (E12); DeactivatedComposer; OnlyReplies (K23); ComposerLimits (K24).",
       "details": [
+        "ComposerLimits sits above the composer wherever slowmode or a time out could touch it. In a slowed channel it says how often each person may send, and while this account waits, counts down; it gives the composer the check that keeps a message inside the window in the box, and says so once to a screen reader. While an admin has the reader timed out it takes the composer's place, with when it ends and the reason given, and gives it back at the end.",
+        "OnlyReplies takes the composer's place in an announcement channel the reader does not manage: only its managers and admins post there, and everyone can still reply in threads. Like the others it is fetched when first shown.",
         "BlockedComposer takes the composer's place in a one-to-one DM with someone blocked: it says so, and Unblock brings the composer back. BlockedPeople lists everyone blocked under Security, each with Unblock, and says when there is nobody; it is absent where the server does not block.",
         "Both unblock through setBlocked and say when that did not work."
       ],
@@ -2815,6 +2904,16 @@
         "General ends with Link previews (E2): one checkbox, saved the moment it changes through WorkspaceClient.setLinkPreviews, with a plain note that the server reads pages so no device contacts the site, that private addresses are never read, and that turning it off keeps previews already shown. A server without previews leaves it out."
       ],
       "concepts": ["workspace settings", "join policy", "check on send", "UX-60"]
+    },
+    {
+      "path": "packages/ui/src/components/WelcomeSettings.tsx",
+      "plain": "The Welcome tab of Workspace settings, where owners and admins write the message each new member is sent, turn it on or off, and see how it reads.",
+      "summary": "Workspace settings, Welcome (K26): the welcome message's on/off checkbox, its words and a preview, kept with Save.",
+      "details": [
+        "It reads what the server keeps through client.admin.welcomeMessage as the tab opens, and saves both the checkbox and the words with one Save. Turning it on with no words says so under the field and puts the cursor there, as the server would refuse it.",
+        "The preview draws the words with Mrkdwn beside the workspace's icon and name, #name turned into the channel's link by linkChannelNames as the server does when it sends."
+      ],
+      "concepts": ["workspace settings", "check on send"]
     },
     {
       "path": "packages/ui/src/components/ExtensionPanels.tsx",
@@ -3597,9 +3696,21 @@
         "Ticked items are menuitemradio, one of a set, unless the menu is multiple: then each is a menuitemcheckbox, as search's From and Has filters are (UX-51).",
         "A heading, such as the account menu's name and picture, sits atop the items in a dropdown and a sheet alike, only to look at, since the trigger already names it. An item can have a description, a quieter line under its label, and keys, drawn as small keycaps after it in a dropdown (not in a sheet) and said with aria-keyshortcuts. An emoji takes a line icon's 16 px square at 13 px, since a colour emoji draws larger and heavier than its size.",
         "The first item has focus as the menu opens, for the keyboard, but is drawn as chosen only once the pointer or an arrow key has been on the items (engaged), or where :focus-visible shows it after a key opened the menu. Opened with a click, nothing looks picked before it is.",
-        "Its button stays the same element for the menu's whole life, so focus has somewhere to go back to. A button with a hint used to be swapped for a bare one while the menu was open, to keep the hint away: the modal layer then found the button it remembered detached, and focus fell to the page on Escape, Tab or a choice. The hint now stays on the button, turned off with Tooltip's disabled while the menu is open."
+        "Its button stays the same element for the menu's whole life, so focus has somewhere to go back to. A button with a hint used to be swapped for a bare one while the menu was open, to keep the hint away: the modal layer then found the button it remembered detached, and focus fell to the page on Escape, Tab or a choice. The hint now stays on the button, turned off with Tooltip's disabled while the menu is open.",
+        "The open menu is MenuPanel, a preloadable part fetched as the workspace opens. Opened before it has arrived, the button says it is expanded and the items appear once they come; if they cannot come, the menu closes again, so the next press asks afresh."
       ],
-      "concepts": ["action menu", "keyboard navigation", "floating position"]
+      "concepts": ["action menu", "keyboard navigation", "floating position", "code splitting"]
+    },
+    {
+      "path": "packages/ui/src/components/MenuPanel.tsx",
+      "plain": "Draws an open menu's items under its button, or as a sheet along the bottom of a phone, and moves between them with the arrow keys. It downloads in the background, so the app opens a little faster.",
+      "summary": "MenuPanel, the open half of Menu: placement, keys, items and the sheet on a phone.",
+      "details": [
+        "Placed under its trigger, or above it when the bottom would run off the screen, and moved with it on every scroll and resize. A trigger that is gone closes it.",
+        "Arrows, Home and End move past disabled items, Enter or Space chooses, Tab closes without being trapped by the modal layer.",
+        "Split from Menu to make room for five feature slices when the desktop entry stood at 747.9 kB of 750 kB: about 5.4 kB less for every first download."
+      ],
+      "concepts": ["action menu", "lazy chunk", "entry budget"]
     },
     {
       "path": "packages/ui/src/components/Sheet.tsx",
@@ -3644,9 +3755,20 @@
       "details": [
         "ConfirmProvider and useConfirm expose a promise resolved true only by the explicitly named action; cancellation, closing and Escape resolve false.",
         "A destructive question begins on Cancel and can explain the consequence. Callers act on the answer rather than inferring permission from dismissal.",
-        "useOptionalConfirm is useConfirm where a screen may be drawn without a provider, as the sidebar is in tests: then nobody is asked."
+        "useOptionalConfirm is useConfirm where a screen may be drawn without a provider, as the sidebar is in tests: then nobody is asked.",
+        "The question is drawn by ConfirmDialog, a preloadable part fetched as the workspace opens. One asked before it arrives is drawn once it has; if it cannot come, the answer is no."
       ],
-      "concepts": ["explicit confirmation", "promise dialog", "destructive actions"]
+      "concepts": ["explicit confirmation", "promise dialog", "destructive actions", "lazy chunk"]
+    },
+    {
+      "path": "packages/ui/src/components/ConfirmDialog.tsx",
+      "plain": "The box that asks you to confirm, naming what happens and the action. It downloads in the background, so the app opens a little faster.",
+      "summary": "ConfirmDialog, the question useConfirm asks: title, consequence, Cancel and the named action.",
+      "details": [
+        "A destructive question starts on Cancel, and Cancel comes first so Tab reaches it before the action that cannot be undone; a reversible one starts on its action.",
+        "Split from Confirm to make room for the K23 to K27 and K20 slices."
+      ],
+      "concepts": ["explicit confirmation", "lazy chunk", "entry budget"]
     },
     {
       "path": "packages/ui/src/components/Toast.tsx",
@@ -3656,9 +3778,26 @@
         "Success notices and heads-ups clear after a reading interval, while failures remain for acknowledgement and can offer an operation-specific retry or undo. A heads-up (kind info) has a ringed i and is read out politely, as a success is (E13b).",
         "A bounded stack pauses countdowns during hover/focus and preserves a nearby focus destination when a notice is removed. Notices never make the workspace inert.",
         "A notice rises in out of a slight blur. One dismissed by pointer or by its timer fades as its row folds away, so the notices after it slide up; one closed from the keyboard goes at once, so focus can move to its neighbour.",
-        "useTryNotice is for one control's tries, such as joining a huddle or turning the camera on: each new try takes the last one's notice back, so a failure such as a blocked microphone does not stay up beside a try that has since worked (X4)."
+        "useTryNotice is for one control's tries, such as joining a huddle or turning the camera on: each new try takes the last one's notice back, so a failure such as a blocked microphone does not stay up beside a try that has since worked (X4).",
+        "Each notice is drawn by ToastItem, a preloadable part ToastProvider fetches as the app starts. The two regions are drawn from the start; a notice that comes before its drawing waits in its region and shows once it arrives, and another notice asks again if that fetch failed."
       ],
-      "concepts": ["nonblocking feedback", "bounded notices", "retry actions", "focus continuity"]
+      "concepts": [
+        "nonblocking feedback",
+        "bounded notices",
+        "retry actions",
+        "focus continuity",
+        "code splitting"
+      ]
+    },
+    {
+      "path": "packages/ui/src/components/ToastItem.tsx",
+      "plain": "Draws one notice with its icon, its message and its buttons, and takes it away when its time is up. It downloads in the background, so the app opens a little faster.",
+      "summary": "ToastItem, one notice in the stack: countdown, way out, Escape, and the action and Dismiss buttons.",
+      "details": [
+        "A success clears after 5 seconds and one with an action after 10, paused while the pointer or focus is on any notice; a failure stays until it is dismissed.",
+        "Split from Toast to make room for five feature slices, after the open menu moved to MenuPanel: about 1.9 kB less for every first download."
+      ],
+      "concepts": ["nonblocking feedback", "lazy chunk", "entry budget"]
     },
     {
       "path": "packages/ui/src/components/Motion.tsx",

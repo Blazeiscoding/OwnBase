@@ -177,6 +177,51 @@ describe("an entry, as an administrator would say it", () => {
     expect(say(entry("workspace.emoji_adding_changed", { details: { adminsOnly: false } }))).toBe(
       "Alice let every member add emoji",
     );
+    expect(say(entry("workspace.welcome_changed", { details: { enabled: true } }))).toBe(
+      "Alice turned on the welcome message",
+    );
+    expect(say(entry("workspace.welcome_changed", { details: { enabled: false } }))).toBe(
+      "Alice turned off the welcome message",
+    );
+  });
+
+  it("says which workspace permissions changed, and to whom", () => {
+    const changed = (details: Record<string, string>) =>
+      say(entry("workspace.permissions_changed", { details }));
+    expect(changed({ notifyChannel: "admins" })).toBe(
+      "Alice let only owners and admins use @channel and @here",
+    );
+    expect(
+      changed({
+        createPublicChannels: "admins",
+        createPrivateChannels: "admins",
+        invitePeople: "everyone",
+      }),
+    ).toBe(
+      "Alice let only owners and admins create public channels and create private channels, and let everyone invite people",
+    );
+    expect(changed({})).toBe("Alice changed the workspace's permissions");
+  });
+
+  it("says who was timed out, for how long and why, and who changed slowmode where", () => {
+    expect(
+      say(entry("user.timed_out", { details: { seconds: 86_400, reason: "Spamming links" } })),
+    ).toBe("Alice timed out Bob for a day: “Spamming links”");
+    expect(say(entry("user.timed_out", { details: { seconds: 3600 } }))).toBe(
+      "Alice timed out Bob for an hour",
+    );
+    expect(say(entry("user.timeout_ended"))).toBe("Alice ended Bob's time out");
+    const slowmode = (details: Record<string, string | number>) =>
+      say(entry("channel.slowmode_changed", { targetType: "channel", targetId: "C1", details }));
+    expect(slowmode({ name: "general", from: 0, to: 30 })).toBe(
+      "Alice set slowmode in #general to one message every 30 seconds",
+    );
+    expect(slowmode({ name: "general", from: 30, to: 300 })).toBe(
+      "Alice set slowmode in #general to one message every 5 minutes",
+    );
+    expect(slowmode({ name: "general", from: 300, to: 0 })).toBe(
+      "Alice turned off slowmode in #general",
+    );
   });
 
   it("says who made and downloaded a copy of the workspace", () => {
@@ -231,6 +276,11 @@ describe("an entry, as an administrator would say it", () => {
       "workspace.icon_changed",
       "workspace.link_previews_changed",
       "workspace.emoji_adding_changed",
+      "workspace.permissions_changed",
+      "user.timed_out",
+      "user.timeout_ended",
+      "channel.slowmode_changed",
+      "workspace.welcome_changed",
       "emoji.added",
       "emoji.removed",
       "group.created",

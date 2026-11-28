@@ -1,26 +1,76 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
-import { PROTOCOL_VERSION, type ServerToClient, APP_SCOPES } from "@ownbase/protocol";
+import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 
 /**
- * Blocking and reporting (E12). A block is one account's: it keeps the
- * blocked person's mentions out of its badges and Activity and ends their
- * friendship, while they are told nothing and their messages still reach
- * everyone, the blocker's devices included, which collapse them. A report
- * goes to the admins, who dismiss it, remove the message, or remove it and
- * deactivate its author.
+ * Slowmode and time outs (K24): a channel's managers slow its pace, and an
+ * admin takes someone's voice away for a while, leaving them able to read.
+ * Every refusal is the server's, with a code and words. The clock is faked,
+ * so windows end and time outs run out without waiting.
  */
 let server: WorkspaceServer;
 let base: string;
-let general: string;
+type Account = { token: string; id: string };
+let maya: Account; // the owner
+let priya: Account; // an admin
+let sam: Account; // a member
+let alex: Account; // a member
 const sockets: WebSocket[] = [];
-type Account = { token: string; user: { id: string } };
-let owner: Account;
-let maya: Account;
-let sam: Account;
+
+async function call<T = any>(path: string, token: string | null, method = "GET", body?: unknown) {
+  const res = await fetch(`${base}${path}`, {
+    method,
+    headers: {
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  return {
+    status: res.status,
+    data: (text.startsWith("{") ? JSON.parse(text) : text) as T,
+    retryAfter: res.headers.get("retry-after"),
+  };
+}
+
+async function register(handle: string): Promise<Account> {
+  const made = await call<{ token: string; user: { id: string } }>(
+    "/api/auth/register",
+    null,
+    "POST",
+    { handle, displayName: handle, password: "password123" },
+  );
+  return { token: made.data.token, id: made.data.user.id };
+}
+
+async function connect(token: string) {
+  const ws = new WebSocket(base.replace("http", "ws") + "/ws");
+  sockets.push(ws);
+  const frames: ServerToClient[] = [];
+  ws.on("message", (data) => frames.push(JSON.parse(String(data)) as ServerToClient));
+  ws.on("open", () =>
+    ws.send(
+      JSON.stringify({ type: "hello", token, lastSeq: null, protocolVersion: PROTOCOL_VERSION }),
+    ),
+  );
+  await expect.poll(() => frames.some((f) => f.type === "ready")).toBe(true);
+  return { ws, frames };
+}
+
+const post = (token: string, channelId: string, body: Record<string, unknown>) =>
+  call(`/api/channels/${channelId}/messages`, token, "POST", body);
+const slow = (token: string, channelId: string, slowmodeSeconds: number) =>
+  call(`/api/channels/${channelId}`, token, "PATCH", { slowmodeSeconds });
+const timeOut = (token: string, userId: string, body: Record<string, unknown>) =>
+  call(`/api/admin/users/${userId}/timeout`, token, "PUT", body);
+const general = () => server.store.channels.byName("general")!.id;
+/** Moves the server's clock, and so every window and time out, on by `ms`. */
+const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
   server = await createWorkspaceServer({
     dataDir: ":memory:",
     host: "127.0.0.1",
@@ -30,367 +80,258 @@ beforeEach(async () => {
     logger: false,
   });
   base = `http://127.0.0.1:${server.port}`;
-  owner = await register("owner");
   maya = await register("maya");
+  priya = await register("priya");
   sam = await register("sam");
-  general = server.store.channels.byName("general")!.id;
+  alex = await register("alex");
+  expect(
+    (await call(`/api/admin/users/${priya.id}`, maya.token, "PATCH", { role: "admin" })).status,
+  ).toBe(200);
 });
 
 afterEach(async () => {
   for (const ws of sockets.splice(0)) ws.terminate();
-  await server?.stop();
+  await server.stop();
+  vi.useRealTimers();
 });
 
-async function call(path: string, token?: string, body?: unknown, method = "POST") {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, data: (await response.json()) as any };
-}
-
-async function register(handle: string): Promise<Account> {
-  return (
-    await call("/api/auth/register", undefined, {
-      handle,
-      displayName: handle,
-      password: "password123",
-    })
-  ).data;
-}
-
-const post = async (channelId: string, who: Account, text: string) =>
-  (await call(`/api/channels/${channelId}/messages`, who.token, { text })).data.message as {
-    id: string;
-  };
-const dm = async (from: Account, to: Account) =>
-  (await call("/api/channels", from.token, { type: "dm", memberIds: [to.user.id] })).data.channel
-    .id as string;
-const block = (who: Account, whom: Account) =>
-  call(`/api/me/blocks/${whom.user.id}`, who.token, undefined, "PUT");
-const report = (who: Account, messageId: string, reason = "harassment", note?: string) =>
-  call(`/api/messages/${messageId}/report`, who.token, { reason, ...(note ? { note } : {}) });
-const queue = async (who: Account = owner) =>
-  (await call("/api/admin/reports", who.token, undefined, "GET")).data.reports as any[];
-
-async function connect(token: string) {
-  const ws = new WebSocket(base.replace("http", "ws") + "/ws");
-  sockets.push(ws);
-  const frames: ServerToClient[] = [];
-  ws.on("message", (raw) => frames.push(JSON.parse(String(raw)) as ServerToClient));
-  ws.on("open", () =>
-    ws.send(
-      JSON.stringify({ type: "hello", token, lastSeq: null, protocolVersion: PROTOCOL_VERSION }),
-    ),
-  );
-  await expect.poll(() => frames.some((f) => f.type === "ready")).toBe(true);
-  return {
-    frames,
-    closed: () => ws.readyState === WebSocket.CLOSED,
-    ready: () =>
-      frames.find((f) => f.type === "ready") as Extract<ServerToClient, { type: "ready" }>,
-    /** The ephemeral events of one type heard so far. */
-    heard: <T extends string>(type: T) =>
-      frames.flatMap((f) =>
-        f.type === "ephemeral" && f.event.type === type
-          ? [f.event as Extract<typeof f.event, { type: T }>]
-          : [],
-      ),
-    /** Waits for the server to have sent everything it was going to. */
-    settle: async () => {
-      const from = frames.length;
-      ws.send(JSON.stringify({ type: "ping" }));
-      await expect.poll(() => frames.slice(from).some((f) => f.type === "pong")).toBe(true);
-    },
-  };
-}
-
-describe("blocking someone", () => {
-  it("is told to the blocker's devices and nobody else's, and undone by unblocking", async () => {
-    const laptop = await connect(maya.token);
-    const theirs = await connect(sam.token);
-    expect(laptop.ready().blocked).toEqual([]);
-
-    const blocked = await block(maya, sam);
-    expect(blocked).toMatchObject({ status: 200, data: { blocked: [sam.user.id] } });
-    await expect.poll(() => laptop.heard("blocks").at(-1)?.blocked).toEqual([sam.user.id]);
-    // Blocking again changes nothing and says nothing more.
-    expect((await block(maya, sam)).data.blocked).toEqual([sam.user.id]);
-    const phone = await connect(maya.token);
-    expect(phone.ready().blocked).toEqual([sam.user.id]);
-    await theirs.settle();
-    expect(theirs.heard("blocks")).toEqual([]);
-    expect(theirs.heard("friends")).toEqual([]);
-    await laptop.settle();
-    expect(laptop.heard("blocks")).toHaveLength(1);
-
-    const unblocked = await call(`/api/me/blocks/${sam.user.id}`, maya.token, undefined, "DELETE");
-    expect(unblocked.data.blocked).toEqual([]);
-    await expect.poll(() => phone.heard("blocks").at(-1)?.blocked).toEqual([]);
-  });
-
-  it("is not for oneself, an app or nobody", async () => {
-    expect((await block(maya, maya)).data.error).toBe("cannot_block_self");
-    const app = await call("/api/apps", owner.token, { name: "Deploy Bot", scopes: APP_SCOPES });
-    expect(
-      (await call(`/api/me/blocks/${app.data.botUser.id}`, maya.token, undefined, "PUT")).data
-        .error,
-    ).toBe("cannot_block_app");
-    expect((await call("/api/me/blocks/U_NOBODY", maya.token, undefined, "PUT")).data.error).toBe(
-      "user_not_found",
-    );
-  });
-
-  it("keeps their mentions out of the badges and Activity, until unblocked", async () => {
-    await post(general, sam, `<@${maya.user.id}> look at this`);
-    const counts = async () => (await connect(maya.token)).ready().mentionCounts?.[general] ?? 0;
-    const activity = async (mode: string) =>
-      (await call(`/api/activity?mode=${mode}`, maya.token, undefined, "GET")).data.messages.length;
-    expect(await counts()).toBe(1);
-    expect(await activity("mentions")).toBe(1);
-    const laptop = await connect(maya.token);
-
-    await block(maya, sam);
-    // Told as it happens, as well as at the next connection.
-    await expect.poll(() => laptop.heard("mentions").length).toBeGreaterThan(0);
-    expect(laptop.heard("mentions").at(-1)!.counts[general]).toBeUndefined();
-    expect(await counts()).toBe(0);
-    expect(await activity("mentions")).toBe(0);
-    expect(await activity("unread")).toBe(0);
-    // Someone else's mention still counts.
-    await post(general, owner, `<@${maya.user.id}> and mine`);
-    expect(await counts()).toBe(1);
-
-    await call(`/api/me/blocks/${sam.user.id}`, maya.token, undefined, "DELETE");
-    expect(await counts()).toBe(2);
-  });
-
-  it("ends a friendship between the two, which is all the other one hears", async () => {
-    await call(`/api/friends/${sam.user.id}`, maya.token);
-    await call(`/api/friends/${maya.user.id}`, sam.token, undefined, "PUT");
-    const theirs = await connect(sam.token);
-    expect(theirs.ready().friends).toHaveLength(1);
-    await block(maya, sam);
-    await expect.poll(() => theirs.heard("friends").at(-1)?.friends).toEqual([]);
-    expect((await call("/api/friends", maya.token, undefined, "GET")).data.friends).toEqual([]);
-
-    // Asking again, they see their request waiting; she sees nothing until she unblocks.
-    expect((await call(`/api/friends/${maya.user.id}`, sam.token)).data.friends).toMatchObject([
-      { userId: maya.user.id, status: "outgoing" },
+describe("slowmode", () => {
+  it("is set by those who manage the channel, to one of the waits offered, and is recorded", async () => {
+    expect((await slow(sam.token, general(), 30)).data.error).toBe("channel_management_required");
+    expect((await slow(maya.token, general(), 7)).status).toBe(400);
+    const set = await slow(maya.token, general(), 30);
+    expect(set.status).toBe(200);
+    expect(set.data.channel.slowmodeSeconds).toBe(30);
+    // Choosing what it already is records nothing.
+    await slow(maya.token, general(), 30);
+    expect((await slow(maya.token, general(), 0)).data.channel.slowmodeSeconds).toBeUndefined();
+    const entries = server.store.audit
+      .list({ limit: 10 })
+      .filter((e) => e.action === "channel.slowmode_changed");
+    expect(entries.map((e) => [e.actorId, e.targetType, e.targetId, e.details])).toEqual([
+      [maya.id, "channel", general(), { name: "general", from: 30, to: 0 }],
+      [maya.id, "channel", general(), { name: "general", from: 0, to: 30 }],
     ]);
-    expect((await call("/api/friends", maya.token, undefined, "GET")).data.friends).toEqual([]);
-    const laptop = await connect(maya.token);
-    expect(laptop.ready().friends).toEqual([]);
-    await call(`/api/me/blocks/${sam.user.id}`, maya.token, undefined, "DELETE");
-    await expect
-      .poll(() => laptop.heard("friends").at(-1)?.friends)
-      .toMatchObject([{ userId: sam.user.id, status: "incoming" }]);
   });
 
-  it("leaves them able to write, and their words reaching everyone, the blocker's devices too", async () => {
-    const channelId = await dm(sam, maya);
-    await block(maya, sam);
-    const laptop = await connect(maya.token);
-    const others = await connect(owner.token);
-    // No refusal tells them they were blocked.
-    const sent = await call(`/api/channels/${channelId}/messages`, sam.token, { text: "hello?" });
-    expect(sent.status).toBe(201);
-    const inGeneral = await post(general, sam, "morning all");
+  it("holds a second message inside the window, saying how long is left, then lets it go", async () => {
+    await slow(maya.token, general(), 30);
+    expect((await post(sam.token, general(), { text: "first" })).status).toBe(201);
+    later(12_000);
+    const refused = await post(sam.token, general(), { text: "second" });
+    expect(refused).toMatchObject({
+      status: 403,
+      data: { error: "slowmode", message: "Slowmode is on. You can send again in 18 s." },
+      retryAfter: "18",
+    });
+    // Someone else's window is their own.
+    expect((await post(alex.token, general(), { text: "hello" })).status).toBe(201);
+    later(18_000);
+    expect((await post(sam.token, general(), { text: "second" })).status).toBe(201);
+  });
+
+  it("gives each thread a window of its own, and a reply also sent to the channel meets both", async () => {
+    await slow(maya.token, general(), 60);
+    const root = (await post(maya.token, general(), { text: "Plans?" })).data.message.id;
+    const other = (await post(maya.token, general(), { text: "Lunch?" })).data.message.id;
+    expect((await post(sam.token, general(), { text: "in the channel" })).status).toBe(201);
+    // The channel's window does not hold a reply in a thread.
+    expect((await post(sam.token, general(), { text: "a", threadRootId: root })).status).toBe(201);
+    const again = await post(sam.token, general(), { text: "b", threadRootId: root });
+    expect(again.data.error).toBe("slowmode");
+    // Another thread is its own.
+    expect((await post(sam.token, general(), { text: "c", threadRootId: other })).status).toBe(201);
+    later(60_000);
+    // Sent to the channel too, it waits for the channel's window as well.
+    expect(
+      (await post(alex.token, general(), { text: "first" })).status,
+      "alex has no window yet",
+    ).toBe(201);
+    expect(
+      (
+        await post(alex.token, general(), {
+          text: "d",
+          threadRootId: root,
+          alsoSendToChannel: true,
+        })
+      ).data.error,
+    ).toBe("slowmode");
+    expect((await post(alex.token, general(), { text: "e", threadRootId: root })).status).toBe(201);
+  });
+
+  it("does not slow channel managers, admins or the owner, nor what is scheduled", async () => {
+    await slow(maya.token, general(), 30);
+    for (const account of [maya, priya]) {
+      expect((await post(account.token, general(), { text: "one" })).status).toBe(201);
+      expect((await post(account.token, general(), { text: "two" })).status).toBe(201);
+    }
+    // Sam made this channel, so he manages it.
+    const own = await call("/api/channels", sam.token, "POST", { type: "public", name: "sams" });
+    await slow(sam.token, own.data.channel.id, 30);
+    expect((await post(sam.token, own.data.channel.id, { text: "one" })).status).toBe(201);
+    expect((await post(sam.token, own.data.channel.id, { text: "two" })).status).toBe(201);
+    // Scheduling is not posting now, and a deleted message still counts.
+    const sent = await post(alex.token, general(), { text: "oops" });
+    await call(`/api/messages/${sent.data.message.id}`, alex.token, "DELETE");
+    expect((await post(alex.token, general(), { text: "again" })).data.error).toBe("slowmode");
+    const scheduled = await call(`/api/channels/${general()}/scheduled`, alex.token, "POST", {
+      text: "later",
+      sendAt: Date.now() + 5_000,
+    });
+    expect(scheduled.status).toBe(201);
+  });
+});
+
+describe("a time out", () => {
+  it("is for owners and admins to give, and never to an owner, an admin, an app or oneself", async () => {
+    expect((await timeOut(sam.token, alex.id, { seconds: 3600 })).status).toBe(403);
+    expect((await timeOut(priya.token, maya.id, { seconds: 3600 })).data.error).toBe(
+      "timeout_protected",
+    );
+    expect((await timeOut(maya.token, priya.id, { seconds: 3600 })).data).toMatchObject({
+      error: "timeout_protected",
+      message: "Owners, admins and apps can't be timed out.",
+    });
+    expect((await timeOut(priya.token, priya.id, { seconds: 3600 })).status).toBe(400);
+    expect((await timeOut(priya.token, sam.id, { seconds: 60 })).status).toBe(400);
+  });
+
+  it("stops posting, reacting, scheduling and calls, but not reading or writing to admins", async () => {
+    const { ws, frames } = await connect(sam.token);
+    const before = (await post(maya.token, general(), { text: "Hello" })).data.message.id;
+    const given = await timeOut(priya.token, sam.id, { seconds: 3600, reason: " Spamming links " });
+    expect(given.status).toBe(200);
+    expect(given.data.timeout).toEqual({ until: expect.any(Number), reason: "Spamming links" });
+    expect(given.data.timeout.until - Date.now()).toBeGreaterThan(3599_000);
     await expect
       .poll(() =>
-        others.frames.some(
-          (f) => f.type === "event" && f.envelope.event.type === "message.created",
+        frames.flatMap((f) =>
+          f.type === "ephemeral" && f.event.type === "timeout" ? [f.event.timeout] : [],
+        ),
+      )
+      .toEqual([given.data.timeout]);
+
+    expect((await post(sam.token, general(), { text: "hi" })).data).toEqual({
+      error: "timed_out",
+      message: "You're timed out, so you can't send messages until it ends. You can still read.",
+    });
+    expect(
+      (
+        await call(
+          `/api/messages/${before}/reactions/${encodeURIComponent("👍")}`,
+          sam.token,
+          "PUT",
+        )
+      ).data.error,
+    ).toBe("timed_out");
+    const scheduled = await call(`/api/channels/${general()}/scheduled`, sam.token, "POST", {
+      text: "later",
+      sendAt: Date.now() + 60_000,
+    });
+    expect(scheduled.data.error).toBe("timed_out");
+    expect((await call(`/api/channels/${general()}/messages`, sam.token)).status).toBe(200);
+
+    // A direct message with the owner or an admin still goes; with a member it does not.
+    const dm = async (with_: Account) =>
+      (await call("/api/channels", sam.token, "POST", { type: "dm", memberIds: [with_.id] })).data
+        .channel.id as string;
+    expect((await post(sam.token, await dm(maya), { text: "why?" })).status).toBe(201);
+    expect((await post(sam.token, await dm(priya), { text: "sorry" })).status).toBe(201);
+    expect((await post(sam.token, await dm(alex), { text: "psst" })).data).toMatchObject({
+      error: "timed_out",
+      message:
+        "You're timed out, so you can't send messages until it ends. You can still write to owners and admins.",
+    });
+
+    ws.send(JSON.stringify({ type: "huddle.join", channelId: general(), requestId: "1" }));
+    await expect
+      .poll(() =>
+        frames.find((f) => f.type === "ephemeral" && f.event.type === "huddle.join.result"),
+      )
+      .toMatchObject({
+        event: {
+          accepted: false,
+          message: "You're timed out, so you can't start or join calls until it ends.",
+        },
+      });
+
+    // Others carry on.
+    const maya_ = await connect(maya.token);
+    maya_.ws.send(JSON.stringify({ type: "huddle.join", channelId: general(), requestId: "2" }));
+    await expect
+      .poll(() =>
+        maya_.frames.find((f) => f.type === "ephemeral" && f.event.type === "huddle.join.result"),
+      )
+      .toMatchObject({ event: { accepted: true } });
+    expect(
+      (
+        await call(
+          `/api/messages/${before}/reactions/${encodeURIComponent("👍")}`,
+          maya.token,
+          "PUT",
+        )
+      ).status,
+    ).toBe(200);
+  });
+
+  it("ends by itself at its time, and an admin can end it early", async () => {
+    await timeOut(priya.token, sam.id, { seconds: 3600 });
+    later(3599_000);
+    expect((await post(sam.token, general(), { text: "now?" })).data.error).toBe("timed_out");
+    later(1_000);
+    expect((await post(sam.token, general(), { text: "back" })).status).toBe(201);
+
+    const week = await timeOut(maya.token, sam.id, { seconds: 604_800 });
+    expect(week.data.timeout.until - Date.now()).toBeGreaterThan(604_799_000);
+    const { frames } = await connect(sam.token);
+    const ready = frames.find((f) => f.type === "ready") as Extract<
+      ServerToClient,
+      { type: "ready" }
+    >;
+    expect(ready.timeout).toEqual(week.data.timeout);
+    const listed = await call<{ users: { id: string; timeout?: unknown }[] }>(
+      "/api/admin/users",
+      priya.token,
+    );
+    expect(listed.data.users.find((u) => u.id === sam.id)?.timeout).toEqual(ready.timeout);
+    expect(listed.data.users.find((u) => u.id === alex.id)).not.toHaveProperty("timeout");
+
+    expect((await timeOut(priya.token, sam.id, { seconds: 0 })).status).toBe(200);
+    await expect
+      .poll(() =>
+        frames.some(
+          (f) => f.type === "ephemeral" && f.event.type === "timeout" && f.event.timeout === null,
         ),
       )
       .toBe(true);
-    // The blocker's devices get them too, to fold away rather than lose.
-    await expect
-      .poll(
-        () =>
-          laptop.frames.filter(
-            (f) => f.type === "event" && f.envelope.event.type === "message.created",
-          ).length,
-      )
-      .toBe(2);
-    const history = await call(`/api/channels/${general}/messages`, maya.token, undefined, "GET");
-    expect(history.data.messages.map((m: { id: string }) => m.id)).toContain(inGeneral.id);
-  });
+    expect((await post(sam.token, general(), { text: "thanks" })).status).toBe(201);
+    // Ending one that is not running records nothing.
+    await timeOut(priya.token, sam.id, { seconds: 0 });
 
-  it("is open to a guest", async () => {
-    server.setAccessPolicy("guest_allowed");
-    const guest = (await call("/api/auth/guest", undefined, { displayName: "Visitor" })).data;
-    expect((await block(guest, sam)).data.blocked).toEqual([sam.user.id]);
-  });
-});
-
-describe("reporting a message", () => {
-  it("goes to the admins' queue and devices, once per person while it is open", async () => {
-    const admin = await connect(owner.token);
-    const member = await connect(sam.token);
-    expect(admin.ready().openReports).toBe(0);
-    expect(member.ready().openReports).toBeUndefined();
-    const message = await post(general, maya, "something nasty");
-
-    expect((await report(sam, message.id, "harassment", "  Third time this week.  ")).status).toBe(
-      200,
-    );
-    await expect.poll(() => admin.heard("reports").at(-1)?.open).toBe(1);
-    expect((await report(sam, message.id, "spam")).status).toBe(200);
-    await report(owner, message.id, "inappropriate");
-    const [reported, ...rest] = await queue();
-    expect(rest).toEqual([]);
-    expect(reported).toMatchObject({
-      messageId: message.id,
-      authorId: maya.user.id,
-      message: { id: message.id, text: "something nasty" },
-      channel: { id: general },
-    });
-    // Sam's second report changed nothing; Owner's is the second.
-    expect(reported.reports).toMatchObject([
-      { reporterId: sam.user.id, reason: "harassment", note: "Third time this week." },
-      { reporterId: owner.user.id, reason: "inappropriate", note: "" },
+    const entries = server.store.audit
+      .list({ limit: 10 })
+      .filter((e) => e.action === "user.timed_out" || e.action === "user.timeout_ended");
+    expect(entries.map((e) => [e.action, e.actorId, e.targetId])).toEqual([
+      ["user.timeout_ended", priya.id, sam.id],
+      ["user.timed_out", maya.id, sam.id],
+      ["user.timed_out", priya.id, sam.id],
     ]);
-    await member.settle();
-    expect(member.heard("reports")).toEqual([]);
-    expect((await connect(owner.token)).ready().openReports).toBe(1);
-    // The author hears nothing.
-    expect((await connect(maya.token)).ready().openReports).toBeUndefined();
+    expect(entries[1]!.details).toMatchObject({ seconds: 604_800 });
   });
 
-  it("is for what one can read and did not write", async () => {
-    const mine = await post(general, maya, "my own words");
-    expect((await report(maya, mine.id)).data.error).toBe("cannot_report_own_message");
-    const privately = await dm(maya, owner);
-    const hidden = await post(privately, maya, "between us");
-    expect((await report(sam, hidden.id)).data.error).toBe("message_not_found");
-    expect(
-      (await call(`/api/messages/${mine.id}/report`, sam.token, { reason: "rude" })).status,
-    ).toBe(400);
-    expect((await report(sam, mine.id, "other", "x".repeat(501))).status).toBe(400);
-    expect(await queue()).toEqual([]);
-  });
-
-  it("is open to a guest, and the queue is not", async () => {
-    server.setAccessPolicy("guest_allowed");
-    const guest = (await call("/api/auth/guest", undefined, { displayName: "Visitor" })).data;
-    const message = await post(general, maya, "hello guest");
-    expect((await report(guest, message.id, "spam")).status).toBe(200);
-    expect((await call("/api/admin/reports", guest.token, undefined, "GET")).status).toBe(403);
-    expect((await call("/api/admin/reports", sam.token, undefined, "GET")).data.error).toBe(
-      "admin_only",
-    );
-  });
-
-  it("shows admins a message from a conversation they are not in", async () => {
-    const privately = await dm(maya, sam);
-    const message = await post(privately, maya, "you will regret this");
-    await report(sam, message.id, "harassment");
-    const [reported] = await queue();
-    expect(reported.message.text).toBe("you will regret this");
-    expect(reported.channel).toMatchObject({ id: privately, type: "dm" });
-  });
-
-  it("keeps who wrote a message its author deleted, without its words", async () => {
-    const message = await post(general, maya, "gone soon");
-    await report(sam, message.id);
-    await call(`/api/messages/${message.id}`, maya.token, undefined, "DELETE");
-    const [reported] = await queue();
-    expect(reported).toMatchObject({
-      messageId: message.id,
-      authorId: maya.user.id,
-      message: null,
+  it("holds a scheduled message that comes due while it lasts", async () => {
+    const sendAt = Date.now() + 60_000;
+    const made = await call(`/api/channels/${general()}/scheduled`, sam.token, "POST", {
+      text: "standup",
+      sendAt,
     });
-  });
-});
-
-describe("settling a report", () => {
-  const resolve = (messageId: string, action: string, who: Account = owner) =>
-    call(`/api/admin/reports/${messageId}/resolve`, who.token, { action });
-
-  it("dismissed, closes every report of it and leaves the message", async () => {
-    const message = await post(general, maya, "borderline");
-    await report(sam, message.id);
-    await report(owner, message.id, "spam");
-    const admin = await connect(owner.token);
-    expect((await resolve(message.id, "dismiss")).status).toBe(200);
-    expect(await queue()).toEqual([]);
-    await expect.poll(() => admin.heard("reports").at(-1)?.open).toBe(0);
-    const history = await call(`/api/channels/${general}/messages`, sam.token, undefined, "GET");
-    expect(history.data.messages.map((m: { id: string }) => m.id)).toContain(message.id);
-    expect(server.store.audit.list({ limit: 1 })[0]).toEqual(
-      expect.objectContaining({
-        action: "report.resolved",
-        actorId: owner.user.id,
-        targetType: "user",
-        targetId: maya.user.id,
-        details: { resolution: "dismiss", reports: 2 },
-      }),
-    );
-    expect((await resolve(message.id, "dismiss")).data.error).toBe("report_not_found");
-    // A new report of it opens again.
-    await report(sam, message.id, "spam");
-    expect(await queue()).toHaveLength(1);
-  });
-
-  it("by removing the message, deletes it for everyone, even from a conversation the admin is not in", async () => {
-    const privately = await dm(maya, sam);
-    const message = await post(privately, maya, "awful");
-    await report(sam, message.id);
-    const watching = await connect(sam.token);
-    expect((await resolve(message.id, "remove")).status).toBe(200);
-    await expect
-      .poll(() =>
-        watching.frames.some(
-          (f) =>
-            f.type === "event" &&
-            f.envelope.event.type === "message.deleted" &&
-            f.envelope.event.messageId === message.id,
-        ),
-      )
-      .toBe(true);
-    expect(server.store.messages.get(message.id)).toBeNull();
-    expect(await queue()).toEqual([]);
-    expect(server.store.audit.list({ limit: 1 })[0]!.details).toEqual({
-      resolution: "remove",
-      reports: 1,
+    expect(made.status).toBe(201);
+    await timeOut(priya.token, sam.id, { seconds: 3600 });
+    later(61_000);
+    server.flushScheduled();
+    expect(server.store.scheduled.get(made.data.scheduled.id)).toMatchObject({
+      status: "held",
+      failureReason: "You were timed out when this was due. It goes once your time out ends.",
     });
-  });
-
-  it("by deactivating, removes the message and signs its author out everywhere", async () => {
-    const message = await post(general, maya, "the last straw");
-    await report(sam, message.id);
-    const theirs = await connect(maya.token);
-    expect((await resolve(message.id, "deactivate")).status).toBe(200);
-    expect(server.store.messages.get(message.id)).toBeNull();
-    expect(server.store.people.get(maya.user.id)!.deactivated).toBe(true);
-    expect((await call("/api/me", maya.token, undefined, "GET")).status).toBe(401);
-    await expect.poll(() => theirs.closed()).toBe(true);
-    const actions = server.store.audit.list({ limit: 2 }).map((entry) => entry.action);
-    expect(actions).toEqual(expect.arrayContaining(["user.deactivated", "report.resolved"]));
-    // Reactivated, they sign in again: what they held before is gone for good.
-    await call(`/api/admin/users/${maya.user.id}`, owner.token, { deactivated: false }, "PATCH");
-    expect((await call("/api/me", maya.token, undefined, "GET")).status).toBe(401);
-  });
-
-  it("deactivates by People's rules, and is for admins only", async () => {
-    const admin = await register("adele");
-    await call(`/api/admin/users/${admin.user.id}`, owner.token, { role: "admin" }, "PATCH");
-    const byOwner = await post(general, owner, "owner speaking");
-    const byAdmin = await post(general, admin, "admin speaking");
-    await report(sam, byOwner.id);
-    await report(sam, byAdmin.id);
-    expect((await resolve(byOwner.id, "deactivate", admin)).data.error).toBe("owner_is_protected");
-    expect((await resolve(byOwner.id, "deactivate")).data.error).toBe("cannot_change_self");
-    const other = await register("odin");
-    await call(`/api/admin/users/${other.user.id}`, owner.token, { role: "admin" }, "PATCH");
-    expect((await resolve(byAdmin.id, "deactivate", other)).data.error).toBe("admins_are_equals");
-    expect((await resolve(byAdmin.id, "dismiss", sam)).data.error).toBe("admin_only");
-    // Refused, it changed nothing.
-    expect(await queue()).toHaveLength(2);
-    expect(server.store.messages.get(byOwner.id)).not.toBeNull();
   });
 });

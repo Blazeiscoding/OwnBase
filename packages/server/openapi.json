@@ -931,8 +931,8 @@
         "tags": [
           "me"
         ],
-        "summary": "Changes the signed-in account's display name, status, Do Not Disturb, away and time zone.",
-        "description": "Changes the signed-in account's display name, status, Do Not Disturb, away and time zone. Everyone's devices hear of the change.\n\nNeeds a signed-in account. Guests may call it too.",
+        "summary": "Changes the signed-in account's display name, status, Do Not Disturb, away, time zone and profile.",
+        "description": "Changes the signed-in account's display name, status, Do Not Disturb, away, time zone and profile. Everyone's devices hear of the change, but not of the phone number, which members ask for (`phone`).\n\nNeeds a signed-in account. Guests may call it too.",
         "x-access": "member",
         "x-guests": true,
         "security": [
@@ -950,6 +950,65 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/me/profile": {
+      "get": {
+        "operationId": "getMeProfile",
+        "tags": [
+          "me"
+        ],
+        "summary": "The signed-in account's phone number, and whether titles come from the identity provider (K27).",
+        "description": "The signed-in account's phone number, and whether titles come from the identity provider (K27). Only the owner and admins then change a title here.\n\nNeeds a signed-in account. Guests may call it too.",
+        "x-access": "member",
+        "x-guests": true,
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/users/{id}/phone": {
+      "get": {
+        "operationId": "getUsersByIdPhone",
+        "tags": [
+          "users"
+        ],
+        "summary": "Someone's phone number (K27), \"\" when they gave none.",
+        "description": "Someone's phone number (K27), \"\" when they gave none. Members only: guests never see one.\n\nNeeds a signed-in account.",
+        "x-access": "member",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Done."
@@ -2397,12 +2456,16 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "One file, as the form's `file` field.",
+          "description": "One file, as the form's `file` field. A voice message (K20) sends a `voice` field before it: JSON with `durationMs` and a 64-point `waveform` from 0 to 100.",
           "content": {
             "multipart/form-data": {
               "schema": {
                 "type": "object",
                 "properties": {
+                  "voice": {
+                    "type": "string",
+                    "contentMediaType": "application/json"
+                  },
                   "file": {
                     "type": "string",
                     "format": "binary"
@@ -2470,6 +2533,7 @@
               "enum": [
                 "image",
                 "document",
+                "audio",
                 "other"
               ]
             }
@@ -4003,6 +4067,50 @@
         }
       }
     },
+    "/api/admin/users/{id}/timeout": {
+      "put": {
+        "operationId": "putAdminUsersByIdTimeout",
+        "tags": [
+          "admin"
+        ],
+        "summary": "Times someone out for an hour, a day or a week (K24): they keep reading, but do not post, react or join calls, and write only to owners and admins.",
+        "description": "Times someone out for an hour, a day or a week (K24): they keep reading, but do not post, react or join calls, and write only to owners and admins. Owners, admins and apps cannot be timed out. A second time out replaces the first, and `seconds: 0` ends one early. They hear `timeout`.\n\nNeeds an administrator or the owner.",
+        "x-access": "admin",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeOutBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/admin/users/{id}": {
       "patch": {
         "operationId": "patchAdminUsersById",
@@ -4339,6 +4447,96 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/EmojiAddingBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/admin/workspace/permissions": {
+      "put": {
+        "operationId": "putAdminWorkspacePermissions",
+        "tags": [
+          "admin"
+        ],
+        "summary": "Keeps creating channels, notifying a whole channel or inviting people to the owner and admins, or opens each to everyone again (K23).",
+        "description": "Keeps creating channels, notifying a whole channel or inviting people to the owner and admins, or opens each to everyone again (K23). Those left out stay as they are.\n\nNeeds an administrator or the owner.",
+        "x-access": "admin",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspacePermissionsBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/admin/workspace/welcome": {
+      "get": {
+        "operationId": "getAdminWorkspaceWelcome",
+        "tags": [
+          "admin"
+        ],
+        "summary": "What the workspace sends each new member (K26), for the owner and admins, on or off.",
+        "description": "What the workspace sends each new member (K26), for the owner and admins, on or off.\n\nNeeds an administrator or the owner.",
+        "x-access": "admin",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putAdminWorkspaceWelcome",
+        "tags": [
+          "admin"
+        ],
+        "summary": "Sets what the workspace sends each new member (K26), for the owner and admins.",
+        "description": "Sets what the workspace sends each new member (K26), for the owner and admins. It goes once, as a direct message from the workspace, to each member account made from then on: at its first sign-in, for one made by single sign-on or SCIM. Guests get none.\n\nNeeds an administrator or the owner.",
+        "x-access": "admin",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WelcomeMessageBody"
               }
             }
           }
@@ -5349,6 +5547,40 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/NotifyScheduleBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/me/getting-started": {
+      "put": {
+        "operationId": "putMeGettingStarted",
+        "tags": [
+          "me"
+        ],
+        "summary": "Whether this account is done with Getting started (K26): finished, or put away, on every device.",
+        "description": "Whether this account is done with Getting started (K26): finished, or put away, on every device.\n\nNeeds a signed-in account.",
+        "x-access": "member",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GettingStartedBody"
               }
             }
           }
@@ -6826,6 +7058,22 @@
           },
           "away": {
             "type": "boolean"
+          },
+          "pronouns": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "about": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 32
           }
         }
       },
@@ -6959,6 +7207,25 @@
           },
           "archived": {
             "type": "boolean"
+          },
+          "whoCanPost": {
+            "type": "string",
+            "enum": [
+              "everyone",
+              "managers"
+            ]
+          },
+          "slowmodeSeconds": {
+            "type": "number",
+            "enum": [
+              0,
+              5,
+              30,
+              60,
+              300,
+              900,
+              3600
+            ]
           }
         }
       },
@@ -7329,6 +7596,27 @@
           "text"
         ]
       },
+      "TimeOutBody": {
+        "type": "object",
+        "properties": {
+          "seconds": {
+            "type": "number",
+            "enum": [
+              0,
+              3600,
+              86400,
+              604800
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "seconds"
+        ]
+      },
       "AdminUserBody": {
         "type": "object",
         "properties": {
@@ -7410,6 +7698,55 @@
         },
         "required": [
           "adminsOnly"
+        ]
+      },
+      "WorkspacePermissionsBody": {
+        "type": "object",
+        "properties": {
+          "createPublicChannels": {
+            "type": "string",
+            "enum": [
+              "everyone",
+              "admins"
+            ]
+          },
+          "createPrivateChannels": {
+            "type": "string",
+            "enum": [
+              "everyone",
+              "admins"
+            ]
+          },
+          "notifyChannel": {
+            "type": "string",
+            "enum": [
+              "everyone",
+              "admins"
+            ]
+          },
+          "invitePeople": {
+            "type": "string",
+            "enum": [
+              "everyone",
+              "admins"
+            ]
+          }
+        }
+      },
+      "WelcomeMessageBody": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 12000
+          }
+        },
+        "required": [
+          "enabled",
+          "text"
         ]
       },
       "ViewSubmitBody": {
@@ -7724,6 +8061,17 @@
         },
         "required": [
           "schedule"
+        ]
+      },
+      "GettingStartedBody": {
+        "type": "object",
+        "properties": {
+          "done": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "done"
         ]
       },
       "KeywordsBody": {

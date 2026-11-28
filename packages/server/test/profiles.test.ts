@@ -19,9 +19,12 @@ let base: string;
 let owner: { token: string; id: string };
 let peer: { token: string; id: string };
 const sockets: WebSocket[] = [];
+/** Whether the test's identity provider sets titles (K27). */
+let titleFromProvider = false;
 
 async function start() {
   server = await createWorkspaceServer({
+    extensions: [{ name: "provider", titleFromProvider: () => titleFromProvider }],
     dataDir,
     host: "127.0.0.1",
     port: 0,
@@ -140,6 +143,7 @@ const me = async (auth = owner.token) =>
   ) as User;
 
 beforeEach(async () => {
+  titleFromProvider = false;
   dataDir = mkdtempSync(join(tmpdir(), "ownbase-profiles-"));
   await start();
   owner = await register("owner");
@@ -348,5 +352,118 @@ describe("a profile", () => {
     } finally {
       db.close();
     }
+  });
+});
+
+describe("pronouns, a title, About and a phone number (K27)", () => {
+  const joinAsGuest = async () => {
+    server!.setAccessPolicy("guest_allowed");
+    const joined = await fetch(`${base}/api/auth/guest`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ displayName: "Visitor" }),
+    });
+    return ((await joined.json()) as { token: string }).token;
+  };
+
+  it("are kept and told, each on one line, and removed with an empty one", async () => {
+    const theirs = await connect(peer.token);
+    const set = await request(
+      "/api/me",
+      { pronouns: " she/her ", title: "Product\n  designer", about: "Hi *there*" },
+      "PATCH",
+    );
+    expect(set.status).toBe(200);
+    expect(set.body.user).toMatchObject({
+      pronouns: "she/her",
+      title: "Product designer",
+      about: "Hi *there*",
+    });
+    await expect.poll(() => userUpdates(theirs.frames).at(-1)?.title).toBe("Product designer");
+    const removed = await request("/api/me", { pronouns: "", title: "" }, "PATCH");
+    expect(removed.body.user.pronouns).toBeUndefined();
+    expect(removed.body.user.title).toBeUndefined();
+    expect(removed.body.user.about).toBe("Hi *there*");
+  });
+
+  it("are refused past their limits", async () => {
+    for (const body of [
+      { pronouns: "x".repeat(41) },
+      { title: "x".repeat(81) },
+      { about: "x".repeat(501) },
+      { phone: "1".repeat(33) },
+    ])
+      expect((await request("/api/me", body, "PATCH")).status).toBe(400);
+    expect(
+      (
+        await request(
+          "/api/me",
+          { pronouns: "x".repeat(40), title: "x".repeat(80), about: "x".repeat(500) },
+          "PATCH",
+        )
+      ).status,
+    ).toBe(200);
+  });
+
+  it("keep no mention in About", async () => {
+    const set = await request(
+      "/api/me",
+      { about: `Ask <@${peer.id}> in <#C1>, or <!here>, or <!subteam^G1|@design>` },
+      "PATCH",
+    );
+    expect(set.body.user.about).toBe(`Ask @${peer.id} in #C1, or @here, or @design`);
+  });
+
+  it("show a phone number to members, never in a user, and never to guests", async () => {
+    const theirs = await connect(peer.token);
+    const set = await request("/api/me", { phone: "+1 555 0100" }, "PATCH");
+    expect(set.status).toBe(200);
+    expect(JSON.stringify(set.body.user)).not.toContain("555");
+    expect(JSON.stringify(theirs.frames)).not.toContain("555");
+    const asked = await request(`/api/users/${owner.id}/phone`, undefined, "GET", peer.token);
+    expect(asked.body).toEqual({ phone: "+1 555 0100" });
+    expect((await request("/api/me/profile", undefined, "GET")).body).toEqual({
+      phone: "+1 555 0100",
+      titleFromProvider: false,
+    });
+    const guest = await joinAsGuest();
+    const theirsAsGuest = await connect(guest);
+    expect(JSON.stringify(ready(theirsAsGuest.frames))).not.toContain("555");
+    expect((await request(`/api/users/${owner.id}/phone`, undefined, "GET", guest)).status).toBe(
+      403,
+    );
+    expect((await request("/api/me", { phone: "123" }, "PATCH", guest)).status).toBe(403);
+    expect((await request("/api/me/profile", undefined, "GET", guest)).body.phone).toBe("");
+  });
+
+  it("leave the title to the identity provider when it sets them, except for admins", async () => {
+    titleFromProvider = true;
+    expect((await request("/api/me/profile", undefined, "GET", peer.token)).body).toMatchObject({
+      titleFromProvider: true,
+    });
+    const refused = await request("/api/me", { title: "Chief" }, "PATCH", peer.token);
+    expect(refused.status).toBe(403);
+    expect(refused.body.error).toBe("title_from_provider");
+    // The form sends the title it shows; unchanged, the rest is saved.
+    const same = await request(
+      "/api/me",
+      { title: "", pronouns: "they/them" },
+      "PATCH",
+      peer.token,
+    );
+    expect(same.status).toBe(200);
+    expect((await request("/api/me", { title: "Founder" }, "PATCH")).status).toBe(200);
+  });
+
+  it("are kept across a restart", async () => {
+    await request(
+      "/api/me",
+      { pronouns: "he/him", title: "CTO", about: "Hi", phone: "42" },
+      "PATCH",
+    );
+    await stop();
+    await start();
+    expect(await me()).toMatchObject({ pronouns: "he/him", title: "CTO", about: "Hi" });
+    expect((await request("/api/me/profile", undefined, "GET")).body.phone).toBe("42");
   });
 });

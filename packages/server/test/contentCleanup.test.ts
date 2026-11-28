@@ -254,12 +254,15 @@ describe("complete message content cleanup (N06/N07)", () => {
         `INSERT INTO users (id, handle, display_name, password_hash, salt, role, created_at)
          VALUES (?, 'owner', 'Owner', 'unused', 'unused', 'owner', ?)`,
       ).run(user.id, Date.now());
-      const room = store.channels.create({
-        type: "public",
-        name: "meetings",
-        creatorId: user.id,
-        memberIds: [user.id],
-      });
+      // Its room too: today's store reads channel columns added since.
+      const room = { id: ulid() };
+      db.prepare(
+        `INSERT INTO channels (id, type, name, topic, description, creator_id, created_at)
+         VALUES (?, 'public', 'meetings', '', '', ?, ?)`,
+      ).run(room.id, user.id, Date.now());
+      db.prepare(
+        "INSERT INTO channel_members (channel_id, user_id, joined_at) VALUES (?, ?, ?)",
+      ).run(room.id, user.id, Date.now());
       // Written and read as v36 did: the store's own insert names columns
       // added since, and its read joins tables added since (link previews),
       // neither of which a v36 workspace has.

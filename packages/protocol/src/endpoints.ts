@@ -1,6 +1,7 @@
 import { bytes, endpoint, json, text, type EndpointSpec } from "./endpoint.js";
 import type {
   AccessPolicy,
+  WorkspacePermissions,
   App,
   AuditEntry,
   Channel,
@@ -33,9 +34,11 @@ import type {
   ThreadFollow,
   User,
   Webhook,
+  WelcomeMessage,
   WorkspaceCopy,
   WorkspaceStatus,
 } from "./entities.js";
+import type { Timeout } from "./moderation.js";
 import type { CallLogEntry } from "./huddle.js";
 import type { UnreadSummary } from "./rest.js";
 import type { NotifySchedule } from "./notifySchedule.js";
@@ -447,7 +450,8 @@ export const endpoints = {
 
   /**
    * Changes the signed-in account's display name, status, Do Not Disturb,
-   * away and time zone. Everyone's devices hear of the change.
+   * away, time zone and profile. Everyone's devices hear of the change, but
+   * not of the phone number, which members ask for (`phone`).
    */
   updateMe: endpoint({
     method: "PATCH",
@@ -455,6 +459,25 @@ export const endpoints = {
     access: "guest",
     body: "updateMeBody",
     answer: json<{ user: User }>(),
+  }),
+
+  /**
+   * The signed-in account's phone number, and whether titles come from the
+   * identity provider (K27). Only the owner and admins then change a title here.
+   */
+  myProfile: endpoint({
+    method: "GET",
+    path: "/api/me/profile",
+    access: "guest",
+    answer: json<{ phone: string; titleFromProvider: boolean }>(),
+  }),
+
+  /** Someone's phone number (K27), "" when they gave none. Members only: guests never see one. */
+  phone: endpoint({
+    method: "GET",
+    path: "/api/users/:id/phone",
+    access: "member",
+    answer: json<{ phone: string }>(),
   }),
 
   /**
@@ -1308,7 +1331,23 @@ export const endpoints = {
     method: "GET",
     path: "/api/admin/users",
     access: "admin",
-    answer: json<{ users: (User & { lastSeenAt: number | null; twoStep: boolean })[] }>(),
+    answer: json<{
+      users: (User & { lastSeenAt: number | null; twoStep: boolean; timeout?: Timeout })[];
+    }>(),
+  }),
+
+  /**
+   * Times someone out for an hour, a day or a week (K24): they keep reading,
+   * but do not post, react or join calls, and write only to owners and
+   * admins. Owners, admins and apps cannot be timed out. A second time out
+   * replaces the first, and `seconds: 0` ends one early. They hear `timeout`.
+   */
+  timeOutUser: endpoint({
+    method: "PUT",
+    path: "/api/admin/users/:id/timeout",
+    access: "admin",
+    body: "timeOutBody",
+    answer: json<{ timeout: Timeout | null }>(),
   }),
 
   /**
@@ -1442,6 +1481,41 @@ export const endpoints = {
     access: "admin",
     body: "emojiAddingBody",
     answer: json<{ adminsOnly: boolean }>(),
+  }),
+
+  /**
+   * Keeps creating channels, notifying a whole channel or inviting people to
+   * the owner and admins, or opens each to everyone again (K23). Those left
+   * out stay as they are.
+   */
+  setWorkspacePermissions: endpoint({
+    method: "PUT",
+    path: "/api/admin/workspace/permissions",
+    access: "admin",
+    body: "workspacePermissionsBody",
+    answer: json<{ permissions: WorkspacePermissions }>(),
+  }),
+
+  /** What the workspace sends each new member (K26), for the owner and admins, on or off. */
+  welcomeMessage: endpoint({
+    method: "GET",
+    path: "/api/admin/workspace/welcome",
+    access: "admin",
+    answer: json<{ welcome: WelcomeMessage }>(),
+  }),
+
+  /**
+   * Sets what the workspace sends each new member (K26), for the owner and
+   * admins. It goes once, as a direct message from the workspace, to each
+   * member account made from then on: at its first sign-in, for one made by
+   * single sign-on or SCIM. Guests get none.
+   */
+  setWelcomeMessage: endpoint({
+    method: "PUT",
+    path: "/api/admin/workspace/welcome",
+    access: "admin",
+    body: "welcomeMessageBody",
+    answer: json<{ welcome: WelcomeMessage }>(),
   }),
 
   /** This account's profile picture, sent whole as the image itself, as the icon is (E9). */
@@ -1734,6 +1808,15 @@ export const endpoints = {
     access: "guest",
     body: "notifyScheduleBody",
     answer: json<{ schedule: NotifySchedule | null }>(),
+  }),
+
+  /** Whether this account is done with Getting started (K26): finished, or put away, on every device. */
+  setGettingStarted: endpoint({
+    method: "PUT",
+    path: "/api/me/getting-started",
+    access: "member",
+    body: "gettingStartedBody",
+    answer: json<{ done: boolean }>(),
   }),
 
   /** This account's keywords (K11): a message holding one notifies as a mention does. */

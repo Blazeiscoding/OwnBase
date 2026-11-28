@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Channel, Message, User } from "@ownbase/protocol";
+import { DEFAULT_WORKSPACE_PERMISSIONS } from "@ownbase/protocol";
 import {
   decideNotification,
   decideReminderNotification,
@@ -63,6 +64,7 @@ function state(over: Partial<WorkspaceState> = {}): WorkspaceState {
     friends: [],
     blocked: [],
     keywords: [],
+    gettingStartedDone: true,
     serverProtocolVersion: null,
     openReports: null,
     memberNotice: null,
@@ -85,6 +87,8 @@ function state(over: Partial<WorkspaceState> = {}): WorkspaceState {
     iconVersion: null,
     customEmoji: {},
     emojiAddingAdminsOnly: false,
+    workspacePermissions: DEFAULT_WORKSPACE_PERMISSIONS,
+    timeout: null,
     userGroups: {},
     scheduledChanges: 0,
     self: me,

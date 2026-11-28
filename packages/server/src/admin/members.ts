@@ -1,8 +1,10 @@
 import {
   changePersonRefusal,
   endpoints,
+  isAdministrator,
   type ID,
   type ReportedMessage,
+  type Timeout,
   type User,
 } from "@ownbase/protocol";
 import { hashPassword } from "../auth.js";
@@ -75,13 +77,70 @@ export function registerMemberAdmin(
   route(endpoints.listAllUsers, async () => {
     const lastSeen = store.people.lastSeenByUser();
     const twoStepIds = store.accounts.twoStepUserIds();
+    const timeouts = store.people.timeouts();
     return {
-      users: store.people.list().map((u) => ({
-        ...u,
-        lastSeenAt: lastSeen[u.id] ?? null,
-        twoStep: twoStepIds.has(u.id),
-      })),
+      users: store.people.list().map((u) => {
+        const timeout = timeouts.get(u.id);
+        return {
+          ...u,
+          lastSeenAt: lastSeen[u.id] ?? null,
+          twoStep: twoStepIds.has(u.id),
+          ...(timeout ? { timeout } : {}),
+        };
+      }),
     };
+  });
+
+  /**
+   * Who an admin may time out (K24): a member or a guest, never an owner, an
+   * admin or an app, and never themselves.
+   */
+  const timeoutTarget = (me: User, targetId: ID): User => {
+    const target = store.people.get(targetId);
+    if (!target) throw new HttpError(404, "user_not_found");
+    if (target.id === me.id) throw new HttpError(400, "cannot_change_self");
+    if (target.isBot || isAdministrator(target.role))
+      throw new HttpError(403, "timeout_protected", "Owners, admins and apps can't be timed out.");
+    return target;
+  };
+
+  /** Ends someone's time out early; nothing changes, nor is recorded, for one not timed out. */
+  const endTimeout = (me: User, target: User): { timeout: null } => {
+    const ended = store.transaction(() => {
+      if (!store.people.timeout(target.id)) return false;
+      store.people.setTimeout(target.id, null);
+      store.audit.record({
+        actorId: me.id,
+        action: "user.timeout_ended",
+        targetType: "user",
+        targetId: target.id,
+      });
+      return true;
+    });
+    if (ended) gateway.tellPerson(target.id, { type: "timeout", timeout: null });
+    return { timeout: null };
+  };
+
+  route(endpoints.timeOutUser, async ({ user: me, params, body }) => {
+    const target = timeoutTarget(me, params.id);
+    if (body.seconds === 0) return endTimeout(me, target);
+    const reason = body.reason?.trim();
+    const timeout: Timeout = {
+      until: Date.now() + body.seconds * 1000,
+      ...(reason ? { reason } : {}),
+    };
+    store.transaction(() => {
+      store.people.setTimeout(target.id, timeout);
+      store.audit.record({
+        actorId: me.id,
+        action: "user.timed_out",
+        targetType: "user",
+        targetId: target.id,
+        details: { seconds: body.seconds, until: timeout.until, ...(reason ? { reason } : {}) },
+      });
+    });
+    gateway.tellPerson(target.id, { type: "timeout", timeout });
+    return { timeout };
   });
 
   route(endpoints.updateUserAdmin, async ({ user: me, body, params }) => {

@@ -10,6 +10,7 @@ import {
   MENTION_TOKEN,
   plainText,
 } from "../src/format.js";
+import { linkChannelNames } from "../src/channelLinks.js";
 
 describe("escapeMrkdwn", () => {
   it("prefixes every delimiter, backslash included", () => {
@@ -105,5 +106,23 @@ describe("mention tokens", () => {
       [undefined, undefined, undefined, "G1", "@design"],
       [undefined, undefined, undefined, "G2", undefined],
     ]);
+  });
+});
+
+describe("linkChannelNames (K26)", () => {
+  const channels = [
+    { id: "C1", name: "general" },
+    { id: "C2", name: "design-team" },
+  ];
+  it("links #name written as a word to the channel of that name, whatever its case", () => {
+    expect(linkChannelNames("Say hi in #general, then (#Design-Team).", channels)).toBe(
+      "Say hi in <#C1>, then (<#C2>).",
+    );
+    expect(linkChannelNames("#general first", channels)).toBe("<#C1> first");
+  });
+  it("leaves names no channel has, and # inside a word, as written", () => {
+    expect(linkChannelNames("See #nowhere and issue#general and <#C9>.", channels)).toBe(
+      "See #nowhere and issue#general and <#C9>.",
+    );
   });
 });

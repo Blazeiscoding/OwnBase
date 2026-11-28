@@ -1,7 +1,17 @@
 import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState } from "react";
 import { UnsavedGuard } from "../lib/dismissGuard.js";
 import { ApiError } from "@ownbase/client-core";
-import { DISPLAY_NAME_MAX, STATUS_TEXT_MAX, currentZoneName, type ID } from "@ownbase/protocol";
+import {
+  ABOUT_MAX,
+  DISPLAY_NAME_MAX,
+  PHONE_MAX,
+  PRONOUNS_MAX,
+  STATUS_TEXT_MAX,
+  TITLE_MAX,
+  currentZoneName,
+  isAdministrator,
+  type ID,
+} from "@ownbase/protocol";
 import { IconProblem, prepareIcon } from "../lib/iconImage.js";
 import { readerTimeZone, theirTime, useMinute, zoneLabel } from "../lib/localTime.js";
 import { zoneChoices } from "../lib/zoneChoices.js";
@@ -19,6 +29,7 @@ import { useToast } from "./Toast.js";
 import { failureText } from "../lib/failure.js";
 import { settingMark } from "../lib/accountSections.js";
 import { ErrorBoundary } from "./ErrorBoundary.js";
+import { Mrkdwn } from "./Mrkdwn.js";
 import {
   CLEAR_AFTER,
   STATUS_PRESETS,
@@ -26,6 +37,10 @@ import {
   statusUntil,
   type ClearAfter,
 } from "../lib/status.js";
+
+const LABEL = "mb-1.5 block text-[13px] font-medium text-ink-dim";
+const NO_USERS = {};
+const NO_CHANNELS = {};
 
 // Every emoji is more than a profile should bring with it; it comes when a status's emoji is chosen.
 const ReactionPicker = lazy(() =>
@@ -64,6 +79,20 @@ export function ProfileDialog(props: {
     ),
   );
   const confirm = useConfirm();
+  // A phone number is asked for by members only: a guest is never given one.
+  const [phone, setPhone] = useState("");
+  const asksPhone = !!self && self.role !== "guest" && !user?.isBot;
+  useEffect(() => {
+    setPhone("");
+    if (!asksPhone) return;
+    let live = true;
+    void client.phoneOf(props.userId).then((answer) => {
+      if (live && typeof answer === "string") setPhone(answer);
+    });
+    return () => {
+      live = false;
+    };
+  }, [client, props.userId, asksPhone]);
   // The press on Message this card is waiting on. Once the card is closed, or
   // shows someone else, an earlier press has nothing left to finish: opening
   // its conversation then would pull the reader out of wherever they went (Q11).
@@ -161,7 +190,22 @@ export function ProfileDialog(props: {
           )}
         </div>
         <div className="rounded-xl bg-deep/70 p-3.5">
-          <h2 className="truncate text-xl font-semibold leading-tight">{user.displayName}</h2>
+          {/* Pronouns sit beside the name and give way first, so a long pair never hides it. */}
+          <h2 className="flex min-w-0 items-baseline gap-1.5 text-xl font-semibold leading-tight">
+            <span dir="auto" className="min-w-0 shrink-0 truncate">
+              {user.displayName}
+            </span>
+            {user.pronouns && (
+              <span dir="auto" className="min-w-0 truncate text-sm font-normal text-ink-dim">
+                ({user.pronouns})
+              </span>
+            )}
+          </h2>
+          {user.title && (
+            <p dir="auto" className="mt-0.5 line-clamp-2 break-words text-sm text-ink">
+              {user.title}
+            </p>
+          )}
           <div className="text-sm text-ink-dim">@{user.handle}</div>
           <div className="mt-2 flex items-center gap-1.5 text-[13px] text-ink-dim">
             <span
@@ -183,6 +227,38 @@ export function ProfileDialog(props: {
               )}
             </div>
           )}
+          {phone && (
+            <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[13px] text-ink-dim">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                width={13}
+                height={13}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.7}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="shrink-0 text-ink-faint"
+              >
+                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+              </svg>
+              <span className="sr-only">Phone </span>
+              {/\d/.test(phone) ? (
+                <a
+                  dir="ltr"
+                  href={`tel:${phone.replace(/[^\d+]/g, "")}`}
+                  className="min-w-0 truncate underline-offset-2 hover:text-ink hover:underline"
+                >
+                  {phone}
+                </a>
+              ) : (
+                <span dir="auto" className="min-w-0 truncate">
+                  {phone}
+                </span>
+              )}
+            </div>
+          )}
           {(user.statusEmoji || user.statusText) && (
             <p className="mt-3 border-t border-edge pt-3 text-sm">
               {user.statusEmoji && <span className="mr-1.5">{user.statusEmoji}</span>}
@@ -192,6 +268,15 @@ export function ProfileDialog(props: {
                 <span className="text-ink-faint"> · {statusUntil(user.statusExpiresAt)}</span>
               )}
             </p>
+          )}
+          {user.about && (
+            <section aria-label="About" className="mt-3 border-t border-edge pt-3">
+              <h3 className="mb-1 text-[12px] font-semibold text-ink-dim">About</h3>
+              {/* About holds no mentions, so it names nobody and no room. */}
+              <div dir="auto" className="break-words text-sm">
+                <Mrkdwn text={user.about} users={NO_USERS} channels={NO_CHANNELS} />
+              </div>
+            </section>
           )}
           {user.id !== selfId && !user.isBot && !blockedThem && !gone && (
             <div className="mt-3 border-t border-edge pt-3">
@@ -268,6 +353,26 @@ export function ProfileForm() {
   const [displayName, setDisplayName] = useState(self?.displayName ?? "");
   const [statusEmoji, setStatusEmoji] = useState(self?.statusEmoji ?? "");
   const [statusText, setStatusText] = useState(self?.statusText ?? "");
+  const [pronouns, setPronouns] = useState(self?.pronouns ?? "");
+  const [title, setTitle] = useState(self?.title ?? "");
+  const [about, setAbout] = useState(self?.about ?? "");
+  const isGuest = self?.role === "guest";
+  // The phone number and whether the organisation sets titles come apart
+  // from the user; until they arrive the phone number is not sent.
+  const [extra, setExtra] = useState<{ phone: string; titleFromProvider: boolean } | null>(null);
+  const [phone, setPhone] = useState("");
+  useEffect(() => {
+    let live = true;
+    void client.myProfile().then((answer) => {
+      if (!live || answer instanceof ApiError) return;
+      setExtra(answer);
+      setPhone(answer.phone);
+    });
+    return () => {
+      live = false;
+    };
+  }, [client]);
+  const titleLocked = !!extra?.titleFromProvider && !isAdministrator(self?.role ?? null);
   const [choosingEmoji, setChoosingEmoji] = useState(false);
   const emojiButton = useRef<HTMLButtonElement>(null);
   /** How long the status lasts; "kept" leaves the end it was set with. */
@@ -360,13 +465,17 @@ export function ProfileForm() {
       statusEmoji: statusEmoji.trim(),
       statusText: statusText.trim(),
       statusExpiresAt,
+      pronouns: pronouns.trim(),
+      about: about.trim(),
+      ...(titleLocked ? {} : { title: title.trim() }),
+      ...(extra && !isGuest ? { phone: phone.trim() } : {}),
     });
     setBusy(false);
     if (failure) {
       // What was typed stays in the form, so saving again is one press.
       setError(
         failure.code === "invalid_request"
-          ? `Your profile was not saved. A display name can be up to ${DISPLAY_NAME_MAX} characters and a status up to ${STATUS_TEXT_MAX}.`
+          ? `Your profile was not saved. Check each field fits: a display name and a title can be up to ${DISPLAY_NAME_MAX} characters, a status ${STATUS_TEXT_MAX}, pronouns ${PRONOUNS_MAX} and About ${ABOUT_MAX}.`
           : failure.code === "unauthorized"
             ? "You were signed out. Sign in again to change your profile."
             : failureText("Your profile was not saved.", failure, "Try again."),
@@ -375,6 +484,7 @@ export function ProfileForm() {
     }
     // Saved again, it keeps this end rather than starting the time over.
     setClearAfter(statusExpiresAt ? "kept" : "never");
+    if (extra && !isGuest) setExtra({ ...extra, phone: phone.trim() });
     toast({ message: "Profile saved.", kind: "success" });
   }
 
@@ -382,7 +492,11 @@ export function ProfileForm() {
     !!self &&
     (displayName.trim() !== self.displayName ||
       statusEmoji.trim() !== (self.statusEmoji ?? "") ||
-      statusText.trim() !== (self.statusText ?? ""));
+      statusText.trim() !== (self.statusText ?? "") ||
+      pronouns.trim() !== (self.pronouns ?? "") ||
+      (!titleLocked && title.trim() !== (self.title ?? "")) ||
+      about.trim() !== (self.about ?? "") ||
+      (!!extra && !isGuest && phone.trim() !== extra.phone));
   return (
     <form onSubmit={(e) => void save(e)} aria-label="Your profile" className="space-y-4">
       <UnsavedGuard dirty={dirty && !busy} what="profile changes" />
@@ -404,6 +518,85 @@ export function ProfileForm() {
           />
         </div>
       </div>
+
+      <div>
+        <label htmlFor={`${id}-pronouns`} className={LABEL}>
+          Pronouns
+        </label>
+        <input
+          id={`${id}-pronouns`}
+          dir="auto"
+          value={pronouns}
+          onChange={(e) => setPronouns(e.target.value)}
+          maxLength={PRONOUNS_MAX}
+          placeholder="For example, she/her"
+          className={inputCls}
+        />
+      </div>
+
+      <div>
+        <label htmlFor={`${id}-title`} className={LABEL}>
+          Title
+        </label>
+        <input
+          id={`${id}-title`}
+          dir="auto"
+          // Read-only rather than disabled, so it can still be read and copied.
+          readOnly={titleLocked}
+          aria-describedby={titleLocked ? `${id}-title-note` : undefined}
+          value={titleLocked ? (self?.title ?? "") : title}
+          onChange={(e) => setTitle(e.target.value)}
+          maxLength={TITLE_MAX}
+          placeholder={titleLocked ? "Not set" : "What you do"}
+          className={inputClass("regular", titleLocked ? "bg-ink/[0.04] text-ink-dim" : "")}
+        />
+        {titleLocked && (
+          <p id={`${id}-title-note`} className="mt-1.5 text-[13px] text-ink-faint">
+            Your organisation sets your title. Ask an admin to change it.
+          </p>
+        )}
+      </div>
+
+      <div>
+        <label htmlFor={`${id}-about`} className={LABEL}>
+          About
+        </label>
+        <textarea
+          id={`${id}-about`}
+          dir="auto"
+          rows={3}
+          value={about}
+          onChange={(e) => setAbout(e.target.value)}
+          maxLength={ABOUT_MAX}
+          aria-describedby={`${id}-about-note`}
+          className={inputClass("regular", "resize-y")}
+        />
+        <p id={`${id}-about-note`} className="mt-1.5 text-[13px] text-ink-faint">
+          Shown on your profile. *Bold*, _italics_ and links work. Mentions show as plain text.
+        </p>
+      </div>
+
+      {!isGuest && extra && (
+        <div>
+          <label htmlFor={`${id}-phone`} className={LABEL}>
+            Phone
+          </label>
+          <input
+            id={`${id}-phone`}
+            type="tel"
+            dir="ltr"
+            autoComplete="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            maxLength={PHONE_MAX}
+            aria-describedby={`${id}-phone-note`}
+            className={inputCls}
+          />
+          <p id={`${id}-phone-note`} className="mt-1.5 text-[13px] text-ink-faint">
+            Members of the workspace see it. Guests never do.
+          </p>
+        </div>
+      )}
 
       <div>
         <span className="mb-1.5 block text-[13px] font-medium text-ink-dim">Profile picture</span>

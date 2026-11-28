@@ -1,5 +1,6 @@
 import type {
   AccessPolicy,
+  WorkspacePermissions,
   Channel,
   ChannelPrefs,
   ChannelRemoval,
@@ -16,6 +17,7 @@ import type {
   SidebarSection,
   UserGroup,
 } from "./entities.js";
+import type { Timeout } from "./moderation.js";
 import type { HuddleAskRefusal, HuddleRing, HuddleSignal } from "./huddle.js";
 import type { MemberNotice } from "./plan.js";
 import type { NotifySchedule } from "./notifySchedule.js";
@@ -79,6 +81,8 @@ export type EphemeralEvent =
   | { type: "blocks"; blocked: ID[] }
   /** This account's keywords after a change (K11), to its own sockets. */
   | { type: "keywords"; keywords: string[] }
+  /** Whether this account is done with Getting started, after a change (K26), to its own sockets. */
+  | { type: "gettingStarted"; done: boolean }
   /**
    * How many reported messages wait for an admin now (E12). Told to the owner
    * and admins only, at each report and each one resolved.
@@ -113,6 +117,10 @@ export type EphemeralEvent =
   | { type: "emoji.removed"; id: ID; name: string }
   /** Adding custom emoji was kept to admins, or opened to members again. */
   | { type: "workspace.emojiAdding"; adminsOnly: boolean }
+  /** What the owner and admins keep to themselves changed (K23). Told to everyone signed in. */
+  | { type: "workspace.permissions"; permissions: WorkspacePermissions }
+  /** This account was timed out, or its time out ended early; null when it ends (K24). */
+  | { type: "timeout"; timeout: Timeout | null }
   /**
    * A user group was made, or its handle, name, description or people
    * changed (J13). Told to everyone signed in but guests, who see none.
@@ -323,6 +331,10 @@ export interface ReadySnapshot {
   customEmoji: CustomEmoji[];
   /** Whether only the owner and admins may add custom emoji. */
   emojiAddingAdminsOnly: boolean;
+  /** What the owner and admins keep to themselves (K23). */
+  workspacePermissions: WorkspacePermissions;
+  /** This account's time out while it lasts (K24); absent otherwise. */
+  timeout?: Timeout;
   /** The workspace's user groups with who is in each (J13); none for a guest. */
   userGroups: UserGroup[];
   workspaceName: string;
@@ -332,6 +344,11 @@ export interface ReadySnapshot {
   blocked: ID[];
   /** This account's keywords (K11): a message holding one notifies as a mention does. */
   keywords: string[];
+  /**
+   * Whether this account finished or put away Getting started (K26), on every
+   * device. Accounts from before K26 count as done.
+   */
+  gettingStartedDone: boolean;
   /** How many reported messages wait for an admin (E12). Given to the owner and admins only. */
   openReports?: number;
   /**

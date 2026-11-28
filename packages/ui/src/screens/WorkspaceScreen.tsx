@@ -15,7 +15,9 @@ import {
   WorkspaceClient,
   blockedPartner,
   deactivatedPartner,
+  draftKey,
   mentionsElsewhere,
+  selfMayPostIn,
   waitsForAttention,
 } from "@ownbase/client-core";
 import { ClientContext, OpenMessageContext, useClient, useWorkspace } from "../context.js";
@@ -91,12 +93,15 @@ import { preloadAll } from "../lib/preloadable.js";
 import { UnreadOutside } from "../components/UnreadOutside.js";
 
 // What stands in for the composer in a conversation with someone blocked or
-// deactivated, which few conversations are.
+// deactivated, or in an announcement channel, which few conversations are.
 const BlockedComposer = lazy(() =>
   import("../components/Blocking.js").then((module) => ({ default: module.BlockedComposer })),
 );
 const DeactivatedComposer = lazy(() =>
   import("../components/Blocking.js").then((module) => ({ default: module.DeactivatedComposer })),
+);
+const OnlyReplies = lazy(() =>
+  import("../components/Blocking.js").then((module) => ({ default: module.OnlyReplies })),
 );
 
 // Asked once per device, and only by a browser that has not answered yet.
@@ -487,6 +492,16 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
   const deactivatedHere = useWorkspace((s) =>
     channelId ? deactivatedPartner(s.channels[channelId], s.self?.id, s.users) : null,
   );
+  /** An announcement channel this account only replies in (K23); archived says more. */
+  const onlyReplies = useWorkspace(
+    (s) => !!channelId && !s.channels[channelId]?.archived && !selfMayPostIn(s, channelId),
+  );
+  const channelMark =
+    activeChannel?.whoCanPost === "managers"
+      ? ({ icon: "megaphone", label: "Announcement channel" } as const)
+      : activeChannel?.type === "private"
+        ? ({ icon: "lock", label: "Private channel" } as const)
+        : null;
 
   const announcer = useMessageAnnouncer();
   const { hear, forget } = announcer;
@@ -581,18 +596,24 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
       )}
       <Sidebar
         gettingStarted={
-          self?.role === "owner" && (
+          self &&
+          self.role !== "guest" && (
             <ErrorBoundary fallback={<span hidden />}>
               <GettingStarted
                 onNewChannel={() => runAction(actions, "new-channel")}
                 onInvite={() => runAction(actions, "invite")}
-                onNotifications={() =>
-                  nav.navigate({
-                    to: "dialog",
-                    dialog: { kind: "account", section: "notifications" },
-                  })
+                onAccount={(section) =>
+                  nav.navigate({ to: "dialog", dialog: { kind: "account", section } })
                 }
                 onNameWorkspace={() => runAction(actions, "workspace-settings")}
+                onBrowseChannels={() => runAction(actions, "browse")}
+                onSayHello={(id) => {
+                  // Written for them, never sent: they finish it and press Send.
+                  // Opening the channel puts the cursor in its message box.
+                  const key = draftKey(id, null);
+                  if (!client.state.drafts[key]?.trim()) client.setDraft(key, "Hello everyone! ");
+                  nav.navigate({ to: "conversation", channelId: id });
+                }}
                 activeChannelName={activeChannel && room ? `#${activeChannel.name}` : null}
                 onTryHuddle={() => {
                   if (!channelId) return;
@@ -632,15 +653,15 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
               <h2 className="shrink-0 truncate text-[16px] font-semibold leading-tight">
                 {room ? (
                   <>
-                    {activeChannel?.type === "private" ? (
-                      // A lock, as the sidebar and the channel's intro draw it.
+                    {channelMark ? (
+                      // A megaphone or a lock, as the sidebar and the channel's intro draw it.
                       <span
                         role="img"
-                        aria-label="Private channel"
-                        title="Private channel"
+                        aria-label={channelMark.label}
+                        title={channelMark.label}
                         className="mr-1.5 inline-flex align-[-1px] text-ink-faint"
                       >
-                        <Icon name="lock" size={14} />
+                        <Icon name={channelMark.icon} size={14} />
                       </span>
                     ) : (
                       <span className="mr-1 font-normal text-ink-faint">#</span>
@@ -844,6 +865,10 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
                   ) : deactivatedHere ? (
                     <Courtesy>
                       <DeactivatedComposer userId={deactivatedHere} />
+                    </Courtesy>
+                  ) : onlyReplies ? (
+                    <Courtesy>
+                      <OnlyReplies />
                     </Courtesy>
                   ) : (
                     <Composer

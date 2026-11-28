@@ -1,4 +1,4 @@
-import type { Friendship, ID, NotifySchedule, Role, User } from "@ownbase/protocol";
+import type { Friendship, ID, NotifySchedule, Role, Timeout, User } from "@ownbase/protocol";
 import { isAdministrator, keywordKey, RESERVED_HANDLES } from "@ownbase/protocol";
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { countOf, oneOf, shape, type RowOf } from "../core/rows.js";
@@ -33,6 +33,9 @@ export const userRow = shape({
   time_zone: "text?",
   away: "number",
   avatar_version: "text?",
+  pronouns: "text?",
+  title: "text?",
+  about: "text?",
 });
 export type UserRow = RowOf<typeof userRow.columns>;
 
@@ -49,10 +52,18 @@ const friendshipRow = shape({
 });
 const blockedRow = shape({ blocked_id: "text" });
 const notifyScheduleRow = shape({ notify_schedule: "text?" });
+const gettingStartedRow = shape({ getting_started_done: "number" });
 const keywordRow = shape({ keyword: "text", added_at: "number" });
+const phoneRow = shape({ phone: "text?" });
 const nextExpiryRow = shape({ next: "number?" });
 const avatarRow = shape({ type: "text", bytes: "bytes", avatar_version: "text?" });
 const lastSeenRow = shape({ user_id: "text", seen: "number" });
+const timeoutRow = shape({ id: "text", timed_out_until: "number", timed_out_reason: "text?" });
+
+const timeoutOf = (r: { timed_out_until: number; timed_out_reason: string | null }): Timeout => ({
+  until: r.timed_out_until,
+  ...(r.timed_out_reason ? { reason: r.timed_out_reason } : {}),
+});
 
 export function toUser(r: UserRow): User {
   return {
@@ -71,6 +82,9 @@ export function toUser(r: UserRow): User {
     ...(r.time_zone ? { timeZone: r.time_zone } : {}),
     ...(r.away === 1 ? { away: true as const } : {}),
     ...(r.avatar_version ? { avatarVersion: r.avatar_version } : {}),
+    ...(r.pronouns ? { pronouns: r.pronouns } : {}),
+    ...(r.title ? { title: r.title } : {}),
+    ...(r.about ? { about: r.about } : {}),
   };
 }
 
@@ -158,6 +172,38 @@ export class PeopleStore {
       .prepare("UPDATE users SET notify_schedule = ? WHERE id = ?")
       .run(schedule ? JSON.stringify(schedule) : null, userId);
     this.store.outbox.person(userId, { type: "notify.schedule", schedule });
+  }
+
+  /** Whether this account finished or put away Getting started (K26). */
+  gettingStartedDone(userId: ID): boolean {
+    return (
+      gettingStartedRow.get(
+        this.db.prepare("SELECT getting_started_done FROM users WHERE id = ?"),
+        userId,
+      )?.getting_started_done === 1
+    );
+  }
+
+  /** Every device of this account hears of it, so the list goes from each. */
+  setGettingStartedDone(userId: ID, done: boolean): void {
+    this.db
+      .prepare("UPDATE users SET getting_started_done = ? WHERE id = ?")
+      .run(done ? 1 : 0, userId);
+    this.store.outbox.person(userId, { type: "gettingStarted", done });
+  }
+
+  /** Holds the workspace's welcome for this account until it first signs in (K26). */
+  holdWelcome(userId: ID): void {
+    this.db.prepare("UPDATE users SET welcome_pending = 1 WHERE id = ?").run(userId);
+  }
+
+  /** Whether a welcome waited for this account; it waits no longer either way. */
+  takeWelcome(userId: ID): boolean {
+    return (
+      this.db
+        .prepare("UPDATE users SET welcome_pending = 0 WHERE id = ? AND welcome_pending = 1")
+        .run(userId).changes === 1
+    );
   }
 
   /** The people this account blocked, oldest first. */
@@ -322,6 +368,39 @@ export class PeopleStore {
     )!.next;
   }
 
+  /**
+   * Someone's time out while it lasts (K24), or null. It ends by itself:
+   * one whose time has passed is not asked about, and stays until the next.
+   */
+  timeout(id: ID, now = Date.now()): Timeout | null {
+    const r = timeoutRow.get(
+      this.db.prepare(
+        "SELECT id, timed_out_until, timed_out_reason FROM users WHERE id = ? AND timed_out_until > ?",
+      ),
+      id,
+      now,
+    );
+    return r ? timeoutOf(r) : null;
+  }
+
+  /** Every time out still running, by person, for the admins' list of people. */
+  timeouts(now = Date.now()): Map<ID, Timeout> {
+    const rows = timeoutRow.all(
+      this.db.prepare(
+        "SELECT id, timed_out_until, timed_out_reason FROM users WHERE timed_out_until > ?",
+      ),
+      now,
+    );
+    return new Map(rows.map((r) => [r.id, timeoutOf(r)]));
+  }
+
+  /** Times someone out until `timeout.until`, or ends it with null (K24). */
+  setTimeout(id: ID, timeout: Timeout | null): void {
+    this.db
+      .prepare("UPDATE users SET timed_out_until = ?, timed_out_reason = ? WHERE id = ?")
+      .run(timeout?.until ?? null, timeout?.reason ?? null, id);
+  }
+
   /** The explicit member grant, independent of permission conferred by an admin role. */
   invitePermission(id: ID): boolean {
     return (
@@ -343,6 +422,11 @@ export class PeopleStore {
       canInvite?: boolean;
       timeZone?: string | null;
       away?: boolean;
+      /** K27: "" or null removes one. */
+      pronouns?: string | null;
+      title?: string | null;
+      about?: string | null;
+      phone?: string | null;
     },
   ): User {
     const sets: string[] = [];
@@ -387,6 +471,11 @@ export class PeopleStore {
       sets.push("away = ?");
       params.push(patch.away ? 1 : 0);
     }
+    for (const field of ["pronouns", "title", "about", "phone"] as const) {
+      if (patch[field] === undefined) continue;
+      sets.push(`${field} = ?`);
+      params.push(patch[field] || null);
+    }
     if (sets.length > 0) {
       this.db.prepare(`UPDATE users SET ${sets.join(", ")} WHERE id = ?`).run(...params, id);
     }
@@ -395,6 +484,13 @@ export class PeopleStore {
     if (patch.deactivated === true)
       this.store.scheduled.stopRepeatsOf({ userId: id }, REPEAT_STOPPED.deactivated);
     return this.get(id)!;
+  }
+
+  /** Someone's phone number (K27), "" when they gave none. Never for a guest to read. */
+  phone(userId: ID): string {
+    return (
+      phoneRow.get(this.db.prepare("SELECT phone FROM users WHERE id = ?"), userId)?.phone ?? ""
+    );
   }
 
   /** Whether this account set itself away by hand (E9). */

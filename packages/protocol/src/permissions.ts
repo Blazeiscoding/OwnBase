@@ -1,5 +1,12 @@
 import type { Access } from "./endpoint.js";
-import { isRoom, type Channel, type Role, type User } from "./entities.js";
+import {
+  isRoom,
+  type Channel,
+  type Role,
+  type User,
+  type WorkspacePermission,
+  type WorkspacePermissions,
+} from "./entities.js";
 
 /** Owners and admins run the workspace; everything else about a role is a narrower rule. */
 export function isAdministrator(role: Role | undefined | null): boolean {
@@ -79,6 +86,61 @@ export function canSetChannelManager(
       : target.role !== "owner" && (target.role !== "admin" || actor?.role === "owner")) &&
     target.id !== channel.creatorId
   );
+}
+
+/**
+ * Whether an account of `role` may do `what` under the workspace's
+ * permissions (K23). Owners and admins always may. A guest may use @channel
+ * and @here while everyone may, and never creates channels or invites.
+ * Inviting also needs the member's own permission: see `mayInvitePeople`.
+ */
+export function mayUnder(
+  permissions: WorkspacePermissions,
+  what: WorkspacePermission,
+  role: Role | undefined | null,
+): boolean {
+  if (!role) return false;
+  if (isAdministrator(role)) return true;
+  if (permissions[what] === "admins") return false;
+  return what === "notifyChannel" || role !== "guest";
+}
+
+/** Creating a public or a private channel, as the workspace allows. */
+export function mayCreateChannel(
+  permissions: WorkspacePermissions,
+  type: "public" | "private",
+  role: Role | undefined | null,
+): boolean {
+  return mayUnder(
+    permissions,
+    type === "public" ? "createPublicChannels" : "createPrivateChannels",
+    role,
+  );
+}
+
+/**
+ * Inviting people to the workspace: the account's own permission
+ * (`User.canInvite`, always on for an owner or admin), while the workspace
+ * lets members invite.
+ */
+export function mayInvitePeople(
+  user: Pick<User, "role" | "canInvite"> | undefined | null,
+  permissions: WorkspacePermissions,
+): boolean {
+  return !!user && user.canInvite && mayUnder(permissions, "invitePeople", user.role);
+}
+
+/**
+ * Posting in a channel's own timeline: anyone who may write there, except in
+ * an announcement channel, where only those who manage it do (K23). Replying
+ * in a thread is not this.
+ */
+export function mayPostInChannel(
+  user: User | undefined,
+  channel: Channel,
+  isMember: boolean,
+): boolean {
+  return channel.whoCanPost !== "managers" || channelPermissions(user, channel, isMember).manage;
 }
 
 /**

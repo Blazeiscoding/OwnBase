@@ -183,6 +183,11 @@ export class HuddleRooms implements Huddles {
       refuse("You no longer have access to this conversation.");
       return;
     }
+    if (this.store.people.timeout(userId)) {
+      this.calls.add({ channelId, userId, kind: "refused", reason: "timed out" });
+      refuse("You're timed out, so you can't start or join calls until it ends.");
+      return;
+    }
     let room = this.rooms.get(channelId);
     // Repeated joins are already represented by the room and spend no admission.
     // Nor does coming back to a place kept for this person, from the device that

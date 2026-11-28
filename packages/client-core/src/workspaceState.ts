@@ -18,7 +18,10 @@ import type {
   ThreadFollow,
   User,
   UserGroup,
+  WorkspacePermissions,
+  Timeout,
 } from "@ownbase/protocol";
+import { DEFAULT_WORKSPACE_PERMISSIONS } from "@ownbase/protocol";
 import type { CommandHint } from "./api.js";
 import type { HuddleState } from "./huddle.js";
 import type { MessageCache } from "./messageCache.js";
@@ -73,6 +76,11 @@ export interface WorkspaceState extends MessageCache {
   blocked: ID[];
   /** This account's keywords (K11): a message holding one notifies as a mention does. */
   keywords: string[];
+  /**
+   * Whether this account finished or put away Getting started (K26), as every
+   * device of it hears. True until the snapshot says otherwise.
+   */
+  gettingStartedDone: boolean;
   /** How many reported messages wait for an admin (E12); null unless this account is one. */
   openReports: number | null;
   /**
@@ -151,6 +159,10 @@ export interface WorkspaceState extends MessageCache {
   customEmoji: Record<string, CustomEmoji>;
   /** Whether only the owner and admins may add custom emoji, as the server last said. */
   emojiAddingAdminsOnly: boolean;
+  /** What the owner and admins keep to themselves (K23), as the server last said. */
+  workspacePermissions: WorkspacePermissions;
+  /** This account's time out as the server last said (K24); it ends at `until`, unannounced. */
+  timeout: Timeout | null;
   /** The workspace's user groups by id, with who is in each (J13); none for a guest. */
   userGroups: Record<ID, UserGroup>;
   /**
@@ -253,6 +265,7 @@ export const initialState: WorkspaceState = {
   friends: [],
   blocked: [],
   keywords: [],
+  gettingStartedDone: true,
   openReports: null,
   memberNotice: null,
   serverNotices: [],
@@ -275,6 +288,8 @@ export const initialState: WorkspaceState = {
   iconVersion: undefined,
   customEmoji: {},
   emojiAddingAdminsOnly: false,
+  workspacePermissions: DEFAULT_WORKSPACE_PERMISSIONS,
+  timeout: null,
   userGroups: {},
   scheduledChanges: 0,
   self: null,

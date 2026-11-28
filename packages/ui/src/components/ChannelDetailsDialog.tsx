@@ -10,6 +10,9 @@ import {
   DEFAULT_CHANNEL_PREFS,
   isDirect,
   isRoom,
+  SLOWMODE_CHOICES,
+  slowmodeEvery,
+  type Channel,
   type ID,
   type NotifyLevel,
 } from "@ownbase/protocol";
@@ -204,6 +207,26 @@ export function ChannelDetailsDialog(props: {
       );
   }
 
+  /** Makes it an announcement channel, or opens it to everyone again (K23). */
+  async function setWhoCanPost(whoCanPost: "everyone" | "managers") {
+    if (!permissions.manage || busy) return;
+    setBusy(true);
+    setError(null);
+    const refused = await client.updateChannel(props.channelId, { whoCanPost });
+    setBusy(false);
+    if (refused) setError(channelError(refused, "Could not change who can post."));
+  }
+
+  /** Slows the channel to one message per person every so often, or stops (K24). */
+  async function setSlowmode(slowmodeSeconds: (typeof SLOWMODE_CHOICES)[number]) {
+    if (!permissions.manage || busy) return;
+    setBusy(true);
+    setError(null);
+    const refused = await client.updateChannel(props.channelId, { slowmodeSeconds });
+    setBusy(false);
+    if (refused) setError(channelError(refused, "Could not change slowmode."));
+  }
+
   async function removeMember(userId: ID) {
     if (busy) return;
     setBusy(true);
@@ -320,6 +343,16 @@ export function ChannelDetailsDialog(props: {
                     </AboutLine>
                     <AboutLine term="Topic">{channel.topic || null}</AboutLine>
                     <AboutLine term="Description">{channel.description || null}</AboutLine>
+                    {channel.whoCanPost === "managers" && (
+                      <AboutLine term="Who can post">
+                        Channel managers and admins. Everyone can reply in threads.
+                      </AboutLine>
+                    )}
+                    {!!channel.slowmodeSeconds && (
+                      <AboutLine term="Slowmode">
+                        One message every {slowmodeEvery(channel.slowmodeSeconds)}.
+                      </AboutLine>
+                    )}
                   </dl>
                   <p className="text-[13px] text-ink-faint">
                     Only the person who made this channel, its managers and workspace admins can
@@ -374,6 +407,20 @@ export function ChannelDetailsDialog(props: {
                     onCancel={() => setConfirmLeave(false)}
                   />
                 </div>
+              )}
+              {permissions.manage && !channel.archived && (
+                <WhoCanPost
+                  channel={channel}
+                  busy={busy}
+                  onChange={(whoCanPost) => void setWhoCanPost(whoCanPost)}
+                />
+              )}
+              {permissions.manage && !channel.archived && (
+                <Slowmode
+                  seconds={channel.slowmodeSeconds ?? 0}
+                  busy={busy}
+                  onChange={(seconds) => void setSlowmode(seconds)}
+                />
               )}
               {/* Only for someone who can archive, or once it is archived: an
                 explanation with nothing to press under it reads as broken. */}
@@ -779,6 +826,88 @@ function AboutFields(props: {
 }
 
 /** One of a channel's details for someone who may read but not change them. */
+/** Who posts in the channel's own timeline, for those who manage it (K23). */
+function WhoCanPost(props: {
+  channel: Channel;
+  busy: boolean;
+  onChange: (whoCanPost: "everyone" | "managers") => void;
+}) {
+  const id = useId();
+  const current = props.channel.whoCanPost ?? "everyone";
+  const choices = [
+    { value: "everyone", label: "Everyone" },
+    { value: "managers", label: "Channel managers and admins" },
+  ] as const;
+  return (
+    <fieldset
+      className="rounded-lg border border-edge p-3 text-sm"
+      aria-describedby={`${id}-hint`}
+      disabled={props.busy}
+    >
+      <legend className="px-1 text-[13px] font-medium text-ink-dim">Who can post</legend>
+      <div className="flex flex-col gap-1.5">
+        {choices.map((choice) => (
+          <label key={choice.value} className="flex cursor-pointer items-center gap-2 text-ink">
+            <input
+              type="radio"
+              name={id}
+              checked={current === choice.value}
+              onChange={() => props.onChange(choice.value)}
+              className="accent-[var(--color-copper)]"
+            />
+            {choice.label}
+          </label>
+        ))}
+      </div>
+      <p id={`${id}-hint`} className="mt-2 text-[13px] text-ink-faint">
+        With channel managers and admins, it becomes an announcement channel. Everyone else can
+        still react and reply in threads, and apps added to it can post.
+      </p>
+    </fieldset>
+  );
+}
+
+/** How long each person waits between messages, for those who manage the channel (K24). */
+function Slowmode(props: {
+  seconds: number;
+  busy: boolean;
+  onChange: (seconds: (typeof SLOWMODE_CHOICES)[number]) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="rounded-lg border border-edge p-3 text-sm">
+      <label className="flex flex-wrap items-center justify-between gap-2 text-[13px] font-medium text-ink-dim">
+        Slowmode
+        <select
+          value={props.seconds}
+          disabled={props.busy}
+          aria-describedby={`${id}-hint`}
+          onChange={(event) =>
+            props.onChange(Number(event.target.value) as (typeof SLOWMODE_CHOICES)[number])
+          }
+          className="rounded border border-edge bg-ground px-2 py-1 font-normal text-ink"
+        >
+          {SLOWMODE_CHOICES.map((seconds) => (
+            <option key={seconds} value={seconds}>
+              {seconds === 0
+                ? "Off"
+                : seconds < 60
+                  ? `${seconds} s`
+                  : seconds < 3600
+                    ? `${seconds / 60} min`
+                    : `${seconds / 3600} h`}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p id={`${id}-hint`} className="mt-2 text-[13px] text-ink-faint">
+        Each person waits this long between messages, and between replies in each thread. Channel
+        managers and admins do not wait.
+      </p>
+    </div>
+  );
+}
+
 function AboutLine({ term, children }: { term: string; children: ReactNode }) {
   return (
     <div>

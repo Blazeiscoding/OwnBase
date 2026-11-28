@@ -919,6 +919,40 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (user_id, keyword)
   );
   `,
+  // K23 — announcement channels: 'managers' keeps a channel's own timeline
+  // to its managers, workspace admins and the apps added to it.
+  `
+  ALTER TABLE channels ADD COLUMN who_can_post TEXT NOT NULL DEFAULT 'everyone';
+  `,
+  // K24 — slowmode, and admins timing someone out: until when (epoch ms) and
+  // the reason they gave. A time out that has ended stays until the next one.
+  `
+  ALTER TABLE channels ADD COLUMN slowmode_seconds INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN timed_out_until INTEGER;
+  ALTER TABLE users ADD COLUMN timed_out_reason TEXT;
+  `,
+  // K26 — onboarding for new members: whether each account is done with
+  // Getting started (everyone here before it is), and whether its welcome
+  // message waits for its first sign-in.
+  `
+  ALTER TABLE users ADD COLUMN getting_started_done INTEGER NOT NULL DEFAULT 0;
+  UPDATE users SET getting_started_done = 1;
+  ALTER TABLE users ADD COLUMN welcome_pending INTEGER NOT NULL DEFAULT 0;
+  `,
+  // K27 — richer profiles: pronouns, a title, About and a phone number, each
+  // null when not given. The phone number is never part of a user as events
+  // and snapshots carry it, since guests must not see it.
+  `
+  ALTER TABLE users ADD COLUMN pronouns TEXT;
+  ALTER TABLE users ADD COLUMN title TEXT;
+  ALTER TABLE users ADD COLUMN about TEXT;
+  ALTER TABLE users ADD COLUMN phone TEXT;
+  `,
+  // K20 — voice messages: a recorded file's length and waveform, as the
+  // JSON the recording app sent; null for every other file.
+  `
+  ALTER TABLE files ADD COLUMN voice TEXT;
+  `,
 ];
 
 /** The schema this build understands. A workspace above it cannot be opened. */

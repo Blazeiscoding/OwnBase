@@ -3,7 +3,9 @@ import {
   endpoints,
   extensionRoutes,
   type AccessPolicy,
+  type WelcomeMessage,
   type AppReceive,
+  type WorkspacePermissions,
   type AppScope,
   type ChannelPrefsBody,
   type CreateChannelBody,
@@ -23,11 +25,13 @@ import {
   type ScheduleMessageBody,
   type SearchSort,
   type SendMessageBody,
+  type TimeoutSeconds,
   type UpdateChannelBody,
   type UpdateMeBody,
   type UpdateUserGroupBody,
 } from "@ownbase/protocol";
 import { ApiError, Transport } from "./transport.js";
+import { voiceOf } from "./voiceFile.js";
 
 export { ApiError };
 export type { AppDetail, CommandHint, LoginResult, SignedIn } from "@ownbase/protocol";
@@ -217,6 +221,11 @@ export class Api {
     return this.http.json(endpoints.disableTwoStep, { body: { password } });
   }
 
+  /** Times someone out (K24), or with 0 seconds ends it; they hear `timeout`. */
+  timeOutUser(userId: ID, body: { seconds: TimeoutSeconds | 0; reason?: string }) {
+    return this.http.json(endpoints.timeOutUser, { params: { id: userId }, body });
+  }
+
   resetTwoStep(userId: ID) {
     return this.http.json(endpoints.resetTwoStep, { params: { id: userId } });
   }
@@ -358,6 +367,14 @@ export class Api {
     return this.http.json(endpoints.updateMe, { body });
   }
 
+  myProfile() {
+    return this.http.json(endpoints.myProfile);
+  }
+
+  phone(userId: ID) {
+    return this.http.json(endpoints.phone, { params: { id: userId } });
+  }
+
   /** Keeps this picture as this account's own (E9): the image itself, made small first. */
   setAvatar(image: Blob) {
     return this.http.json(endpoints.setAvatar, { body: image });
@@ -391,6 +408,26 @@ export class Api {
 
   deleteUserGroup(id: ID) {
     return this.http.json(endpoints.deleteUserGroup, { params: { id } });
+  }
+
+  /**
+   * Keeps what is named to the owner and admins, or opens it to everyone
+   * (K23). Everyone signed in hears `workspace.permissions`.
+   */
+  setWorkspacePermissions(patch: Partial<WorkspacePermissions>) {
+    return this.http.json(endpoints.setWorkspacePermissions, { body: patch });
+  }
+
+  welcomeMessage() {
+    return this.http.json(endpoints.welcomeMessage);
+  }
+
+  setWelcomeMessage(welcome: WelcomeMessage) {
+    return this.http.json(endpoints.setWelcomeMessage, { body: welcome });
+  }
+
+  setGettingStarted(done: boolean) {
+    return this.http.json(endpoints.setGettingStarted, { body: { done } });
   }
 
   setEmojiAdding(adminsOnly: boolean) {
@@ -542,7 +579,11 @@ export class Api {
     return this.http.json(endpoints.removeReaction, { params: { id: messageId, emoji } });
   }
 
-  /** Uploads one file to a channel; attach the returned id to a message. */
+  /**
+   * Uploads one file to a channel; attach the returned id to a message. A
+   * voice message (`voiceFile`) goes with its length and waveform, ahead of
+   * the bytes so the server reads them first.
+   */
   uploadFile(
     channelId: ID,
     file: Blob,
@@ -550,6 +591,8 @@ export class Api {
     opts: { onProgress?: (fraction: number) => void; signal?: AbortSignal } = {},
   ) {
     const form = new FormData();
+    const voice = voiceOf(file);
+    if (voice) form.append("voice", JSON.stringify(voice));
     form.append("file", file, name);
     return this.http.upload(endpoints.uploadFile, { params: { id: channelId } }, form, opts);
   }

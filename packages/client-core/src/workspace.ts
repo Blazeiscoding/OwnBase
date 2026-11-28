@@ -6,6 +6,7 @@ import {
   type AccessPolicy,
   type Channel,
   type ChannelPrefs,
+  type WorkspacePermissions,
   type CustomEmoji,
   type CreateUserGroupBody,
   type UpdateUserGroupBody,
@@ -453,6 +454,8 @@ export class WorkspaceClient {
       iconVersion: snap.iconVersion,
       customEmoji: Object.fromEntries(snap.customEmoji.map((emoji) => [emoji.name, emoji])),
       emojiAddingAdminsOnly: snap.emojiAddingAdminsOnly,
+      workspacePermissions: snap.workspacePermissions,
+      timeout: snap.timeout ?? null,
       userGroups: Object.fromEntries(snap.userGroups.map((group) => [group.id, group])),
       // Whatever was said while this client was away was not heard.
       scheduledChanges: prev.scheduledChanges + 1,
@@ -472,6 +475,7 @@ export class WorkspaceClient {
       friends: snap.friends,
       blocked: snap.blocked,
       keywords: snap.keywords,
+      gettingStartedDone: snap.gettingStartedDone,
       openReports: snap.openReports ?? null,
       memberNotice: snap.memberNotice ?? null,
       serverNotices: snap.notices ?? [],
@@ -781,6 +785,9 @@ export class WorkspaceClient {
       case "keywords":
         this.store.setState({ keywords: event.keywords });
         break;
+      case "gettingStarted":
+        this.store.setState({ gettingStartedDone: event.done });
+        break;
       case "reports":
         this.store.setState({ openReports: event.open });
         break;
@@ -804,6 +811,12 @@ export class WorkspaceClient {
         break;
       case "workspace.emojiAdding":
         this.store.setState({ emojiAddingAdminsOnly: event.adminsOnly });
+        break;
+      case "workspace.permissions":
+        this.store.setState({ workspacePermissions: event.permissions });
+        break;
+      case "timeout":
+        this.store.setState({ timeout: event.timeout });
         break;
       case "userGroup.saved":
         this.settings.keepGroup(event.group);
@@ -1345,6 +1358,11 @@ export class WorkspaceClient {
     return this.settings.removeCustomEmoji(emoji);
   }
 
+  /** Keeps what is named to the owner and admins, or opens it to everyone (K23). */
+  setWorkspacePermissions(patch: Partial<WorkspacePermissions>): Promise<ApiError | null> {
+    return this.settings.setWorkspacePermissions(patch);
+  }
+
   /** Keeps adding custom emoji to the owner and admins, or opens it to every member. */
   setEmojiAdding(adminsOnly: boolean): Promise<ApiError | null> {
     return this.settings.setEmojiAdding(adminsOnly);
@@ -1655,6 +1673,16 @@ export class WorkspaceClient {
   }
 
   /**
+   * Whether this account is done with Getting started (K26), shown at once and
+   * kept for every device. A refusal is only said: the next snapshot has the
+   * server's word.
+   */
+  setGettingStartedDone(done: boolean): Promise<ApiError | null> {
+    this.store.setState({ gettingStartedDone: done });
+    return doneOf(() => this.api.setGettingStarted(done));
+  }
+
+  /**
    * What conversations notify about unless one was set on its own (v53),
    * shown at once; put back when the server refused, resolving with why.
    */
@@ -1717,6 +1745,17 @@ export class WorkspaceClient {
   /** Changes this account's name or status; resolves with the server's refusal, or null. */
   updateProfile(body: UpdateMeBody): Promise<ApiError | null> {
     return this.changeSelf(() => this.api.updateMe(body));
+  }
+
+  /** This account's phone number, and whether its title comes from the identity provider (K27). */
+  myProfile(): Promise<{ phone: string; titleFromProvider: boolean } | ApiError> {
+    return answerOf(() => this.api.myProfile());
+  }
+
+  /** Someone's phone number, "" for none (K27); a guest is refused. */
+  async phoneOf(userId: ID): Promise<string | ApiError> {
+    const answer = await answerOf(() => this.api.phone(userId));
+    return answer instanceof ApiError ? answer : answer.phone;
   }
 
   setFriendship(userId: ID, action: "request" | "accept" | "remove"): Promise<ApiError | null> {

@@ -152,6 +152,12 @@ export const scimEndpoints = {
   scimMakeToken: endpoint({ ...extensionRoutes.settingsAction, path: "/api/scim/token" }),
   /** The owner's button: no token, so the provider can do nothing more. */
   scimTurnOff: endpoint({ ...extensionRoutes.settingsAction, path: "/api/scim/off" }),
+  /** The owner's settings for provisioning: whether titles come from the provider (K27). */
+  scimSettings: endpoint({
+    ...extensionRoutes.saveSettings,
+    path: "/api/scim/settings",
+    body: z.object({ titleFromProvider: z.boolean().optional() }),
+  }),
 };
 
 /** Compliance (P12): the owner's panels and the export they download. */

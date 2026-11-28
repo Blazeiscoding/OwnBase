@@ -397,3 +397,18 @@ describe("a custom emoji in the composer (J12)", () => {
     expect(sent(send)).toBe("ship it :party-parrot:");
   });
 });
+
+describe("a person's title in the mention list (K27)", () => {
+  it("shows beside their handle, muted, and tells two people of one name apart", async () => {
+    const { box, client, user } = await renderComposer();
+    client.store.setState((s) => ({
+      users: { ...s.users, [sadia2.id]: { ...sadia2, title: "Head of research" } },
+    }));
+    await user.type(box, "@sadia");
+    const titled = screen.getByRole("option", { name: /@skhan/ });
+    const title = within(titled).getByText("Head of research");
+    expect(title).toHaveAttribute("dir", "auto");
+    expect(title).toHaveClass("truncate", "text-ink-faint");
+    expect(within(screen.getByRole("option", { name: /@sadia/ })).queryByText(/Head/)).toBeNull();
+  });
+});

@@ -1,8 +1,11 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceClient } from "@ownbase/client-core";
+import { workspaceAddressTrustKey } from "@ownbase/client-core/addressTrust";
+import type { User } from "@ownbase/protocol";
 import { WorkspaceStorageGate } from "../src/components/WorkspaceStorageGate.js";
+import { ConfirmProvider } from "../src/components/Confirm.js";
 import type { Platform } from "../src/platform.js";
 
 /**
@@ -59,5 +62,48 @@ describe("waiting for the workspace's first answer", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "This device is offline. The workspace opens once the network is back.",
     );
+  });
+});
+
+describe("a workspace at a new address", () => {
+  it("asks before trusting it, in a window fetched when needed, and opens once trusted", async () => {
+    const stored = new Map<string, unknown>([
+      [
+        workspaceAddressTrustKey("W1", "U1"),
+        { version: 1, addresses: ["http://chat.example.com:8543"] },
+      ],
+    ]);
+    const device: Platform = {
+      ...platform,
+      storage: {
+        get: (async (key: string) => stored.get(key) ?? null) as Platform["storage"]["get"],
+        set: async (key, value) => void stored.set(key, value),
+      },
+    };
+    const client = new WorkspaceClient("http://192.168.1.5:8543", "synthetic-test-token");
+    clients.push(client);
+    client.store.setState({
+      self: { id: "U1" } as User,
+      workspaceId: "W1",
+      status: "online",
+    });
+    render(
+      <ConfirmProvider>
+        <WorkspaceStorageGate
+          platform={device}
+          client={client}
+          onLeaveWorkspace={() => {}}
+          onSignedOut={() => {}}
+        >
+          <p>The workspace</p>
+        </WorkspaceStorageGate>
+      </ConfirmProvider>,
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Confirm workspace address" });
+    expect(dialog).toHaveTextContent("http://chat.example.com:8543");
+    expect(dialog).toHaveTextContent("http://192.168.1.5:8543");
+    expect(screen.queryByText("The workspace")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Trust address and continue" }));
+    expect(await screen.findByText("The workspace")).toBeVisible();
   });
 });

@@ -1,5 +1,5 @@
 import { endpoints, pageLink, type User } from "@ownbase/protocol";
-import { inviteFingerprint, passwordRules } from "../accounts/feature.js";
+import { inviteFingerprint, passwordRules, requireInvitePermission } from "../accounts/feature.js";
 import { hashPassword, hashToken } from "../auth.js";
 import type { ServerContext } from "../core/context.js";
 import { HttpError } from "../httpError.js";
@@ -239,12 +239,7 @@ export function registerEmail(ctx: ServerContext) {
 
   route(endpoints.emailInvite, async ({ user: me, body }) => {
     requireMail();
-    if (!me.canInvite)
-      throw new HttpError(
-        403,
-        "invite_permission_required",
-        "Only people an administrator has allowed can send invites.",
-      );
+    requireInvitePermission(me, settings.get("workspacePermissions"), "send invites");
     ration("mailByClient", `user:${me.id}`);
     ration("mailByAddress", addressKey(body.email));
     // One of its own, used once: the link on screen may be for any number of

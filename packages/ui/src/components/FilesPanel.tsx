@@ -27,11 +27,12 @@ import { When } from "./When.js";
 import { useToday } from "../lib/today.js";
 
 type Kind = "all" | FileKind;
-const KINDS: readonly Kind[] = ["all", "image", "document", "other"];
+const KINDS: readonly Kind[] = ["all", "image", "document", "audio", "other"];
 const KIND_NAMES: Record<Kind, string> = {
   all: "All",
   image: "Images",
   document: "Documents",
+  audio: "Audio",
   other: "Other",
 };
 /** How long typing rests before the list is asked again. */

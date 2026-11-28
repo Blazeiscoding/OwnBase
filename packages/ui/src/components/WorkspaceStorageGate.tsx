@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
 import type { WorkspaceClient } from "@ownbase/client-core";
 import type { Platform } from "../platform.js";
@@ -11,8 +11,15 @@ import {
   trustWorkspaceAddress,
   type WorkspaceAddressAccess,
 } from "@ownbase/client-core";
-import { Dialog } from "./Dialog.js";
 import { buttonClass } from "./Button.js";
+import { ErrorBoundary } from "./ErrorBoundary.js";
+
+// Asked only when a workspace answers at a new address, so fetched then.
+const WorkspaceAddressDialog = lazy(() =>
+  import("./WorkspaceAddressDialog.js").then((module) => ({
+    default: module.WorkspaceAddressDialog,
+  })),
+);
 
 interface Props {
   platform: Platform;
@@ -132,73 +139,48 @@ export function WorkspaceStorageGate({
               ? `Can't reach the workspace at ${hostOf(client.baseUrl)}. OwnBase keeps trying, and opens it once it answers.`
               : "Connecting to the workspace…";
 
+  // What it waits for, or what went wrong, with a way back.
+  const said = (text: string, alert: boolean, retryable = false) => (
+    <div className="max-w-md space-y-4 text-center">
+      <p role={alert ? "alert" : "status"}>{text}</p>
+      <div className="flex flex-wrap justify-center gap-2">
+        <button type="button" className={buttonClass("quiet")} onClick={onLeaveWorkspace}>
+          Back to workspaces
+        </button>
+        {retryable && (
+          <button
+            type="button"
+            className={buttonClass("primary")}
+            onClick={() => retry.current?.()}
+          >
+            Retry
+          </button>
+        )}
+      </div>
+      {footer}
+    </div>
+  );
+  const failed = current?.phase === "error";
+
   return (
     <div className="flex h-full flex-col bg-ground text-ink">
       {banner}
       <div className="flex min-h-0 flex-1 items-center justify-center p-6">
         {asking && access ? (
-          <Dialog title="Confirm workspace address" onClose={onLeaveWorkspace} width={520}>
-            <div className="space-y-4 text-sm">
-              <p>
-                A workspace you have used before now answers at a different address. Continue only
-                if you know this address.
-              </p>
-              <div className="space-y-3 rounded-lg border border-edge bg-ground p-3">
-                <div>
-                  <p className="mb-1 font-semibold">Addresses you used before</p>
-                  <ul className="max-h-32 space-y-1 overflow-y-auto text-ink-dim">
-                    {access.addresses.map((address) => (
-                      <li key={address} className="break-all font-mono text-xs">
-                        {address}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <div>
-                  <p className="mb-1 font-semibold">New address</p>
-                  <p className="break-all font-mono text-xs">{access.address}</p>
-                </div>
-              </div>
-              <p className="text-ink-dim">
-                If you continue, this address gets the drafts and recent searches saved on this
-                device. Messages waiting to send, and any message you were scheduling, may go to it.
-              </p>
-              <div className="flex flex-wrap justify-end gap-2 pt-1">
-                <button type="button" className={buttonClass("quiet")} onClick={onLeaveWorkspace}>
-                  Back to workspaces
-                </button>
-                <button
-                  type="button"
-                  className={buttonClass("primary")}
-                  disabled={current?.phase === "saving"}
-                  onClick={() => approve.current?.()}
-                >
-                  {current?.phase === "saving" ? "Saving…" : "Trust address and continue"}
-                </button>
-              </div>
-            </div>
-          </Dialog>
+          <ErrorBoundary
+            fallback={said("Could not show the new address. Reload the app to try again.", true)}
+          >
+            <Suspense fallback={said(waiting, false)}>
+              <WorkspaceAddressDialog
+                access={access}
+                saving={current?.phase === "saving"}
+                onLeave={onLeaveWorkspace}
+                onTrust={() => approve.current?.()}
+              />
+            </Suspense>
+          </ErrorBoundary>
         ) : (
-          <div className="max-w-md space-y-4 text-center">
-            <p role={current?.phase === "error" ? "alert" : "status"}>
-              {current?.error ?? waiting}
-            </p>
-            <div className="flex flex-wrap justify-center gap-2">
-              <button type="button" className={buttonClass("quiet")} onClick={onLeaveWorkspace}>
-                Back to workspaces
-              </button>
-              {current?.phase === "error" && (
-                <button
-                  type="button"
-                  className={buttonClass("primary")}
-                  onClick={() => retry.current?.()}
-                >
-                  Retry
-                </button>
-              )}
-            </div>
-            {footer}
-          </div>
+          said(current?.error ?? waiting, failed, failed)
         )}
       </div>
     </div>

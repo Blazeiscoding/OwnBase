@@ -17,21 +17,19 @@ describe("an app made before scopes (E18c)", () => {
     const path = join(dir, "workspace.db");
 
     // Schema v50, the last before scopes: an app row as that server wrote it.
+    // Written as that server wrote them: today's store reads columns v50 lacks.
     const old = openDbAtVersion(path, 50);
-    const store = new Store(old);
-    const owner = store.people.create({
-      handle: "owner",
-      displayName: "Owner",
-      passwordHash: "unused",
-      salt: "unused",
-      role: "owner",
-    });
-    const bot = store.apps.createBotUser("deploy-bot", "Deploy Bot", "unused", "unused");
+    const addUser = old.prepare(
+      `INSERT INTO users (id, handle, display_name, password_hash, salt, role, is_bot, created_at)
+       VALUES (?, ?, ?, 'unused', 'unused', ?, ?, 0)`,
+    );
+    addUser.run("U_OWNER", "owner", "Owner", "owner", 0);
+    addUser.run("U_BOT", "deploy-bot", "Deploy Bot", "member", 1);
     old
       .prepare(
         "INSERT INTO apps (id, name, bot_user_id, created_by, created_at, signing_secret) VALUES (?, ?, ?, ?, ?, ?)",
       )
-      .run("A_OLD", "Deploy Bot", bot.id, owner.id, 0, "secret");
+      .run("A_OLD", "Deploy Bot", "U_BOT", "U_OWNER", 0, "secret");
     old.close();
 
     const upgraded = openDb(path);

@@ -1,4 +1,5 @@
 import {
+  broadcastsIn,
   canDeleteMessage,
   customEmojiName,
   editRefusal,
@@ -15,6 +16,7 @@ import {
 import { HttpError } from "../httpError.js";
 import { fetchLinkPreview, previewLinks, type FetchedPreview } from "../linkPreview.js";
 import { createPosting } from "../messages/posting.js";
+import { requireBroadcastAllowed } from "./postingRules.js";
 import type { Keep } from "./store.js";
 
 /**
@@ -390,6 +392,10 @@ export function registerMessages(ctx: ServerContext) {
         "This message has changed. Choose which version to keep before saving.",
       );
     }
+    // An edit that adds @channel or @here notifies the room as a new message would.
+    const before = broadcastsIn(existing.text);
+    if ([...broadcastsIn(body.text)].some((b) => !before.has(b)))
+      requireBroadcastAllowed(store, me.id, store.channels.get(existing.channelId)!, body.text);
     return { message: updateMessage(existing, body.text) };
   });
 
@@ -434,6 +440,13 @@ export function registerMessages(ctx: ServerContext) {
   route(endpoints.addReaction, async ({ user: me, params }) => {
     const msg = requireVisibleMessage(store, params.id, me);
     const emoji = decodeURIComponent(params.emoji).slice(0, 64);
+    // Taking one back is not reacting, so only adding is refused (K24).
+    if (store.people.timeout(me.id))
+      throw new HttpError(
+        403,
+        "timed_out",
+        "You're timed out, so you can't react until it ends. You can still read.",
+      );
     // A custom emoji's token is taken only while that emoji exists (J12);
     // any other text is a reaction as it always was.
     const custom = customEmojiName(emoji);

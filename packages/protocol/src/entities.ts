@@ -36,6 +36,28 @@ export const ACCESS_POLICIES: readonly AccessPolicy[] = [
 export const isAccessPolicy = (value: unknown): value is AccessPolicy =>
   typeof value === "string" && (ACCESS_POLICIES as readonly string[]).includes(value);
 
+/**
+ * What the owner and admins may keep to themselves (K23). Each is
+ * `everyone`, as a workspace starts, or `admins`. Guests do none of these
+ * but @channel, whatever is chosen; inviting also needs a member's own
+ * permission (`User.canInvite`).
+ */
+export const WORKSPACE_PERMISSIONS = [
+  "createPublicChannels",
+  "createPrivateChannels",
+  "notifyChannel",
+  "invitePeople",
+] as const;
+export type WorkspacePermission = (typeof WORKSPACE_PERMISSIONS)[number];
+export type PermissionHolders = "everyone" | "admins";
+export type WorkspacePermissions = Record<WorkspacePermission, PermissionHolders>;
+export const DEFAULT_WORKSPACE_PERMISSIONS: WorkspacePermissions = {
+  createPublicChannels: "everyone",
+  createPrivateChannels: "everyone",
+  notifyChannel: "everyone",
+  invitePeople: "everyone",
+};
+
 export interface User {
   id: ID;
   handle: string;
@@ -65,6 +87,12 @@ export interface User {
    * and it changes only when the picture does (E9). Absent when they have none.
    */
   avatarVersion?: string;
+  /** Their pronouns, such as "she/her" (K27). Absent when not given. */
+  pronouns?: string;
+  /** What they do, such as "Product designer" (K27). Absent when not given. */
+  title?: string;
+  /** A few lines about them, as mrkdwn without mentions (K27). Absent when not given. */
+  about?: string;
   /**
    * Whether this account may create invite codes: always for an owner or admin,
    * and for a member only when an administrator has allowed it.
@@ -97,6 +125,18 @@ export interface Channel {
   memberIds?: ID[];
   /** Delegated room managers; authority ends when their membership ends. */
   managerIds?: ID[];
+  /**
+   * An announcement channel (K23): only its managers and workspace admins
+   * post in it, and the apps added to it. Everyone else still reacts and
+   * replies in threads. Absent while everyone posts.
+   */
+  whoCanPost?: "managers";
+  /**
+   * Slowmode (K24): someone who does not manage the channel waits this many
+   * seconds between messages in it, and between replies in each of its
+   * threads. Absent while it is off.
+   */
+  slowmodeSeconds?: number;
 }
 
 export const NOTIFY_LEVELS = ["all", "mentions", "nothing"] as const;
@@ -160,6 +200,16 @@ export interface CustomEmoji {
 }
 
 /**
+ * What the workspace sends each new member as a direct message (K26), from
+ * the workspace rather than a person. Its words are mrkdwn, and `#name` links
+ * the public channel of that name. Kept while turned off.
+ */
+export interface WelcomeMessage {
+  enabled: boolean;
+  text: string;
+}
+
+/**
  * A user group (J13): people an admin put under one handle, such as
  * `@design`, so a message can name them all at once. Messages write it as
  * `<!subteam^id|@handle>`. Handles share one name space with people's.
@@ -201,7 +251,23 @@ export interface FileMeta {
   /** Present for images the server could measure — lets clients reserve space before load. */
   width: number | null;
   height: number | null;
+  /** Present only on a voice message recorded in the composer (K20). */
+  voice?: VoiceNote;
 }
+
+/**
+ * What the recording app worked out about a voice message (K20): how long it
+ * is, and how loud it is along its length, for drawing before it plays.
+ */
+export interface VoiceNote {
+  durationMs: number;
+  /** `VOICE_WAVEFORM_POINTS` values from 0 (silence) to 100 (its loudest), evenly along it. */
+  waveform: number[];
+}
+
+/** The longest a voice message records for: five minutes. */
+export const VOICE_MAX_MS = 5 * 60_000;
+export const VOICE_WAVEFORM_POINTS = 64;
 
 /**
  * A file as the file browser lists it (E7): the file, and the message that
@@ -465,6 +531,11 @@ export type AuditAction =
   | "workspace.icon_changed"
   | "workspace.link_previews_changed"
   | "workspace.emoji_adding_changed"
+  | "workspace.permissions_changed"
+  | "user.timed_out"
+  | "user.timeout_ended"
+  | "channel.slowmode_changed"
+  | "workspace.welcome_changed"
   | "emoji.added"
   | "emoji.removed"
   | "group.created"
@@ -501,6 +572,7 @@ export type AuditAction =
 
 export type AuditTargetType =
   | "user"
+  | "channel"
   | "app"
   | "webhook"
   | "command"

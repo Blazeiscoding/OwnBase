@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import {
+  broadcastsIn,
   isRoom,
   MESSAGE_TEXT_MAX,
   offeredCommands,
@@ -22,6 +23,8 @@ import {
   OUTBOX_LIMIT,
   draftKey as draftKeyOf,
   quoteOf,
+  selfMayNotifyChannel,
+  selfMayPostIn,
   threadReplies,
   timelineMessages,
 } from "@ownbase/client-core";
@@ -72,6 +75,17 @@ const TimePopover = lazy(() =>
 const PollDialog = lazy(() =>
   import("./PollDialog.js").then((module) => ({ default: module.PollDialog })),
 );
+// Slowmode and time outs (K24), with the other stand-ins for the composer.
+const Limits = lazy(() =>
+  import("./Blocking.js").then((module) => ({ default: module.ComposerLimits })),
+);
+const OUTBOX_FULL = `${OUTBOX_LIMIT} messages are already waiting to send. You can send this one once they go out, or after you discard some.`;
+
+// The voice message button (K20), fetched as the workspace opens.
+const voiceButton = preloadable(() => import("./VoiceMessage.js"));
+const LazyVoiceButton = lazy(() =>
+  voiceButton.load().then((module) => ({ default: module.VoiceButton })),
+);
 // And running a command the app answers itself; fetched as the workspace opens.
 const appCommands = preloadable(() => import("../lib/appCommands.js"));
 
@@ -83,6 +97,10 @@ interface Props {
   /** After /leave: somewhere else to be, as leaving from channel details goes. */
   onLeft?: () => void;
 }
+
+/** Why a send that would notify the whole room is not sent; the words stay in the box. */
+const NOTIFY_REFUSAL =
+  "Only owners and admins can notify the whole channel here. Remove @channel or @here to send this.";
 
 /** Enter follows the device preference; @ opens mention autocomplete. */
 export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLeft }: Props) {
@@ -97,6 +115,10 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   const channelType = useWorkspace((s) => s.channels[channelId]?.type);
   const archived = useWorkspace((s) => s.channels[channelId]?.archived ?? false);
   const room = isRoom(channelType);
+  /** Whether @channel and @here may go from here (K23). */
+  const mayNotify = useWorkspace(selfMayNotifyChannel);
+  /** In an announcement channel only its managers send a reply to the channel too (K23). */
+  const mayPostInChannel = useWorkspace((s) => selfMayPostIn(s, channelId));
   // A guest writes, but does not upload, schedule or run an app's commands.
   const guest = useWorkspace((s) => s.self?.role === "guest");
   /** The question the poll window opens with; null while it is closed. */
@@ -132,6 +154,11 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   const [preview, setPreview] = useState(false);
   /** Replies only: also show this one in the channel's own timeline. */
   const [alsoToChannel, setAlsoToChannel] = useState(false);
+  const limited = useWorkspace((s) => !!s.timeout || !!s.channels[channelId]?.slowmodeSeconds);
+  /** Slowmode's, once fetched: whether the next message waits, saying how long if so. */
+  const slowHold = useRef<() => boolean>(null);
+  /** A time out stands in for the composer here; said by Limits once fetched. */
+  const [timedOut, setTimedOut] = useState(false);
   const [attachmentNote, setAttachmentNote] = useState<string | null>(null);
   /** Why the last send was not taken, while the draft waits in the box. */
   const [sendRefusal, setSendRefusal] = useState<string | null>(null);
@@ -413,6 +440,37 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     rewrite(next.text, next.selectionStart, next.selectionEnd);
   }
   const toolbar = useRef<FormattingToolbarHandle>(null);
+  const [voiceSlot, setVoiceSlot] = useState<HTMLDivElement | null>(null);
+  // A voice message goes on its own, as a reply or in the thread like any send.
+  function sendVoice(file: File) {
+    if (archived || recoveryBlocksSend) return false;
+    if (!dispatch("", [file], "Could not send this voice message. Try again.")) return false;
+    sent();
+    return true;
+  }
+  /**
+   * What every send shares: slowmode's wait, then off as a reply when there
+   * is one, or a refusal said in the box. The answer, unless refused.
+   */
+  function dispatch(words: string, files: File[], refused: string, held = true) {
+    if (held && slowHold.current?.()) return null;
+    const answer = client.send(channelId, words, {
+      threadRootId,
+      files,
+      alsoSendToChannel: alsoToChannel,
+      ...(replyTarget ? { replyTo: quoteOf(replyTarget.message, replyTarget.ping) } : {}),
+    });
+    if (answer.kind !== "refused") return answer;
+    setSendRefusal(answer.reason === "outbox_full" ? OUTBOX_FULL : refused);
+    return null;
+  }
+  function sent() {
+    setSendRefusal(null);
+    // A deliberate choice per reply, not a mode to get stuck in.
+    setAlsoToChannel(false);
+    cancelReply(client, draftKey);
+  }
+  const VoiceButton = voiceButton.loaded()?.VoiceButton ?? LazyVoiceButton;
 
   function insertEmoji(emoji: string) {
     const next = field.replaceSelection(emoji);
@@ -480,27 +538,19 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     const trimmed = text.trim();
     if ((!trimmed && attached.length === 0) || text.length > MESSAGE_TEXT_MAX) return;
     if (runningCommand.current) return;
+    if (room && !mayNotify && broadcastsIn(trimmed).size > 0) return setSendRefusal(NOTIFY_REFUSAL);
     // "[words](address)", as Discord and Markdown write a link, goes as Mrkdwn's own.
-    const answer = client.send(channelId, markdownLinks(trimmed), {
-      threadRootId,
-      files: attached,
-      alsoSendToChannel: alsoToChannel,
-      ...(replyTarget ? { replyTo: quoteOf(replyTarget.message, replyTarget.ping) } : {}),
-    });
-    if (answer.kind === "refused") {
-      // Nothing was taken, so the words stay here rather than only in memory.
-      setSendRefusal(
-        answer.reason === "outbox_full"
-          ? `${OUTBOX_LIMIT} messages are already waiting to send. You can send this one once they go out, or after you discard some.`
-          : "Could not send this message. Your text is still here. Try again.",
-      );
-      return;
-    }
+    // Slowmode keeps it in the box, never sent by itself once the wait is over.
+    // Refused, nothing was taken, so the words stay here rather than only in memory.
+    const answer = dispatch(
+      markdownLinks(trimmed),
+      attached,
+      "Could not send this message. Your text is still here. Try again.",
+      !parseCommand(trimmed),
+    );
+    if (!answer) return;
     if (answer.kind === "in_app") return runInApp(answer.name, answer.args);
-    setSendRefusal(null);
-    // A deliberate choice per reply, not a mode to get stuck in.
-    setAlsoToChannel(false);
-    cancelReply(client, draftKey);
+    sent();
     setAttached([]);
     suggestions.close();
     setAttachmentNote(null);
@@ -601,7 +651,13 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     client.setDraft(draftKey, text);
     const answer = await schedules.schedule(
       { channelId, threadRootId },
-      { text, files: attached, sendAt: at.getTime(), alsoToChannel, ...(repeat ? { repeat } : {}) },
+      {
+        text,
+        files: attached,
+        sendAt: at.getTime(),
+        alsoToChannel,
+        ...(repeat ? { repeat } : {}),
+      },
       controller.signal,
     );
     if (scheduleContext.current !== context) return;
@@ -752,7 +808,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     </span>
   );
 
-  return (
+  const composer = (
     <div ref={shell} className="composer-shell @container relative shrink-0 px-4 pb-5">
       {dropArea && (
         <div
@@ -1012,6 +1068,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
             ))}
           </ul>
         )}
+        <div ref={setVoiceSlot} />
         <div className="relative">
           <MentionTags doc={field.doc} box={box} />
           <textarea
@@ -1088,7 +1145,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
             {text.length > MESSAGE_TEXT_MAX ? " · Shorten your message to send it." : ""}
           </p>
         )}
-        {threadRootId && (
+        {threadRootId && mayPostInChannel && (
           // On a line of its own, as in Slack: in a thread panel the toolbar
           // row has no width to spare, and the checkbox wrapped beside it.
           <label className="mx-4 mb-1 flex w-fit cursor-pointer items-center gap-2 text-[13px] text-ink-dim">
@@ -1167,6 +1224,19 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
                 </button>
               </Tooltip>
             )}
+            {!guest && !archived && "MediaRecorder" in globalThis && (
+              <ErrorBoundary fallback={null}>
+                <Suspense fallback={null}>
+                  {/* A new conversation throws away a recording being made. */}
+                  <VoiceButton
+                    key={draftKey}
+                    slot={voiceSlot}
+                    onSend={sendVoice}
+                    onNote={setAttachmentNote}
+                  />
+                </Suspense>
+              </ErrorBoundary>
+            )}
             <Tooltip label="Send message" keys={shortcutLabel(enterSends ? "Enter" : "Mod+Enter")}>
               <button
                 // Focus stays in the box, so a phone's keyboard stays up for the next message.
@@ -1241,6 +1311,22 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
         </ErrorBoundary>
       )}
     </div>
+  );
+  return (
+    <>
+      {limited && (
+        <Suspense fallback={null}>
+          <Limits
+            channelId={channelId}
+            threadRootId={threadRootId}
+            alsoToChannel={alsoToChannel}
+            hold={slowHold}
+            onTimedOut={setTimedOut}
+          />
+        </Suspense>
+      )}
+      {!timedOut && composer}
+    </>
   );
 }
 

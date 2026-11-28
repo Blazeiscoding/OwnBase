@@ -65,7 +65,10 @@ describe("importing a Slack export", () => {
         deactivated: false,
         displayName: "Alice",
         timeZone: "Europe/London",
+        title: "Head of product",
+        pronouns: "she/her",
       });
+      expect(store.people.phone(byHandle.alice!.id)).toBe("+1 555 0100");
       expect(store.accounts.mustChangePassword(byHandle.alice!.id)).toBe(true);
       // An empty display name falls back to the real one; a zone that is not one is left out.
       expect(byHandle.bob).toMatchObject({
@@ -74,6 +77,7 @@ describe("importing a Slack export", () => {
         displayName: "Bob Brown",
       });
       expect(byHandle.bob!.timeZone).toBeUndefined();
+      expect(byHandle.bob!.title).toBeUndefined();
       expect(byHandle.carol).toMatchObject({ deactivated: true, displayName: "Carol Clark" });
       expect(byHandle.deploybot).toMatchObject({ isBot: true, displayName: "Deploys" });
       // Bots post under one account per name.

@@ -59,6 +59,8 @@ export const ERROR_CODES = [
   "not_a_guest",
   "owner_is_protected",
   "owner_only",
+  "timeout_protected",
+  "title_from_provider",
   "unknown_user",
   "user_not_found",
 
@@ -67,6 +69,7 @@ export const ERROR_CODES = [
   "cannot_invite_to_dm",
   "cannot_leave_dm",
   "channel_archived",
+  "channel_creation_restricted",
   "channel_invite_forbidden",
   "channel_management_required",
   "channel_manager_assignment_forbidden",
@@ -89,6 +92,7 @@ export const ERROR_CODES = [
   "bad_poll",
   "bad_reply_target",
   "bad_thread_root",
+  "broadcast_restricted",
   "call_not_editable",
   "cannot_report_own_message",
   "empty_message",
@@ -107,6 +111,7 @@ export const ERROR_CODES = [
   "poll_closed",
   "poll_not_editable",
   "poll_not_found",
+  "posting_restricted",
   "preview_not_found",
   "push_endpoint_refused",
   "push_keys_invalid",
@@ -120,13 +125,16 @@ export const ERROR_CODES = [
   "scheduled_limit",
   "scheduled_removed",
   "send_at_in_past",
+  "slowmode",
   "thread_not_found",
+  "timed_out",
 
   // Files, pictures and storage
   "file_not_found",
   "file_too_large",
   "icon_too_large",
   "invalid_icon",
+  "invalid_voice",
   "no_avatar",
   "no_file",
   "no_icon",
@@ -134,6 +142,9 @@ export const ERROR_CODES = [
   "storage_quota_exceeded",
   "unsupported_icon_type",
   "uploads_disabled",
+
+  // The welcome message (K26)
+  "welcome_empty",
 
   // Custom emoji
   "emoji_adding_restricted",

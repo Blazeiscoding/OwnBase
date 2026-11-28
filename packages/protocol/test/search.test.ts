@@ -247,6 +247,8 @@ describe("fileKind", () => {
     expect(
       fileKind("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "a"),
     ).toBe("document");
+    expect(fileKind("audio/webm", "Voice message.webm")).toBe("audio");
+    expect(fileKind("audio/mp4", "Voice message.m4a")).toBe("audio");
     expect(fileKind("video/mp4", "clip.mp4")).toBe("other");
     expect(fileKind("application/zip", "archive.zip")).toBe("other");
     expect(fileKind("text/html", "page.html")).toBe("other");

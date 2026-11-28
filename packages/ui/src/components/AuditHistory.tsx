@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import type { AuditEntry, ID, User } from "@ownbase/protocol";
+import { slowmodeEvery, type AuditEntry, type ID, type User } from "@ownbase/protocol";
 import { ApiError } from "@ownbase/client-core";
 import { useClient, useWorkspace } from "../context.js";
 import { formatDay, formatTime, possessive } from "../lib/format.js";
@@ -86,6 +86,40 @@ export function describeAuditEntry(
       return d.adminsOnly === true
         ? `${actor} kept adding emoji to admins`
         : `${actor} let every member add emoji`;
+    case "workspace.permissions_changed": {
+      // Each permission changed, by who holds it now (K23).
+      const said = (holders: string) =>
+        Object.entries(PERMISSION_WORDS)
+          .filter(([name]) => d[name] === holders)
+          .map(([, words]) => words);
+      const admins = said("admins");
+      const everyone = said("everyone");
+      const parts = [
+        ...(admins.length > 0 ? [`let only owners and admins ${listed(admins)}`] : []),
+        ...(everyone.length > 0 ? [`let everyone ${listed(everyone)}`] : []),
+      ];
+      return parts.length > 0
+        ? `${actor} ${parts.join(", and ")}`
+        : `${actor} changed the workspace's permissions`;
+    }
+    case "user.timed_out": {
+      // How long and why, as the admin gave them (K24).
+      const long = typeof d.seconds === "number" ? TIMEOUT_WORDS[d.seconds] : undefined;
+      const why = typeof d.reason === "string" && d.reason ? `: “${d.reason}”` : "";
+      return `${actor} timed out ${target}${long ? ` for ${long}` : ""}${why}`;
+    }
+    case "user.timeout_ended":
+      return `${actor} ended ${possessive(target)} time out`;
+    case "channel.slowmode_changed": {
+      const channel = has("name") ? `#${d.name}` : "a channel";
+      return typeof d.to === "number" && d.to > 0
+        ? `${actor} set slowmode in ${channel} to one message every ${slowmodeEvery(d.to)}`
+        : `${actor} turned off slowmode in ${channel}`;
+    }
+    case "workspace.welcome_changed":
+      return d.enabled === true
+        ? `${actor} turned on the welcome message`
+        : `${actor} turned off the welcome message`;
     case "emoji.added":
       return has("name") ? `${actor} added the emoji :${d.name}:` : `${actor} added an emoji`;
     case "emoji.removed":
@@ -175,6 +209,26 @@ const WHO_CAN_JOIN: Record<string, string> = {
   account_required: "anyone who creates an account",
   guest_allowed: "anyone, guests included",
 };
+
+/** How long a time out was given for, by its seconds (K24). */
+const TIMEOUT_WORDS: Record<number, string> = {
+  3600: "an hour",
+  86_400: "a day",
+  604_800: "a week",
+};
+
+/** What each workspace permission lets someone do, as the record's sentences say it. */
+const PERMISSION_WORDS: Record<string, string> = {
+  createPublicChannels: "create public channels",
+  createPrivateChannels: "create private channels",
+  notifyChannel: "use @channel and @here",
+  invitePeople: "invite people",
+};
+
+/** "a", "a and b", "a, b and c". */
+function listed(items: string[]): string {
+  return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+}
 
 /** A user group as an entry names it: by the handle it had then. */
 function groupOf(details: AuditEntry["details"]): string {

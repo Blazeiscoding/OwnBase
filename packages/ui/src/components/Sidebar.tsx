@@ -529,7 +529,12 @@ export function Sidebar(props: {
         menu={rowMenu(ch, ch.name)}
         {...draggable(ch.id)}
         icon={
-          ch.type === "private" ? (
+          ch.whoCanPost === "managers" ? (
+            // An announcement channel (K23), private or not.
+            <span role="img" aria-label="Announcement channel" title="Announcement channel">
+              <Icon name="megaphone" size={14} />
+            </span>
+          ) : ch.type === "private" ? (
             <span role="img" aria-label="Private channel" title="Private channel">
               <Icon name="lock" size={14} />
             </span>

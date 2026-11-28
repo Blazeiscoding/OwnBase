@@ -14,7 +14,10 @@ import {
   POLL_OPTIONS_MAX,
   POLL_OPTIONS_MIN,
   POLL_QUESTION_MAX,
+  VOICE_MAX_MS,
+  VOICE_WAVEFORM_POINTS,
 } from "./entities.js";
+import { SLOWMODE_CHOICES, TIMEOUT_CHOICES, TIMEOUT_REASON_MAX } from "./moderation.js";
 import { FILE_KINDS, SEARCH_SORTS, currentZoneName, isTimeZone } from "./search.js";
 import { idSchema } from "./socket.js";
 import { appEventType } from "./appEvents.js";
@@ -41,6 +44,7 @@ import {
   USER_GROUP_DESCRIPTION_MAX,
   USER_GROUP_NAME_MAX,
 } from "./limits.js";
+import { ABOUT_MAX, PHONE_MAX, PRONOUNS_MAX, TITLE_MAX, aboutText, oneLine } from "./profile.js";
 
 export const handleSchema = z
   .string()
@@ -169,6 +173,13 @@ export const updateMeBody = z.object({
     .optional(),
   /** Away by hand, until set back (E9). */
   away: z.boolean().optional(),
+  /** Pronouns, a title and About (K27); "" removes one. */
+  pronouns: z.string().max(PRONOUNS_MAX).transform(oneLine).optional(),
+  /** Refused for a member while the identity provider sets titles. */
+  title: z.string().max(TITLE_MAX).transform(oneLine).optional(),
+  about: z.string().max(ABOUT_MAX).transform(aboutText).optional(),
+  /** Shown to members only; a guest has none. */
+  phone: z.string().max(PHONE_MAX).transform(oneLine).optional(),
 });
 
 export const channelPrefsBody = z.object({
@@ -276,6 +287,16 @@ export const sharedFilesQuery = z.object({
   channelId: idSchema.optional(),
   q: z.string().trim().max(SEARCH_WORDS_MAX).optional(),
 });
+/**
+ * An upload's `voice` form field, as JSON, sent before the file: it marks an
+ * audio file as a voice message, with its length and waveform (K20).
+ */
+export const voiceNoteField = z
+  .object({
+    durationMs: z.number().int().min(1).max(VOICE_MAX_MS),
+    waveform: z.array(z.number().int().min(0).max(100)).length(VOICE_WAVEFORM_POINTS),
+  })
+  .strict();
 export const followedThreadsQuery = savedMessagesQuery.extend({
   unreadOnly: z.enum(["true", "false"]).default("false"),
 });
@@ -331,6 +352,19 @@ export const updateChannelBody = z.object({
   topic: z.string().max(CHANNEL_TOPIC_MAX).optional(),
   description: z.string().max(CHANNEL_DESCRIPTION_MAX).optional(),
   archived: z.boolean().optional(),
+  /** Makes it an announcement channel, or opens it to everyone again (K23). */
+  whoCanPost: z.enum(["everyone", "managers"]).optional(),
+  /** Seconds between one person's messages, one of SLOWMODE_CHOICES; 0 turns it off (K24). */
+  slowmodeSeconds: z.literal(SLOWMODE_CHOICES).optional(),
+});
+
+/**
+ * Timing someone out for an hour, a day or a week, with a reason for them to
+ * read, or ending it early with 0 (K24).
+ */
+export const timeOutBody = z.object({
+  seconds: z.literal([0, ...TIMEOUT_CHOICES]),
+  reason: z.string().trim().max(TIMEOUT_REASON_MAX).optional(),
 });
 
 export const channelManagerBody = z.object({ manager: z.boolean() });
@@ -607,6 +641,24 @@ export const CUSTOM_EMOJI_LIMIT = 1000;
 export const addCustomEmojiQuery = z.object({ name: z.string().max(64) });
 
 export const emojiAddingBody = z.object({ adminsOnly: z.boolean() });
+
+/** Who may do each thing the workspace can keep to its owner and admins (K23); any left out stay. */
+const permissionHolders = z.enum(["everyone", "admins"]);
+export const workspacePermissionsBody = z.object({
+  createPublicChannels: permissionHolders.optional(),
+  createPrivateChannels: permissionHolders.optional(),
+  notifyChannel: permissionHolders.optional(),
+  invitePeople: permissionHolders.optional(),
+});
+
+/** `PUT /api/admin/workspace/welcome` (K26): words kept while it is off, and needed to turn it on. */
+export const welcomeMessageBody = z.object({
+  enabled: z.boolean(),
+  text: z.string().max(MESSAGE_TEXT_MAX),
+});
+
+/** `PUT /api/me/getting-started` (K26): whether this account is done with Getting started. */
+export const gettingStartedBody = z.object({ done: z.boolean() });
 
 /**
  * The handles nobody and no group may have (J13): `@here`, `@channel` and

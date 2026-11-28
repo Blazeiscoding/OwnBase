@@ -2,6 +2,8 @@ import {
   markEverythingRead,
   selfIsAdministrator,
   selfMay,
+  selfMayCreateChannel,
+  selfMayInvite,
   unreadEverywhere,
   type WorkspaceClient,
   type WorkspaceState,
@@ -50,11 +52,6 @@ export interface Action {
   /** Whether this account may do it, here and now. */
   available: (ctx: ActionContext) => boolean;
   run: (ctx: ActionContext) => void;
-}
-
-/** Owners and admins always may invite; a member when an admin allowed it; a guest never. */
-export function mayInvite(self: WorkspaceState["self"]): boolean {
-  return selfMay({ self }, "createInvite") && self?.canInvite === true;
 }
 
 const guest = (ctx: ActionContext) => ctx.state.self?.role === "guest";
@@ -141,7 +138,7 @@ export const ACTIONS = [
     icon: "plus",
     keywords: "new add room",
     palette: { label: "Create a channel" },
-    available: (ctx) => selfMay(ctx.state, "createChannel"),
+    available: (ctx) => selfMayCreateChannel(ctx.state),
     run: (ctx) => ctx.nav.navigate({ to: "dialog", dialog: { kind: "new-channel" } }),
   },
   {
@@ -162,7 +159,8 @@ export const ACTIONS = [
     label: "Invite people",
     icon: "userPlus",
     keywords: "link code join add",
-    available: (ctx) => mayInvite(ctx.state.self),
+    // Owners and admins always; a member an admin allowed while the workspace lets members (K23).
+    available: (ctx) => selfMayInvite(ctx.state),
     run: (ctx) => ctx.nav.navigate({ to: "dialog", dialog: { kind: "invite" } }),
   },
   {

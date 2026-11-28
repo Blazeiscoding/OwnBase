@@ -11,7 +11,7 @@ import {
   type SendMessageBody,
 } from "@ownbase/protocol";
 import type { StoreApi } from "zustand/vanilla";
-import { fileRefusal } from "./answers.js";
+import { fileRefusal, refusalReason } from "./answers.js";
 import { ApiError, type Api } from "./api.js";
 import type { Commands } from "./commands.js";
 import type { LocalLedger, LocalOutcome } from "./localWork.js";
@@ -102,6 +102,12 @@ function sendFailureReason(error: unknown): string {
       return "This was already sent once. Discard it to clear it.";
     case "account_deactivated":
       return "This account is deactivated.";
+    // The workspace's or the channel's rules (K23, K24), in the server's words.
+    case "broadcast_restricted":
+    case "posting_restricted":
+    case "timed_out":
+    case "slowmode":
+      return refusalReason(error) ?? "This message was refused.";
     default:
       return error.status >= 500
         ? "The workspace could not save this. Press Retry to try again."

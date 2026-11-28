@@ -304,6 +304,17 @@ describe("self-hosted product", () => {
           INSERT INTO messages_fts(rowid, text) VALUES (new.rowid, new.text);
         END;
       `);
+      db.exec("ALTER TABLE files DROP COLUMN voice");
+      db.exec("ALTER TABLE users DROP COLUMN phone");
+      db.exec("ALTER TABLE users DROP COLUMN about");
+      db.exec("ALTER TABLE users DROP COLUMN title");
+      db.exec("ALTER TABLE users DROP COLUMN pronouns");
+      db.exec("ALTER TABLE users DROP COLUMN welcome_pending");
+      db.exec("ALTER TABLE users DROP COLUMN getting_started_done");
+      db.exec("ALTER TABLE channels DROP COLUMN slowmode_seconds");
+      db.exec("ALTER TABLE users DROP COLUMN timed_out_until");
+      db.exec("ALTER TABLE users DROP COLUMN timed_out_reason");
+      db.exec("ALTER TABLE channels DROP COLUMN who_can_post");
       db.exec("DROP TABLE user_keywords");
       db.exec("ALTER TABLE users DROP COLUMN notify_schedule");
       db.exec("DROP INDEX idx_reactions_author");

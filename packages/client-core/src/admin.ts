@@ -1,4 +1,11 @@
-import type { CreateInviteBody, ID, ReportResolution, User } from "@ownbase/protocol";
+import type {
+  CreateInviteBody,
+  ID,
+  ReportResolution,
+  TimeoutSeconds,
+  User,
+  WelcomeMessage,
+} from "@ownbase/protocol";
 import { serverPath, type Api } from "./api.js";
 import { answerOf, doneOf } from "./answers.js";
 
@@ -42,6 +49,11 @@ export class AdminActions {
   /** Turns someone's two-step sign-in off, for one who lost their app and codes. */
   resetTwoStep(userId: ID) {
     return doneOf(() => this.api.resetTwoStep(userId));
+  }
+
+  /** Times someone out (K24), or with 0 seconds ends it, giving back what stands then. */
+  timeOut(userId: ID, seconds: TimeoutSeconds | 0, reason?: string) {
+    return answerOf(async () => (await this.api.timeOutUser(userId, { seconds, reason })).timeout);
   }
 
   transferOwnership(userId: ID) {
@@ -109,6 +121,16 @@ export class AdminActions {
   }
 
   /** The panels the server's extensions add to Workspace settings (P9). */
+  /** What the workspace sends each new member (K26). */
+  welcomeMessage() {
+    return answerOf(async () => (await this.api.welcomeMessage()).welcome);
+  }
+
+  /** Keeps the welcome message; answers it as the server kept it. */
+  setWelcomeMessage(welcome: WelcomeMessage) {
+    return answerOf(async () => (await this.api.setWelcomeMessage(welcome)).welcome);
+  }
+
   extensionSettings() {
     return answerOf(async () => (await this.api.extensionSettings()).panels);
   }
