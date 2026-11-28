@@ -4,7 +4,6 @@ import { TITLE_BAR_HEIGHT } from "@ownbase/protocol/desktop";
 import { PlatformContext } from "./context.js";
 import type { Platform, SavedServer } from "./platform.js";
 import { parseDeepLink } from "./lib/deeplink.js";
-import { confirmEmailLink } from "./lib/emailLinks.js";
 import { normalizeServerUrlSafe } from "./lib/deeplinkHelpers.js";
 import { WorkspaceScreen } from "./screens/WorkspaceScreen.js";
 import { Dialog } from "./components/Dialog.js";
@@ -352,7 +351,14 @@ export function App({ platform }: { platform: Platform }) {
           return;
         }
         if (link.kind === "verifyEmail") {
-          const said = await confirmEmailLink(link.serverUrl, link.token);
+          // Fetched with the link, which is opened now and then.
+          const said = await import("./lib/emailLinks.js").then(
+            (module) => module.confirmEmailLink(link.serverUrl, link.token),
+            () => ({
+              message: "Could not open this link. Reload the app, then open it again.",
+              ok: false,
+            }),
+          );
           if (ticket !== navigation.current) return;
           setEmailLinkNotice(said);
           // The workspace on screen stays; otherwise the link opens it, as any link to it would.

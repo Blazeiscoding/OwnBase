@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   broadcastsIn,
-  linkChannelNames,
   CUSTOM_EMOJI_TOKEN,
   customEmojiName,
   escapeMrkdwn,
@@ -11,6 +10,7 @@ import {
   MENTION_TOKEN,
   plainText,
 } from "../src/format.js";
+import { linkChannelNames } from "../src/channelLinks.js";
 
 describe("escapeMrkdwn", () => {
   it("prefixes every delimiter, backslash included", () => {

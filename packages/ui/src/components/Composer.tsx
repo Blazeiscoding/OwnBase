@@ -444,25 +444,31 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   // A voice message goes on its own, as a reply or in the thread like any send.
   function sendVoice(file: File) {
     if (archived || recoveryBlocksSend) return false;
-    if (slowHold.current?.()) return false;
-    const answer = client.send(channelId, "", {
+    if (!dispatch("", [file], "Could not send this voice message. Try again.")) return false;
+    sent();
+    return true;
+  }
+  /**
+   * What every send shares: slowmode's wait, then off as a reply when there
+   * is one, or a refusal said in the box. The answer, unless refused.
+   */
+  function dispatch(words: string, files: File[], refused: string, held = true) {
+    if (held && slowHold.current?.()) return null;
+    const answer = client.send(channelId, words, {
       threadRootId,
-      files: [file],
+      files,
       alsoSendToChannel: alsoToChannel,
       ...(replyTarget ? { replyTo: quoteOf(replyTarget.message, replyTarget.ping) } : {}),
     });
-    if (answer.kind === "refused") {
-      setSendRefusal(
-        answer.reason === "outbox_full"
-          ? OUTBOX_FULL
-          : "Could not send this voice message. Try again.",
-      );
-      return false;
-    }
+    if (answer.kind !== "refused") return answer;
+    setSendRefusal(answer.reason === "outbox_full" ? OUTBOX_FULL : refused);
+    return null;
+  }
+  function sent() {
     setSendRefusal(null);
+    // A deliberate choice per reply, not a mode to get stuck in.
     setAlsoToChannel(false);
     cancelReply(client, draftKey);
-    return true;
   }
   const VoiceButton = voiceButton.loaded()?.VoiceButton ?? LazyVoiceButton;
 
@@ -533,29 +539,18 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     if ((!trimmed && attached.length === 0) || text.length > MESSAGE_TEXT_MAX) return;
     if (runningCommand.current) return;
     if (room && !mayNotify && broadcastsIn(trimmed).size > 0) return setSendRefusal(NOTIFY_REFUSAL);
-    // Kept in the box, never sent by itself once the wait is over.
-    if (!parseCommand(trimmed) && slowHold.current?.()) return;
     // "[words](address)", as Discord and Markdown write a link, goes as Mrkdwn's own.
-    const answer = client.send(channelId, markdownLinks(trimmed), {
-      threadRootId,
-      files: attached,
-      alsoSendToChannel: alsoToChannel,
-      ...(replyTarget ? { replyTo: quoteOf(replyTarget.message, replyTarget.ping) } : {}),
-    });
-    if (answer.kind === "refused") {
-      // Nothing was taken, so the words stay here rather than only in memory.
-      setSendRefusal(
-        answer.reason === "outbox_full"
-          ? OUTBOX_FULL
-          : "Could not send this message. Your text is still here. Try again.",
-      );
-      return;
-    }
+    // Slowmode keeps it in the box, never sent by itself once the wait is over.
+    // Refused, nothing was taken, so the words stay here rather than only in memory.
+    const answer = dispatch(
+      markdownLinks(trimmed),
+      attached,
+      "Could not send this message. Your text is still here. Try again.",
+      !parseCommand(trimmed),
+    );
+    if (!answer) return;
     if (answer.kind === "in_app") return runInApp(answer.name, answer.args);
-    setSendRefusal(null);
-    // A deliberate choice per reply, not a mode to get stuck in.
-    setAlsoToChannel(false);
-    cancelReply(client, draftKey);
+    sent();
     setAttached([]);
     suggestions.close();
     setAttachmentNote(null);

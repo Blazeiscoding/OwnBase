@@ -6,6 +6,7 @@ export * from "./discovery.js";
 export * from "./search.js";
 export * from "./repeat.js";
 export * from "./format.js";
+export * from "./channelLinks.js";
 export * from "./notify.js";
 export * from "./notifySchedule.js";
 export * from "./scheduleResume.js";

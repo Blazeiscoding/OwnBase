@@ -496,6 +496,12 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
   const onlyReplies = useWorkspace(
     (s) => !!channelId && !s.channels[channelId]?.archived && !selfMayPostIn(s, channelId),
   );
+  const channelMark =
+    activeChannel?.whoCanPost === "managers"
+      ? ({ icon: "megaphone", label: "Announcement channel" } as const)
+      : activeChannel?.type === "private"
+        ? ({ icon: "lock", label: "Private channel" } as const)
+        : null;
 
   const announcer = useMessageAnnouncer();
   const { hear, forget } = announcer;
@@ -647,24 +653,15 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
               <h2 className="shrink-0 truncate text-[16px] font-semibold leading-tight">
                 {room ? (
                   <>
-                    {activeChannel?.whoCanPost === "managers" ? (
+                    {channelMark ? (
+                      // A megaphone or a lock, as the sidebar and the channel's intro draw it.
                       <span
                         role="img"
-                        aria-label="Announcement channel"
-                        title="Announcement channel"
+                        aria-label={channelMark.label}
+                        title={channelMark.label}
                         className="mr-1.5 inline-flex align-[-1px] text-ink-faint"
                       >
-                        <Icon name="megaphone" size={14} />
-                      </span>
-                    ) : activeChannel?.type === "private" ? (
-                      // A lock, as the sidebar and the channel's intro draw it.
-                      <span
-                        role="img"
-                        aria-label="Private channel"
-                        title="Private channel"
-                        className="mr-1.5 inline-flex align-[-1px] text-ink-faint"
-                      >
-                        <Icon name="lock" size={14} />
+                        <Icon name={channelMark.icon} size={14} />
                       </span>
                     ) : (
                       <span className="mr-1 font-normal text-ink-faint">#</span>

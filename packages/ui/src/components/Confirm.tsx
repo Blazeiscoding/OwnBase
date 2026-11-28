@@ -3,14 +3,22 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
 } from "react";
 import type { ReactNode } from "react";
-import { Dialog } from "./Dialog.js";
-import { buttonClass } from "./Button.js";
+import { preloadable } from "../lib/preloadable.js";
+
+type Question = (typeof import("./ConfirmDialog.js"))["ConfirmDialog"];
+/**
+ * The question itself is out of the first download. It is fetched as the
+ * workspace opens, or when first asked, and drawn directly from then on.
+ */
+const confirmDialog = preloadable<Question>(() =>
+  import("./ConfirmDialog.js").then((module) => module.ConfirmDialog),
+);
+export const loadConfirmDialog = confirmDialog.load;
 
 export interface ConfirmRequest {
   /** The question, as something a person can answer yes or no to. */
@@ -109,60 +117,32 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  // Asked before the question's drawing has arrived: drawn once it has. If it
+  // cannot come, the answer is no, and the next question asks for it afresh.
+  const [, dialogArrived] = useState(0);
+  useEffect(() => {
+    if (!pending || confirmDialog.loaded()) return;
+    let alive = true;
+    loadConfirmDialog().then(
+      () => alive && dialogArrived((version) => version + 1),
+      () => alive && settle(pending, false),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [pending, settle]);
+
+  const ConfirmDialog = confirmDialog.loaded();
   return (
     <ConfirmContext.Provider value={service}>
       {children}
-      {pending && (
+      {pending && ConfirmDialog && (
         <ConfirmDialog
           key={pending.id}
-          pending={pending}
+          request={pending.request}
           settle={(answer) => settle(pending, answer)}
         />
       )}
     </ConfirmContext.Provider>
-  );
-}
-
-function ConfirmDialog({
-  pending,
-  settle,
-}: {
-  pending: Pending;
-  settle: (confirmed: boolean) => void;
-}) {
-  const { request } = pending;
-  const { title, body, confirmLabel, cancelLabel = "Cancel", destructive } = request;
-  const bodyId = useId();
-  const describedBy = body ? bodyId : undefined;
-  return (
-    <Dialog title={title} onClose={() => settle(false)} width={400} describedBy={describedBy}>
-      {body && (
-        <div id={describedBy} className="mb-4 text-sm text-ink-dim">
-          {body}
-        </div>
-      )}
-      <div className="flex justify-end gap-2">
-        <button
-          type="button"
-          // First in the DOM so a destructive action is not what focus lands
-          // on, and so Tab reaches it before the button that cannot be undone.
-          // eslint-disable-next-line jsx-a11y/no-autofocus -- focus moves into the question as it opens, onto the choice that undoes nothing
-          autoFocus={destructive}
-          onClick={() => settle(false)}
-          className={buttonClass("quiet")}
-        >
-          {cancelLabel}
-        </button>
-        <button
-          type="button"
-          // eslint-disable-next-line jsx-a11y/no-autofocus -- focus moves into the question as it opens, onto its action when that is safe
-          autoFocus={!destructive}
-          onClick={() => settle(true)}
-          className={destructive ? buttonClass("danger") : buttonClass("primary")}
-        >
-          {confirmLabel}
-        </button>
-      </div>
-    </Dialog>
   );
 }

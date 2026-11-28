@@ -1144,6 +1144,16 @@
       "concepts": ["endpoint table", "REST API", "untangle U2"]
     },
     {
+      "path": "packages/protocol/src/channelLinks.ts",
+      "plain": "Turns #name, as an admin writes it in the welcome message, into a link to that channel.",
+      "summary": "linkChannelNames (K26), for the welcome message's settings and the server that sends it.",
+      "details": [
+        "Names match without regard to case, and a name no channel has stays as written; the link follows the channel through a rename.",
+        "A file of its own so the app fetches it with the welcome message's settings, not on its first screen."
+      ],
+      "concepts": ["welcome message", "channel links", "K26"]
+    },
+    {
       "path": "packages/protocol/src/format.ts",
       "plain": "Shared formatting rules for showing text exactly as typed and spotting @channel, @here and @everyone mentions.",
       "summary": "Shares literal mrkdwn escaping and room-wide mention interpretation.",

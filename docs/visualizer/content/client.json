@@ -2074,9 +2074,20 @@
         "Reads workspace and account identity from the ready replica, then checks the local trusted-address record. The gate shows checking, explicit approval, saving or retryable error before mounting drafts/search-history consumers.",
         "Approval explains that the address can access saved local work and may resume queued sends. Effects fence results to their current client/workspace/account scope.",
         "The gate relies on the trust helper's answer and cannot compensate for an incorrectly admitted address; Q02 closed the helper's simultaneous first-registration gap.",
-        "While it waits it shows the workspace's banner across the top (such as sign-ins this device could not save) and, under its message, this computer's hosting line, so a hosted workspace that will not start still offers Manage hosting (UX-25)."
+        "While it waits it shows the workspace's banner across the top (such as sign-ins this device could not save) and, under its message, this computer's hosting line, so a hosted workspace that will not start still offers Manage hosting (UX-25).",
+        "The question itself is WorkspaceAddressDialog, fetched only when an address is new; until it arrives the gate keeps saying it is checking the address."
       ],
-      "concepts": ["local-work admission", "explicit trust", "scope fencing", "Q02"]
+      "concepts": ["local-work admission", "explicit trust", "scope fencing", "Q02", "lazy chunk"]
+    },
+    {
+      "path": "packages/ui/src/components/WorkspaceAddressDialog.tsx",
+      "plain": "Asks whether to trust a workspace you used before that now answers at a different address, listing the old addresses and the new one.",
+      "summary": "The Confirm workspace address question, drawn by WorkspaceStorageGate.",
+      "details": [
+        "Says that the new address gets this device's drafts and recent searches, and may get messages waiting to send, before offering Trust address and continue or Back to workspaces.",
+        "Split from WorkspaceStorageGate, which fetches it only when an address is new, to make room for the K23 to K27 and K20 slices: about 1 kB less for every first download."
+      ],
+      "concepts": ["explicit trust", "lazy chunk", "entry budget"]
     },
     {
       "path": "packages/ui/src/components/ViewModal.tsx",
@@ -2447,9 +2458,20 @@
       "summary": "Keeps an unsaved edit visible after its message is deleted by someone else.",
       "details": [
         "The message row and its editor leave with the deleted message, so the timeline and the thread listen for deletions and remember each deleted message that still had an edit draft on this device.",
-        "The note sits between the messages it was sent between and offers Copy text and Discard. Discard clears the edit draft, and the note goes as soon as the draft does, wherever it was cleared."
+        "The note sits between the messages it was sent between and offers Copy text and Discard. Discard clears the edit draft, and the note goes as soon as the draft does, wherever it was cleared.",
+        "The note itself is DeletedEditNote, a preloadable part fetched as the workspace opens; one wanted before it arrives is drawn once it has."
       ],
-      "concepts": ["changes under you", "drafts", "message editing"]
+      "concepts": ["changes under you", "drafts", "message editing", "lazy chunk"]
+    },
+    {
+      "path": "packages/ui/src/components/DeletedEditNote.tsx",
+      "plain": "The note left where a message you were editing was, after someone else deleted it, with your words, Copy text and Discard. It downloads in the background, so the app opens a little faster.",
+      "summary": "DeletedEditNote, the note DeletedEdit places in the timeline and the thread.",
+      "details": [
+        "Reads the edit draft itself, so it goes as soon as the draft is cleared, wherever that happened.",
+        "Split from DeletedEdit to make room for the K23 to K27 and K20 slices: about 0.9 kB less for every first download."
+      ],
+      "concepts": ["drafts", "lazy chunk", "entry budget"]
     },
     {
       "path": "packages/ui/src/components/ForwardCard.tsx",
@@ -3733,9 +3755,20 @@
       "details": [
         "ConfirmProvider and useConfirm expose a promise resolved true only by the explicitly named action; cancellation, closing and Escape resolve false.",
         "A destructive question begins on Cancel and can explain the consequence. Callers act on the answer rather than inferring permission from dismissal.",
-        "useOptionalConfirm is useConfirm where a screen may be drawn without a provider, as the sidebar is in tests: then nobody is asked."
+        "useOptionalConfirm is useConfirm where a screen may be drawn without a provider, as the sidebar is in tests: then nobody is asked.",
+        "The question is drawn by ConfirmDialog, a preloadable part fetched as the workspace opens. One asked before it arrives is drawn once it has; if it cannot come, the answer is no."
       ],
-      "concepts": ["explicit confirmation", "promise dialog", "destructive actions"]
+      "concepts": ["explicit confirmation", "promise dialog", "destructive actions", "lazy chunk"]
+    },
+    {
+      "path": "packages/ui/src/components/ConfirmDialog.tsx",
+      "plain": "The box that asks you to confirm, naming what happens and the action. It downloads in the background, so the app opens a little faster.",
+      "summary": "ConfirmDialog, the question useConfirm asks: title, consequence, Cancel and the named action.",
+      "details": [
+        "A destructive question starts on Cancel, and Cancel comes first so Tab reaches it before the action that cannot be undone; a reversible one starts on its action.",
+        "Split from Confirm to make room for the K23 to K27 and K20 slices."
+      ],
+      "concepts": ["explicit confirmation", "lazy chunk", "entry budget"]
     },
     {
       "path": "packages/ui/src/components/Toast.tsx",
