@@ -19,6 +19,7 @@ import {
   type Message,
   type ReadySnapshot,
   type ForwardReference,
+  type GifChoice,
   type ReplyReference,
   type CreateChannelBody,
   type ReportReason,
@@ -41,7 +42,8 @@ import { Lists } from "./lists.js";
 import { MessageActions, withSaved } from "./messageActions.js";
 import { Modals } from "./modals.js";
 import { LocalLedger } from "./localWork.js";
-import { FileCache, previewImageKey } from "./fileCache.js";
+import { FileCache, messageGifKey, previewImageKey } from "./fileCache.js";
+import { GifSearch } from "./gifs.js";
 import { HistoryLoader } from "./historyLoader.js";
 import { AvatarCache } from "./avatars.js";
 import { ClientEmitter, type ClientEvents, type ClientListener } from "./events.js";
@@ -103,6 +105,8 @@ export class WorkspaceClient {
   readonly account: AccountActions;
   readonly admin: AdminActions;
   readonly apps: AppActions;
+  /** GIF search, wherever the workspace's provider has it run (K21). */
+  readonly gifs: GifSearch;
   readonly lists: Lists;
   private readonly commands: Commands;
   private readonly modals: Modals;
@@ -155,6 +159,7 @@ export class WorkspaceClient {
       users.forEach((user) => this.keepUser(user)),
     );
     this.apps = new AppActions(this.api, () => void this.commands.loadCommands());
+    this.gifs = new GifSearch(this.api, this.store);
     this.lists = new Lists(this.api, this.store);
     this.commands = new Commands(this.api, this.store, () => this.stopped);
     this.modals = new Modals(this.api, this.store);
@@ -191,7 +196,8 @@ export class WorkspaceClient {
     for (const m of Object.values(this.state.messages)) {
       if (
         m.files.some((f) => f.id === fileId) ||
-        m.previews.some((p) => previewImageKey(p.id) === fileId)
+        m.previews.some((p) => previewImageKey(p.id) === fileId) ||
+        messageGifKey(m.id) === fileId
       )
         return { channelId: m.channelId, messageId: m.id, threadRootId: m.threadRootId };
     }
@@ -803,6 +809,7 @@ export class WorkspaceClient {
         break;
       case "workspace.gifs":
         this.store.setState({ gifs: event.gifs });
+        this.gifs.forgetKey();
         // /gif is listed only while GIFs are on.
         void this.commands.loadCommands();
         break;
@@ -1154,6 +1161,8 @@ export class WorkspaceClient {
       forward?: ForwardReference;
       /** Makes it a poll, `text` its question (E6); alone, without files or a forward. */
       poll?: PollDraft;
+      /** A GIF under any words (K21); without files, a poll or a forward. */
+      gif?: GifChoice;
     } = {},
   ): SendAnswer {
     return this.sender.send(channelId, text, opts);

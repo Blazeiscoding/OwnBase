@@ -15,6 +15,8 @@ import {
   type CreateInviteBody,
   type EditScheduledBody,
   type FileKind,
+  type GifSettingsBody,
+  type GifTestBody,
   type ID,
   type NotifyLevel,
   type NotifySchedule,
@@ -326,6 +328,44 @@ export class Api {
    */
   setLinkPreviews(enabled: boolean) {
     return this.http.json(endpoints.setLinkPreviews, { body: { enabled } });
+  }
+
+  /** Workspace settings → GIFs (K21), for the owner and admins; never a key. */
+  gifSettings() {
+    return this.http.json(endpoints.gifSettings);
+  }
+
+  setGifSettings(body: GifSettingsBody) {
+    return this.http.json(endpoints.setGifSettings, { body });
+  }
+
+  /** One search through the server with these settings, for a Tenor-compatible service. */
+  testGifSettings(body: GifTestBody) {
+    return this.http.json(endpoints.testGifSettings, { body });
+  }
+
+  /** GIFs for words from a Tenor-compatible service, searched by the server (K21). */
+  searchGifs(q: string, pos?: string, signal?: AbortSignal) {
+    return this.http.json(endpoints.searchGifs, { query: { q, ...(pos ? { pos } : {}) } }, { signal });
+  }
+
+  trendingGifs(pos?: string, signal?: AbortSignal) {
+    return this.http.json(endpoints.trendingGifs, { query: pos ? { pos } : {} }, { signal });
+  }
+
+  /** The key a member's device searches GIPHY or KLIPY with, as their terms ask. */
+  gifKey() {
+    return this.http.json(endpoints.gifKey);
+  }
+
+  /** A search result's picture, through the server. */
+  fetchGifMedia(url: string, signal?: AbortSignal) {
+    return this.http.bytes(endpoints.gifMedia, { query: { url } }, { signal });
+  }
+
+  /** A sent GIF from a Tenor-compatible service, through the server. */
+  fetchMessageGif(messageId: ID, signal?: AbortSignal) {
+    return this.http.bytes(endpoints.messageGif, { params: { id: messageId } }, { signal });
   }
 
   /** Takes a preview off the sender's own message, for good. */

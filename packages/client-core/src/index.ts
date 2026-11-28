@@ -1,7 +1,8 @@
 export { Api, ApiError, normalizeServerUrl } from "./api.js";
 export { failureOf, refusalReason } from "./answers.js";
 export type { AppDetail, CommandHint, SignedIn } from "./api.js";
-export { previewImageKey } from "./fileCache.js";
+export { gifMediaKey, messageGifKey, previewImageKey } from "./fileCache.js";
+export { GifSearch, type GifAnswer } from "./gifs.js";
 export { forwardOf, forwardSource, quoteOf } from "./replies.js";
 export type { ForwardSource } from "./replies.js";
 export {

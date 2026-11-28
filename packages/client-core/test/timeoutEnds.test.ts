@@ -66,6 +66,7 @@ const ready = (over: Partial<ReadySnapshot>): ReadySnapshot => ({
   replayFrom: null,
   accessPolicy: "account_required",
   linkPreviews: true,
+  gifs: null,
   customEmoji: [],
   emojiAddingAdminsOnly: false,
   workspacePermissions: DEFAULT_WORKSPACE_PERMISSIONS,
