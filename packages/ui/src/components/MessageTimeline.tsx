@@ -11,6 +11,7 @@ import { PendingPoll } from "./Polls.js";
 import { Avatar } from "./Avatar.js";
 import { ListStatus } from "./ListStatus.js";
 import { Lightbox, PendingAttachments } from "./Attachments.js";
+import { GifSlot } from "./GifSlot.js";
 import { Mrkdwn } from "./Mrkdwn.js";
 import { Icon } from "./Icon.js";
 import { Tooltip } from "./Tooltip.js";
@@ -1001,6 +1002,7 @@ function PendingRow({ pending }: { pending: PendingMessage }) {
               <Mrkdwn text={pending.text} users={users} channels={channels} codeColours />
             )
           )}
+          {pending.gif && <GifSlot gif={pending.gif} />}
           <PendingAttachments attachments={pending.attachments} progress={pending.uploadProgress} />
           {pending.forward && (
             <ForwardCard

@@ -127,6 +127,15 @@ export interface GifSettings {
 export type GifTestResult = { ok: true; count: number } | { ok: false; problem: string };
 
 /**
+ * How big a GIF is drawn in a conversation: its own size, made smaller to fit
+ * 320 by 280 pixels, never larger.
+ */
+export function gifDisplaySize(gif: { width: number; height: number }) {
+  const scale = Math.min(1, 320 / gif.width, 280 / gif.height);
+  return { width: Math.round(gif.width * scale), height: Math.round(gif.height * scale) };
+}
+
+/**
  * The attribution line under a GIF: "via GIPHY". Each provider's terms ask
  * for its name to be shown with what it supplied.
  */

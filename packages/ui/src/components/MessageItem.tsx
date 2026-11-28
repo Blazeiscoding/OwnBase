@@ -56,6 +56,7 @@ import { ReplyQuote } from "./ReplyQuote.js";
 import { ForwardCard } from "./ForwardCard.js";
 import { useForward } from "./ForwardHost.js";
 import { LinkPreviews } from "./LinkPreviews.js";
+import { GifSlot } from "./GifSlot.js";
 import { LinkedMessages } from "./LinkedMessages.js";
 import { PollCard } from "./Polls.js";
 import { CallNote } from "./CallNote.js";
@@ -573,6 +574,7 @@ const MessageRow = memo(function MessageRow({
               </div>
             )
           )}
+          {message.gif && <GifSlot gif={message.gif} messageId={message.id} />}
           {/* An edit changes only the words, so the files and a forwarded
               message stay in view under the editor. */}
           <MessageAttachments

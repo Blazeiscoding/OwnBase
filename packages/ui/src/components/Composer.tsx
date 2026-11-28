@@ -14,6 +14,7 @@ import {
   MESSAGE_TEXT_MAX,
   offeredCommands,
   parseCommand,
+  type GifChoice,
   type ID,
   type InAppCommandName,
   type RepeatRule,
@@ -72,6 +73,9 @@ const TimePopover = lazy(() =>
   import("./TimePopover.js").then((module) => ({ default: module.TimePopover })),
 );
 // So is making a poll (E6).
+const GifCommand = lazy(() =>
+  import("./GifCommand.js").then((module) => ({ default: module.GifCommand })),
+);
 const PollDialog = lazy(() =>
   import("./PollDialog.js").then((module) => ({ default: module.PollDialog })),
 );
@@ -123,6 +127,9 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   const guest = useWorkspace((s) => s.self?.role === "guest");
   /** The question the poll window opens with; null while it is closed. */
   const [pollQuestion, setPollQuestion] = useState<string | null>(null);
+  /** What /gif looks for (K21); null while it shows nothing. */
+  const [gifWords, setGifWords] = useState<string | null>(null);
+  const gifsOn = useWorkspace((s) => s.gifs !== null);
   const draftKey = draftKeyOf(channelId, threadRootId);
   /** The message the next send answers in place, chosen with Reply. */
   const heldReply = useReplyTarget(client, draftKey);
@@ -452,11 +459,12 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
    * What every send shares: slowmode's wait, then off as a reply when there
    * is one, or a refusal said in the box. The answer, unless refused.
    */
-  function dispatch(words: string, files: File[], refused: string, held = true) {
+  function dispatch(words: string, files: File[], refused: string, held = true, gif?: GifChoice) {
     if (held && slowHold.current?.()) return null;
     const answer = client.send(channelId, words, {
       threadRootId,
       files,
+      gif,
       alsoSendToChannel: alsoToChannel,
       ...(replyTarget ? { replyTo: quoteOf(replyTarget.message, replyTarget.ping) } : {}),
     });
@@ -469,6 +477,13 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     // A deliberate choice per reply, not a mode to get stuck in.
     setAlsoToChannel(false);
     cancelReply(client, draftKey);
+  }
+  // A GIF goes on its own, leaving whatever is in the box (K21).
+  function sendGif(gif: GifChoice) {
+    if (archived || recoveryBlocksSend) return false;
+    if (!dispatch("", [], "Could not send this GIF. Try again.", true, gif)) return false;
+    sent();
+    return true;
   }
   const VoiceButton = voiceButton.loaded()?.VoiceButton ?? LazyVoiceButton;
 
@@ -588,6 +603,8 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     }
     setSendRefusal(null);
     if (name === "poll") return setPollQuestion(args);
+    if (name === "gif")
+      return args ? setGifWords(args) : setSendRefusal("Write what to look for after /gif.");
     runningCommand.current = true;
     const key = draftKey;
     void finishCommand(
@@ -996,6 +1013,32 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
           {scheduleNote}
         </p>
       )}
+      {gifWords !== null && (
+        <ErrorBoundary
+          fallback={
+            <p role="alert" className="mb-2 text-xs text-ink-dim">
+              /gif could not load. Reload the app to try again.
+            </p>
+          }
+        >
+          <Suspense fallback={null}>
+            <GifCommand
+              words={gifWords}
+              onSend={(gif) => {
+                if (!sendGif(gif)) return;
+                setGifWords(null);
+                // The /gif that asked for it is done with.
+                if (parseCommand(text)?.name === "gif") clearSent(draftKey);
+                box.current?.focus();
+              }}
+              onCancel={() => {
+                setGifWords(null);
+                box.current?.focus();
+              }}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      )}
       <fieldset
         disabled={archived || scheduling || recoveryBlocksSend}
         className={`composer-box min-w-0 rounded-xl border bg-lifted transition-[border-color,box-shadow] duration-150 ${
@@ -1194,6 +1237,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
             onLinkDone={() => box.current?.focus()}
             onList={list}
             onInsert={insertEmoji}
+            onGif={gifsOn && !guest ? sendGif : undefined}
             preview={preview}
             onTogglePreview={() => setPreview((v) => !v)}
           />

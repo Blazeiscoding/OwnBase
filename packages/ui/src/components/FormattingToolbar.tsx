@@ -8,6 +8,7 @@ import {
   useState,
   type Ref,
 } from "react";
+import type { GifChoice } from "@ownbase/protocol";
 import { ErrorBoundary } from "./ErrorBoundary.js";
 import { Icon } from "./Icon.js";
 import { Tooltip } from "./Tooltip.js";
@@ -271,6 +272,8 @@ interface Props {
   ref?: Ref<FormattingToolbarHandle>;
   onList: (kind: ListKind) => void;
   onInsert: (text: string) => void;
+  /** Sends a GIF from the chooser's GIFs tab (K21); absent where none can be sent. */
+  onGif?: (gif: GifChoice) => void;
   preview: boolean;
   onTogglePreview: () => void;
   /**
@@ -291,6 +294,7 @@ export function FormattingToolbar({
   onLinkDone,
   onList,
   onInsert,
+  onGif,
   preview,
   onTogglePreview,
   placement = "row",
@@ -491,8 +495,18 @@ export function FormattingToolbar({
             >
               {/* As wide as it floats in the composer, not the width of the edit box. */}
               <div className="max-w-[360px]">
-                {/* eslint-disable-next-line jsx-a11y/no-autofocus -- the emoji chooser opened from the toolbar starts in its search */}
-                <EmojiPicker onPick={insert} autoFocus />
+                <EmojiPicker
+                  onPick={insert}
+                  // eslint-disable-next-line jsx-a11y/no-autofocus -- the emoji chooser opened from the toolbar starts in its search
+                  autoFocus
+                  onGif={
+                    onGif &&
+                    ((gif) => {
+                      setOpen(false);
+                      onGif(gif);
+                    })
+                  }
+                />
               </div>
             </Suspense>
           </ErrorBoundary>

@@ -175,8 +175,10 @@ export class Sender {
     const command = !poll && !forward && !gif && files.length === 0 ? parseCommand(text) : null;
     if (command) {
       // Unless an app had the name first: the server lists it as the app's then.
+      // /gif is the app's only while the workspace has GIFs on (K21).
       if (
         isInAppCommand(command.name) &&
+        (command.name !== "gif" || this.state.gifs !== null) &&
         !this.state.commands.some((c) => c.command === command.name && !c.builtin)
       )
         return { kind: "in_app", name: command.name, args: command.args };

@@ -2437,6 +2437,40 @@
       "concepts": ["emoji picker", "keyboard grid", "progressive rendering", "skin tones"]
     },
     {
+      "path": "packages/ui/src/components/GifCommand.tsx",
+      "plain": "What /gif shows before anything is sent: one GIF for the words, with Shuffle, Send and Cancel.",
+      "summary": "GifCommand (K21): searches the words through GifSearch, shows one result at a time, Shuffle steps through the page and fetches the next, Send takes focus so Enter sends; only the person who typed it sees it.",
+      "details": [
+        "Shown above the composer, as Slack's Giphy app shows its preview; Escape cancels."
+      ],
+      "concepts": ["gifs", "commands"]
+    },
+    {
+      "path": "packages/ui/src/components/GifImage.tsx",
+      "plain": "Draws a GIF in a message at its own shape, with the provider's name under it, and still for someone who asked for less motion.",
+      "summary": "GifImage and useGifSource (K21): GIPHY's and KLIPY's pictures straight from their servers, as their terms require; a Tenor-compatible service's through the workspace's server, or straight from the service when the workspace chose that, falling back to the server if the service refuses.",
+      "details": [
+        "With prefers-reduced-motion the first frame is drawn on a canvas, which an animated picture gives as its first frame, and a button plays it."
+      ],
+      "concepts": ["gifs", "reduced motion", "privacy"]
+    },
+    {
+      "path": "packages/ui/src/components/GifPicker.tsx",
+      "plain": "The emoji picker's GIFs tab: popular GIFs first, then results for what is typed, and Enter sends the highlighted one.",
+      "summary": "GifPicker (K21): a 300 ms pause before each search, more results as the list scrolls, arrows and Enter from the search box as the emoji grid has them, the provider named in the placeholder and under the results as its terms ask.",
+      "details": [
+        "Enter waits for a search still on its way rather than sending what an earlier one found."
+      ],
+      "concepts": ["gifs", "keyboard"]
+    },
+    {
+      "path": "packages/ui/src/components/GifSlot.tsx",
+      "plain": "Keeps a GIF's room in a message while the part that draws it arrives.",
+      "summary": "GifSlot (K21): a lazily loaded GifImage, with a placeholder at the GIF's drawn size, so a workspace that never sends GIFs never downloads it and the timeline does not jump.",
+      "details": [],
+      "concepts": ["gifs", "lazy loading"]
+    },
+    {
       "path": "packages/ui/src/components/FormattingToolbar.tsx",
       "plain": "The formatting buttons and shortcuts, such as bold and italic, shared by the message box and the edit box, plus the length limit.",
       "summary": "Shares formatting transformations, shortcuts and message length limits.",
@@ -2922,6 +2956,15 @@
         "General ends with Link previews (E2): one checkbox, saved the moment it changes through WorkspaceClient.setLinkPreviews, with a plain note that the server reads pages so no device contacts the site, that private addresses are never read, and that turning it off keeps previews already shown. A server without previews leaves it out."
       ],
       "concepts": ["workspace settings", "join policy", "check on send", "UX-60"]
+    },
+    {
+      "path": "packages/ui/src/components/GifSettings.tsx",
+      "plain": "Workspace settings, GIFs: the provider and its key, a test, the content rating and how pictures load.",
+      "summary": "GifSettings (K21): off, GIPHY, KLIPY or a Tenor-compatible service with its address; a key field that says only whether one is saved; Test, run from where searches will run; G, PG or PG-13; and for a Tenor-compatible service, through this server or straight from the service.",
+      "details": [
+        "For GIPHY and KLIPY it says plainly what their terms mean: members' apps get the key and the provider sees who searches and reads."
+      ],
+      "concepts": ["gifs", "workspace settings", "privacy"]
     },
     {
       "path": "packages/ui/src/components/WelcomeSettings.tsx",
