@@ -279,6 +279,41 @@ describe("recording a voice message", () => {
     await composer();
     expect(screen.queryByRole("button", { name: "Record a voice message" })).toBeNull();
   });
+
+  it("keeps a recording that slowmode holds, as it keeps a typed message (K24)", async () => {
+    const { client, send } = await composer();
+    client.store.setState((s) => ({
+      // Made by someone else, so Sam does not manage it and slowmode holds him.
+      channels: { [general.id]: { ...general, creatorId: "U_MAYA", slowmodeSeconds: 30 } },
+      memberships: { [general.id]: 0 },
+      clockSkewMs: 0,
+      pending: [
+        {
+          nonce: "N_FIRST",
+          channelId: general.id,
+          threadRootId: null,
+          broadcast: false,
+          text: "first",
+          userId: s.self!.id,
+          createdAt: Date.now() - 12_000,
+          failed: false,
+          failureReason: null,
+          attachments: [],
+          uploadProgress: null,
+        },
+      ],
+    }));
+    await screen.findByText("You can send again in 18 s.");
+    fireEvent.click(mic());
+    const region = await screen.findByRole("region", { name: "Voice message" });
+    await within(region).findByText(/^Recording\./);
+    await wait(3000);
+    fireEvent.click(mic("Stop recording"));
+    fireEvent.click(await within(region).findByRole("button", { name: "Send voice message" }));
+    expect(send).not.toHaveBeenCalled();
+    expect(screen.getByRole("region", { name: "Voice message" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(/You can send again in 1\d s\./);
+  });
 });
 
 const voice = {

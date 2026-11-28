@@ -444,6 +444,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   // A voice message goes on its own, as a reply or in the thread like any send.
   function sendVoice(file: File) {
     if (archived || recoveryBlocksSend) return false;
+    if (slowHold.current?.()) return false;
     const answer = client.send(channelId, "", {
       threadRootId,
       files: [file],
