@@ -56,10 +56,9 @@ import { ReplyQuote } from "./ReplyQuote.js";
 import { ForwardCard } from "./ForwardCard.js";
 import { useForward } from "./ForwardHost.js";
 import { LinkPreviews } from "./LinkPreviews.js";
-import { GifSlot } from "./GifSlot.js";
+import { GifSlot, LazyCallNote, messageParts } from "./GifSlot.js";
 import { LinkedMessages } from "./LinkedMessages.js";
 import { PollCard } from "./Polls.js";
-import { CallNote } from "./CallNote.js";
 import { LazyDialog } from "./LazyView.js";
 import { useConfirm } from "./Confirm.js";
 import { Tooltip } from "./Tooltip.js";
@@ -143,6 +142,8 @@ const MessageRow = memo(function MessageRow({
   onOpenProfile,
   highlighted,
 }: Props) {
+  // A note about a call nobody answered is rare (E10), so it comes as the workspace opens.
+  const CallNote = messageParts.loaded()?.CallNote ?? LazyCallNote;
   const client = useClient();
   const confirm = useConfirm();
   // Only what this row shows, so a change to anyone or anything else does not
@@ -547,7 +548,9 @@ const MessageRow = memo(function MessageRow({
               onChannelClick={onChannelClick}
             />
           ) : message.call ? (
-            <CallNote message={message} />
+            <Suspense fallback={null}>
+              <CallNote message={message} />
+            </Suspense>
           ) : (
             message.text && (
               <div

@@ -6,13 +6,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import WebSocket from "ws";
 import {
-  GIF_MEDIA_HOSTS,
   PROTOCOL_VERSION,
   type GifResult,
   type Message,
   type ReadySnapshot,
   type ServerToClient,
 } from "@ownbase/protocol";
+import { GIF_MEDIA_HOSTS } from "@ownbase/protocol/gifProviders";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 import { CONTENT_SECURITY_POLICY } from "../src/securityHeaders.js";
 import { GIF_MEDIA_MAX } from "../src/gifs/feature.js";
@@ -278,7 +278,7 @@ describe("GIF search", () => {
     expect(asked.length).toBe(calls);
 
     // Trending is the service's featured list.
-    expect((await get("/api/gifs/trending", peer.token)).body.gifs[0].id).toBe("trending-1");
+    expect((await get("/api/gifs", peer.token)).body.gifs[0].id).toBe("trending-1");
     expect(asked.at(-1)!.pathname).toBe("/v2/featured");
 
     // A new rating is a new search.
@@ -321,7 +321,7 @@ describe("GIF search", () => {
     }
     const huge = await media(`${fakeBase}/media/huge.gif`);
     expect(huge.status).toBe(413);
-    expect(huge.body.error).toBe("gif_too_large");
+    expect(huge.body.error).toBe("too_large");
   });
 
   it("tells the settings' test button plainly whether the service answered", async () => {

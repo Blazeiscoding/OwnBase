@@ -1,4 +1,5 @@
-import { isGifMediaHost, type GifPage, type GifRating, type GifResult } from "@ownbase/protocol";
+import { type GifPage, type GifRating, type GifResult } from "@ownbase/protocol";
+import { isGifMediaHost } from "@ownbase/protocol/gifProviders";
 
 /**
  * GIPHY's and KLIPY's APIs as a member's device calls them (K21). Their terms

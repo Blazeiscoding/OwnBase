@@ -2448,7 +2448,7 @@
     {
       "path": "packages/ui/src/components/GifImage.tsx",
       "plain": "Draws a GIF in a message at its own shape, with the provider's name under it, and still for someone who asked for less motion.",
-      "summary": "GifImage and useGifSource (K21): GIPHY's and KLIPY's pictures straight from their servers, as their terms require; a Tenor-compatible service's through the workspace's server, or straight from the service when the workspace chose that, falling back to the server if the service refuses.",
+      "summary": "GifImage and useGifSource (K21): GIPHY's and KLIPY's pictures straight from their servers, as their terms require; a Tenor-compatible service's fetched through the workspace's server (GifSearch.media and messageGif) into an object URL, or straight from the service when the workspace chose that, falling back to the server if the service refuses.",
       "details": [
         "With prefers-reduced-motion the first frame is drawn on a canvas, which an animated picture gives as its first frame, and a button plays it."
       ],
@@ -2464,11 +2464,20 @@
       "concepts": ["gifs", "keyboard"]
     },
     {
-      "path": "packages/ui/src/components/GifSlot.tsx",
-      "plain": "Keeps a GIF's room in a message while the part that draws it arrives.",
-      "summary": "GifSlot (K21): a lazily loaded GifImage, with a placeholder at the GIF's drawn size, so a workspace that never sends GIFs never downloads it and the timeline does not jump.",
+      "path": "packages/ui/src/components/MessageParts.ts",
+      "plain": "Gathers what only some messages carry, a missed-call note and a GIF, into one download fetched as the workspace opens.",
+      "summary": "MessageParts: re-exports CallNote (E10) and GifImage (K21) for GifSlot's preloadable chunk.",
       "details": [
-        "Both a sent message and one still on its way draw their GIF through it, so the two are the same size and nothing moves when the message arrives."
+        "Kept out of the first download, which has a 750 kB budget; a message drawn before it arrives shows the rest of the message first."
+      ],
+      "concepts": ["lazy loading", "entry budget"]
+    },
+    {
+      "path": "packages/ui/src/components/GifSlot.tsx",
+      "plain": "Draws a message's GIF with a part that arrives as the workspace opens, not in the first download.",
+      "summary": "GifSlot and messageParts (K21): one preloadable chunk, MessageParts, holding GifImage and CallNote, drawn directly once here and through Suspense before that.",
+      "details": [
+        "Both a sent message and one still on its way draw their GIF through it. The missed-call note shares the chunk, which made room in the first download for GIFs."
       ],
       "concepts": ["gifs", "lazy loading"]
     },

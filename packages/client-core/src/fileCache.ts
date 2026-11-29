@@ -15,12 +15,6 @@ interface FileOwner {
  */
 export const previewImageKey = (previewId: ID): string => `preview:${previewId}`;
 
-/** The cache's key for a sent GIF the server passes on (K21), let go with its message. */
-export const messageGifKey = (messageId: ID): string => `gif:${messageId}`;
-
-/** The cache's key for a search result's picture, fetched through the server (K21). */
-export const gifMediaKey = (url: string): string => `gifmedia:${url}`;
-
 /**
  * Uploads are auth-gated, so an `<img src>` can't fetch them directly.
  * This fetches once with the session token and hands back a blob: URL,
@@ -114,11 +108,7 @@ export class FileCache {
             resolve(
               await (fileId.startsWith("preview:")
                 ? this.api.fetchPreviewImage(fileId.slice("preview:".length), controller.signal)
-                : fileId.startsWith("gif:")
-                  ? this.api.fetchMessageGif(fileId.slice("gif:".length), controller.signal)
-                  : fileId.startsWith("gifmedia:")
-                    ? this.api.fetchGifMedia(fileId.slice("gifmedia:".length), controller.signal)
-                    : this.api.fetchFile(fileId, controller.signal)),
+                : this.api.fetchFile(fileId, controller.signal)),
             );
           } catch (err) {
             reject(err);

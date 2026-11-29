@@ -1,21 +1,22 @@
 import { Suspense, lazy } from "react";
-import { gifDisplaySize, type GifChoice, type ID, type MessageGif } from "@ownbase/protocol";
+import type { GifChoice, ID, MessageGif } from "@ownbase/protocol";
+import { preloadable } from "../lib/preloadable.js";
 
-// Fetched the first time a GIF is shown, which a workspace without GIFs never does.
-const GifImage = lazy(() => import("./GifImage.js").then((m) => ({ default: m.GifImage })));
+/** What only some messages carry: fetched as the workspace opens, drawn directly once here. */
+export const messageParts = preloadable(() => import("./MessageParts.js"));
+export const LazyCallNote = lazy(() =>
+  messageParts.load().then((module) => ({ default: module.CallNote })),
+);
+const LazyGifImage = lazy(() =>
+  messageParts.load().then((module) => ({ default: module.GifImage })),
+);
 
-/** A message's GIF (K21), its room kept at its size while the part that draws it arrives. */
+/** A message's GIF (K21). */
 export function GifSlot({ gif, messageId }: { gif: MessageGif | GifChoice; messageId?: ID }) {
-  const { width, height } = gifDisplaySize(gif);
+  const GifImage = messageParts.loaded()?.GifImage ?? LazyGifImage;
+  // The part is usually here, fetched as the workspace opened; until then, nothing.
   return (
-    <Suspense
-      fallback={
-        <div
-          className="mt-1 max-w-full rounded-lg bg-ink/[0.04]"
-          style={{ width, aspectRatio: `${width} / ${height}` }}
-        />
-      }
-    >
+    <Suspense fallback={null}>
       <GifImage gif={gif} messageId={messageId} />
     </Suspense>
   );

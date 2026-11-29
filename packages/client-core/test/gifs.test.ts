@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
-import type { GifResult } from "@ownbase/protocol";
+import { endpoints, type GifResult } from "@ownbase/protocol";
 import { Api, WorkspaceClient, type WorkspaceState } from "../src/index.js";
 import { GifSearch, gifSearchFor } from "../src/gifs.js";
 import { deviceRequest, readGiphy, readKlipy } from "../src/gifSources.js";
@@ -338,18 +338,13 @@ describe("GIF search in a workspace", () => {
       attachments: [],
     });
     expect(kept.gif).toEqual(choice);
-    // A GIF goes with words only.
-    expect(client.send(general.id, "", { gif: choice, files: [new File(["x"], "x.txt")] })).toEqual(
-      {
-        kind: "refused",
-        reason: "empty",
-      },
-    );
   });
 
   it("searches GIPHY from this device with the key members are given", async () => {
     const owner = new Api(base, ownerToken);
-    await owner.setGifSettings({ provider: "giphy", key: KEY, rating: "pg", loading: "proxy" });
+    await owner.call(endpoints.setGifSettings, {
+      body: { provider: "giphy", key: KEY, rating: "pg", loading: "proxy" },
+    });
     const { client } = await online(peerToken);
     await until(client, (s) => s.gifs?.provider === "giphy", "GIPHY on");
     const asked: string[] = [];

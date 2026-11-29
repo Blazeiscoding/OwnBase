@@ -1,15 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  gifAttribution,
-  gifDisplaySize,
-  searchesFromDevice,
-  type GifChoice,
-  type ID,
-  type MessageGif,
-} from "@ownbase/protocol";
-import { gifMediaKey, messageGifKey } from "@ownbase/client-core";
-import { useWorkspace } from "../context.js";
-import { useFileResource } from "./Attachments.js";
+import { type GifChoice, type ID, type MessageGif } from "@ownbase/protocol";
+import { gifAttribution, gifDisplaySize, searchesFromDevice } from "@ownbase/protocol/gifProviders";
+import { gifSearchFor } from "@ownbase/client-core/gifs";
+import { useClient, useWorkspace } from "../context.js";
 
 const lessMotion = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -21,40 +14,49 @@ const lessMotion = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)
  * the app that way comes through the server after all.
  */
 export function useGifSource(url: string, provider: GifChoice["provider"], messageId?: ID) {
+  const client = useClient();
   // The workspace's choice is for its Tenor-compatible service; with GIFs off or
   // another provider in use, an earlier service's GIFs come through the server.
   const loading = useWorkspace((s) => (s.gifs?.provider === "tenor" ? s.gifs.loading : "proxy"));
   const device = searchesFromDevice(provider);
-  const [direct, setDirect] = useState<{ url: string; src: string | null; failed: boolean }>();
-  const tryDirect = !device && loading === "direct" && !direct?.failed;
-  const proxied = !device && !tryDirect;
-  const fromServer = useFileResource(
-    messageId ? messageGifKey(messageId) : gifMediaKey(url),
-    proxied,
-  );
+  const wanted = `${loading} ${messageId ?? ""} ${url}`;
+  const [shown, setShown] = useState<{ wanted: string; src: string | null; failed: boolean }>();
 
   useEffect(() => {
-    if (!tryDirect) return;
+    if (device) return;
     const controller = new AbortController();
+    const { signal } = controller;
     let made: string | null = null;
-    fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal: controller.signal })
-      .then((response) => (response.ok ? response.blob() : Promise.reject(new Error("refused"))))
+    const search = gifSearchFor(client);
+    const throughServer = () =>
+      messageId ? search.messageGif(messageId, signal) : search.media(url, signal);
+    const straight = () =>
+      fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal }).then((response) =>
+        response.ok ? response.blob() : Promise.reject(new Error("refused")),
+      );
+    (loading === "direct"
+      ? straight().catch((err: unknown) => (signal.aborted ? Promise.reject(err) : throughServer()))
+      : throughServer()
+    )
       .then((blob) => {
         made = URL.createObjectURL(blob);
-        setDirect({ url, src: made, failed: false });
+        setShown({ wanted, src: made, failed: false });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setDirect({ url, src: null, failed: true });
+        if (!signal.aborted) setShown({ wanted, src: null, failed: true });
       });
     return () => {
       controller.abort();
       if (made) URL.revokeObjectURL(made);
     };
-  }, [tryDirect, url]);
+    // `wanted` names everything the picture depends on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- url, messageId and loading are all in wanted
+  }, [client, device, wanted]);
 
-  if (device) return { src: url, error: null };
-  if (tryDirect) return { src: direct?.url === url ? direct.src : null, error: null };
-  return { src: fromServer.url, error: fromServer.error };
+  if (device) return { src: url, error: false };
+  return shown?.wanted === wanted
+    ? { src: shown.src, error: shown.failed }
+    : { src: null, error: false };
 }
 
 /** The first frame alone, for someone who asked for less motion. */

@@ -1,5 +1,5 @@
 import {
-  searchesFromDevice,
+  endpoints,
   type GifPage,
   type GifProvider,
   type GifRating,
@@ -7,6 +7,7 @@ import {
   type GifSettingsBody,
   type GifTestResult,
 } from "@ownbase/protocol";
+import { searchesFromDevice } from "@ownbase/protocol/gifProviders";
 import type { StoreApi } from "zustand/vanilla";
 import { answerOf } from "./answers.js";
 import { ApiError, type Api } from "./api.js";
@@ -71,7 +72,7 @@ export class GifSearch {
     const wanted = words.trim() || null;
     if (!searchesFromDevice(gifs.provider))
       return this.fromServer(() =>
-        wanted ? this.api.searchGifs(wanted, pos, signal) : this.api.trendingGifs(pos, signal),
+        this.api.call(endpoints.searchGifs, { query: { q: wanted ?? undefined, pos } }, { signal }),
       );
     const provider = gifs.provider as DeviceProvider;
     return this.keyFor(provider).then((key) =>
@@ -98,7 +99,7 @@ export class GifSearch {
     rating: GifRating;
   }): Promise<GifTestResult> {
     if (!searchesFromDevice(body.provider)) {
-      const answer = await answerOf(() => this.api.testGifSettings(body));
+      const answer = await answerOf(() => this.api.call(endpoints.testGifSettings, { body }));
       return answer instanceof ApiError
         ? {
             ok: false,
@@ -124,14 +125,24 @@ export class GifSearch {
     return { ok: true, count: found.gifs.length };
   }
 
+  /** A search result's picture, through the workspace's server. */
+  media(url: string, signal?: AbortSignal): Promise<Blob> {
+    return this.api.callBytes(endpoints.gifMedia, { query: { url } }, { signal });
+  }
+
+  /** A sent GIF from a Tenor-compatible service, through the workspace's server. */
+  messageGif(messageId: string, signal?: AbortSignal): Promise<Blob> {
+    return this.api.callBytes(endpoints.messageGif, { params: { id: messageId } }, { signal });
+  }
+
   settings(): Promise<GifSettings | ApiError> {
-    return answerOf(async () => (await this.api.gifSettings()).settings);
+    return answerOf(async () => (await this.api.call(endpoints.gifSettings)).settings);
   }
 
   /** Keeps the settings; the workspace hears what changed. */
   save(body: GifSettingsBody): Promise<GifSettings | ApiError> {
     return answerOf(async () => {
-      const { settings } = await this.api.setGifSettings(body);
+      const { settings } = await this.api.call(endpoints.setGifSettings, { body });
       this.forgetKey();
       return settings;
     });
@@ -139,7 +150,7 @@ export class GifSearch {
 
   private keyFor(provider: GifProvider): Promise<string | { problem: string }> {
     if (this.key?.provider !== provider) {
-      const key = this.api.gifKey().then((answer) => answer.key);
+      const key = this.api.call(endpoints.gifKey).then((answer) => answer.key);
       this.key = { provider, key };
       // A key that could not be had is asked for again next time.
       key.catch(() => {

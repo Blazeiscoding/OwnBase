@@ -133,7 +133,7 @@ function isStoredPending(entry: unknown): entry is StoredPending {
     (e.replyTo === undefined || isReplyReference(e.replyTo)) &&
     (e.forward === undefined || isForwardReference(e.forward)) &&
     (e.poll === undefined || isPollDraft(e.poll)) &&
-    (e.gif === undefined || isGifChoice(e.gif)) &&
+    (e.gif === undefined || typeof (e.gif as GifChoice | null)?.url === "string") &&
     typeof e.text === "string" &&
     typeof e.userId === "string" &&
     Number.isFinite(e.createdAt) &&
@@ -148,20 +148,6 @@ function isStoredPending(entry: unknown): entry is StoredPending {
         file.size >= 0 &&
         typeof file.mime === "string",
     )
-  );
-}
-
-function isGifChoice(value: unknown): value is GifChoice {
-  const g = value as Record<string, unknown> | null;
-  return (
-    !!g &&
-    typeof g === "object" &&
-    typeof g.provider === "string" &&
-    typeof g.id === "string" &&
-    typeof g.title === "string" &&
-    typeof g.url === "string" &&
-    typeof g.width === "number" &&
-    typeof g.height === "number"
   );
 }
 
@@ -256,18 +242,8 @@ export function storedPending(entry: StoredPending): StoredPending {
             anonymous: entry.poll.anonymous,
           },
         }),
-    ...(entry.gif === undefined
-      ? {}
-      : {
-          gif: {
-            provider: entry.gif.provider,
-            id: entry.gif.id,
-            title: entry.gif.title,
-            url: entry.gif.url,
-            width: entry.gif.width,
-            height: entry.gif.height,
-          },
-        }),
+    // The server checks a GIF again when it is sent.
+    ...(entry.gif === undefined ? {} : { gif: { ...entry.gif } }),
     text: entry.text,
     userId: entry.userId,
     createdAt: entry.createdAt,

@@ -659,14 +659,11 @@ export const gifTestBody = z.object({
   rating: z.enum(GIF_RATINGS),
 });
 
-/** `GET /api/gifs`: words to search for, and where a page starts. */
+/** `GET /api/gifs`: words to search for, none for what is popular, and where a page starts. */
 export const gifSearchQuery = z.object({
-  q: z.string().trim().min(1).max(GIF_QUERY_MAX),
+  q: z.string().trim().max(GIF_QUERY_MAX).optional(),
   pos: z.string().max(200).optional(),
 });
-
-/** `GET /api/gifs/trending`. */
-export const gifTrendingQuery = z.object({ pos: z.string().max(200).optional() });
 
 /** `GET /api/gifs/media`: a picture from a search result, through this server. */
 export const gifMediaQuery = z.object({ url: gifAddress });

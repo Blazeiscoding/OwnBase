@@ -167,10 +167,9 @@ export class Sender {
     const gif = opts.gif;
     if (!text.trim() && files.length === 0 && !forward && !gif)
       return { kind: "refused", reason: "empty" };
-    // A poll carries nothing else, and a GIF nothing but words.
+    // A poll carries nothing else. A GIF goes with words only, which the server holds it to.
     const poll = opts.poll;
     if (poll && (files.length > 0 || forward)) return { kind: "refused", reason: "empty" };
-    if (gif && (files.length > 0 || forward || poll)) return { kind: "refused", reason: "empty" };
 
     const command = !poll && !forward && !gif && files.length === 0 ? parseCommand(text) : null;
     if (command) {

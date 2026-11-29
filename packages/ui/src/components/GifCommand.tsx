@@ -13,12 +13,15 @@ import { choiceOf } from "./GifPicker.js";
  */
 export function GifCommand({
   words,
-  onSend,
-  onCancel,
+  send,
+  onClose,
 }: {
+  /** What to look for; none for what is popular now. */
   words: string;
-  onSend: (gif: GifChoice) => void;
-  onCancel: () => void;
+  /** Sends a GIF as the composer sends anything; false when it was not sent. */
+  send: (gif: GifChoice) => boolean;
+  /** Closes it, saying whether a GIF was sent. */
+  onClose: (sent: boolean) => void;
 }) {
   const client = useClient();
   const [gifs, setGifs] = useState<GifResult[]>([]);
@@ -38,7 +41,9 @@ export function GifCommand({
         setBusy(false);
         if ("problem" in answer) return setProblem(answer.problem);
         if (answer.gifs.length === 0)
-          return setProblem(`No GIFs matched "${words}". Try other words.`);
+          return setProblem(
+            words ? `No GIFs matched "${words}". Try other words.` : "No GIFs to show yet.",
+          );
         setGifs(answer.gifs);
         setNext(answer.next);
         setAt(0);
@@ -64,7 +69,7 @@ export function GifCommand({
   }
 
   const shown = gifs[at];
-  const label = `GIF for "${words}"`;
+  const label = words ? `GIF for "${words}"` : "A popular GIF";
   return (
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape from its buttons cancels it
     <div
@@ -75,7 +80,7 @@ export function GifCommand({
         if (e.key === "Escape") {
           e.preventDefault();
           e.stopPropagation();
-          onCancel();
+          onClose(false);
         }
       }}
     >
@@ -99,7 +104,7 @@ export function GifCommand({
             ref={sendButton}
             type="button"
             aria-disabled={!shown || busy || undefined}
-            onClick={() => shown && !busy && onSend(choiceOf(shown))}
+            onClick={() => shown && !busy && send(choiceOf(shown)) && onClose(true)}
             className={buttonClass("primary")}
           >
             Send
@@ -115,7 +120,7 @@ export function GifCommand({
             Shuffle
           </button>
         )}
-        <button type="button" onClick={onCancel} className={buttonClass("secondary")}>
+        <button type="button" onClick={() => onClose(false)} className={buttonClass("secondary")}>
           Cancel
         </button>
       </div>

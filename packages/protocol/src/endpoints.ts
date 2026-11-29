@@ -816,9 +816,10 @@ export const endpoints = {
   // ---------- GIFs ----------
 
   /**
-   * GIFs for words (K21) from a Tenor-compatible service, searched by the
-   * server with a key no client sees, and kept ten minutes. GIPHY and KLIPY
-   * are searched by each device instead, as their terms ask.
+   * GIFs for words (K21) from a Tenor-compatible service, or with no words
+   * what it says is popular now, searched by the server with a key no client
+   * sees, and kept ten minutes. GIPHY and KLIPY are searched by each device
+   * instead, as their terms ask.
    */
   searchGifs: endpoint({
     method: "GET",
@@ -840,15 +841,6 @@ export const endpoints = {
     answer: json<{ key: string }>(),
   }),
 
-  /** The GIFs a Tenor-compatible service says are popular now (K21), as `searchGifs` gets them. */
-  trendingGifs: endpoint({
-    method: "GET",
-    path: "/api/gifs/trending",
-    access: "member",
-    query: "gifTrendingQuery",
-    answer: json<GifPage>(),
-  }),
-
   /**
    * A picture from a search result, fetched by the server from the service's
    * own servers and no others, so the service never sees the reader (K21).
@@ -859,7 +851,6 @@ export const endpoints = {
     access: "member",
     query: "gifMediaQuery",
     answer: bytes,
-    timeoutMs: 60000,
   }),
 
   /** A sent GIF from a Tenor-compatible service, through the server, for whoever can read its message (K21). */
@@ -1560,7 +1551,6 @@ export const endpoints = {
     access: "admin",
     body: "gifTestBody",
     answer: json<GifTestResult>(),
-    timeoutMs: 20000,
   }),
 
   /** Keeps adding custom emoji to the owner and admins, or opens it to every member (J12). */

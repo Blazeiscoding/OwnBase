@@ -129,7 +129,6 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   const [pollQuestion, setPollQuestion] = useState<string | null>(null);
   /** What /gif looks for (K21); null while it shows nothing. */
   const [gifWords, setGifWords] = useState<string | null>(null);
-  const gifsOn = useWorkspace((s) => s.gifs !== null);
   const draftKey = draftKeyOf(channelId, threadRootId);
   /** The message the next send answers in place, chosen with Reply. */
   const heldReply = useReplyTarget(client, draftKey);
@@ -449,12 +448,15 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   const toolbar = useRef<FormattingToolbarHandle>(null);
   const [voiceSlot, setVoiceSlot] = useState<HTMLDivElement | null>(null);
   // A voice message goes on its own, as a reply or in the thread like any send.
-  function sendVoice(file: File) {
+  // A voice message, or a GIF (K21), goes on its own, leaving whatever is in the box.
+  function sendAlone(file: File | null, gif?: GifChoice) {
     if (archived || recoveryBlocksSend) return false;
-    if (!dispatch("", [file], "Could not send this voice message. Try again.")) return false;
+    const refused = `Could not send this ${gif ? "GIF" : "voice message"}. Try again.`;
+    if (!dispatch("", file ? [file] : [], refused, true, gif)) return false;
     sent();
     return true;
   }
+  const sendGif = (gif: GifChoice) => sendAlone(null, gif);
   /**
    * What every send shares: slowmode's wait, then off as a reply when there
    * is one, or a refusal said in the box. The answer, unless refused.
@@ -477,13 +479,6 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     // A deliberate choice per reply, not a mode to get stuck in.
     setAlsoToChannel(false);
     cancelReply(client, draftKey);
-  }
-  // A GIF goes on its own, leaving whatever is in the box (K21).
-  function sendGif(gif: GifChoice) {
-    if (archived || recoveryBlocksSend) return false;
-    if (!dispatch("", [], "Could not send this GIF. Try again.", true, gif)) return false;
-    sent();
-    return true;
   }
   const VoiceButton = voiceButton.loaded()?.VoiceButton ?? LazyVoiceButton;
 
@@ -603,8 +598,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     }
     setSendRefusal(null);
     if (name === "poll") return setPollQuestion(args);
-    if (name === "gif")
-      return args ? setGifWords(args) : setSendRefusal("Write what to look for after /gif.");
+    if (name === "gif") return setGifWords(args);
     runningCommand.current = true;
     const key = draftKey;
     void finishCommand(
@@ -1014,25 +1008,15 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
         </p>
       )}
       {gifWords !== null && (
-        <ErrorBoundary
-          fallback={
-            <p role="alert" className="mb-2 text-xs text-ink-dim">
-              /gif could not load. Reload the app to try again.
-            </p>
-          }
-        >
+        <ErrorBoundary fallback={<span hidden />}>
           <Suspense fallback={null}>
             <GifCommand
               words={gifWords}
-              onSend={(gif) => {
-                if (!sendGif(gif)) return;
+              send={sendGif}
+              onClose={(sent) => {
                 setGifWords(null);
                 // The /gif that asked for it is done with.
-                if (parseCommand(text)?.name === "gif") clearSent(draftKey);
-                box.current?.focus();
-              }}
-              onCancel={() => {
-                setGifWords(null);
+                if (sent && parseCommand(text)?.name === "gif") clearSent(draftKey);
                 box.current?.focus();
               }}
             />
@@ -1237,7 +1221,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
             onLinkDone={() => box.current?.focus()}
             onList={list}
             onInsert={insertEmoji}
-            onGif={gifsOn && !guest ? sendGif : undefined}
+            onGif={guest ? undefined : sendGif}
             preview={preview}
             onTogglePreview={() => setPreview((v) => !v)}
           />
@@ -1269,13 +1253,13 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
               </Tooltip>
             )}
             {!guest && !archived && "MediaRecorder" in globalThis && (
-              <ErrorBoundary fallback={null}>
+              <ErrorBoundary fallback={<span hidden />}>
                 <Suspense fallback={null}>
                   {/* A new conversation throws away a recording being made. */}
                   <VoiceButton
                     key={draftKey}
                     slot={voiceSlot}
-                    onSend={sendVoice}
+                    onSend={sendAlone}
                     onNote={setAttachmentNote}
                   />
                 </Suspense>

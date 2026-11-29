@@ -160,12 +160,9 @@ export const ERROR_CODES = [
 
   // GIF search (K21)
   "gifs_off",
-  "gif_key_missing",
-  "gif_address_missing",
+  "gif_setup_incomplete",
   "gif_not_allowed",
   "gif_provider_failed",
-  "gif_not_found",
-  "gif_too_large",
 
   // User groups
   "group_not_found",

@@ -58,7 +58,7 @@ export const IN_APP_COMMANDS = {
     roomOnly: false,
   },
   // Listed only while the workspace has GIFs on (K21).
-  gif: { description: "Find a GIF and send it", usageHint: "[words]", roomOnly: false },
+  gif: { description: "Send a GIF", usageHint: "[words]", roomOnly: false },
 } as const satisfies Record<string, InAppCommand>;
 
 export type InAppCommandName = keyof typeof IN_APP_COMMANDS;

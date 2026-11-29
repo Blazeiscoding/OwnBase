@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import {
-  GIF_PROVIDER_NAMES,
   slowmodeEvery,
   type AuditEntry,
   type GifProvider,
   type ID,
   type User,
 } from "@ownbase/protocol";
+import { GIF_PROVIDER_NAMES } from "@ownbase/protocol/gifProviders";
 import { ApiError } from "@ownbase/client-core";
 import { useClient, useWorkspace } from "../context.js";
 import { formatDay, formatTime, possessive } from "../lib/format.js";

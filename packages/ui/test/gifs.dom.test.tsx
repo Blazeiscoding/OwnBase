@@ -101,16 +101,14 @@ describe("Workspace settings, GIFs", () => {
 
   async function open(settings = kept) {
     const client = workspace(null);
-    vi.spyOn(client.api, "gifSettings").mockResolvedValue({ settings });
-    const save = vi.spyOn(client.api, "setGifSettings").mockImplementation(async (body) => ({
-      settings: {
-        ...settings,
-        provider: body.provider,
-        keys: { ...settings.keys, ...(body.provider && body.key ? { [body.provider]: true } : {}) },
-        address: body.address ?? settings.address,
-        rating: body.rating,
-        loading: body.loading,
-      },
+    vi.spyOn(gifSearchFor(client), "settings").mockResolvedValue(settings);
+    const save = vi.spyOn(gifSearchFor(client), "save").mockImplementation(async (body) => ({
+      ...settings,
+      provider: body.provider,
+      keys: { ...settings.keys, ...(body.provider && body.key ? { [body.provider]: true } : {}) },
+      address: body.address ?? settings.address,
+      rating: body.rating,
+      loading: body.loading ?? settings.loading,
     }));
     within_(client, <WorkspaceSettings onClose={() => {}} />);
     const dialog = screen.getByRole("dialog", { name: "Workspace settings" });
@@ -278,9 +276,9 @@ describe("/gif", () => {
   it("shows one GIF for the words, Shuffle shows the next, and Send sends the one shown", async () => {
     const client = workspace();
     vi.spyOn(gifSearchFor(client), "find").mockResolvedValue(page(1, 2));
-    const onSend = vi.fn();
-    const onCancel = vi.fn();
-    within_(client, <GifCommand words="cat" onSend={onSend} onCancel={onCancel} />);
+    const sendGif = vi.fn(() => true);
+    const onClose = vi.fn();
+    within_(client, <GifCommand words="cat" send={sendGif} onClose={onClose} />);
     const panel = screen.getByRole("group", { name: 'GIF for "cat"' });
     expect(panel).toHaveTextContent("Only you can see this.");
     const send = await within(panel).findByRole("button", { name: "Send" });
@@ -290,16 +288,17 @@ describe("/gif", () => {
     await user.click(within(panel).getByRole("button", { name: "Shuffle" }));
     expect(within(panel).getByRole("img", { name: "GIF: cat 2" })).toBeInTheDocument();
     await user.click(send);
-    expect(onSend).toHaveBeenCalledWith(expect.objectContaining({ id: "g2", title: "cat 2" }));
+    expect(sendGif).toHaveBeenCalledWith(expect.objectContaining({ id: "g2", title: "cat 2" }));
+    expect(onClose).toHaveBeenLastCalledWith(true);
     await user.keyboard("{Escape}");
-    expect(onCancel).toHaveBeenCalled();
+    expect(onClose).toHaveBeenLastCalledWith(false);
     expect(await accessibilityProblems(panel)).toEqual([]);
   });
 
   it("says plainly when nothing matched", async () => {
     const client = workspace();
     vi.spyOn(gifSearchFor(client), "find").mockResolvedValue({ gifs: [], next: null });
-    within_(client, <GifCommand words="zzzz" onSend={() => {}} onCancel={() => {}} />);
+    within_(client, <GifCommand words="zzzz" send={() => true} onClose={() => {}} />);
     expect(await screen.findByRole("alert")).toHaveTextContent(
       'No GIFs matched "zzzz". Try other words.',
     );
@@ -344,7 +343,7 @@ describe("a GIF in a message", () => {
       rating: "g",
     });
     const fetched = vi
-      .spyOn(client.api, "fetchMessageGif")
+      .spyOn(gifSearchFor(client), "messageGif")
       .mockResolvedValue(new Blob(["GIF89a"], { type: "image/gif" }));
     vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:gif" }));
     const tenor = {
@@ -364,7 +363,7 @@ describe("a GIF in a message", () => {
   it("comes through the server still once the workspace uses GIPHY, whose pictures load directly", async () => {
     const client = workspace(GIPHY_ON);
     const fetched = vi
-      .spyOn(client.api, "fetchMessageGif")
+      .spyOn(gifSearchFor(client), "messageGif")
       .mockResolvedValue(new Blob(["GIF89a"], { type: "image/gif" }));
     const direct = vi.fn();
     vi.stubGlobal("fetch", direct);

@@ -23,35 +23,6 @@ export type GifProvider = (typeof GIF_PROVIDERS)[number];
 export const isGifProvider = (value: unknown): value is GifProvider =>
   (GIF_PROVIDERS as readonly unknown[]).includes(value);
 
-/** Whether a provider's terms have each device search it, with the key, rather than the server. */
-export const searchesFromDevice = (provider: GifProvider): boolean => provider !== "tenor";
-
-/**
- * The servers GIPHY's and KLIPY's pictures come from, as their documents
- * name them. A GIF from either must have an address on one of these; the
- * apps' content security policy lets pictures load from them and no others.
- */
-export const GIF_MEDIA_HOSTS = {
-  giphy: { suffix: ".giphy.com" },
-  klipy: { hosts: ["static.klipy.com", "static1.klipy.com", "static2.klipy.com"] },
-} as const;
-
-/** Whether `host` serves GIPHY's or KLIPY's pictures. */
-export function isGifMediaHost(provider: "giphy" | "klipy", host: string): boolean {
-  const known = GIF_MEDIA_HOSTS[provider];
-  const name = host.toLowerCase();
-  return "suffix" in known
-    ? name.endsWith(known.suffix)
-    : (known.hosts as readonly string[]).includes(name);
-}
-
-/** What each provider is called in settings. */
-export const GIF_PROVIDER_NAMES: Record<GifProvider, string> = {
-  giphy: "GIPHY",
-  klipy: "KLIPY",
-  tenor: "Tenor-compatible service",
-};
-
 /** The most a GIF may be rated, on the scale of US films; each provider's own scale is mapped to it. */
 export const GIF_RATINGS = ["g", "pg", "pg-13"] as const;
 export type GifRating = (typeof GIF_RATINGS)[number];
@@ -125,18 +96,3 @@ export interface GifSettings {
 
 /** What the settings' test button heard: results, or why there were none, in plain words. */
 export type GifTestResult = { ok: true; count: number } | { ok: false; problem: string };
-
-/**
- * How big a GIF is drawn in a conversation: its own size, made smaller to fit
- * 320 by 280 pixels, never larger.
- */
-export function gifDisplaySize(gif: { width: number; height: number }) {
-  const scale = Math.min(1, 320 / gif.width, 280 / gif.height);
-  return { width: Math.round(gif.width * scale), height: Math.round(gif.height * scale) };
-}
-
-/**
- * The attribution line under a GIF: "via GIPHY". Each provider's terms ask
- * for its name to be shown with what it supplied.
- */
-export const gifAttribution = (gif: Pick<MessageGif, "source">): string => `via ${gif.source}`;

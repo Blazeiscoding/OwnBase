@@ -1117,6 +1117,15 @@
       "concepts": ["gifs", "privacy", "third-party terms"]
     },
     {
+      "path": "packages/protocol/src/gifProviders.ts",
+      "plain": "The GIF rules the server and the app's GIF parts share: which providers each device searches, whose servers their pictures come from, their names, a GIF's drawn size and its attribution line.",
+      "summary": "searchesFromDevice, GIF_MEDIA_HOSTS, isGifMediaHost, GIF_PROVIDER_NAMES, gifDisplaySize and gifAttribution (K21), imported as @ownbase/protocol/gifProviders.",
+      "details": [
+        "Its own entry rather than part of protocol's main one, so the app's first download does not carry it; only the GIF picker, /gif, a GIF in a message, settings and the server use it."
+      ],
+      "concepts": ["gifs", "third-party terms", "entry budget"]
+    },
+    {
       "path": "packages/protocol/src/errors.ts",
       "plain": "The list of every reason the server can give for turning a request down, so the app can only check for reasons that exist.",
       "summary": "ERROR_CODES and the ErrorCode type, used by the server's HttpError and the client's ApiError.",

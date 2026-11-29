@@ -1,9 +1,6 @@
 import {
   endpoints,
-  GIF_PROVIDER_NAMES,
   GIF_PROVIDERS,
-  isGifMediaHost,
-  searchesFromDevice,
   type GifChoice,
   type GifPage,
   type GifSettings,
@@ -11,6 +8,11 @@ import {
   type GifTestResult,
   type MessageGif,
 } from "@ownbase/protocol";
+import {
+  GIF_PROVIDER_NAMES,
+  isGifMediaHost,
+  searchesFromDevice,
+} from "@ownbase/protocol/gifProviders";
 import type { FastifyReply } from "fastify";
 import { requireVisibleMessage, type ServerContext } from "../core/context.js";
 import type { StoredGifs } from "../core/settings.js";
@@ -220,7 +222,7 @@ export function registerGifs(ctx: ServerContext) {
         });
       } catch (err) {
         if (err instanceof OutboundError && err.code === "too_large")
-          throw new HttpError(413, "gif_too_large", "That GIF is too large to show.");
+          throw new HttpError(413, "too_large", "That GIF is too large to show.");
         if (err instanceof OutboundError && err.code === "blocked_host")
           throw new HttpError(403, "gif_not_allowed", "That picture is not from a GIF service.");
         throw new HttpError(502, "gif_provider_failed", "The GIF could not be loaded just now.");
@@ -248,7 +250,8 @@ export function registerGifs(ctx: ServerContext) {
   route(endpoints.searchGifs, async ({ user: me, query }) => {
     const connection = requireServerSearch();
     ration("gifSearch", me.id);
-    return page(connection, "search", query.q, query.pos ?? null);
+    const words = query.q || null;
+    return page(connection, words ? "search" : "trending", words, query.pos ?? null);
   });
 
   route(endpoints.gifKey, async ({ reply }) => {
@@ -258,12 +261,6 @@ export function registerGifs(ctx: ServerContext) {
     if (!searchesFromDevice(gifs.provider!))
       throw new HttpError(409, "gif_not_allowed", "This workspace's server searches for GIFs.");
     return { key: gifs.keys[gifs.provider!]! };
-  });
-
-  route(endpoints.trendingGifs, async ({ user: me, query }) => {
-    const connection = requireServerSearch();
-    ration("gifSearch", me.id);
-    return page(connection, "trending", null, query.pos ?? null);
   });
 
   route(endpoints.gifMedia, async ({ reply, user: me, query }) => {
@@ -282,10 +279,10 @@ export function registerGifs(ctx: ServerContext) {
   route(endpoints.messageGif, async ({ reply, user: me, params }) => {
     const message = requireVisibleMessage(store, params.id, me);
     const gif = message.gif;
-    if (!gif) throw new HttpError(404, "gif_not_found", "That message has no GIF.");
+    if (!gif) throw new HttpError(404, "not_found", "That message has no GIF.");
     // GIPHY's and KLIPY's terms forbid passing their pictures on.
     if (gif.provider !== "tenor" || opts.isolated)
-      throw new HttpError(404, "gif_not_found", "This GIF loads from where it was sent.");
+      throw new HttpError(404, "not_found", "This GIF loads from where it was sent.");
     ration("gifMedia", me.id);
     // Checked against the service's servers when it was sent, and held to
     // that host still, whatever the workspace uses now.
@@ -311,18 +308,18 @@ export function registerGifs(ctx: ServerContext) {
       address = body.address || null;
       const checked = address ? readAddress(address) : null;
       if (checked && "problem" in checked)
-        throw new HttpError(400, "gif_address_missing", checked.problem);
+        throw new HttpError(400, "gif_setup_incomplete", checked.problem);
     }
     if (body.provider && !keys[body.provider])
       throw new HttpError(
         400,
-        "gif_key_missing",
+        "gif_setup_incomplete",
         `Enter the key from ${body.provider === "tenor" ? "the service" : GIF_PROVIDER_NAMES[body.provider]} first.`,
       );
     if (body.provider === "tenor" && !address)
       throw new HttpError(
         400,
-        "gif_address_missing",
+        "gif_setup_incomplete",
         "Enter the service's address, starting with https://.",
       );
     const next: StoredGifs = {

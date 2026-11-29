@@ -42,7 +42,7 @@ import { Lists } from "./lists.js";
 import { MessageActions, withSaved } from "./messageActions.js";
 import { Modals } from "./modals.js";
 import { LocalLedger } from "./localWork.js";
-import { FileCache, messageGifKey, previewImageKey } from "./fileCache.js";
+import { FileCache, previewImageKey } from "./fileCache.js";
 import { HistoryLoader } from "./historyLoader.js";
 import { AvatarCache } from "./avatars.js";
 import { ClientEmitter, type ClientEvents, type ClientListener } from "./events.js";
@@ -192,8 +192,7 @@ export class WorkspaceClient {
     for (const m of Object.values(this.state.messages)) {
       if (
         m.files.some((f) => f.id === fileId) ||
-        m.previews.some((p) => previewImageKey(p.id) === fileId) ||
-        messageGifKey(m.id) === fileId
+        m.previews.some((p) => previewImageKey(p.id) === fileId)
       )
         return { channelId: m.channelId, messageId: m.id, threadRootId: m.threadRootId };
     }
