@@ -2467,7 +2467,9 @@
       "path": "packages/ui/src/components/GifSlot.tsx",
       "plain": "Keeps a GIF's room in a message while the part that draws it arrives.",
       "summary": "GifSlot (K21): a lazily loaded GifImage, with a placeholder at the GIF's drawn size, so a workspace that never sends GIFs never downloads it and the timeline does not jump.",
-      "details": [],
+      "details": [
+        "Both a sent message and one still on its way draw their GIF through it, so the two are the same size and nothing moves when the message arrives."
+      ],
       "concepts": ["gifs", "lazy loading"]
     },
     {
