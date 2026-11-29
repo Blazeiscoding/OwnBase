@@ -1,16 +1,26 @@
 /*
- * The docs at /docs, on top of site.css. scripts/generate-docs-site.mjs writes
- * the pages from docs/DEPLOYMENT.md and docs/INTEGRATIONS.md. Sections on the
- * left, the page in the middle, its headings on the right; narrower, the
- * headings go above the page, and on a phone the sections fold away.
+ * The docs at docs.ownbase.site, on top of site.css. scripts/generate-docs-site.mjs
+ * writes the pages from the guides in docs/. The header stays at the top; under
+ * it, the guides on the left, the page in the middle, its headings on the
+ * right. Both side columns fit the window under the header and scroll on their
+ * own, without handing the scroll on to the page. Narrower, the headings go
+ * above the page, and on a phone the guides fold away and the header scrolls.
  */
 
 .docs-body {
   --link: #a8430b;
+  /* The header's height, and where the side columns stop under it. */
+  --head: 72px;
+  --stick: calc(var(--head) + 24px);
 }
 
+.docs-body .guide-head {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
 .docs-body .guide-head .nav {
-  height: 72px;
+  height: var(--head);
 }
 .nav-links a[aria-current="page"] {
   color: #fff;
@@ -25,10 +35,18 @@
   align-items: start;
   padding-block: 40px var(--section);
 }
+/*
+ * The search box stays put and the list of guides under it takes the rest of
+ * the window, scrolling inside itself. No overflow on the column itself: the
+ * search results open wider than it.
+ */
 .docs-side {
   grid-area: side;
   position: sticky;
-  top: 20px;
+  top: var(--stick);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - var(--stick) - 24px);
 }
 .docs-main {
   grid-area: main;
@@ -38,16 +56,18 @@
 .docs-toc {
   grid-area: toc;
   position: sticky;
-  top: 20px;
-  max-height: calc(100vh - 40px);
+  top: var(--stick);
+  max-height: calc(100dvh - var(--stick) - 24px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   font-size: 14px;
 }
 
 /* Search. Results open over the page, wider than the column they start in. */
 .docs-search {
   position: relative;
-  margin-bottom: 20px;
+  flex: none;
+  margin-bottom: 16px;
 }
 .docs-search input {
   width: 100%;
@@ -126,23 +146,56 @@
   color: inherit;
 }
 
-/* The sections. On a phone they fold under their summary. */
-.docs-nav > summary {
-  display: none;
-}
-.docs-nav nav {
-  max-height: calc(100vh - 110px);
+/*
+ * The guides, one fold each, the open page's guide unfolded. The list scrolls
+ * inside the column; on a phone docs.js folds it under the Guides button.
+ */
+.docs-nav {
+  flex: 0 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding-right: 4px;
 }
-.docs-group {
-  margin: 0 0 6px 10px;
-  color: var(--ink-3);
-  font-size: 13px;
-  font-weight: 650;
+.docs-fold + .docs-fold {
+  margin-top: 2px;
 }
-.docs-nav ul + .docs-group {
-  margin-top: 24px;
+.docs-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 620;
+  line-height: 1.35;
+  list-style: none;
+  cursor: pointer;
+}
+.docs-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.docs-fold > summary::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--ink-3);
+  border-bottom: 1.5px solid var(--ink-3);
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+.docs-fold[open] > summary::before {
+  transform: rotate(45deg);
+}
+.docs-fold > summary:hover {
+  background: rgb(29 27 51 / 0.06);
+}
+.docs-fold ul {
+  margin: 2px 0 10px 13px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
 }
 .docs-nav a,
 .docs-toc a {
@@ -199,7 +252,7 @@
   font-weight: 650;
   line-height: 1.2;
   letter-spacing: -0.02em;
-  scroll-margin-top: 16px;
+  scroll-margin-top: calc(var(--head) + 16px);
   text-wrap: balance;
 }
 .doc h1 {
@@ -330,17 +383,52 @@
   columns: 2 260px;
   column-gap: 32px;
 }
+/* The home page: one card per guide, the whole card a link to it. */
 .docs-guides {
   display: grid;
-  gap: 40px;
-  margin-top: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+  margin-top: 32px;
+}
+.docs-guide {
+  position: relative;
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+}
+.docs-guide:hover {
+  border-color: var(--ink-3);
+}
+.doc .docs-guide h2 {
+  margin: 0;
+  font-size: 20px;
 }
 .docs-guide h2 a {
   color: var(--ink);
   text-decoration: none;
 }
-.docs-guide h2 a:hover {
-  text-decoration: underline;
+.docs-guide h2 a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.docs-guide h2 a:focus-visible {
+  outline: none;
+}
+.docs-guide:has(a:focus-visible) {
+  outline: 2px solid var(--host);
+  outline-offset: 2px;
+}
+.doc .docs-guide p {
+  margin-top: 8px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.doc .docs-guide-count {
+  color: var(--ink-3);
+  font-size: 14px;
 }
 
 .docs-pager {
@@ -412,29 +500,60 @@
 }
 
 @media (max-width: 860px) {
+  /* A phone's window is short: the header scrolls away with the page. */
+  .docs-body {
+    --head: 0px;
+  }
+  .docs-body .guide-head {
+    position: static;
+  }
+  .docs-body .guide-head .nav {
+    height: 72px;
+  }
   .docs {
     display: block;
     padding-top: 20px;
   }
   .docs-side {
     position: static;
+    display: block;
+    max-height: none;
     margin-bottom: 28px;
   }
-  .docs-nav {
+  /* The [hidden] attribute shows and hides these, so neither sets display. */
+  .docs-nav-toggle {
+    width: 100%;
+    padding: 10px 14px;
     border: 1px solid var(--line);
     border-radius: 8px;
     background: var(--paper);
-  }
-  .docs-nav > summary {
-    display: list-item;
-    padding: 10px 14px;
     color: var(--ink);
+    font: inherit;
     font-weight: 600;
+    text-align: left;
     cursor: pointer;
   }
-  .docs-nav nav {
-    max-height: none;
-    padding: 0 4px 12px;
+  .docs-nav-toggle::after {
+    content: "";
+    float: right;
+    width: 7px;
+    height: 7px;
+    margin: 6px 4px 0 0;
+    border-right: 1.5px solid var(--ink-3);
+    border-bottom: 1.5px solid var(--ink-3);
+    transform: rotate(45deg);
+  }
+  .docs-nav-toggle[aria-expanded="true"]::after {
+    margin-top: 9px;
+    transform: rotate(-135deg);
+  }
+  .docs-nav {
+    overflow: visible;
+    margin-top: 8px;
+    padding: 8px 4px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--paper);
   }
   .docs-results {
     width: 100%;

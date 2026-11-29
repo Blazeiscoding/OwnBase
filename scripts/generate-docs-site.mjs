@@ -45,14 +45,14 @@ export const GUIDES = [
     folder: "using",
     short: "Using",
     about:
-      "Everyday OwnBase for members: messages, threads, channels, calls, voice messages, search and notifications.",
+      "For everyone in a workspace: messages, threads, channels, calls, voice messages, search and notifications.",
   },
   {
     source: "docs/ADMIN.md",
     folder: "admin",
     short: "Admin",
     about:
-      "Running a workspace: roles, invites, permissions, announcement channels, slowmode, time outs and the welcome message.",
+      "For owners and admins: roles, invites, permissions, announcement channels, slowmode, time outs and the welcome message.",
   },
   {
     source: "docs/DEPLOYMENT.md",
@@ -699,6 +699,8 @@ function layout({ title, about, url, assets, guides, current, main, toc }) {
     ([href, label]) =>
       `<li><a href="${href}"${label === "Docs" ? ' aria-current="page"' : ""}>${label}</a></li>`,
   ).join("\n          ");
+  // One fold per guide, only the open page's guide unfolded: four rows to
+  // choose from rather than every section of every guide at once.
   const sections = guides
     .map((guide) => {
       const link = (page) => {
@@ -706,10 +708,12 @@ function layout({ title, about, url, assets, guides, current, main, toc }) {
         const here = href === url ? ' aria-current="page"' : "";
         return `<li><a href="${href}"${here}>${escapeHtml(page ? page.title : "Overview")}</a></li>`;
       };
-      return `<p class="docs-group">${escapeHtml(guide.top.title)}</p>
-            <ul>
-              ${[link(null), ...guide.pages.map(link)].join("\n              ")}
-            </ul>`;
+      return `<details class="docs-fold"${guide === current ? " open" : ""}>
+              <summary>${escapeHtml(guide.top.title)}</summary>
+              <ul>
+                ${[link(null), ...guide.pages.map(link)].join("\n                ")}
+              </ul>
+            </details>`;
     })
     .join("\n            ");
   const inPage = toc?.length
@@ -766,12 +770,10 @@ ${url ? `    <meta property="og:url" content="${DOCS_URL}${url}" />\n` : ""}    
           <p class="docs-status" aria-live="polite"></p>
           <div class="docs-results" hidden></div>
         </div>
-        <details class="docs-nav" open>
-          <summary>All sections</summary>
-          <nav aria-label="Docs">
+        <button class="docs-nav-toggle" type="button" aria-expanded="true" aria-controls="docs-guides" hidden>Guides</button>
+        <nav id="docs-guides" class="docs-nav" aria-label="Docs">
             ${sections}
-          </nav>
-        </details>
+        </nav>
       </aside>
 ${inPage}
       <main id="main" class="docs-main">
@@ -892,9 +894,7 @@ ${guides
     (guide) => `          <section class="docs-guide" aria-labelledby="guide-${guide.folder}">
             <h2 id="guide-${guide.folder}"><a href="${pageUrl(guide)}">${escapeHtml(guide.top.title)}</a></h2>
             <p>${escapeHtml(guide.about)}</p>
-            <ul class="docs-list">
-              ${guide.pages.map((p) => `<li><a href="${pageUrl(guide, p)}">${escapeHtml(p.title)}</a></li>`).join("\n              ")}
-            </ul>
+            <p class="docs-guide-count">${guide.pages.length} sections</p>
           </section>`,
   )
   .join("\n")}

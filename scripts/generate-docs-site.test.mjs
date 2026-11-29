@@ -20,6 +20,9 @@ const byUrl = new Map(pages.map(([path, html]) => [urlOf(path), html]));
 const idsOf = (html) => new Set([...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
 // One pass, so "&amp;quot;" comes back as "&quot;", not as a quote.
 const decode = (text) => text.replace(/&(amp|quot);/g, (_, e) => (e === "amp" ? "&" : '"'));
+/** A guide's title, its one # heading. */
+const byFolder = (folder) =>
+  /^# (.+)$/m.exec(read(GUIDES.find((guide) => guide.folder === folder).source))[1];
 
 test("renders what the guides use", () => {
   const html = renderMarkdown(
@@ -178,6 +181,25 @@ test("each search result leads to its heading", () => {
       idsOf(html).has(id),
       `the index sends "${title}" to #${id}, which is not on its page`,
     );
+  }
+});
+
+test("the sidebar unfolds only the open page's guide, and lists each guide once", () => {
+  for (const [path, html] of pages) {
+    const folds = [...html.matchAll(/<details class="docs-fold"( open)?>\s*<summary>([^<]+)</g)];
+    assert.deepEqual(
+      folds.map((m) => m[2]),
+      GUIDES.map((guide) => byFolder(guide.folder)),
+      `${path} lists the guides in order`,
+    );
+    const open = folds.filter((m) => m[1]).map((m) => m[2]);
+    const folder = path.includes("/") ? path.split("/")[0] : null;
+    assert.deepEqual(open, folder ? [byFolder(folder)] : [], `${path} unfolds ${open}`);
+    // The open page's row is inside the unfolded guide.
+    if (folder) {
+      const unfolded = /<details class="docs-fold" open>([^]*?)<\/details>/.exec(html)[1];
+      assert.match(unfolded, /aria-current="page"/, `${path} marks its row`);
+    }
   }
 });
 

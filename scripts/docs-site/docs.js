@@ -1,8 +1,9 @@
 // The docs pages' script. scripts/generate-docs-site.mjs writes those pages
-// and the search index this reads. It does three things:
+// and the search index this reads. It does four things:
 //
 // - searches the index as you type, results grouped by page;
-// - folds the list of sections away on a phone, so the page starts with words;
+// - folds the list of guides away on a phone, so the page starts with words;
+// - scrolls that list, where it scrolls on its own, to this page's row;
 // - sends a link to a heading this page lacks, such as /#guests, to the
 //   page that has it, so an anchor from DEPLOYMENT.md keeps working here.
 //
@@ -52,12 +53,35 @@
   }
 
   const nav = document.querySelector(".docs-nav");
+  const toggle = document.querySelector(".docs-nav-toggle");
   const narrow = matchMedia("(max-width: 860px)");
-  if (nav) {
-    nav.open = !narrow.matches;
-    narrow.addEventListener("change", () => {
-      nav.open = !narrow.matches;
-    });
+  if (nav && toggle) {
+    // On a phone the list starts folded under the Guides button; wider, the
+    // button goes and the list stays. Without this script the list shows.
+    const fold = (folded) => {
+      nav.hidden = folded;
+      toggle.setAttribute("aria-expanded", String(!folded));
+    };
+    const fit = () => {
+      toggle.hidden = !narrow.matches;
+      fold(narrow.matches);
+    };
+    fit();
+    narrow.addEventListener("change", fit);
+    toggle.addEventListener("click", () => fold(!nav.hidden));
+    // The list scrolls inside its column: start it with this page's row in
+    // view, a third of the way down, moving the list and never the page.
+    // Again once the fonts are in, since they change how long titles wrap.
+    const here = nav.querySelector('a[aria-current="page"]');
+    const showHere = () => {
+      if (!here || nav.hidden || nav.scrollHeight <= nav.clientHeight) return;
+      const box = nav.getBoundingClientRect();
+      const row = here.getBoundingClientRect();
+      if (row.top >= box.top && row.bottom <= box.bottom) return;
+      nav.scrollTop += row.top - box.top - box.height / 3;
+    };
+    showHere();
+    document.fonts?.ready.then(showHere);
   }
 
   const box = document.querySelector(".docs-search");
