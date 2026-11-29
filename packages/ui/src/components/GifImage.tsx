@@ -21,7 +21,9 @@ const lessMotion = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)
  * the app that way comes through the server after all.
  */
 export function useGifSource(url: string, provider: GifChoice["provider"], messageId?: ID) {
-  const loading = useWorkspace((s) => s.gifs?.loading ?? "proxy");
+  // The workspace's choice is for its Tenor-compatible service; with GIFs off or
+  // another provider in use, an earlier service's GIFs come through the server.
+  const loading = useWorkspace((s) => (s.gifs?.provider === "tenor" ? s.gifs.loading : "proxy"));
   const device = searchesFromDevice(provider);
   const [direct, setDirect] = useState<{ url: string; src: string | null; failed: boolean }>();
   const tryDirect = !device && loading === "direct" && !direct?.failed;

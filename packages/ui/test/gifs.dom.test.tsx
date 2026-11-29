@@ -359,4 +359,23 @@ describe("a GIF in a message", () => {
     expect(fetched).toHaveBeenCalledWith("M9", expect.any(AbortSignal));
     expect(screen.getByText("via Gifbox")).toBeInTheDocument();
   });
+
+  it("comes through the server still once the workspace uses GIPHY, whose pictures load directly", async () => {
+    const client = workspace(GIPHY_ON);
+    const fetched = vi
+      .spyOn(client.api, "fetchMessageGif")
+      .mockResolvedValue(new Blob(["GIF89a"], { type: "image/gif" }));
+    const direct = vi.fn();
+    vi.stubGlobal("fetch", direct);
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:gif" }));
+    const tenor = {
+      ...sent,
+      provider: "tenor" as const,
+      url: "https://media.gifbox.example/1.gif",
+      source: "Gifbox",
+    };
+    within_(client, <GifImage gif={tenor} messageId="M9" />);
+    await waitFor(() => expect(fetched).toHaveBeenCalled());
+    expect(direct).not.toHaveBeenCalled();
+  });
 });
