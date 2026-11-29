@@ -49,8 +49,8 @@ of the strip of workspaces on the left.
 The sign-in page has up to three tabs:
 
 - **Sign in**, with your username and password.
-- **Create account.** Choose a **Username** (lowercase letters and numbers,
-  such as `maya` or `sam.r`), a **Display name** that everyone sees, and a
+- **Create account.** Choose a **Username** of lowercase letters and numbers,
+  such as `maya` or `sam.r`, a **Display name** that everyone sees, and a
   **Password** of at least 8 characters. Many workspaces also ask for an
   **Invite code**.
 - **Join as guest**, when the workspace allows guests. You give a display name
@@ -76,10 +76,10 @@ works once, for 30 minutes.
 The sidebar on the left holds everything you are in. At its top is the
 workspace's name, which opens the workspace menu. Under it:
 
-- **Jump to…** opens a box where you type a channel, a person or an action
-  (`Ctrl+K`).
-- **Unread only** hides every conversation with nothing new (`Ctrl+Shift+A`).
-  Press it again to show them all.
+- **Jump to…** opens a box where you type a channel, a person or an action.
+  `Ctrl+K` opens it too.
+- **Unread only** hides every conversation with nothing new. Press it, or
+  `Ctrl+Shift+A`, again to show them all.
 
 ### The top of the sidebar
 
@@ -92,8 +92,8 @@ workspace's name, which opens the workspace menu. Under it:
 
 Activity has five tabs: **All**, **Mentions**, **Threads**, **Reactions** and
 **Reminders**. Mentions includes messages that name you, @channel or @here, a
-group you are in, or one of your keywords (see
-[Notifications](#notifications)). Drafts are kept on the device where you
+group you are in, or one of your keywords. You set keywords in
+[Notifications](#notifications). Drafts are kept on the device where you
 wrote them.
 
 Two more panels open from elsewhere: **Files**, from a conversation's **More**
@@ -181,7 +181,7 @@ own messages, **Edit message**. Its last button, **More**, has the rest:
 
 - **Copy text** and **Copy link to message**
 - **Forward…**, to post it in another conversation
-- **Remind me about this…** (see [Sending later and reminders](#sending-later-and-reminders))
+- **Remind me about this…**, described in [Sending later and reminders](#sending-later-and-reminders)
 - **Mark unread from this message**
 - **Mute thread**, on a message with replies
 - **Pin to channel**. The pins show in a line under the conversation's header
@@ -221,29 +221,29 @@ colours:
 - Shell (`bash`, `sh`, `shell`), SQL, YAML (`yml`) and Dockerfile (`docker`)
 - Diff (`patch`), Markdown (`md`), Ruby (`rb`) and PHP
 
-Many other names, such as `kotlin`, `swift`, `toml` or `text`, are hidden as a
-label and shown without colours. Any other word on that first line stays as
-the first line of your code.
+OwnBase knows many more names, such as `kotlin`, `swift`, `toml` or `text`.
+It hides those and shows the code without colours. A word it does not know
+stays as the first line of your code.
 
 ## Files, pictures and voice messages
 
-To attach a file, press the **+** button (**Add to message**) and choose
+To attach a file, press the **+** button, **Add to message**, and choose
 **Upload a file**, drag files onto the conversation, or paste them. Each file
 can be up to 100 MB unless whoever runs the server set a different limit.
 OwnBase tells you as you attach a file that is too big, before it uploads.
-Pictures show in the conversation, and open larger when you click them.
+Pictures show in the conversation. Click one to see it larger.
 
 Guests cannot attach files.
 
 To find a file later, open **Files** from a conversation's **More** menu, or
-search for its name (see [Search and Jump to](#search-and-jump-to)).
+search for its name in [Search and Jump to](#search-and-jump-to).
 
 ### Recording a voice message
 
 The microphone button beside **Send message** is **Record a voice message**.
 
-- **With a mouse or keyboard**, press it once to start. Press it again (it now
-  says **Stop recording**) to stop.
+- **With a mouse or keyboard**, press it once to start. It turns into **Stop
+  recording**. Press it again to stop.
 - **On a touchscreen**, hold it while you talk and let go to stop. Slide your
   finger away to throw the recording out.
 
@@ -263,7 +263,7 @@ There are two ways to answer a message.
 
 ### Reply in thread
 
-**Reply in thread** (or `T` on a selected message) opens the thread beside the
+**Reply in thread**, or `T` on a selected message, opens the thread beside the
 conversation. Replies there stay out of the channel's main timeline, which
 shows a reply count under the message instead.
 
@@ -277,7 +277,7 @@ shows a reply count under the message instead.
 
 ### Reply in place
 
-**Reply** (or `Q`) answers a message where you are, quoting it above your
+**Reply**, or `Q`, answers a message where you are, quoting it above your
 message. The box shows "Replying to" and the person's name. Beside it, the
 **On** and **Off** button chooses whether they are notified. Press **Cancel
 reply** or `Esc` to stop replying.
@@ -297,11 +297,11 @@ chooses a skin tone.
 
 ### Custom emoji
 
-Custom emoji work like any other: type `:name:` or pick them from **Custom**.
+Custom emoji work like any other. Type `:name:` or pick them from **Custom**.
 If the workspace lets you, **Add emoji** in the picker adds one:
 
-1. **Choose a picture**: PNG, GIF, WebP or JPEG. Large still pictures are made
-   smaller. An animated GIF must be under 256 KB.
+1. **Choose a picture** takes a PNG, GIF, WebP or JPEG. OwnBase shrinks a
+   large still picture. An animated GIF must be under 256 KB.
 2. Give it a **Name** of up to 32 lowercase letters, numbers, `-` and `_`.
    People write it as `:name:`.
 
@@ -328,7 +328,7 @@ Your admins chose which; see [GIFs](ADMIN.md#gifs). Guests cannot send GIFs.
 
 ### Polls
 
-Press **+** (**Add to message**), then **Create a poll**, or type `/poll` and
+Press **+**, **Add to message**, then **Create a poll**. Or type `/poll` and
 your question.
 
 - The **Question** can be up to 300 characters.
@@ -390,8 +390,8 @@ Once you type something, a clock button, **Send later**, appears beside **Send
 message**. It offers:
 
 - **In 30 minutes** and **In an hour**
-- **This evening** (6 PM), while that is more than an hour away
-- **Tomorrow morning** and **Monday morning** (9 AM)
+- **This evening**, at 6 PM, while that is more than an hour away
+- **Tomorrow morning** and **Monday morning**, at 9 AM
 - A date and time of your own
 
 **Repeat** can make it go **Every day**, **Every weekday**, every week on that
@@ -487,8 +487,8 @@ Click the channel's name in its header, or choose **Channel details** in its
   person who made the channel, its managers and workspace admins can change
   them.
 - **Members** lists who is in it. Anyone in a channel can add people to it.
-- **Notifications** sets how this channel notifies you (see
-  [Notifications](#notifications)).
+- **Notifications** sets how this channel notifies you, as in
+  [Notifications](#notifications).
 
 **Leave channel** is on the **About** tab, and `/leave` does the same. After
 leaving a public channel you can join it again any time. After leaving a
@@ -626,8 +626,8 @@ Press the pin on someone's tile to keep them large.
 
 In the desktop app, **Share screen** opens **Share your screen**, with
 **Windows** and **Screens** tabs. Pick one, then press **Share window** or
-**Share screen**. You can set the **Resolution** (720p or 1080p) and **Frame
-rate** (15, 30 or 60 fps) before or during the share. 15 fps is best for text.
+**Share screen**. You can set the **Resolution**, 720p or 1080p, and the **Frame
+rate**, 15, 30 or 60 fps, before or during the share. 15 fps is best for text.
 On Linux with Wayland, the system's own picker opens instead.
 
 On Windows 10 version 2004 or later, the desktop app also has **Share sound**.
@@ -656,12 +656,12 @@ The call keys start as:
 **Change** beside each one sets another key. In a browser they work only while
 OwnBase's tab is in front. In the desktop app they work from any app, a game
 included. With another app in front, OwnBase cannot tell when you let go, so
-the push-to-talk key works as a switch there: press it once to talk and again
+the push-to-talk key works as a switch there. Press it once to talk and again
 to stop.
 
-The same settings page picks your microphone, speaker and camera, sets
-**Noise suppression** (**Strong**, **Standard** or **Off**), and has **Play
-test sound** and **Preview camera** to check them.
+The same settings page picks your microphone, speaker and camera, and sets
+**Noise suppression** to **Strong**, **Standard** or **Off**. **Play test
+sound** and **Preview camera** check them.
 
 ## Notifications
 
@@ -690,10 +690,10 @@ standing out. **Mute** in the row's menu and `/mute` do the same.
 ### Pausing
 
 - The bell beside your name at the bottom of the sidebar is **Pause
-  notifications**: **30 minutes**, **1 hour**, or until 9:00 the next morning.
-  A pause covers every device you use.
+  notifications**. It pauses them for **30 minutes**, **1 hour**, or until 9:00
+  the next morning, on every device you use.
 - **Notification schedule** pauses them by itself outside the hours you set,
-  **Every day**, on **Weekdays**, or on days of your choosing (**Custom**).
+  **Every day**, on **Weekdays**, or on the days you pick under **Custom**.
 
 ### On this device
 
@@ -703,7 +703,7 @@ standing out. **Mute** in the row's menu and `/mute` do the same.
   OwnBase is open in a tab.
 - **Notify me when OwnBase is closed** keeps them coming with every tab closed,
   on desktop browsers and Android. On an iPhone or iPad it works only from the
-  home screen (**Share**, then **Add to Home Screen**). It needs the workspace to
+  home screen, after **Share**, then **Add to Home Screen**. It needs the workspace to
   be on an `https://` address.
 
 **What notifications show** chooses how much a notification says: **The
@@ -729,7 +729,7 @@ A status is an emoji and a few words, such as "🍜 Out for lunch". Set one from
 the account menu, which offers **In a meeting**, **Heads down**, **Out for
 lunch**, **On holiday** and **Off sick**, or write your own in **Profile and
 status**. **Clear after** takes it away by itself after **30 minutes**, **1
-hour**, **Today** or **This week**, or never (**Don't clear**). **Clear
+hour**, **Today** or **This week**. **Don't clear** keeps it. **Clear
 status** removes it now.
 
 ### Away and active
@@ -766,7 +766,7 @@ search box finds any setting by name. Its sections:
 **Density** is **Comfortable** or **Compact**, which fits more messages on the
 screen. **Text size** makes messages and the message box **Smaller**,
 **Default**, **Larger** or **Largest**. These choices belong to the device you
-make them on. To switch theme quickly, search `Ctrl+K` for "theme".
+make them on. To switch theme from anywhere, type "theme" in `Ctrl+K`.
 
 ### Signing out
 

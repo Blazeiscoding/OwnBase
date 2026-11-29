@@ -36,7 +36,7 @@ member needs their own permission from People as well; see
 [Letting members invite](#letting-members-invite).
 
 Admins do not see private channels or direct messages they are not in. The one
-exception is a reported message: the report shows it to admins, wherever it was
+exception is a reported message. The report shows it to admins, wherever it was
 posted.
 
 A guest joins with a name only, stays for 24 hours and sees public channels.
@@ -80,8 +80,7 @@ Enterprise license also sees **Sign-in** and **Compliance**. Choices save the
 moment you make them, and the window says "Saved". The name, the welcome
 message and the GIF settings are typed, so they have a **Save** button.
 
-Every change on these tabs is recorded in
-[Recent changes](#recent-changes).
+[Recent changes](#recent-changes) records every change on these tabs.
 
 ### General
 
@@ -204,9 +203,9 @@ says, and the links members already made stop working until you choose
 - **Create public channels.** Guests never can.
 - **Create private channels.** Guests never can.
 - **Use @channel and @here.** This also covers @everyone. With **Owners and
-  admins**, a message from anyone else that uses one of them is not sent: the
-  server refuses it and the person sees why. An edit that adds one is refused
-  the same way. In a direct message these words notify nobody, so they always
+  admins**, the server refuses a message from anyone else that uses one of them,
+  and the person sees why. It refuses an edit that adds
+  one the same way. In a direct message these words notify nobody, so they always
   pass. With **Everyone**, guests may use them too.
 - **Invite people to the workspace.** See [Letting members invite](#letting-members-invite).
 
@@ -272,8 +271,8 @@ admin, not a guest or an app. You become an admin. Only the new owner can
 transfer ownership again.
 
 If the owner loses access to their account, someone with access to the server
-can run `ownbase-server recover` there while the server is stopped. It is
-recorded as done by the host.
+can run `ownbase-server recover` there while the server is stopped. Recent
+changes shows it as done by the host.
 
 ## Time outs
 
@@ -302,9 +301,8 @@ They see when the time out ends, and your reason if you gave one.
 A time out does not take someone out of a call they are already in. It only
 stops them starting or joining one.
 
-It ends by itself at its time. To end it early, choose **End time out**. Both
-the time out and its early end are recorded in
-[Recent changes](#recent-changes).
+It ends by itself at its time. To end it early, choose **End time out**.
+[Recent changes](#recent-changes) records both the time out and its early end.
 
 ## Announcement channels and slowmode
 
@@ -319,8 +317,8 @@ makes it an announcement channel:
 
 - Only the channel's creator and managers, and workspace owners and admins,
   post in its timeline.
-- Everyone else can still react and reply in threads. A reply that is also sent
-  to the channel counts as posting there and is refused.
+- Everyone else can still react and reply in threads. A reply also sent to
+  the channel counts as posting there, and the server refuses it.
 - Apps that were added to the channel can post.
 
 Members see the rule on the channel's **About** tab: "Channel managers and
@@ -342,8 +340,8 @@ tab then says, for example, "One message every 5 minutes."
   wait.
 
 Someone who has to wait keeps what they typed in the message box and sees how
-long is left. Changes to slowmode are recorded in
-[Recent changes](#recent-changes).
+long is left. [Recent changes](#recent-changes) records
+each change to slowmode.
 
 ## Reported messages
 
@@ -358,10 +356,10 @@ menu. Each one shows the message, where it was posted, and who reported it and
 why, even in a conversation you are not in. If its author deleted it, it says
 so. You can:
 
-- **Dismiss**: the message stays.
-- **Remove message**: it is removed for everyone, along with the replies in its
+- **Dismiss** closes the report and leaves the message.
+- **Remove message** removes it for everyone, along with the replies in its
   thread.
-- **Remove and deactivate**, followed by the author's name: removes the message
+- **Remove and deactivate**, followed by the author's name, removes the message
   and deactivates the author. When the message is already gone, this is
   **Deactivate** and the name. Deactivating follows the rules in
   [Managing people](#managing-people), so only the owner can deactivate an
@@ -383,7 +381,7 @@ gets once. It is off until you turn it on.
 3. Check **Preview**, then press **Save**.
 
 The message comes from an account named after the workspace. Someone who joins
-gets it as their account is made. Someone added by single sign-on or SCIM gets
+gets it when they create their account. Someone added by single sign-on or SCIM gets
 it the first time they sign in. Guests do not get one. Turning it off keeps the
 words for next time.
 
@@ -412,9 +410,9 @@ workspace menu, or **Make a group** and **Manage groups** at the foot of People.
 **New group** asks for:
 
 - **Name**, such as Design.
-- **Handle**, the word people type after @. It is made from the name until you
-  type one: 2 to 32 lowercase letters, digits, dots, dashes or underscores,
-  starting with a letter or digit. People and groups share one set of handles.
+- **Handle**, the word people type after @. OwnBase fills it in from the name
+  until you type one. It takes 2 to 32 lowercase letters, digits, dots, dashes
+  or underscores, and starts with a letter or digit. People and groups share one set of handles.
 - **Description**, optional, shown beside its name.
 - **Add people**, to choose who is in it.
 
@@ -437,16 +435,16 @@ custom emoji but never add them.
 - A workspace holds up to 1,000 custom emoji.
 
 Whoever added an emoji can remove it, and so can owners and admins. Messages
-and reactions that used it then show `:name:` as text, and this cannot be
-undone. Adding and removing emoji are recorded in
-[Recent changes](#recent-changes).
+and reactions that used it then show `:name:` as text, and there is no undo.
+[Recent changes](#recent-changes) records emoji added and removed.
 
 ## GIFs
 
 GIFs are off until an owner or admin sets them up in **Workspace settings →
 GIFs**. Choose a **Provider**:
 
-- **Off**: nobody can search for or send GIFs. GIFs already sent stay.
+- **Off**, the default. Nobody can search for or send GIFs. GIFs already sent
+  stay.
 - **GIPHY**, with a key from developers.giphy.com.
 - **KLIPY**, with a key from partner.klipy.com.
 - **Tenor-compatible service**, such as Gifbox or one you host. Enter its
@@ -455,8 +453,8 @@ GIFs**. Choose a **Provider**:
 Then:
 
 - **Where searches run** appears for GIPHY and KLIPY. **Each person's app**
-  follows their terms: each app searches the provider, so the provider sees
-  each person's address, and members can see the key. Give the provider a key
+  follows their terms. Each app searches the provider itself, so the provider
+  sees each person's address, and members can see the key. Give the provider a key
   you use for nothing else. **This server only** keeps the key and people's
   addresses on the server, but goes against GIPHY's and KLIPY's terms, and they
   may limit or block the key.
@@ -467,7 +465,7 @@ Then:
 - **Test** runs one search and says whether it worked.
 
 Press **Save**. The settings never show a saved key, only that one is saved.
-Each change is recorded in Recent changes, without the key. The details of
+Recent changes records each change, without the key. The details of
 each provider are in [GIFs](INTEGRATIONS.md#gifs) and
 [Where searches run](INTEGRATIONS.md#where-searches-run).
 

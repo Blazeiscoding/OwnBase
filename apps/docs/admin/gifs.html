@@ -5,10 +5,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>GIFs · Running a workspace · OwnBase docs</title>
-    <meta name="description" content="GIFs are off until an owner or admin sets them up in Workspace settings → GIFs. Choose a Provider: Off: nobody can search for or send GIFs. GIFs already…" />
+    <meta name="description" content="GIFs are off until an owner or admin sets them up in Workspace settings → GIFs. Choose a Provider: Off, the default. Nobody can search for or send GIFs.…" />
     <link rel="canonical" href="https://docs.ownbase.site/admin/gifs" />
     <meta property="og:title" content="GIFs · Running a workspace · OwnBase docs" />
-    <meta property="og:description" content="GIFs are off until an owner or admin sets them up in Workspace settings → GIFs. Choose a Provider: Off: nobody can search for or send GIFs. GIFs already…" />
+    <meta property="og:description" content="GIFs are off until an owner or admin sets them up in Workspace settings → GIFs. Choose a Provider: Off, the default. Nobody can search for or send GIFs.…" />
     <meta property="og:type" content="article" />
     <meta property="og:url" content="https://docs.ownbase.site/admin/gifs" />
     <meta property="og:site_name" content="OwnBase" />
@@ -20,7 +20,7 @@
     <link rel="stylesheet" href="/docs.css?v=30dafeac35" />
     <script src="/docs.js?v=c3f3b52d9d" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=aa5913c36d" data-guide="admin">
+  <body class="docs-body" data-search="/search.json?v=733e5d341f" data-guide="admin">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="guide-head">
@@ -152,7 +152,8 @@
 <p>GIFs are off until an owner or admin sets them up in <strong>Workspace settings →
 GIFs</strong>. Choose a <strong>Provider</strong>:</p>
 <ul>
-<li><strong>Off</strong>: nobody can search for or send GIFs. GIFs already sent stay.</li>
+<li><strong>Off</strong>, the default. Nobody can search for or send GIFs. GIFs already sent
+stay.</li>
 <li><strong>GIPHY</strong>, with a key from developers.giphy.com.</li>
 <li><strong>KLIPY</strong>, with a key from partner.klipy.com.</li>
 <li><strong>Tenor-compatible service</strong>, such as Gifbox or one you host. Enter its
@@ -161,8 +162,8 @@ GIFs</strong>. Choose a <strong>Provider</strong>:</p>
 <p>Then:</p>
 <ul>
 <li><strong>Where searches run</strong> appears for GIPHY and KLIPY. <strong>Each person&#39;s app</strong>
-follows their terms: each app searches the provider, so the provider sees
-each person&#39;s address, and members can see the key. Give the provider a key
+follows their terms. Each app searches the provider itself, so the provider
+sees each person&#39;s address, and members can see the key. Give the provider a key
 you use for nothing else. <strong>This server only</strong> keeps the key and people&#39;s
 addresses on the server, but goes against GIPHY&#39;s and KLIPY&#39;s terms, and they
 may limit or block the key.</li>
@@ -173,7 +174,7 @@ server</strong> or <strong>Straight from the service</strong>.</li>
 <li><strong>Test</strong> runs one search and says whether it worked.</li>
 </ul>
 <p>Press <strong>Save</strong>. The settings never show a saved key, only that one is saved.
-Each change is recorded in Recent changes, without the key. The details of
+Recent changes records each change, without the key. The details of
 each provider are in <a href="/integrations/gifs#gifs">GIFs</a> and
 <a href="/integrations/gifs#where-searches-run">Where searches run</a>.</p>
         </article>
