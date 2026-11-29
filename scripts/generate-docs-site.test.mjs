@@ -20,6 +20,9 @@ const byUrl = new Map(pages.map(([path, html]) => [urlOf(path), html]));
 const idsOf = (html) => new Set([...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
 // One pass, so "&amp;quot;" comes back as "&quot;", not as a quote.
 const decode = (text) => text.replace(/&(amp|quot);/g, (_, e) => (e === "amp" ? "&" : '"'));
+/** A guide's title, its one # heading. */
+const byFolder = (folder) =>
+  /^# (.+)$/m.exec(read(GUIDES.find((guide) => guide.folder === folder).source))[1];
 
 test("renders what the guides use", () => {
   const html = renderMarkdown(
@@ -178,6 +181,54 @@ test("each search result leads to its heading", () => {
       idsOf(html).has(id),
       `the index sends "${title}" to #${id}, which is not on its page`,
     );
+  }
+});
+
+test("the sidebar unfolds only the open page's guide, and lists each guide once", () => {
+  for (const [path, html] of pages) {
+    const folds = [...html.matchAll(/<details class="docs-fold"( open)?>\s*<summary>([^<]+)</g)];
+    assert.deepEqual(
+      folds.map((m) => m[2]),
+      GUIDES.map((guide) => byFolder(guide.folder)),
+      `${path} lists the guides in order`,
+    );
+    const open = folds.filter((m) => m[1]).map((m) => m[2]);
+    const folder = path.includes("/") ? path.split("/")[0] : null;
+    assert.deepEqual(open, folder ? [byFolder(folder)] : [], `${path} unfolds ${open}`);
+    // A section page unfolds the one group holding its row; an overview, none.
+    const groups = [...html.matchAll(/<details class="docs-group" open>([^]*?)<\/details>/g)];
+    const section = folder && !path.endsWith("index.html");
+    assert.equal(groups.length, section ? 1 : 0, `${path} unfolds ${groups.length} groups`);
+    if (section) assert.match(groups[0][1], /aria-current="page"/, `${path} marks its row`);
+  }
+});
+
+test("every section is in exactly one small group, and the groups set the order", () => {
+  for (const guide of GUIDES) {
+    const headings = [...read(guide.source).matchAll(/^## (.+)$/gm)].length;
+    const grouped = guide.groups.flatMap(([, slugs]) => slugs);
+    assert.equal(grouped.length, headings, `${guide.source}: ${grouped.length} of ${headings}`);
+    assert.equal(new Set(grouped).size, grouped.length, `${guide.source}: a section twice`);
+    for (const [title, slugs] of guide.groups)
+      assert.ok(slugs.length <= 7, `${guide.source}: "${title}" has ${slugs.length} sections`);
+    // Next on each page leads to the next section in group order.
+    const index = byUrl.get(`/${guide.folder}/`);
+    let at = index;
+    for (const slug of grouped) {
+      const next = /<a class="docs-next" href="([^"]+)"/.exec(at)?.[1];
+      assert.equal(next, `/${guide.folder}/${slug}`, `${guide.folder}: Next leads to ${next}`);
+      at = byUrl.get(next);
+    }
+  }
+  // A section in no group fails the build, naming it.
+  const missing = GUIDES[0].groups.map(([title, slugs]) => [title, [...slugs]]);
+  missing[0][1].pop();
+  const saved = GUIDES[0].groups;
+  GUIDES[0].groups = missing;
+  try {
+    assert.throws(() => buildSite(root), /is in no group: add "finding-your-way-around"/);
+  } finally {
+    GUIDES[0].groups = saved;
   }
 });
 
