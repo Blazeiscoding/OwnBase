@@ -131,7 +131,7 @@ A release's notes open with "What changed": one line for each pull request merge
 
 ## The Atlas workflow
 
-`.github/workflows/atlas.yml` runs after every push to `main`. It builds the project atlas and uploads it to `https://dl.ownbase.site/atlas/index.html` in the R2 bucket the downloads use, with the release's R2 keys, overwriting the copy before. The atlas is 17 MB and changes with any file, so it is not in the repository: until 2026-11-17 a copy was committed after every merge, and those copies are most of the repository's size. `pnpm visualizer:build` makes a local copy at `docs/PROJECT-VISUALIZER.html`, which git ignores. The same run rebuilds the docs pages in `apps/site/docs` and `apps/site/sitemap.xml` and commits them to `main` when they changed, without `[skip ci]`, so Cloudflare Pages deploys them.
+`.github/workflows/atlas.yml` runs after every push to `main`. It builds the project atlas and uploads it to `https://dl.ownbase.site/atlas/index.html` in the R2 bucket the downloads use, with the release's R2 keys, overwriting the copy before. The atlas is 17 MB and changes with any file, so it is not in the repository: until 2026-11-17 a copy was committed after every merge, and those copies are most of the repository's size. `pnpm visualizer:build` makes a local copy at `docs/PROJECT-VISUALIZER.html`, which git ignores. The same run rebuilds the docs site in `apps/docs` (served at `https://docs.ownbase.site` by its own Cloudflare Pages project, `ownbase-docs`) and commits it to `main` when it changed, without `[skip ci]`, so Cloudflare Pages deploys it.
 
 ## Soak
 

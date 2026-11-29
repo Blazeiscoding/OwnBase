@@ -1,0 +1,7 @@
+# The docs moved to their own site, docs.ownbase.site (apps/docs, written by
+# scripts/generate-docs-site.mjs). Old links keep their page: the docs site
+# serves the same paths without the /docs prefix. A #heading stays in the
+# browser and survives the redirect. Cloudflare Pages reads this file and does
+# not publish it.
+/docs https://docs.ownbase.site/ 301
+/docs/* https://docs.ownbase.site/:splat 301

@@ -3,7 +3,7 @@
 # generator, which CodeQL reads anyway.
 name: OwnBase CodeQL config
 paths-ignore:
-  - apps/site/docs
+  - apps/docs
   - packages/ui/src/lib/emojiData.json
   - packages/ui/src/emoji.css
   - packages/server/src/import/slackEmoji.json

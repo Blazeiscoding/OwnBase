@@ -1924,7 +1924,7 @@ names. Add emoji under those names and the messages show them.
 
 Slack's export holds no user groups. A message that mentions one keeps its words,
 such as @design, as text, and notifies nobody. Make the group again under
-**People → Groups** for new messages.
+**Groups** in the workspace menu for new messages.
 
 The import reads a zip of up to 64 GB and 2 million files, up to 256 MB in one JSON
 file. About seven minutes per million messages on a recent desktop, more with
@@ -2366,6 +2366,11 @@ administrators under **People → Show recent changes**:
   settings**, or by the desktop app that hosts it, recorded as done by the host.
 - the owner making and downloading a copy of the workspace.
 - making, changing and deleting user groups: their handle, name and who is in them.
+- timing someone out and ending a time out early, and resolving a reported message.
+- changing a channel's slowmode.
+- adding and removing custom emoji, and changing who may add them.
+- changing the workspace's permissions, icon, welcome message, link previews and GIF
+  settings.
 - with an Enterprise license, turning single sign-on (OpenID Connect or SAML) or SCIM
   provisioning on or off, changing their settings, and making a new SCIM token, as well
   as the [compliance](#compliance-legal-hold-export-and-sending-the-record) changes.
@@ -2451,9 +2456,11 @@ How it behaves:
 When the workspace takes people with an invite only (`--invite-only` on a new
 workspace, or **People with an invite** in Workspace settings), everyone after
 the owner needs an invite code to create an account. Owners and administrators can make codes from **Invite people**. A
-member needs an administrator to select **People → Allow inviting** first;
-**Stop inviting** removes that permission. Apps cannot create invite codes.
-The dialog's codes last seven days. The same dialog lists codes: every code for an administrator, and
+member needs an administrator to select **Let them invite people** on them in
+**People** first; **Stop them inviting people** removes that permission. Apps
+cannot create invite codes. A code lasts seven days unless whoever makes it
+chooses otherwise: 1 hour, 1 day, 7 days, 30 days or Never, and a limit on how
+many people it lets in. The same dialog lists codes: every code for an administrator, and
 only their own for a member, since a code is what lets a stranger in. Each shows
 how many times it has been used and whether it still works.
 
@@ -2506,7 +2513,8 @@ invited accounts.
 
 ## User groups
 
-Owners and administrators make user groups under **People → Groups**: a handle
+Owners and administrators make user groups under **Groups** in the workspace
+menu, or **Make a group** in **People**: a handle
 such as `design`, a name, and the people in it. Any member can then mention
 `@design` in a message. That notifies each person in the group who is in the
 conversation and whose account is active, exactly as mentioning each by name

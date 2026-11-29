@@ -49,7 +49,7 @@ test("the snapshot includes tracked inputs, excludes private/build data, and pre
   const tracked = git(root, "ls-files", "-z").split("\0").filter(Boolean);
   for (const path of tracked) {
     // The docs pages are written from docs/*.md, which the atlas holds already.
-    const docsPage = path.startsWith("apps/site/docs/");
+    const docsPage = path.startsWith("apps/docs/");
     if (path !== outputPath && !docsPage)
       assert.ok(byPath.has(path), `Missing tracked input: ${path}`);
     if (docsPage) assert.ok(!byPath.has(path), `The atlas holds the docs page ${path}`);

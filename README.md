@@ -14,8 +14,10 @@ OwnBase is early-stage and independently developed, under the
 which is source-available under its own license. It is not affiliated with Slack or
 Salesforce.
 
-- [The docs at ownbase.site](https://ownbase.site/docs/): the two guides below as
+- [The docs at docs.ownbase.site](https://docs.ownbase.site/): the four guides below as
   pages you can search
+- [Using OwnBase](docs/USING.md), for members
+- [Running a workspace](docs/ADMIN.md), for owners and admins
 - [Deployment and backups](docs/DEPLOYMENT.md)
 - [Integration API contract](docs/INTEGRATIONS.md)
 - [Project atlas](https://dl.ownbase.site/atlas/index.html), an interactive guide
@@ -649,7 +651,7 @@ icons. Normal packaging uses the checked-in assets and does not need this step.
 - **Done lately.** Browser notifications while OwnBase is closed, moving in from
   Slack and taking a workspace out in Slack's format, a Windows app that updates
   itself, encrypted backups, search in Chinese, Japanese, Korean and Thai, a
-  tested container image for amd64 and arm64, [the docs site](https://ownbase.site/docs/),
+  tested container image for amd64 and arm64, [the docs site](https://docs.ownbase.site/),
   and SCIM, SAML and compliance tools in the Enterprise edition.
 - **Later.** An SFU for larger huddles, optional Postgres and S3, signed builds,
   a Linux desktop app, email, and translations.

@@ -3,7 +3,7 @@
 //
 // - searches the index as you type, results grouped by page;
 // - folds the list of sections away on a phone, so the page starts with words;
-// - sends a link to a heading this page lacks, such as /docs/#guests, to the
+// - sends a link to a heading this page lacks, such as /#guests, to the
 //   page that has it, so an anchor from DEPLOYMENT.md keeps working here.
 //
 // A classic deferred script, like scene.js: the site's policy allows scripts

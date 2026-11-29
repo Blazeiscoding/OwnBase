@@ -11,7 +11,7 @@ const outputPath = "docs/PROJECT-VISUALIZER.html";
  * The docs pages, written from docs/*.md by scripts/generate-docs-site.mjs.
  * Left out so the atlas does not hold the guides twice.
  */
-const isDocsPage = (path) => path.startsWith("apps/site/docs/");
+const isDocsPage = (path) => path.startsWith("apps/docs/");
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 const read = (path) => readFileSync(resolve(root, path), "utf8").replace(/\r\n/g, "\n");
 const hash = (value) => createHash("sha256").update(value).digest("hex");
