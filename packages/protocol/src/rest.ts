@@ -34,6 +34,7 @@ import {
   GIF_PROVIDERS,
   GIF_QUERY_MAX,
   GIF_RATINGS,
+  GIF_SEARCHES,
 } from "./gifs.js";
 import {
   CHANNEL_DESCRIPTION_MAX,
@@ -649,6 +650,8 @@ export const gifSettingsBody = z.object({
   address: z.string().trim().max(GIF_ADDRESS_MAX).optional(),
   rating: z.enum(GIF_RATINGS),
   loading: z.enum(GIF_LOADING),
+  /** Where GIPHY and KLIPY are searched (K21b); left out, the kept choice stays. */
+  searches: z.enum(GIF_SEARCHES).optional(),
 });
 
 /** One search with these settings, before or after saving; with no key, the kept one. */
@@ -657,6 +660,8 @@ export const gifTestBody = z.object({
   key: z.string().trim().max(GIF_KEY_MAX).optional(),
   address: z.string().trim().max(GIF_ADDRESS_MAX).optional(),
   rating: z.enum(GIF_RATINGS),
+  /** Where GIPHY or KLIPY would be searched, so the test runs from there (K21b). */
+  searches: z.enum(GIF_SEARCHES).optional(),
 });
 
 /** `GET /api/gifs`: words to search for, none for what is popular, and where a page starts. */

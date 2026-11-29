@@ -10,6 +10,10 @@
  * such as Gifbox allows a server to call it, so there the server makes every
  * search with a key no client sees, keeps results ten minutes, and can pass
  * the pictures on so the service never sees readers' addresses.
+ *
+ * An owner or admin may still have the server search GIPHY or KLIPY and pass
+ * their pictures on, as for a Tenor-compatible service (K21b). That goes
+ * against those providers' terms, so it is a choice, never the default.
  */
 
 /**
@@ -33,6 +37,14 @@ export type GifRating = (typeof GIF_RATINGS)[number];
  */
 export const GIF_LOADING = ["proxy", "direct"] as const;
 export type GifLoading = (typeof GIF_LOADING)[number];
+
+/**
+ * Where GIPHY and KLIPY are searched and their pictures loaded from: each
+ * member's app, as their terms ask, or this server only, which keeps readers'
+ * addresses and the key from them but goes against those terms.
+ */
+export const GIF_SEARCHES = ["device", "server"] as const;
+export type GifSearches = (typeof GIF_SEARCHES)[number];
 
 /** The longest search a person can type. */
 export const GIF_QUERY_MAX = 100;
@@ -76,7 +88,13 @@ export interface GifPage {
 export interface GifsOn {
   provider: GifProvider;
   source: string;
-  /** Always `direct` for GIPHY and KLIPY, whose terms forbid passing pictures on. */
+  /**
+   * Where GIPHY and KLIPY are searched and their GIFs, sent ones too, are
+   * loaded from, kept while another provider is in use. A Tenor-compatible
+   * service is always searched by the server.
+   */
+  searches: GifSearches;
+  /** `direct` for GIPHY and KLIPY searched from each device, `proxy` when the server searches them. */
   loading: GifLoading;
   /** The most a GIF may be rated; devices searching GIPHY or KLIPY ask for no more. */
   rating: GifRating;
@@ -92,6 +110,8 @@ export interface GifSettings {
   address: string | null;
   rating: GifRating;
   loading: GifLoading;
+  /** Where GIPHY and KLIPY are searched: `device` unless an owner or admin chose this server. */
+  searches: GifSearches;
 }
 
 /** What the settings' test button heard: results, or why there were none, in plain words. */

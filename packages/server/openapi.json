@@ -7999,6 +7999,13 @@
               "proxy",
               "direct"
             ]
+          },
+          "searches": {
+            "type": "string",
+            "enum": [
+              "device",
+              "server"
+            ]
           }
         },
         "required": [
@@ -8032,6 +8039,13 @@
               "g",
               "pg",
               "pg-13"
+            ]
+          },
+          "searches": {
+            "type": "string",
+            "enum": [
+              "device",
+              "server"
             ]
           }
         },

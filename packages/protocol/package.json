@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./rest": "./src/rest.ts",
     "./gifProviders": "./src/gifProviders.ts",
+    "./gifSources": "./src/gifSources.ts",
     "./desktop": "./src/desktop.ts"
   },
   "scripts": {

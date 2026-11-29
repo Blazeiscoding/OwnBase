@@ -3,10 +3,15 @@
  * protocol's main entry so the app's first download does not carry them:
  * only the GIF picker, /gif, a GIF in a message and settings use them.
  */
-import type { GifProvider, MessageGif } from "./gifs.js";
+import type { GifProvider, GifsOn, MessageGif } from "./gifs.js";
 
-/** Whether a provider's terms have each device search it, with the key, rather than the server. */
-export const searchesFromDevice = (provider: GifProvider): boolean => provider !== "tenor";
+/**
+ * Whether each device searches the provider in use, with the key, rather than
+ * the server: GIPHY and KLIPY, as their terms ask, unless the workspace has
+ * chosen to route them through its server.
+ */
+export const searchesFromDevice = (gifs: Pick<GifsOn, "provider" | "searches">): boolean =>
+  gifs.provider !== "tenor" && gifs.searches === "device";
 
 /**
  * The servers GIPHY's and KLIPY's pictures come from, as their documents

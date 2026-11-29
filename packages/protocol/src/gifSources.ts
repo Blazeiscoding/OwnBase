@@ -1,10 +1,12 @@
-import { type GifPage, type GifRating, type GifResult } from "@ownbase/protocol";
-import { isGifMediaHost } from "@ownbase/protocol/gifProviders";
+import type { GifPage, GifRating, GifResult } from "./gifs.js";
+import { isGifMediaHost } from "./gifProviders.js";
 
 /**
- * GIPHY's and KLIPY's APIs as a member's device calls them (K21). Their terms
- * ask that searches and pictures go straight from each device, with no server
- * in between and nothing cached, so these run in the app, not on the server.
+ * GIPHY's and KLIPY's search APIs (K21), kept out of protocol's main entry.
+ * Their terms ask that searches and pictures go straight from each device,
+ * with no server in between and nothing cached, so members' apps call them.
+ * A workspace can choose to have its server call them instead, against those
+ * terms, and the server then uses the same requests and readers.
  */
 export type DeviceProvider = "giphy" | "klipy";
 

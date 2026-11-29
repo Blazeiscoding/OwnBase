@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { type GifChoice, type ID, type MessageGif } from "@ownbase/protocol";
-import { gifAttribution, gifDisplaySize, searchesFromDevice } from "@ownbase/protocol/gifProviders";
+import { gifAttribution, gifDisplaySize } from "@ownbase/protocol/gifProviders";
 import { gifSearchFor } from "@ownbase/client-core/gifs";
 import { useClient, useWorkspace } from "../context.js";
 
@@ -8,7 +8,8 @@ const lessMotion = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)
 
 /**
  * Where a GIF's picture comes from on this device. GIPHY's and KLIPY's load
- * from their own servers, as their terms require. A Tenor-compatible
+ * from their own servers, as their terms require, unless the workspace has
+ * chosen to route them through its server (K21b). A Tenor-compatible
  * service's come through the workspace's server unless the workspace has
  * them load straight from the service; one the service will not hand to
  * the app that way comes through the server after all.
@@ -17,8 +18,11 @@ export function useGifSource(url: string, provider: GifChoice["provider"], messa
   const client = useClient();
   // The workspace's choice is for its Tenor-compatible service; with GIFs off or
   // another provider in use, an earlier service's GIFs come through the server.
-  const loading = useWorkspace((s) => (s.gifs?.provider === "tenor" ? s.gifs.loading : "proxy"));
-  const device = searchesFromDevice(provider);
+  const loading = useWorkspace((s) =>
+    provider === "tenor" && s.gifs?.provider === "tenor" ? s.gifs.loading : "proxy",
+  );
+  const routed = useWorkspace((s) => s.gifs?.searches === "server");
+  const device = provider !== "tenor" && !routed;
   const wanted = `${loading} ${messageId ?? ""} ${url}`;
   const [shown, setShown] = useState<{ wanted: string; src: string | null; failed: boolean }>();
 

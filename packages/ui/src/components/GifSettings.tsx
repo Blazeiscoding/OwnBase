@@ -5,6 +5,7 @@ import {
   type GifLoading,
   type GifProvider,
   type GifRating,
+  type GifSearches,
   type GifSettings as Settings,
   type GifTestResult,
 } from "@ownbase/protocol";
@@ -98,7 +99,8 @@ function Choice({
 
 /**
  * Workspace settings → GIFs (K21): the provider and its key, the content
- * rating, and for a Tenor-compatible service how its pictures load. Off
+ * rating, for GIPHY and KLIPY where searches run (K21b), and for a
+ * Tenor-compatible service how its pictures load. Off
  * until someone chooses. A key is kept on the server; this shows only
  * whether one is, and the test button runs one search to say plainly
  * whether it works, from where searches will run.
@@ -113,6 +115,7 @@ export function GifSettings() {
   const [address, setAddress] = useState("");
   const [rating, setRating] = useState<GifRating>("g");
   const [loading, setLoading] = useState<GifLoading>("proxy");
+  const [searches, setSearches] = useState<GifSearches>("device");
   const [loadProblem, setLoadProblem] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [tested, setTested] = useState<GifTestResult | "testing" | null>(null);
@@ -125,6 +128,7 @@ export function GifSettings() {
     setAddress(settings.address ?? "");
     setRating(settings.rating);
     setLoading(settings.loading);
+    setSearches(settings.searches);
     setKey("");
   }
 
@@ -158,7 +162,8 @@ export function GifSettings() {
     key.trim() !== "" ||
     address.trim() !== (kept.address ?? "") ||
     rating !== kept.rating ||
-    loading !== kept.loading;
+    loading !== kept.loading ||
+    searches !== kept.searches;
   const keySet = provider ? kept.keys[provider] : false;
   const device = provider === "giphy" || provider === "klipy";
 
@@ -173,7 +178,7 @@ export function GifSettings() {
     const answer = await gifSearchFor(client).test({
       provider,
       ...(key.trim() ? { key: key.trim() } : {}),
-      ...(provider === "tenor" ? { address: address.trim() } : {}),
+      ...(provider === "tenor" ? { address: address.trim() } : { searches }),
       rating,
     });
     if (alive.current) setTested(answer);
@@ -190,6 +195,7 @@ export function GifSettings() {
       ...(provider === "tenor" ? { address: address.trim() } : {}),
       rating,
       loading,
+      searches,
     });
     if (!alive.current) return;
     setBusy(false);
@@ -228,13 +234,31 @@ export function GifSettings() {
         {provider && (
           <div className="space-y-4">
             {device && (
-              <p className="rounded-lg border border-edge px-3 py-2.5 text-[13px] text-ink-dim">
-                With {source}, each person&apos;s app searches {source} directly and loads its GIFs
-                from {source}, as {source}&apos;s terms require. {source} sees their address, and
-                the key is visible to members, so any of them could use it and spend its hourly
-                limit. A Tenor-compatible service keeps searches, addresses and the key behind this
-                server.
-              </p>
+              <fieldset className="space-y-3">
+                <legend className="mb-2 text-[13px] font-medium text-ink-dim">
+                  Where searches run
+                </legend>
+                <Choice
+                  name={`${id}-searches`}
+                  checked={searches === "device"}
+                  onChange={() => {
+                    setSearches("device");
+                    changed();
+                  }}
+                  label="Each person's app"
+                  about={`As ${source}'s terms require. Each app searches ${source} and loads GIFs from it, so ${source} sees each person's address. Members can see the key, so any of them could use it and spend its hourly limit.`}
+                />
+                <Choice
+                  name={`${id}-searches`}
+                  checked={searches === "server"}
+                  onChange={() => {
+                    setSearches("server");
+                    changed();
+                  }}
+                  label="This server only"
+                  about={`This server searches ${source} and passes its GIFs on, so ${source} sees only this server's address and the key stays here. This goes against ${source}'s terms, and ${source} may limit or block the key. Everyone's searches share the key's hourly limit, so this server keeps results for 10 minutes.`}
+                />
+              </fieldset>
             )}
             {provider === "tenor" && (
               <Field
@@ -349,11 +373,6 @@ export function GifSettings() {
               about="Uses less of this server's bandwidth, but the service sees the address of each person who sees a GIF."
             />
           </fieldset>
-        )}
-        {device && (
-          <p className="text-[13px] text-ink-dim">
-            Pictures load straight from {source}, as its terms require.
-          </p>
         )}
 
         {problem && (

@@ -1126,6 +1126,16 @@
       "concepts": ["gifs", "third-party terms", "entry budget"]
     },
     {
+      "path": "packages/protocol/src/gifSources.ts",
+      "plain": "Speaks GIPHY's and KLIPY's search APIs, for a member's app or, when the workspace chooses, for the server.",
+      "summary": "deviceRequest, readGiphy, readKlipy and deviceRefusal (K21): G, PG and PG-13 in each provider's own terms, results read into the app's shape, and only addresses on the provider's own servers kept. Imported as @ownbase/protocol/gifSources.",
+      "details": [
+        "GIPHY's and KLIPY's terms forbid a server in between and caching, so members' apps call them by default. A workspace can route them through its server instead (K21b), which then makes the same requests and reads the answers the same way, so both places keep the same GIFs.",
+        "KLIPY's advertisements are left out, since a chat message holds only GIFs. It lives in protocol rather than client-core because the server uses it too."
+      ],
+      "concepts": ["gifs", "third-party api"]
+    },
+    {
       "path": "packages/protocol/src/errors.ts",
       "plain": "The list of every reason the server can give for turning a request down, so the app can only check for reasons that exist.",
       "summary": "ERROR_CODES and the ErrorCode type, used by the server's HttpError and the client's ApiError.",
@@ -1965,7 +1975,8 @@
       "details": [
         "Every call out goes through the outbound guard with no exception for private addresses, and a picture must come from a host the service's own answers named; each redirect is held to the same hosts, and a picture over 8 MB is refused.",
         "A sent GIF from a Tenor-compatible service is served by its message id to whoever can read the message, from the host it was checked against when sent, so it keeps playing after a change of provider.",
-        "gifTestBase points every request at a fake on this machine, for tests."
+        "An owner or admin can have this server search GIPHY or KLIPY too (K21b), against their terms. Then the same search, cache, limit and picture proxy serve them, the key is never handed out (GET /api/gifs/key refuses), only GIPHY or KLIPY hosts their own answers named are passed on, and their sent GIFs come through the server as well.",
+        "gifTestBase points every request at a fake on this machine, for tests; GIPHY's and KLIPY's requests and pictures are sent there with their paths kept."
       ],
       "concepts": ["gifs", "feature module", "outbound guard", "privacy"]
     },

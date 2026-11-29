@@ -266,18 +266,10 @@
       "plain": "Finds GIFs for this account, asking whichever place the workspace's provider says to ask.",
       "summary": "GifSearch (K21): find() searches a Tenor-compatible service through the workspace's server, or GIPHY and KLIPY from this device with the key members are given; test() backs the settings' test button the same way; settings() and save() for the owner and admins.",
       "details": [
-        "The key is asked for once and forgotten when the workspace's GIF settings change. A device search sends no cookies or referrer, and every failure comes back as words to show rather than an error."
+        "The key is asked for once and forgotten when the workspace's GIF settings change. A device search sends no cookies or referrer, and every failure comes back as words to show rather than an error.",
+        "When the workspace routes GIPHY or KLIPY through its server (K21b), find() and test() ask the server instead, and no key is asked for."
       ],
       "concepts": ["gifs", "third-party terms"]
-    },
-    {
-      "path": "packages/client-core/src/gifSources.ts",
-      "plain": "Speaks GIPHY's and KLIPY's search APIs, as the app calls them from a member's device.",
-      "summary": "deviceRequest, readGiphy, readKlipy and deviceRefusal (K21): G, PG and PG-13 in each provider's own terms, results read into the app's shape, and only addresses on the provider's own servers kept.",
-      "details": [
-        "GIPHY's and KLIPY's terms forbid a server in between and caching, so these run in the app; the server only checks a sent GIF's address. KLIPY's advertisements are left out, since a chat message holds only GIFs."
-      ],
-      "concepts": ["gifs", "third-party api"]
     },
     {
       "path": "packages/client-core/src/avatars.ts",
