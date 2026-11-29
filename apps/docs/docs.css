@@ -9,13 +9,77 @@
  * headings go above the page, and on a phone the sections fold away.
  */
 
+/*
+ * Colours. Light by default; dark, in the app's Onyx colours, when the device
+ * prefers it or the reader chose it (theme.js sets data-theme on the root
+ * before the page paints, from the choice docs.js saves).
+ */
 .docs-body {
+  color-scheme: light;
   --head: 64px;
+  --bg: #fff;
+  --glass: rgb(255 255 255 / 0.88);
   --soft: #e7e8ef;
   --hover: rgb(29 27 51 / 0.05);
   --current: rgb(29 27 51 / 0.07);
   --link: #b4470f;
-  background: #fff;
+  --btn: var(--night);
+  --btn-ink: #fff;
+  --btn-hover: var(--dusk);
+  --mark: rgb(255 210 122 / 0.6);
+  --backdrop: rgb(247 248 251 / 0.7);
+  --shadow-menu: 0 16px 40px rgb(29 27 51 / 0.14);
+  --shadow-dialog: 0 28px 72px rgb(29 27 51 / 0.24);
+  --shadow-card: 0 8px 24px rgb(29 27 51 / 0.07);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  background: var(--bg);
+  color: var(--ink);
+}
+:root[data-theme="dark"] .docs-body {
+  color-scheme: dark;
+  --bg: #111115;
+  --glass: rgb(17 17 21 / 0.85);
+  --paper: #1a1a1f;
+  --soft: #2d2d34;
+  --line: #3b3b44;
+  --ink: #f3f3f5;
+  --ink-2: #b9bac0;
+  --ink-3: #9d9ea6;
+  --hover: rgb(255 255 255 / 0.05);
+  --current: #292930;
+  --link: #fb8f4c;
+  --btn: #f3f3f5;
+  --btn-ink: #111115;
+  --btn-hover: #fff;
+  --mark: rgb(249 115 22 / 0.32);
+  --backdrop: rgb(0 0 0 / 0.55);
+  --shadow-menu: 0 16px 40px rgb(0 0 0 / 0.5);
+  --shadow-dialog: 0 28px 72px rgb(0 0 0 / 0.6);
+  --shadow-card: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .docs-body {
+    color-scheme: dark;
+    --bg: #111115;
+    --glass: rgb(17 17 21 / 0.85);
+    --paper: #1a1a1f;
+    --soft: #2d2d34;
+    --line: #3b3b44;
+    --ink: #f3f3f5;
+    --ink-2: #b9bac0;
+    --ink-3: #9d9ea6;
+    --hover: rgb(255 255 255 / 0.05);
+    --current: #292930;
+    --link: #fb8f4c;
+    --btn: #f3f3f5;
+    --btn-ink: #111115;
+    --btn-hover: #fff;
+    --mark: rgb(249 115 22 / 0.32);
+    --backdrop: rgb(0 0 0 / 0.55);
+    --shadow-menu: 0 16px 40px rgb(0 0 0 / 0.5);
+    --shadow-dialog: 0 28px 72px rgb(0 0 0 / 0.6);
+    --shadow-card: 0 8px 24px rgb(0 0 0 / 0.35);
+  }
 }
 
 .icon {
@@ -28,7 +92,7 @@
   top: 0;
   z-index: 20;
   border-bottom: 1px solid var(--soft);
-  background: rgb(255 255 255 / 0.9);
+  background: var(--glass);
   backdrop-filter: blur(10px);
 }
 .dh-in {
@@ -98,7 +162,7 @@
   padding: 1px 6px;
   border: 1px solid var(--soft);
   border-radius: 5px;
-  background: #fff;
+  background: var(--bg);
   color: var(--ink-3);
   font: 500 12px var(--font);
 }
@@ -106,18 +170,45 @@
   margin-left: 8px;
   padding: 8px 14px;
   border-radius: 8px;
-  background: var(--night);
-  color: #fff;
+  background: var(--btn);
+  color: var(--btn-ink);
   font-size: 14px;
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
 }
 .dh-get:hover {
-  background: var(--dusk);
+  background: var(--btn-hover);
 }
-/* Without the script there is no search box, so the button goes right. */
-.dh-search[hidden] + .dh-get {
+/* Match this device, Light or Dark. Shown by docs.js, which keeps the choice. */
+.dh-theme:not([hidden]) {
+  display: flex;
+  gap: 2px;
+  margin-left: 8px;
+  padding: 2px;
+  border: 1px solid var(--soft);
+  border-radius: 9px;
+}
+.dh-theme button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.dh-theme button:hover {
+  color: var(--ink);
+}
+.dh-theme button[aria-pressed="true"] {
+  background: var(--current);
+  color: var(--ink);
+}
+/* Without the script there is no search or theme switch: the button goes right. */
+.dh-theme[hidden] + .dh-get {
   margin-left: auto;
 }
 
@@ -208,7 +299,7 @@
   height: 32px;
   border: 1px solid var(--soft);
   border-radius: 8px;
-  background: #fff;
+  background: var(--bg);
   color: var(--host);
 }
 .docs-pick-text {
@@ -233,8 +324,8 @@
   padding: 6px;
   border: 1px solid var(--soft);
   border-radius: 10px;
-  background: #fff;
-  box-shadow: 0 16px 40px rgb(29 27 51 / 0.14);
+  background: var(--bg);
+  box-shadow: var(--shadow-menu);
 }
 .docs-pick-menu a:hover {
   background: var(--hover);
@@ -358,16 +449,16 @@
   overflow: hidden;
   border: 1px solid var(--soft);
   border-radius: 12px;
-  background: #fff;
+  background: var(--bg);
   color: var(--ink);
-  box-shadow: 0 28px 72px rgb(29 27 51 / 0.24);
+  box-shadow: var(--shadow-dialog);
 }
 .docs-search[open] {
   display: flex;
   flex-direction: column;
 }
 .docs-search::backdrop {
-  background: rgb(247 248 251 / 0.7);
+  background: var(--backdrop);
   backdrop-filter: blur(3px);
 }
 .docs-search-box {
@@ -446,7 +537,7 @@
   overflow-wrap: anywhere;
 }
 .docs-snippet mark {
-  background: rgb(255 210 122 / 0.6);
+  background: var(--mark);
   color: inherit;
 }
 
@@ -589,7 +680,7 @@
   height: 30px;
   border: 1px solid var(--soft);
   border-radius: 7px;
-  background: #fff;
+  background: var(--bg);
   color: var(--ink-3);
   cursor: pointer;
   opacity: 0;
@@ -699,7 +790,7 @@
 }
 .docs-guide:hover {
   border-color: var(--line);
-  box-shadow: 0 8px 24px rgb(29 27 51 / 0.07);
+  box-shadow: var(--shadow-card);
 }
 .docs-guide-icon {
   display: grid;
@@ -911,5 +1002,121 @@
 @media (max-width: 480px) {
   .dh-get {
     display: none;
+  }
+}
+
+/*
+ * Motion, in the app's terms: things open in 250 ms on a smooth ease, from a
+ * little smaller or a little lower, and hover changes ease in 150 ms. None of
+ * it for a reader who asks for less motion.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .docs-search[open] {
+    animation: docs-pop 250ms var(--ease) backwards;
+  }
+  .docs-search[open]::backdrop {
+    animation: docs-fade 250ms var(--ease) backwards;
+  }
+  .docs-pick[open] .docs-pick-menu {
+    transform-origin: top center;
+    animation: docs-menu 250ms var(--ease) backwards;
+  }
+  .docs-group[open] > ul {
+    animation: docs-reveal 250ms var(--ease) backwards;
+  }
+  .docs-main {
+    animation: docs-rise 400ms var(--ease) backwards;
+  }
+  .docs-guide {
+    animation: docs-rise 400ms var(--ease) backwards;
+  }
+  .docs-guide:nth-child(2) {
+    animation-delay: 40ms;
+  }
+  .docs-guide:nth-child(3) {
+    animation-delay: 80ms;
+  }
+  .docs-guide:nth-child(4) {
+    animation-delay: 120ms;
+  }
+  .docs-hit-page {
+    animation: docs-fade 150ms var(--ease) backwards;
+  }
+  .code-copy .icon-done {
+    animation: docs-pop 250ms var(--ease) backwards;
+  }
+  .docs-tree a,
+  .docs-group > summary,
+  .docs-toc ul a,
+  .docs-toc-foot a,
+  .docs-pick > summary,
+  .docs-pick-menu a,
+  .dh-links a,
+  .dh-search,
+  .dh-theme button,
+  .docs-pager a,
+  .docs-crumb a {
+    transition:
+      color 150ms var(--ease),
+      background-color 150ms var(--ease),
+      border-color 150ms var(--ease);
+  }
+  .docs-guide {
+    transition:
+      border-color 150ms var(--ease),
+      box-shadow 250ms var(--ease),
+      translate 250ms var(--ease);
+  }
+  .docs-guide:hover {
+    translate: 0 -2px;
+  }
+  .docs-pager a {
+    transition:
+      border-color 150ms var(--ease),
+      background-color 150ms var(--ease),
+      translate 250ms var(--ease);
+  }
+  .docs-prev:hover {
+    translate: -2px 0;
+  }
+  .docs-next:hover {
+    translate: 2px 0;
+  }
+  /* The theme switch cross-fades the whole page where the browser can. */
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 250ms;
+    animation-timing-function: var(--ease);
+  }
+}
+@keyframes docs-pop {
+  from {
+    opacity: 0;
+    scale: 0.97;
+    filter: blur(2px);
+  }
+}
+@keyframes docs-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes docs-menu {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+    scale: 0.98;
+  }
+}
+@keyframes docs-reveal {
+  from {
+    opacity: 0;
+    translate: 0 -3px;
+  }
+}
+@keyframes docs-rise {
+  from {
+    opacity: 0;
+    translate: 0 6px;
   }
 }

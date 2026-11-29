@@ -870,6 +870,10 @@ const ICONS = {
   chevron: '<path d="m9 6 6 6-6 6"/>',
   updown: '<path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/>',
+  system: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  light:
+    '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+  dark: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/>',
 };
 
 function layout({ title, about, url, assets, guides, current, group, main, toc, edit }) {
@@ -956,7 +960,9 @@ ${url ? `    <link rel="canonical" href="${DOCS_URL}${url}" />\n` : ""}    <meta
     <meta property="og:type" content="article" />
 ${url ? `    <meta property="og:url" content="${DOCS_URL}${url}" />\n` : ""}    <meta property="og:site_name" content="OwnBase" />
     <meta property="og:image" content="${SITE_URL}/og.png?v=2" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111115" media="(prefers-color-scheme: dark)" />
+    <script src="/theme.js?v=${assets.themeJs}"></script>
     <link rel="preload" href="/fonts/onest-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" href="/ownbase.svg?v=2" type="image/svg+xml" />
     <link rel="stylesheet" href="/site.css?v=${assets.siteCss}" />
@@ -979,6 +985,11 @@ ${url ? `    <meta property="og:url" content="${DOCS_URL}${url}" />\n` : ""}    
         <button class="dh-search" type="button" aria-haspopup="dialog" hidden>
           ${svg(ICONS.search, 16)}<span>Search docs…</span><kbd>Ctrl K</kbd>
         </button>
+        <div class="dh-theme" role="group" aria-label="Theme" hidden>
+          <button type="button" data-theme="system" aria-label="Match this device" title="Match this device" aria-pressed="true">${svg(ICONS.system, 16)}</button>
+          <button type="button" data-theme="light" aria-label="Light" title="Light" aria-pressed="false">${svg(ICONS.light, 16)}</button>
+          <button type="button" data-theme="dark" aria-label="Dark" title="Dark" aria-pressed="false">${svg(ICONS.dark, 16)}</button>
+        </div>
         <a class="dh-get" href="${SITE_URL}/#download">Get OwnBase</a>
       </div>
     </header>
@@ -1179,6 +1190,7 @@ ${guides
     siteCss: shortHash(copied.get("site.css")),
     docsCss: shortHash(copied.get("docs.css")),
     docsJs: shortHash(copied.get("docs.js")),
+    themeJs: shortHash(copied.get("theme.js")),
     search: shortHash(search),
   };
   const out = new Map([["search.json", search], ...copied]);
@@ -1205,6 +1217,7 @@ export const COPIED = [
   ["fonts/LICENSE-GeistMono.txt", "apps/site/fonts/LICENSE-GeistMono.txt"],
   ["docs.css", "scripts/docs-site/docs.css"],
   ["docs.js", "scripts/docs-site/docs.js"],
+  ["theme.js", "scripts/docs-site/theme.js"],
   ["_headers", "scripts/docs-site/_headers"],
   ["robots.txt", "scripts/docs-site/robots.txt"],
 ];

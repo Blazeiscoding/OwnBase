@@ -4,6 +4,8 @@
 // - opens search from the header, Ctrl+K (Cmd+K on a Mac) or /, and searches
 //   the index as you type, results grouped by page, arrow keys between them;
 // - closes the guide picker on a click elsewhere or Esc;
+// - shows the theme switch (Match this device, Light, Dark) and saves the
+//   choice, which theme.js applies on the next page before it paints;
 // - folds the sidebar away on a phone, so the page starts with words;
 // - scrolls the sidebar's list, where it scrolls on its own, to this page;
 // - marks, in On this page, the heading being read;
@@ -79,6 +81,38 @@
     });
   }
 
+  // Match this device, Light or Dark, kept for the next page and visit.
+  const themes = document.querySelector(".dh-theme");
+  if (themes) {
+    const root = document.documentElement;
+    const buttons = [...themes.querySelectorAll("button")];
+    const show = () => {
+      const now = root.dataset.theme ?? "system";
+      for (const button of buttons)
+        button.setAttribute("aria-pressed", String(button.dataset.theme === now));
+    };
+    const apply = (choice) => {
+      if (choice === "system") delete root.dataset.theme;
+      else root.dataset.theme = choice;
+      show();
+    };
+    themes.hidden = false;
+    show();
+    themes.addEventListener("click", (event) => {
+      const choice = event.target.closest("button")?.dataset.theme;
+      if (!choice) return;
+      // Saved at once, so a page opened straight after the click has it.
+      try {
+        if (choice === "system") localStorage.removeItem("ownbase-docs-theme");
+        else localStorage.setItem("ownbase-docs-theme", choice);
+      } catch {}
+      // A cross-fade where the browser has one and the reader allows motion.
+      const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (document.startViewTransition && !calm) document.startViewTransition(() => apply(choice));
+      else apply(choice);
+    });
+  }
+
   // On a phone the sidebar starts folded under its button; wider, the button
   // goes and the sidebar stays.
   const side = document.querySelector(".docs-side-body");
@@ -150,7 +184,7 @@
   const copyIcon =
     '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
   const doneIcon =
-    '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>';
+    '<svg class="icon-done" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>';
   if (navigator.clipboard)
     for (const pre of document.querySelectorAll(".doc pre")) {
       const wrap = element("div", "code");
@@ -308,11 +342,17 @@
   }
 
   input.addEventListener("input", search);
-  // Enter opens the first result; the arrows walk the results and back up.
+  // Enter opens the first result, the arrows walk the results and back up,
+  // and Esc closes.
   dialog.addEventListener("keydown", (event) => {
     const links = [...results.querySelectorAll("a")];
     const at = links.indexOf(document.activeElement);
-    if (event.key === "Enter" && document.activeElement === input && links[0]) {
+    // Esc closes at once, even with words in the box (a search field's own
+    // Esc would only clear them).
+    if (event.key === "Escape") {
+      event.preventDefault();
+      dialog.close();
+    } else if (event.key === "Enter" && document.activeElement === input && links[0]) {
       event.preventDefault();
       dialog.close();
       location.href = links[0].href;
