@@ -8,7 +8,7 @@ import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { endpoints, type GifResult } from "@ownbase/protocol";
 import { Api, WorkspaceClient, type WorkspaceState } from "../src/index.js";
 import { GifSearch, gifSearchFor } from "../src/gifs.js";
-import { deviceRequest, readGiphy, readKlipy } from "../src/gifSources.js";
+import { deviceRequest, readGiphy, readKlipy } from "@ownbase/protocol/gifSources";
 import { storedPending } from "../src/outbox.js";
 import { timelineMessages } from "../src/messageCache.js";
 
@@ -190,6 +190,12 @@ let peerToken: string;
 beforeAll(async () => {
   fake = createServer((req, res) => {
     const url = new URL(req.url ?? "/", fakeBase);
+    // GIPHY's API, for a workspace whose server searches it.
+    if (url.pathname === "/v1/gifs/search") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(GIPHY_PAGE));
+      return;
+    }
     if (url.pathname.startsWith("/media/")) {
       res.writeHead(200, { "content-type": "image/gif" });
       res.end(Buffer.concat([Buffer.from("GIF89a"), Buffer.alloc(64, 1)]));
@@ -292,6 +298,7 @@ describe("GIF search in a workspace", () => {
     expect(heard.gifs).toEqual({
       provider: "tenor",
       source: "Gifbox",
+      searches: "device",
       loading: "proxy",
       rating: "g",
     });
@@ -367,5 +374,37 @@ describe("GIF search in a workspace", () => {
       problem: "GIPHY refused the key. Check that you copied the whole key.",
     });
     expect(await search.test({ provider: "giphy", rating: "g" })).toEqual({ ok: true, count: 1 });
+  });
+
+  it("asks the server, never GIPHY or for the key, once the workspace routes GIPHY through it", async () => {
+    const { client } = await online(peerToken);
+    const owner = new GifSearch(new Api(base, ownerToken), client.store);
+    const saved = await owner.save({
+      provider: "giphy",
+      key: KEY,
+      rating: "pg",
+      loading: "proxy",
+      searches: "server",
+    });
+    expect(saved).toMatchObject({ provider: "giphy", searches: "server" });
+    await until(client, (s) => s.gifs?.searches === "server", "GIPHY through the server");
+    expect(client.state.gifs).toMatchObject({ provider: "giphy", loading: "proxy" });
+    const search = new GifSearch(new Api(base, peerToken), client.store, async (url) => {
+      throw new Error(`asked ${url} from the device`);
+    });
+    const page = await search.find("cat");
+    expect("gifs" in page && page.gifs.map((g) => [g.id, g.source])).toEqual([
+      ["YsTs5ltWtEhnq", "GIPHY"],
+    ]);
+    // The test runs where searches will: on the server, with the kept key.
+    expect(await owner.test({ provider: "giphy", rating: "g", searches: "server" })).toEqual({
+      ok: true,
+      count: 1,
+    });
+    // From this device, the saved key cannot be had.
+    expect(await search.test({ provider: "giphy", rating: "g", searches: "device" })).toEqual({
+      ok: false,
+      problem: "The saved key stays on the server. Paste it again to test it from your device.",
+    });
   });
 });

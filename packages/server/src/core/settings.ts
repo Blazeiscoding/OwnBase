@@ -3,6 +3,7 @@ import {
   DEFAULT_WORKSPACE_PERMISSIONS,
   GIF_LOADING,
   GIF_RATINGS,
+  GIF_SEARCHES,
   isAccessPolicy,
   isGifProvider,
   WORKSPACE_PERMISSIONS,
@@ -10,6 +11,7 @@ import {
   type GifLoading,
   type GifProvider,
   type GifRating,
+  type GifSearches,
   type ID,
   type WorkspacePermission,
   type WorkspacePermissions,
@@ -65,6 +67,11 @@ export interface StoredGifs {
   address: string | null;
   rating: GifRating;
   loading: GifLoading;
+  /**
+   * Where GIPHY and KLIPY are searched (K21b): each device, as their terms
+   * ask, until an owner or admin chooses this server.
+   */
+  searches: GifSearches;
 }
 
 const NO_GIFS: StoredGifs = {
@@ -73,6 +80,7 @@ const NO_GIFS: StoredGifs = {
   address: null,
   rating: "g",
   loading: "proxy",
+  searches: "device",
 };
 
 /** The `gifs` row, read field by field: one it cannot read leaves GIFs off. */
@@ -97,6 +105,7 @@ function readGifs(row: string | null): StoredGifs | null {
     address: typeof parsed.address === "string" && parsed.address ? parsed.address : null,
     rating: pick(GIF_RATINGS, parsed.rating, NO_GIFS.rating),
     loading: pick(GIF_LOADING, parsed.loading, NO_GIFS.loading),
+    searches: pick(GIF_SEARCHES, parsed.searches, NO_GIFS.searches),
   };
 }
 

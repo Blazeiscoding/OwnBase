@@ -3,6 +3,8 @@ import {
   GIF_PROVIDERS,
   type GifChoice,
   type GifPage,
+  type GifProvider,
+  type GifRating,
   type GifSettings,
   type GifsOn,
   type GifTestResult,
@@ -13,6 +15,7 @@ import {
   isGifMediaHost,
   searchesFromDevice,
 } from "@ownbase/protocol/gifProviders";
+import { deviceRefusal, deviceRequest, readGiphy, readKlipy } from "@ownbase/protocol/gifSources";
 import type { FastifyReply } from "fastify";
 import { requireVisibleMessage, type ServerContext } from "../core/context.js";
 import type { StoredGifs } from "../core/settings.js";
@@ -31,6 +34,18 @@ import {
   type GifKind,
   type TenorConnection,
 } from "./tenor.js";
+
+/**
+ * A provider this server searches: a Tenor-compatible service always, GIPHY
+ * or KLIPY when the workspace has chosen to route them here (K21b).
+ */
+interface ServerSearch {
+  provider: GifProvider;
+  key: string;
+  rating: GifRating;
+  /** The Tenor-compatible service's address; null for GIPHY and KLIPY. */
+  address: string | null;
+}
 
 /** Results kept for each search: ten minutes, which Gifbox's terms (a day) allow. */
 const RESULTS_MS = 10 * 60_000;
@@ -73,6 +88,8 @@ export function gifsLive(gifs: StoredGifs, isolated = false): boolean {
  * Tenor-compatible service is searched here, with a key no client ever sees:
  * readers' addresses and what they type never reach it, and its pictures come
  * through this server too, unless the workspace has them load straight from it.
+ * An owner or admin may have GIPHY or KLIPY searched here the same way, which
+ * goes against their terms (K21b); their key then never leaves this server.
  */
 export function registerGifs(ctx: ServerContext) {
   const { opts, store, settings, gateway, route, ration, lifecycle } = ctx;
@@ -99,24 +116,50 @@ export function registerGifs(ctx: ServerContext) {
 
   const live = (gifs: StoredGifs) => gifsLive(gifs, opts.isolated);
 
-  const tenorOf = (gifs: StoredGifs): TenorConnection | null =>
-    live(gifs) && gifs.provider === "tenor"
-      ? { address: gifs.address!, key: gifs.keys.tenor!, rating: gifs.rating, testBase }
-      : null;
+  /** The search this server makes for the workspace, or null while devices make it or GIFs are off. */
+  const searchOf = (gifs: StoredGifs): ServerSearch | null => {
+    const provider = gifs.provider;
+    if (!live(gifs) || !provider) return null;
+    if (searchesFromDevice({ provider, searches: gifs.searches })) return null;
+    return { provider, key: gifs.keys[provider]!, rating: gifs.rating, address: gifs.address };
+  };
 
-  const sourceOf = (gifs: StoredGifs): string =>
-    gifs.provider === "tenor"
-      ? tenorSource(gifs.address ?? "")
-      : GIF_PROVIDER_NAMES[gifs.provider!];
+  const tenorOf = (search: ServerSearch): TenorConnection => ({
+    address: search.address ?? "",
+    key: search.key,
+    rating: search.rating,
+    testBase,
+  });
+
+  const nameOf = (provider: GifProvider, address: string | null): string =>
+    provider === "tenor" ? tenorSource(address ?? "") : GIF_PROVIDER_NAMES[provider];
+
+  const sourceOf = (gifs: StoredGifs): string => nameOf(gifs.provider!, gifs.address);
+
+  /** In tests, a request for GIPHY's or KLIPY's servers goes to the fake instead, its path kept. */
+  const toTest = (url: string): string => {
+    if (!testBase) return url;
+    const target = new URL(url);
+    target.protocol = testBase.protocol;
+    target.host = testBase.host;
+    return target.toString();
+  };
 
   /** What everyone signed in is told: never a key. */
   const onFrom = (gifs: StoredGifs): GifsOn | null => {
     if (!live(gifs)) return null;
     const provider = gifs.provider!;
+    const loading =
+      provider === "tenor"
+        ? gifs.loading
+        : searchesFromDevice({ provider, searches: gifs.searches })
+          ? "direct"
+          : "proxy";
     return {
       provider,
       source: sourceOf(gifs),
-      loading: searchesFromDevice(provider) ? "direct" : gifs.loading,
+      searches: gifs.searches,
+      loading,
       rating: gifs.rating,
     };
   };
@@ -127,15 +170,16 @@ export function registerGifs(ctx: ServerContext) {
     address: gifs.address,
     rating: gifs.rating,
     loading: gifs.loading,
+    searches: gifs.searches,
   });
 
   const off = () => new HttpError(404, "gifs_off", "GIFs are turned off in this workspace.");
 
-  /** The Tenor-compatible service in use, which this server searches; refused for any other. */
-  const requireServerSearch = (): TenorConnection => {
+  /** The provider this server searches now; refused while each device searches it. */
+  const requireServerSearch = (): ServerSearch => {
     const gifs = stored();
-    const connection = tenorOf(gifs);
-    if (connection) return connection;
+    const search = searchOf(gifs);
+    if (search) return search;
     if (!live(gifs)) throw off();
     throw new HttpError(
       409,
@@ -144,15 +188,19 @@ export function registerGifs(ctx: ServerContext) {
     );
   };
 
-  /** One call to the service, its answer read into results; a failure says why in plain words. */
+  /** One call to the provider, its answer read into results; a failure says why in plain words. */
   const ask = async (
-    connection: TenorConnection,
+    search: ServerSearch,
     kind: GifKind,
     words: string | null,
     pos: string | null,
   ): Promise<GifPage> => {
-    const source = tenorSource(connection.address);
-    const request = tenorRequest(connection, kind, words, pos, PAGE_SIZE);
+    const { provider } = search;
+    const source = nameOf(provider, search.address);
+    const request =
+      provider === "tenor"
+        ? tenorRequest(tenorOf(search), kind, words, pos, PAGE_SIZE)
+        : toTest(deviceRequest(provider, search, kind === "search" ? words : null, pos, PAGE_SIZE));
     let answer;
     try {
       answer = await getFromUrl(request, {
@@ -168,7 +216,11 @@ export function registerGifs(ctx: ServerContext) {
       throw new ProviderProblem(unreachableWords(err, source));
     }
     if (answer.status < 200 || answer.status > 299)
-      throw new ProviderProblem(refusalWords(answer.status, source));
+      throw new ProviderProblem(
+        provider === "tenor"
+          ? refusalWords(answer.status, source)
+          : deviceRefusal(answer.status, source),
+      );
     let body: unknown;
     try {
       body = JSON.parse(answer.body.toString("utf8"));
@@ -177,24 +229,38 @@ export function registerGifs(ctx: ServerContext) {
         `${source} answered, but not with GIF results. Check the address and try again.`,
       );
     }
-    return readTenor(body, source, seen);
+    if (provider === "tenor") return readTenor(body, source, seen);
+    let found: GifPage;
+    try {
+      found = provider === "giphy" ? readGiphy(body) : readKlipy(body);
+    } catch (err) {
+      throw new ProviderProblem((err as Error).message);
+    }
+    // The readers keep only addresses on the provider's own servers.
+    for (const gif of found.gifs)
+      for (const url of [gif.url, gif.preview.url]) seen(new URL(url).hostname.toLowerCase());
+    return found;
   };
 
   const page = async (
-    connection: TenorConnection,
+    search: ServerSearch,
     kind: GifKind,
     words: string | null,
     pos: string | null,
   ): Promise<GifPage> => {
+    // Kept ten minutes for GIPHY and KLIPY too, though their terms forbid it:
+    // the workspace has already chosen to set those terms aside, and every
+    // search spends the one key's hourly limit.
     const key = JSON.stringify([
-      connection.address,
-      connection.rating,
+      search.provider,
+      search.address,
+      search.rating,
       kind,
       words?.toLowerCase().replace(/\s+/g, " ") ?? null,
       pos,
     ]);
     try {
-      return await results.through(key, () => ask(connection, kind, words, pos));
+      return await results.through(key, () => ask(search, kind, words, pos));
     } catch (err) {
       if (!(err instanceof ProviderProblem)) throw err;
       ctx.log.warn({ problem: err.message }, "a GIF search failed");
@@ -206,12 +272,12 @@ export function registerGifs(ctx: ServerContext) {
     }
   };
 
-  /** A picture from the service's servers, kept a while; `allowHost` decides which servers. */
-  const picture = (url: string, allowHost: (host: string) => boolean) =>
+  /** A picture from the provider's servers, kept a while; `allowHost` decides which servers. */
+  const picture = (url: string, allowHost: (host: string) => boolean, provider: GifProvider) =>
     media.through(url, async () => {
       let answer;
       try {
-        answer = await getFromUrl(url, {
+        answer = await getFromUrl(provider === "tenor" ? url : toTest(url), {
           accept: "image/gif,image/webp;q=0.9",
           maxBytes: GIF_MEDIA_MAX,
           timeoutMs: MEDIA_TIMEOUT_MS,
@@ -248,23 +314,30 @@ export function registerGifs(ctx: ServerContext) {
     mediaHosts.has(host) || (testBase !== null && host === testBase.hostname);
 
   route(endpoints.searchGifs, async ({ user: me, query }) => {
-    const connection = requireServerSearch();
+    const search = requireServerSearch();
     ration("gifSearch", me.id);
     const words = query.q || null;
-    return page(connection, words ? "search" : "trending", words, query.pos ?? null);
+    return page(search, words ? "search" : "trending", words, query.pos ?? null);
   });
 
   route(endpoints.gifKey, async ({ reply }) => {
     reply.header("cache-control", "no-store");
     const gifs = stored();
-    if (!live(gifs)) throw off();
-    if (!searchesFromDevice(gifs.provider!))
+    const provider = gifs.provider;
+    if (!live(gifs) || !provider) throw off();
+    if (provider === "tenor")
       throw new HttpError(409, "gif_not_allowed", "This workspace's server searches for GIFs.");
-    return { key: gifs.keys[gifs.provider!]! };
+    if (!searchesFromDevice({ provider, searches: gifs.searches }))
+      throw new HttpError(
+        409,
+        "gif_not_allowed",
+        `This workspace searches ${GIF_PROVIDER_NAMES[provider]} through its server, so the key stays there.`,
+      );
+    return { key: gifs.keys[provider]! };
   });
 
   route(endpoints.gifMedia, async ({ reply, user: me, query }) => {
-    requireServerSearch();
+    const search = requireServerSearch();
     const host = hostOf(query.url);
     if (!host || !servesMedia(host))
       throw new HttpError(
@@ -273,21 +346,33 @@ export function registerGifs(ctx: ServerContext) {
         "That picture is not from the workspace's GIF service.",
       );
     ration("gifMedia", me.id);
-    return sendPicture(reply, await picture(query.url, servesMedia));
+    return sendPicture(reply, await picture(query.url, servesMedia, search.provider));
   });
 
   route(endpoints.messageGif, async ({ reply, user: me, params }) => {
     const message = requireVisibleMessage(store, params.id, me);
     const gif = message.gif;
     if (!gif) throw new HttpError(404, "not_found", "That message has no GIF.");
-    // GIPHY's and KLIPY's terms forbid passing their pictures on.
-    if (gif.provider !== "tenor" || opts.isolated)
-      throw new HttpError(404, "not_found", "This GIF loads from where it was sent.");
-    ration("gifMedia", me.id);
-    // Checked against the service's servers when it was sent, and held to
-    // that host still, whatever the workspace uses now.
     const own = hostOf(gif.url);
-    return sendPicture(reply, await picture(gif.url, (host) => host === own));
+    const fromWhereSent = () =>
+      new HttpError(404, "not_found", "This GIF loads from where it was sent.");
+    if (opts.isolated || !own) throw fromWhereSent();
+    const provider = gif.provider;
+    let allowHost: (host: string) => boolean;
+    if (provider === "tenor") {
+      // Checked against the service's servers when it was sent, and held to
+      // that host still, whatever the workspace uses now.
+      allowHost = (host) => host === own;
+    } else {
+      // GIPHY's and KLIPY's terms forbid passing their pictures on: only a
+      // workspace that chose to have this server search them gets that.
+      const gifs = stored();
+      if (!live(gifs) || gifs.searches !== "server" || !isGifMediaHost(provider, own))
+        throw fromWhereSent();
+      allowHost = (host) => isGifMediaHost(provider, host) || host === testBase?.hostname;
+    }
+    ration("gifMedia", me.id);
+    return sendPicture(reply, await picture(gif.url, allowHost, provider));
   });
 
   route(endpoints.gifSettings, async ({ reply }) => {
@@ -328,6 +413,7 @@ export function registerGifs(ctx: ServerContext) {
       address,
       rating: body.rating,
       loading: body.loading,
+      searches: body.searches ?? before.searches,
     };
     store.transaction(() => {
       settings.set("gifs", next);
@@ -341,12 +427,18 @@ export function registerGifs(ctx: ServerContext) {
           provider: next.provider,
           rating: next.rating,
           loading: next.loading,
+          searches: next.searches,
           keyChanged,
         },
       });
     });
     results.clear();
-    if (next.address !== before.address || next.provider !== before.provider) mediaHosts.clear();
+    if (
+      next.address !== before.address ||
+      next.provider !== before.provider ||
+      next.searches !== before.searches
+    )
+      mediaHosts.clear();
     const nowOn = onFrom(next);
     // A new key is news too: devices searching GIPHY or KLIPY ask for it again.
     if (JSON.stringify(onFrom(before)) !== JSON.stringify(nowOn) || keyChanged)
@@ -354,34 +446,16 @@ export function registerGifs(ctx: ServerContext) {
     return { settings: view(next) };
   });
 
-  route(endpoints.testGifSettings, async ({ user: me, body }): Promise<GifTestResult> => {
-    ration("gifSearch", me.id);
-    if (body.provider !== "tenor")
-      return {
-        ok: false,
-        problem: `${GIF_PROVIDER_NAMES[body.provider]} is tested from your device, as its terms ask.`,
-      };
-    const kept = stored();
-    const key = body.key || kept.keys.tenor;
-    if (!key) return { ok: false, problem: "Enter the key from the service first." };
-    const address = body.address || kept.address;
-    if (!address)
-      return { ok: false, problem: "Enter the service's address, starting with https://." };
-    const checked = readAddress(address);
-    if ("problem" in checked) return { ok: false, problem: checked.problem };
+  /** The settings' test: one search for "hello", and what happened in plain words. */
+  const tryOnce = async (search: ServerSearch): Promise<GifTestResult> => {
     if (opts.isolated)
       return {
         ok: false,
         problem: "This copy of the workspace does not contact anything outside it.",
       };
-    const source = tenorSource(address);
+    const source = nameOf(search.provider, search.address);
     try {
-      const found = await ask(
-        { address, key, rating: body.rating, testBase },
-        "search",
-        "hello",
-        null,
-      );
+      const found = await ask(search, "search", "hello", null);
       if (found.gifs.length === 0)
         return {
           ok: false,
@@ -392,6 +466,27 @@ export function registerGifs(ctx: ServerContext) {
       if (err instanceof ProviderProblem) return { ok: false, problem: err.message };
       throw err;
     }
+  };
+
+  route(endpoints.testGifSettings, async ({ user: me, body }): Promise<GifTestResult> => {
+    ration("gifSearch", me.id);
+    const kept = stored();
+    if (body.provider !== "tenor") {
+      const name = GIF_PROVIDER_NAMES[body.provider];
+      if ((body.searches ?? kept.searches) !== "server")
+        return { ok: false, problem: `${name} is tested from your device, as its terms ask.` };
+      const key = body.key || kept.keys[body.provider];
+      if (!key) return { ok: false, problem: `Enter the key from ${name} first.` };
+      return tryOnce({ provider: body.provider, key, rating: body.rating, address: null });
+    }
+    const key = body.key || kept.keys.tenor;
+    if (!key) return { ok: false, problem: "Enter the key from the service first." };
+    const address = body.address || kept.address;
+    if (!address)
+      return { ok: false, problem: "Enter the service's address, starting with https://." };
+    const checked = readAddress(address);
+    if ("problem" in checked) return { ok: false, problem: checked.problem };
+    return tryOnce({ provider: "tenor", key, rating: body.rating, address });
   });
 
   /**

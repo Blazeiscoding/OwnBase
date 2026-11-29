@@ -3,6 +3,7 @@ import {
   type GifPage,
   type GifProvider,
   type GifRating,
+  type GifSearches,
   type GifSettings,
   type GifSettingsBody,
   type GifTestResult,
@@ -18,7 +19,7 @@ import {
   readGiphy,
   readKlipy,
   type DeviceProvider,
-} from "./gifSources.js";
+} from "@ownbase/protocol/gifSources";
 import type { WorkspaceState } from "./workspaceState.js";
 import type { WorkspaceClient } from "./workspace.js";
 
@@ -49,7 +50,8 @@ type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
  * GIF search for this account (K21), wherever the workspace's provider has it
  * run: on the workspace's server for a Tenor-compatible service, or on this
  * device for GIPHY and KLIPY, whose terms ask for that, with the key the
- * server gives members.
+ * server gives members. A workspace can have GIPHY and KLIPY searched by its
+ * server too (K21b), and then this asks the server, as for Tenor-compatible.
  */
 export class GifSearch {
   private key: { provider: GifProvider; key: Promise<string> } | null = null;
@@ -70,7 +72,7 @@ export class GifSearch {
     const gifs = this.store.getState().gifs;
     if (!gifs) return Promise.resolve({ problem: "GIFs are turned off in this workspace." });
     const wanted = words.trim() || null;
-    if (!searchesFromDevice(gifs.provider))
+    if (!searchesFromDevice(gifs))
       return this.fromServer(() =>
         this.api.call(endpoints.searchGifs, { query: { q: wanted ?? undefined, pos } }, { signal }),
       );
@@ -88,17 +90,18 @@ export class GifSearch {
   }
 
   /**
-   * Settings' test button: one search with what the form says. GIPHY and
-   * KLIPY are tried from this device, as they would be searched; a
-   * Tenor-compatible service from the server.
+   * Settings' test button: one search with what the form says, from where
+   * searches would run: GIPHY and KLIPY from this device, unless the form
+   * routes them through the server; a Tenor-compatible service from the server.
    */
   async test(body: {
     provider: GifProvider;
     key?: string;
     address?: string;
     rating: GifRating;
+    searches?: GifSearches;
   }): Promise<GifTestResult> {
-    if (!searchesFromDevice(body.provider)) {
+    if (!searchesFromDevice({ provider: body.provider, searches: body.searches ?? "device" })) {
       const answer = await answerOf(() => this.api.call(endpoints.testGifSettings, { body }));
       return answer instanceof ApiError
         ? {
@@ -109,7 +112,13 @@ export class GifSearch {
     }
     const provider = body.provider as DeviceProvider;
     let key = body.key?.trim();
-    if (!key && this.store.getState().gifs?.provider === provider) {
+    const now = this.store.getState().gifs;
+    if (!key && now?.provider === provider && now.searches === "server")
+      return {
+        ok: false,
+        problem: "The saved key stays on the server. Paste it again to test it from your device.",
+      };
+    if (!key && now?.provider === provider) {
       const kept = await this.keyFor(provider);
       if (typeof kept === "string") key = kept;
     }
