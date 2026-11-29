@@ -1,0 +1,1352 @@
+/*
+ * OwnBase's landing page. Orange is your server and gold is the people who
+ * connect to it, in the pixel scenes and everywhere else on the page. The type
+ * is the app's own: Onest, with Geist Mono only for what people type.
+ */
+
+@font-face {
+  font-family: "Onest";
+  src: url("fonts/onest-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("fonts/geist-mono-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  --dusk: #24204f;
+  --night: #0b0a20;
+  --heather: #5b3f7e;
+  --gold: #ffd27a;
+  --host: #f97316;
+  --host-hover: #ff8b3d;
+  --fog: #eceef4;
+  --paper: #f7f8fb;
+  --ink: #1d1b33;
+  --ink-2: #4a4862;
+  --ink-3: #64627c;
+  --line: #d5d7e3;
+  --deep: #111115;
+  --font: "Onest", system-ui, sans-serif;
+  --mono: "Geist Mono", ui-monospace, "Cascadia Mono", monospace;
+  --gutter: clamp(20px, 4vw, 48px);
+  --section: clamp(64px, 8vw, 112px);
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--fog);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 17px;
+  line-height: 1.6;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+figure,
+pre {
+  margin: 0;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+a {
+  color: inherit;
+}
+
+code,
+pre {
+  font-family: var(--mono);
+}
+
+:where(p, li) code {
+  font-size: 0.86em;
+  padding: 0.12em 0.38em;
+  border-radius: 4px;
+  background: rgb(29 27 51 / 0.07);
+  white-space: nowrap;
+}
+
+:focus-visible {
+  outline: 3px solid var(--host);
+  outline-offset: 3px;
+}
+
+.wrap {
+  width: min(1200px, 100% - 2 * var(--gutter));
+  margin-inline: auto;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip {
+  position: absolute;
+  z-index: 10;
+  top: 12px;
+  left: 12px;
+  padding: 10px 16px;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 600;
+  translate: 0 -200%;
+}
+.skip:focus {
+  translate: 0 0;
+}
+
+/* Corners stepped like the scene's pixels. --n is one step. */
+.btn,
+.stage,
+.step-num,
+.tree,
+.terminal,
+.plan,
+.platforms {
+  clip-path: polygon(
+    0 calc(var(--n) * 2),
+    var(--n) calc(var(--n) * 2),
+    var(--n) var(--n),
+    calc(var(--n) * 2) var(--n),
+    calc(var(--n) * 2) 0,
+    calc(100% - var(--n) * 2) 0,
+    calc(100% - var(--n) * 2) var(--n),
+    calc(100% - var(--n)) var(--n),
+    calc(100% - var(--n)) calc(var(--n) * 2),
+    100% calc(var(--n) * 2),
+    100% calc(100% - var(--n) * 2),
+    calc(100% - var(--n)) calc(100% - var(--n) * 2),
+    calc(100% - var(--n)) calc(100% - var(--n)),
+    calc(100% - var(--n) * 2) calc(100% - var(--n)),
+    calc(100% - var(--n) * 2) 100%,
+    calc(var(--n) * 2) 100%,
+    calc(var(--n) * 2) calc(100% - var(--n)),
+    var(--n) calc(100% - var(--n)),
+    var(--n) calc(100% - var(--n) * 2),
+    0 calc(100% - var(--n) * 2)
+  );
+}
+
+/* Buttons. A clip-path would cut an outside focus ring, so theirs sits inside. */
+.btn {
+  --n: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 0 22px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  transition: background-color 0.15s;
+}
+.btn:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: -7px;
+}
+.btn-small {
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 15px;
+}
+.btn-host {
+  background: var(--host);
+  color: #1a1a1f;
+}
+.btn-host:hover {
+  background: var(--host-hover);
+}
+.btn-glass {
+  background: rgb(20 17 54 / 0.55);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22);
+  color: #fff;
+  backdrop-filter: blur(8px);
+}
+.btn-glass:hover {
+  background: rgb(20 17 54 / 0.75);
+}
+.btn-light {
+  background: rgb(255 255 255 / 0.94);
+  color: var(--ink);
+}
+.btn-light:hover {
+  background: #fff;
+}
+.btn-dark {
+  background: var(--ink);
+  color: #fff;
+}
+.btn-dark:hover {
+  background: #2e2b4c;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* The hero. */
+
+/*
+ * The scene draws its land below the words over it, and when there is too
+ * little room for that it sets --land-clear on its root, which grows.
+ */
+.hero {
+  position: relative;
+  min-height: max(100svh, 780px, var(--land-clear, 0px));
+  overflow: hidden;
+  background: var(--dusk);
+  color: #fff;
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.nav {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  height: 80px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+/* Alpha, beside the name: a quiet tag on the glass the buttons use. */
+.alpha {
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.12);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.24);
+  color: rgb(255 255 255 / 0.9);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.4;
+}
+
+.nav-links {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.nav-links a {
+  display: block;
+  padding: 8px 12px;
+  border-radius: 6px;
+  color: rgb(255 255 255 / 0.82);
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.nav-links a:hover {
+  color: #fff;
+  background: rgb(255 255 255 / 0.08);
+}
+
+.hero-copy {
+  position: relative;
+  z-index: 2;
+  padding-top: clamp(28px, 6vh, 72px);
+}
+
+.headline {
+  font-size: clamp(48px, min(6.4vw, 11svh), 96px);
+  font-weight: 650;
+  line-height: 0.95;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+.headline > span {
+  display: block;
+}
+
+/* The full stops are pixels. The last is the server, and lights with the cabin. */
+.stop {
+  display: inline-block;
+  width: 0.15em;
+  height: 0.15em;
+  margin-left: 0.05em;
+  overflow: hidden;
+  background: #fff;
+  color: transparent;
+  font-style: normal;
+  line-height: 0;
+  vertical-align: baseline;
+}
+.stop-host {
+  background: #4a3a5c;
+  animation: light-up 0.3s steps(2) 0.5s forwards;
+}
+@keyframes light-up {
+  50% {
+    background: var(--host);
+    box-shadow: 0 0 0.3em rgb(249 115 22 / 0.5);
+  }
+  51% {
+    background: #4a3a5c;
+    box-shadow: none;
+  }
+  to {
+    background: var(--host);
+    box-shadow: 0 0 0.35em rgb(249 115 22 / 0.65);
+  }
+}
+
+.lede {
+  max-width: 50ch;
+  text-wrap: pretty;
+  margin-top: clamp(20px, 2.4vw, 30px);
+  color: rgb(255 255 255 / 0.86);
+  font-size: clamp(17px, 1.35vw, 20px);
+  line-height: 1.55;
+  text-shadow: 0 1px 2px rgb(20 17 54 / 0.5);
+}
+
+.hero .actions {
+  margin-top: 28px;
+}
+
+/* The cards that appear as people connect, pinned to points in the scene. */
+.chips {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.chip {
+  position: absolute;
+  display: flex;
+  gap: 10px;
+  width: max-content;
+  max-width: 270px;
+  padding: 10px 14px 10px 12px;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 12px;
+  background: rgb(17 17 21 / 0.78);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 10px 30px rgb(8 6 30 / 0.35);
+  color: #f3f3f5;
+  font-size: 13.5px;
+  line-height: 1.35;
+  opacity: 0;
+  transition:
+    opacity 0.45s ease-out,
+    translate 0.45s ease-out;
+  translate: 0 8px;
+}
+.chip.is-on {
+  opacity: 1;
+  translate: 0 0;
+}
+.chip strong {
+  display: block;
+  font-weight: 600;
+}
+.chip-meta {
+  display: block;
+  color: #b9bac0;
+}
+.chip-meta b {
+  color: #f3f3f5;
+  font-weight: 600;
+}
+.chip-host {
+  flex-direction: column;
+  gap: 4px;
+  transform: translate(64px, 18px);
+}
+.chip-host code {
+  color: #f9d29e;
+  font-size: 13px;
+}
+.chip-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.live {
+  width: 8px;
+  height: 8px;
+  background: var(--host);
+  box-shadow: 0 0 8px rgb(249 115 22 / 0.8);
+}
+.chip-person {
+  align-items: center;
+}
+.chip-house {
+  transform: translate(-50%, calc(-100% - 22px));
+}
+.chip-city {
+  transform: translate(-60%, calc(-100% - 30px));
+}
+.avatar-sam {
+  --av: #8d4fb6;
+}
+.avatar-priya {
+  --av: #3566c2;
+}
+.avatar {
+  display: grid;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--av);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+/* Sections on the page. */
+
+.section-head {
+  max-width: 760px;
+  margin-bottom: clamp(28px, 4vw, 48px);
+}
+.section-head h2,
+.duo h2 {
+  font-size: clamp(32px, 4vw, 52px);
+  font-weight: 650;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.section-head p {
+  max-width: 60ch;
+  margin-top: 16px;
+  color: var(--ink-2);
+  font-size: clamp(17px, 1.3vw, 19px);
+}
+
+h3 {
+  font-size: 18px;
+  font-weight: 620;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+/* A screenshot on the app's own dark ground, with stepped corners. */
+.stage {
+  --n: 6px;
+  padding: clamp(8px, 1.2vw, 14px);
+  background: var(--deep);
+}
+.stage img {
+  width: 100%;
+  border-radius: 6px;
+}
+.stage figcaption {
+  padding: 14px 6px 4px;
+  color: #b9bac0;
+  font-size: 14px;
+}
+
+.showcase {
+  padding-block: clamp(56px, 7vw, 96px) var(--section);
+}
+
+/* The demo video, just under the hero. It loads only when played. */
+.demo {
+  padding-block: clamp(56px, 7vw, 96px) 0;
+}
+.stage video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  background: #0b0a20;
+}
+
+.features {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 28px clamp(24px, 3vw, 40px);
+  margin-top: clamp(32px, 4vw, 48px);
+}
+.features p {
+  margin-top: 6px;
+  color: var(--ink-2);
+  font-size: 16px;
+}
+
+/* Hosting, in three steps. */
+
+.hosting {
+  padding-block: var(--section);
+  background: var(--paper);
+}
+
+/*
+ * The steps stand side by side, each over its screenshots. A step's share of
+ * the row is its screenshots' width per unit of height (--r) on top of their
+ * frames (--b), so every screenshot comes out the same height and the bottoms
+ * line up.
+ */
+.steps {
+  --gap: clamp(24px, 3.4vw, 48px);
+  --p: clamp(8px, 1vw, 12px);
+  --shot-gap: 12px;
+  display: flex;
+  gap: var(--gap);
+}
+
+.step {
+  --b: calc(2 * var(--p));
+  position: relative;
+  display: flex;
+  flex: var(--r) 1 var(--b);
+  flex-direction: column;
+  min-width: 0;
+}
+.step:nth-child(1) {
+  --r: 0.878;
+  --from: var(--host);
+  --to: #fb9a3c;
+}
+.step:nth-child(2) {
+  --r: 0.675;
+  --from: #fb9a3c;
+  --to: var(--gold);
+}
+.step:nth-child(3) {
+  --r: 1.094;
+  --b: calc(4 * var(--p) + var(--shot-gap));
+}
+/* A dotted rail from each number to the next, running from the server's orange to the people's gold. */
+.step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 19px;
+  left: 56px;
+  right: calc(16px - var(--gap));
+  height: 2px;
+  background:
+    repeating-linear-gradient(to right, transparent 0 6px, var(--paper) 6px 12px),
+    linear-gradient(to right, var(--from), var(--to));
+}
+.step-num {
+  --n: 3px;
+  display: grid;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 20px;
+  place-items: center;
+  background: var(--ink);
+  color: #fff;
+  font-weight: 650;
+}
+.step h3 {
+  font-size: clamp(20px, 1.7vw, 24px);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.step > p:not(.reach) {
+  max-width: 46ch;
+  margin-top: 8px;
+  color: var(--ink-2);
+  font-size: 16px;
+}
+
+.step-shots {
+  display: flex;
+  gap: var(--shot-gap);
+  margin-top: auto;
+  padding-top: 24px;
+}
+/* Grow factors that add up to under 1 hand out only that share of the room, so these are scaled up. */
+.step-shots .stage {
+  flex: calc(var(--r) * 100) 1 calc(2 * var(--p));
+  min-width: 0;
+  padding: var(--p);
+}
+.shot-invite {
+  --r: 0.632;
+}
+.shot-phone {
+  --r: 0.462;
+}
+
+/* The way on to the full guide, under the three steps. */
+.hosting-more {
+  margin-top: clamp(32px, 4vw, 48px);
+}
+
+/* How the workspace is reached after each step: an address, or the link itself. */
+.reach {
+  display: grid;
+  gap: 4px;
+  margin-top: 16px;
+}
+.reach span {
+  color: var(--ink-3);
+  font-size: 14px;
+}
+.reach code {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  padding: 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  font-size: 14px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.reach code::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 10px;
+  background: var(--host);
+  vertical-align: 0.05em;
+}
+.step:last-child .reach code::before {
+  background: #e0a63a;
+}
+
+/* One folder: what it is on the left, what's in it on the right. */
+
+.folder {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 0 clamp(32px, 6vw, 96px);
+  align-items: start;
+  padding-block: var(--section);
+}
+.folder .section-head {
+  margin-bottom: 0;
+}
+.folder-side {
+  display: grid;
+  gap: 32px;
+}
+.tree {
+  --n: 5px;
+  padding: clamp(24px, 3vw, 36px);
+  background: #fff;
+  font-family: var(--mono);
+  font-size: clamp(14px, 1.2vw, 16px);
+  line-height: 2;
+}
+.tree-root {
+  font-weight: 600;
+}
+.tree dl {
+  margin: 0;
+}
+.tree dl > div {
+  display: grid;
+  grid-template-columns: 15ch minmax(0, 1fr);
+  gap: 0 16px;
+  align-items: baseline;
+}
+.tree dt {
+  white-space: pre;
+}
+.tree dt span {
+  color: var(--ink-3);
+}
+.tree dd {
+  margin: 0;
+  color: var(--ink-3);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.folder-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px 32px;
+}
+.folder-facts p {
+  margin-top: 6px;
+  color: var(--ink-2);
+  font-size: 16px;
+}
+
+.terminal {
+  --n: 5px;
+  padding: clamp(18px, 2vw, 24px);
+  background: var(--ink);
+  color: #e9e7f6;
+  font-size: clamp(13px, 1vw, 14px);
+  line-height: 1.75;
+  overflow-x: auto;
+}
+.terminal pre {
+  white-space: pre;
+}
+.terminal:focus-visible {
+  outline-offset: -4px;
+}
+.prompt {
+  color: var(--host);
+  user-select: none;
+}
+.comment {
+  color: #9895b2;
+}
+
+/* Calls and bots, side by side on the dusk colour. */
+
+.duo {
+  padding-block: var(--section);
+  background: var(--dusk);
+  color: #fff;
+}
+.duo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 56px clamp(32px, 5vw, 72px);
+}
+.duo section {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.duo h2 {
+  font-size: clamp(30px, 3.2vw, 42px);
+}
+.duo section > p {
+  color: rgb(255 255 255 / 0.76);
+}
+.duo .stage,
+.duo .terminal {
+  background: #0b0a1e;
+}
+.duo :where(p) code {
+  background: rgb(255 255 255 / 0.1);
+}
+.duo-note {
+  margin-top: auto;
+  font-size: 15px;
+}
+.duo-note a {
+  color: #fff;
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
+/* Downloads. download.js marks the row for this device and fills in the files. */
+
+/*
+ * Beside the buttons, in their row, so it adds no height: below them it would
+ * sit on the treeline, where the scene's arcs run. When the row wraps on a
+ * narrow screen, it takes the glass the second button uses.
+ */
+.get-note {
+  flex: 0 1 32ch;
+  align-self: center;
+  margin: 0 0 0 6px;
+  color: rgb(255 255 255 / 0.82);
+  font-size: 14px;
+  line-height: 1.45;
+  text-shadow: 0 1px 2px rgb(20 17 54 / 0.6);
+}
+.get-note a {
+  color: #fff;
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
+.download {
+  padding-block: var(--section);
+}
+/* Four cards in one frame, two a row, and a row under them for everything else. */
+.platforms {
+  --n: 6px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  background: #fff;
+}
+/*
+ * Each card shares three rows with the cards beside it: title, text, then the
+ * button and its note. So the buttons sit on one line however long each
+ * card's text runs.
+ */
+.platform {
+  position: relative;
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  padding: clamp(22px, 2.6vw, 32px);
+  border-left: 1px solid var(--line);
+}
+.platform:nth-child(odd) {
+  border-left: 0;
+}
+.platform:nth-child(n + 3) {
+  border-top: 1px solid var(--line);
+}
+.platform-text {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  margin-top: 10px;
+}
+.platform-text > p,
+.platform-browser > p {
+  color: var(--ink-2);
+  font-size: 16px;
+}
+.platform-text a {
+  color: var(--ink);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+.platform-browser {
+  display: flex;
+  grid-row: auto;
+  flex-flow: row wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  grid-column: 1 / -1;
+  padding-block: clamp(18px, 2vw, 24px);
+  border-top: 1px solid var(--line);
+  border-left: 0;
+}
+.platform pre {
+  width: fit-content;
+  max-width: 100%;
+  padding: 9px 14px;
+  border-radius: 6px;
+  background: var(--fog);
+  font-size: 13px;
+  overflow-x: auto;
+}
+.platform pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+  white-space: pre;
+}
+.platform-get {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  justify-items: start;
+  margin-top: 16px;
+}
+.platform-meta {
+  max-width: 34ch;
+  color: var(--ink-3);
+  font-size: 14px;
+}
+.platform-also {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+.platform.is-yours {
+  background: #fff7ef;
+}
+.platform.is-yours::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 24px;
+  right: 24px;
+  height: 4px;
+  background: var(--host);
+}
+.yours {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgb(249 115 22 / 0.14);
+  color: #943b00;
+  font-size: 13px;
+  font-weight: 600;
+  vertical-align: 2px;
+}
+.yours[hidden] {
+  display: none;
+}
+
+/* Plans. */
+
+.plans {
+  padding-bottom: var(--section);
+}
+.plan-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+.plan {
+  --n: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: clamp(24px, 3vw, 36px);
+  background: #fff;
+}
+.plan > p:not(.price, .soon) {
+  color: var(--ink-2);
+  font-size: 16px;
+}
+.plan .price {
+  font-size: clamp(24px, 2.2vw, 30px);
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+.plan .btn {
+  margin-top: auto;
+  align-self: flex-start;
+}
+.plan-now {
+  background: var(--ink);
+  color: #fff;
+}
+.plan-now > p:not(.price) {
+  color: rgb(255 255 255 / 0.78);
+}
+.soon {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  color: var(--ink-3);
+  font-size: 14px;
+}
+.soon::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--ink-3);
+}
+
+/* The footer: the scene again, late, with everyone connected. */
+
+.end {
+  background: #0c181f;
+  color: #fff;
+}
+.end-scene {
+  position: relative;
+  min-height: max(600px, var(--land-clear, 0px));
+  overflow: hidden;
+  background: var(--night);
+}
+.end-copy {
+  position: relative;
+  z-index: 1;
+  padding-top: clamp(96px, 11vw, 140px);
+}
+.end-copy h2 {
+  max-width: 15ch;
+  margin-bottom: 32px;
+  font-size: clamp(36px, 5vw, 68px);
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 32px;
+  padding-block: 8px 40px;
+}
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+.footer-links a {
+  color: rgb(255 255 255 / 0.8);
+  font-size: 15px;
+  text-underline-offset: 3px;
+}
+.footer-links a:hover {
+  color: #fff;
+}
+.legal {
+  flex-basis: 100%;
+  color: rgb(255 255 255 / 0.62);
+  font-size: 14px;
+}
+.legal code {
+  background: rgb(255 255 255 / 0.1);
+}
+
+/* The 404 page: one screen of night, with a link that never arrives. */
+
+.lost {
+  position: relative;
+  min-height: max(100svh, 620px, var(--land-clear, 0px));
+  overflow: hidden;
+  background: var(--night);
+  color: #fff;
+}
+.lost-copy {
+  position: relative;
+  z-index: 1;
+  padding-top: clamp(48px, 12vh, 140px);
+}
+.lost h1 {
+  max-width: 13ch;
+  font-size: clamp(42px, 6vw, 88px);
+  font-weight: 650;
+  line-height: 0.98;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.lost-copy p {
+  max-width: 44ch;
+  margin: 24px 0 32px;
+  color: rgb(255 255 255 / 0.82);
+  font-size: clamp(17px, 1.35vw, 20px);
+  text-shadow: 0 1px 2px rgb(11 10 32 / 0.6);
+}
+
+/* The hosting guide (host.html): a night band, then steps with their screens beside them. */
+
+.guide-head {
+  background: var(--night);
+  color: #fff;
+}
+.guide-intro {
+  padding-block: clamp(40px, 7vw, 88px) clamp(56px, 8vw, 104px);
+}
+.guide-kicker {
+  color: var(--gold);
+  font-size: 15px;
+  font-weight: 600;
+}
+.guide-intro h1 {
+  max-width: 14ch;
+  margin-top: 12px;
+  font-size: clamp(40px, 6vw, 80px);
+  font-weight: 650;
+  line-height: 0.98;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.guide-intro p:last-child {
+  max-width: 50ch;
+  margin-top: 20px;
+  color: rgb(255 255 255 / 0.82);
+  font-size: clamp(17px, 1.35vw, 20px);
+}
+
+.guide {
+  padding-block: clamp(40px, 6vw, 72px) var(--section);
+}
+.guide h2 {
+  font-size: clamp(22px, 2vw, 28px);
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.guide strong {
+  font-weight: 620;
+  color: var(--ink);
+}
+
+.guide-needs {
+  max-width: 760px;
+  padding: clamp(20px, 3vw, 32px);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+.guide-needs ul {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+.guide-needs li {
+  position: relative;
+  padding-left: 22px;
+  color: var(--ink-2);
+  font-size: 16px;
+}
+.guide-needs li::before {
+  content: "";
+  position: absolute;
+  top: 0.62em;
+  left: 2px;
+  width: 8px;
+  height: 8px;
+  background: var(--host);
+}
+
+.guide-steps {
+  display: grid;
+  gap: clamp(48px, 7vw, 96px);
+  margin-top: clamp(48px, 7vw, 96px);
+}
+/* Words on the left, the screen they describe on the right. */
+.guide-step {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: clamp(24px, 4vw, 64px);
+  align-items: start;
+}
+.guide-text {
+  max-width: 52ch;
+}
+.guide-text .step-num {
+  margin-bottom: 16px;
+}
+.guide-text > p:not(.reach) {
+  margin-top: 10px;
+  color: var(--ink-2);
+  font-size: 16px;
+}
+.guide-text > p.guide-note {
+  padding-left: 14px;
+  border-left: 3px solid var(--line);
+  color: var(--ink-3);
+  font-size: 15px;
+}
+.guide-optional {
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgb(29 27 51 / 0.07);
+  color: var(--ink-3);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  vertical-align: 0.3em;
+}
+.guide-shot {
+  --p: clamp(8px, 1.2vw, 14px);
+  max-width: 560px;
+}
+/* The invite and the phone it opened on, the same height side by side. */
+.guide-pair {
+  display: flex;
+  gap: 16px;
+  max-width: 560px;
+}
+.guide-pair .stage {
+  flex: calc(var(--r) * 100) 1 calc(2 * var(--p));
+  min-width: 0;
+  padding: var(--p);
+}
+
+.guide-next {
+  max-width: 760px;
+  margin-top: clamp(64px, 9vw, 120px);
+  padding-top: clamp(32px, 4vw, 48px);
+  border-top: 1px solid var(--line);
+}
+.guide-next p {
+  max-width: 60ch;
+  margin: 12px 0 24px;
+  color: var(--ink-2);
+}
+.btn-quiet {
+  background: rgb(29 27 51 / 0.07);
+  color: var(--ink);
+}
+.btn-quiet:hover {
+  background: rgb(29 27 51 / 0.12);
+}
+
+.guide-foot .footer {
+  padding-top: 40px;
+}
+
+/* Narrower screens. */
+
+@media (max-width: 1000px) {
+  .nav-links {
+    display: none;
+  }
+  .get-note {
+    flex: 0 1 auto;
+    width: fit-content;
+    max-width: min(56ch, 100%);
+    margin: 2px 0 0;
+    padding: 7px 12px;
+    border-radius: 6px;
+    background: rgb(20 17 54 / 0.62);
+    backdrop-filter: blur(8px);
+    text-shadow: none;
+  }
+  .nav .btn {
+    margin-left: auto;
+  }
+  .folder,
+  .duo-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .folder {
+    gap: 32px;
+  }
+  .platforms {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .platform-server {
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+  .chip-house,
+  .chip-city {
+    display: none;
+  }
+  .chip-host {
+    transform: translate(calc(-100% - 40px), 24px);
+  }
+  .features,
+  .plan-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/*
+ * Too narrow for the steps side by side: each over the next, its number beside
+ * its title, and its screenshots no taller than --shot-h.
+ */
+@media (max-width: 860px) {
+  .steps {
+    --shot-h: 280px;
+    flex-direction: column;
+    gap: 44px;
+  }
+  .step {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 14px;
+    align-items: center;
+  }
+  .step > :not(.step-num, h3) {
+    grid-column: 1 / -1;
+  }
+  .step-num {
+    margin-bottom: 0;
+  }
+  .step::before {
+    display: none;
+  }
+  .step-shots {
+    width: min(100%, calc(var(--r) * var(--shot-h) + var(--b)));
+    padding-top: 20px;
+  }
+  /* The guide's screens go under their words, kept to a readable size. */
+  .guide-step {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .guide-shot,
+  .guide-pair {
+    max-width: min(100%, 460px);
+  }
+}
+
+@media (max-width: 640px) {
+  body {
+    font-size: 16px;
+  }
+  .hero {
+    min-height: max(100svh, 720px, var(--land-clear, 0px));
+  }
+  .actions .btn {
+    flex: 1 1 100%;
+  }
+  .features,
+  .folder-facts,
+  .plan-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .steps {
+    --shot-h: 240px;
+  }
+  .platforms {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .platform {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+  .platform:first-child {
+    border-top: 0;
+  }
+  .end-scene {
+    min-height: max(640px, var(--land-clear, 0px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .stop-host {
+    animation: none;
+    background: var(--host);
+    box-shadow: 0 0 0.35em rgb(249 115 22 / 0.65);
+  }
+  .chip {
+    transition: none;
+  }
+}

@@ -5,17 +5,17 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test, { after } from "node:test";
 import { fileURLToPath } from "node:url";
-import { GUIDES, buildSite, buildSitemap, renderMarkdown } from "./generate-docs-site.mjs";
+import { COPIED, GUIDES, buildSite, renderMarkdown } from "./generate-docs-site.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const script = resolve(root, "scripts/generate-docs-site.mjs");
 const read = (path) => readFileSync(resolve(root, path), "utf8").replace(/\r\n/g, "\n");
 
 // What the generator makes from this checkout now, not the copy in
-// apps/site/docs: that one lags between rebuilds on main.
+// apps/docs: that one lags between rebuilds on main.
 const site = buildSite(root);
 const pages = [...site].filter(([path]) => path.endsWith(".html"));
-const urlOf = (path) => `/docs/${path.replace(/(^|\/)index\.html$/, "$1").replace(/\.html$/, "")}`;
+const urlOf = (path) => `/${path.replace(/(^|\/)index\.html$/, "$1").replace(/\.html$/, "")}`;
 const byUrl = new Map(pages.map(([path, html]) => [urlOf(path), html]));
 const idsOf = (html) => new Set([...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
 // One pass, so "&amp;quot;" comes back as "&quot;", not as a quote.
@@ -150,7 +150,8 @@ test("every link the README makes into the guides names a heading that exists", 
 
 test("every link between docs pages reaches a page and a heading on it", () => {
   for (const [path, html] of pages) {
-    for (const [, href] of html.matchAll(/href="(\/docs\/[^"]*)"/g)) {
+    // Links to pages; what a page loads is checked below.
+    for (const [, href] of html.matchAll(/<a [^>]*href="(\/[^"]*)"/g)) {
       const [url, id] = decode(href).split("#");
       assert.ok(byUrl.has(url), `${path} links to ${url}, which is no page`);
       if (id)
@@ -188,8 +189,25 @@ test("the pages need nothing the site's content security policy refuses", () => 
   }
 });
 
-test("the sitemap lists the home page, the hosting guide and every docs page once", () => {
-  const xml = buildSitemap(site, root);
+test("every file a page loads is part of the docs site", () => {
+  for (const [path, html] of pages) {
+    const loads = [
+      ...html.matchAll(/<(?:link|script)[^>]* (?:href|src)="(\/[^"]+)"/g),
+      ...html.matchAll(/<img[^>]* src="(\/[^"]+)"/g),
+      ...html.matchAll(/data-search="(\/[^"]+)"/g),
+    ].map((m) => m[1].replace(/\?.*$/, "").slice(1));
+    assert.ok(loads.includes("site.css") && loads.includes("search.json"), path);
+    for (const file of loads) assert.ok(site.has(file), `${path} loads /${file}, which is missing`);
+  }
+  // The style sheet's own fonts, too.
+  for (const [, font] of site.get("site.css").matchAll(/url\("([^"]+)"\)/g))
+    assert.ok(site.has(font), `site.css loads ${font}, which is missing`);
+  // Copies are byte for byte, fonts included.
+  for (const [to, from] of COPIED)
+    if (to.endsWith(".woff2")) assert.ok(readFileSync(resolve(root, from)).equals(site.get(to)));
+});
+
+const xmlLocs = (xml) => {
   assert.match(
     xml,
     /^<\?xml version="1\.0" encoding="UTF-8"\?>\n<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">\n/,
@@ -197,20 +215,41 @@ test("the sitemap lists the home page, the hosting guide and every docs page onc
   assert.ok(xml.endsWith("</urlset>\n"));
   // Well formed: every <url> holds one <loc> and nothing else.
   const body = xml.split("\n").slice(2, -2);
-  for (const line of body)
-    assert.match(line, /^ {2}<url><loc>https:\/\/ownbase\.site\/[^<&]*<\/loc><\/url>$/);
+  for (const line of body) assert.match(line, /^ {2}<url><loc>https:\/\/[^<&]*<\/loc><\/url>$/);
   const locs = body.map((line) => line.replace(/^ {2}<url><loc>|<\/loc><\/url>$/g, ""));
   assert.equal(new Set(locs).size, locs.length, "no address twice");
-  // Each the address the page's own canonical link names.
-  const canonical = (html) => /<link rel="canonical" href="([^"]+)"/.exec(html)?.[1];
-  const expected = [
+  return locs;
+};
+const canonical = (html) => /<link rel="canonical" href="([^"]+)"/.exec(html)?.[1];
+
+test("the docs sitemap lists every docs page once, by its canonical address", () => {
+  const locs = xmlLocs(site.get("sitemap.xml"));
+  const expected = pages.filter(([path]) => path !== "404.html").map(([, html]) => canonical(html));
+  assert.ok(expected.every(Boolean), "every page but the 404 has a canonical link");
+  assert.equal(canonical(site.get("404.html")), undefined);
+  assert.deepEqual([...locs].sort(), [...expected].sort());
+  assert.equal(locs[0], "https://docs.ownbase.site/");
+  assert.ok(new Set(locs).has("https://docs.ownbase.site/hosting/guests"));
+  assert.match(site.get("robots.txt"), /^Sitemap: https:\/\/docs\.ownbase\.site\/sitemap\.xml$/m);
+});
+
+test("the landing page's sitemap lists its own pages, and old docs links redirect", () => {
+  const locs = xmlLocs(read("apps/site/sitemap.xml"));
+  assert.deepEqual(locs, [
     canonical(read("apps/site/index.html")),
     canonical(read("apps/site/host.html")),
-    ...pages.map(([, html]) => canonical(html)),
-  ];
-  assert.deepEqual([...locs].sort(), [...expected].sort());
-  assert.equal(locs[0], "https://ownbase.site/");
-  assert.ok(new Set(locs).has("https://ownbase.site/docs/hosting/guests"));
+  ]);
+  // ownbase.site/docs/<path> was the page docs.ownbase.site/<path> is now.
+  const rules = read("apps/site/_redirects")
+    .split("\n")
+    .filter((line) => line && !line.startsWith("#"))
+    .map((line) => line.split(/\s+/));
+  assert.deepEqual(rules, [
+    ["/docs", "https://docs.ownbase.site/", "301"],
+    ["/docs/*", "https://docs.ownbase.site/:splat", "301"],
+  ]);
+  for (const [, html] of pages.filter(([path]) => path !== "404.html"))
+    assert.ok(canonical(html).startsWith("https://docs.ownbase.site/"));
 });
 
 test("--check passes on what it wrote and fails on a stale, missing or extra file", () => {
@@ -237,21 +276,27 @@ test("--check passes on what it wrote and fails on a stale, missing or extra fil
   assert.match(run("--check"), /current/);
 });
 
-test("--check fails on a stale or missing sitemap", () => {
-  const dir = mkdtempSync(join(realpathSync(tmpdir()), "ownbase-sitemap-"));
+test("--check fails on a changed copy: a font, the sitemap, the headers", () => {
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), "ownbase-docs-copies-"));
   after(() => rmSync(dir, { recursive: true, force: true }));
-  const sitemap = join(dir, "sitemap.xml");
   const run = (...args) =>
-    execFileSync(
-      process.execPath,
-      [script, "--out", join(dir, "docs"), "--sitemap", sitemap, ...args],
-      { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-    );
+    execFileSync(process.execPath, [script, "--out", dir, ...args], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
   run();
-  assert.equal(readFileSync(sitemap, "utf8"), buildSitemap(site, root));
   assert.match(run("--check"), /current/);
-  writeFileSync(sitemap, readFileSync(sitemap, "utf8").replace(/ {2}<url>.*\n/, ""));
+  const font = join(dir, "fonts", "onest-latin-wght-normal.woff2");
+  const bytes = readFileSync(font);
+  bytes[bytes.length - 1] ^= 1;
+  writeFileSync(font, bytes);
+  assert.throws(() => run("--check"), /stale[^]*fonts\/onest-latin-wght-normal\.woff2/);
+  run();
+  writeFileSync(join(dir, "sitemap.xml"), "<urlset/>");
   assert.throws(() => run("--check"), /stale[^]*sitemap\.xml/);
-  rmSync(sitemap);
-  assert.throws(() => run("--check"), /sitemap\.xml/);
+  rmSync(join(dir, "_headers"));
+  assert.throws(() => run("--check"), /_headers/);
+  run();
+  assert.match(run("--check"), /current/);
 });

@@ -1,0 +1,216 @@
+<!doctype html>
+<!-- Written by scripts/generate-docs-site.mjs from docs/DEPLOYMENT.md. Edit that, not this. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>The administrative record · Hosting OwnBase · OwnBase docs</title>
+    <meta name="description" content="The workspace keeps a record of the administrative changes made in it, readable by administrators under People → Show recent changes: changing someone&#39;s…" />
+    <link rel="canonical" href="https://docs.ownbase.site/hosting/the-administrative-record" />
+    <meta property="og:title" content="The administrative record · Hosting OwnBase · OwnBase docs" />
+    <meta property="og:description" content="The workspace keeps a record of the administrative changes made in it, readable by administrators under People → Show recent changes: changing someone&#39;s…" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://docs.ownbase.site/hosting/the-administrative-record" />
+    <meta property="og:site_name" content="OwnBase" />
+    <meta property="og:image" content="https://ownbase.site/og.png?v=2" />
+    <meta name="theme-color" content="#0b0a20" />
+    <link rel="preload" href="/fonts/onest-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="icon" href="/ownbase.svg?v=2" type="image/svg+xml" />
+    <link rel="stylesheet" href="/site.css?v=cf135c9b61" />
+    <link rel="stylesheet" href="/docs.css?v=30dafeac35" />
+    <script src="/docs.js?v=c3f3b52d9d" defer></script>
+  </head>
+  <body class="docs-body" data-search="/search.json?v=733e5d341f" data-guide="hosting">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="guide-head">
+      <nav class="nav wrap" aria-label="Main">
+        <a class="brand" href="https://ownbase.site/">
+          <img src="/ownbase.svg?v=2" alt="" width="32" height="32" />
+          <span>OwnBase</span>
+          <span class="alpha">Alpha</span>
+        </a>
+        <ul class="nav-links">
+          <li><a href="https://ownbase.site/#host">Hosting</a></li>
+          <li><a href="https://ownbase.site/host">Guide</a></li>
+          <li><a href="/" aria-current="page">Docs</a></li>
+          <li><a href="https://ownbase.site/#download">Download</a></li>
+          <li><a href="https://github.com/Blazeiscoding/OwnBase">GitHub</a></li>
+        </ul>
+        <a class="btn btn-small btn-light" href="https://ownbase.site/#download">Get OwnBase</a>
+      </nav>
+    </header>
+
+    <div class="docs wrap">
+      <aside class="docs-side">
+        <div class="docs-search" role="search" hidden>
+          <label class="sr-only" for="docs-query">Search the docs</label>
+          <input id="docs-query" type="search" placeholder="Search the docs" autocomplete="off" spellcheck="false" />
+          <p class="docs-status" aria-live="polite"></p>
+          <div class="docs-results" hidden></div>
+        </div>
+        <details class="docs-nav" open>
+          <summary>All sections</summary>
+          <nav aria-label="Docs">
+            <p class="docs-group">Using OwnBase</p>
+            <ul>
+              <li><a href="/using/">Overview</a></li>
+              <li><a href="/using/joining-a-workspace">Joining a workspace</a></li>
+              <li><a href="/using/finding-your-way-around">Finding your way around</a></li>
+              <li><a href="/using/writing-messages">Writing messages</a></li>
+              <li><a href="/using/formatting-and-code-blocks">Formatting and code blocks</a></li>
+              <li><a href="/using/files-pictures-and-voice-messages">Files, pictures and voice messages</a></li>
+              <li><a href="/using/threads-and-replies">Threads and replies</a></li>
+              <li><a href="/using/reactions-emoji-and-gifs">Reactions, emoji and GIFs</a></li>
+              <li><a href="/using/polls-and-slash-commands">Polls and slash commands</a></li>
+              <li><a href="/using/sending-later-and-reminders">Sending later and reminders</a></li>
+              <li><a href="/using/search-and-jump-to">Search and Jump to</a></li>
+              <li><a href="/using/channels-and-direct-messages">Channels and direct messages</a></li>
+              <li><a href="/using/announcement-channels-slowmode-and-time-outs">Announcement channels, slowmode and time outs</a></li>
+              <li><a href="/using/huddles-and-calls">Huddles and calls</a></li>
+              <li><a href="/using/notifications">Notifications</a></li>
+              <li><a href="/using/profile-status-and-settings">Profile, status and settings</a></li>
+              <li><a href="/using/keyboard-shortcuts">Keyboard shortcuts</a></li>
+            </ul>
+            <p class="docs-group">Running a workspace</p>
+            <ul>
+              <li><a href="/admin/">Overview</a></li>
+              <li><a href="/admin/roles">Roles</a></li>
+              <li><a href="/admin/workspace-settings">Workspace settings</a></li>
+              <li><a href="/admin/bringing-people-in">Bringing people in</a></li>
+              <li><a href="/admin/workspace-permissions">Workspace permissions</a></li>
+              <li><a href="/admin/managing-people">Managing people</a></li>
+              <li><a href="/admin/time-outs">Time outs</a></li>
+              <li><a href="/admin/announcement-channels-and-slowmode">Announcement channels and slowmode</a></li>
+              <li><a href="/admin/reported-messages">Reported messages</a></li>
+              <li><a href="/admin/welcome-message-and-getting-started">Welcome message and Getting started</a></li>
+              <li><a href="/admin/groups-and-custom-emoji">Groups and custom emoji</a></li>
+              <li><a href="/admin/gifs">GIFs</a></li>
+              <li><a href="/admin/apps-and-integrations">Apps and integrations</a></li>
+              <li><a href="/admin/history-copies-and-backups">History, copies and backups</a></li>
+              <li><a href="/admin/recent-changes">Recent changes</a></li>
+            </ul>
+            <p class="docs-group">Hosting OwnBase</p>
+            <ul>
+              <li><a href="/hosting/">Overview</a></li>
+              <li><a href="/hosting/windows-and-lan">Windows and LAN</a></li>
+              <li><a href="/hosting/temporary-internet-sharing-with-cloudflare-tunnel">Temporary internet sharing with Cloudflare Tunnel</a></li>
+              <li><a href="/hosting/docker-and-vps">Docker and VPS</a></li>
+              <li><a href="/hosting/a-linux-server-with-systemd">A Linux server with systemd</a></li>
+              <li><a href="/hosting/a-windows-server-as-a-service">A Windows server, as a service</a></li>
+              <li><a href="/hosting/voice-and-huddles">Voice and huddles</a></li>
+              <li><a href="/hosting/attachment-storage">Attachment storage</a></li>
+              <li><a href="/hosting/backups-restore-updates">Backups, restore, updates</a></li>
+              <li><a href="/hosting/moving-in-from-slack">Moving in from Slack</a></li>
+              <li><a href="/hosting/taking-your-data-out">Taking your data out</a></li>
+              <li><a href="/hosting/deletion-and-retention">Deletion and retention</a></li>
+              <li><a href="/hosting/integration-delivery">Integration delivery</a></li>
+              <li><a href="/hosting/link-previews">Link previews</a></li>
+              <li><a href="/hosting/notifications-while-the-browser-is-closed">Notifications while the browser is closed</a></li>
+              <li><a href="/hosting/behind-a-reverse-proxy">Behind a reverse proxy</a></li>
+              <li><a href="/hosting/request-limits">Request limits</a></li>
+              <li><a href="/hosting/password-hashing">Password hashing</a></li>
+              <li><a href="/hosting/changing-a-workspace-address-and-keeping-local-work">Changing a workspace address and keeping local work</a></li>
+              <li><a href="/hosting/desktop-saved-sign-ins">Desktop saved sign-ins</a></li>
+              <li><a href="/hosting/the-administrative-record" aria-current="page">The administrative record</a></li>
+              <li><a href="/hosting/email">Email</a></li>
+              <li><a href="/hosting/invites">Invites</a></li>
+              <li><a href="/hosting/who-may-join">Who may join</a></li>
+              <li><a href="/hosting/user-groups">User groups</a></li>
+              <li><a href="/hosting/guests">Guests</a></li>
+              <li><a href="/hosting/a-plans-members">A plan&#39;s members</a></li>
+              <li><a href="/hosting/an-enterprise-license">An Enterprise license</a></li>
+              <li><a href="/hosting/hosting-workspaces-for-others">Hosting workspaces for others</a></li>
+              <li><a href="/hosting/current-boundaries">Current boundaries</a></li>
+            </ul>
+            <p class="docs-group">Integration API contract</p>
+            <ul>
+              <li><a href="/integrations/">Overview</a></li>
+              <li><a href="/integrations/setting-up-an-app">Setting up an app</a></li>
+              <li><a href="/integrations/identifiers">Identifiers</a></li>
+              <li><a href="/integrations/verifying-requests-from-this-server">Verifying requests from this server</a></li>
+              <li><a href="/integrations/web-api-methods">Web API methods</a></li>
+              <li><a href="/integrations/incoming-webhooks">Incoming webhooks</a></li>
+              <li><a href="/integrations/slash-commands">Slash commands</a></li>
+              <li><a href="/integrations/interactive-buttons">Interactive buttons</a></li>
+              <li><a href="/integrations/modals">Modals</a></li>
+              <li><a href="/integrations/events">Events</a></li>
+              <li><a href="/integrations/socket-mode">Socket Mode</a></li>
+              <li><a href="/integrations/block-kit">Block Kit</a></li>
+              <li><a href="/integrations/gifs">GIFs</a></li>
+              <li><a href="/integrations/the-native-client-protocol">The native client protocol</a></li>
+            </ul>
+          </nav>
+        </details>
+      </aside>
+
+      <main id="main" class="docs-main">
+        <p class="docs-crumb"><a href="/">Docs</a> /<a href="/hosting/">Hosting OwnBase</a></p>
+        <article class="doc">
+        <h1 id="the-administrative-record">The administrative record</h1>
+        
+<p>The workspace keeps a record of the administrative changes made in it, readable by
+administrators under <strong>People → Show recent changes</strong>:</p>
+<ul>
+<li>changing someone&#39;s role, deactivating or reactivating them, and resetting their
+password;</li>
+<li>handing the workspace to a new owner;</li>
+<li>recovering an account with <code>ownbase-server recover</code>, recorded as done by the host
+rather than by anyone signed in;</li>
+<li>creating and deleting apps, replacing their bot token or signing secret, and
+changing where their buttons and forms go;</li>
+<li>adding, replacing and removing webhooks, slash commands and event subscriptions,
+and retrying failed deliveries;</li>
+<li>creating and revoking invite codes, and granting or removing a member&#39;s
+permission to create them;</li>
+<li>renaming the workspace and changing who may join it, from <strong>Workspace
+settings</strong>, or by the desktop app that hosts it, recorded as done by the host.</li>
+<li>the owner making and downloading a copy of the workspace.</li>
+<li>making, changing and deleting user groups: their handle, name and who is in them.</li>
+<li>timing someone out and ending a time out early, and resolving a reported message.</li>
+<li>changing a channel&#39;s slowmode.</li>
+<li>adding and removing custom emoji, and changing who may add them.</li>
+<li>changing the workspace&#39;s permissions, icon, welcome message, link previews and GIF
+settings.</li>
+<li>with an Enterprise license, turning single sign-on (OpenID Connect or SAML) or SCIM
+provisioning on or off, changing their settings, and making a new SCIM token, as well
+as the <a href="/hosting/an-enterprise-license#compliance-legal-hold-export-and-sending-the-record">compliance</a> changes.</li>
+</ul>
+<p>Each entry says who made the change, to what, and when, and is written in the same
+transaction as the change, so neither exists without the other. A change that
+changes nothing — setting a role someone already has — is not recorded.</p>
+<p>The record never holds a credential: no token, signing secret, password or invite
+code, and no URL given to an app, since those often carry a secret of their own.
+Only the host an app is called at is kept, and an invite is identified by a short
+fingerprint of its code. Nobody&#39;s messages are in it.</p>
+<p>The record is kept in <code>workspace.db</code>, so it is in every backup, and it is not
+shortened by <code>--retention-days</code>. Anyone who can read that file can read it, and can
+change it: it is an account of what happened through the workspace, not tamper-proof
+evidence against someone with access to the server itself.</p>
+        </article>
+        <nav class="docs-pager" aria-label="Pages"><a class="docs-prev" href="/hosting/desktop-saved-sign-ins"><span>Previous</span>Desktop saved sign-ins</a><a class="docs-next" href="/hosting/email"><span>Next</span>Email</a></nav>
+        <p class="docs-source">This page is made from <a href="https://github.com/Blazeiscoding/OwnBase/blob/main/docs/DEPLOYMENT.md#the-administrative-record">docs/DEPLOYMENT.md</a>.</p>
+      </main>
+    </div>
+
+    <footer class="end guide-foot">
+      <div class="footer wrap">
+        <a class="brand" href="https://ownbase.site/">
+          <img src="/ownbase.svg?v=2" alt="" width="24" height="24" />
+          <span>OwnBase</span>
+        </a>
+        <ul class="footer-links">
+          <li><a href="https://ownbase.site/host">Hosting guide</a></li>
+          <li><a href="/">Docs</a></li>
+          <li><a href="https://github.com/Blazeiscoding/OwnBase">GitHub</a></li>
+          <li><a href="https://github.com/Blazeiscoding/OwnBase/blob/main/SECURITY.md">Security</a></li>
+          <li><a href="https://github.com/Blazeiscoding/OwnBase/blob/main/docs/PLANS.md">Plans</a></li>
+        </ul>
+        <p class="legal">
+          OwnBase is in alpha. MIT licensed, except the Enterprise code in <code>ee/</code>. Not
+          affiliated with Slack or Salesforce.
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

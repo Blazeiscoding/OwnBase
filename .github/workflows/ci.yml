@@ -6,8 +6,8 @@ name: Checks
 # loads; Cloudflare Pages builds a preview of it instead. The integration
 # contract document is read by tests, so it starts Checks, and so do the
 # project atlas's own sources in docs/visualizer. The two guides are the
-# sources of the docs pages at ownbase.site/docs, which refuse Markdown they
-# cannot show, so the deployment guide starts Checks too. The packaged Windows app and the container image have
+# sources of the docs site at docs.ownbase.site, which refuses Markdown it
+# cannot show, so the other guides (deployment, using, admin) start Checks too. The packaged Windows app and the container image have
 # workflows of their own, desktop.yml and container.yml, which start only when
 # what they check changes.
 #
@@ -26,6 +26,8 @@ on:
       - "!LICENSE"
       - "docs/INTEGRATIONS.md"
       - "docs/DEPLOYMENT.md"
+      - "docs/USING.md"
+      - "docs/ADMIN.md"
       - "docs/visualizer/**"
   workflow_dispatch:
 concurrency:
@@ -86,7 +88,7 @@ jobs:
       - name: Test the project atlas generator
         run: node --test scripts/generate-project-visualizer.test.mjs
       # Also on the guides as they are in this change. The pages in
-      # apps/site/docs are the Atlas workflow's to rebuild, after the merge.
+      # apps/docs are the Atlas workflow's to rebuild, after the merge.
       - name: Test the docs site generator
         run: node --test scripts/generate-docs-site.test.mjs
       # A new file of app code needs no written explanation to pass: the atlas

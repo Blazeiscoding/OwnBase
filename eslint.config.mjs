@@ -11,7 +11,7 @@ export default defineConfig(
       // What .prettierignore lists: generated files and build output.
       "pnpm-lock.yaml",
       "docs/**",
-      "apps/site/docs/**",
+      "apps/docs/**",
       "packages/ui/src/lib/emojiData.json",
       "packages/ui/src/emoji.css",
       "packages/server/src/import/slackEmoji.json",

@@ -1,0 +1,229 @@
+<!doctype html>
+<!-- Written by scripts/generate-docs-site.mjs from docs/USING.md. Edit that, not this. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Notifications · Using OwnBase · OwnBase docs</title>
+    <meta name="description" content="OwnBase decides whether to notify you in three steps: your default, each conversation&#39;s own setting, and any pause." />
+    <link rel="canonical" href="https://docs.ownbase.site/using/notifications" />
+    <meta property="og:title" content="Notifications · Using OwnBase · OwnBase docs" />
+    <meta property="og:description" content="OwnBase decides whether to notify you in three steps: your default, each conversation&#39;s own setting, and any pause." />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://docs.ownbase.site/using/notifications" />
+    <meta property="og:site_name" content="OwnBase" />
+    <meta property="og:image" content="https://ownbase.site/og.png?v=2" />
+    <meta name="theme-color" content="#0b0a20" />
+    <link rel="preload" href="/fonts/onest-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="icon" href="/ownbase.svg?v=2" type="image/svg+xml" />
+    <link rel="stylesheet" href="/site.css?v=cf135c9b61" />
+    <link rel="stylesheet" href="/docs.css?v=30dafeac35" />
+    <script src="/docs.js?v=c3f3b52d9d" defer></script>
+  </head>
+  <body class="docs-body" data-search="/search.json?v=733e5d341f" data-guide="using">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="guide-head">
+      <nav class="nav wrap" aria-label="Main">
+        <a class="brand" href="https://ownbase.site/">
+          <img src="/ownbase.svg?v=2" alt="" width="32" height="32" />
+          <span>OwnBase</span>
+          <span class="alpha">Alpha</span>
+        </a>
+        <ul class="nav-links">
+          <li><a href="https://ownbase.site/#host">Hosting</a></li>
+          <li><a href="https://ownbase.site/host">Guide</a></li>
+          <li><a href="/" aria-current="page">Docs</a></li>
+          <li><a href="https://ownbase.site/#download">Download</a></li>
+          <li><a href="https://github.com/Blazeiscoding/OwnBase">GitHub</a></li>
+        </ul>
+        <a class="btn btn-small btn-light" href="https://ownbase.site/#download">Get OwnBase</a>
+      </nav>
+    </header>
+
+    <div class="docs wrap">
+      <aside class="docs-side">
+        <div class="docs-search" role="search" hidden>
+          <label class="sr-only" for="docs-query">Search the docs</label>
+          <input id="docs-query" type="search" placeholder="Search the docs" autocomplete="off" spellcheck="false" />
+          <p class="docs-status" aria-live="polite"></p>
+          <div class="docs-results" hidden></div>
+        </div>
+        <details class="docs-nav" open>
+          <summary>All sections</summary>
+          <nav aria-label="Docs">
+            <p class="docs-group">Using OwnBase</p>
+            <ul>
+              <li><a href="/using/">Overview</a></li>
+              <li><a href="/using/joining-a-workspace">Joining a workspace</a></li>
+              <li><a href="/using/finding-your-way-around">Finding your way around</a></li>
+              <li><a href="/using/writing-messages">Writing messages</a></li>
+              <li><a href="/using/formatting-and-code-blocks">Formatting and code blocks</a></li>
+              <li><a href="/using/files-pictures-and-voice-messages">Files, pictures and voice messages</a></li>
+              <li><a href="/using/threads-and-replies">Threads and replies</a></li>
+              <li><a href="/using/reactions-emoji-and-gifs">Reactions, emoji and GIFs</a></li>
+              <li><a href="/using/polls-and-slash-commands">Polls and slash commands</a></li>
+              <li><a href="/using/sending-later-and-reminders">Sending later and reminders</a></li>
+              <li><a href="/using/search-and-jump-to">Search and Jump to</a></li>
+              <li><a href="/using/channels-and-direct-messages">Channels and direct messages</a></li>
+              <li><a href="/using/announcement-channels-slowmode-and-time-outs">Announcement channels, slowmode and time outs</a></li>
+              <li><a href="/using/huddles-and-calls">Huddles and calls</a></li>
+              <li><a href="/using/notifications" aria-current="page">Notifications</a></li>
+              <li><a href="/using/profile-status-and-settings">Profile, status and settings</a></li>
+              <li><a href="/using/keyboard-shortcuts">Keyboard shortcuts</a></li>
+            </ul>
+            <p class="docs-group">Running a workspace</p>
+            <ul>
+              <li><a href="/admin/">Overview</a></li>
+              <li><a href="/admin/roles">Roles</a></li>
+              <li><a href="/admin/workspace-settings">Workspace settings</a></li>
+              <li><a href="/admin/bringing-people-in">Bringing people in</a></li>
+              <li><a href="/admin/workspace-permissions">Workspace permissions</a></li>
+              <li><a href="/admin/managing-people">Managing people</a></li>
+              <li><a href="/admin/time-outs">Time outs</a></li>
+              <li><a href="/admin/announcement-channels-and-slowmode">Announcement channels and slowmode</a></li>
+              <li><a href="/admin/reported-messages">Reported messages</a></li>
+              <li><a href="/admin/welcome-message-and-getting-started">Welcome message and Getting started</a></li>
+              <li><a href="/admin/groups-and-custom-emoji">Groups and custom emoji</a></li>
+              <li><a href="/admin/gifs">GIFs</a></li>
+              <li><a href="/admin/apps-and-integrations">Apps and integrations</a></li>
+              <li><a href="/admin/history-copies-and-backups">History, copies and backups</a></li>
+              <li><a href="/admin/recent-changes">Recent changes</a></li>
+            </ul>
+            <p class="docs-group">Hosting OwnBase</p>
+            <ul>
+              <li><a href="/hosting/">Overview</a></li>
+              <li><a href="/hosting/windows-and-lan">Windows and LAN</a></li>
+              <li><a href="/hosting/temporary-internet-sharing-with-cloudflare-tunnel">Temporary internet sharing with Cloudflare Tunnel</a></li>
+              <li><a href="/hosting/docker-and-vps">Docker and VPS</a></li>
+              <li><a href="/hosting/a-linux-server-with-systemd">A Linux server with systemd</a></li>
+              <li><a href="/hosting/a-windows-server-as-a-service">A Windows server, as a service</a></li>
+              <li><a href="/hosting/voice-and-huddles">Voice and huddles</a></li>
+              <li><a href="/hosting/attachment-storage">Attachment storage</a></li>
+              <li><a href="/hosting/backups-restore-updates">Backups, restore, updates</a></li>
+              <li><a href="/hosting/moving-in-from-slack">Moving in from Slack</a></li>
+              <li><a href="/hosting/taking-your-data-out">Taking your data out</a></li>
+              <li><a href="/hosting/deletion-and-retention">Deletion and retention</a></li>
+              <li><a href="/hosting/integration-delivery">Integration delivery</a></li>
+              <li><a href="/hosting/link-previews">Link previews</a></li>
+              <li><a href="/hosting/notifications-while-the-browser-is-closed">Notifications while the browser is closed</a></li>
+              <li><a href="/hosting/behind-a-reverse-proxy">Behind a reverse proxy</a></li>
+              <li><a href="/hosting/request-limits">Request limits</a></li>
+              <li><a href="/hosting/password-hashing">Password hashing</a></li>
+              <li><a href="/hosting/changing-a-workspace-address-and-keeping-local-work">Changing a workspace address and keeping local work</a></li>
+              <li><a href="/hosting/desktop-saved-sign-ins">Desktop saved sign-ins</a></li>
+              <li><a href="/hosting/the-administrative-record">The administrative record</a></li>
+              <li><a href="/hosting/email">Email</a></li>
+              <li><a href="/hosting/invites">Invites</a></li>
+              <li><a href="/hosting/who-may-join">Who may join</a></li>
+              <li><a href="/hosting/user-groups">User groups</a></li>
+              <li><a href="/hosting/guests">Guests</a></li>
+              <li><a href="/hosting/a-plans-members">A plan&#39;s members</a></li>
+              <li><a href="/hosting/an-enterprise-license">An Enterprise license</a></li>
+              <li><a href="/hosting/hosting-workspaces-for-others">Hosting workspaces for others</a></li>
+              <li><a href="/hosting/current-boundaries">Current boundaries</a></li>
+            </ul>
+            <p class="docs-group">Integration API contract</p>
+            <ul>
+              <li><a href="/integrations/">Overview</a></li>
+              <li><a href="/integrations/setting-up-an-app">Setting up an app</a></li>
+              <li><a href="/integrations/identifiers">Identifiers</a></li>
+              <li><a href="/integrations/verifying-requests-from-this-server">Verifying requests from this server</a></li>
+              <li><a href="/integrations/web-api-methods">Web API methods</a></li>
+              <li><a href="/integrations/incoming-webhooks">Incoming webhooks</a></li>
+              <li><a href="/integrations/slash-commands">Slash commands</a></li>
+              <li><a href="/integrations/interactive-buttons">Interactive buttons</a></li>
+              <li><a href="/integrations/modals">Modals</a></li>
+              <li><a href="/integrations/events">Events</a></li>
+              <li><a href="/integrations/socket-mode">Socket Mode</a></li>
+              <li><a href="/integrations/block-kit">Block Kit</a></li>
+              <li><a href="/integrations/gifs">GIFs</a></li>
+              <li><a href="/integrations/the-native-client-protocol">The native client protocol</a></li>
+            </ul>
+          </nav>
+        </details>
+      </aside>
+
+      <aside class="docs-toc" aria-labelledby="toc-title">
+        <p id="toc-title" class="docs-toc-title">On this page</p>
+        <ul>
+          <li class="toc-3"><a href="#your-default">Your default</a></li>
+          <li class="toc-3"><a href="#one-conversation">One conversation</a></li>
+          <li class="toc-3"><a href="#pausing">Pausing</a></li>
+          <li class="toc-3"><a href="#on-this-device">On this device</a></li>
+        </ul>
+      </aside>
+      <main id="main" class="docs-main">
+        <p class="docs-crumb"><a href="/">Docs</a> /<a href="/using/">Using OwnBase</a></p>
+        <article class="doc">
+        <h1 id="notifications">Notifications</h1>
+        
+<p>OwnBase decides whether to notify you in three steps: your default, each
+conversation&#39;s own setting, and any pause.</p>
+<h2 id="your-default">Your default<a class="doc-anchor" href="#your-default" aria-label="Link to Your default">#</a></h2>
+<p>In Account settings, <strong>Notifications</strong>, <strong>Notify me about</strong> sets your default
+for every conversation:</p>
+<ul>
+<li><strong>Every message</strong></li>
+<li><strong>Direct messages and mentions</strong></li>
+<li><strong>Nothing</strong></li>
+</ul>
+<p><strong>My keywords</strong> adds words or short phrases that count as mentions, such as
+your team&#39;s name or a project.</p>
+<h2 id="one-conversation">One conversation<a class="doc-anchor" href="#one-conversation" aria-label="Link to One conversation">#</a></h2>
+<p>In a conversation&#39;s <strong>More</strong> menu, <strong>Notification settings</strong> opens its own
+choice: <strong>Use my default</strong> or one of the three levels. <strong>Mute this channel</strong>
+keeps it in your sidebar but never notifies you, and its unread messages stop
+standing out. <strong>Mute</strong> in the row&#39;s menu and <code>/mute</code> do the same.</p>
+<h2 id="pausing">Pausing<a class="doc-anchor" href="#pausing" aria-label="Link to Pausing">#</a></h2>
+<ul>
+<li>The bell beside your name at the bottom of the sidebar is <strong>Pause
+notifications</strong>. It pauses them for <strong>30 minutes</strong>, <strong>1 hour</strong>, or until 9:00
+the next morning, on every device you use.</li>
+<li><strong>Notification schedule</strong> pauses them by itself outside the hours you set,
+<strong>Every day</strong>, on <strong>Weekdays</strong>, or on the days you pick under <strong>Custom</strong>.</li>
+</ul>
+<h2 id="on-this-device">On this device<a class="doc-anchor" href="#on-this-device" aria-label="Link to On this device">#</a></h2>
+<ul>
+<li><strong>The desktop app</strong> shows its own notifications.</li>
+<li><strong>A browser</strong> needs your permission once. Press <strong>Turn on notifications</strong> in
+Account settings, or <strong>Turn on</strong> in the banner that asks. They then show while
+OwnBase is open in a tab.</li>
+<li><strong>Notify me when OwnBase is closed</strong> keeps them coming with every tab closed,
+on desktop browsers and Android. On an iPhone or iPad it works only from the
+home screen, after <strong>Share</strong>, then <strong>Add to Home Screen</strong>. It needs the workspace to
+be on an <code>https://</code> address.</li>
+</ul>
+<p><strong>What notifications show</strong> chooses how much a notification says: <strong>The
+message</strong>, <strong>Only who sent it</strong>, or <strong>Nothing about it</strong>, which shows only &quot;New
+message&quot;. <strong>Sounds</strong> picks a sound, or none, for <strong>Messages and mentions</strong> and
+for <strong>Direct messages</strong>, and can play one when someone joins or leaves your
+call. <strong>Show unread on the app&#39;s icon</strong> chooses whether the icon counts what is
+waiting.</p>
+        </article>
+        <nav class="docs-pager" aria-label="Pages"><a class="docs-prev" href="/using/huddles-and-calls"><span>Previous</span>Huddles and calls</a><a class="docs-next" href="/using/profile-status-and-settings"><span>Next</span>Profile, status and settings</a></nav>
+        <p class="docs-source">This page is made from <a href="https://github.com/Blazeiscoding/OwnBase/blob/main/docs/USING.md#notifications">docs/USING.md</a>.</p>
+      </main>
+    </div>
+
+    <footer class="end guide-foot">
+      <div class="footer wrap">
+        <a class="brand" href="https://ownbase.site/">
+          <img src="/ownbase.svg?v=2" alt="" width="24" height="24" />
+          <span>OwnBase</span>
+        </a>
+        <ul class="footer-links">
+          <li><a href="https://ownbase.site/host">Hosting guide</a></li>
+          <li><a href="/">Docs</a></li>
+          <li><a href="https://github.com/Blazeiscoding/OwnBase">GitHub</a></li>
+          <li><a href="https://github.com/Blazeiscoding/OwnBase/blob/main/SECURITY.md">Security</a></li>
+          <li><a href="https://github.com/Blazeiscoding/OwnBase/blob/main/docs/PLANS.md">Plans</a></li>
+        </ul>
+        <p class="legal">
+          OwnBase is in alpha. MIT licensed, except the Enterprise code in <code>ee/</code>. Not
+          affiliated with Slack or Salesforce.
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

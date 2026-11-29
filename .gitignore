@@ -26,6 +26,8 @@ data/
 !/docs/CI.md
 !/docs/DEPLOYMENT.md
 !/docs/INTEGRATIONS.md
+!/docs/USING.md
+!/docs/ADMIN.md
 !/docs/PLANS.md
 
 # The Windows microphone helper, built from apps/desktop/native/OwnBaseMicrophone.cs.

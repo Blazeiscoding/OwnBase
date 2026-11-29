@@ -7,11 +7,12 @@ name: Atlas
 #   https://dl.ownbase.site/atlas/index.html, the R2 bucket the downloads use,
 #   overwriting the one before. `pnpm visualizer:build` makes a local copy at
 #   docs/PROJECT-VISUALIZER.html, which git ignores.
-# - the docs at ownbase.site/docs, apps/site/docs, and the site's sitemap, from
-#   docs/DEPLOYMENT.md and docs/INTEGRATIONS.md by
-#   scripts/generate-docs-site.mjs. They change with the guides, the generator,
-#   and the site's style sheets and script, and are committed to main when they
-#   changed, so a pull request need not rebuild them.
+# - the docs site at docs.ownbase.site, apps/docs, from the guides in docs/
+#   (USING, ADMIN, DEPLOYMENT, INTEGRATIONS) by scripts/generate-docs-site.mjs.
+#   It changes with the guides, the generator, scripts/docs-site and the
+#   landing page's style sheet and fonts, and is committed to main when it
+#   changed, so a pull request need not rebuild it. Its own Cloudflare Pages
+#   project (ownbase-docs) deploys pushes that change apps/docs.
 #
 # A file of app code nobody has written an explanation for yet is explained
 # from its own comments, and the page says so; the checks job names the ones a
@@ -97,7 +98,7 @@ jobs:
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
           if [ "$DOCS_STALE" = "true" ]; then
             # -A: a section renamed or removed leaves a page to delete.
-            git add -A apps/site/docs apps/site/sitemap.xml
+            git add -A apps/docs
             git commit --quiet -m "docs(site): rebuild the docs pages for ${GITHUB_SHA::7}"
           fi
           if git push origin "HEAD:$GITHUB_REF_NAME"; then exit 0; fi

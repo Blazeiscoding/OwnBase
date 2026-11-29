@@ -1,0 +1,271 @@
+<!doctype html>
+<!-- Written by scripts/generate-docs-site.mjs from docs/USING.md. Edit that, not this. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Huddles and calls · Using OwnBase · OwnBase docs</title>
+    <meta name="description" content="A huddle is a voice call in a channel or a direct message, with cameras and screen sharing when people want them." />
+    <link rel="canonical" href="https://docs.ownbase.site/using/huddles-and-calls" />
+    <meta property="og:title" content="Huddles and calls · Using OwnBase · OwnBase docs" />
+    <meta property="og:description" content="A huddle is a voice call in a channel or a direct message, with cameras and screen sharing when people want them." />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://docs.ownbase.site/using/huddles-and-calls" />
+    <meta property="og:site_name" content="OwnBase" />
+    <meta property="og:image" content="https://ownbase.site/og.png?v=2" />
+    <meta name="theme-color" content="#0b0a20" />
+    <link rel="preload" href="/fonts/onest-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="icon" href="/ownbase.svg?v=2" type="image/svg+xml" />
+    <link rel="stylesheet" href="/site.css?v=cf135c9b61" />
+    <link rel="stylesheet" href="/docs.css?v=30dafeac35" />
+    <script src="/docs.js?v=c3f3b52d9d" defer></script>
+  </head>
+  <body class="docs-body" data-search="/search.json?v=733e5d341f" data-guide="using">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="guide-head">
+      <nav class="nav wrap" aria-label="Main">
+        <a class="brand" href="https://ownbase.site/">
+          <img src="/ownbase.svg?v=2" alt="" width="32" height="32" />
+          <span>OwnBase</span>
+          <span class="alpha">Alpha</span>
+        </a>
+        <ul class="nav-links">
+          <li><a href="https://ownbase.site/#host">Hosting</a></li>
+          <li><a href="https://ownbase.site/host">Guide</a></li>
+          <li><a href="/" aria-current="page">Docs</a></li>
+          <li><a href="https://ownbase.site/#download">Download</a></li>
+          <li><a href="https://github.com/Blazeiscoding/OwnBase">GitHub</a></li>
+        </ul>
+        <a class="btn btn-small btn-light" href="https://ownbase.site/#download">Get OwnBase</a>
+      </nav>
+    </header>
+
+    <div class="docs wrap">
+      <aside class="docs-side">
+        <div class="docs-search" role="search" hidden>
+          <label class="sr-only" for="docs-query">Search the docs</label>
+          <input id="docs-query" type="search" placeholder="Search the docs" autocomplete="off" spellcheck="false" />
+          <p class="docs-status" aria-live="polite"></p>
+          <div class="docs-results" hidden></div>
+        </div>
+        <details class="docs-nav" open>
+          <summary>All sections</summary>
+          <nav aria-label="Docs">
+            <p class="docs-group">Using OwnBase</p>
+            <ul>
+              <li><a href="/using/">Overview</a></li>
+              <li><a href="/using/joining-a-workspace">Joining a workspace</a></li>
+              <li><a href="/using/finding-your-way-around">Finding your way around</a></li>
+              <li><a href="/using/writing-messages">Writing messages</a></li>
+              <li><a href="/using/formatting-and-code-blocks">Formatting and code blocks</a></li>
+              <li><a href="/using/files-pictures-and-voice-messages">Files, pictures and voice messages</a></li>
+              <li><a href="/using/threads-and-replies">Threads and replies</a></li>
+              <li><a href="/using/reactions-emoji-and-gifs">Reactions, emoji and GIFs</a></li>
+              <li><a href="/using/polls-and-slash-commands">Polls and slash commands</a></li>
+              <li><a href="/using/sending-later-and-reminders">Sending later and reminders</a></li>
+              <li><a href="/using/search-and-jump-to">Search and Jump to</a></li>
+              <li><a href="/using/channels-and-direct-messages">Channels and direct messages</a></li>
+              <li><a href="/using/announcement-channels-slowmode-and-time-outs">Announcement channels, slowmode and time outs</a></li>
+              <li><a href="/using/huddles-and-calls" aria-current="page">Huddles and calls</a></li>
+              <li><a href="/using/notifications">Notifications</a></li>
+              <li><a href="/using/profile-status-and-settings">Profile, status and settings</a></li>
+              <li><a href="/using/keyboard-shortcuts">Keyboard shortcuts</a></li>
+            </ul>
+            <p class="docs-group">Running a workspace</p>
+            <ul>
+              <li><a href="/admin/">Overview</a></li>
+              <li><a href="/admin/roles">Roles</a></li>
+              <li><a href="/admin/workspace-settings">Workspace settings</a></li>
+              <li><a href="/admin/bringing-people-in">Bringing people in</a></li>
+              <li><a href="/admin/workspace-permissions">Workspace permissions</a></li>
+              <li><a href="/admin/managing-people">Managing people</a></li>
+              <li><a href="/admin/time-outs">Time outs</a></li>
+              <li><a href="/admin/announcement-channels-and-slowmode">Announcement channels and slowmode</a></li>
+              <li><a href="/admin/reported-messages">Reported messages</a></li>
+              <li><a href="/admin/welcome-message-and-getting-started">Welcome message and Getting started</a></li>
+              <li><a href="/admin/groups-and-custom-emoji">Groups and custom emoji</a></li>
+              <li><a href="/admin/gifs">GIFs</a></li>
+              <li><a href="/admin/apps-and-integrations">Apps and integrations</a></li>
+              <li><a href="/admin/history-copies-and-backups">History, copies and backups</a></li>
+              <li><a href="/admin/recent-changes">Recent changes</a></li>
+            </ul>
+            <p class="docs-group">Hosting OwnBase</p>
+            <ul>
+              <li><a href="/hosting/">Overview</a></li>
+              <li><a href="/hosting/windows-and-lan">Windows and LAN</a></li>
+              <li><a href="/hosting/temporary-internet-sharing-with-cloudflare-tunnel">Temporary internet sharing with Cloudflare Tunnel</a></li>
+              <li><a href="/hosting/docker-and-vps">Docker and VPS</a></li>
+              <li><a href="/hosting/a-linux-server-with-systemd">A Linux server with systemd</a></li>
+              <li><a href="/hosting/a-windows-server-as-a-service">A Windows server, as a service</a></li>
+              <li><a href="/hosting/voice-and-huddles">Voice and huddles</a></li>
+              <li><a href="/hosting/attachment-storage">Attachment storage</a></li>
+              <li><a href="/hosting/backups-restore-updates">Backups, restore, updates</a></li>
+              <li><a href="/hosting/moving-in-from-slack">Moving in from Slack</a></li>
+              <li><a href="/hosting/taking-your-data-out">Taking your data out</a></li>
+              <li><a href="/hosting/deletion-and-retention">Deletion and retention</a></li>
+              <li><a href="/hosting/integration-delivery">Integration delivery</a></li>
+              <li><a href="/hosting/link-previews">Link previews</a></li>
+              <li><a href="/hosting/notifications-while-the-browser-is-closed">Notifications while the browser is closed</a></li>
+              <li><a href="/hosting/behind-a-reverse-proxy">Behind a reverse proxy</a></li>
+              <li><a href="/hosting/request-limits">Request limits</a></li>
+              <li><a href="/hosting/password-hashing">Password hashing</a></li>
+              <li><a href="/hosting/changing-a-workspace-address-and-keeping-local-work">Changing a workspace address and keeping local work</a></li>
+              <li><a href="/hosting/desktop-saved-sign-ins">Desktop saved sign-ins</a></li>
+              <li><a href="/hosting/the-administrative-record">The administrative record</a></li>
+              <li><a href="/hosting/email">Email</a></li>
+              <li><a href="/hosting/invites">Invites</a></li>
+              <li><a href="/hosting/who-may-join">Who may join</a></li>
+              <li><a href="/hosting/user-groups">User groups</a></li>
+              <li><a href="/hosting/guests">Guests</a></li>
+              <li><a href="/hosting/a-plans-members">A plan&#39;s members</a></li>
+              <li><a href="/hosting/an-enterprise-license">An Enterprise license</a></li>
+              <li><a href="/hosting/hosting-workspaces-for-others">Hosting workspaces for others</a></li>
+              <li><a href="/hosting/current-boundaries">Current boundaries</a></li>
+            </ul>
+            <p class="docs-group">Integration API contract</p>
+            <ul>
+              <li><a href="/integrations/">Overview</a></li>
+              <li><a href="/integrations/setting-up-an-app">Setting up an app</a></li>
+              <li><a href="/integrations/identifiers">Identifiers</a></li>
+              <li><a href="/integrations/verifying-requests-from-this-server">Verifying requests from this server</a></li>
+              <li><a href="/integrations/web-api-methods">Web API methods</a></li>
+              <li><a href="/integrations/incoming-webhooks">Incoming webhooks</a></li>
+              <li><a href="/integrations/slash-commands">Slash commands</a></li>
+              <li><a href="/integrations/interactive-buttons">Interactive buttons</a></li>
+              <li><a href="/integrations/modals">Modals</a></li>
+              <li><a href="/integrations/events">Events</a></li>
+              <li><a href="/integrations/socket-mode">Socket Mode</a></li>
+              <li><a href="/integrations/block-kit">Block Kit</a></li>
+              <li><a href="/integrations/gifs">GIFs</a></li>
+              <li><a href="/integrations/the-native-client-protocol">The native client protocol</a></li>
+            </ul>
+          </nav>
+        </details>
+      </aside>
+
+      <aside class="docs-toc" aria-labelledby="toc-title">
+        <p id="toc-title" class="docs-toc-title">On this page</p>
+        <ul>
+          <li class="toc-3"><a href="#starting-and-joining">Starting and joining</a></li>
+          <li class="toc-3"><a href="#the-controls">The controls</a></li>
+          <li class="toc-3"><a href="#the-call-view">The call view</a></li>
+          <li class="toc-3"><a href="#sharing-your-screen">Sharing your screen</a></li>
+          <li class="toc-3"><a href="#push-to-talk-and-call-keys">Push to talk and call keys</a></li>
+        </ul>
+      </aside>
+      <main id="main" class="docs-main">
+        <p class="docs-crumb"><a href="/">Docs</a> /<a href="/using/">Using OwnBase</a></p>
+        <article class="doc">
+        <h1 id="huddles-and-calls">Huddles and calls</h1>
+        
+<p>A huddle is a voice call in a channel or a direct message, with cameras and
+screen sharing when people want them.</p>
+<h2 id="starting-and-joining">Starting and joining<a class="doc-anchor" href="#starting-and-joining" aria-label="Link to Starting and joining">#</a></h2>
+<p>Press <strong>Huddle</strong> in the conversation&#39;s header to start one. While a huddle is
+going, the button says <strong>Join</strong> and shows who is in it. Inside the huddle it
+says <strong>In huddle</strong>.</p>
+<p>In a direct message, starting a huddle rings the other people for 30 seconds.
+They see &quot;is calling&quot; with <strong>Decline</strong> and <strong>Join</strong>. Someone who misses it gets
+a <strong>Missed huddle</strong> note with <strong>Call back</strong>, and the caller sees <strong>No answer</strong>.</p>
+<p>In a channel, a huddle rings nobody. To bring someone in, choose <strong>Ask someone
+to join</strong> in <strong>More call options</strong>. They see &quot;is asking you to join the call&quot;
+with the channel&#39;s name, and it rings for 30 seconds. <strong>Copy link to call</strong>
+copies a link that opens the huddle.</p>
+<p>To join with your microphone off every time, turn on <strong>Join huddles with my
+microphone off</strong> in Account settings, <strong>Voice &amp; video</strong>.</p>
+<h2 id="the-controls">The controls<a class="doc-anchor" href="#the-controls" aria-label="Link to The controls">#</a></h2>
+<div class="doc-table" tabindex="0" role="region" aria-label="Table"><table>
+<thead><tr><th>Control</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><strong>Mute</strong></td><td>Turns your microphone off or on</td></tr>
+<tr><td><strong>Deafen</strong></td><td>You hear nobody, and your microphone goes off too</td></tr>
+<tr><td><strong>Camera</strong></td><td>Turns your camera on or off</td></tr>
+<tr><td><strong>Share screen</strong></td><td>Shares a screen or a window</td></tr>
+<tr><td><strong>Reactions</strong></td><td>Sends an emoji everyone in the call sees</td></tr>
+<tr><td><strong>Raise hand</strong></td><td>Raises or lowers your hand</td></tr>
+<tr><td><strong>More call options</strong></td><td>Voice &amp; video settings, <strong>Ask someone to join</strong>, <strong>Copy link to call</strong></td></tr>
+<tr><td><strong>Leave</strong></td><td>Leaves the huddle</td></tr>
+</tbody>
+</table></div>
+<p><strong>Microphone and speaker</strong> and <strong>Camera options</strong>, beside those buttons, pick
+the devices the call uses.
+Each person&#39;s tile has a <strong>Volume for</strong> button to make them louder or quieter
+for you only.</p>
+<p>Reactions offers 👍 ❤️ 😂 🎉 👏 😮, and <strong>More emoji</strong> for any other.</p>
+<h2 id="the-call-view">The call view<a class="doc-anchor" href="#the-call-view" aria-label="Link to The call view">#</a></h2>
+<p>The call opens over the conversation. Its buttons:</p>
+<ul>
+<li><strong>Chat</strong> shows the conversation beside the call.</li>
+<li><strong>Hide call</strong> goes back to the conversation. The huddle keeps going, and a
+bar at the top has <strong>Show call</strong> to bring it back. If you open another
+conversation, a small dock keeps <strong>Mute</strong>, <strong>Deafen</strong> and <strong>Camera</strong> in
+reach.</li>
+<li><strong>Grid view</strong> shows everyone the same size while someone shares a screen.
+Press it again to show the screen large.</li>
+<li><strong>Everyone else</strong> hides or shows the strip of other people.</li>
+<li><strong>Full screen</strong> fills the screen with the call. <code>Esc</code> leaves it.</li>
+</ul>
+<p>Press the pin on someone&#39;s tile to keep them large.</p>
+<h2 id="sharing-your-screen">Sharing your screen<a class="doc-anchor" href="#sharing-your-screen" aria-label="Link to Sharing your screen">#</a></h2>
+<p>In the desktop app, <strong>Share screen</strong> opens <strong>Share your screen</strong>, with
+<strong>Windows</strong> and <strong>Screens</strong> tabs. Pick one, then press <strong>Share window</strong> or
+<strong>Share screen</strong>. You can set the <strong>Resolution</strong>, 720p or 1080p, and the <strong>Frame
+rate</strong>, 15, 30 or 60 fps, before or during the share. 15 fps is best for text.
+On Linux with Wayland, the system&#39;s own picker opens instead.</p>
+<p>On Windows 10 version 2004 or later, the desktop app also has <strong>Share sound</strong>.
+Everyone in the huddle then hears what your computer plays, except OwnBase&#39;s
+own sound.</p>
+<p>In a browser, the browser asks what to share.</p>
+<h2 id="push-to-talk-and-call-keys">Push to talk and call keys<a class="doc-anchor" href="#push-to-talk-and-call-keys" aria-label="Link to Push to talk and call keys">#</a></h2>
+<p>In Account settings, <strong>Voice &amp; video</strong>:</p>
+<ul>
+<li><strong>Voice activity</strong> sends your microphone whenever you talk, unless you mute.</li>
+<li><strong>Push to talk</strong> sends it only while you hold the push-to-talk key, or the
+<strong>Hold to talk</strong> button in the huddle. <strong>Release delay</strong> keeps it on for a
+moment after you let go, 200 ms unless you change it.</li>
+</ul>
+<p>The call keys start as:</p>
+<div class="doc-table" tabindex="0" role="region" aria-label="Table"><table>
+<thead><tr><th>Key</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>Ctrl+Shift+Space</code></td><td>Mute or unmute</td></tr>
+<tr><td><code>Ctrl+Shift+D</code></td><td>Deafen or undeafen</td></tr>
+<tr><td><code>Ctrl+Alt+Space</code></td><td>Push to talk</td></tr>
+</tbody>
+</table></div>
+<p><strong>Change</strong> beside each one sets another key. In a browser they work only while
+OwnBase&#39;s tab is in front. In the desktop app they work from any app, a game
+included. With another app in front, OwnBase cannot tell when you let go, so
+the push-to-talk key works as a switch there. Press it once to talk and again
+to stop.</p>
+<p>The same settings page picks your microphone, speaker and camera, and sets
+<strong>Noise suppression</strong> to <strong>Strong</strong>, <strong>Standard</strong> or <strong>Off</strong>. <strong>Play test
+sound</strong> and <strong>Preview camera</strong> check them.</p>
+        </article>
+        <nav class="docs-pager" aria-label="Pages"><a class="docs-prev" href="/using/announcement-channels-slowmode-and-time-outs"><span>Previous</span>Announcement channels, slowmode and time outs</a><a class="docs-next" href="/using/notifications"><span>Next</span>Notifications</a></nav>
+        <p class="docs-source">This page is made from <a href="https://github.com/Blazeiscoding/OwnBase/blob/main/docs/USING.md#huddles-and-calls">docs/USING.md</a>.</p>
+      </main>
+    </div>
+
+    <footer class="end guide-foot">
+      <div class="footer wrap">
+        <a class="brand" href="https://ownbase.site/">
+          <img src="/ownbase.svg?v=2" alt="" width="24" height="24" />
+          <span>OwnBase</span>
+        </a>
+        <ul class="footer-links">
+          <li><a href="https://ownbase.site/host">Hosting guide</a></li>
+          <li><a href="/">Docs</a></li>
+          <li><a href="https://github.com/Blazeiscoding/OwnBase">GitHub</a></li>
+          <li><a href="https://github.com/Blazeiscoding/OwnBase/blob/main/SECURITY.md">Security</a></li>
+          <li><a href="https://github.com/Blazeiscoding/OwnBase/blob/main/docs/PLANS.md">Plans</a></li>
+        </ul>
+        <p class="legal">
+          OwnBase is in alpha. MIT licensed, except the Enterprise code in <code>ee/</code>. Not
+          affiliated with Slack or Salesforce.
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -1,16 +1,19 @@
-// Builds the docs at ownbase.site/docs from docs/DEPLOYMENT.md and
-// docs/INTEGRATIONS.md, which stay the only copy anyone edits:
+// Builds the docs site at docs.ownbase.site from the guides in docs/ (GUIDES
+// below), which stay the only copy anyone edits:
 //
-//   node scripts/generate-docs-site.mjs            write apps/site/docs and apps/site/sitemap.xml
-//   node scripts/generate-docs-site.mjs --check    fail if either is stale
-//   node scripts/generate-docs-site.mjs --out DIR [--sitemap FILE]
-//                                                  write somewhere else (the tests)
+//   node scripts/generate-docs-site.mjs            write apps/docs
+//   node scripts/generate-docs-site.mjs --check    fail if apps/docs is stale
+//   node scripts/generate-docs-site.mjs --out DIR  write somewhere else (the tests)
 //
-// The site is served by Cloudflare Pages with no build step, so the pages are
-// committed. Pull requests do not commit them: the Atlas workflow rebuilds them
-// on main after each merge, as it does the project atlas.
+// Everything in apps/docs is written here. It is its own Cloudflare Pages
+// project (ownbase-docs: no build step, output apps/docs), so the pages are
+// committed, beside copies of what they load from the landing page (site.css,
+// its fonts, the logo) and of the hand-written parts in scripts/docs-site
+// (docs.css, docs.js, _headers, robots.txt). Pull requests do not commit them:
+// the Atlas workflow rebuilds them on main after each merge, as it does the
+// project atlas. ownbase.site/docs/* redirects here (apps/site/_redirects).
 //
-// The Markdown reader handles what these two files use, the way GitHub shows
+// The Markdown reader handles what these files use, the way GitHub shows
 // it, and refuses everything else with the file and line, so an edit that
 // GitHub would show one way cannot publish a page that shows it another. No
 // Markdown library: the landing page has no dependencies, and neither does this.
@@ -28,12 +31,29 @@ import { dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-/** Where the pages go, all of it written by this script. */
-export const OUTPUT = "apps/site/docs";
+/** Where the docs site goes, all of it written by this script. */
+export const OUTPUT = "apps/docs";
 const REPO_URL = "https://github.com/Blazeiscoding/OwnBase";
+/** The docs site's own address: canonical links and its sitemap name it. */
+export const DOCS_URL = "https://docs.ownbase.site";
+/** The landing page, which the docs link back to. */
 const SITE_URL = "https://ownbase.site";
 
 export const GUIDES = [
+  {
+    source: "docs/USING.md",
+    folder: "using",
+    short: "Using",
+    about:
+      "Everyday OwnBase for members: messages, threads, channels, calls, voice messages, search and notifications.",
+  },
+  {
+    source: "docs/ADMIN.md",
+    folder: "admin",
+    short: "Admin",
+    about:
+      "Running a workspace: roles, invites, permissions, announcement channels, slowmode, time outs and the welcome message.",
+  },
   {
     source: "docs/DEPLOYMENT.md",
     folder: "hosting",
@@ -576,7 +596,7 @@ const noLinkInHeading = (file, line) => () => {
 // ---------------------------------------------------------------- the site
 
 const shortHash = (text) => createHash("sha256").update(text).digest("hex").slice(0, 10);
-const pageUrl = (guide, page) => `/docs/${guide.folder}/${page ? page.slug : ""}`;
+const pageUrl = (guide, page) => `/${guide.folder}/${page ? page.slug : ""}`;
 
 /** Splits a guide at its ## headings, each a page, and gives every heading its anchor. */
 function readGuide(guide, root) {
@@ -667,10 +687,10 @@ function description(text, fallback) {
 }
 
 const NAV = [
-  ["/#host", "Hosting"],
-  ["/host", "Guide"],
-  ["/docs/", "Docs"],
-  ["/#download", "Download"],
+  [`${SITE_URL}/#host`, "Hosting"],
+  [`${SITE_URL}/host`, "Guide"],
+  ["/", "Docs"],
+  [`${SITE_URL}/#download`, "Download"],
   [REPO_URL, "GitHub"],
 ];
 
@@ -709,12 +729,10 @@ function layout({ title, about, url, assets, guides, current, main, toc }) {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${escapeHtml(title)}</title>
     <meta name="description" content="${escapeHtml(about)}" />
-    <link rel="canonical" href="${SITE_URL}${url}" />
-    <meta property="og:title" content="${escapeHtml(title)}" />
+${url ? `    <link rel="canonical" href="${DOCS_URL}${url}" />\n` : ""}    <meta property="og:title" content="${escapeHtml(title)}" />
     <meta property="og:description" content="${escapeHtml(about)}" />
     <meta property="og:type" content="article" />
-    <meta property="og:url" content="${SITE_URL}${url}" />
-    <meta property="og:site_name" content="OwnBase" />
+${url ? `    <meta property="og:url" content="${DOCS_URL}${url}" />\n` : ""}    <meta property="og:site_name" content="OwnBase" />
     <meta property="og:image" content="${SITE_URL}/og.png?v=2" />
     <meta name="theme-color" content="#0b0a20" />
     <link rel="preload" href="/fonts/onest-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
@@ -723,12 +741,12 @@ function layout({ title, about, url, assets, guides, current, main, toc }) {
     <link rel="stylesheet" href="/docs.css?v=${assets.docsCss}" />
     <script src="/docs.js?v=${assets.docsJs}" defer></script>
   </head>
-  <body class="docs-body" data-search="/docs/search.json?v=${assets.search}"${current ? ` data-guide="${current.folder}"` : ""}>
+  <body class="docs-body" data-search="/search.json?v=${assets.search}"${current ? ` data-guide="${current.folder}"` : ""}>
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="guide-head">
       <nav class="nav wrap" aria-label="Main">
-        <a class="brand" href="/">
+        <a class="brand" href="${SITE_URL}/">
           <img src="/ownbase.svg?v=2" alt="" width="32" height="32" />
           <span>OwnBase</span>
           <span class="alpha">Alpha</span>
@@ -736,7 +754,7 @@ function layout({ title, about, url, assets, guides, current, main, toc }) {
         <ul class="nav-links">
           ${nav}
         </ul>
-        <a class="btn btn-small btn-light" href="/#download">Get OwnBase</a>
+        <a class="btn btn-small btn-light" href="${SITE_URL}/#download">Get OwnBase</a>
       </nav>
     </header>
 
@@ -763,13 +781,13 @@ ${main}
 
     <footer class="end guide-foot">
       <div class="footer wrap">
-        <a class="brand" href="/">
+        <a class="brand" href="${SITE_URL}/">
           <img src="/ownbase.svg?v=2" alt="" width="24" height="24" />
           <span>OwnBase</span>
         </a>
         <ul class="footer-links">
-          <li><a href="/host">Hosting guide</a></li>
-          <li><a href="/docs/">Docs</a></li>
+          <li><a href="${SITE_URL}/host">Hosting guide</a></li>
+          <li><a href="/">Docs</a></li>
           <li><a href="${REPO_URL}">GitHub</a></li>
           <li><a href="${REPO_URL}/blob/main/SECURITY.md">Security</a></li>
           <li><a href="${REPO_URL}/blob/main/docs/PLANS.md">Plans</a></li>
@@ -785,10 +803,14 @@ ${main}
 `;
 }
 
-/** Every file under apps/site/docs, as `relative path -> content`. */
+/** Every file of the docs site (apps/docs), as `relative path -> content`. */
 export function buildSite(root = repoRoot) {
   const guides = GUIDES.map((guide) => readGuide(guide, root));
-  const readAsset = (path) => readFileSync(resolve(root, path), "utf8").replace(/\r\n/g, "\n");
+  // Fonts are bytes. Text is read as LF, whatever the checkout wrote.
+  const readAsset = (path) =>
+    path.endsWith(".woff2")
+      ? readFileSync(resolve(root, path))
+      : readFileSync(resolve(root, path), "utf8").replace(/\r\n/g, "\n");
   const pages = [];
   const entries = [];
   const files = new Map();
@@ -842,7 +864,7 @@ export function buildSite(root = repoRoot) {
         </ul>`;
       const titleHtml = page ? page.titleHtml : guide.top.titleHtml;
       const id = page ? page.id : guide.top.id;
-      const main = `        <p class="docs-crumb"><a href="/docs/">Docs</a> / <a href="${pageUrl(guide)}">${escapeHtml(guide.top.title)}</a></p>
+      const main = `        <p class="docs-crumb"><a href="/">Docs</a> /<a href="${pageUrl(guide)}">${escapeHtml(guide.top.title)}</a></p>
         <article class="doc">
         <h1 id="${escapeHtml(id)}">${titleHtml}</h1>
         ${page ? "" : `<p class="docs-lede">${escapeHtml(guide.about)}</p>`}
@@ -863,7 +885,7 @@ ${parts.join("\n")}${contents}
 
   const index = `        <article class="doc">
         <h1 id="docs">OwnBase docs</h1>
-        <p class="docs-lede">How to host OwnBase and connect apps to it, from the two guides kept with its code.</p>
+        <p class="docs-lede">How to use OwnBase, run a workspace, host it and connect apps to it, from the guides kept with its code.</p>
         <div class="docs-guides">
 ${guides
   .map(
@@ -881,50 +903,84 @@ ${guides
   files.set("index.html", {
     main: index,
     title: "OwnBase docs",
-    about: "How to host OwnBase, the self-hosted team chat, and connect apps to it.",
-    url: "/docs/",
+    about:
+      "How to use OwnBase, the self-hosted team chat, run a workspace, host it and connect apps to it.",
+    url: "/",
+    current: null,
+    toc: null,
+  });
+  // Cloudflare Pages answers an address it has no file for with this page,
+  // with status 404. It has no canonical link and stays out of the sitemap.
+  files.set("404.html", {
+    main: `        <article class="doc">
+        <h1 id="not-found">This page is not in the docs</h1>
+        <p class="docs-lede">It may have moved when a section was renamed. Search the docs, or start from one of the guides.</p>
+        <ul class="docs-list">
+          ${guides.map((guide) => `<li><a href="${pageUrl(guide)}">${escapeHtml(guide.top.title)}</a></li>`).join("\n          ")}
+        </ul>
+        </article>`,
+    title: "Not found · OwnBase docs",
+    about: "This page is not in the OwnBase docs.",
+    url: null,
     current: null,
     toc: null,
   });
 
-  // Ids repeat across the two guides, so the index keeps which page holds each.
+  // Ids repeat across the guides, so the index keeps which page holds each.
   const search = `${JSON.stringify({ pages, entries })}\n`;
+  const copied = new Map(COPIED.map(([to, from]) => [to, readAsset(from)]));
   const assets = {
-    siteCss: shortHash(readAsset("apps/site/site.css")),
-    docsCss: shortHash(readAsset("apps/site/docs.css")),
-    docsJs: shortHash(readAsset("apps/site/docs.js")),
+    siteCss: shortHash(copied.get("site.css")),
+    docsCss: shortHash(copied.get("docs.css")),
+    docsJs: shortHash(copied.get("docs.js")),
     search: shortHash(search),
   };
-  const out = new Map([["search.json", search]]);
+  const out = new Map([["search.json", search], ...copied]);
   for (const [path, page] of files) out.set(path, layout({ ...page, assets, guides }));
+  out.set("sitemap.xml", buildSitemap(out));
   return out;
 }
 
-/** The site's sitemap, written beside the pages and committed with them. */
-export const SITEMAP = "apps/site/sitemap.xml";
+/**
+ * What the docs site serves besides its pages, as `path there -> source`: the
+ * landing page's style sheet, fonts and logo, which the pages share, and the
+ * docs' own hand-written parts. Copied, not linked across sites, so the docs
+ * need no cross-origin fonts and never pair with another deploy's style sheet.
+ */
+export const COPIED = [
+  ["site.css", "apps/site/site.css"],
+  ["ownbase.svg", "apps/site/ownbase.svg"],
+  ["fonts/onest-latin-wght-normal.woff2", "apps/site/fonts/onest-latin-wght-normal.woff2"],
+  [
+    "fonts/geist-mono-latin-wght-normal.woff2",
+    "apps/site/fonts/geist-mono-latin-wght-normal.woff2",
+  ],
+  ["fonts/LICENSE-Onest.txt", "apps/site/fonts/LICENSE-Onest.txt"],
+  ["fonts/LICENSE-GeistMono.txt", "apps/site/fonts/LICENSE-GeistMono.txt"],
+  ["docs.css", "scripts/docs-site/docs.css"],
+  ["docs.js", "scripts/docs-site/docs.js"],
+  ["_headers", "scripts/docs-site/_headers"],
+  ["robots.txt", "scripts/docs-site/robots.txt"],
+];
 
 /**
- * The sitemap for search engines: the hand-written pages, then every docs
- * page, each by the address its own canonical link names. No dates, so it
- * changes only when a page comes or goes.
+ * The docs site's sitemap: every page, the index first, each by the address
+ * its own canonical link names. No dates, so it changes only when a page comes
+ * or goes.
  */
-export function buildSitemap(site, root = repoRoot) {
-  const canonical = (html, where) => {
-    const href = /<link rel="canonical" href="([^"]+)"/.exec(html)?.[1];
-    if (!href) throw new Error(`${where} has no canonical link.`);
-    return href;
-  };
-  const handWritten = ["apps/site/index.html", "apps/site/host.html"].map((path) =>
-    canonical(readFileSync(resolve(root, path), "utf8"), path),
-  );
+export function buildSitemap(site) {
   const docs = [...site]
-    .filter(([path]) => path.endsWith(".html"))
+    .filter(([path]) => path.endsWith(".html") && path !== "404.html")
     .sort(([a], [b]) => (a === "index.html" ? -1 : b === "index.html" ? 1 : 0))
-    .map(([path, html]) => canonical(html, `${OUTPUT}/${path}`));
+    .map(([path, html]) => {
+      const href = /<link rel="canonical" href="([^"]+)"/.exec(html)?.[1];
+      if (!href) throw new Error(`${OUTPUT}/${path} has no canonical link.`);
+      return href;
+    });
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    ...[...handWritten, ...docs].map((url) => `  <url><loc>${escapeHtml(url)}</loc></url>`),
+    ...docs.map((url) => `  <url><loc>${escapeHtml(url)}</loc></url>`),
     "</urlset>",
     "",
   ].join("\n");
@@ -946,8 +1002,12 @@ export function staleFiles(site, dir) {
   const stale = [];
   for (const [path, content] of site) {
     const file = join(dir, path);
-    if (!existsSync(file) || readFileSync(file, "utf8").replace(/\r\n/g, "\n") !== content)
-      stale.push(path);
+    const same = !existsSync(file)
+      ? false
+      : Buffer.isBuffer(content)
+        ? readFileSync(file).equals(content)
+        : readFileSync(file, "utf8").replace(/\r\n/g, "\n") === content;
+    if (!same) stale.push(path);
   }
   for (const path of listFiles(dir)) if (!site.has(path)) stale.push(path);
   return stale;
@@ -965,28 +1025,16 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const args = process.argv.slice(2);
   const outAt = args.indexOf("--out");
   const dir = outAt >= 0 ? resolve(args[outAt + 1]) : resolve(repoRoot, OUTPUT);
-  // Pages written somewhere else (--out) get a sitemap only when asked for one.
-  const sitemapAt = args.indexOf("--sitemap");
-  const sitemapPath =
-    sitemapAt >= 0 ? resolve(args[sitemapAt + 1]) : outAt >= 0 ? null : resolve(repoRoot, SITEMAP);
   const site = buildSite();
-  const sitemap = sitemapPath ? buildSitemap(site) : null;
   if (args.includes("--check")) {
     const stale = staleFiles(site, dir);
-    if (
-      sitemapPath &&
-      (!existsSync(sitemapPath) ||
-        readFileSync(sitemapPath, "utf8").replace(/\r\n/g, "\n") !== sitemap)
-    )
-      stale.push(relative(repoRoot, sitemapPath).replaceAll("\\", "/"));
     if (stale.length) {
-      console.error(`The docs pages are stale. Run pnpm docs:build.\n  ${stale.join("\n  ")}`);
+      console.error(`The docs site is stale. Run pnpm docs:build.\n  ${stale.join("\n  ")}`);
       process.exit(1);
     }
-    console.log(`The docs pages are current: ${site.size} files.`);
+    console.log(`The docs site is current: ${site.size} files.`);
   } else {
     writeSite(site, dir);
-    if (sitemapPath) writeFileSync(sitemapPath, sitemap);
     const bytes = [...site.values()].reduce((sum, text) => sum + Buffer.byteLength(text), 0);
     console.log(
       `Wrote ${site.size} files to ${relative(repoRoot, dir) || "."}: ${(bytes / 1024).toFixed(0)} KiB.`,
