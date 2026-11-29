@@ -2416,8 +2416,8 @@
         "tags": [
           "gifs"
         ],
-        "summary": "GIFs for words (K21) from a Tenor-compatible service, searched by the server with a key no client sees, and kept ten minutes.",
-        "description": "GIFs for words (K21) from a Tenor-compatible service, searched by the server with a key no client sees, and kept ten minutes. GIPHY and KLIPY are searched by each device instead, as their terms ask.\n\nNeeds a signed-in account.",
+        "summary": "GIFs for words (K21) from a Tenor-compatible service, or with no words what it says is popular now, searched by the server with a key no client sees, and kep…",
+        "description": "GIFs for words (K21) from a Tenor-compatible service, or with no words what it says is popular now, searched by the server with a key no client sees, and kept ten minutes. GIPHY and KLIPY are searched by each device instead, as their terms ask.\n\nNeeds a signed-in account.",
         "x-access": "member",
         "security": [
           {
@@ -2428,10 +2428,9 @@
           {
             "name": "q",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string",
-              "minLength": 1,
               "maxLength": 100
             }
           },
@@ -2467,41 +2466,6 @@
         "security": [
           {
             "session": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Done."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      }
-    },
-    "/api/gifs/trending": {
-      "get": {
-        "operationId": "getGifsTrending",
-        "tags": [
-          "gifs"
-        ],
-        "summary": "The GIFs a Tenor-compatible service says are popular now (K21), as `searchGifs` gets them.",
-        "description": "The GIFs a Tenor-compatible service says are popular now (K21), as `searchGifs` gets them.\n\nNeeds a signed-in account.",
-        "x-access": "member",
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "pos",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "maxLength": 200
-            }
           }
         ],
         "responses": {
