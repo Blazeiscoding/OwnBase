@@ -9,6 +9,8 @@ import {
   type GifTestResult,
 } from "@ownbase/protocol";
 import { ApiError, refusalReason } from "@ownbase/client-core";
+// Its own entry, so GIF search is fetched with this window, not the first download.
+import { gifSearchFor } from "@ownbase/client-core/gifs";
 import { useClient } from "../context.js";
 import { UnsavedGuard } from "../lib/dismissGuard.js";
 import { failureText } from "../lib/failure.js";
@@ -128,14 +130,16 @@ export function GifSettings() {
 
   useEffect(() => {
     alive.current = true;
-    void client.gifs.settings().then((answer) => {
-      if (!alive.current) return;
-      if (answer instanceof ApiError)
-        setLoadProblem(
-          failureText("The GIF settings could not be loaded.", answer, "Try again later."),
-        );
-      else show(answer);
-    });
+    void gifSearchFor(client)
+      .settings()
+      .then((answer) => {
+        if (!alive.current) return;
+        if (answer instanceof ApiError)
+          setLoadProblem(
+            failureText("The GIF settings could not be loaded.", answer, "Try again later."),
+          );
+        else show(answer);
+      });
     return () => {
       alive.current = false;
     };
@@ -166,7 +170,7 @@ export function GifSettings() {
   async function test() {
     if (!provider || tested === "testing") return;
     setTested("testing");
-    const answer = await client.gifs.test({
+    const answer = await gifSearchFor(client).test({
       provider,
       ...(key.trim() ? { key: key.trim() } : {}),
       ...(provider === "tenor" ? { address: address.trim() } : {}),
@@ -180,7 +184,7 @@ export function GifSettings() {
     if (busy) return;
     setBusy(true);
     setProblem(null);
-    const answer = await client.gifs.save({
+    const answer = await gifSearchFor(client).save({
       provider,
       ...(provider && key.trim() ? { key: key.trim() } : {}),
       ...(provider === "tenor" ? { address: address.trim() } : {}),

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
+import { gifSearchFor } from "@ownbase/client-core/gifs";
 import type { GifResult, GifSettings, GifsOn, User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import { ConfirmProvider } from "../src/components/Confirm.js";
@@ -136,7 +137,7 @@ describe("Workspace settings, GIFs", () => {
   it("tests a key from where searches will run, saying plainly whether it worked, then saves it", async () => {
     const { client, dialog, user, save } = await open();
     const test = vi
-      .spyOn(client.gifs, "test")
+      .spyOn(gifSearchFor(client), "test")
       .mockResolvedValueOnce({
         ok: false,
         problem: "GIPHY refused the key. Check that you copied the whole key.",
@@ -196,7 +197,7 @@ describe("Workspace settings, GIFs", () => {
 describe("the emoji picker's GIFs tab", () => {
   function picker(gifs: GifsOn | null = GIPHY_ON, withGif = true) {
     const client = workspace(gifs);
-    const find = vi.spyOn(client.gifs, "find");
+    const find = vi.spyOn(gifSearchFor(client), "find");
     const onGif = vi.fn();
     within_(
       client,
@@ -276,7 +277,7 @@ describe("the emoji picker's GIFs tab", () => {
 describe("/gif", () => {
   it("shows one GIF for the words, Shuffle shows the next, and Send sends the one shown", async () => {
     const client = workspace();
-    vi.spyOn(client.gifs, "find").mockResolvedValue(page(1, 2));
+    vi.spyOn(gifSearchFor(client), "find").mockResolvedValue(page(1, 2));
     const onSend = vi.fn();
     const onCancel = vi.fn();
     within_(client, <GifCommand words="cat" onSend={onSend} onCancel={onCancel} />);
@@ -297,7 +298,7 @@ describe("/gif", () => {
 
   it("says plainly when nothing matched", async () => {
     const client = workspace();
-    vi.spyOn(client.gifs, "find").mockResolvedValue({ gifs: [], next: null });
+    vi.spyOn(gifSearchFor(client), "find").mockResolvedValue({ gifs: [], next: null });
     within_(client, <GifCommand words="zzzz" onSend={() => {}} onCancel={() => {}} />);
     expect(await screen.findByRole("alert")).toHaveTextContent(
       'No GIFs matched "zzzz". Try other words.',

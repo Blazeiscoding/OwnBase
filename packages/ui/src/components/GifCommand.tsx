@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { GifChoice, GifResult } from "@ownbase/protocol";
+import { gifSearchFor } from "@ownbase/client-core/gifs";
 import { useClient } from "../context.js";
 import { buttonClass } from "./Button.js";
 import { GifImage } from "./GifImage.js";
@@ -30,7 +31,7 @@ export function GifCommand({
   useEffect(() => {
     const controller = new AbortController();
     setBusy(true);
-    void client.gifs
+    void gifSearchFor(client)
       .find(words, undefined, controller.signal)
       .then((answer) => {
         if (controller.signal.aborted) return;
@@ -54,7 +55,7 @@ export function GifCommand({
     if (at + 1 < gifs.length) return setAt(at + 1);
     if (!next) return setAt(0);
     setBusy(true);
-    const answer = await client.gifs.find(words, next);
+    const answer = await gifSearchFor(client).find(words, next);
     setBusy(false);
     if ("problem" in answer || answer.gifs.length === 0) return setAt(0);
     setGifs((shown) => [...shown, ...answer.gifs]);

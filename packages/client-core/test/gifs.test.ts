@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import type { GifResult } from "@ownbase/protocol";
-import { Api, GifSearch, WorkspaceClient, type WorkspaceState } from "../src/index.js";
+import { Api, WorkspaceClient, type WorkspaceState } from "../src/index.js";
+import { GifSearch, gifSearchFor } from "../src/gifs.js";
 import { deviceRequest, readGiphy, readKlipy } from "../src/gifSources.js";
 import { storedPending } from "../src/outbox.js";
 import { timelineMessages } from "../src/messageCache.js";
@@ -274,7 +275,7 @@ describe("GIF search in a workspace", () => {
     expect(client.state.gifs).toBeNull();
     // Off, /gif is no command of the app's: the server says it is none.
     expect(client.send(general.id, "/gif cat").kind).toBe("command");
-    expect(await client.gifs.find("cat")).toEqual({
+    expect(await gifSearchFor(client).find("cat")).toEqual({
       problem: "GIFs are turned off in this workspace.",
     });
 
@@ -301,9 +302,9 @@ describe("GIF search in a workspace", () => {
       args: "cat",
     });
 
-    const page = await client.gifs.find("cat");
+    const page = await gifSearchFor(client).find("cat");
     expect("gifs" in page && page.gifs.map((g) => g.id)).toEqual(["cat-1", "cat-2", "cat-3"]);
-    const trending = await client.gifs.find("  ");
+    const trending = await gifSearchFor(client).find("  ");
     expect("gifs" in trending && trending.gifs[0]!.id).toBe("trending-1");
     expect(await owner.test({ provider: "tenor", rating: "g" })).toEqual({ ok: true, count: 3 });
   });
@@ -311,7 +312,7 @@ describe("GIF search in a workspace", () => {
   it("sends a chosen GIF like any message, and keeps it through a restart of the outbox", async () => {
     const { client, general } = await online(peerToken);
     await until(client, (s) => s.gifs !== null, "GIFs on");
-    const page = (await client.gifs.find("dog")) as { gifs: GifResult[] };
+    const page = (await gifSearchFor(client).find("dog")) as { gifs: GifResult[] };
     const { preview: _preview, source: _source, ...choice } = page.gifs[0]!;
     const answer = client.send(general.id, "", { gif: choice });
     expect(answer.kind).toBe("queued");

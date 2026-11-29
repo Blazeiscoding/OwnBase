@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { GIF_QUERY_MAX, type GifChoice, type GifResult } from "@ownbase/protocol";
+import { gifSearchFor } from "@ownbase/client-core/gifs";
 import { useClient, useWorkspace } from "../context.js";
 import { isImeKey } from "../lib/textInput.js";
 import { useListbox } from "../lib/useListbox.js";
@@ -72,7 +73,7 @@ export function GifPicker({
     more.current?.abort();
     setBusy(true);
     setProblem(null);
-    void client.gifs
+    void gifSearchFor(client)
       .find(asked, undefined, controller.signal)
       .then((answer) => {
         if (controller.signal.aborted) return;
@@ -98,7 +99,7 @@ export function GifPicker({
     if (!next || more.current) return;
     const controller = new AbortController();
     more.current = controller;
-    void client.gifs
+    void gifSearchFor(client)
       .find(asked, next, controller.signal)
       .then((answer) => {
         if (controller.signal.aborted || "problem" in answer) return;

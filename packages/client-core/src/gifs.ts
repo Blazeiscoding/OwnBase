@@ -19,6 +19,22 @@ import {
   type DeviceProvider,
 } from "./gifSources.js";
 import type { WorkspaceState } from "./workspaceState.js";
+import type { WorkspaceClient } from "./workspace.js";
+
+const searches = new WeakMap<WorkspaceClient, GifSearch>();
+
+/**
+ * The workspace's GIF search, made the first time it is wanted, so a client
+ * that never opens the GIF picker or settings never loads it (K21).
+ */
+export function gifSearchFor(client: WorkspaceClient): GifSearch {
+  let search = searches.get(client);
+  if (!search) {
+    search = new GifSearch(client.api, client.store);
+    searches.set(client, search);
+  }
+  return search;
+}
 
 /** A page of GIFs, or why there is none, in words to show. */
 export type GifAnswer = GifPage | { problem: string };
@@ -41,7 +57,12 @@ export class GifSearch {
     private readonly api: Api,
     private readonly store: StoreApi<WorkspaceState>,
     private readonly fetcher: Fetch = (input, init) => fetch(input, init),
-  ) {}
+  ) {
+    // A change to the workspace's GIF settings may bring a new key.
+    store.subscribe((now, before) => {
+      if (now.gifs !== before.gifs) this.forgetKey();
+    });
+  }
 
   /** GIFs for `words`, or what the provider says is popular now when there are none. */
   find(words: string, pos?: string, signal?: AbortSignal): Promise<GifAnswer> {
