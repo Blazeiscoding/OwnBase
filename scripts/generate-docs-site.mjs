@@ -39,6 +39,14 @@ export const DOCS_URL = "https://docs.ownbase.site";
 /** The landing page, which the docs link back to. */
 const SITE_URL = "https://ownbase.site";
 
+/**
+ * The guides, and each one's sections in a few small groups: the sidebar
+ * shows a guide's groups and unfolds only the one holding the open page, so
+ * a reader picks from a handful of rows, not a guide's every section. The
+ * groups also set the order of the pages, for Previous and Next. Each group
+ * lists its sections by their ## heading's anchor, and every section must be
+ * in exactly one group: a new section that is in none fails the build.
+ */
 export const GUIDES = [
   {
     source: "docs/USING.md",
@@ -46,6 +54,31 @@ export const GUIDES = [
     short: "Using",
     about:
       "For everyone in a workspace: messages, threads, channels, calls, voice messages, search and notifications.",
+    groups: [
+      ["Getting started", ["joining-a-workspace", "finding-your-way-around"]],
+      [
+        "Messages",
+        [
+          "writing-messages",
+          "formatting-and-code-blocks",
+          "files-pictures-and-voice-messages",
+          "threads-and-replies",
+          "reactions-emoji-and-gifs",
+          "polls-and-slash-commands",
+          "sending-later-and-reminders",
+        ],
+      ],
+      [
+        "Channels and calls",
+        [
+          "channels-and-direct-messages",
+          "announcement-channels-slowmode-and-time-outs",
+          "search-and-jump-to",
+          "huddles-and-calls",
+        ],
+      ],
+      ["Your settings", ["notifications", "profile-status-and-settings", "keyboard-shortcuts"]],
+    ],
   },
   {
     source: "docs/ADMIN.md",
@@ -53,6 +86,24 @@ export const GUIDES = [
     short: "Admin",
     about:
       "For owners and admins: roles, invites, permissions, announcement channels, slowmode, time outs and the welcome message.",
+    groups: [
+      ["People", ["roles", "bringing-people-in", "managing-people", "workspace-permissions"]],
+      [
+        "Moderation",
+        ["time-outs", "announcement-channels-and-slowmode", "reported-messages", "recent-changes"],
+      ],
+      [
+        "Settings and data",
+        [
+          "workspace-settings",
+          "welcome-message-and-getting-started",
+          "groups-and-custom-emoji",
+          "gifs",
+          "apps-and-integrations",
+          "history-copies-and-backups",
+        ],
+      ],
+    ],
   },
   {
     source: "docs/DEPLOYMENT.md",
@@ -60,6 +111,54 @@ export const GUIDES = [
     short: "Hosting",
     about:
       "Run OwnBase on a desktop, a Linux or Windows server, or in Docker: sharing it on the internet, calls, backups, proxies, limits and the Enterprise features.",
+    groups: [
+      [
+        "Run a server",
+        [
+          "windows-and-lan",
+          "temporary-internet-sharing-with-cloudflare-tunnel",
+          "docker-and-vps",
+          "a-linux-server-with-systemd",
+          "a-windows-server-as-a-service",
+          "behind-a-reverse-proxy",
+        ],
+      ],
+      [
+        "Calls, files and email",
+        [
+          "voice-and-huddles",
+          "attachment-storage",
+          "email",
+          "link-previews",
+          "notifications-while-the-browser-is-closed",
+        ],
+      ],
+      [
+        "Data and backups",
+        [
+          "backups-restore-updates",
+          "moving-in-from-slack",
+          "taking-your-data-out",
+          "deletion-and-retention",
+          "changing-a-workspace-address-and-keeping-local-work",
+          "desktop-saved-sign-ins",
+        ],
+      ],
+      [
+        "People and access",
+        [
+          "invites",
+          "who-may-join",
+          "guests",
+          "user-groups",
+          "a-plans-members",
+          "password-hashing",
+          "the-administrative-record",
+        ],
+      ],
+      ["Apps and limits", ["integration-delivery", "request-limits", "current-boundaries"]],
+      ["Enterprise", ["an-enterprise-license", "hosting-workspaces-for-others"]],
+    ],
   },
   {
     source: "docs/INTEGRATIONS.md",
@@ -67,6 +166,28 @@ export const GUIDES = [
     short: "Integrations",
     about:
       "What a Slack-shaped app, webhook or bot can rely on from an OwnBase server, and where it differs from Slack.",
+    groups: [
+      [
+        "Start here",
+        [
+          "setting-up-an-app",
+          "identifiers",
+          "verifying-requests-from-this-server",
+          "web-api-methods",
+        ],
+      ],
+      [
+        "Ways in and out",
+        [
+          "incoming-webhooks",
+          "slash-commands",
+          "events",
+          "socket-mode",
+          "the-native-client-protocol",
+        ],
+      ],
+      ["Messages and forms", ["interactive-buttons", "modals", "block-kit", "gifs"]],
+    ],
   },
 ];
 
@@ -632,7 +753,15 @@ function readGuide(guide, root) {
       if (block.level === 2) {
         if (id === "index" || id === "")
           ctx.fail(`the heading "${block.text}" cannot name a page`, block.no);
-        page = { slug: id, id, title: textOf(html), titleHtml: html, blocks: [], headings: [] };
+        page = {
+          slug: id,
+          id,
+          title: textOf(html),
+          titleHtml: html,
+          blocks: [],
+          headings: [],
+          no: block.no,
+        };
         pages.push(page);
         anchors.set(id, page);
         continue;
@@ -646,7 +775,35 @@ function readGuide(guide, root) {
     }
     page.blocks.push(block);
   }
-  return { ...guide, top, pages, anchors };
+  const groups = groupPages(guide, pages, ctx);
+  // The groups set the pages' order, so Previous and Next follow the sidebar.
+  return { ...guide, top, pages: groups.flatMap((group) => group.pages), groups, anchors };
+}
+
+/** A guide's sections in its groups, refusing a section in no group or in two. */
+function groupPages(guide, pages, ctx) {
+  const bySlug = new Map(pages.map((page) => [page.slug, page]));
+  const placed = new Set();
+  const groups = (guide.groups ?? []).map(([title, slugs]) => {
+    if (!slugs.length) ctx.fail(`the group "${title}" in GUIDES has no sections`, 1);
+    return {
+      title,
+      pages: slugs.map((slug) => {
+        const page = bySlug.get(slug);
+        if (!page) ctx.fail(`GUIDES puts "${slug}" in "${title}", but no ## heading has it`, 1);
+        if (placed.has(slug)) ctx.fail(`GUIDES puts the section "${slug}" in two groups`, 1);
+        placed.add(slug);
+        return page;
+      }),
+    };
+  });
+  for (const page of pages)
+    if (!placed.has(page.slug))
+      ctx.fail(
+        `the section "${page.title}" is in no group: add "${page.slug}" to one in GUIDES (scripts/generate-docs-site.mjs)`,
+        page.no,
+      );
+  return groups;
 }
 
 /** Where a link in `guide`'s Markdown, on `page`, goes on the site. */
@@ -699,8 +856,8 @@ function layout({ title, about, url, assets, guides, current, main, toc }) {
     ([href, label]) =>
       `<li><a href="${href}"${label === "Docs" ? ' aria-current="page"' : ""}>${label}</a></li>`,
   ).join("\n          ");
-  // One fold per guide, only the open page's guide unfolded: four rows to
-  // choose from rather than every section of every guide at once.
+  // One fold per guide and one per group inside it, unfolded only where the
+  // open page is: a handful of rows to choose from, never every section.
   const sections = guides
     .map((guide) => {
       const link = (page) => {
@@ -708,10 +865,21 @@ function layout({ title, about, url, assets, guides, current, main, toc }) {
         const here = href === url ? ' aria-current="page"' : "";
         return `<li><a href="${href}"${here}>${escapeHtml(page ? page.title : "Overview")}</a></li>`;
       };
+      const groups = guide.groups.map((group) => {
+        const open = group.pages.some((page) => pageUrl(guide, page) === url);
+        return `<li>
+                  <details class="docs-group"${open ? " open" : ""}>
+                    <summary>${escapeHtml(group.title)}</summary>
+                    <ul>
+                      ${group.pages.map(link).join("\n                      ")}
+                    </ul>
+                  </details>
+                </li>`;
+      });
       return `<details class="docs-fold"${guide === current ? " open" : ""}>
               <summary>${escapeHtml(guide.top.title)}</summary>
-              <ul>
-                ${[link(null), ...guide.pages.map(link)].join("\n                ")}
+              <ul class="docs-fold-list">
+                ${[link(null), ...groups].join("\n                ")}
               </ul>
             </details>`;
     })
@@ -861,9 +1029,18 @@ export function buildSite(root = repoRoot) {
         ? ""
         : `
         <h2 id="sections">Sections</h2>
-        <ul class="docs-list">
-          ${guide.pages.map((p) => `<li><a href="${pageUrl(guide, p)}">${escapeHtml(p.title)}</a></li>`).join("\n          ")}
-        </ul>`;
+        <div class="docs-groups">
+${guide.groups
+  .map(
+    (group) => `          <section>
+            <h3>${escapeHtml(group.title)}</h3>
+            <ul>
+              ${group.pages.map((p) => `<li><a href="${pageUrl(guide, p)}">${escapeHtml(p.title)}</a></li>`).join("\n              ")}
+            </ul>
+          </section>`,
+  )
+  .join("\n")}
+        </div>`;
       const titleHtml = page ? page.titleHtml : guide.top.titleHtml;
       const id = page ? page.id : guide.top.id;
       const main = `        <p class="docs-crumb"><a href="/">Docs</a> /<a href="${pageUrl(guide)}">${escapeHtml(guide.top.title)}</a></p>

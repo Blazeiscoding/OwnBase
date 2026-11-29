@@ -192,10 +192,50 @@
 .docs-fold > summary:hover {
   background: rgb(29 27 51 / 0.06);
 }
-.docs-fold ul {
+.docs-fold-list {
   margin: 2px 0 10px 13px;
   padding-left: 8px;
   border-left: 1px solid var(--line);
+}
+/* A guide's groups: quieter than a guide, with their sections under them. */
+.docs-group > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  list-style: none;
+  cursor: pointer;
+}
+.docs-group > summary::-webkit-details-marker {
+  display: none;
+}
+.docs-group > summary::before {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-right: 1.5px solid var(--ink-3);
+  border-bottom: 1.5px solid var(--ink-3);
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+.docs-group[open] > summary::before {
+  transform: rotate(45deg);
+}
+.docs-group > summary:hover {
+  color: var(--ink);
+  background: rgb(29 27 51 / 0.06);
+}
+.docs-group ul {
+  margin: 0 0 6px 12px;
+}
+.docs-group a {
+  font-size: 14.5px;
 }
 .docs-nav a,
 .docs-toc a {
@@ -383,6 +423,28 @@
   columns: 2 260px;
   column-gap: 32px;
 }
+/* A guide's overview: its sections under their groups, side by side. */
+.docs-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px 32px;
+}
+.doc .docs-groups h3 {
+  margin-top: 20px;
+  color: var(--ink-3);
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: 0;
+}
+.doc .docs-groups ul {
+  margin-top: 8px;
+  padding-left: 0;
+  list-style: none;
+}
+.doc .docs-groups li + li {
+  margin-top: 4px;
+}
+
 /* The home page: one card per guide, the whole card a link to it. */
 .docs-guides {
   display: grid;

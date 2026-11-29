@@ -11,58 +11,58 @@
   <url><loc>https://docs.ownbase.site/using/reactions-emoji-and-gifs</loc></url>
   <url><loc>https://docs.ownbase.site/using/polls-and-slash-commands</loc></url>
   <url><loc>https://docs.ownbase.site/using/sending-later-and-reminders</loc></url>
-  <url><loc>https://docs.ownbase.site/using/search-and-jump-to</loc></url>
   <url><loc>https://docs.ownbase.site/using/channels-and-direct-messages</loc></url>
   <url><loc>https://docs.ownbase.site/using/announcement-channels-slowmode-and-time-outs</loc></url>
+  <url><loc>https://docs.ownbase.site/using/search-and-jump-to</loc></url>
   <url><loc>https://docs.ownbase.site/using/huddles-and-calls</loc></url>
   <url><loc>https://docs.ownbase.site/using/notifications</loc></url>
   <url><loc>https://docs.ownbase.site/using/profile-status-and-settings</loc></url>
   <url><loc>https://docs.ownbase.site/using/keyboard-shortcuts</loc></url>
   <url><loc>https://docs.ownbase.site/admin/</loc></url>
   <url><loc>https://docs.ownbase.site/admin/roles</loc></url>
-  <url><loc>https://docs.ownbase.site/admin/workspace-settings</loc></url>
   <url><loc>https://docs.ownbase.site/admin/bringing-people-in</loc></url>
-  <url><loc>https://docs.ownbase.site/admin/workspace-permissions</loc></url>
   <url><loc>https://docs.ownbase.site/admin/managing-people</loc></url>
+  <url><loc>https://docs.ownbase.site/admin/workspace-permissions</loc></url>
   <url><loc>https://docs.ownbase.site/admin/time-outs</loc></url>
   <url><loc>https://docs.ownbase.site/admin/announcement-channels-and-slowmode</loc></url>
   <url><loc>https://docs.ownbase.site/admin/reported-messages</loc></url>
+  <url><loc>https://docs.ownbase.site/admin/recent-changes</loc></url>
+  <url><loc>https://docs.ownbase.site/admin/workspace-settings</loc></url>
   <url><loc>https://docs.ownbase.site/admin/welcome-message-and-getting-started</loc></url>
   <url><loc>https://docs.ownbase.site/admin/groups-and-custom-emoji</loc></url>
   <url><loc>https://docs.ownbase.site/admin/gifs</loc></url>
   <url><loc>https://docs.ownbase.site/admin/apps-and-integrations</loc></url>
   <url><loc>https://docs.ownbase.site/admin/history-copies-and-backups</loc></url>
-  <url><loc>https://docs.ownbase.site/admin/recent-changes</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/windows-and-lan</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/temporary-internet-sharing-with-cloudflare-tunnel</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/docker-and-vps</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/a-linux-server-with-systemd</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/a-windows-server-as-a-service</loc></url>
+  <url><loc>https://docs.ownbase.site/hosting/behind-a-reverse-proxy</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/voice-and-huddles</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/attachment-storage</loc></url>
+  <url><loc>https://docs.ownbase.site/hosting/email</loc></url>
+  <url><loc>https://docs.ownbase.site/hosting/link-previews</loc></url>
+  <url><loc>https://docs.ownbase.site/hosting/notifications-while-the-browser-is-closed</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/backups-restore-updates</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/moving-in-from-slack</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/taking-your-data-out</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/deletion-and-retention</loc></url>
-  <url><loc>https://docs.ownbase.site/hosting/integration-delivery</loc></url>
-  <url><loc>https://docs.ownbase.site/hosting/link-previews</loc></url>
-  <url><loc>https://docs.ownbase.site/hosting/notifications-while-the-browser-is-closed</loc></url>
-  <url><loc>https://docs.ownbase.site/hosting/behind-a-reverse-proxy</loc></url>
-  <url><loc>https://docs.ownbase.site/hosting/request-limits</loc></url>
-  <url><loc>https://docs.ownbase.site/hosting/password-hashing</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/changing-a-workspace-address-and-keeping-local-work</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/desktop-saved-sign-ins</loc></url>
-  <url><loc>https://docs.ownbase.site/hosting/the-administrative-record</loc></url>
-  <url><loc>https://docs.ownbase.site/hosting/email</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/invites</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/who-may-join</loc></url>
-  <url><loc>https://docs.ownbase.site/hosting/user-groups</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/guests</loc></url>
+  <url><loc>https://docs.ownbase.site/hosting/user-groups</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/a-plans-members</loc></url>
+  <url><loc>https://docs.ownbase.site/hosting/password-hashing</loc></url>
+  <url><loc>https://docs.ownbase.site/hosting/the-administrative-record</loc></url>
+  <url><loc>https://docs.ownbase.site/hosting/integration-delivery</loc></url>
+  <url><loc>https://docs.ownbase.site/hosting/request-limits</loc></url>
+  <url><loc>https://docs.ownbase.site/hosting/current-boundaries</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/an-enterprise-license</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/hosting-workspaces-for-others</loc></url>
-  <url><loc>https://docs.ownbase.site/hosting/current-boundaries</loc></url>
   <url><loc>https://docs.ownbase.site/integrations/</loc></url>
   <url><loc>https://docs.ownbase.site/integrations/setting-up-an-app</loc></url>
   <url><loc>https://docs.ownbase.site/integrations/identifiers</loc></url>
@@ -70,11 +70,11 @@
   <url><loc>https://docs.ownbase.site/integrations/web-api-methods</loc></url>
   <url><loc>https://docs.ownbase.site/integrations/incoming-webhooks</loc></url>
   <url><loc>https://docs.ownbase.site/integrations/slash-commands</loc></url>
-  <url><loc>https://docs.ownbase.site/integrations/interactive-buttons</loc></url>
-  <url><loc>https://docs.ownbase.site/integrations/modals</loc></url>
   <url><loc>https://docs.ownbase.site/integrations/events</loc></url>
   <url><loc>https://docs.ownbase.site/integrations/socket-mode</loc></url>
+  <url><loc>https://docs.ownbase.site/integrations/the-native-client-protocol</loc></url>
+  <url><loc>https://docs.ownbase.site/integrations/interactive-buttons</loc></url>
+  <url><loc>https://docs.ownbase.site/integrations/modals</loc></url>
   <url><loc>https://docs.ownbase.site/integrations/block-kit</loc></url>
   <url><loc>https://docs.ownbase.site/integrations/gifs</loc></url>
-  <url><loc>https://docs.ownbase.site/integrations/the-native-client-protocol</loc></url>
 </urlset>
