@@ -125,7 +125,7 @@ describe("Workspace settings, GIFs", () => {
     expect(within(dialog).queryByLabelText(/Key/)).toBeNull();
     await user.click(within(dialog).getByRole("radio", { name: /^GIPHY/ }));
     expect(dialog).toHaveTextContent(
-      "So members' apps are given the key, and GIPHY sees the address of everyone who searches for or sees one of its GIFs.",
+      "With GIPHY, each person's app searches GIPHY directly and loads its GIFs from GIPHY, as GIPHY's terms require. GIPHY sees their address, and the key is visible to members",
     );
     expect(dialog).toHaveTextContent("Pictures load straight from GIPHY, as its terms require.");
     expect(within(dialog).queryByRole("group", { name: "How pictures load" })).toBeNull();

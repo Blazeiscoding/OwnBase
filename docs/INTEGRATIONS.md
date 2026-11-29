@@ -621,7 +621,9 @@ changes provider or turns GIFs off. A Slack export writes it as a link,
 ### Providers
 
 Each provider's terms decide where searches run, so the choice of provider is
-also a choice about privacy.
+also a choice about privacy. Only a Tenor-compatible service keeps everything
+behind the workspace's server: the key, the searches and readers' addresses.
+With GIPHY or KLIPY, each person's app talks to the provider directly.
 
 **GIPHY.** Get a key from the [GIPHY dashboard](https://developers.giphy.com/dashboard/).
 Every key starts as a beta key, limited to 100 calls an hour; GIPHY offers a
@@ -629,7 +631,8 @@ production key on application. GIPHY's terms require searches and pictures to go
 straight from each person's device, and forbid proxying and caching. So with
 GIPHY, members' apps are given the key, each app searches GIPHY itself, and
 GIPHY sees the address of everyone who searches for or sees one of its GIFs. The
-picker shows "Powered by GIPHY" and each GIF "via GIPHY".
+key is visible to members: any of them could use it elsewhere and spend its
+hourly limit, so give GIPHY a key used for nothing else. The picker shows "Powered by GIPHY" and each GIF "via GIPHY".
 
 **KLIPY.** Get a key from the [KLIPY Partner Panel](https://partner.klipy.com/).
 A key in testing is limited to 100 requests an hour until KLIPY grants production

@@ -225,10 +225,11 @@ export function GifSettings() {
           <div className="space-y-4">
             {device && (
               <p className="rounded-lg border border-edge px-3 py-2.5 text-[13px] text-ink-dim">
-                {source}&apos;s terms ask that each person&apos;s app search {source} and load its
-                GIFs directly, with nothing in between. So members&apos; apps are given the key, and{" "}
-                {source} sees the address of everyone who searches for or sees one of its GIFs. With
-                a Tenor-compatible service, the key and those addresses stay with this server.
+                With {source}, each person&apos;s app searches {source} directly and loads its GIFs
+                from {source}, as {source}&apos;s terms require. {source} sees their address, and
+                the key is visible to members, so any of them could use it and spend its hourly
+                limit. A Tenor-compatible service keeps searches, addresses and the key behind this
+                server.
               </p>
             )}
             {provider === "tenor" && (
