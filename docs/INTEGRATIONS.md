@@ -591,6 +591,107 @@ does not provision them.
 as link text), `>` quotes and list markers, which appear as the characters typed,
 and date formatting such as `<!date^…>`.
 
+## GIFs
+
+People can search for GIFs and send them: from a **GIFs** tab in the emoji
+picker, or with `/gif words`, which shows one GIF with **Shuffle**, **Send** and
+**Cancel** before anything goes. A sent GIF plays in the conversation with a line
+under it naming where it came from, such as "via GIPHY". For someone whose device
+asks for reduced motion, it shows its first frame and a play button.
+
+GIFs are **off by default**. An owner or admin turns them on in **Workspace
+settings → GIFs** by choosing a provider and pasting its key. The **Test** button
+runs one search and says whether it worked, or what went wrong, such as a key the
+provider refused. With no key set there is no GIFs tab and no `/gif` command.
+
+The same page sets the **content rating**: G, PG or PG-13, the most a GIF may be
+rated. Each provider rates GIFs on its own scale:
+
+| Rating | GIPHY `rating` | KLIPY `content_filter` | Tenor-compatible `contentfilter` |
+| ------ | -------------- | ---------------------- | -------------------------------- |
+| G      | `g`            | `high`                 | `high`                           |
+| PG     | `pg`           | `medium`               | `medium`                         |
+| PG-13  | `pg-13`        | `low`                  | `low`                            |
+
+A sent GIF keeps its provider, id, address, size, title and attribution with the
+message, so it keeps playing, and keeps its attribution, if the workspace later
+changes provider or turns GIFs off. A Slack export writes it as a link,
+`<address|title>`, under the message's words.
+
+### Providers
+
+Each provider's terms decide where searches run, so the choice of provider is
+also a choice about privacy.
+
+**GIPHY.** Get a key from the [GIPHY dashboard](https://developers.giphy.com/dashboard/).
+Every key starts as a beta key, limited to 100 calls an hour; GIPHY offers a
+production key on application. GIPHY's terms require searches and pictures to go
+straight from each person's device, and forbid proxying and caching. So with
+GIPHY, members' apps are given the key, each app searches GIPHY itself, and
+GIPHY sees the address of everyone who searches for or sees one of its GIFs. The
+picker shows "Powered by GIPHY" and each GIF "via GIPHY".
+
+**KLIPY.** Get a key from the [KLIPY Partner Panel](https://partner.klipy.com/).
+A key in testing is limited to 100 requests an hour until KLIPY grants production
+access. KLIPY's terms, like GIPHY's, have each device search KLIPY and load its
+pictures directly unless KLIPY agrees in writing to another way, so the same
+applies: members' apps get the key and KLIPY sees who searches and reads. The
+search box says "Search KLIPY", which KLIPY requires, and each GIF "via KLIPY".
+
+**A Tenor-compatible service.** Any service that answers as Tenor's v2 API did,
+at `/search` and `/featured`, such as [Gifbox](https://gifbox.me/dev/docs)'s
+compatibility API at `https://compat.gifbox.me/v2`, or one you host. Enter the
+address up to and including `/v2`, and the service's key. Here **the server makes
+every search** with the key, which never leaves the server: people's apps ask
+the workspace's server, so the service never sees what they type or where they
+are. Results are kept for ten minutes per search and rating, and each member may
+make 20 searches at once, then 30 a minute. Each GIF says "via" the service's
+name, Gifbox for Gifbox and the address's host for any other. Gifbox offers
+some GIFs only as video; those are left out.
+
+The server reaches a Tenor-compatible service through the same guard as link
+previews: it never contacts an address on a private or local network, whatever
+`--allow-private-hooks` says, and follows no redirect from the service's API.
+KLIPY's and GIPHY's own Tenor-compatible addresses are refused there, since their
+terms ask for each device to call them; choose KLIPY or GIPHY instead.
+
+**Tenor itself is gone.** Google stopped issuing Tenor API keys on 13 January
+2026 and shut the API down for other apps on 30 June 2026. Its address is refused
+with that reason. Use a Tenor-compatible service instead.
+
+Imgur is not offered. Its API searches users' posts, a mix of albums and images
+rather than a library of reaction GIFs, with no content rating; commercial use
+must go through a paid marketplace; new apps could not be registered when this
+was written; and Imgur is blocked in the United Kingdom.
+
+### How pictures load
+
+For a Tenor-compatible service, an owner or admin chooses:
+
+- **Through this server**, the default. The server fetches each picture from the
+  hosts the service's own answers named, at most 8 MB, keeps it an hour, and
+  passes it on. The service never sees who is reading. The server uses more
+  bandwidth.
+- **Straight from the service.** People's apps load each picture from the
+  service. It costs the server less, but the service sees the address of each
+  person who sees a GIF. If the service will not hand a picture to the app this
+  way, the app loads it through the server instead.
+
+GIPHY's and KLIPY's pictures always load straight from their own servers, as
+their terms require. The apps' content security policy allows pictures from
+`*.giphy.com` and KLIPY's `static`, `static1` and `static2.klipy.com`, and from no
+other outside host.
+
+### The key
+
+A key is kept on the server, one for each provider, so switching back needs none
+typed again. Settings never show a key, only whether one is saved; a new one
+replaces it. The audit log records each change of GIF settings and whether a key
+was given, never the key. A Tenor-compatible service's key never leaves the
+server. A GIPHY or KLIPY key is handed to members' apps on request
+(`GET /api/gifs/key`), because their terms have each device make its own
+searches; guests are never given it.
+
 ## The native client protocol
 
 The first-party clients use a WebSocket at `/ws` and the REST routes under
