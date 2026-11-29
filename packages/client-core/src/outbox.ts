@@ -1,6 +1,7 @@
 import {
   SEND_RETRY_WINDOW_MS,
   type ForwardReference,
+  type GifChoice,
   type ID,
   type ReplyReference,
 } from "@ownbase/protocol";
@@ -19,6 +20,8 @@ export interface OutgoingSend {
   forward?: ForwardReference;
   /** The choices it asks people to pick from, its words the question (E6). */
   poll?: PollDraft;
+  /** A GIF from the workspace's GIF search (K21), under any words. */
+  gif?: GifChoice;
   text: string;
 }
 
@@ -130,6 +133,7 @@ function isStoredPending(entry: unknown): entry is StoredPending {
     (e.replyTo === undefined || isReplyReference(e.replyTo)) &&
     (e.forward === undefined || isForwardReference(e.forward)) &&
     (e.poll === undefined || isPollDraft(e.poll)) &&
+    (e.gif === undefined || typeof (e.gif as GifChoice | null)?.url === "string") &&
     typeof e.text === "string" &&
     typeof e.userId === "string" &&
     Number.isFinite(e.createdAt) &&
@@ -238,6 +242,8 @@ export function storedPending(entry: StoredPending): StoredPending {
             anonymous: entry.poll.anonymous,
           },
         }),
+    // The server checks a GIF again when it is sent.
+    ...(entry.gif === undefined ? {} : { gif: { ...entry.gif } }),
     text: entry.text,
     userId: entry.userId,
     createdAt: entry.createdAt,

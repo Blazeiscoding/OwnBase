@@ -19,6 +19,7 @@ import {
   type Message,
   type ReadySnapshot,
   type ForwardReference,
+  type GifChoice,
   type ReplyReference,
   type CreateChannelBody,
   type ReportReason,
@@ -451,6 +452,7 @@ export class WorkspaceClient {
       ),
       accessPolicy: snap.accessPolicy,
       linkPreviews: snap.linkPreviews,
+      gifs: snap.gifs,
       iconVersion: snap.iconVersion,
       customEmoji: Object.fromEntries(snap.customEmoji.map((emoji) => [emoji.name, emoji])),
       emojiAddingAdminsOnly: snap.emojiAddingAdminsOnly,
@@ -800,6 +802,11 @@ export class WorkspaceClient {
       case "workspace.linkPreviews":
         this.store.setState({ linkPreviews: event.enabled });
         break;
+      case "workspace.gifs":
+        this.store.setState({ gifs: event.gifs });
+        // /gif is listed only while GIFs are on.
+        void this.commands.loadCommands();
+        break;
       case "workspace.icon":
         this.store.setState({ iconVersion: event.iconVersion });
         break;
@@ -1148,6 +1155,8 @@ export class WorkspaceClient {
       forward?: ForwardReference;
       /** Makes it a poll, `text` its question (E6); alone, without files or a forward. */
       poll?: PollDraft;
+      /** A GIF under any words (K21); without files, a poll or a forward. */
+      gif?: GifChoice;
     } = {},
   ): SendAnswer {
     return this.sender.send(channelId, text, opts);

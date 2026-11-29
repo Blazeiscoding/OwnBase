@@ -21,6 +21,7 @@ import type { Timeout } from "./moderation.js";
 import type { HuddleAskRefusal, HuddleRing, HuddleSignal } from "./huddle.js";
 import type { MemberNotice } from "./plan.js";
 import type { NotifySchedule } from "./notifySchedule.js";
+import type { GifsOn } from "./gifs.js";
 
 /**
  * Durable workspace events. Every mutation appends one to the event log and
@@ -112,6 +113,8 @@ export type EphemeralEvent =
    * ready snapshot gave. Told to everyone signed in.
    */
   | { type: "workspace.linkPreviews"; enabled: boolean }
+  /** GIFs were turned on, off or changed (K21), replacing what the ready snapshot gave. */
+  | { type: "workspace.gifs"; gifs: GifsOn | null }
   /** A custom emoji was added or removed (J12). Told to everyone signed in. */
   | { type: "emoji.added"; emoji: CustomEmoji }
   | { type: "emoji.removed"; id: ID; name: string }
@@ -327,6 +330,8 @@ export interface ReadySnapshot {
   iconVersion: string | null;
   /** Whether this server adds link previews to new messages now. */
   linkPreviews: boolean;
+  /** Who supplies GIFs and how their pictures load, or null while GIFs are off (K21). */
+  gifs: GifsOn | null;
   /** The workspace's own emoji, by name (J12). */
   customEmoji: CustomEmoji[];
   /** Whether only the owner and admins may add custom emoji. */

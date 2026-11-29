@@ -24,7 +24,10 @@ const DIRECTIVES: Record<string, string> = {
   // little: style injection cannot execute anything.
   "style-src": "'self' 'unsafe-inline'",
   // Previews and avatars arrive as object URLs; icons are inlined by the build.
-  "img-src": "'self' blob: data:",
+  // GIPHY's and KLIPY's GIFs load from their own servers, as their terms
+  // require (K21), and from no others: GIF_MEDIA_HOSTS in protocol.
+  "img-src":
+    "'self' blob: data: https://*.giphy.com https://static.klipy.com https://static1.klipy.com https://static2.klipy.com",
   "media-src": "'self' blob:",
   "font-src": "'self' data:",
   "connect-src": "* blob: data: ws: wss:",

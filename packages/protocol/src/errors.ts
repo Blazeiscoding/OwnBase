@@ -158,6 +158,12 @@ export const ERROR_CODES = [
   "unknown_emoji",
   "unsupported_emoji_type",
 
+  // GIF search (K21)
+  "gifs_off",
+  "gif_setup_incomplete",
+  "gif_not_allowed",
+  "gif_provider_failed",
+
   // User groups
   "group_not_found",
   "invalid_group_member",

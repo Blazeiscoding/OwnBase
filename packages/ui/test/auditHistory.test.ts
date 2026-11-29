@@ -275,6 +275,7 @@ describe("an entry, as an administrator would say it", () => {
       "workspace.access_policy_changed",
       "workspace.icon_changed",
       "workspace.link_previews_changed",
+      "workspace.gifs_changed",
       "workspace.emoji_adding_changed",
       "workspace.permissions_changed",
       "user.timed_out",

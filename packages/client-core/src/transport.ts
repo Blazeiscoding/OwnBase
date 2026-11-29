@@ -70,7 +70,7 @@ interface CallOptions {
 }
 
 /** The arguments of a call: the input may be left out when nothing in it is required. */
-type CallArgs<E extends EndpointSpec> =
+export type CallArgs<E extends EndpointSpec> =
   Record<string, never> extends CallInput<E>
     ? [input?: CallInput<E>, opts?: CallOptions]
     : [input: CallInput<E>, opts?: CallOptions];

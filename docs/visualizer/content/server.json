@@ -1107,6 +1107,25 @@
       "concepts": ["email", "validation"]
     },
     {
+      "path": "packages/protocol/src/gifs.ts",
+      "plain": "Describes GIF search: which providers there are, what a sent GIF keeps, and what members and admins are told about it.",
+      "summary": "GIF_PROVIDERS (GIPHY, KLIPY and any Tenor-compatible service), ratings and loading choices, MessageGif, GifResult, GifsOn for every member and GifSettings for admins (K21); searchesFromDevice and GIF_MEDIA_HOSTS follow each provider's terms.",
+      "details": [
+        "GIPHY's and KLIPY's terms ask each device to call them and forbid proxying and caching, so their key goes to members' apps and their pictures load from their own servers, which the content security policy allows by name. A Tenor-compatible service is searched by the server.",
+        "A sent GIF keeps its provider, id, address, size, title and attribution name, so it plays and is credited after the workspace changes provider or turns GIFs off."
+      ],
+      "concepts": ["gifs", "privacy", "third-party terms"]
+    },
+    {
+      "path": "packages/protocol/src/gifProviders.ts",
+      "plain": "The GIF rules the server and the app's GIF parts share: which providers each device searches, whose servers their pictures come from, their names, a GIF's drawn size and its attribution line.",
+      "summary": "searchesFromDevice, GIF_MEDIA_HOSTS, isGifMediaHost, GIF_PROVIDER_NAMES, gifDisplaySize and gifAttribution (K21), imported as @ownbase/protocol/gifProviders.",
+      "details": [
+        "Its own entry rather than part of protocol's main one, so the app's first download does not carry it; only the GIF picker, /gif, a GIF in a message, settings and the server use it."
+      ],
+      "concepts": ["gifs", "third-party terms", "entry budget"]
+    },
+    {
       "path": "packages/protocol/src/errors.ts",
       "plain": "The list of every reason the server can give for turning a request down, so the app can only check for reasons that exist.",
       "summary": "ERROR_CODES and the ErrorCode type, used by the server's HttpError and the client's ApiError.",
@@ -1929,6 +1948,35 @@
         "Keeping the bytes in the database means a backup and a restore carry them with nothing else to copy."
       ],
       "concepts": ["custom emoji", "queries"]
+    },
+    {
+      "path": "packages/server/src/gifs/cache.ts",
+      "plain": "Remembers GIF search results and pictures for a while, so the same search or picture does not cost another call to the provider.",
+      "summary": "GifCache: entries kept for a set time, the oldest going first past a count or a byte total, and one load at a time for each key (K21).",
+      "details": [
+        "Held in memory: forgetting costs one more call to the provider after a restart, which is not worth a database write."
+      ],
+      "concepts": ["gifs", "caching"]
+    },
+    {
+      "path": "packages/server/src/gifs/feature.ts",
+      "plain": "Turns GIF search on and off for the workspace, searches a Tenor-compatible service for members, and passes its pictures on so the service never sees who is reading.",
+      "summary": "GIF routes (K21): admin settings with a key kept per provider and never sent back, the test button, search and trending through the server with a ten-minute cache and a per-member limit, the picture proxy, a member-only key for GIPHY and KLIPY, the check on a sent GIF, and gifs in the startup snapshot.",
+      "details": [
+        "Every call out goes through the outbound guard with no exception for private addresses, and a picture must come from a host the service's own answers named; each redirect is held to the same hosts, and a picture over 8 MB is refused.",
+        "A sent GIF from a Tenor-compatible service is served by its message id to whoever can read the message, from the host it was checked against when sent, so it keeps playing after a change of provider.",
+        "gifTestBase points every request at a fake on this machine, for tests."
+      ],
+      "concepts": ["gifs", "feature module", "outbound guard", "privacy"]
+    },
+    {
+      "path": "packages/server/src/gifs/tenor.ts",
+      "plain": "Talks to a GIF service that answers as Tenor's API did, and says in plain words what went wrong when it fails.",
+      "summary": "readAddress, tenorRequest, readTenor and the refusal words (K21): /search and /featured under the admin's address, G, PG and PG-13 mapped to Tenor's content filter, results read into the app's own shape.",
+      "details": [
+        "Tenor's own API closed on 30 June 2026, so its address is refused with that reason; KLIPY's and GIPHY's Tenor-compatible addresses are refused too, since their terms have each device call them."
+      ],
+      "concepts": ["gifs", "third-party api"]
     },
     {
       "path": "packages/server/src/emoji/events.ts",

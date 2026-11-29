@@ -1,4 +1,16 @@
-import { memo, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Suspense,
+  lazy,
+  memo,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useContext,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import {
   categories,
   emojiFor,
@@ -13,12 +25,120 @@ import {
   likedBy,
   useEmojiPreferences,
 } from "../lib/emojiPreferences.js";
-import type { CustomEmoji } from "@ownbase/protocol";
+import type { CustomEmoji, GifChoice } from "@ownbase/protocol";
+import { ClientContext } from "../context.js";
 import { isImeKey } from "../lib/textInput.js";
 import { useListbox } from "../lib/useListbox.js";
 import { CustomEmojiImage, customEmojiFor, useCustomEmoji, useEmojiAccess } from "./CustomEmoji.js";
 import { openCustomEmoji } from "./CustomEmojiHost.js";
 import { Icon } from "./Icon.js";
+
+const GifPicker = lazy(() => import("./GifPicker.js").then((m) => ({ default: m.GifPicker })));
+
+const unsubscribed = () => {};
+
+/** Whether the workspace has GIFs on; false outside a workspace, as for the reaction picker. */
+function useGifsOn(): boolean {
+  const client = useContext(ClientContext);
+  const read = () => !!client?.store.getState().gifs;
+  return useSyncExternalStore(
+    (changed) => client?.store.subscribe(changed) ?? unsubscribed,
+    read,
+    read,
+  );
+}
+
+/** Where the picker opens next time, on this device: the tab last used. */
+const TAB_KEY = "ownbase:picker-tab";
+
+function rememberedTab(): "emoji" | "gifs" {
+  try {
+    return localStorage.getItem(TAB_KEY) === "gifs" ? "gifs" : "emoji";
+  } catch {
+    return "emoji";
+  }
+}
+
+/**
+ * The emoji picker, and with `onGif` while the workspace has GIFs on, a
+ * GIFs tab beside it (K21). It opens on the tab last used, so someone who
+ * sends GIFs opens it, types and presses Enter.
+ */
+export function EmojiPicker(props: {
+  onPick: (emoji: string) => void;
+  autoFocus?: boolean;
+  /** Sends a GIF; given only where one can be sent, as in the composer. */
+  onGif?: (gif: GifChoice) => void;
+}) {
+  const gifsOn = useGifsOn();
+  const [tab, setTab] = useState(rememberedTab);
+  const id = useId();
+  if (!props.onGif || !gifsOn)
+    // eslint-disable-next-line jsx-a11y/no-autofocus -- passed on from the caller, which opened the picker to choose from it
+    return <Emoji onPick={props.onPick} autoFocus={props.autoFocus} />;
+  const choose = (next: "emoji" | "gifs") => {
+    setTab(next);
+    try {
+      localStorage.setItem(TAB_KEY, next);
+    } catch {
+      // Not kept on this device: the picker opens on Emoji next time.
+    }
+  };
+  const tabs = [
+    { id: "emoji", label: "Emoji" },
+    { id: "gifs", label: "GIFs" },
+  ] as const;
+  return (
+    <div className="flex w-full flex-col">
+      <div
+        role="tablist"
+        aria-label="Emoji or GIFs"
+        className="flex gap-1 border-b border-edge/60 px-2 pt-1.5"
+      >
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            id={`${id}-${t.id}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            aria-controls={`${id}-panel`}
+            tabIndex={tab === t.id ? 0 : -1}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => choose(t.id)}
+            onKeyDown={(e) => {
+              if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+              e.preventDefault();
+              const next = t.id === "emoji" ? "gifs" : "emoji";
+              choose(next);
+              document.getElementById(`${id}-${next}`)?.focus();
+            }}
+            className="-mb-px border-b-2 border-transparent px-2.5 pb-1.5 pt-1 text-[13px] font-medium text-ink-dim transition-colors hover:text-ink aria-selected:border-copper aria-selected:text-ink"
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab}`}>
+        {tab === "emoji" ? (
+          // eslint-disable-next-line jsx-a11y/no-autofocus -- passed on from the caller, which opened the picker to choose from it
+          <Emoji onPick={props.onPick} autoFocus={props.autoFocus} />
+        ) : (
+          <Suspense
+            fallback={
+              <p role="status" className="p-3 text-sm text-ink-faint">
+                Loading GIFs…
+              </p>
+            }
+          >
+            {/* eslint-disable-next-line jsx-a11y/no-autofocus -- passed on from the caller, which opened the picker to choose from it */}
+            <GifPicker onSend={props.onGif} autoFocus={props.autoFocus} />
+          </Suspense>
+        )}
+      </div>
+    </div>
+  );
+}
 
 /** Emoji to a row. theme.css draws the rows at a fixed height, which the jumps rely on. */
 const COLUMNS = 9;
@@ -111,7 +231,7 @@ function searchCustom(query: string, custom: Choice[]): Choice[] {
  * Focus stays in the search box, as the reaction picker's always has, and a
  * screen reader follows the choice through aria-activedescendant.
  */
-export function EmojiPicker(props: {
+function Emoji(props: {
   onPick: (emoji: string) => void;
   /** False on a touchscreen, so opening it does not raise a keyboard over the emoji. */
   autoFocus?: boolean;

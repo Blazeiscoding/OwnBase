@@ -323,10 +323,11 @@ describe("a missed huddle's note", () => {
     await waitFor(() => expect(join).toHaveBeenCalledWith("C_DM", expect.anything()));
   });
 
-  it("tells the caller nobody answered, with nothing to press and no way to edit it", () => {
+  it("tells the caller nobody answered, with nothing to press and no way to edit it", async () => {
     const { shown } = workspace({});
     shown(<MessageItem message={note("U_SAM")} compact={false} onOpenThread={vi.fn()} />);
-    expect(screen.getByRole("article")).toHaveTextContent("No answer");
+    // The note is drawn by a part fetched as the workspace opens.
+    expect(await within(screen.getByRole("article")).findByText("No answer")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Call back" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Edit message" })).toBeNull();
   });

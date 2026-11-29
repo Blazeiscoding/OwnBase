@@ -79,6 +79,14 @@ export interface Limits {
    * the network address, for "Forgot password".
    */
   mailByClient: LimitRule;
+  /**
+   * GIF searches one account may make (K21). Each one the cache cannot answer
+   * spends the workspace's quota with its provider, which can be as small as
+   * a hundred an hour.
+   */
+  gifSearch: LimitRule;
+  /** GIF pictures one account may fetch through this server (K21): a page of results at once. */
+  gifMedia: LimitRule;
 }
 
 export const DEFAULT_LIMITS: Limits = {
@@ -97,6 +105,8 @@ export const DEFAULT_LIMITS: Limits = {
   // Three at once, then one each five minutes.
   mailByAddress: { burst: 3, perMinute: 0.2 },
   mailByClient: { burst: 10, perMinute: 2 },
+  gifSearch: { burst: 20, perMinute: 30 },
+  gifMedia: { burst: 200, perMinute: 600 },
 };
 
 /**

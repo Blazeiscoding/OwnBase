@@ -84,6 +84,7 @@ function state(over: Partial<WorkspaceState> = {}): WorkspaceState {
     pollPicks: {},
     accessPolicy: "account_required",
     linkPreviews: true,
+    gifs: null,
     iconVersion: null,
     customEmoji: {},
     emojiAddingAdminsOnly: false,

@@ -14,6 +14,7 @@ import {
   MESSAGE_TEXT_MAX,
   offeredCommands,
   parseCommand,
+  type GifChoice,
   type ID,
   type InAppCommandName,
   type RepeatRule,
@@ -72,6 +73,9 @@ const TimePopover = lazy(() =>
   import("./TimePopover.js").then((module) => ({ default: module.TimePopover })),
 );
 // So is making a poll (E6).
+const GifCommand = lazy(() =>
+  import("./GifCommand.js").then((module) => ({ default: module.GifCommand })),
+);
 const PollDialog = lazy(() =>
   import("./PollDialog.js").then((module) => ({ default: module.PollDialog })),
 );
@@ -123,6 +127,8 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   const guest = useWorkspace((s) => s.self?.role === "guest");
   /** The question the poll window opens with; null while it is closed. */
   const [pollQuestion, setPollQuestion] = useState<string | null>(null);
+  /** What /gif looks for (K21); null while it shows nothing. */
+  const [gifWords, setGifWords] = useState<string | null>(null);
   const draftKey = draftKeyOf(channelId, threadRootId);
   /** The message the next send answers in place, chosen with Reply. */
   const heldReply = useReplyTarget(client, draftKey);
@@ -442,21 +448,25 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   const toolbar = useRef<FormattingToolbarHandle>(null);
   const [voiceSlot, setVoiceSlot] = useState<HTMLDivElement | null>(null);
   // A voice message goes on its own, as a reply or in the thread like any send.
-  function sendVoice(file: File) {
+  // A voice message, or a GIF (K21), goes on its own, leaving whatever is in the box.
+  function sendAlone(file: File | null, gif?: GifChoice) {
     if (archived || recoveryBlocksSend) return false;
-    if (!dispatch("", [file], "Could not send this voice message. Try again.")) return false;
+    const refused = `Could not send this ${gif ? "GIF" : "voice message"}. Try again.`;
+    if (!dispatch("", file ? [file] : [], refused, true, gif)) return false;
     sent();
     return true;
   }
+  const sendGif = (gif: GifChoice) => sendAlone(null, gif);
   /**
    * What every send shares: slowmode's wait, then off as a reply when there
    * is one, or a refusal said in the box. The answer, unless refused.
    */
-  function dispatch(words: string, files: File[], refused: string, held = true) {
+  function dispatch(words: string, files: File[], refused: string, held = true, gif?: GifChoice) {
     if (held && slowHold.current?.()) return null;
     const answer = client.send(channelId, words, {
       threadRootId,
       files,
+      gif,
       alsoSendToChannel: alsoToChannel,
       ...(replyTarget ? { replyTo: quoteOf(replyTarget.message, replyTarget.ping) } : {}),
     });
@@ -588,6 +598,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     }
     setSendRefusal(null);
     if (name === "poll") return setPollQuestion(args);
+    if (name === "gif") return setGifWords(args);
     runningCommand.current = true;
     const key = draftKey;
     void finishCommand(
@@ -996,6 +1007,22 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
           {scheduleNote}
         </p>
       )}
+      {gifWords !== null && (
+        <ErrorBoundary fallback={<span hidden />}>
+          <Suspense fallback={null}>
+            <GifCommand
+              words={gifWords}
+              send={sendGif}
+              onClose={(sent) => {
+                setGifWords(null);
+                // The /gif that asked for it is done with.
+                if (sent && parseCommand(text)?.name === "gif") clearSent(draftKey);
+                box.current?.focus();
+              }}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      )}
       <fieldset
         disabled={archived || scheduling || recoveryBlocksSend}
         className={`composer-box min-w-0 rounded-xl border bg-lifted transition-[border-color,box-shadow] duration-150 ${
@@ -1194,6 +1221,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
             onLinkDone={() => box.current?.focus()}
             onList={list}
             onInsert={insertEmoji}
+            onGif={guest ? undefined : sendGif}
             preview={preview}
             onTogglePreview={() => setPreview((v) => !v)}
           />
@@ -1225,13 +1253,13 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
               </Tooltip>
             )}
             {!guest && !archived && "MediaRecorder" in globalThis && (
-              <ErrorBoundary fallback={null}>
+              <ErrorBoundary fallback={<span hidden />}>
                 <Suspense fallback={null}>
                   {/* A new conversation throws away a recording being made. */}
                   <VoiceButton
                     key={draftKey}
                     slot={voiceSlot}
-                    onSend={sendVoice}
+                    onSend={sendAlone}
                     onNote={setAttachmentNote}
                   />
                 </Suspense>

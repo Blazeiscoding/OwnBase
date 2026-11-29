@@ -1,5 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { slowmodeEvery, type AuditEntry, type ID, type User } from "@ownbase/protocol";
+import {
+  slowmodeEvery,
+  type AuditEntry,
+  type GifProvider,
+  type ID,
+  type User,
+} from "@ownbase/protocol";
+import { GIF_PROVIDER_NAMES } from "@ownbase/protocol/gifProviders";
 import { ApiError } from "@ownbase/client-core";
 import { useClient, useWorkspace } from "../context.js";
 import { formatDay, formatTime, possessive } from "../lib/format.js";
@@ -82,6 +89,13 @@ export function describeAuditEntry(
       return d.to === false
         ? `${actor} turned off link previews`
         : `${actor} turned on link previews`;
+    case "workspace.gifs_changed":
+      // Which provider, by the name settings give it (K21); never the key.
+      return typeof d.provider === "string" && d.provider in GIF_PROVIDER_NAMES
+        ? `${actor} set GIFs to come from ${GIF_PROVIDER_NAMES[d.provider as GifProvider]}`
+        : d.provider === null
+          ? `${actor} turned off GIFs`
+          : `${actor} changed the GIF settings`;
     case "workspace.emoji_adding_changed":
       return d.adminsOnly === true
         ? `${actor} kept adding emoji to admins`

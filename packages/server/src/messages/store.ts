@@ -1,5 +1,6 @@
 import type {
   CallNotice,
+  MessageGif,
   FileMeta,
   ForwardReference,
   ID,
@@ -44,6 +45,8 @@ export const messageRow = shape({
   forwarded_from_id: "text?",
   /** A note the server left about a call (E10). */
   call_kind: "text?",
+  /** The GIF it carries, as JSON (K21). */
+  gif: "text?",
 });
 export type MessageRow = RowOf<typeof messageRow.columns>;
 
@@ -96,6 +99,17 @@ function parseActions(raw: string): MessageAction[] {
     return Array.isArray(parsed) ? (parsed as MessageAction[]) : [];
   } catch {
     return [];
+  }
+}
+
+/** A message's GIF from its JSON column (K21); one that cannot be read costs the GIF alone. */
+function gifOf(raw: string | null): { gif?: MessageGif } {
+  if (!raw) return {};
+  try {
+    const gif = JSON.parse(raw) as MessageGif;
+    return typeof gif?.url === "string" ? { gif } : {};
+  } catch {
+    return {};
   }
 }
 
@@ -207,6 +221,8 @@ export class MessageStore {
     forwardedFromId?: ID | null;
     /** Makes it the server's note about a call (E10). */
     call?: CallNotice | null;
+    /** A GIF, checked by the caller (K21). */
+    gif?: MessageGif | null;
     /**
      * When it was written and last edited somewhere else, for history brought
      * in from another app. Its id is made from that time, since messages are
@@ -224,8 +240,8 @@ export class MessageStore {
       .prepare(
         `INSERT INTO messages
            (id, channel_id, user_id, text, thread_root_id, broadcast, nonce, created_at, actions,
-            reply_to_id, reply_ping, forwarded_from_id, call_kind, edited_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            reply_to_id, reply_ping, forwarded_from_id, call_kind, edited_at, gif)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -242,6 +258,7 @@ export class MessageStore {
         input.forwardedFromId ?? null,
         input.call?.kind ?? null,
         input.imported?.editedAt ?? null,
+        input.gif ? JSON.stringify(input.gif) : null,
       );
     this.indexMentions(id, input.channelId, input.text, input.userId, { pinged });
     return id;
@@ -431,7 +448,9 @@ export class MessageStore {
   delete(id: ID): void {
     // Soft-delete, and blank the text so it drops out of the FTS index.
     this.db
-      .prepare("UPDATE messages SET deleted_at = ?, text = '', actions = '[]' WHERE id = ?")
+      .prepare(
+        "UPDATE messages SET deleted_at = ?, text = '', actions = '[]', gif = NULL WHERE id = ?",
+      )
       .run(Date.now(), id);
     this.db.prepare("DELETE FROM reactions WHERE message_id = ?").run(id);
     this.db.prepare("DELETE FROM pins WHERE message_id = ?").run(id);
@@ -1114,6 +1133,7 @@ export class MessageStore {
       previews: previews.get(r.id) ?? [],
       ...(polls.has(r.id) ? { poll: polls.get(r.id)! } : {}),
       ...(r.call_kind === "missed" ? { call: { kind: "missed" as const } } : {}),
+      ...gifOf(r.gif),
     }));
   }
 

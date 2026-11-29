@@ -174,4 +174,10 @@ export interface ServerOptions {
    * outbound guard (linkPreview.ts).
    */
   fetchLinkPreview?: (url: string, signal: AbortSignal) => Promise<FetchedPreview | null>;
+  /**
+   * Sends every GIF provider's requests to this address instead, a server on
+   * this machine allowed, for tests, which can reach no provider and hold no
+   * key (K21). Set by OWNBASE_GIF_TEST_BASE; never shown to anyone.
+   */
+  gifTestBase?: string;
 }

@@ -23,6 +23,7 @@ import { Icon } from "./Icon.js";
 import { JoinPolicyChoice } from "./JoinPolicyChoice.js";
 import { SettingsWindow } from "./SettingsWindow.js";
 import { ExtensionPanels, useExtensionPanels } from "./ExtensionPanels.js";
+import { GifSettings } from "./GifSettings.js";
 import { TextField } from "./TextField.js";
 import { WelcomeSettings } from "./WelcomeSettings.js";
 import { WorkspaceIcon } from "./WorkspaceIcon.js";
@@ -33,6 +34,7 @@ const SECTIONS = [
   { id: "joining", label: "Who can join" },
   { id: "permissions", label: "Permissions" },
   { id: "welcome", label: "Welcome" },
+  { id: "gifs", label: "GIFs" },
   // Only where the server's extensions add settings, for the owner (P9, P12).
   { id: "signin", label: "Sign-in" },
   { id: "compliance", label: "Compliance" },
@@ -116,6 +118,7 @@ export function WorkspaceSettings({
         {section === "joining" && <JoiningSection hostedHere={hostedHere} />}
         {section === "permissions" && <PermissionsSection />}
         {section === "welcome" && <WelcomeSettings />}
+        {section === "gifs" && <GifSettings />}
         {(section === "signin" || section === "compliance") && (
           <ExtensionPanels
             panels={extensions.panels.filter((p) => sectionOf(p) === section)}

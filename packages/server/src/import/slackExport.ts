@@ -83,6 +83,7 @@ const messageRow = shape({
   broadcast: "number",
   created_at: "number",
   edited_at: "number?",
+  gif: "text?",
 });
 const reactionRow = shape({ message_id: "text", emoji: "text", user_id: "text" });
 const fileRow = shape({
@@ -367,7 +368,7 @@ class Exporter {
     for (;;) {
       const rows = messageRow.all(
         this.db.prepare(
-          `SELECT id, user_id, text, thread_root_id, broadcast, created_at, edited_at FROM messages
+          `SELECT id, user_id, text, thread_root_id, broadcast, created_at, edited_at, gif FROM messages
            WHERE channel_id = ? AND deleted_at IS NULL AND id > ? ORDER BY id LIMIT ?`,
         ),
         channelId,
@@ -418,7 +419,8 @@ class Exporter {
 
       for (const row of rows) {
         const own = files.get(row.id) ?? [];
-        if (!row.text.trim() && own.length === 0) {
+        const gif = gifLink(row.gif);
+        if (!row.text.trim() && own.length === 0 && !gif) {
           this.skip("messages with no words or files, such as call notices and bare forwards");
           continue;
         }
@@ -465,7 +467,8 @@ class Exporter {
           type: "message",
           ...(rootTs && row.broadcast === 1 ? { subtype: "thread_broadcast" } : {}),
           user: row.user_id,
-          text: toSlackText(row.text),
+          // A GIF goes as a link to where it plays, under any words (K21).
+          text: [toSlackText(row.text), gif].filter(Boolean).join("\n"),
           ts,
           ...(rootTs
             ? { thread_ts: rootTs, parent_user_id: authors.get(row.thread_root_id!) }
@@ -492,6 +495,19 @@ class Exporter {
       `  ${folder}: ${count.toLocaleString("en-US")} ${count === 1 ? "message" : "messages"}`,
     );
     return pins;
+  }
+}
+
+/** A message's GIF as Slack writes a link: `<address|title>`, or null for none. */
+function gifLink(raw: string | null): string | null {
+  if (!raw) return null;
+  try {
+    const gif = JSON.parse(raw) as { url?: unknown; title?: unknown };
+    if (typeof gif.url !== "string") return null;
+    const title = typeof gif.title === "string" ? gif.title.replace(/[<>|]/g, "").trim() : "";
+    return `<${gif.url}|${title || "GIF"}>`;
+  } catch {
+    return null;
   }
 }
 

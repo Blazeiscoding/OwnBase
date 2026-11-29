@@ -3,6 +3,7 @@ import {
   endpoints,
   extensionRoutes,
   type AccessPolicy,
+  type Endpoint,
   type WelcomeMessage,
   type AppReceive,
   type WorkspacePermissions,
@@ -30,7 +31,7 @@ import {
   type UpdateMeBody,
   type UpdateUserGroupBody,
 } from "@ownbase/protocol";
-import { ApiError, Transport } from "./transport.js";
+import { ApiError, Transport, type CallArgs } from "./transport.js";
 import { voiceOf } from "./voiceFile.js";
 
 export { ApiError };
@@ -67,6 +68,20 @@ export class Api {
 
   get baseUrl(): string {
     return this.http.baseUrl;
+  }
+
+  /**
+   * Calls any endpoint by its declaration. For a part of the app fetched
+   * when first wanted, such as GIF search (K21), so its calls stay out of the
+   * first download rather than each being a method here.
+   */
+  call<E extends Endpoint>(endpoint: E, ...args: CallArgs<E>) {
+    return this.http.json(endpoint, ...args);
+  }
+
+  /** As `call`, for an endpoint that answers with bytes. */
+  callBytes<E extends Endpoint>(endpoint: E, ...args: CallArgs<E>) {
+    return this.http.bytes(endpoint, ...args);
   }
 
   serverInfo() {

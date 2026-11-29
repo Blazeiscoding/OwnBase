@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { readZipEntries, readZipEntry } from "../src/backups/zip.js";
+import { addSqlFunctions } from "../src/db.js";
 import { exportWorkspace } from "../src/import/slackExport.js";
 import { importSlack } from "../src/import/slackImport.js";
 import { Store } from "../src/store.js";
@@ -122,6 +123,46 @@ function contents(dataDir: string) {
 }
 
 describe("exporting a workspace", () => {
+  it("writes a GIF as a link to where it plays, under any words (K21)", async () => {
+    const db = addSqlFunctions(new DatabaseSync(join(first, "workspace.db")));
+    try {
+      const store = new Store(db);
+      const owner = store.people.list().find((u) => u.handle === "alice")!;
+      const general = store.channels.byName("general")!;
+      const gif = {
+        provider: "giphy" as const,
+        id: "abc",
+        title: "Cat <waves>",
+        url: "https://media1.giphy.com/media/abc/200.gif",
+        width: 200,
+        height: 150,
+        source: "GIPHY",
+      };
+      for (const text of ["", "hello"])
+        store.messages.create({
+          channelId: general.id,
+          userId: owner.id,
+          text,
+          threadRootId: null,
+          nonce: null,
+          gif,
+        });
+    } finally {
+      db.close();
+    }
+    const zip = join(root, "with-gif.zip");
+    await exportWorkspace({ dataDir: first, to: zip, everything: true });
+    const days = (await readZipEntries(zip)).filter((e) => e.name.startsWith("general/"));
+    const texts: string[] = [];
+    for (const day of days)
+      for (const m of JSON.parse((await readZipEntry(zip, day)).toString("utf8")) as {
+        text: string;
+      }[])
+        texts.push(m.text);
+    expect(texts).toContain("<https://media1.giphy.com/media/abc/200.gif|Cat waves>");
+    expect(texts).toContain("hello\n<https://media1.giphy.com/media/abc/200.gif|Cat waves>");
+  });
+
   it("writes what an import brings back the same: people, conversations, history and files", async () => {
     const zip = join(root, "ownbase.zip");
     const written = await exportWorkspace({ dataDir: first, to: zip, everything: true });

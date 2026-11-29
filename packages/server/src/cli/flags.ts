@@ -468,6 +468,8 @@ export const ENV_SETTINGS = {
   BACKUP_OFFSITE_REGION: { cloud: true },
   /** The backup passphrase itself; --backup-passphrase-file names a file holding it instead. */
   BACKUP_PASSPHRASE: { cloud: true },
+  /** For tests only: every GIF provider's address, replaced by a fake on this machine (K21). */
+  GIF_TEST_BASE: {},
 } satisfies Record<string, { cloud?: true }>;
 
 /** Every environment variable the server reads, without its `OWNBASE_` prefix. */

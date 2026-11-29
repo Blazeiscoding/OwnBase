@@ -262,6 +262,24 @@
       ]
     },
     {
+      "path": "packages/client-core/src/gifs.ts",
+      "plain": "Finds GIFs for this account, asking whichever place the workspace's provider says to ask.",
+      "summary": "GifSearch (K21): find() searches a Tenor-compatible service through the workspace's server, or GIPHY and KLIPY from this device with the key members are given; test() backs the settings' test button the same way; settings() and save() for the owner and admins.",
+      "details": [
+        "The key is asked for once and forgotten when the workspace's GIF settings change. A device search sends no cookies or referrer, and every failure comes back as words to show rather than an error."
+      ],
+      "concepts": ["gifs", "third-party terms"]
+    },
+    {
+      "path": "packages/client-core/src/gifSources.ts",
+      "plain": "Speaks GIPHY's and KLIPY's search APIs, as the app calls them from a member's device.",
+      "summary": "deviceRequest, readGiphy, readKlipy and deviceRefusal (K21): G, PG and PG-13 in each provider's own terms, results read into the app's shape, and only addresses on the provider's own servers kept.",
+      "details": [
+        "GIPHY's and KLIPY's terms forbid a server in between and caching, so these run in the app; the server only checks a sent GIF's address. KLIPY's advertisements are left out, since a chat message holds only GIFs."
+      ],
+      "concepts": ["gifs", "third-party api"]
+    },
+    {
       "path": "packages/client-core/src/avatars.ts",
       "plain": "Fetches people's profile pictures with your session and keeps them ready to show.",
       "summary": "Holds profile pictures as object URLs named by person and version (E9).",
@@ -2419,6 +2437,51 @@
       "concepts": ["emoji picker", "keyboard grid", "progressive rendering", "skin tones"]
     },
     {
+      "path": "packages/ui/src/components/GifCommand.tsx",
+      "plain": "What /gif shows before anything is sent: one GIF for the words, with Shuffle, Send and Cancel.",
+      "summary": "GifCommand (K21): searches the words through GifSearch, shows one result at a time, Shuffle steps through the page and fetches the next, Send takes focus so Enter sends; only the person who typed it sees it.",
+      "details": [
+        "Shown above the composer, as Slack's Giphy app shows its preview; Escape cancels."
+      ],
+      "concepts": ["gifs", "commands"]
+    },
+    {
+      "path": "packages/ui/src/components/GifImage.tsx",
+      "plain": "Draws a GIF in a message at its own shape, with the provider's name under it, and still for someone who asked for less motion.",
+      "summary": "GifImage and useGifSource (K21): GIPHY's and KLIPY's pictures straight from their servers, as their terms require; a Tenor-compatible service's fetched through the workspace's server (GifSearch.media and messageGif) into an object URL, or straight from the service when the workspace chose that, falling back to the server if the service refuses.",
+      "details": [
+        "With prefers-reduced-motion the first frame is drawn on a canvas, which an animated picture gives as its first frame, and a button plays it."
+      ],
+      "concepts": ["gifs", "reduced motion", "privacy"]
+    },
+    {
+      "path": "packages/ui/src/components/GifPicker.tsx",
+      "plain": "The emoji picker's GIFs tab: popular GIFs first, then results for what is typed, and Enter sends the highlighted one.",
+      "summary": "GifPicker (K21): a 300 ms pause before each search, more results as the list scrolls, arrows and Enter from the search box as the emoji grid has them, the provider named in the placeholder and under the results as its terms ask.",
+      "details": [
+        "Enter waits for a search still on its way rather than sending what an earlier one found."
+      ],
+      "concepts": ["gifs", "keyboard"]
+    },
+    {
+      "path": "packages/ui/src/components/MessageParts.ts",
+      "plain": "Gathers what only some messages carry, a missed-call note and a GIF, into one download fetched as the workspace opens.",
+      "summary": "MessageParts: re-exports CallNote (E10) and GifImage (K21) for GifSlot's preloadable chunk.",
+      "details": [
+        "Kept out of the first download, which has a 750 kB budget; a message drawn before it arrives shows the rest of the message first."
+      ],
+      "concepts": ["lazy loading", "entry budget"]
+    },
+    {
+      "path": "packages/ui/src/components/GifSlot.tsx",
+      "plain": "Draws a message's GIF with a part that arrives as the workspace opens, not in the first download.",
+      "summary": "GifSlot and messageParts (K21): one preloadable chunk, MessageParts, holding GifImage and CallNote, drawn directly once here and through Suspense before that.",
+      "details": [
+        "Both a sent message and one still on its way draw their GIF through it. The missed-call note shares the chunk, which made room in the first download for GIFs."
+      ],
+      "concepts": ["gifs", "lazy loading"]
+    },
+    {
       "path": "packages/ui/src/components/FormattingToolbar.tsx",
       "plain": "The formatting buttons and shortcuts, such as bold and italic, shared by the message box and the edit box, plus the length limit.",
       "summary": "Shares formatting transformations, shortcuts and message length limits.",
@@ -2904,6 +2967,15 @@
         "General ends with Link previews (E2): one checkbox, saved the moment it changes through WorkspaceClient.setLinkPreviews, with a plain note that the server reads pages so no device contacts the site, that private addresses are never read, and that turning it off keeps previews already shown. A server without previews leaves it out."
       ],
       "concepts": ["workspace settings", "join policy", "check on send", "UX-60"]
+    },
+    {
+      "path": "packages/ui/src/components/GifSettings.tsx",
+      "plain": "Workspace settings, GIFs: the provider and its key, a test, the content rating and how pictures load.",
+      "summary": "GifSettings (K21): off, GIPHY, KLIPY or a Tenor-compatible service with its address; a key field that says only whether one is saved; Test, run from where searches will run; G, PG or PG-13; and for a Tenor-compatible service, through this server or straight from the service.",
+      "details": [
+        "For GIPHY and KLIPY it says plainly what their terms mean: members' apps get the key and the provider sees who searches and reads."
+      ],
+      "concepts": ["gifs", "workspace settings", "privacy"]
     },
     {
       "path": "packages/ui/src/components/WelcomeSettings.tsx",

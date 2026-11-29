@@ -664,6 +664,7 @@ ${extensions.map((extension) => `\n${extension.help.replace(/\n+$/, "")}\n`).joi
     logger: true,
     iceServers,
     relay,
+    gifTestBase: envSetting("GIF_TEST_BASE") || undefined,
   }).catch((err: unknown) => refuse(describeStartupError(err, { port, host })));
 
   console.log(`\n  OwnBase server v${SERVER_VERSION} is running`);

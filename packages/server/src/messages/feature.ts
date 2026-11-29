@@ -18,6 +18,7 @@ import { fetchLinkPreview, previewLinks, type FetchedPreview } from "../linkPrev
 import { createPosting } from "../messages/posting.js";
 import { requireBroadcastAllowed } from "./postingRules.js";
 import type { Keep } from "./store.js";
+import type { Gifs } from "../gifs/feature.js";
 
 /**
  * One hourly retention round runs passes of at most a few thousand messages
@@ -41,7 +42,7 @@ interface RetentionStatus {
 const PURGED_SEND_KEYS_MS = SEND_RETRY_WINDOW_MS + 7 * 24 * 3600_000;
 
 /** Messages: reading, sending, editing, removing and reacting; link previews; and retention. */
-export function registerMessages(ctx: ServerContext) {
+export function registerMessages(ctx: ServerContext, deps: { gifs: Pick<Gifs, "checkSent"> }) {
   const { opts, app, store, settings, route, ration, recordEvent, mutate, background, lifecycle } =
     ctx;
 
@@ -368,6 +369,7 @@ export function registerMessages(ctx: ServerContext) {
       replyPing: body.replyPing ?? true,
       forwardFromId: body.forwardFrom ?? null,
       poll: body.poll ?? null,
+      gif: body.gif ? deps.gifs.checkSent(body.gif) : null,
     });
     return { message };
   });

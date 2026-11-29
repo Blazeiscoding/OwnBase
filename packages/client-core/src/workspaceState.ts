@@ -1,5 +1,6 @@
 import type {
   AccessPolicy,
+  GifsOn,
   Channel,
   ChannelPrefs,
   ChannelRemoval,
@@ -150,6 +151,8 @@ export interface WorkspaceState extends MessageCache {
   accessPolicy: AccessPolicy | null;
   /** Whether new messages get link previews now (E2); null until the first snapshot. */
   linkPreviews: boolean | null;
+  /** Who supplies GIFs and how their pictures load, or null while GIFs are off (K21). */
+  gifs: GifsOn | null;
   /**
    * The workspace icon's version, as the server last said, or null when there
    * is none; undefined until the first snapshot says which.
@@ -285,6 +288,7 @@ export const initialState: WorkspaceState = {
   pollPicks: {},
   accessPolicy: null,
   linkPreviews: null,
+  gifs: null,
   iconVersion: undefined,
   customEmoji: {},
   emojiAddingAdminsOnly: false,

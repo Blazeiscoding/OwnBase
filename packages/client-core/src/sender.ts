@@ -3,6 +3,7 @@ import {
   isInAppCommand,
   parseCommand,
   type ForwardReference,
+  type GifChoice,
   type ID,
   type InAppCommandName,
   type Message,
@@ -155,22 +156,28 @@ export class Sender {
       forward?: ForwardReference;
       /** Makes it a poll, `text` its question (E6); alone, without files or a forward. */
       poll?: PollDraft;
+      /** A GIF to send under any words (K21); without files, a poll or a forward. */
+      gif?: GifChoice;
     } = {},
   ): SendAnswer {
     const self = this.state.self;
     if (!self) return { kind: "refused", reason: "not_connected" };
     const files = opts.files ?? [];
     const forward = opts.forward;
-    if (!text.trim() && files.length === 0 && !forward) return { kind: "refused", reason: "empty" };
-    // A poll carries nothing else.
+    const gif = opts.gif;
+    if (!text.trim() && files.length === 0 && !forward && !gif)
+      return { kind: "refused", reason: "empty" };
+    // A poll carries nothing else. A GIF goes with words only, which the server holds it to.
     const poll = opts.poll;
     if (poll && (files.length > 0 || forward)) return { kind: "refused", reason: "empty" };
 
-    const command = !poll && !forward && files.length === 0 ? parseCommand(text) : null;
+    const command = !poll && !forward && !gif && files.length === 0 ? parseCommand(text) : null;
     if (command) {
       // Unless an app had the name first: the server lists it as the app's then.
+      // /gif is the app's only while the workspace has GIFs on (K21).
       if (
         isInAppCommand(command.name) &&
+        (command.name !== "gif" || this.state.gifs !== null) &&
         !this.state.commands.some((c) => c.command === command.name && !c.builtin)
       )
         return { kind: "in_app", name: command.name, args: command.args };
@@ -194,6 +201,7 @@ export class Sender {
       ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
       ...(forward ? { forward } : {}),
       ...(poll ? { poll } : {}),
+      ...(gif ? { gif } : {}),
       text,
       userId: self.id,
       createdAt: Date.now(),
@@ -216,7 +224,7 @@ export class Sender {
   }
 
   private async deliver(send: OutgoingSend, files: File[]): Promise<void> {
-    const { nonce, channelId, text, threadRootId, replyTo, forward, poll } = send;
+    const { nonce, channelId, text, threadRootId, replyTo, forward, poll, gif } = send;
     const setProgress = (fraction: number) =>
       this.store.setState((s) => ({
         pending: s.pending.map((p) => (p.nonce === nonce ? { ...p, uploadProgress: fraction } : p)),
@@ -245,6 +253,7 @@ export class Sender {
         ...(replyTo ? { replyToId: replyTo.id, replyPing: replyTo.ping } : {}),
         ...(forward ? { forwardFrom: forward.id } : {}),
         ...(poll ? { poll } : {}),
+        ...(gif ? { gif } : {}),
       };
       const { message } = await this.api.sendMessage(channelId, body);
       if (!this.stopped && this.state.status !== "auth_failed") {

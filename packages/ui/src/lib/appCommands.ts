@@ -37,9 +37,9 @@ const firstGrapheme = (text: string) => {
   return first?.segment ?? "";
 };
 
-/** Runs one of the commands the app runs itself, all but /poll, which opens a window. */
+/** Runs one of the commands the app runs itself, all but /poll and /gif, which open windows of their own. */
 export async function runAppCommand(
-  name: Exclude<InAppCommandName, "poll">,
+  name: Exclude<InAppCommandName, "poll" | "gif">,
   args: string,
   { client, channelId, schedules }: Context,
 ): Promise<CommandOutcome> {
