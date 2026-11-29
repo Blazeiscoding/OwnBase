@@ -28,6 +28,7 @@ on:
       - "docs/DEPLOYMENT.md"
       - "docs/USING.md"
       - "docs/ADMIN.md"
+      - "docs/diagrams/**"
       - "docs/visualizer/**"
   workflow_dispatch:
 concurrency:

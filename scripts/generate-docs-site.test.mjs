@@ -87,6 +87,9 @@ test("refuses Markdown it does not handle, naming the line", () => {
     "raw HTML": "a <b>bold</b> word",
     "an HTML block": "<div>\nhi\n</div>",
     "an image": "![a cabin](cabin.png)",
+    "a diagram inside a sentence": "see ![roles](diagrams/roles.svg) here",
+    "a dark diagram by itself": "![roles](diagrams/roles-dark.svg)",
+    "a diagram in a list": "- ![roles](diagrams/roles.svg)",
     "a reference link": "[a link][ref]",
     "a link definition": "[ref]: https://example.org",
     "a footnote": "words[^1]",
@@ -292,6 +295,30 @@ test("every file a page loads is part of the docs site", () => {
   // Copies are byte for byte, fonts included.
   for (const [to, from] of COPIED)
     if (to.endsWith(".woff2")) assert.ok(readFileSync(resolve(root, from)).equals(site.get(to)));
+});
+
+test("each diagram comes in both themes, sized, and loads only when shown", () => {
+  const figures = pages.flatMap(([path, html]) =>
+    [...html.matchAll(/<figure class="doc-figure">(.*?)<\/figure>/g)].map((m) => [path, m[1]]),
+  );
+  assert.ok(figures.length > 0, "the guides have diagrams");
+  for (const [path, figure] of figures) {
+    const imgs = [...figure.matchAll(/<img ([^>]*)\/>/g)].map((m) => m[1]);
+    assert.deepEqual(
+      imgs.map((img) => /class="doc-figure-(\w+)"/.exec(img)?.[1]),
+      ["light", "dark"],
+      path,
+    );
+    const light = /src="\/(diagrams\/[a-z0-9-]+)\.svg\?v=/.exec(imgs[0])?.[1];
+    assert.ok(light && imgs[1].includes(`src="/${light}-dark.svg?v=`), path);
+    for (const img of imgs) {
+      assert.match(img, /alt="[^"]{20,}"/, `${path}: a diagram says what it shows`);
+      assert.match(img, /width="\d[\d.]*" height="\d[\d.]*" loading="lazy"/, path);
+    }
+    // Each SVG draws in its own fonts; an <img> could load nothing else.
+    for (const file of [`${light}.svg`, `${light}-dark.svg`])
+      assert.ok(!/(?:href|url\()\s*["']?(?!data:|#)/.test(site.get(file)), `${file} loads a file`);
+  }
 });
 
 const xmlLocs = (xml) => {

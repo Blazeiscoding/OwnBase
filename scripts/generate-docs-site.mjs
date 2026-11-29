@@ -17,6 +17,15 @@
 // it, and refuses everything else with the file and line, so an edit that
 // GitHub would show one way cannot publish a page that shows it another. No
 // Markdown library: the landing page has no dependencies, and neither does this.
+//
+// The one image it takes is a diagram: `![what it shows](diagrams/name.svg)`
+// as a paragraph of its own in a guide, for docs/diagrams/name.svg and its dark
+// twin name-dark.svg. The page shows whichever matches the theme; GitHub shows
+// the light one. The diagrams are drawn in JojoPen and exported as SVG in its
+// light and dark themes, then tidied: the board's caption, frame and
+// background go, the empty gaps its auto layout leaves between rows close up
+// (points move; nothing is redrawn), and the hand-drawn font is cut down to the
+// letters each one uses, so a diagram is about 27 kB, not 690.
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -371,7 +380,8 @@ function inline(text, ctx, inLink = false) {
       }
       continue;
     }
-    if (c === "!" && text[i + 1] === "[") ctx.fail("images are not supported");
+    if (c === "!" && text[i + 1] === "[")
+      ctx.fail("an image is supported only as a diagram, in a paragraph of its own");
     if (c === "[") {
       if (text[i + 1] === "^") ctx.fail("footnotes are not supported");
       const end = findBracket(text, i);
@@ -431,6 +441,8 @@ function inline(text, ctx, inLink = false) {
 
 // ---------------------------------------------------------------- blocks
 
+/** A paragraph that is a diagram and nothing else. */
+const FIGURE = /^!\[([^\]\n]+)\]\(([^)\s]+)\)$/;
 const LIST_ITEM = /^(\d{1,9}[.)]|[-*+])( +|$)(.*)$/;
 const HEADING = /^(#{1,6})(?: +(.*?))?(?: +#+)? *$/;
 
@@ -639,6 +651,11 @@ function renderBlock(block, ctx, tight) {
   ctx.line = block.no ?? ctx.line;
   switch (block.type) {
     case "para": {
+      const figure = !tight && block.text.match(FIGURE);
+      if (figure) {
+        if (!ctx.figure) ctx.fail("images are not supported");
+        return ctx.figure(figure[1], figure[2]);
+      }
       const html = inline(block.text, ctx);
       return tight ? html : `<p>${html}</p>`;
     }
@@ -699,10 +716,21 @@ const toLines = (source) =>
  * Markdown on its own, for the tests: headings get GitHub's anchors and links
  * pass through `link`.
  */
-export function renderMarkdown(source, { file = "test.md", link = (target) => target } = {}) {
+export function renderMarkdown(
+  source,
+  { file = "test.md", link = (target) => target, figure } = {},
+) {
   const slug = slugger();
   const ctx = context(file, {
     link,
+    // As GitHub shows it: the light picture, wherever it points.
+    figure:
+      figure ??
+      ((alt, address) => {
+        if (!/^diagrams\/[a-z0-9-]+\.svg$/.test(address) || address.endsWith("-dark.svg"))
+          ctx.fail(`"${address}" is not a diagram in diagrams/`);
+        return `<img src="${escapeHtml(address)}" alt="${escapeHtml(alt)}" />`;
+      }),
     heading: (block) => {
       const html = inline(
         block.text,
@@ -1057,6 +1085,26 @@ export function buildSite(root = repoRoot) {
   const pages = [];
   const entries = [];
   const files = new Map();
+  const diagrams = new Map();
+  /**
+   * A diagram from docs/diagrams, light and dark. Only the one the theme
+   * shows loads (lazy images that are not displayed are never fetched).
+   */
+  const figurer = (guide, fail) => (alt, address) => {
+    const file = posix.normalize(posix.join(posix.dirname(guide.source), address));
+    const name = file.match(/^docs\/diagrams\/([a-z0-9-]+)\.svg$/)?.[1];
+    if (!name || name.endsWith("-dark"))
+      fail(`"${address}" is not a diagram in docs/diagrams (name.svg, beside name-dark.svg)`);
+    const img = (path, theme) => {
+      if (!existsSync(resolve(root, "docs", path))) fail(`docs/${path} does not exist`);
+      const svg = readAsset(`docs/${path}`);
+      const size = svg.match(/^<svg [^>]*?width="([\d.]+)" height="([\d.]+)"/);
+      if (!size) fail(`docs/${path} does not start with an <svg> that has a width and height`);
+      diagrams.set(path, svg);
+      return `<img class="doc-figure-${theme}" src="/${path}?v=${shortHash(svg)}" alt="${escapeHtml(alt)}" width="${size[1]}" height="${size[2]}" loading="lazy" decoding="async" />`;
+    };
+    return `<figure class="doc-figure">${img(`diagrams/${name}.svg`, "light")}${img(`diagrams/${name}-dark.svg`, "dark")}</figure>`;
+  };
 
   for (const guide of guides) {
     const order = [null, ...guide.pages];
@@ -1064,6 +1112,7 @@ export function buildSite(root = repoRoot) {
       const url = pageUrl(guide, page);
       const ctx = context(guide.source);
       ctx.link = linker(guides, guide, page ?? guide.top, root, (message) => ctx.fail(message));
+      ctx.figure = figurer(guide, (message) => ctx.fail(message));
       const pageIndex = pages.length;
       pages.push({
         url,
@@ -1193,7 +1242,7 @@ ${guides
     themeJs: shortHash(copied.get("theme.js")),
     search: shortHash(search),
   };
-  const out = new Map([["search.json", search], ...copied]);
+  const out = new Map([["search.json", search], ...copied, ...diagrams]);
   for (const [path, page] of files) out.set(path, layout({ ...page, assets, guides }));
   out.set("sitemap.xml", buildSitemap(out));
   return out;

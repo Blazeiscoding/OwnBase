@@ -602,7 +602,7 @@
 .doc-anchor:focus-visible {
   opacity: 1;
 }
-.doc :where(p, ul, ol, pre, blockquote, .doc-table, .code) {
+.doc :where(p, ul, ol, pre, blockquote, .doc-table, .doc-figure, .code) {
   margin: 18px 0 0;
 }
 .doc h1 + * {
@@ -703,6 +703,29 @@
   margin-left: 0;
   padding: 2px 0 2px 16px;
   border-left: 3px solid var(--soft);
+}
+/* A diagram, drawn for the page's own ground in each theme. It shrinks to
+   fit a narrow screen, where a reader can zoom in, rather than scroll. */
+.doc-figure img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+.doc-figure img.doc-figure-dark,
+:root[data-theme="dark"] .doc-figure-light {
+  display: none;
+}
+:root[data-theme="dark"] .doc-figure-dark {
+  display: block;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .doc-figure-light {
+    display: none;
+  }
+  :root:not([data-theme="light"]) .doc-figure-dark {
+    display: block;
+  }
 }
 .doc-table {
   overflow-x: auto;

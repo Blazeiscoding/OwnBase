@@ -19,10 +19,10 @@
     <link rel="preload" href="/fonts/onest-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" href="/ownbase.svg?v=2" type="image/svg+xml" />
     <link rel="stylesheet" href="/site.css?v=cf135c9b61" />
-    <link rel="stylesheet" href="/docs.css?v=b15e47586d" />
+    <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=d77ddcebee" data-guide="integrations">
+  <body class="docs-body" data-search="/search.json?v=a8a642df74" data-guide="integrations">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -215,6 +215,7 @@ key and passes the pictures on, as it does for a Tenor-compatible service.
 The key never leaves the server, and the provider sees only the server&#39;s
 address, never who searched or who sees a GIF.</li>
 </ul>
+<figure class="doc-figure"><img class="doc-figure-light" src="/diagrams/gif-search.svg?v=72e87867a5" alt="Two paths. Each person&#39;s app, the default: the member&#39;s app holds the key and searches GIPHY or KLIPY from the member&#39;s own address. This server only: the member&#39;s app asks the server, which holds the key and searches GIPHY or KLIPY from the server&#39;s address." width="743" height="486" loading="lazy" decoding="async" /><img class="doc-figure-dark" src="/diagrams/gif-search-dark.svg?v=78ac508548" alt="Two paths. Each person&#39;s app, the default: the member&#39;s app holds the key and searches GIPHY or KLIPY from the member&#39;s own address. This server only: the member&#39;s app asks the server, which holds the key and searches GIPHY or KLIPY from the server&#39;s address." width="743" height="486" loading="lazy" decoding="async" /></figure>
 <p><strong>This server only goes against GIPHY&#39;s and KLIPY&#39;s terms</strong>, which forbid a
 server in between and caching. The provider may limit or block the key. Choose
 it if keeping readers&#39; addresses and the key private matters more to the

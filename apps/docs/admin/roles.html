@@ -5,10 +5,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Roles · Running a workspace · OwnBase docs</title>
-    <meta name="description" content="A workspace has one owner. Everyone else is an admin, a member or a guest. Apps have a bot user that shows as app in People and has no role.…" />
+    <meta name="description" content="A workspace has one owner. Everyone else is an admin, a member or a guest. Apps have a bot user that shows as app in People and has no role. Each role…" />
     <link rel="canonical" href="https://docs.ownbase.site/admin/roles" />
     <meta property="og:title" content="Roles · Running a workspace · OwnBase docs" />
-    <meta property="og:description" content="A workspace has one owner. Everyone else is an admin, a member or a guest. Apps have a bot user that shows as app in People and has no role.…" />
+    <meta property="og:description" content="A workspace has one owner. Everyone else is an admin, a member or a guest. Apps have a bot user that shows as app in People and has no role. Each role…" />
     <meta property="og:type" content="article" />
     <meta property="og:url" content="https://docs.ownbase.site/admin/roles" />
     <meta property="og:site_name" content="OwnBase" />
@@ -19,10 +19,10 @@
     <link rel="preload" href="/fonts/onest-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" href="/ownbase.svg?v=2" type="image/svg+xml" />
     <link rel="stylesheet" href="/site.css?v=cf135c9b61" />
-    <link rel="stylesheet" href="/docs.css?v=b15e47586d" />
+    <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=d77ddcebee" data-guide="admin">
+  <body class="docs-body" data-search="/search.json?v=a8a642df74" data-guide="admin">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -137,6 +137,8 @@
         
 <p>A workspace has one owner. Everyone else is an admin, a member or a guest. Apps
 have a bot user that shows as <strong>app</strong> in People and has no role.</p>
+<figure class="doc-figure"><img class="doc-figure-light" src="/diagrams/roles.svg?v=ab5cbb68de" alt="Four nested boxes. A guest has public channels. A member adds private channels and direct messages. An admin adds settings, people and moderation. The owner adds managing admins, transferring ownership and downloading a copy." width="465" height="645" loading="lazy" decoding="async" /><img class="doc-figure-dark" src="/diagrams/roles-dark.svg?v=60bc785f0d" alt="Four nested boxes. A guest has public channels. A member adds private channels and direct messages. An admin adds settings, people and moderation. The owner adds managing admins, transferring ownership and downloading a copy." width="465" height="645" loading="lazy" decoding="async" /></figure>
+<p>Each role can do everything the one inside it can, and more:</p>
 <div class="doc-table" tabindex="0" role="region" aria-label="Table"><table>
 <thead><tr><th>What</th><th>Owner</th><th>Admin</th><th>Member</th><th>Guest</th></tr></thead>
 <tbody>

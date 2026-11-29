@@ -19,10 +19,10 @@
     <link rel="preload" href="/fonts/onest-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" href="/ownbase.svg?v=2" type="image/svg+xml" />
     <link rel="stylesheet" href="/site.css?v=cf135c9b61" />
-    <link rel="stylesheet" href="/docs.css?v=b15e47586d" />
+    <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=d77ddcebee" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=a8a642df74" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -183,6 +183,7 @@ from a random <code>https://…trycloudflare.com</code> address to the workspace
 computer. It needs no Cloudflare account, domain, inbound firewall rule, port
 forward, or public IP. <code>cloudflared</code> makes an outbound connection to Cloudflare;
 friends use the public address while that connector is already running.</p>
+<figure class="doc-figure"><img class="doc-figure-light" src="/diagrams/public-link.svg?v=63d17e9880" alt="A friend&#39;s browser opens the trycloudflare.com link at Cloudflare&#39;s edge. The tunnel that cloudflared opened outbound from the host computer carries it to cloudflared, which passes the web app, API requests and WebSockets to the workspace at 127.0.0.1." width="364" height="689" loading="lazy" decoding="async" /><img class="doc-figure-dark" src="/diagrams/public-link-dark.svg?v=7e4e03ee6f" alt="A friend&#39;s browser opens the trycloudflare.com link at Cloudflare&#39;s edge. The tunnel that cloudflared opened outbound from the host computer carries it to cloudflared, which passes the web app, API requests and WebSockets to the workspace at 127.0.0.1." width="364" height="689" loading="lazy" decoding="async" /></figure>
 <h2 id="install-cloudflared">Install cloudflared<a class="doc-anchor" href="#install-cloudflared" aria-label="Link to Install cloudflared">#</a></h2>
 <p>The desktop app can install it for you: when it is missing, <strong>Manage hosting →
 Share on the internet</strong> offers <strong>Install cloudflared</strong>. OwnBase uses winget on
