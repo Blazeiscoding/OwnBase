@@ -87,6 +87,9 @@ test("refuses Markdown it does not handle, naming the line", () => {
     "raw HTML": "a <b>bold</b> word",
     "an HTML block": "<div>\nhi\n</div>",
     "an image": "![a cabin](cabin.png)",
+    "a diagram inside a sentence": "see ![roles](diagrams/roles.svg) here",
+    "a dark diagram by itself": "![roles](diagrams/roles-dark.svg)",
+    "a diagram in a list": "- ![roles](diagrams/roles.svg)",
     "a reference link": "[a link][ref]",
     "a link definition": "[ref]: https://example.org",
     "a footnote": "words[^1]",
@@ -184,22 +187,58 @@ test("each search result leads to its heading", () => {
   }
 });
 
-test("the sidebar unfolds only the open page's guide, and lists each guide once", () => {
+test("the sidebar shows one guide: the picker names all four, the tree only that one", () => {
+  const titles = GUIDES.map((guide) => byFolder(guide.folder));
   for (const [path, html] of pages) {
-    const folds = [...html.matchAll(/<details class="docs-fold"( open)?>\s*<summary>([^<]+)</g)];
-    assert.deepEqual(
-      folds.map((m) => m[2]),
-      GUIDES.map((guide) => byFolder(guide.folder)),
-      `${path} lists the guides in order`,
-    );
-    const open = folds.filter((m) => m[1]).map((m) => m[2]);
     const folder = path.includes("/") ? path.split("/")[0] : null;
-    assert.deepEqual(open, folder ? [byFolder(folder)] : [], `${path} unfolds ${open}`);
+    // The picker: every guide in order, this page's guide marked and shown.
+    const menu = /<ul class="docs-pick-menu">([^]*?)<\/ul>/.exec(html)[1];
+    const picks = [
+      ...menu.matchAll(
+        /<li><a href="([^"]+)"( aria-current="true")?>[^]*?<span class="docs-pick-text"><span>([^<]+)</g,
+      ),
+    ];
+    assert.deepEqual(
+      picks.map((m) => m[3]),
+      titles,
+      `${path} picker`,
+    );
+    assert.deepEqual(
+      picks.filter((m) => m[2]).map((m) => m[1]),
+      folder ? [`/${folder}/`] : [],
+      `${path} marks its guide`,
+    );
+    const shown = /<summary aria-label="Choose a guide">[^]*?<span>([^<]+)</.exec(html)[1];
+    assert.equal(shown, folder ? byFolder(folder) : "All guides", `${path} shows its guide`);
+    // The tree: that guide's pages only, or the guides where there is none.
+    const tree = /<ul class="docs-tree">([^]*)<\/ul>\s*<\/nav>/.exec(html)[1];
+    const hrefs = [...tree.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+    if (!folder) {
+      assert.deepEqual(
+        hrefs,
+        GUIDES.map((guide) => `/${guide.folder}/`),
+        `${path} tree`,
+      );
+      continue;
+    }
+    assert.ok(
+      hrefs.every((href) => href.startsWith(`/${folder}/`)),
+      `${path} tree`,
+    );
+    assert.equal(
+      hrefs.length,
+      GUIDES.find((g) => g.folder === folder).groups.flatMap(([, s]) => s).length + 1,
+    );
     // A section page unfolds the one group holding its row; an overview, none.
-    const groups = [...html.matchAll(/<details class="docs-group" open>([^]*?)<\/details>/g)];
-    const section = folder && !path.endsWith("index.html");
+    const groups = [...tree.matchAll(/<details class="docs-group" open>([^]*?)<\/details>/g)];
+    const section = !path.endsWith("index.html");
     assert.equal(groups.length, section ? 1 : 0, `${path} unfolds ${groups.length} groups`);
     if (section) assert.match(groups[0][1], /aria-current="page"/, `${path} marks its row`);
+    // The breadcrumb names the guide and, on a section page, its group.
+    const crumb = /<nav class="docs-crumb"[^]*?<\/nav>/.exec(html)[0];
+    assert.ok(crumb.includes(`>${byFolder(folder)}</a>`), `${path} crumb`);
+    if (section)
+      assert.match(crumb, /<span>[^<]+<\/span><\/nav>$/, `${path} crumb names its group`);
   }
 });
 
@@ -256,6 +295,30 @@ test("every file a page loads is part of the docs site", () => {
   // Copies are byte for byte, fonts included.
   for (const [to, from] of COPIED)
     if (to.endsWith(".woff2")) assert.ok(readFileSync(resolve(root, from)).equals(site.get(to)));
+});
+
+test("each diagram comes in both themes, sized, and loads only when shown", () => {
+  const figures = pages.flatMap(([path, html]) =>
+    [...html.matchAll(/<figure class="doc-figure">(.*?)<\/figure>/g)].map((m) => [path, m[1]]),
+  );
+  assert.ok(figures.length > 0, "the guides have diagrams");
+  for (const [path, figure] of figures) {
+    const imgs = [...figure.matchAll(/<img ([^>]*)\/>/g)].map((m) => m[1]);
+    assert.deepEqual(
+      imgs.map((img) => /class="doc-figure-(\w+)"/.exec(img)?.[1]),
+      ["light", "dark"],
+      path,
+    );
+    const light = /src="\/(diagrams\/[a-z0-9-]+)\.svg\?v=/.exec(imgs[0])?.[1];
+    assert.ok(light && imgs[1].includes(`src="/${light}-dark.svg?v=`), path);
+    for (const img of imgs) {
+      assert.match(img, /alt="[^"]{20,}"/, `${path}: a diagram says what it shows`);
+      assert.match(img, /width="\d[\d.]*" height="\d[\d.]*" loading="lazy"/, path);
+    }
+    // Each SVG draws in its own fonts; an <img> could load nothing else.
+    for (const file of [`${light}.svg`, `${light}-dark.svg`])
+      assert.ok(!/(?:href|url\()\s*["']?(?!data:|#)/.test(site.get(file)), `${file} loads a file`);
+  }
 });
 
 const xmlLocs = (xml) => {

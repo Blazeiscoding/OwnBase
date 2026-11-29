@@ -14,6 +14,10 @@ someone, it is because the server would refuse the request anyway.
 A workspace has one owner. Everyone else is an admin, a member or a guest. Apps
 have a bot user that shows as **app** in People and has no role.
 
+![Four nested boxes. A guest has public channels. A member adds private channels and direct messages. An admin adds settings, people and moderation. The owner adds managing admins, transferring ownership and downloading a copy.](diagrams/roles.svg)
+
+Each role can do everything the one inside it can, and more:
+
 | What                                                     | Owner | Admin | Member         | Guest          |
 | -------------------------------------------------------- | ----- | ----- | -------------- | -------------- |
 | Read and post in public channels                         | Yes   | Yes   | Yes            | Yes            |
@@ -463,6 +467,8 @@ Then:
 - **How pictures load** appears for a Tenor-compatible service: **Through this
   server** or **Straight from the service**.
 - **Test** runs one search and says whether it worked.
+
+![Two paths. Each person's app, the default: the member's app holds the key and searches GIPHY or KLIPY from the member's own address. This server only: the member's app asks the server, which holds the key and searches GIPHY or KLIPY from the server's address.](diagrams/gif-search.svg)
 
 Press **Save**. The settings never show a saved key, only that one is saved.
 Recent changes records each change, without the key. The details of

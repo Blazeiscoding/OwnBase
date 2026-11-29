@@ -17,6 +17,15 @@
 // it, and refuses everything else with the file and line, so an edit that
 // GitHub would show one way cannot publish a page that shows it another. No
 // Markdown library: the landing page has no dependencies, and neither does this.
+//
+// The one image it takes is a diagram: `![what it shows](diagrams/name.svg)`
+// as a paragraph of its own in a guide, for docs/diagrams/name.svg and its dark
+// twin name-dark.svg. The page shows whichever matches the theme; GitHub shows
+// the light one. The diagrams are drawn in JojoPen and exported as SVG in its
+// light and dark themes, then tidied: the board's caption, frame and
+// background go, the empty gaps its auto layout leaves between rows close up
+// (points move; nothing is redrawn), and the hand-drawn font is cut down to the
+// letters each one uses, so a diagram is about 27 kB, not 690.
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -51,6 +60,7 @@ export const GUIDES = [
   {
     source: "docs/USING.md",
     folder: "using",
+    tagline: "Messages, calls and settings",
     short: "Using",
     about:
       "For everyone in a workspace: messages, threads, channels, calls, voice messages, search and notifications.",
@@ -83,6 +93,7 @@ export const GUIDES = [
   {
     source: "docs/ADMIN.md",
     folder: "admin",
+    tagline: "Roles, invites and moderation",
     short: "Admin",
     about:
       "For owners and admins: roles, invites, permissions, announcement channels, slowmode, time outs and the welcome message.",
@@ -108,6 +119,7 @@ export const GUIDES = [
   {
     source: "docs/DEPLOYMENT.md",
     folder: "hosting",
+    tagline: "Servers, backups and limits",
     short: "Hosting",
     about:
       "Run OwnBase on a desktop, a Linux or Windows server, or in Docker: sharing it on the internet, calls, backups, proxies, limits and the Enterprise features.",
@@ -163,6 +175,7 @@ export const GUIDES = [
   {
     source: "docs/INTEGRATIONS.md",
     folder: "integrations",
+    tagline: "Apps, bots and webhooks",
     short: "Integrations",
     about:
       "What a Slack-shaped app, webhook or bot can rely on from an OwnBase server, and where it differs from Slack.",
@@ -367,7 +380,8 @@ function inline(text, ctx, inLink = false) {
       }
       continue;
     }
-    if (c === "!" && text[i + 1] === "[") ctx.fail("images are not supported");
+    if (c === "!" && text[i + 1] === "[")
+      ctx.fail("an image is supported only as a diagram, in a paragraph of its own");
     if (c === "[") {
       if (text[i + 1] === "^") ctx.fail("footnotes are not supported");
       const end = findBracket(text, i);
@@ -427,6 +441,8 @@ function inline(text, ctx, inLink = false) {
 
 // ---------------------------------------------------------------- blocks
 
+/** A paragraph that is a diagram and nothing else. */
+const FIGURE = /^!\[([^\]\n]+)\]\(([^)\s]+)\)$/;
 const LIST_ITEM = /^(\d{1,9}[.)]|[-*+])( +|$)(.*)$/;
 const HEADING = /^(#{1,6})(?: +(.*?))?(?: +#+)? *$/;
 
@@ -635,6 +651,11 @@ function renderBlock(block, ctx, tight) {
   ctx.line = block.no ?? ctx.line;
   switch (block.type) {
     case "para": {
+      const figure = !tight && block.text.match(FIGURE);
+      if (figure) {
+        if (!ctx.figure) ctx.fail("images are not supported");
+        return ctx.figure(figure[1], figure[2]);
+      }
       const html = inline(block.text, ctx);
       return tight ? html : `<p>${html}</p>`;
     }
@@ -695,10 +716,21 @@ const toLines = (source) =>
  * Markdown on its own, for the tests: headings get GitHub's anchors and links
  * pass through `link`.
  */
-export function renderMarkdown(source, { file = "test.md", link = (target) => target } = {}) {
+export function renderMarkdown(
+  source,
+  { file = "test.md", link = (target) => target, figure } = {},
+) {
   const slug = slugger();
   const ctx = context(file, {
     link,
+    // As GitHub shows it: the light picture, wherever it points.
+    figure:
+      figure ??
+      ((alt, address) => {
+        if (!/^diagrams\/[a-z0-9-]+\.svg$/.test(address) || address.endsWith("-dark.svg"))
+          ctx.fail(`"${address}" is not a diagram in diagrams/`);
+        return `<img src="${escapeHtml(address)}" alt="${escapeHtml(alt)}" />`;
+      }),
     heading: (block) => {
       const html = inline(
         block.text,
@@ -793,6 +825,7 @@ function groupPages(guide, pages, ctx) {
         if (!page) ctx.fail(`GUIDES puts "${slug}" in "${title}", but no ## heading has it`, 1);
         if (placed.has(slug)) ctx.fail(`GUIDES puts the section "${slug}" in two groups`, 1);
         placed.add(slug);
+        page.group = title;
         return page;
       }),
     };
@@ -844,54 +877,103 @@ function description(text, fallback) {
 }
 
 const NAV = [
-  [`${SITE_URL}/#host`, "Hosting"],
-  [`${SITE_URL}/host`, "Guide"],
-  ["/", "Docs"],
+  [`${SITE_URL}/`, "Home"],
+  [`${SITE_URL}/host`, "Hosting guide"],
   [`${SITE_URL}/#download`, "Download"],
   [REPO_URL, "GitHub"],
 ];
 
-function layout({ title, about, url, assets, guides, current, main, toc }) {
-  const nav = NAV.map(
-    ([href, label]) =>
-      `<li><a href="${href}"${label === "Docs" ? ' aria-current="page"' : ""}>${label}</a></li>`,
-  ).join("\n          ");
-  // One fold per guide and one per group inside it, unfolded only where the
-  // open page is: a handful of rows to choose from, never every section.
-  const sections = guides
-    .map((guide) => {
-      const link = (page) => {
-        const href = pageUrl(guide, page);
-        const here = href === url ? ' aria-current="page"' : "";
-        return `<li><a href="${href}"${here}>${escapeHtml(page ? page.title : "Overview")}</a></li>`;
-      };
-      const groups = guide.groups.map((group) => {
-        const open = group.pages.some((page) => pageUrl(guide, page) === url);
-        return `<li>
-                  <details class="docs-group"${open ? " open" : ""}>
-                    <summary>${escapeHtml(group.title)}</summary>
-                    <ul>
-                      ${group.pages.map(link).join("\n                      ")}
-                    </ul>
-                  </details>
-                </li>`;
-      });
-      return `<details class="docs-fold"${guide === current ? " open" : ""}>
-              <summary>${escapeHtml(guide.top.title)}</summary>
-              <ul class="docs-fold-list">
-                ${[link(null), ...groups].join("\n                ")}
-              </ul>
-            </details>`;
-    })
-    .join("\n            ");
-  const inPage = toc?.length
-    ? `
-      <aside class="docs-toc" aria-labelledby="toc-title">
-        <p id="toc-title" class="docs-toc-title">On this page</p>
+/** Line icons, 24 units square, drawn in the text's colour. */
+const svg = (paths, size = 18) =>
+  `<svg class="icon" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const ICONS = {
+  using: '<path d="M20 11.5a7.5 7.5 0 0 1-10.9 6.7L4 19.5l1.3-4.6A7.5 7.5 0 1 1 20 11.5Z"/>',
+  admin:
+    '<path d="M12 3 5 6v5c0 4.4 3 8.2 7 9.5 4-1.3 7-5.1 7-9.5V6l-7-3Z"/><path d="m9 12 2 2 4-4"/>',
+  hosting:
+    '<rect x="4" y="4" width="16" height="7" rx="1.5"/><rect x="4" y="13" width="16" height="7" rx="1.5"/><path d="M8 7.5h.01M8 16.5h.01"/>',
+  integrations: '<path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0V7ZM12 16v5"/>',
+  all: '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5v-15Z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/>',
+  chevron: '<path d="m9 6 6 6-6 6"/>',
+  updown: '<path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/>',
+  system: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  light:
+    '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+  dark: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/>',
+};
+
+function layout({ title, about, url, assets, guides, current, group, main, toc, edit }) {
+  const nav = NAV.map(([href, label]) => `<a href="${href}">${label}</a>`).join("\n          ");
+  // The guide picker: which guide the sidebar shows. A <details>, so it
+  // works without the script, which only closes it on a click elsewhere.
+  const pickRow = (guide) =>
+    `<span class="docs-pick-icon">${svg(ICONS[guide ? guide.folder : "all"])}</span>
+            <span class="docs-pick-text"><span>${escapeHtml(guide ? guide.top.title : "All guides")}</span><small>${escapeHtml(guide ? guide.tagline : "Using, running, hosting, apps")}</small></span>`;
+  const picker = `<details class="docs-pick">
+          <summary aria-label="Choose a guide">
+            ${pickRow(current)}
+            ${svg(ICONS.updown, 16)}
+          </summary>
+          <ul class="docs-pick-menu">
+            ${guides
+              .map(
+                (guide) =>
+                  `<li><a href="${pageUrl(guide)}"${guide === current ? ' aria-current="true"' : ""}>
+            ${pickRow(guide)}
+            </a></li>`,
+              )
+              .join("\n            ")}
+          </ul>
+        </details>`;
+  // Under it, only that guide: its overview and its groups, unfolded only
+  // where the open page is. Without a guide, the guides themselves.
+  const link = (guide, page) => {
+    const href = pageUrl(guide, page);
+    const here = href === url ? ' aria-current="page"' : "";
+    return `<li><a href="${href}"${here}>${escapeHtml(page ? page.title : "Overview")}</a></li>`;
+  };
+  const tree = current
+    ? [
+        link(current, null),
+        ...current.groups.map((g) => {
+          const open = g.pages.some((page) => pageUrl(current, page) === url);
+          return `<li>
+              <details class="docs-group"${open ? " open" : ""}>
+                <summary>${escapeHtml(g.title)}${svg(ICONS.chevron, 14)}</summary>
+                <ul>
+                  ${g.pages.map((page) => link(current, page)).join("\n                  ")}
+                </ul>
+              </details>
+            </li>`;
+        }),
+      ]
+    : guides.map(
+        (guide) =>
+          `<li><a class="docs-tree-guide" href="${pageUrl(guide)}">${svg(ICONS[guide.folder], 16)}${escapeHtml(guide.top.title)}</a></li>`,
+      );
+  const inPage =
+    toc?.length || edit
+      ? `
+      <aside class="docs-toc" aria-label="On this page">${
+        toc?.length
+          ? `
+        <p class="docs-toc-title">On this page</p>
         <ul>
           ${toc.map((h) => `<li class="toc-${h.level}"><a href="#${escapeHtml(h.id)}">${escapeHtml(h.text)}</a></li>`).join("\n          ")}
-        </ul>
+        </ul>`
+          : ""
+      }${
+        edit
+          ? `
+        <p class="docs-toc-foot"><a href="${edit}">${svg(ICONS.edit, 16)}Edit this page on GitHub</a></p>`
+          : ""
+      }
       </aside>`
+      : "";
+  const crumb = current
+    ? `        <nav class="docs-crumb" aria-label="Breadcrumb"><a href="/">Docs</a>${svg(ICONS.chevron, 14)}<a href="${pageUrl(current)}">${escapeHtml(current.top.title)}</a>${group ? `${svg(ICONS.chevron, 14)}<span>${escapeHtml(group)}</span>` : ""}</nav>\n`
     : "";
   return `<!doctype html>
 <!-- Written by scripts/generate-docs-site.mjs from ${current ? escapeHtml(current.source) : "docs/*.md"}. Edit that, not this. -->
@@ -906,7 +988,9 @@ ${url ? `    <link rel="canonical" href="${DOCS_URL}${url}" />\n` : ""}    <meta
     <meta property="og:type" content="article" />
 ${url ? `    <meta property="og:url" content="${DOCS_URL}${url}" />\n` : ""}    <meta property="og:site_name" content="OwnBase" />
     <meta property="og:image" content="${SITE_URL}/og.png?v=2" />
-    <meta name="theme-color" content="#0b0a20" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111115" media="(prefers-color-scheme: dark)" />
+    <script src="/theme.js?v=${assets.themeJs}"></script>
     <link rel="preload" href="/fonts/onest-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" href="/ownbase.svg?v=2" type="image/svg+xml" />
     <link rel="stylesheet" href="/site.css?v=${assets.siteCss}" />
@@ -916,38 +1000,55 @@ ${url ? `    <meta property="og:url" content="${DOCS_URL}${url}" />\n` : ""}    
   <body class="docs-body" data-search="/search.json?v=${assets.search}"${current ? ` data-guide="${current.folder}"` : ""}>
     <a class="skip" href="#main">Skip to content</a>
 
-    <header class="guide-head">
-      <nav class="nav wrap" aria-label="Main">
-        <a class="brand" href="${SITE_URL}/">
-          <img src="/ownbase.svg?v=2" alt="" width="32" height="32" />
+    <header class="dh">
+      <div class="dh-in">
+        <a class="dh-brand" href="/">
+          <img src="/ownbase.svg?v=2" alt="" width="28" height="28" />
           <span>OwnBase</span>
-          <span class="alpha">Alpha</span>
+          <span class="dh-docs">Docs</span>
         </a>
-        <ul class="nav-links">
+        <nav class="dh-links" aria-label="Main">
           ${nav}
-        </ul>
-        <a class="btn btn-small btn-light" href="${SITE_URL}/#download">Get OwnBase</a>
-      </nav>
+        </nav>
+        <button class="dh-search" type="button" aria-haspopup="dialog" hidden>
+          ${svg(ICONS.search, 16)}<span>Search docs…</span><kbd>Ctrl K</kbd>
+        </button>
+        <div class="dh-theme" role="group" aria-label="Theme" hidden>
+          <button type="button" data-theme="system" aria-label="Match this device" title="Match this device" aria-pressed="true">${svg(ICONS.system, 16)}</button>
+          <button type="button" data-theme="light" aria-label="Light" title="Light" aria-pressed="false">${svg(ICONS.light, 16)}</button>
+          <button type="button" data-theme="dark" aria-label="Dark" title="Dark" aria-pressed="false">${svg(ICONS.dark, 16)}</button>
+        </div>
+        <a class="dh-get" href="${SITE_URL}/#download">Get OwnBase</a>
+      </div>
     </header>
 
-    <div class="docs wrap">
+    <div class="docs">
       <aside class="docs-side">
-        <div class="docs-search" role="search" hidden>
-          <label class="sr-only" for="docs-query">Search the docs</label>
-          <input id="docs-query" type="search" placeholder="Search the docs" autocomplete="off" spellcheck="false" />
-          <p class="docs-status" aria-live="polite"></p>
-          <div class="docs-results" hidden></div>
-        </div>
-        <button class="docs-nav-toggle" type="button" aria-expanded="true" aria-controls="docs-guides" hidden>Guides</button>
-        <nav id="docs-guides" class="docs-nav" aria-label="Docs">
-            ${sections}
+        <button class="docs-nav-toggle" type="button" aria-expanded="true" aria-controls="docs-guides" hidden>Menu</button>
+        <div id="docs-guides" class="docs-side-body">
+        ${picker}
+        <nav class="docs-nav" aria-label="${escapeHtml(current ? current.top.title : "Guides")}">
+          <ul class="docs-tree">
+            ${tree.join("\n            ")}
+          </ul>
         </nav>
+        </div>
       </aside>
 ${inPage}
       <main id="main" class="docs-main">
-${main}
+${crumb}${main}
       </main>
     </div>
+
+    <dialog class="docs-search" aria-label="Search the docs">
+      <div class="docs-search-box">
+        ${svg(ICONS.search)}
+        <input id="docs-query" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off" spellcheck="false" />
+        <kbd>Esc</kbd>
+      </div>
+      <p class="docs-status" aria-live="polite"></p>
+      <div class="docs-results" hidden></div>
+    </dialog>
 
     <footer class="end guide-foot">
       <div class="footer wrap">
@@ -984,6 +1085,26 @@ export function buildSite(root = repoRoot) {
   const pages = [];
   const entries = [];
   const files = new Map();
+  const diagrams = new Map();
+  /**
+   * A diagram from docs/diagrams, light and dark. Only the one the theme
+   * shows loads (lazy images that are not displayed are never fetched).
+   */
+  const figurer = (guide, fail) => (alt, address) => {
+    const file = posix.normalize(posix.join(posix.dirname(guide.source), address));
+    const name = file.match(/^docs\/diagrams\/([a-z0-9-]+)\.svg$/)?.[1];
+    if (!name || name.endsWith("-dark"))
+      fail(`"${address}" is not a diagram in docs/diagrams (name.svg, beside name-dark.svg)`);
+    const img = (path, theme) => {
+      if (!existsSync(resolve(root, "docs", path))) fail(`docs/${path} does not exist`);
+      const svg = readAsset(`docs/${path}`);
+      const size = svg.match(/^<svg [^>]*?width="([\d.]+)" height="([\d.]+)"/);
+      if (!size) fail(`docs/${path} does not start with an <svg> that has a width and height`);
+      diagrams.set(path, svg);
+      return `<img class="doc-figure-${theme}" src="/${path}?v=${shortHash(svg)}" alt="${escapeHtml(alt)}" width="${size[1]}" height="${size[2]}" loading="lazy" decoding="async" />`;
+    };
+    return `<figure class="doc-figure">${img(`diagrams/${name}.svg`, "light")}${img(`diagrams/${name}-dark.svg`, "dark")}</figure>`;
+  };
 
   for (const guide of guides) {
     const order = [null, ...guide.pages];
@@ -991,8 +1112,14 @@ export function buildSite(root = repoRoot) {
       const url = pageUrl(guide, page);
       const ctx = context(guide.source);
       ctx.link = linker(guides, guide, page ?? guide.top, root, (message) => ctx.fail(message));
+      ctx.figure = figurer(guide, (message) => ctx.fail(message));
       const pageIndex = pages.length;
-      pages.push({ url, title: page ? page.title : guide.top.title, guide: guide.folder });
+      pages.push({
+        url,
+        title: page ? page.title : guide.top.title,
+        guide: guide.folder,
+        in: guide.top.title,
+      });
       const sections = [];
       const section = (id, title) => {
         const entry = [pageIndex, id, title, ""];
@@ -1014,7 +1141,6 @@ export function buildSite(root = repoRoot) {
       for (const entry of sections)
         entries.push([...entry.slice(0, 3), entry[3].replace(/\s+/g, " ").trim()]);
       const firstText = sections[0][3];
-      const sourceUrl = `${REPO_URL}/blob/main/${guide.source}${page ? `#${page.id}` : ""}`;
       const prev = order[k - 1];
       const next = order[k + 1];
       const pager = [
@@ -1043,21 +1169,23 @@ ${guide.groups
         </div>`;
       const titleHtml = page ? page.titleHtml : guide.top.titleHtml;
       const id = page ? page.id : guide.top.id;
-      const main = `        <p class="docs-crumb"><a href="/">Docs</a> /<a href="${pageUrl(guide)}">${escapeHtml(guide.top.title)}</a></p>
-        <article class="doc">
+      const main = `        <article class="doc">
         <h1 id="${escapeHtml(id)}">${titleHtml}</h1>
         ${page ? "" : `<p class="docs-lede">${escapeHtml(guide.about)}</p>`}
 ${parts.join("\n")}${contents}
         </article>
         <nav class="docs-pager" aria-label="Pages">${pager}</nav>
-        <p class="docs-source">This page is made from <a href="${sourceUrl}">${escapeHtml(guide.source)}</a>.</p>`;
+        <p class="docs-edit"><a href="${REPO_URL}/edit/main/${guide.source}">${svg(ICONS.edit, 16)}Edit this page on GitHub</a></p>`;
       files.set(`${guide.folder}/${page ? `${page.slug}.html` : "index.html"}`, {
         main,
         title: `${page ? `${page.title} · ` : ""}${guide.top.title} · OwnBase docs`,
         about: description(firstText, guide.about),
         url,
         current: guide,
+        group: page ? page.group : null,
         toc: page ? page.headings.filter((h) => h.level <= 4) : null,
+        // GitHub's editor opens the guide the page is made from.
+        edit: `${REPO_URL}/edit/main/${guide.source}`,
       });
     });
   }
@@ -1069,6 +1197,7 @@ ${parts.join("\n")}${contents}
 ${guides
   .map(
     (guide) => `          <section class="docs-guide" aria-labelledby="guide-${guide.folder}">
+            <span class="docs-guide-icon">${svg(ICONS[guide.folder], 20)}</span>
             <h2 id="guide-${guide.folder}"><a href="${pageUrl(guide)}">${escapeHtml(guide.top.title)}</a></h2>
             <p>${escapeHtml(guide.about)}</p>
             <p class="docs-guide-count">${guide.pages.length} sections</p>
@@ -1110,9 +1239,10 @@ ${guides
     siteCss: shortHash(copied.get("site.css")),
     docsCss: shortHash(copied.get("docs.css")),
     docsJs: shortHash(copied.get("docs.js")),
+    themeJs: shortHash(copied.get("theme.js")),
     search: shortHash(search),
   };
-  const out = new Map([["search.json", search], ...copied]);
+  const out = new Map([["search.json", search], ...copied, ...diagrams]);
   for (const [path, page] of files) out.set(path, layout({ ...page, assets, guides }));
   out.set("sitemap.xml", buildSitemap(out));
   return out;
@@ -1136,6 +1266,7 @@ export const COPIED = [
   ["fonts/LICENSE-GeistMono.txt", "apps/site/fonts/LICENSE-GeistMono.txt"],
   ["docs.css", "scripts/docs-site/docs.css"],
   ["docs.js", "scripts/docs-site/docs.js"],
+  ["theme.js", "scripts/docs-site/theme.js"],
   ["_headers", "scripts/docs-site/_headers"],
   ["robots.txt", "scripts/docs-site/robots.txt"],
 ];

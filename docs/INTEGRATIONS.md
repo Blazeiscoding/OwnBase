@@ -683,6 +683,8 @@ run**:
   The key never leaves the server, and the provider sees only the server's
   address, never who searched or who sees a GIF.
 
+![Two paths. Each person's app, the default: the member's app holds the key and searches GIPHY or KLIPY from the member's own address. This server only: the member's app asks the server, which holds the key and searches GIPHY or KLIPY from the server's address.](diagrams/gif-search.svg)
+
 **This server only goes against GIPHY's and KLIPY's terms**, which forbid a
 server in between and caching. The provider may limit or block the key. Choose
 it if keeping readers' addresses and the key private matters more to the

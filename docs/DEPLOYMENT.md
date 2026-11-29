@@ -172,6 +172,8 @@ computer. It needs no Cloudflare account, domain, inbound firewall rule, port
 forward, or public IP. `cloudflared` makes an outbound connection to Cloudflare;
 friends use the public address while that connector is already running.
 
+![A friend's browser opens the trycloudflare.com link at Cloudflare's edge. The tunnel that cloudflared opened outbound from the host computer carries it to cloudflared, which passes the web app, API requests and WebSockets to the workspace at 127.0.0.1.](diagrams/public-link.svg)
+
 ### Install cloudflared
 
 The desktop app can install it for you: when it is missing, **Manage hosting →
