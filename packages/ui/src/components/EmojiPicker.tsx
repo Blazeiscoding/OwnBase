@@ -7,6 +7,8 @@ import {
   useMemo,
   useRef,
   useState,
+  useContext,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import {
@@ -24,7 +26,7 @@ import {
   useEmojiPreferences,
 } from "../lib/emojiPreferences.js";
 import type { CustomEmoji, GifChoice } from "@ownbase/protocol";
-import { useWorkspace } from "../context.js";
+import { ClientContext } from "../context.js";
 import { isImeKey } from "../lib/textInput.js";
 import { useListbox } from "../lib/useListbox.js";
 import { CustomEmojiImage, customEmojiFor, useCustomEmoji, useEmojiAccess } from "./CustomEmoji.js";
@@ -32,6 +34,19 @@ import { openCustomEmoji } from "./CustomEmojiHost.js";
 import { Icon } from "./Icon.js";
 
 const GifPicker = lazy(() => import("./GifPicker.js").then((m) => ({ default: m.GifPicker })));
+
+const unsubscribed = () => {};
+
+/** Whether the workspace has GIFs on; false outside a workspace, as for the reaction picker. */
+function useGifsOn(): boolean {
+  const client = useContext(ClientContext);
+  const read = () => !!client?.store.getState().gifs;
+  return useSyncExternalStore(
+    (changed) => client?.store.subscribe(changed) ?? unsubscribed,
+    read,
+    read,
+  );
+}
 
 /** Where the picker opens next time, on this device: the tab last used. */
 const TAB_KEY = "ownbase:picker-tab";
@@ -55,7 +70,7 @@ export function EmojiPicker(props: {
   /** Sends a GIF; given only where one can be sent, as in the composer. */
   onGif?: (gif: GifChoice) => void;
 }) {
-  const gifsOn = useWorkspace((s) => s.gifs !== null);
+  const gifsOn = useGifsOn();
   const [tab, setTab] = useState(rememberedTab);
   const id = useId();
   if (!props.onGif || !gifsOn)

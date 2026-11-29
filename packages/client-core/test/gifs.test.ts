@@ -270,8 +270,10 @@ async function online(token: string) {
 
 describe("GIF search in a workspace", () => {
   it("hears GIFs turned on, offers /gif, and searches a Tenor-compatible service through the server", async () => {
-    const { client } = await online(peerToken);
+    const { client, general } = await online(peerToken);
     expect(client.state.gifs).toBeNull();
+    // Off, /gif is no command of the app's: the server says it is none.
+    expect(client.send(general.id, "/gif cat").kind).toBe("command");
     expect(await client.gifs.find("cat")).toEqual({
       problem: "GIFs are turned off in this workspace.",
     });
@@ -293,6 +295,11 @@ describe("GIF search in a workspace", () => {
       rating: "g",
     });
     await until(client, (s) => s.commands.some((c) => c.command === "gif"), "/gif offered");
+    expect(client.send(general.id, "/gif cat")).toEqual({
+      kind: "in_app",
+      name: "gif",
+      args: "cat",
+    });
 
     const page = await client.gifs.find("cat");
     expect("gifs" in page && page.gifs.map((g) => g.id)).toEqual(["cat-1", "cat-2", "cat-3"]);

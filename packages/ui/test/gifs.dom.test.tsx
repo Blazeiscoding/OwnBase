@@ -1,0 +1,362 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { WorkspaceClient } from "@ownbase/client-core";
+import type { GifResult, GifSettings, GifsOn, User } from "@ownbase/protocol";
+import { ClientContext, PlatformContext } from "../src/context.js";
+import { ConfirmProvider } from "../src/components/Confirm.js";
+import { EmojiPicker } from "../src/components/EmojiPicker.js";
+import { GifCommand } from "../src/components/GifCommand.js";
+import { GifImage } from "../src/components/GifImage.js";
+import { WorkspaceSettings } from "../src/components/WorkspaceSettings.js";
+import type { Platform } from "../src/platform.js";
+import { accessibilityProblems } from "./accessibility.js";
+
+/**
+ * GIFs in the app (K21): the settings, the emoji picker's GIFs tab, /gif's
+ * preview with Shuffle, and a sent GIF in a message.
+ */
+const owner: User = {
+  id: "U_SAM",
+  handle: "sam",
+  displayName: "Sam Rivera",
+  role: "owner",
+  canInvite: true,
+  statusText: "",
+  statusEmoji: "",
+  isBot: false,
+  deactivated: false,
+  dndUntil: null,
+  createdAt: 0,
+};
+const platform: Platform = {
+  kind: "web",
+  storage: { get: async () => null, set: async () => {} },
+  notify: () => {},
+};
+const GIPHY_ON: GifsOn = { provider: "giphy", source: "GIPHY", loading: "direct", rating: "g" };
+
+const gif = (n: number, title = `cat ${n}`): GifResult => ({
+  provider: "giphy",
+  id: `g${n}`,
+  title,
+  url: `https://media1.giphy.com/media/g${n}/giphy.gif`,
+  width: 480,
+  height: 360,
+  source: "GIPHY",
+  preview: { url: `https://media1.giphy.com/media/g${n}/200w.gif`, width: 200, height: 150 },
+});
+const page = (from: number, count: number, next: string | null = null) => ({
+  gifs: Array.from({ length: count }, (_, i) => gif(from + i)),
+  next,
+});
+
+const clients: WorkspaceClient[] = [];
+Element.prototype.scrollIntoView ??= () => {};
+afterEach(() => {
+  cleanup();
+  for (const client of clients.splice(0)) client.destroy();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  try {
+    localStorage.clear();
+  } catch {
+    // Nothing kept.
+  }
+});
+
+function workspace(gifs: GifsOn | null = GIPHY_ON) {
+  const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
+  clients.push(client);
+  client.store.setState({
+    self: owner,
+    users: { [owner.id]: owner },
+    status: "online",
+    workspaceName: "Rocket Team",
+    gifs,
+  });
+  return client;
+}
+
+function within_(client: WorkspaceClient, children: React.ReactNode) {
+  return render(
+    <PlatformContext.Provider value={platform}>
+      <ClientContext.Provider value={client}>
+        <ConfirmProvider>{children}</ConfirmProvider>
+      </ClientContext.Provider>
+    </PlatformContext.Provider>,
+  );
+}
+
+describe("Workspace settings, GIFs", () => {
+  const kept: GifSettings = {
+    provider: null,
+    keys: { giphy: false, klipy: false, tenor: false },
+    address: null,
+    rating: "g",
+    loading: "proxy",
+  };
+
+  async function open(settings = kept) {
+    const client = workspace(null);
+    vi.spyOn(client.api, "gifSettings").mockResolvedValue({ settings });
+    const save = vi.spyOn(client.api, "setGifSettings").mockImplementation(async (body) => ({
+      settings: {
+        ...settings,
+        provider: body.provider,
+        keys: { ...settings.keys, ...(body.provider && body.key ? { [body.provider]: true } : {}) },
+        address: body.address ?? settings.address,
+        rating: body.rating,
+        loading: body.loading,
+      },
+    }));
+    within_(client, <WorkspaceSettings onClose={() => {}} />);
+    const dialog = screen.getByRole("dialog", { name: "Workspace settings" });
+    const user = userEvent.setup();
+    await user.click(within(dialog).getByRole("tab", { name: "GIFs" }));
+    await within(dialog).findByRole("radio", { name: /^Off/ });
+    return { client, dialog, user, save };
+  }
+
+  it("is off to start, and says what GIPHY's terms mean before its key is given", async () => {
+    const { dialog, user } = await open();
+    expect(within(dialog).getByRole("radio", { name: /^Off/ })).toBeChecked();
+    expect(within(dialog).queryByLabelText(/Key/)).toBeNull();
+    await user.click(within(dialog).getByRole("radio", { name: /^GIPHY/ }));
+    expect(dialog).toHaveTextContent(
+      "So members' apps are given the key, and GIPHY sees the address of everyone who searches for or sees one of its GIFs.",
+    );
+    expect(dialog).toHaveTextContent("Pictures load straight from GIPHY, as its terms require.");
+    expect(within(dialog).queryByRole("group", { name: "How pictures load" })).toBeNull();
+    expect(within(dialog).getByLabelText("Key from GIPHY")).toHaveAttribute("type", "password");
+    expect(await accessibilityProblems(dialog)).toEqual([]);
+  });
+
+  it("tests a key from where searches will run, saying plainly whether it worked, then saves it", async () => {
+    const { client, dialog, user, save } = await open();
+    const test = vi
+      .spyOn(client.gifs, "test")
+      .mockResolvedValueOnce({
+        ok: false,
+        problem: "GIPHY refused the key. Check that you copied the whole key.",
+      })
+      .mockResolvedValueOnce({ ok: true, count: 24 });
+    await user.click(within(dialog).getByRole("radio", { name: /^GIPHY/ }));
+    await user.type(within(dialog).getByLabelText("Key from GIPHY"), "wrong");
+    await user.click(within(dialog).getByRole("button", { name: "Test" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "GIPHY refused the key. Check that you copied the whole key.",
+    );
+    expect(test).toHaveBeenLastCalledWith({ provider: "giphy", key: "wrong", rating: "g" });
+
+    await user.clear(within(dialog).getByLabelText("Key from GIPHY"));
+    await user.type(within(dialog).getByLabelText("Key from GIPHY"), "right");
+    await user.click(within(dialog).getByRole("radio", { name: /^PG-13/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Test" }));
+    expect(await within(dialog).findByRole("status")).toHaveTextContent(
+      'It works. A search for "hello" found 24 GIFs.',
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(save).toHaveBeenCalledWith({
+      provider: "giphy",
+      key: "right",
+      rating: "pg-13",
+      loading: "proxy",
+    });
+    // Saved: the key is not shown again, only that there is one.
+    await waitFor(() => expect(within(dialog).getByLabelText("Key from GIPHY")).toHaveValue(""));
+    expect(dialog).toHaveTextContent("A key is saved. Enter a new one only to replace it.");
+  });
+
+  it("asks a Tenor-compatible service's address, and how its pictures load", async () => {
+    const { dialog, user, save } = await open();
+    await user.click(within(dialog).getByRole("radio", { name: /^Tenor-compatible service/ }));
+    const loading = within(dialog).getByRole("group", { name: "How pictures load" });
+    expect(within(loading).getByRole("radio", { name: /^Through this server/ })).toBeChecked();
+    expect(loading).toHaveTextContent("the service sees the address of each person who sees a GIF");
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "Service address" }),
+      "https://compat.gifbox.me/v2",
+    );
+    await user.type(within(dialog).getByLabelText("Key"), "k");
+    await user.click(within(loading).getByRole("radio", { name: /^Straight from the service/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(save).toHaveBeenCalledWith({
+      provider: "tenor",
+      key: "k",
+      address: "https://compat.gifbox.me/v2",
+      rating: "g",
+      loading: "direct",
+    });
+    expect(await accessibilityProblems(dialog)).toEqual([]);
+  });
+});
+
+describe("the emoji picker's GIFs tab", () => {
+  function picker(gifs: GifsOn | null = GIPHY_ON, withGif = true) {
+    const client = workspace(gifs);
+    const find = vi.spyOn(client.gifs, "find");
+    const onGif = vi.fn();
+    within_(
+      client,
+      // eslint-disable-next-line jsx-a11y/no-autofocus -- the picker as the composer opens it, into its search
+      <EmojiPicker onPick={() => {}} autoFocus onGif={withGif ? onGif : undefined} />,
+    );
+    return { client, find, onGif, user: userEvent.setup() };
+  }
+
+  it("is not there while the workspace has GIFs off, or where a GIF cannot be sent", () => {
+    picker(null);
+    expect(screen.queryByRole("tab", { name: "GIFs" })).toBeNull();
+    cleanup();
+    picker(GIPHY_ON, false);
+    expect(screen.queryByRole("tab", { name: "GIFs" })).toBeNull();
+  });
+
+  it("shows what is popular, then what is typed, and Enter sends the first", async () => {
+    const { find, onGif, user } = picker();
+    find.mockImplementation(async (words) =>
+      words ? { gifs: [gif(7, "cat 7"), gif(8, "cat 8")], next: null } : page(1, 4),
+    );
+    await user.click(screen.getByRole("tab", { name: "GIFs" }));
+    const search = await screen.findByRole("combobox", { name: "Search GIFs" });
+    expect(search).toHaveFocus();
+    // The provider is named as its terms ask.
+    expect(search).toHaveAttribute("placeholder", "Search GIPHY");
+    expect(screen.getByText("Powered by GIPHY")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(4));
+    expect(find).toHaveBeenCalledWith("", undefined, expect.any(AbortSignal));
+
+    await user.type(search, "cat");
+    await waitFor(() => expect(screen.getAllByRole("option")[0]).toHaveAccessibleName("cat 7"));
+    await user.keyboard("{Enter}");
+    expect(onGif).toHaveBeenCalledWith({
+      provider: "giphy",
+      id: "g7",
+      title: "cat 7",
+      url: "https://media1.giphy.com/media/g7/giphy.gif",
+      width: 480,
+      height: 360,
+    });
+    expect(await accessibilityProblems(screen.getByRole("tablist").parentElement!)).toEqual([]);
+  });
+
+  it("moves down a row with the arrows, two to a row, and opens on the tab last used", async () => {
+    const { find, onGif, user } = picker();
+    find.mockResolvedValue(page(1, 6));
+    await user.click(screen.getByRole("tab", { name: "GIFs" }));
+    const search = await screen.findByRole("combobox", { name: "Search GIFs" });
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(6));
+    await user.keyboard("{ArrowDown}");
+    expect(
+      document.getElementById(search.getAttribute("aria-activedescendant")!),
+    ).toHaveAccessibleName("cat 3");
+    await user.keyboard("{ArrowRight}{Enter}");
+    expect(onGif).toHaveBeenLastCalledWith(expect.objectContaining({ id: "g4" }));
+
+    cleanup();
+    picker();
+    expect(await screen.findByRole("combobox", { name: "Search GIFs" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "GIFs" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("says why there is nothing to show", async () => {
+    const { find, user } = picker();
+    find.mockResolvedValue({
+      problem: "GIFs could not be loaded just now. Try again in a moment.",
+    });
+    await user.click(screen.getByRole("tab", { name: "GIFs" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "GIFs could not be loaded just now. Try again in a moment.",
+    );
+  });
+});
+
+describe("/gif", () => {
+  it("shows one GIF for the words, Shuffle shows the next, and Send sends the one shown", async () => {
+    const client = workspace();
+    vi.spyOn(client.gifs, "find").mockResolvedValue(page(1, 2));
+    const onSend = vi.fn();
+    const onCancel = vi.fn();
+    within_(client, <GifCommand words="cat" onSend={onSend} onCancel={onCancel} />);
+    const panel = screen.getByRole("group", { name: 'GIF for "cat"' });
+    expect(panel).toHaveTextContent("Only you can see this.");
+    const send = await within(panel).findByRole("button", { name: "Send" });
+    await waitFor(() => expect(send).toHaveFocus());
+    expect(within(panel).getByRole("img", { name: "GIF: cat 1" })).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(within(panel).getByRole("button", { name: "Shuffle" }));
+    expect(within(panel).getByRole("img", { name: "GIF: cat 2" })).toBeInTheDocument();
+    await user.click(send);
+    expect(onSend).toHaveBeenCalledWith(expect.objectContaining({ id: "g2", title: "cat 2" }));
+    await user.keyboard("{Escape}");
+    expect(onCancel).toHaveBeenCalled();
+    expect(await accessibilityProblems(panel)).toEqual([]);
+  });
+
+  it("says plainly when nothing matched", async () => {
+    const client = workspace();
+    vi.spyOn(client.gifs, "find").mockResolvedValue({ gifs: [], next: null });
+    within_(client, <GifCommand words="zzzz" onSend={() => {}} onCancel={() => {}} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      'No GIFs matched "zzzz". Try other words.',
+    );
+    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+  });
+});
+
+describe("a GIF in a message", () => {
+  const sent = { ...gif(1, "Dancing"), source: "GIPHY" };
+
+  it("plays from the provider with its attribution", () => {
+    within_(workspace(null), <GifImage gif={sent} messageId="M1" />);
+    const image = screen.getByRole("img", { name: "GIF: Dancing" });
+    // GIPHY's terms have its pictures load from its own servers.
+    expect(image).toHaveAttribute("src", sent.url);
+    expect(image).toHaveAttribute("referrerpolicy", "no-referrer");
+    expect(screen.getByText("via GIPHY")).toBeInTheDocument();
+  });
+
+  it("stands still for someone who asked for less motion, until they press Play", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("reduce"),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    within_(workspace(null), <GifImage gif={sent} messageId="M1" />);
+    expect(screen.queryByRole("img", { name: "GIF: Dancing" })?.tagName).toBe("CANVAS");
+    const play = screen.getByRole("button", { name: "Play GIF: Dancing" });
+    await act(async () => play.click());
+    expect(screen.getByRole("img", { name: "GIF: Dancing" }).tagName).toBe("IMG");
+    expect(screen.getByRole("button", { name: "Stop GIF: Dancing" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("comes through the workspace's server for a Tenor-compatible service", async () => {
+    const client = workspace({
+      provider: "tenor",
+      source: "Gifbox",
+      loading: "proxy",
+      rating: "g",
+    });
+    const fetched = vi
+      .spyOn(client.api, "fetchMessageGif")
+      .mockResolvedValue(new Blob(["GIF89a"], { type: "image/gif" }));
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:gif" }));
+    const tenor = {
+      ...sent,
+      provider: "tenor" as const,
+      url: "https://media.gifbox.example/1.gif",
+      source: "Gifbox",
+    };
+    within_(client, <GifImage gif={tenor} messageId="M9" />);
+    await waitFor(() =>
+      expect(screen.getByRole("img", { name: "GIF: Dancing" })).toHaveAttribute("src", "blob:gif"),
+    );
+    expect(fetched).toHaveBeenCalledWith("M9", expect.any(AbortSignal));
+    expect(screen.getByText("via Gifbox")).toBeInTheDocument();
+  });
+});
