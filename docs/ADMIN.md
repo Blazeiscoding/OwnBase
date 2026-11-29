@@ -14,23 +14,23 @@ someone, it is because the server would refuse the request anyway.
 A workspace has one owner. Everyone else is an admin, a member or a guest. Apps
 have a bot user that shows as **app** in People and has no role.
 
-| What                                                     | Owner | Admin | Member                | Guest                 |
-| -------------------------------------------------------- | ----- | ----- | --------------------- | --------------------- |
-| Read and post in public channels                         | Yes   | Yes   | Yes                   | Yes                   |
-| Private channels and direct messages                     | Yes   | Yes   | Yes                   | No                    |
-| Create public or private channels                        | Yes   | Yes   | Unless kept to admins | No                    |
-| Use @channel, @here and @everyone                        | Yes   | Yes   | Unless kept to admins | Unless kept to admins |
-| Invite people to the workspace                           | Yes   | Yes   | When allowed          | No                    |
-| Add custom emoji                                         | Yes   | Yes   | Unless kept to admins | No                    |
-| Delete anyone's message                                  | Yes   | Yes   | No                    | No                    |
-| Workspace settings, People, Groups, Reported messages    | Yes   | Yes   | No                    | No                    |
-| Apps and integrations                                    | Yes   | Yes   | No                    | No                    |
-| Time out members and guests                              | Yes   | Yes   | No                    | No                    |
-| Change, reset or deactivate an admin                     | Yes   | No    | No                    | No                    |
-| Transfer ownership, download a copy, Sign-in, Compliance | Yes   | No    | No                    | No                    |
-| Can be timed out                                         | No    | No    | Yes                   | Yes                   |
+| What                                                     | Owner | Admin | Member         | Guest          |
+| -------------------------------------------------------- | ----- | ----- | -------------- | -------------- |
+| Read and post in public channels                         | Yes   | Yes   | Yes            | Yes            |
+| Private channels and direct messages                     | Yes   | Yes   | Yes            | No             |
+| Create public or private channels                        | Yes   | Yes   | Can be limited | No             |
+| Use @channel, @here and @everyone                        | Yes   | Yes   | Can be limited | Can be limited |
+| Invite people to the workspace                           | Yes   | Yes   | When allowed   | No             |
+| Add custom emoji                                         | Yes   | Yes   | Can be limited | No             |
+| Delete anyone's message                                  | Yes   | Yes   | No             | No             |
+| Workspace settings, People, Groups, Reported messages    | Yes   | Yes   | No             | No             |
+| Apps and integrations                                    | Yes   | Yes   | No             | No             |
+| Time out members and guests                              | Yes   | Yes   | No             | No             |
+| Change, reset or deactivate an admin                     | Yes   | No    | No             | No             |
+| Transfer ownership, download a copy, Sign-in, Compliance | Yes   | No    | No             | No             |
+| Can be timed out                                         | No    | No    | Yes            | Yes            |
 
-"Unless kept to admins" means the owner or an admin can turn it off for members
+"Can be limited" means the owner or an admin can keep it to admins
 in [Workspace permissions](#workspace-permissions). "When allowed" means a
 member needs their own permission from People as well; see
 [Letting members invite](#letting-members-invite).
