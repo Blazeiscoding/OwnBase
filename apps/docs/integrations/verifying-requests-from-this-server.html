@@ -13,257 +13,112 @@
     <meta property="og:url" content="https://docs.ownbase.site/integrations/verifying-requests-from-this-server" />
     <meta property="og:site_name" content="OwnBase" />
     <meta property="og:image" content="https://ownbase.site/og.png?v=2" />
-    <meta name="theme-color" content="#0b0a20" />
+    <meta name="theme-color" content="#ffffff" />
     <link rel="preload" href="/fonts/onest-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" href="/ownbase.svg?v=2" type="image/svg+xml" />
     <link rel="stylesheet" href="/site.css?v=cf135c9b61" />
-    <link rel="stylesheet" href="/docs.css?v=379e0b236e" />
-    <script src="/docs.js?v=c25653f71e" defer></script>
+    <link rel="stylesheet" href="/docs.css?v=7eac756dc3" />
+    <script src="/docs.js?v=eb071049a1" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=d0c2ee19a5" data-guide="integrations">
+  <body class="docs-body" data-search="/search.json?v=d77ddcebee" data-guide="integrations">
     <a class="skip" href="#main">Skip to content</a>
 
-    <header class="guide-head">
-      <nav class="nav wrap" aria-label="Main">
-        <a class="brand" href="https://ownbase.site/">
-          <img src="/ownbase.svg?v=2" alt="" width="32" height="32" />
+    <header class="dh">
+      <div class="dh-in">
+        <a class="dh-brand" href="/">
+          <img src="/ownbase.svg?v=2" alt="" width="28" height="28" />
           <span>OwnBase</span>
-          <span class="alpha">Alpha</span>
+          <span class="dh-docs">Docs</span>
         </a>
-        <ul class="nav-links">
-          <li><a href="https://ownbase.site/#host">Hosting</a></li>
-          <li><a href="https://ownbase.site/host">Guide</a></li>
-          <li><a href="/" aria-current="page">Docs</a></li>
-          <li><a href="https://ownbase.site/#download">Download</a></li>
-          <li><a href="https://github.com/Blazeiscoding/OwnBase">GitHub</a></li>
-        </ul>
-        <a class="btn btn-small btn-light" href="https://ownbase.site/#download">Get OwnBase</a>
-      </nav>
+        <nav class="dh-links" aria-label="Main">
+          <a href="https://ownbase.site/">Home</a>
+          <a href="https://ownbase.site/host">Hosting guide</a>
+          <a href="https://ownbase.site/#download">Download</a>
+          <a href="https://github.com/Blazeiscoding/OwnBase">GitHub</a>
+        </nav>
+        <button class="dh-search" type="button" aria-haspopup="dialog" hidden>
+          <svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg><span>Search docs…</span><kbd>Ctrl K</kbd>
+        </button>
+        <a class="dh-get" href="https://ownbase.site/#download">Get OwnBase</a>
+      </div>
     </header>
 
-    <div class="docs wrap">
+    <div class="docs">
       <aside class="docs-side">
-        <div class="docs-search" role="search" hidden>
-          <label class="sr-only" for="docs-query">Search the docs</label>
-          <input id="docs-query" type="search" placeholder="Search the docs" autocomplete="off" spellcheck="false" />
-          <p class="docs-status" aria-live="polite"></p>
-          <div class="docs-results" hidden></div>
-        </div>
-        <button class="docs-nav-toggle" type="button" aria-expanded="true" aria-controls="docs-guides" hidden>Guides</button>
-        <nav id="docs-guides" class="docs-nav" aria-label="Docs">
-            <details class="docs-fold">
-              <summary>Using OwnBase</summary>
-              <ul class="docs-fold-list">
-                <li><a href="/using/">Overview</a></li>
-                <li>
-                  <details class="docs-group">
-                    <summary>Getting started</summary>
-                    <ul>
-                      <li><a href="/using/joining-a-workspace">Joining a workspace</a></li>
-                      <li><a href="/using/finding-your-way-around">Finding your way around</a></li>
-                    </ul>
-                  </details>
-                </li>
-                <li>
-                  <details class="docs-group">
-                    <summary>Messages</summary>
-                    <ul>
-                      <li><a href="/using/writing-messages">Writing messages</a></li>
-                      <li><a href="/using/formatting-and-code-blocks">Formatting and code blocks</a></li>
-                      <li><a href="/using/files-pictures-and-voice-messages">Files, pictures and voice messages</a></li>
-                      <li><a href="/using/threads-and-replies">Threads and replies</a></li>
-                      <li><a href="/using/reactions-emoji-and-gifs">Reactions, emoji and GIFs</a></li>
-                      <li><a href="/using/polls-and-slash-commands">Polls and slash commands</a></li>
-                      <li><a href="/using/sending-later-and-reminders">Sending later and reminders</a></li>
-                    </ul>
-                  </details>
-                </li>
-                <li>
-                  <details class="docs-group">
-                    <summary>Channels and calls</summary>
-                    <ul>
-                      <li><a href="/using/channels-and-direct-messages">Channels and direct messages</a></li>
-                      <li><a href="/using/announcement-channels-slowmode-and-time-outs">Announcement channels, slowmode and time outs</a></li>
-                      <li><a href="/using/search-and-jump-to">Search and Jump to</a></li>
-                      <li><a href="/using/huddles-and-calls">Huddles and calls</a></li>
-                    </ul>
-                  </details>
-                </li>
-                <li>
-                  <details class="docs-group">
-                    <summary>Your settings</summary>
-                    <ul>
-                      <li><a href="/using/notifications">Notifications</a></li>
-                      <li><a href="/using/profile-status-and-settings">Profile, status and settings</a></li>
-                      <li><a href="/using/keyboard-shortcuts">Keyboard shortcuts</a></li>
-                    </ul>
-                  </details>
-                </li>
-              </ul>
-            </details>
-            <details class="docs-fold">
-              <summary>Running a workspace</summary>
-              <ul class="docs-fold-list">
-                <li><a href="/admin/">Overview</a></li>
-                <li>
-                  <details class="docs-group">
-                    <summary>People</summary>
-                    <ul>
-                      <li><a href="/admin/roles">Roles</a></li>
-                      <li><a href="/admin/bringing-people-in">Bringing people in</a></li>
-                      <li><a href="/admin/managing-people">Managing people</a></li>
-                      <li><a href="/admin/workspace-permissions">Workspace permissions</a></li>
-                    </ul>
-                  </details>
-                </li>
-                <li>
-                  <details class="docs-group">
-                    <summary>Moderation</summary>
-                    <ul>
-                      <li><a href="/admin/time-outs">Time outs</a></li>
-                      <li><a href="/admin/announcement-channels-and-slowmode">Announcement channels and slowmode</a></li>
-                      <li><a href="/admin/reported-messages">Reported messages</a></li>
-                      <li><a href="/admin/recent-changes">Recent changes</a></li>
-                    </ul>
-                  </details>
-                </li>
-                <li>
-                  <details class="docs-group">
-                    <summary>Settings and data</summary>
-                    <ul>
-                      <li><a href="/admin/workspace-settings">Workspace settings</a></li>
-                      <li><a href="/admin/welcome-message-and-getting-started">Welcome message and Getting started</a></li>
-                      <li><a href="/admin/groups-and-custom-emoji">Groups and custom emoji</a></li>
-                      <li><a href="/admin/gifs">GIFs</a></li>
-                      <li><a href="/admin/apps-and-integrations">Apps and integrations</a></li>
-                      <li><a href="/admin/history-copies-and-backups">History, copies and backups</a></li>
-                    </ul>
-                  </details>
-                </li>
-              </ul>
-            </details>
-            <details class="docs-fold">
-              <summary>Hosting OwnBase</summary>
-              <ul class="docs-fold-list">
-                <li><a href="/hosting/">Overview</a></li>
-                <li>
-                  <details class="docs-group">
-                    <summary>Run a server</summary>
-                    <ul>
-                      <li><a href="/hosting/windows-and-lan">Windows and LAN</a></li>
-                      <li><a href="/hosting/temporary-internet-sharing-with-cloudflare-tunnel">Temporary internet sharing with Cloudflare Tunnel</a></li>
-                      <li><a href="/hosting/docker-and-vps">Docker and VPS</a></li>
-                      <li><a href="/hosting/a-linux-server-with-systemd">A Linux server with systemd</a></li>
-                      <li><a href="/hosting/a-windows-server-as-a-service">A Windows server, as a service</a></li>
-                      <li><a href="/hosting/behind-a-reverse-proxy">Behind a reverse proxy</a></li>
-                    </ul>
-                  </details>
-                </li>
-                <li>
-                  <details class="docs-group">
-                    <summary>Calls, files and email</summary>
-                    <ul>
-                      <li><a href="/hosting/voice-and-huddles">Voice and huddles</a></li>
-                      <li><a href="/hosting/attachment-storage">Attachment storage</a></li>
-                      <li><a href="/hosting/email">Email</a></li>
-                      <li><a href="/hosting/link-previews">Link previews</a></li>
-                      <li><a href="/hosting/notifications-while-the-browser-is-closed">Notifications while the browser is closed</a></li>
-                    </ul>
-                  </details>
-                </li>
-                <li>
-                  <details class="docs-group">
-                    <summary>Data and backups</summary>
-                    <ul>
-                      <li><a href="/hosting/backups-restore-updates">Backups, restore, updates</a></li>
-                      <li><a href="/hosting/moving-in-from-slack">Moving in from Slack</a></li>
-                      <li><a href="/hosting/taking-your-data-out">Taking your data out</a></li>
-                      <li><a href="/hosting/deletion-and-retention">Deletion and retention</a></li>
-                      <li><a href="/hosting/changing-a-workspace-address-and-keeping-local-work">Changing a workspace address and keeping local work</a></li>
-                      <li><a href="/hosting/desktop-saved-sign-ins">Desktop saved sign-ins</a></li>
-                    </ul>
-                  </details>
-                </li>
-                <li>
-                  <details class="docs-group">
-                    <summary>People and access</summary>
-                    <ul>
-                      <li><a href="/hosting/invites">Invites</a></li>
-                      <li><a href="/hosting/who-may-join">Who may join</a></li>
-                      <li><a href="/hosting/guests">Guests</a></li>
-                      <li><a href="/hosting/user-groups">User groups</a></li>
-                      <li><a href="/hosting/a-plans-members">A plan&#39;s members</a></li>
-                      <li><a href="/hosting/password-hashing">Password hashing</a></li>
-                      <li><a href="/hosting/the-administrative-record">The administrative record</a></li>
-                    </ul>
-                  </details>
-                </li>
-                <li>
-                  <details class="docs-group">
-                    <summary>Apps and limits</summary>
-                    <ul>
-                      <li><a href="/hosting/integration-delivery">Integration delivery</a></li>
-                      <li><a href="/hosting/request-limits">Request limits</a></li>
-                      <li><a href="/hosting/current-boundaries">Current boundaries</a></li>
-                    </ul>
-                  </details>
-                </li>
-                <li>
-                  <details class="docs-group">
-                    <summary>Enterprise</summary>
-                    <ul>
-                      <li><a href="/hosting/an-enterprise-license">An Enterprise license</a></li>
-                      <li><a href="/hosting/hosting-workspaces-for-others">Hosting workspaces for others</a></li>
-                    </ul>
-                  </details>
-                </li>
-              </ul>
-            </details>
-            <details class="docs-fold" open>
-              <summary>Integration API contract</summary>
-              <ul class="docs-fold-list">
-                <li><a href="/integrations/">Overview</a></li>
-                <li>
-                  <details class="docs-group" open>
-                    <summary>Start here</summary>
-                    <ul>
-                      <li><a href="/integrations/setting-up-an-app">Setting up an app</a></li>
-                      <li><a href="/integrations/identifiers">Identifiers</a></li>
-                      <li><a href="/integrations/verifying-requests-from-this-server" aria-current="page">Verifying requests from this server</a></li>
-                      <li><a href="/integrations/web-api-methods">Web API methods</a></li>
-                    </ul>
-                  </details>
-                </li>
-                <li>
-                  <details class="docs-group">
-                    <summary>Ways in and out</summary>
-                    <ul>
-                      <li><a href="/integrations/incoming-webhooks">Incoming webhooks</a></li>
-                      <li><a href="/integrations/slash-commands">Slash commands</a></li>
-                      <li><a href="/integrations/events">Events</a></li>
-                      <li><a href="/integrations/socket-mode">Socket Mode</a></li>
-                      <li><a href="/integrations/the-native-client-protocol">The native client protocol</a></li>
-                    </ul>
-                  </details>
-                </li>
-                <li>
-                  <details class="docs-group">
-                    <summary>Messages and forms</summary>
-                    <ul>
-                      <li><a href="/integrations/interactive-buttons">Interactive buttons</a></li>
-                      <li><a href="/integrations/modals">Modals</a></li>
-                      <li><a href="/integrations/block-kit">Block Kit</a></li>
-                      <li><a href="/integrations/gifs">GIFs</a></li>
-                    </ul>
-                  </details>
-                </li>
-              </ul>
-            </details>
+        <button class="docs-nav-toggle" type="button" aria-expanded="true" aria-controls="docs-guides" hidden>Menu</button>
+        <div id="docs-guides" class="docs-side-body">
+        <details class="docs-pick">
+          <summary aria-label="Choose a guide">
+            <span class="docs-pick-icon"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0V7ZM12 16v5"/></svg></span>
+            <span class="docs-pick-text"><span>Integration API contract</span><small>Apps, bots and webhooks</small></span>
+            <svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 9 4-4 4 4M8 15l4 4 4-4"/></svg>
+          </summary>
+          <ul class="docs-pick-menu">
+            <li><a href="/using/">
+            <span class="docs-pick-icon"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-10.9 6.7L4 19.5l1.3-4.6A7.5 7.5 0 1 1 20 11.5Z"/></svg></span>
+            <span class="docs-pick-text"><span>Using OwnBase</span><small>Messages, calls and settings</small></span>
+            </a></li>
+            <li><a href="/admin/">
+            <span class="docs-pick-icon"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 4.4 3 8.2 7 9.5 4-1.3 7-5.1 7-9.5V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg></span>
+            <span class="docs-pick-text"><span>Running a workspace</span><small>Roles, invites and moderation</small></span>
+            </a></li>
+            <li><a href="/hosting/">
+            <span class="docs-pick-icon"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="7" rx="1.5"/><rect x="4" y="13" width="16" height="7" rx="1.5"/><path d="M8 7.5h.01M8 16.5h.01"/></svg></span>
+            <span class="docs-pick-text"><span>Hosting OwnBase</span><small>Servers, backups and limits</small></span>
+            </a></li>
+            <li><a href="/integrations/" aria-current="true">
+            <span class="docs-pick-icon"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0V7ZM12 16v5"/></svg></span>
+            <span class="docs-pick-text"><span>Integration API contract</span><small>Apps, bots and webhooks</small></span>
+            </a></li>
+          </ul>
+        </details>
+        <nav class="docs-nav" aria-label="Integration API contract">
+          <ul class="docs-tree">
+            <li><a href="/integrations/">Overview</a></li>
+            <li>
+              <details class="docs-group" open>
+                <summary>Start here<svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+                <ul>
+                  <li><a href="/integrations/setting-up-an-app">Setting up an app</a></li>
+                  <li><a href="/integrations/identifiers">Identifiers</a></li>
+                  <li><a href="/integrations/verifying-requests-from-this-server" aria-current="page">Verifying requests from this server</a></li>
+                  <li><a href="/integrations/web-api-methods">Web API methods</a></li>
+                </ul>
+              </details>
+            </li>
+            <li>
+              <details class="docs-group">
+                <summary>Ways in and out<svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+                <ul>
+                  <li><a href="/integrations/incoming-webhooks">Incoming webhooks</a></li>
+                  <li><a href="/integrations/slash-commands">Slash commands</a></li>
+                  <li><a href="/integrations/events">Events</a></li>
+                  <li><a href="/integrations/socket-mode">Socket Mode</a></li>
+                  <li><a href="/integrations/the-native-client-protocol">The native client protocol</a></li>
+                </ul>
+              </details>
+            </li>
+            <li>
+              <details class="docs-group">
+                <summary>Messages and forms<svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+                <ul>
+                  <li><a href="/integrations/interactive-buttons">Interactive buttons</a></li>
+                  <li><a href="/integrations/modals">Modals</a></li>
+                  <li><a href="/integrations/block-kit">Block Kit</a></li>
+                  <li><a href="/integrations/gifs">GIFs</a></li>
+                </ul>
+              </details>
+            </li>
+          </ul>
         </nav>
+        </div>
       </aside>
 
+      <aside class="docs-toc" aria-label="On this page">
+        <p class="docs-toc-foot"><a href="https://github.com/Blazeiscoding/OwnBase/edit/main/docs/INTEGRATIONS.md"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>Edit this page on GitHub</a></p>
+      </aside>
       <main id="main" class="docs-main">
-        <p class="docs-crumb"><a href="/">Docs</a> /<a href="/integrations/">Integration API contract</a></p>
+        <nav class="docs-crumb" aria-label="Breadcrumb"><a href="/">Docs</a><svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><a href="/integrations/">Integration API contract</a><svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><span>Start here</span></nav>
         <article class="doc">
         <h1 id="verifying-requests-from-this-server">Verifying requests from this server</h1>
         
@@ -295,9 +150,19 @@ not call a private or loopback address; start it with <code>--allow-private-hook
 for an app running on the same network.</p>
         </article>
         <nav class="docs-pager" aria-label="Pages"><a class="docs-prev" href="/integrations/identifiers"><span>Previous</span>Identifiers</a><a class="docs-next" href="/integrations/web-api-methods"><span>Next</span>Web API methods</a></nav>
-        <p class="docs-source">This page is made from <a href="https://github.com/Blazeiscoding/OwnBase/blob/main/docs/INTEGRATIONS.md#verifying-requests-from-this-server">docs/INTEGRATIONS.md</a>.</p>
+        <p class="docs-edit"><a href="https://github.com/Blazeiscoding/OwnBase/edit/main/docs/INTEGRATIONS.md"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>Edit this page on GitHub</a></p>
       </main>
     </div>
+
+    <dialog class="docs-search" aria-label="Search the docs">
+      <div class="docs-search-box">
+        <svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg>
+        <input id="docs-query" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off" spellcheck="false" />
+        <kbd>Esc</kbd>
+      </div>
+      <p class="docs-status" aria-live="polite"></p>
+      <div class="docs-results" hidden></div>
+    </dialog>
 
     <footer class="end guide-foot">
       <div class="footer wrap">

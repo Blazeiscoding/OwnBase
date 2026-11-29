@@ -1,131 +1,435 @@
 /*
- * The docs at docs.ownbase.site, on top of site.css. scripts/generate-docs-site.mjs
- * writes the pages from the guides in docs/. The header stays at the top; under
- * it, the guides on the left, the page in the middle, its headings on the
- * right. Both side columns fit the window under the header and scroll on their
- * own, without handing the scroll on to the page. Narrower, the headings go
- * above the page, and on a phone the guides fold away and the header scrolls.
+ * The docs at docs.ownbase.site, on top of site.css (its fonts, colours and
+ * footer). scripts/generate-docs-site.mjs writes the pages from the guides in
+ * docs/. A white page under a thin header that stays at the top, with search
+ * as a box that opens over the page; under the header, a guide picker and that
+ * one guide's sections on the left, the page in the middle, and its headings
+ * on the right. Both side columns fit the window under the header and scroll
+ * on their own without handing the scroll on to the page. Narrower, the
+ * headings go above the page, and on a phone the sections fold away.
  */
 
 .docs-body {
-  --link: #a8430b;
-  /* The header's height, and where the side columns stop under it. */
-  --head: 72px;
-  --stick: calc(var(--head) + 24px);
+  --head: 64px;
+  --soft: #e7e8ef;
+  --hover: rgb(29 27 51 / 0.05);
+  --current: rgb(29 27 51 / 0.07);
+  --link: #b4470f;
+  background: #fff;
 }
 
-.docs-body .guide-head {
+.icon {
+  flex: none;
+}
+
+/* The header. */
+.dh {
   position: sticky;
   top: 0;
-  z-index: 10;
+  z-index: 20;
+  border-bottom: 1px solid var(--soft);
+  background: rgb(255 255 255 / 0.9);
+  backdrop-filter: blur(10px);
 }
-.docs-body .guide-head .nav {
+.dh-in {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 1560px;
   height: var(--head);
+  margin: 0 auto;
+  padding: 0 24px;
 }
-.nav-links a[aria-current="page"] {
+.dh-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin-right: 20px;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+.dh-docs {
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+  color: var(--ink-3);
+  font-weight: 500;
+}
+.dh-links {
+  display: flex;
+  gap: 2px;
+}
+.dh-links a {
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: var(--ink-2);
+  font-size: 14.5px;
+  text-decoration: none;
+}
+.dh-links a:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.dh-search:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 260px;
+  height: 36px;
+  margin-left: auto;
+  padding: 0 6px 0 11px;
+  border: 1px solid var(--soft);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink-3);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.dh-search:hover {
+  border-color: var(--line);
+  color: var(--ink-2);
+}
+.dh-search kbd,
+.docs-search-box kbd {
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 1px solid var(--soft);
+  border-radius: 5px;
+  background: #fff;
+  color: var(--ink-3);
+  font: 500 12px var(--font);
+}
+.dh-get {
+  margin-left: 8px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--night);
   color: #fff;
-  background: rgb(255 255 255 / 0.12);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.dh-get:hover {
+  background: var(--dusk);
+}
+/* Without the script there is no search box, so the button goes right. */
+.dh-search[hidden] + .dh-get {
+  margin-left: auto;
 }
 
+/* The three columns, the outer two fitting the window under the header. */
 .docs {
   display: grid;
-  grid-template-columns: 250px minmax(0, 1fr) 220px;
+  grid-template-columns: 264px minmax(0, 1fr) 232px;
   grid-template-areas: "side main toc";
-  gap: 48px;
+  gap: 56px;
   align-items: start;
-  padding-block: 40px var(--section);
+  max-width: 1560px;
+  margin: 0 auto;
+  padding: 0 24px var(--section);
 }
-/*
- * The search box stays put and the list of guides under it takes the rest of
- * the window, scrolling inside itself. No overflow on the column itself: the
- * search results open wider than it.
- */
+.docs:not(:has(.docs-toc)) {
+  grid-template-columns: 264px minmax(0, 1fr);
+  grid-template-areas: "side main";
+}
 .docs-side {
   grid-area: side;
   position: sticky;
-  top: var(--stick);
+  top: var(--head);
   display: flex;
   flex-direction: column;
-  max-height: calc(100dvh - var(--stick) - 24px);
+  max-height: calc(100dvh - var(--head));
+  padding-top: 28px;
+}
+.docs-side-body:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 .docs-main {
   grid-area: main;
   min-width: 0;
-  max-width: 780px;
+  max-width: 760px;
+  padding-top: 36px;
 }
 .docs-toc {
   grid-area: toc;
   position: sticky;
-  top: var(--stick);
-  max-height: calc(100dvh - var(--stick) - 24px);
+  top: var(--head);
+  max-height: calc(100dvh - var(--head));
   overflow-y: auto;
   overscroll-behavior: contain;
+  padding: 36px 0 24px;
   font-size: 14px;
 }
 
-/* Search. Results open over the page, wider than the column they start in. */
-.docs-search {
+/* The guide picker, and the menu that opens under it over the sections. */
+.docs-pick {
   position: relative;
   flex: none;
-  margin-bottom: 16px;
+  margin-bottom: 18px;
 }
-.docs-search input {
-  width: 100%;
-  height: 44px;
-  padding: 0 14px;
-  border: 1px solid var(--line);
+.docs-pick > summary,
+.docs-pick-menu a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  color: var(--ink);
+  text-decoration: none;
+  list-style: none;
+  cursor: pointer;
+}
+.docs-pick > summary::-webkit-details-marker {
+  display: none;
+}
+.docs-pick > summary {
+  border: 1px solid var(--soft);
+}
+.docs-pick > summary:hover,
+.docs-pick[open] > summary {
+  border-color: var(--line);
+  background: var(--paper);
+}
+.docs-pick > summary > .icon {
+  margin-left: auto;
+  color: var(--ink-3);
+}
+.docs-pick-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--soft);
   border-radius: 8px;
   background: #fff;
+  color: var(--host);
+}
+.docs-pick-text {
+  display: grid;
+  min-width: 0;
+  line-height: 1.3;
+}
+.docs-pick-text span {
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.docs-pick-text small {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.docs-pick-menu {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  padding: 6px;
+  border: 1px solid var(--soft);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 16px 40px rgb(29 27 51 / 0.14);
+}
+.docs-pick-menu a:hover {
+  background: var(--hover);
+}
+.docs-pick-menu a[aria-current="true"] {
+  background: var(--current);
+}
+
+/* One guide's sections: its groups, unfolded where the open page is. */
+.docs-nav {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 4px 24px 0;
+}
+.docs-tree a,
+.docs-group > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: var(--ink-2);
+  font-size: 14.5px;
+  line-height: 1.4;
+  text-decoration: none;
+}
+.docs-tree a:hover,
+.docs-group > summary:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.docs-tree a[aria-current="page"] {
+  background: var(--current);
+  color: var(--ink);
+  font-weight: 600;
+}
+.docs-group {
+  margin-top: 2px;
+}
+.docs-group > summary {
+  justify-content: space-between;
+  color: var(--ink);
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+.docs-group > summary::-webkit-details-marker {
+  display: none;
+}
+.docs-group > summary .icon {
+  color: var(--ink-3);
+  transition: transform 0.15s ease;
+}
+.docs-group[open] > summary .icon {
+  transform: rotate(90deg);
+}
+.docs-group ul {
+  margin: 2px 0 8px 10px;
+  padding-left: 8px;
+  border-left: 1px solid var(--soft);
+}
+.docs-tree-guide .icon {
+  color: var(--host);
+}
+
+/* On this page, then the link to edit it. */
+.docs-toc-title {
+  margin-bottom: 10px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.docs-toc ul {
+  border-left: 1px solid var(--soft);
+}
+.docs-toc ul a {
+  display: block;
+  margin-left: -1px;
+  padding: 4px 0 4px 14px;
+  border-left: 1px solid transparent;
+  color: var(--ink-3);
+  line-height: 1.45;
+  text-decoration: none;
+}
+.docs-toc .toc-4 a {
+  padding-left: 26px;
+}
+.docs-toc ul a:hover {
+  color: var(--ink);
+}
+.docs-toc ul a[aria-current="true"] {
+  border-left-color: var(--ink);
+  color: var(--ink);
+}
+.docs-toc-foot {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--soft);
+}
+.docs-toc ul + .docs-toc-foot {
+  margin-top: 24px;
+}
+.docs-toc-foot a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-3);
+  text-decoration: none;
+}
+.docs-toc-foot a:hover {
+  color: var(--ink);
+}
+
+/* Search: a box over the page, opened from the header or with Ctrl+K. */
+.docs-search {
+  width: min(640px, calc(100vw - 32px));
+  max-height: min(72vh, 680px);
+  margin: 12vh auto auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--soft);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 28px 72px rgb(29 27 51 / 0.24);
+}
+.docs-search[open] {
+  display: flex;
+  flex-direction: column;
+}
+.docs-search::backdrop {
+  background: rgb(247 248 251 / 0.7);
+  backdrop-filter: blur(3px);
+}
+.docs-search-box {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--soft);
+  color: var(--ink-3);
+}
+.docs-search-box input {
+  flex: 1;
+  min-width: 0;
+  height: 54px;
+  border: 0;
+  outline: 0;
+  background: none;
   color: var(--ink);
   font: inherit;
-  font-size: 15px;
+  font-size: 16px;
 }
-.docs-search input:focus-visible {
-  outline-offset: 0;
+.docs-search-box input::-webkit-search-cancel-button {
+  display: none;
 }
 .docs-status:empty {
   display: none;
 }
 .docs-status {
-  margin-top: 8px;
+  flex: none;
+  padding: 10px 16px 0;
   color: var(--ink-3);
-  font-size: 14px;
-  line-height: 1.4;
+  font-size: 13px;
 }
 .docs-results {
-  position: absolute;
-  z-index: 5;
-  top: 52px;
-  left: 0;
-  width: min(560px, calc(100vw - 2 * var(--gutter)));
-  max-height: min(70vh, 640px);
+  min-height: 0;
   overflow-y: auto;
-  padding: 8px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: #fff;
-  box-shadow: 0 18px 48px rgb(29 27 51 / 0.18);
+  overscroll-behavior: contain;
+  padding: 6px 8px 8px;
 }
 .docs-hit-page + .docs-hit-page {
   margin-top: 6px;
   padding-top: 6px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--soft);
 }
 .docs-hit-title {
   padding: 6px 10px 2px;
   color: var(--ink-3);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
 }
 .docs-results a {
   display: block;
   padding: 8px 10px;
-  border-radius: 6px;
+  border-radius: 8px;
+  color: var(--ink);
   text-decoration: none;
 }
 .docs-results a:hover,
 .docs-results a:focus-visible {
-  background: var(--fog);
+  outline: none;
+  background: var(--current);
 }
 .docs-hit-heading {
   display: block;
@@ -146,145 +450,30 @@
   color: inherit;
 }
 
-/*
- * The guides, one fold each, the open page's guide unfolded. The list scrolls
- * inside the column; on a phone docs.js folds it under the Guides button.
- */
-.docs-nav {
-  flex: 0 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-right: 4px;
-}
-.docs-fold + .docs-fold {
-  margin-top: 2px;
-}
-.docs-fold > summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
-  border-radius: 6px;
-  color: var(--ink);
-  font-size: 15px;
-  font-weight: 620;
-  line-height: 1.35;
-  list-style: none;
-  cursor: pointer;
-}
-.docs-fold > summary::-webkit-details-marker {
-  display: none;
-}
-.docs-fold > summary::before {
-  content: "";
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-right: 1.5px solid var(--ink-3);
-  border-bottom: 1.5px solid var(--ink-3);
-  transform: rotate(-45deg);
-  transition: transform 0.15s ease;
-}
-.docs-fold[open] > summary::before {
-  transform: rotate(45deg);
-}
-.docs-fold > summary:hover {
-  background: rgb(29 27 51 / 0.06);
-}
-.docs-fold-list {
-  margin: 2px 0 10px 13px;
-  padding-left: 8px;
-  border-left: 1px solid var(--line);
-}
-/* A guide's groups: quieter than a guide, with their sections under them. */
-.docs-group > summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 10px;
-  border-radius: 6px;
-  color: var(--ink-2);
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.35;
-  list-style: none;
-  cursor: pointer;
-}
-.docs-group > summary::-webkit-details-marker {
-  display: none;
-}
-.docs-group > summary::before {
-  content: "";
-  flex: none;
-  width: 5px;
-  height: 5px;
-  border-right: 1.5px solid var(--ink-3);
-  border-bottom: 1.5px solid var(--ink-3);
-  transform: rotate(-45deg);
-  transition: transform 0.15s ease;
-}
-.docs-group[open] > summary::before {
-  transform: rotate(45deg);
-}
-.docs-group > summary:hover {
-  color: var(--ink);
-  background: rgb(29 27 51 / 0.06);
-}
-.docs-group ul {
-  margin: 0 0 6px 12px;
-}
-.docs-group a {
-  font-size: 14.5px;
-}
-.docs-nav a,
-.docs-toc a {
-  display: block;
-  padding: 5px 10px;
-  border-radius: 6px;
-  color: var(--ink-2);
-  font-size: 15px;
-  line-height: 1.35;
-  text-decoration: none;
-}
-.docs-nav a:hover,
-.docs-toc a:hover {
-  color: var(--ink);
-  background: rgb(29 27 51 / 0.06);
-}
-.docs-nav a[aria-current="page"] {
-  background: #fff;
-  color: var(--ink);
-  font-weight: 600;
-  box-shadow: inset 3px 0 0 var(--host);
-}
-.docs-toc-title {
-  margin: 0 0 6px 10px;
-  color: var(--ink-3);
-  font-size: 13px;
-  font-weight: 650;
-}
-.docs-toc a {
-  font-size: 14px;
-}
-.docs-toc .toc-4 a {
-  padding-left: 22px;
-}
-
 /* The page. */
 .docs-crumb {
-  margin-bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
   color: var(--ink-3);
   font-size: 14px;
 }
 .docs-crumb a {
   color: inherit;
-  text-underline-offset: 3px;
+  text-decoration: none;
+}
+.docs-crumb a:hover {
+  color: var(--ink);
+}
+.docs-crumb span {
+  color: var(--ink);
 }
 .doc {
   color: var(--ink-2);
-  font-size: 16.5px;
-  line-height: 1.65;
+  font-size: 16px;
+  line-height: 1.75;
 }
 .doc :where(h1, h2, h3, h4, h5) {
   margin: 0;
@@ -292,24 +481,24 @@
   font-weight: 650;
   line-height: 1.2;
   letter-spacing: -0.02em;
-  scroll-margin-top: calc(var(--head) + 16px);
+  scroll-margin-top: calc(var(--head) + 20px);
   text-wrap: balance;
 }
 .doc h1 {
-  font-size: clamp(32px, 4vw, 44px);
+  font-size: clamp(32px, 3.4vw, 40px);
   letter-spacing: -0.035em;
 }
 .doc h2 {
-  margin-top: 48px;
-  font-size: clamp(23px, 2.2vw, 28px);
+  margin-top: 52px;
+  font-size: 24px;
 }
 .doc h3 {
   margin-top: 36px;
-  font-size: 20px;
+  font-size: 19px;
 }
 .doc :where(h4, h5) {
   margin-top: 28px;
-  font-size: 17px;
+  font-size: 16.5px;
 }
 .doc-anchor {
   margin-left: 0.35em;
@@ -322,8 +511,11 @@
 .doc-anchor:focus-visible {
   opacity: 1;
 }
-.doc :where(p, ul, ol, pre, blockquote, .doc-table) {
-  margin: 16px 0 0;
+.doc :where(p, ul, ol, pre, blockquote, .doc-table, .code) {
+  margin: 18px 0 0;
+}
+.doc h1 + * {
+  margin-top: 20px;
 }
 .docs-lede {
   color: var(--ink-2);
@@ -331,6 +523,7 @@
 }
 .doc a {
   color: var(--link);
+  text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
 .doc strong {
@@ -349,66 +542,100 @@
 .doc li + li {
   margin-top: 6px;
 }
-.doc li > :where(p, ul, ol, pre, .doc-table):first-child {
+.doc li > :where(p, ul, ol, pre, .doc-table, .code):first-child {
   margin-top: 0;
 }
 .doc li::marker {
   color: var(--ink-3);
 }
 /*
- * Unlike the landing page's short commands, these can be long: let them wrap,
- * inside a word only when nothing else fits, so table columns do not shrink
- * to break --storage-limit-mb after its dashes.
+ * Long commands and flags wrap, inside a word only when nothing else fits, so
+ * table columns do not shrink to break --storage-limit-mb after its dashes.
  */
 .doc :where(p, li, td, th, h1, h2, h3, h4) code {
+  padding: 0.12em 0.36em;
+  border: 1px solid var(--soft);
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 0.86em;
   white-space: normal;
   overflow-wrap: break-word;
 }
-.doc :where(h1, h2, h3, h4, td, th) code {
-  font-size: 0.86em;
-  padding: 0.12em 0.38em;
-  border-radius: 4px;
-  background: rgb(29 27 51 / 0.07);
+.code {
+  position: relative;
 }
 .doc pre {
   overflow-x: auto;
   padding: 16px 18px;
-  border-radius: 8px;
-  background: var(--deep);
-  color: #e9e8f2;
-  font-size: 14px;
-  line-height: 1.6;
+  border: 1px solid var(--soft);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13.5px;
+  line-height: 1.65;
   tab-size: 2;
+}
+.code pre {
+  margin: 0;
+}
+.code-copy {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--soft);
+  border-radius: 7px;
+  background: #fff;
+  color: var(--ink-3);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.code:hover .code-copy,
+.code-copy:focus-visible,
+.code-copy[data-done] {
+  opacity: 1;
+}
+@media (hover: none) {
+  .code-copy {
+    opacity: 1;
+  }
+}
+.code-copy:hover {
+  color: var(--ink);
 }
 .doc blockquote {
   margin-left: 0;
-  padding-left: 16px;
-  border-left: 3px solid var(--line);
+  padding: 2px 0 2px 16px;
+  border-left: 3px solid var(--soft);
 }
 .doc-table {
   overflow-x: auto;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--paper);
+  border: 1px solid var(--soft);
+  border-radius: 10px;
 }
 .doc table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 15px;
-  line-height: 1.5;
+  font-size: 14.5px;
+  line-height: 1.55;
 }
 .doc :where(th, td) {
   /* Narrow columns would stack a word to a line; the box scrolls instead. */
   min-width: 14ch;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--line);
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--soft);
   text-align: left;
   vertical-align: top;
 }
 .doc th {
+  background: var(--paper);
   color: var(--ink);
-  font-weight: 620;
-  background: #fff;
+  font-weight: 600;
 }
 .doc tr:last-child td {
   border-bottom: 0;
@@ -423,6 +650,7 @@
   columns: 2 260px;
   column-gap: 32px;
 }
+
 /* A guide's overview: its sections under their groups, side by side. */
 .docs-groups {
   display: grid;
@@ -432,39 +660,60 @@
 .doc .docs-groups h3 {
   margin-top: 20px;
   color: var(--ink-3);
-  font-size: 14px;
-  font-weight: 650;
+  font-size: 13.5px;
+  font-weight: 600;
   letter-spacing: 0;
 }
 .doc .docs-groups ul {
-  margin-top: 8px;
+  margin-top: 6px;
   padding-left: 0;
   list-style: none;
 }
 .doc .docs-groups li + li {
-  margin-top: 4px;
+  margin-top: 2px;
+}
+.doc .docs-groups a {
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.doc .docs-groups a:hover {
+  color: var(--link);
+  text-decoration: underline;
 }
 
 /* The home page: one card per guide, the whole card a link to it. */
 .docs-guides {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 16px;
-  margin-top: 32px;
+  margin-top: 36px;
 }
 .docs-guide {
   position: relative;
-  padding: 20px 22px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--paper);
+  padding: 22px;
+  border: 1px solid var(--soft);
+  border-radius: 12px;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 .docs-guide:hover {
-  border-color: var(--ink-3);
+  border-color: var(--line);
+  box-shadow: 0 8px 24px rgb(29 27 51 / 0.07);
+}
+.docs-guide-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  margin-bottom: 14px;
+  border: 1px solid var(--soft);
+  border-radius: 9px;
+  color: var(--host);
 }
 .doc .docs-guide h2 {
   margin: 0;
-  font-size: 20px;
+  font-size: 18px;
 }
 .docs-guide h2 a {
   color: var(--ink);
@@ -484,38 +733,38 @@
   outline-offset: 2px;
 }
 .doc .docs-guide p {
-  margin-top: 8px;
-  font-size: 15px;
-  line-height: 1.5;
+  margin-top: 6px;
+  font-size: 14.5px;
+  line-height: 1.55;
 }
 .doc .docs-guide-count {
   color: var(--ink-3);
-  font-size: 14px;
+  font-size: 13.5px;
 }
 
 .docs-pager {
   display: flex;
   gap: 16px;
-  margin-top: 56px;
+  margin-top: 64px;
 }
 .docs-pager a {
   flex: 1 1 0;
   min-width: 0;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--paper);
+  padding: 14px 18px;
+  border: 1px solid var(--soft);
+  border-radius: 10px;
   color: var(--ink);
   font-weight: 600;
   line-height: 1.35;
   text-decoration: none;
 }
 .docs-pager a:hover {
-  border-color: var(--ink-3);
+  border-color: var(--line);
+  background: var(--paper);
 }
 .docs-pager span {
   display: block;
-  margin-bottom: 2px;
+  margin-bottom: 3px;
   color: var(--ink-3);
   font-size: 13px;
   font-weight: 500;
@@ -524,20 +773,24 @@
   margin-left: auto;
   text-align: right;
 }
-.docs-source {
-  margin-top: 24px;
-  color: var(--ink-3);
+/* On a phone, where On this page is not shown, the edit link ends the page. */
+.docs-edit {
+  display: none;
+  margin-top: 28px;
   font-size: 14px;
 }
-.docs-source a {
-  color: inherit;
-  text-underline-offset: 3px;
+.docs-edit a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-3);
+  text-decoration: none;
 }
 
 /* Headings above the page once there is no room beside it. */
 @media (max-width: 1200px) {
   .docs {
-    grid-template-columns: 240px minmax(0, 1fr);
+    grid-template-columns: 248px minmax(0, 1fr);
     grid-template-areas:
       "side toc"
       "side main";
@@ -549,44 +802,65 @@
   .docs-toc {
     position: static;
     max-height: none;
-    max-width: 780px;
-    margin-bottom: 32px;
-    padding: 14px 8px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--paper);
+    max-width: 760px;
+    margin-top: 36px;
+    padding: 14px 16px;
+    border: 1px solid var(--soft);
+    border-radius: 10px;
   }
   .docs-toc ul {
     columns: 2 220px;
+    border-left: 0;
+  }
+  .docs-toc ul a {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .docs-toc .toc-4 a {
+    padding-left: 12px;
+  }
+  .docs-main {
+    padding-top: 24px;
+  }
+}
+
+@media (max-width: 1000px) {
+  .dh-links {
+    display: none;
   }
 }
 
 @media (max-width: 860px) {
-  /* A phone's window is short: the header scrolls away with the page. */
-  .docs-body {
-    --head: 0px;
+  .dh-in {
+    padding: 0 var(--gutter);
   }
-  .docs-body .guide-head {
-    position: static;
+  .dh-brand {
+    margin-right: 0;
   }
-  .docs-body .guide-head .nav {
-    height: 72px;
+  .dh-search:not([hidden]) {
+    width: auto;
+    padding-right: 11px;
+  }
+  .dh-search kbd,
+  .dh-search span {
+    display: none;
   }
   .docs {
     display: block;
-    padding-top: 20px;
+    padding: 20px var(--gutter) var(--section);
   }
   .docs-side {
     position: static;
     display: block;
     max-height: none;
-    margin-bottom: 28px;
+    margin-bottom: 8px;
+    padding-top: 0;
   }
   /* The [hidden] attribute shows and hides these, so neither sets display. */
   .docs-nav-toggle {
     width: 100%;
     padding: 10px 14px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--soft);
     border-radius: 8px;
     background: var(--paper);
     color: var(--ink);
@@ -609,21 +883,33 @@
     margin-top: 9px;
     transform: rotate(-135deg);
   }
+  .docs-side-body:not([hidden]) {
+    display: block;
+    margin-top: 10px;
+  }
   .docs-nav {
     overflow: visible;
-    margin-top: 8px;
-    padding: 8px 4px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--paper);
+    padding: 0;
   }
-  .docs-results {
-    width: 100%;
+  .docs-toc {
+    display: none;
+  }
+  .docs-edit {
+    display: block;
+  }
+  .docs-main {
+    padding-top: 20px;
   }
   .docs-pager {
     flex-direction: column;
   }
   .docs-next {
     margin-left: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .dh-get {
+    display: none;
   }
 }

@@ -184,22 +184,58 @@ test("each search result leads to its heading", () => {
   }
 });
 
-test("the sidebar unfolds only the open page's guide, and lists each guide once", () => {
+test("the sidebar shows one guide: the picker names all four, the tree only that one", () => {
+  const titles = GUIDES.map((guide) => byFolder(guide.folder));
   for (const [path, html] of pages) {
-    const folds = [...html.matchAll(/<details class="docs-fold"( open)?>\s*<summary>([^<]+)</g)];
-    assert.deepEqual(
-      folds.map((m) => m[2]),
-      GUIDES.map((guide) => byFolder(guide.folder)),
-      `${path} lists the guides in order`,
-    );
-    const open = folds.filter((m) => m[1]).map((m) => m[2]);
     const folder = path.includes("/") ? path.split("/")[0] : null;
-    assert.deepEqual(open, folder ? [byFolder(folder)] : [], `${path} unfolds ${open}`);
+    // The picker: every guide in order, this page's guide marked and shown.
+    const menu = /<ul class="docs-pick-menu">([^]*?)<\/ul>/.exec(html)[1];
+    const picks = [
+      ...menu.matchAll(
+        /<li><a href="([^"]+)"( aria-current="true")?>[^]*?<span class="docs-pick-text"><span>([^<]+)</g,
+      ),
+    ];
+    assert.deepEqual(
+      picks.map((m) => m[3]),
+      titles,
+      `${path} picker`,
+    );
+    assert.deepEqual(
+      picks.filter((m) => m[2]).map((m) => m[1]),
+      folder ? [`/${folder}/`] : [],
+      `${path} marks its guide`,
+    );
+    const shown = /<summary aria-label="Choose a guide">[^]*?<span>([^<]+)</.exec(html)[1];
+    assert.equal(shown, folder ? byFolder(folder) : "All guides", `${path} shows its guide`);
+    // The tree: that guide's pages only, or the guides where there is none.
+    const tree = /<ul class="docs-tree">([^]*)<\/ul>\s*<\/nav>/.exec(html)[1];
+    const hrefs = [...tree.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+    if (!folder) {
+      assert.deepEqual(
+        hrefs,
+        GUIDES.map((guide) => `/${guide.folder}/`),
+        `${path} tree`,
+      );
+      continue;
+    }
+    assert.ok(
+      hrefs.every((href) => href.startsWith(`/${folder}/`)),
+      `${path} tree`,
+    );
+    assert.equal(
+      hrefs.length,
+      GUIDES.find((g) => g.folder === folder).groups.flatMap(([, s]) => s).length + 1,
+    );
     // A section page unfolds the one group holding its row; an overview, none.
-    const groups = [...html.matchAll(/<details class="docs-group" open>([^]*?)<\/details>/g)];
-    const section = folder && !path.endsWith("index.html");
+    const groups = [...tree.matchAll(/<details class="docs-group" open>([^]*?)<\/details>/g)];
+    const section = !path.endsWith("index.html");
     assert.equal(groups.length, section ? 1 : 0, `${path} unfolds ${groups.length} groups`);
     if (section) assert.match(groups[0][1], /aria-current="page"/, `${path} marks its row`);
+    // The breadcrumb names the guide and, on a section page, its group.
+    const crumb = /<nav class="docs-crumb"[^]*?<\/nav>/.exec(html)[0];
+    assert.ok(crumb.includes(`>${byFolder(folder)}</a>`), `${path} crumb`);
+    if (section)
+      assert.match(crumb, /<span>[^<]+<\/span><\/nav>$/, `${path} crumb names its group`);
   }
 });
 
