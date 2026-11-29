@@ -1,0 +1,212 @@
+<!doctype html>
+<!-- Written by scripts/generate-docs-site.mjs from docs/USING.md. Edit that, not this. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sending later and reminders · Using OwnBase · OwnBase docs</title>
+    <meta name="description" content="Everyday OwnBase for members: messages, threads, channels, calls, voice messages, search and notifications." />
+    <link rel="canonical" href="https://docs.ownbase.site/using/sending-later-and-reminders" />
+    <meta property="og:title" content="Sending later and reminders · Using OwnBase · OwnBase docs" />
+    <meta property="og:description" content="Everyday OwnBase for members: messages, threads, channels, calls, voice messages, search and notifications." />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://docs.ownbase.site/using/sending-later-and-reminders" />
+    <meta property="og:site_name" content="OwnBase" />
+    <meta property="og:image" content="https://ownbase.site/og.png?v=2" />
+    <meta name="theme-color" content="#0b0a20" />
+    <link rel="preload" href="/fonts/onest-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="icon" href="/ownbase.svg?v=2" type="image/svg+xml" />
+    <link rel="stylesheet" href="/site.css?v=cf135c9b61" />
+    <link rel="stylesheet" href="/docs.css?v=30dafeac35" />
+    <script src="/docs.js?v=c3f3b52d9d" defer></script>
+  </head>
+  <body class="docs-body" data-search="/search.json?v=a939789cad" data-guide="using">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="guide-head">
+      <nav class="nav wrap" aria-label="Main">
+        <a class="brand" href="https://ownbase.site/">
+          <img src="/ownbase.svg?v=2" alt="" width="32" height="32" />
+          <span>OwnBase</span>
+          <span class="alpha">Alpha</span>
+        </a>
+        <ul class="nav-links">
+          <li><a href="https://ownbase.site/#host">Hosting</a></li>
+          <li><a href="https://ownbase.site/host">Guide</a></li>
+          <li><a href="/" aria-current="page">Docs</a></li>
+          <li><a href="https://ownbase.site/#download">Download</a></li>
+          <li><a href="https://github.com/Blazeiscoding/OwnBase">GitHub</a></li>
+        </ul>
+        <a class="btn btn-small btn-light" href="https://ownbase.site/#download">Get OwnBase</a>
+      </nav>
+    </header>
+
+    <div class="docs wrap">
+      <aside class="docs-side">
+        <div class="docs-search" role="search" hidden>
+          <label class="sr-only" for="docs-query">Search the docs</label>
+          <input id="docs-query" type="search" placeholder="Search the docs" autocomplete="off" spellcheck="false" />
+          <p class="docs-status" aria-live="polite"></p>
+          <div class="docs-results" hidden></div>
+        </div>
+        <details class="docs-nav" open>
+          <summary>All sections</summary>
+          <nav aria-label="Docs">
+            <p class="docs-group">Using OwnBase</p>
+            <ul>
+              <li><a href="/using/">Overview</a></li>
+              <li><a href="/using/joining-a-workspace">Joining a workspace</a></li>
+              <li><a href="/using/finding-your-way-around">Finding your way around</a></li>
+              <li><a href="/using/writing-messages">Writing messages</a></li>
+              <li><a href="/using/formatting-and-code-blocks">Formatting and code blocks</a></li>
+              <li><a href="/using/files-pictures-and-voice-messages">Files, pictures and voice messages</a></li>
+              <li><a href="/using/threads-and-replies">Threads and replies</a></li>
+              <li><a href="/using/reactions-emoji-and-gifs">Reactions, emoji and GIFs</a></li>
+              <li><a href="/using/polls-and-slash-commands">Polls and slash commands</a></li>
+              <li><a href="/using/sending-later-and-reminders" aria-current="page">Sending later and reminders</a></li>
+              <li><a href="/using/search-and-jump-to">Search and Jump to</a></li>
+              <li><a href="/using/channels-and-direct-messages">Channels and direct messages</a></li>
+              <li><a href="/using/announcement-channels-slowmode-and-time-outs">Announcement channels, slowmode and time outs</a></li>
+              <li><a href="/using/huddles-and-calls">Huddles and calls</a></li>
+              <li><a href="/using/notifications">Notifications</a></li>
+              <li><a href="/using/profile-status-and-settings">Profile, status and settings</a></li>
+              <li><a href="/using/keyboard-shortcuts">Keyboard shortcuts</a></li>
+            </ul>
+            <p class="docs-group">Running a workspace</p>
+            <ul>
+              <li><a href="/admin/">Overview</a></li>
+              <li><a href="/admin/roles">Roles</a></li>
+              <li><a href="/admin/workspace-settings">Workspace settings</a></li>
+              <li><a href="/admin/bringing-people-in">Bringing people in</a></li>
+              <li><a href="/admin/workspace-permissions">Workspace permissions</a></li>
+              <li><a href="/admin/managing-people">Managing people</a></li>
+              <li><a href="/admin/time-outs">Time outs</a></li>
+              <li><a href="/admin/announcement-channels-and-slowmode">Announcement channels and slowmode</a></li>
+              <li><a href="/admin/reported-messages">Reported messages</a></li>
+              <li><a href="/admin/welcome-message-and-getting-started">Welcome message and Getting started</a></li>
+              <li><a href="/admin/groups-and-custom-emoji">Groups and custom emoji</a></li>
+              <li><a href="/admin/gifs">GIFs</a></li>
+              <li><a href="/admin/apps-and-integrations">Apps and integrations</a></li>
+              <li><a href="/admin/history-copies-and-backups">History, copies and backups</a></li>
+              <li><a href="/admin/recent-changes">Recent changes</a></li>
+            </ul>
+            <p class="docs-group">Hosting OwnBase</p>
+            <ul>
+              <li><a href="/hosting/">Overview</a></li>
+              <li><a href="/hosting/windows-and-lan">Windows and LAN</a></li>
+              <li><a href="/hosting/temporary-internet-sharing-with-cloudflare-tunnel">Temporary internet sharing with Cloudflare Tunnel</a></li>
+              <li><a href="/hosting/docker-and-vps">Docker and VPS</a></li>
+              <li><a href="/hosting/a-linux-server-with-systemd">A Linux server with systemd</a></li>
+              <li><a href="/hosting/a-windows-server-as-a-service">A Windows server, as a service</a></li>
+              <li><a href="/hosting/voice-and-huddles">Voice and huddles</a></li>
+              <li><a href="/hosting/attachment-storage">Attachment storage</a></li>
+              <li><a href="/hosting/backups-restore-updates">Backups, restore, updates</a></li>
+              <li><a href="/hosting/moving-in-from-slack">Moving in from Slack</a></li>
+              <li><a href="/hosting/taking-your-data-out">Taking your data out</a></li>
+              <li><a href="/hosting/deletion-and-retention">Deletion and retention</a></li>
+              <li><a href="/hosting/integration-delivery">Integration delivery</a></li>
+              <li><a href="/hosting/link-previews">Link previews</a></li>
+              <li><a href="/hosting/notifications-while-the-browser-is-closed">Notifications while the browser is closed</a></li>
+              <li><a href="/hosting/behind-a-reverse-proxy">Behind a reverse proxy</a></li>
+              <li><a href="/hosting/request-limits">Request limits</a></li>
+              <li><a href="/hosting/password-hashing">Password hashing</a></li>
+              <li><a href="/hosting/changing-a-workspace-address-and-keeping-local-work">Changing a workspace address and keeping local work</a></li>
+              <li><a href="/hosting/desktop-saved-sign-ins">Desktop saved sign-ins</a></li>
+              <li><a href="/hosting/the-administrative-record">The administrative record</a></li>
+              <li><a href="/hosting/email">Email</a></li>
+              <li><a href="/hosting/invites">Invites</a></li>
+              <li><a href="/hosting/who-may-join">Who may join</a></li>
+              <li><a href="/hosting/user-groups">User groups</a></li>
+              <li><a href="/hosting/guests">Guests</a></li>
+              <li><a href="/hosting/a-plans-members">A plan&#39;s members</a></li>
+              <li><a href="/hosting/an-enterprise-license">An Enterprise license</a></li>
+              <li><a href="/hosting/hosting-workspaces-for-others">Hosting workspaces for others</a></li>
+              <li><a href="/hosting/current-boundaries">Current boundaries</a></li>
+            </ul>
+            <p class="docs-group">Integration API contract</p>
+            <ul>
+              <li><a href="/integrations/">Overview</a></li>
+              <li><a href="/integrations/setting-up-an-app">Setting up an app</a></li>
+              <li><a href="/integrations/identifiers">Identifiers</a></li>
+              <li><a href="/integrations/verifying-requests-from-this-server">Verifying requests from this server</a></li>
+              <li><a href="/integrations/web-api-methods">Web API methods</a></li>
+              <li><a href="/integrations/incoming-webhooks">Incoming webhooks</a></li>
+              <li><a href="/integrations/slash-commands">Slash commands</a></li>
+              <li><a href="/integrations/interactive-buttons">Interactive buttons</a></li>
+              <li><a href="/integrations/modals">Modals</a></li>
+              <li><a href="/integrations/events">Events</a></li>
+              <li><a href="/integrations/socket-mode">Socket Mode</a></li>
+              <li><a href="/integrations/block-kit">Block Kit</a></li>
+              <li><a href="/integrations/gifs">GIFs</a></li>
+              <li><a href="/integrations/the-native-client-protocol">The native client protocol</a></li>
+            </ul>
+          </nav>
+        </details>
+      </aside>
+
+      <aside class="docs-toc" aria-labelledby="toc-title">
+        <p id="toc-title" class="docs-toc-title">On this page</p>
+        <ul>
+          <li class="toc-3"><a href="#send-later">Send later</a></li>
+          <li class="toc-3"><a href="#reminders">Reminders</a></li>
+        </ul>
+      </aside>
+      <main id="main" class="docs-main">
+        <p class="docs-crumb"><a href="/">Docs</a> /<a href="/using/">Using OwnBase</a></p>
+        <article class="doc">
+        <h1 id="sending-later-and-reminders">Sending later and reminders</h1>
+        
+<h2 id="send-later">Send later<a class="doc-anchor" href="#send-later" aria-label="Link to Send later">#</a></h2>
+<p>Once you type something, a clock button, <strong>Send later</strong>, appears beside <strong>Send
+message</strong>. It offers:</p>
+<ul>
+<li><strong>In 30 minutes</strong> and <strong>In an hour</strong></li>
+<li><strong>This evening</strong> (6 PM), while that is more than an hour away</li>
+<li><strong>Tomorrow morning</strong> and <strong>Monday morning</strong> (9 AM)</li>
+<li>A date and time of your own</li>
+</ul>
+<p><strong>Repeat</strong> can make it go <strong>Every day</strong>, <strong>Every weekday</strong>, every week on that
+day or every month on that date, and <strong>Ends</strong> can stop it on a date. A message
+with files cannot repeat. Times use your device&#39;s time zone. Send later is not
+offered while you reply in place, and guests cannot use it.</p>
+<p>Your messages wait in <strong>Scheduled messages</strong>, in the account menu. There you
+can <strong>Edit text</strong>, <strong>Change time</strong>, <strong>Send now</strong> or <strong>Remove</strong> each one. One
+that could not go says <strong>Not sent</strong>, with <strong>Retry now</strong> and <strong>Discard</strong>.</p>
+<h2 id="reminders">Reminders<a class="doc-anchor" href="#reminders" aria-label="Link to Reminders">#</a></h2>
+<p><strong>Remind me about this…</strong> in a message&#39;s <strong>More</strong> menu brings the message back
+to you later. Choose <strong>In 20 minutes</strong>, <strong>In 1 hour</strong>, <strong>In 3 hours</strong>,
+<strong>Tomorrow morning</strong>, <strong>Next week</strong>, or a time of your own.</p>
+<p>When it is due, you get a notification and the <strong>Activity</strong> row counts it.
+Your reminders are under <strong>Activity</strong>, <strong>Reminders</strong>, where you can:</p>
+<ul>
+<li><strong>Mark done</strong> to take it off the list</li>
+<li><strong>Remind me later</strong> to push it back</li>
+<li><strong>Change reminder</strong> or <strong>Cancel reminder</strong> before it is due</li>
+</ul>
+        </article>
+        <nav class="docs-pager" aria-label="Pages"><a class="docs-prev" href="/using/polls-and-slash-commands"><span>Previous</span>Polls and slash commands</a><a class="docs-next" href="/using/search-and-jump-to"><span>Next</span>Search and Jump to</a></nav>
+        <p class="docs-source">This page is made from <a href="https://github.com/Blazeiscoding/OwnBase/blob/main/docs/USING.md#sending-later-and-reminders">docs/USING.md</a>.</p>
+      </main>
+    </div>
+
+    <footer class="end guide-foot">
+      <div class="footer wrap">
+        <a class="brand" href="https://ownbase.site/">
+          <img src="/ownbase.svg?v=2" alt="" width="24" height="24" />
+          <span>OwnBase</span>
+        </a>
+        <ul class="footer-links">
+          <li><a href="https://ownbase.site/host">Hosting guide</a></li>
+          <li><a href="/">Docs</a></li>
+          <li><a href="https://github.com/Blazeiscoding/OwnBase">GitHub</a></li>
+          <li><a href="https://github.com/Blazeiscoding/OwnBase/blob/main/SECURITY.md">Security</a></li>
+          <li><a href="https://github.com/Blazeiscoding/OwnBase/blob/main/docs/PLANS.md">Plans</a></li>
+        </ul>
+        <p class="legal">
+          OwnBase is in alpha. MIT licensed, except the Enterprise code in <code>ee/</code>. Not
+          affiliated with Slack or Salesforce.
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

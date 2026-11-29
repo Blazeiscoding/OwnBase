@@ -1,0 +1,25 @@
+# The docs at docs.ownbase.site: scripts/generate-docs-site.mjs copies this
+# file into apps/docs, which the Cloudflare Pages project ownbase-docs serves
+# with no build step. Pages reads it and does not publish it. Edit this copy,
+# not the one in apps/docs.
+#
+# The same rules as the landing page's apps/site/_headers, less what only the
+# landing page loads (downloads, the demo video, the headline test). The zone
+# caches .css and .js at the edge as long as these headers allow, so they are
+# checked on every request; the pages link them with a content hash anyway.
+# Cloudflare Web Analytics adds its beacon on the zone's hosts, which is why
+# static.cloudflareinsights.com may run scripts.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' https://static.cloudflareinsights.com; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+
+/fonts/*
+  Cache-Control: public, max-age=604800
+
+/*.css
+  Cache-Control: public, max-age=0, must-revalidate
+
+/*.js
+  Cache-Control: public, max-age=0, must-revalidate
