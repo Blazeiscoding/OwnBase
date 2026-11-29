@@ -346,7 +346,11 @@ export class Api {
 
   /** GIFs for words from a Tenor-compatible service, searched by the server (K21). */
   searchGifs(q: string, pos?: string, signal?: AbortSignal) {
-    return this.http.json(endpoints.searchGifs, { query: { q, ...(pos ? { pos } : {}) } }, { signal });
+    return this.http.json(
+      endpoints.searchGifs,
+      { query: { q, ...(pos ? { pos } : {}) } },
+      { signal },
+    );
   }
 
   trendingGifs(pos?: string, signal?: AbortSignal) {
