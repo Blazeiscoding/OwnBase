@@ -35,7 +35,13 @@ const platform: Platform = {
   storage: { get: async () => null, set: async () => {} },
   notify: () => {},
 };
-const GIPHY_ON: GifsOn = { provider: "giphy", source: "GIPHY", loading: "direct", rating: "g" };
+const GIPHY_ON: GifsOn = {
+  provider: "giphy",
+  source: "GIPHY",
+  searches: "device",
+  loading: "direct",
+  rating: "g",
+};
 
 const gif = (n: number, title = `cat ${n}`): GifResult => ({
   provider: "giphy",
@@ -97,6 +103,7 @@ describe("Workspace settings, GIFs", () => {
     address: null,
     rating: "g",
     loading: "proxy",
+    searches: "device",
   };
 
   async function open(settings = kept) {
@@ -109,6 +116,7 @@ describe("Workspace settings, GIFs", () => {
       address: body.address ?? settings.address,
       rating: body.rating,
       loading: body.loading ?? settings.loading,
+      searches: body.searches ?? settings.searches,
     }));
     within_(client, <WorkspaceSettings onClose={() => {}} />);
     const dialog = screen.getByRole("dialog", { name: "Workspace settings" });
@@ -123,10 +131,11 @@ describe("Workspace settings, GIFs", () => {
     expect(within(dialog).getByRole("radio", { name: /^Off/ })).toBeChecked();
     expect(within(dialog).queryByLabelText(/Key/)).toBeNull();
     await user.click(within(dialog).getByRole("radio", { name: /^GIPHY/ }));
-    expect(dialog).toHaveTextContent(
-      "With GIPHY, each person's app searches GIPHY directly and loads its GIFs from GIPHY, as GIPHY's terms require. GIPHY sees their address, and the key is visible to members",
+    const where = within(dialog).getByRole("group", { name: "Where searches run" });
+    expect(within(where).getByRole("radio", { name: /^Each person's app/ })).toBeChecked();
+    expect(where).toHaveTextContent(
+      "As GIPHY's terms require. Each app searches GIPHY and loads GIFs from it, so GIPHY sees each person's address. Members can see the key",
     );
-    expect(dialog).toHaveTextContent("Pictures load straight from GIPHY, as its terms require.");
     expect(within(dialog).queryByRole("group", { name: "How pictures load" })).toBeNull();
     expect(within(dialog).getByLabelText("Key from GIPHY")).toHaveAttribute("type", "password");
     expect(await accessibilityProblems(dialog)).toEqual([]);
@@ -147,7 +156,12 @@ describe("Workspace settings, GIFs", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
       "GIPHY refused the key. Check that you copied the whole key.",
     );
-    expect(test).toHaveBeenLastCalledWith({ provider: "giphy", key: "wrong", rating: "g" });
+    expect(test).toHaveBeenLastCalledWith({
+      provider: "giphy",
+      key: "wrong",
+      rating: "g",
+      searches: "device",
+    });
 
     await user.clear(within(dialog).getByLabelText("Key from GIPHY"));
     await user.type(within(dialog).getByLabelText("Key from GIPHY"), "right");
@@ -162,6 +176,7 @@ describe("Workspace settings, GIFs", () => {
       key: "right",
       rating: "pg-13",
       loading: "proxy",
+      searches: "device",
     });
     // Saved: the key is not shown again, only that there is one.
     await waitFor(() => expect(within(dialog).getByLabelText("Key from GIPHY")).toHaveValue(""));
@@ -187,8 +202,54 @@ describe("Workspace settings, GIFs", () => {
       address: "https://compat.gifbox.me/v2",
       rating: "g",
       loading: "direct",
+      searches: "device",
     });
     expect(await accessibilityProblems(dialog)).toEqual([]);
+  });
+
+  it("can have this server search KLIPY instead, saying plainly what that costs, and tests it there", async () => {
+    const { client, dialog, user, save } = await open({
+      ...kept,
+      provider: "klipy",
+      keys: { ...kept.keys, klipy: true },
+    });
+    const test = vi.spyOn(gifSearchFor(client), "test").mockResolvedValue({ ok: true, count: 24 });
+    const where = within(dialog).getByRole("group", { name: "Where searches run" });
+    await user.click(within(where).getByRole("radio", { name: /^This server only/ }));
+    expect(where).toHaveTextContent(
+      "This server searches KLIPY and passes its GIFs on, so KLIPY sees only this server's address and the key stays here. This goes against KLIPY's terms, and KLIPY may limit or block the key. Everyone's searches share the key's hourly limit, so this server keeps results for 10 minutes.",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Test" }));
+    expect(await within(dialog).findByRole("status")).toHaveTextContent("It works.");
+    // Tested where searches will run, with the saved key.
+    expect(test).toHaveBeenLastCalledWith({ provider: "klipy", rating: "g", searches: "server" });
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(save).toHaveBeenCalledWith({
+      provider: "klipy",
+      rating: "g",
+      loading: "proxy",
+      searches: "server",
+    });
+    expect(await accessibilityProblems(dialog)).toEqual([]);
+
+    // Back to each person's app, and the test runs from this device again.
+    await user.click(within(where).getByRole("radio", { name: /^Each person's app/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Test" }));
+    await waitFor(() =>
+      expect(test).toHaveBeenLastCalledWith({ provider: "klipy", rating: "g", searches: "device" }),
+    );
+  });
+
+  it("shows the server chosen when it was saved that way, and never for a Tenor-compatible service", async () => {
+    const { dialog, user } = await open({
+      ...kept,
+      provider: "giphy",
+      keys: { ...kept.keys, giphy: true },
+      searches: "server",
+    });
+    expect(within(dialog).getByRole("radio", { name: /^This server only/ })).toBeChecked();
+    await user.click(within(dialog).getByRole("radio", { name: /^Tenor-compatible service/ }));
+    expect(within(dialog).queryByRole("group", { name: "Where searches run" })).toBeNull();
   });
 });
 
@@ -339,6 +400,7 @@ describe("a GIF in a message", () => {
     const client = workspace({
       provider: "tenor",
       source: "Gifbox",
+      searches: "device",
       loading: "proxy",
       rating: "g",
     });
@@ -376,6 +438,34 @@ describe("a GIF in a message", () => {
     };
     within_(client, <GifImage gif={tenor} messageId="M9" />);
     await waitFor(() => expect(fetched).toHaveBeenCalled());
+    expect(direct).not.toHaveBeenCalled();
+  });
+
+  it("comes through the server, and never from GIPHY, once the workspace has its server search GIPHY", async () => {
+    const client = workspace({ ...GIPHY_ON, searches: "server", loading: "proxy" });
+    const fromMessage = vi
+      .spyOn(gifSearchFor(client), "messageGif")
+      .mockResolvedValue(new Blob(["GIF89a"], { type: "image/gif" }));
+    const fromResults = vi
+      .spyOn(gifSearchFor(client), "media")
+      .mockResolvedValue(new Blob(["GIF89a"], { type: "image/gif" }));
+    const direct = vi.fn();
+    vi.stubGlobal("fetch", direct);
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:gif" }));
+    within_(client, <GifImage gif={sent} messageId="M1" />);
+    await waitFor(() =>
+      expect(screen.getByRole("img", { name: "GIF: Dancing" })).toHaveAttribute("src", "blob:gif"),
+    );
+    expect(fromMessage).toHaveBeenCalledWith("M1", expect.any(AbortSignal));
+    // Its attribution stays GIPHY's.
+    expect(screen.getByText("via GIPHY")).toBeInTheDocument();
+    cleanup();
+
+    // A search result, which has no message yet, comes through the server's picture proxy.
+    within_(client, <GifImage gif={gif(2)} />);
+    await waitFor(() =>
+      expect(fromResults).toHaveBeenCalledWith(gif(2).url, expect.any(AbortSignal)),
+    );
     expect(direct).not.toHaveBeenCalled();
   });
 });
