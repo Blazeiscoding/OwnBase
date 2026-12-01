@@ -213,15 +213,18 @@ export function ProfileDialog(props: {
               channel with this workspace. You can talk with them there.
             </p>
           )}
-          <div className="mt-2 flex items-center gap-1.5 text-[13px] text-ink-dim">
-            <span
-              aria-hidden="true"
-              className={`size-2 rounded-full ${
-                online ? "bg-online" : away ? "border-2 border-online" : "bg-ink-faint"
-              }`}
-            />
-            {presenceWords}
-          </div>
+          {/* Whether they are online is their own workspace's to know (K32). */}
+          {!user.remote && (
+            <div className="mt-2 flex items-center gap-1.5 text-[13px] text-ink-dim">
+              <span
+                aria-hidden="true"
+                className={`size-2 rounded-full ${
+                  online ? "bg-online" : away ? "border-2 border-online" : "bg-ink-faint"
+                }`}
+              />
+              {presenceWords}
+            </div>
+          )}
           {local && (
             <div className="mt-1 flex items-center gap-1.5 text-[13px] text-ink-dim">
               <Icon name="clock" size={13} className="text-ink-faint" />
