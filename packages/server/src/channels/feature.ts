@@ -8,7 +8,12 @@ import {
   type ID,
   type User,
 } from "@ownbase/protocol";
-import { guestRestricted, requireChannelAccess, type ServerContext } from "../core/context.js";
+import {
+  guestRestricted,
+  remoteRefused,
+  requireChannelAccess,
+  type ServerContext,
+} from "../core/context.js";
 import { HttpError } from "../httpError.js";
 
 /** Conversations: rooms and DMs, who is in them, each member's prefs and read place, and the sidebar. */
@@ -56,6 +61,7 @@ export function registerChannels(ctx: ServerContext) {
             const member = store.people.get(id);
             if (!member) throw new HttpError(400, "unknown_user", id);
             if (member.role === "guest") throw guestRestricted();
+            if (member.remote) throw remoteRefused();
           }
         }
         const channel = store.channels.create({
@@ -81,6 +87,7 @@ export function registerChannels(ctx: ServerContext) {
         const member = store.people.get(id);
         if (!member) throw new HttpError(400, "unknown_user", id);
         if (member.role === "guest") throw guestRestricted();
+        if (member.remote) throw remoteRefused();
       }
       const dmKey = memberIds.join(":");
       const existing = store.channels.findDmByKey(dmKey);
@@ -163,6 +170,7 @@ export function registerChannels(ctx: ServerContext) {
     const channel = requireChannelAccess(store, params.id, me);
     const invited = store.people.get(body.userId);
     if (!invited) throw new HttpError(400, "unknown_user");
+    if (invited.remote) throw remoteRefused();
     if (channel.type === "dm" || channel.type === "group_dm") {
       throw new HttpError(400, "cannot_invite_to_dm");
     }
@@ -181,6 +189,8 @@ export function registerChannels(ctx: ServerContext) {
   route(endpoints.removeChannelMember, async ({ user: me, params }) => {
     const channel = requireChannelAccess(store, params.id, me);
     const target = store.people.get(params.userId);
+    // They are members on their own workspace's side, which sends what they do.
+    if (target?.remote) throw remoteRefused();
     if (
       !canRemoveChannelMember(
         me,
@@ -205,6 +215,7 @@ export function registerChannels(ctx: ServerContext) {
   route(endpoints.setChannelManager, async ({ user: me, body, params }) => {
     const channel = requireChannelAccess(store, params.id, me);
     const target = store.people.get(params.userId);
+    if (target?.remote) throw remoteRefused();
     const { manager } = body;
     if (
       !canSetChannelManager(

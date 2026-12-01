@@ -26,10 +26,13 @@ import { checkPostingRules } from "./postingRules.js";
  * as a person; Slack's chat.postMessage as an app's bot, by its token; an
  * incoming webhook as its app's bot, for whoever holds its url; and an app's
  * answer to a command or a button as its bot, through what that person did;
- * and the welcome a new member is sent as the workspace's own account (K26).
+ * and the welcome a new member is sent as the workspace's own account (K26);
+ * and a message from the other workspace of a shared channel, as its
+ * author's copy here (K32), already held to that workspace's own rules.
  */
 export type Poster =
   | { kind: "person"; userId: ID }
+  | { kind: "remote"; userId: ID }
   | { kind: "bot"; app: App }
   | { kind: "webhook"; app: App; webhookId: ID }
   | { kind: "appReply"; botUserId: ID }
@@ -120,7 +123,7 @@ export interface Posting {
 }
 
 const userIdOf = (poster: Poster): ID =>
-  poster.kind === "person"
+  poster.kind === "person" || poster.kind === "remote"
     ? poster.userId
     : poster.kind === "appReply" || poster.kind === "workspace"
       ? poster.botUserId
@@ -177,7 +180,13 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
       throw new ScopeNeeded("missing_scope", "chat:write");
     // Queuing a message spent the budget once, so its delivery is never held
     // back; a note about a call, or a welcome, is the server's, not a request.
-    if (!input.scheduledId && !input.call && poster.kind !== "workspace") spend(poster);
+    if (
+      !input.scheduledId &&
+      !input.call &&
+      poster.kind !== "workspace" &&
+      poster.kind !== "remote"
+    )
+      spend(poster);
     const userId = userIdOf(poster);
 
     const message = mutate((record) => {
@@ -232,7 +241,8 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
             "This was already sent, and has since been removed with older messages.",
           );
       }
-      if (!input.call)
+      // The other workspace held its own people to its own rules (K32).
+      if (!input.call && poster.kind !== "remote")
         checkPostingRules(store, {
           poster,
           userId,
@@ -243,6 +253,13 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
           text: input.text,
           when: input.scheduledId ? "scheduled" : "now",
         });
+      // The other workspace of a shared channel would see only its words (K32).
+      if (input.poll && channel.sharing && !channel.sharing.ended)
+        throw new HttpError(
+          400,
+          "bad_poll",
+          "Polls aren't available in channels shared with another workspace yet.",
+        );
       // A poll is a question and its choices; files or a forward would be a second message.
       if (input.poll && (input.fileIds.length > 0 || input.forwardFromId))
         throw new HttpError(400, "bad_poll", "A poll cannot carry files or a forwarded message.");

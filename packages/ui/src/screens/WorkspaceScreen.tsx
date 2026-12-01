@@ -496,6 +496,9 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
   const onlyReplies = useWorkspace(
     (s) => !!channelId && !s.channels[channelId]?.archived && !selfMayPostIn(s, channelId),
   );
+  /** The other workspace this channel is shared with now (K32), if it is. */
+  const sharedWith =
+    activeChannel?.sharing && !activeChannel.sharing.ended ? activeChannel.sharing.workspace : null;
   const channelMark =
     activeChannel?.whoCanPost === "managers"
       ? ({ icon: "megaphone", label: "Announcement channel" } as const)
@@ -672,6 +675,18 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
                   title || "…"
                 )}
               </h2>
+              {sharedWith && (
+                <span
+                  title={`Shared with ${sharedWith}`}
+                  className="inline-flex min-w-0 shrink items-center gap-1 rounded-md border border-edge px-1.5 py-0.5 text-[12px] text-ink-dim"
+                >
+                  <Icon name="link" size={12} className="shrink-0" />
+                  <span className="truncate">
+                    <span className="sr-only">Shared with </span>
+                    <bdi>{sharedWith}</bdi>
+                  </span>
+                </span>
+              )}
               {activeChannel?.topic && (
                 <>
                   <span aria-hidden="true" className="channel-topic h-5 w-px shrink-0 bg-edge" />
@@ -700,7 +715,8 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
                     onToggle={() => nav.navigate({ to: "toggle-panel", kind: "members" })}
                   />
                 )}
-                {!deactivatedHere && <HuddleButton channelId={channelId} />}
+                {/* No calls in a shared channel yet (K32): the other side could not join. */}
+                {!deactivatedHere && !sharedWith && <HuddleButton channelId={channelId} />}
                 <ConversationMenu
                   channelId={channelId}
                   isRoom={room}

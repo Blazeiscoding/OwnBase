@@ -5,10 +5,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Current boundaries · Hosting OwnBase · OwnBase docs</title>
-    <meta name="description" content="What OwnBase does not do today: One server, one set of accounts. Accounts and friends do not federate between workspace servers. One server per…" />
+    <meta name="description" content="What OwnBase does not do today: One server, one set of accounts. Accounts and friends do not federate between workspace servers. A channel can be shared…" />
     <link rel="canonical" href="https://docs.ownbase.site/hosting/current-boundaries" />
     <meta property="og:title" content="Current boundaries · Hosting OwnBase · OwnBase docs" />
-    <meta property="og:description" content="What OwnBase does not do today: One server, one set of accounts. Accounts and friends do not federate between workspace servers. One server per…" />
+    <meta property="og:description" content="What OwnBase does not do today: One server, one set of accounts. Accounts and friends do not federate between workspace servers. A channel can be shared…" />
     <meta property="og:type" content="article" />
     <meta property="og:url" content="https://docs.ownbase.site/hosting/current-boundaries" />
     <meta property="og:site_name" content="OwnBase" />
@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=a8a642df74" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=da5ecabfa6" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -136,8 +136,9 @@
             </li>
             <li>
               <details class="docs-group" open>
-                <summary>Apps and limits<svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+                <summary>Sharing, apps and limits<svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
                 <ul>
+                  <li><a href="/hosting/shared-channels">Shared channels</a></li>
                   <li><a href="/hosting/integration-delivery">Integration delivery</a></li>
                   <li><a href="/hosting/request-limits">Request limits</a></li>
                   <li><a href="/hosting/current-boundaries" aria-current="page">Current boundaries</a></li>
@@ -162,14 +163,17 @@
         <p class="docs-toc-foot"><a href="https://github.com/Blazeiscoding/OwnBase/edit/main/docs/DEPLOYMENT.md"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>Edit this page on GitHub</a></p>
       </aside>
       <main id="main" class="docs-main">
-        <nav class="docs-crumb" aria-label="Breadcrumb"><a href="/">Docs</a><svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><a href="/hosting/">Hosting OwnBase</a><svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><span>Apps and limits</span></nav>
+        <nav class="docs-crumb" aria-label="Breadcrumb"><a href="/">Docs</a><svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><a href="/hosting/">Hosting OwnBase</a><svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><span>Sharing, apps and limits</span></nav>
         <article class="doc">
         <h1 id="current-boundaries">Current boundaries</h1>
         
 <p>What OwnBase does not do today:</p>
 <ul>
 <li><strong>One server, one set of accounts.</strong> Accounts and friends do not federate
-between workspace servers.</li>
+between workspace servers. A channel can be shared with one other OwnBase
+server, see <a href="/hosting/shared-channels#shared-channels">Shared channels</a>, but direct messages, calls
+and polls stay within one workspace, and a channel is shared with one other
+workspace at most.</li>
 <li><strong>One server per workspace.</strong> It was measured holding 200 people, all active
 at once; see <a href="/hosting/docker-and-vps#how-many-people-a-server-holds">How many people a server holds</a>.</li>
 <li><strong>Email only through your own SMTP account.</strong> A server you give one sends

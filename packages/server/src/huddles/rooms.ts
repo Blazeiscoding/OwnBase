@@ -183,6 +183,12 @@ export class HuddleRooms implements Huddles {
       refuse("You no longer have access to this conversation.");
       return;
     }
+    const shared = this.store.channels.get(channelId)?.sharing;
+    if (shared && !shared.ended) {
+      this.calls.add({ channelId, userId, kind: "refused", reason: "shared channel" });
+      refuse("Calls aren't available in channels shared with another workspace yet.");
+      return;
+    }
     if (this.store.people.timeout(userId)) {
       this.calls.add({ channelId, userId, kind: "refused", reason: "timed out" });
       refuse("You're timed out, so you can't start or join calls until it ends.");

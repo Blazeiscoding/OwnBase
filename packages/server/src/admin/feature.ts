@@ -154,7 +154,7 @@ export function registerAdmin(
     const target = store.people.get(params.id);
     if (!target) throw new HttpError(404, "user_not_found");
     if (target.id === me.id) throw new HttpError(400, "already_owner");
-    if (target.isBot || target.deactivated || target.role === "guest")
+    if (target.isBot || target.deactivated || target.role === "guest" || target.remote)
       throw new HttpError(400, "invalid_owner");
     return mutate((emit) => {
       const newOwner = store.people.update(target.id, { role: "owner" });

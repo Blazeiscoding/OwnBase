@@ -89,7 +89,7 @@ export function FriendsDialog({
   const incoming = friends.filter((f) => f.status === "incoming").length;
   const rows = Object.values(users)
     .filter((u) => {
-      if (u.id === selfId || u.isBot || u.deactivated) return false;
+      if (u.id === selfId || u.isBot || u.deactivated || u.remote) return false;
       const relation = friends.find((f) => f.userId === u.id);
       if (tab === "friends" && relation?.status !== "accepted") return false;
       if (tab === "requests" && (!relation || relation.status === "accepted")) return false;

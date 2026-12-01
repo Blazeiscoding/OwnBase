@@ -502,6 +502,7 @@ const MessageRow = memo(function MessageRow({
                 {author?.displayName ?? "unknown"}
               </button>
               {author?.role === "guest" && <GuestTag />}
+              {author?.remote && <WorkspaceTag workspace={author.remote.workspace} />}
               {author?.statusEmoji && (
                 <span title={author.statusText} className="text-[13px]">
                   {author.statusEmoji}
@@ -949,6 +950,18 @@ function MessageActions({ message }: { message: Message }) {
 }
 
 /** Says a guest wrote it: somebody who joined with a name alone, for a day. */
+/** Someone from the other workspace of a shared channel (K32), by that workspace's name. */
+export function WorkspaceTag({ workspace }: { workspace: string }) {
+  return (
+    <span
+      title={`From ${workspace}, which shares this channel`}
+      className="max-w-[12rem] truncate rounded border border-edge px-1 text-[11px] font-medium text-ink-faint"
+    >
+      <bdi>{workspace}</bdi>
+    </span>
+  );
+}
+
 export function GuestTag() {
   return (
     <span

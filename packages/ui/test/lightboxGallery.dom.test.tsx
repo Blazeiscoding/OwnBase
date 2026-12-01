@@ -119,7 +119,15 @@ describe("the image viewer", () => {
 
   it("says who shared it and when, and opens the message it came in", async () => {
     const user = userEvent.setup();
-    const at = new Date(2026, 10, 24, 9, 30).getTime();
+    // Yesterday, so the bar gives the time of day whatever date the test runs on.
+    const today = new Date();
+    const at = new Date(
+      today.getFullYear(),
+      today.getMonth(),
+      today.getDate() - 1,
+      9,
+      30,
+    ).getTime();
     const onOpenMessage = vi.fn();
     const { onClose } = open(first, undefined, { from: { userId: priya.id, at }, onOpenMessage });
     const bar = (await screen.findByRole("button", { name: "Save" })).parentElement!;

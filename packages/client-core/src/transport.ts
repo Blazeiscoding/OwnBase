@@ -47,7 +47,11 @@ async function refusal(res: Response): Promise<ApiError> {
   return apiError(res.status, text, res.headers.get("retry-after"));
 }
 
-type BodyGiven<B> = B extends "image" ? Blob : B extends "slack" ? unknown : BodyIn<{ body: B }>;
+type BodyGiven<B> = B extends "image"
+  ? Blob
+  : B extends "slack" | "signed"
+    ? unknown
+    : BodyIn<{ body: B }>;
 
 // A file goes as a form of its own, beside the input: see `upload`.
 type BodyPart<E> = E extends { body: infer B }

@@ -149,6 +149,8 @@ export const TAG_WORDS: Record<string, string> = {
   commands: "Slash commands, and the URL an app answers one through later.",
   conversations: "What the list of direct messages shows under each name.",
   emoji: "The workspace's own emoji: adding, removing and their pictures.",
+  federation:
+    "Calls between two OwnBase servers that share a channel, signed with the secret they hold. Not for apps.",
   gifs: "GIF search from the workspace's provider, and its pictures through the server.",
   files: "Uploads, downloads and the files shared in conversations.",
   friends: "Friend requests between members.",
@@ -245,6 +247,13 @@ export function openApiDocument() {
         required: true,
         description: "The image itself, typed by its Content-Type.",
         content: { "image/*": { schema: { type: "string", format: "binary" } } },
+      };
+    } else if (endpoint.body === "signed") {
+      requestBody = {
+        required: true,
+        description:
+          "JSON from another OwnBase server, signed with the secret the two share (K32).",
+        content: { "application/json": { schema: { type: "object" } } },
       };
     } else if (
       typeof endpoint.body === "string" &&

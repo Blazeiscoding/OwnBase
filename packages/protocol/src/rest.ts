@@ -755,6 +755,16 @@ export const updateUserGroupBody = z.object({
   memberIds: groupMemberIds.optional(),
 });
 
+/** A channel to share with another workspace (K32). */
+export const shareChannelBody = z.object({ channelId: idSchema });
+
+/** A share code from another workspace, and what to call this side's copy (K32). */
+export const acceptSharedChannelBody = z.object({
+  code: z.string().trim().min(1).max(4000),
+  name: z.string().trim().min(1).max(CHANNEL_NAME_MAX),
+  type: z.enum(["public", "private"]),
+});
+
 export const auditQuery = z.object({
   before: z.string().max(40).optional(),
   limit: z.coerce.number().int().positive().max(200).default(50),
@@ -835,6 +845,8 @@ export type CreateChannelBody = z.infer<typeof createChannelBody>;
 export type UpdateChannelBody = z.infer<typeof updateChannelBody>;
 export type CreateUserGroupBody = z.input<typeof createUserGroupBody>;
 export type UpdateUserGroupBody = z.infer<typeof updateUserGroupBody>;
+export type ShareChannelBody = z.infer<typeof shareChannelBody>;
+export type AcceptSharedChannelBody = z.infer<typeof acceptSharedChannelBody>;
 export type SendMessageBody = z.input<typeof sendMessageBody>;
 export type GifSettingsBody = z.input<typeof gifSettingsBody>;
 export type GifTestBody = z.input<typeof gifTestBody>;

@@ -2391,6 +2391,74 @@ shortened by `--retention-days`. Anyone who can read that file can read it, and 
 change it: it is an account of what happened through the workspace, not tamper-proof
 evidence against someone with access to the server itself.
 
+## Shared channels
+
+Two OwnBase servers can share a channel. Each server keeps its own copy of the
+channel, its own members and its own rules, and sends the other what its own
+people do there: messages, thread replies, edits, deletions, reactions, files,
+and who joins and leaves. People from the other workspace appear in the
+channel under their workspace's name. They never sign in to your server, and
+they are only in that channel. How owners and admins share a channel is in
+[Shared channels](ADMIN.md#shared-channels).
+
+What each server needs:
+
+- **A public address the other can reach.** Start the server with
+  `--public-url`, or open the desktop app's workspace to the internet in
+  Manage hosting. Without one, both sharing and joining are refused with a
+  sentence saying why. The address must be `https`. Plain `http` works only on
+  a server started with `--allow-private-hooks`, for two servers on one LAN.
+- **Requests to `/api/federation/v1/` let through.** The other server calls
+  these. A reverse proxy that forwards `/api/` already forwards them.
+- **Outbound HTTPS to the other server.** Calls out go through the same guard
+  as apps: no redirects, private addresses refused unless
+  `--allow-private-hooks` is set.
+
+How it works:
+
+1. An owner or admin of server A makes a share code for a channel. The code
+   holds A's address and a one-time token. It works once, for seven days. A
+   keeps only a hash of the token.
+2. An owner or admin of server B pastes it. B makes a 256-bit secret and sends
+   it, with B's own address, to A over HTTPS.
+3. Before sharing anything, A calls B back at the address B gave and asks it to
+   prove it holds the secret. A server that only knows the code cannot point A
+   at somebody else's address.
+4. From then on every call between the two is signed with HMAC-SHA256 over the
+   time, the method, the path and the body, and refused more than five minutes
+   from the receiver's clock.
+
+Each server queues the changes its own people make in the same database
+transaction as the change, numbered in order, and sends them in batches of up
+to 100. The receiver applies them in that order and says how far it got. If
+the other server is down, changes wait and are tried again after 5 seconds,
+doubling to every 10 minutes. **Workspace settings → Shared channels** shows
+how many changes are waiting and the last error. Files and profile pictures are
+copied with signed requests, each within the receiving server's own file size
+limit and storage limit. A file that does not fit is left out, and the message
+says so.
+
+What is not carried:
+
+- messages sent before sharing started;
+- calls and polls, which are turned off in a shared channel;
+- pins, link previews (each server finds its own), app buttons (only the
+  message's words go), and the channel's name, topic, managers, slowmode and
+  posting rules, which each side sets for itself;
+- GIFs that play through your own server; their title is sent instead.
+
+Each side's moderation covers its own copy. An admin who deletes a message from
+the other workspace removes it from their own copy only. Retention applies to
+each copy on its own server.
+
+Stopping, from either side, ends the sharing on both. If the other server
+cannot be reached at that moment, it learns at its next delivery. Both keep the
+messages they have, and the channel goes on as an ordinary one.
+
+The link's secret is stored in `workspace.db`, like app tokens, so backups carry
+it. Anyone who can read a backup could sign requests for that link until it is
+stopped.
+
 ## Email
 
 The server sends no email unless you give it an SMTP account. With one, people
@@ -2913,7 +2981,10 @@ whole path answers without DNS.
 What OwnBase does not do today:
 
 - **One server, one set of accounts.** Accounts and friends do not federate
-  between workspace servers.
+  between workspace servers. A channel can be shared with one other OwnBase
+  server, see [Shared channels](#shared-channels), but direct messages, calls
+  and polls stay within one workspace, and a channel is shared with one other
+  workspace at most.
 - **One server per workspace.** It was measured holding 200 people, all active
   at once; see [How many people a server holds](#how-many-people-a-server-holds).
 - **Email only through your own SMTP account.** A server you give one sends

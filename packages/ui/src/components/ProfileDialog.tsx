@@ -207,15 +207,24 @@ export function ProfileDialog(props: {
             </p>
           )}
           <div className="text-sm text-ink-dim">@{user.handle}</div>
-          <div className="mt-2 flex items-center gap-1.5 text-[13px] text-ink-dim">
-            <span
-              aria-hidden="true"
-              className={`size-2 rounded-full ${
-                online ? "bg-online" : away ? "border-2 border-online" : "bg-ink-faint"
-              }`}
-            />
-            {presenceWords}
-          </div>
+          {user.remote && (
+            <p className="mt-1 text-[13px] text-ink-dim">
+              From <bdi className="font-medium">{user.remote.workspace}</bdi>, which shares a
+              channel with this workspace. You can talk with them there.
+            </p>
+          )}
+          {/* Whether they are online is their own workspace's to know (K32). */}
+          {!user.remote && (
+            <div className="mt-2 flex items-center gap-1.5 text-[13px] text-ink-dim">
+              <span
+                aria-hidden="true"
+                className={`size-2 rounded-full ${
+                  online ? "bg-online" : away ? "border-2 border-online" : "bg-ink-faint"
+                }`}
+              />
+              {presenceWords}
+            </div>
+          )}
           {local && (
             <div className="mt-1 flex items-center gap-1.5 text-[13px] text-ink-dim">
               <Icon name="clock" size={13} className="text-ink-faint" />
@@ -278,7 +287,7 @@ export function ProfileDialog(props: {
               </div>
             </section>
           )}
-          {user.id !== selfId && !user.isBot && !blockedThem && !gone && (
+          {user.id !== selfId && !user.isBot && !user.remote && !blockedThem && !gone && (
             <div className="mt-3 border-t border-edge pt-3">
               <FriendActions userId={user.id} />
             </div>
@@ -315,7 +324,7 @@ export function ProfileDialog(props: {
             Open your messages
           </button>
         )}
-        {user.id !== selfId && !gone && (
+        {user.id !== selfId && !gone && !user.remote && (
           <button
             // Not `disabled`, so focus stays on the button while it works and it can try again.
             aria-disabled={opening || undefined}

@@ -29,6 +29,7 @@ import { buttonClass } from "./Button.js";
 import { Menu, type MenuItem } from "./Menu.js";
 import { Icon } from "./Icon.js";
 import { AddPeople } from "./AddPeople.js";
+import { ChannelSharing } from "./SharedChannel.js";
 import { NOTIFY_LEVELS, notifyLevelLabel } from "../lib/notifyLevels.js";
 
 type Tab = "about" | "members" | "notifications";
@@ -265,7 +266,7 @@ export function ChannelDetailsDialog(props: {
   }
 
   const notMembers = Object.values(users).filter(
-    (u) => !memberIds.includes(u.id) && !u.deactivated && !u.isBot,
+    (u) => !memberIds.includes(u.id) && !u.deactivated && !u.isBot && !u.remote,
   );
 
   return (
@@ -421,6 +422,9 @@ export function ChannelDetailsDialog(props: {
                   busy={busy}
                   onChange={(seconds) => void setSlowmode(seconds)}
                 />
+              )}
+              {channel.type !== "dm" && channel.type !== "group_dm" && (
+                <ChannelSharing channel={channel} />
               )}
               {/* Only for someone who can archive, or once it is archived: an
                 explanation with nothing to press under it reads as broken. */}

@@ -124,7 +124,7 @@ export function registerPeople(ctx: ServerContext) {
   route(endpoints.friends, async ({ user }) => ({ friends: store.people.friends(user.id) }));
   route(endpoints.requestFriend, async ({ user: me, params }) => {
     const other = store.people.get(params.id);
-    if (!other || other.deactivated || other.isBot || other.id === me.id)
+    if (!other || other.deactivated || other.isBot || other.remote || other.id === me.id)
       throw new HttpError(400, "invalid_friend");
     if (other.role === "guest") throw guestRestricted();
     store.people.requestFriend(me.id, other.id);

@@ -52,10 +52,12 @@ export type SchemaOf<S> = S extends SchemaName ? (typeof rest)[S] : S extends z.
 /**
  * What a route reads: JSON its schema validates; `image`, the bytes of one
  * picture typed by its Content-Type; `file`, a multipart upload of one file;
- * or `slack`, Slack's arguments as JSON or a form, which the route reads
- * itself so that a refusal keeps Slack's shape.
+ * `slack`, Slack's arguments as JSON or a form, which the route reads
+ * itself so that a refusal keeps Slack's shape; or `signed`, the bytes
+ * another OwnBase server sent, which the route checks against their
+ * signature before reading them as JSON (K32).
  */
-export type BodyKind = SchemaRef | "image" | "file" | "slack";
+export type BodyKind = SchemaRef | "image" | "file" | "slack" | "signed";
 
 export interface EndpointSpec {
   method: HttpMethod;

@@ -44,6 +44,10 @@
       "description": "The workspace's own emoji: adding, removing and their pictures."
     },
     {
+      "name": "federation",
+      "description": "Calls between two OwnBase servers that share a channel, signed with the secret they hold. Not for apps."
+    },
+    {
       "name": "files",
       "description": "Uploads, downloads and the files shared in conversations."
     },
@@ -3115,6 +3119,360 @@
         "parameters": [
           {
             "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/admin/shared-channels": {
+      "get": {
+        "operationId": "getAdminSharedChannels",
+        "tags": [
+          "admin"
+        ],
+        "summary": "Every channel this workspace shares or has shared, with where each stands.",
+        "description": "Every channel this workspace shares or has shared, with where each stands.\n\nNeeds an administrator or the owner.",
+        "x-access": "admin",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "postAdminSharedChannels",
+        "tags": [
+          "admin"
+        ],
+        "summary": "A share code for a public or private channel, for an owner or admin of another workspace to paste.",
+        "description": "A share code for a public or private channel, for an owner or admin of another workspace to paste. It works once, for seven days; asking again for the same channel replaces a code nobody used. Needs this server's public address, which the other server reaches it on.\n\nNeeds an administrator or the owner.",
+        "x-access": "admin",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareChannelBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/admin/shared-channels/accept": {
+      "post": {
+        "operationId": "postAdminSharedChannelsAccept",
+        "tags": [
+          "admin"
+        ],
+        "summary": "Uses another workspace's share code: this server asks that one to share the channel, and makes this side's copy under the name given, with the caller as its…",
+        "description": "Uses another workspace's share code: this server asks that one to share the channel, and makes this side's copy under the name given, with the caller as its first member. Needs this server's public address too.\n\nNeeds an administrator or the owner.",
+        "x-access": "admin",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptSharedChannelBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/admin/shared-channels/{id}": {
+      "delete": {
+        "operationId": "deleteAdminSharedChannelsById",
+        "tags": [
+          "admin"
+        ],
+        "summary": "Stops sharing a channel, or withdraws a code nobody used.",
+        "description": "Stops sharing a channel, or withdraws a code nobody used. Both sides keep the messages they have, and the channel goes on as an ordinary one.\n\nNeeds an administrator or the owner.",
+        "x-access": "admin",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/federation/v1/accept": {
+      "post": {
+        "operationId": "postFederationV1Accept",
+        "tags": [
+          "federation"
+        ],
+        "summary": "Another OwnBase server using a share code from this one.",
+        "description": "Another OwnBase server using a share code from this one. Not signed: the code's token stands in, and the body brings the secret the two will sign with. This server checks the caller's address answers for that secret before it shares anything.\n\nAnyone may call this, signed in or not.",
+        "x-access": "anyone",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "description": "JSON from another OwnBase server, signed with the secret the two share (K32).",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/federation/v1/links/{id}/verify": {
+      "post": {
+        "operationId": "postFederationV1LinksByIdVerify",
+        "tags": [
+          "federation"
+        ],
+        "summary": "Another OwnBase server checking that this one asked to share a channel with it.",
+        "description": "Another OwnBase server checking that this one asked to share a channel with it. Signed.\n\nAnyone may call this, signed in or not.",
+        "x-access": "anyone",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "JSON from another OwnBase server, signed with the secret the two share (K32).",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/federation/v1/links/{id}/events": {
+      "post": {
+        "operationId": "postFederationV1LinksByIdEvents",
+        "tags": [
+          "federation"
+        ],
+        "summary": "Changes another OwnBase server made in a channel shared with this one, in order.",
+        "description": "Changes another OwnBase server made in a channel shared with this one, in order. Signed.\n\nAnyone may call this, signed in or not.",
+        "x-access": "anyone",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "JSON from another OwnBase server, signed with the secret the two share (K32).",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/federation/v1/links/{id}/end": {
+      "post": {
+        "operationId": "postFederationV1LinksByIdEnd",
+        "tags": [
+          "federation"
+        ],
+        "summary": "Another OwnBase server stopping a shared channel.",
+        "description": "Another OwnBase server stopping a shared channel. Signed.\n\nAnyone may call this, signed in or not.",
+        "x-access": "anyone",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "JSON from another OwnBase server, signed with the secret the two share (K32).",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/federation/v1/links/{id}/files/{fileId}": {
+      "get": {
+        "operationId": "getFederationV1LinksByIdFilesByFileId",
+        "tags": [
+          "federation"
+        ],
+        "summary": "A file on a message in a shared channel, for the other server's copy.",
+        "description": "A file on a message in a shared channel, for the other server's copy. Signed.\n\nAnyone may call this, signed in or not.",
+        "x-access": "anyone",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/federation/v1/links/{id}/people/{userId}/avatar": {
+      "get": {
+        "operationId": "getFederationV1LinksByIdPeopleByUserIdAvatar",
+        "tags": [
+          "federation"
+        ],
+        "summary": "The profile picture of someone in a shared channel, for the other server's copy.",
+        "description": "The profile picture of someone in a shared channel, for the other server's copy. Signed.\n\nAnyone may call this, signed in or not.",
+        "x-access": "anyone",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
             "in": "path",
             "required": true,
             "schema": {
@@ -7724,6 +8082,46 @@
             }
           }
         }
+      },
+      "ShareChannelBody": {
+        "type": "object",
+        "properties": {
+          "channelId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "channelId"
+        ]
+      },
+      "AcceptSharedChannelBody": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "public",
+              "private"
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "type"
+        ]
       },
       "PollVotesBody": {
         "type": "object",
