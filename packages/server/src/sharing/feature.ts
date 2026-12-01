@@ -165,7 +165,10 @@ export function registerSharing(
             endHere(link);
             return;
           }
-          const delay = Math.min(RETRY_LONGEST_MS, RETRY_FIRST_MS * 2 ** Math.min(link.attempts, 10));
+          const delay = Math.min(
+            RETRY_LONGEST_MS,
+            RETRY_FIRST_MS * 2 ** Math.min(link.attempts, 10),
+          );
           store.sharing.failed(linkId, errorWords(err), Date.now() + delay);
           return;
         }
@@ -410,7 +413,11 @@ export function registerSharing(
     if (refused) throw new HttpError(400, "bad_peer_url", refused);
     ownUrl();
     if (asked.workspaceId === workspaceId())
-      throw new HttpError(400, "same_workspace", "A channel cannot be shared with its own workspace.");
+      throw new HttpError(
+        400,
+        "same_workspace",
+        "A channel cannot be shared with its own workspace.",
+      );
     const link = store.sharing.claim(asked.linkId, hashToken(asked.token));
     if (!link) throw unknownCode();
 
@@ -477,11 +484,19 @@ export function registerSharing(
     const url = ownUrl();
     const channel = requireChannelAccess(store, body.channelId, me);
     if (channel.type !== "public" && channel.type !== "private")
-      throw new HttpError(400, "not_shareable", "Only channels can be shared, not direct messages.");
+      throw new HttpError(
+        400,
+        "not_shareable",
+        "Only channels can be shared, not direct messages.",
+      );
     if (channel.archived) throw new HttpError(400, "channel_archived");
     const live = store.sharing.liveForChannel(channel.id);
     if (live && live.state !== "invited")
-      throw new HttpError(409, "already_shared", "This channel is already shared with another workspace.");
+      throw new HttpError(
+        409,
+        "already_shared",
+        "This channel is already shared with another workspace.",
+      );
     const token = randomBytes(24).toString("base64url");
     const link = store.sharing.offer(
       channel.id,
@@ -502,7 +517,11 @@ export function registerSharing(
     const refused = peerUrlRefusal(code.url, allowPrivate);
     if (refused) throw new HttpError(400, "bad_peer_url", refused);
     if (code.url === url)
-      throw new HttpError(400, "same_workspace", "A channel cannot be shared with its own workspace.");
+      throw new HttpError(
+        400,
+        "same_workspace",
+        "A channel cannot be shared with its own workspace.",
+      );
     if (store.channels.byName(body.name)) throw new HttpError(409, "name_taken");
 
     const secret = randomBytes(32).toString("hex");
@@ -604,7 +623,10 @@ export function registerSharing(
     if (link.state === "active") {
       await calls.post(target(link), linkPath(link, "end"), {}, 8_000).catch((err: unknown) => {
         // It learns at its next delivery, which this side refuses as ended.
-        log.warn({ err, linkId: link.id }, "could not tell the other server a channel stopped being shared");
+        log.warn(
+          { err, linkId: link.id },
+          "could not tell the other server a channel stopped being shared",
+        );
       });
     }
     return { link: linkView(link) };

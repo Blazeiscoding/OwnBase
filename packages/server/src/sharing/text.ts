@@ -64,5 +64,7 @@ export function textIn(store: Store, peer: string, text: string): string {
     .replace(GROUP_MENTION, (_whole, _id: string, label: string | undefined) =>
       escapeMrkdwn(label ?? "@a-group"),
     )
-    .replace(BROADCAST_MENTION, (whole, word: string) => (word === "everyone" ? "@everyone" : whole));
+    .replace(BROADCAST_MENTION, (whole, word: string) =>
+      word === "everyone" ? "@everyone" : whole,
+    );
 }

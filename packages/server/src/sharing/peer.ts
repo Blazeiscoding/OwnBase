@@ -30,7 +30,12 @@ export interface PeerTarget {
 
 export interface PeerCalls {
   post(target: PeerTarget, path: string, body: unknown, timeoutMs?: number): Promise<unknown>;
-  get(target: PeerTarget, path: string, maxBytes: number, timeoutMs?: number): Promise<{ type: string; bytes: Buffer }>;
+  get(
+    target: PeerTarget,
+    path: string,
+    maxBytes: number,
+    timeoutMs?: number,
+  ): Promise<{ type: string; bytes: Buffer }>;
 }
 
 /** The largest answer to a JSON call: an accept answer lists the channel's people. */
@@ -57,7 +62,11 @@ export function peerCalls(opts: { allowPrivate: boolean; signal: AbortSignal }):
   const fail = (err: unknown): never => {
     if (err instanceof PeerError) throw err;
     if (err instanceof OutboundError)
-      throw new PeerError(null, "unreachable", `The other server could not be reached: ${err.message}.`);
+      throw new PeerError(
+        null,
+        "unreachable",
+        `The other server could not be reached: ${err.message}.`,
+      );
     throw new PeerError(null, "unreachable", "The other server could not be reached.");
   };
 
@@ -91,7 +100,11 @@ export function peerCalls(opts: { allowPrivate: boolean; signal: AbortSignal }):
       try {
         return JSON.parse(res.body) as unknown;
       } catch {
-        throw new PeerError(res.status, "bad_answer", "The other server's answer was not readable.");
+        throw new PeerError(
+          res.status,
+          "bad_answer",
+          "The other server's answer was not readable.",
+        );
       }
     },
 
@@ -106,7 +119,8 @@ export function peerCalls(opts: { allowPrivate: boolean; signal: AbortSignal }):
         headers,
         signal: opts.signal,
       }).catch(fail);
-      if (res.status < 200 || res.status >= 300) throw refusalOf(res.status, res.body.toString("utf8"));
+      if (res.status < 200 || res.status >= 300)
+        throw refusalOf(res.status, res.body.toString("utf8"));
       return { type: res.contentType, bytes: res.body };
     },
   };

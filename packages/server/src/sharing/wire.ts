@@ -131,4 +131,7 @@ export const verifyRequest = z.object({ challenge: z.string().min(16).max(200) }
 export const verifyAnswer = z.object({ proof: z.string().regex(/^[0-9a-f]{64}$/) });
 
 /** What a refusal from the other server says, when it says anything readable. */
-export const refusalAnswer = z.object({ error: z.string().max(80), message: z.string().max(500).optional() });
+export const refusalAnswer = z.object({
+  error: z.string().max(80),
+  message: z.string().max(500).optional(),
+});

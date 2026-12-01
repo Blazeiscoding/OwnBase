@@ -1,10 +1,12 @@
-import type {
-  CreateInviteBody,
-  ID,
-  ReportResolution,
-  TimeoutSeconds,
-  User,
-  WelcomeMessage,
+import {
+  endpoints,
+  type AcceptSharedChannelBody,
+  type CreateInviteBody,
+  type ID,
+  type ReportResolution,
+  type TimeoutSeconds,
+  type User,
+  type WelcomeMessage,
 } from "@ownbase/protocol";
 import { serverPath, type Api } from "./api.js";
 import { answerOf, doneOf } from "./answers.js";
@@ -129,6 +131,29 @@ export class AdminActions {
   /** Keeps the welcome message; answers it as the server kept it. */
   setWelcomeMessage(welcome: WelcomeMessage) {
     return answerOf(async () => (await this.api.setWelcomeMessage(welcome)).welcome);
+  }
+
+  /** Every channel this workspace shares or has shared with another (K32). */
+  sharedChannels() {
+    return answerOf(async () => (await this.api.call(endpoints.listSharedChannels)).links);
+  }
+
+  /** A share code for a channel, for an owner or admin of another workspace to paste. */
+  shareChannel(channelId: ID) {
+    return answerOf(() => this.api.call(endpoints.shareChannel, { body: { channelId } }));
+  }
+
+  /** Uses another workspace's share code, making this side's copy of its channel. */
+  acceptSharedChannel(body: AcceptSharedChannelBody) {
+    return answerOf(() => this.api.call(endpoints.acceptSharedChannel, { body }));
+  }
+
+  /** Stops sharing a channel, or withdraws a code nobody used. */
+  stopSharedChannel(linkId: ID) {
+    return answerOf(
+      async () =>
+        (await this.api.call(endpoints.stopSharedChannel, { params: { id: linkId } })).link,
+    );
   }
 
   extensionSettings() {

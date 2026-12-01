@@ -149,7 +149,8 @@ export function createApply(deps: ApplyDeps) {
         return;
       case "edited": {
         const existing = theirMessageHere(link, event.id);
-        if (!existing || existing.text === textIn(store, link.peer_workspace_id!, event.text)) return;
+        if (!existing || existing.text === textIn(store, link.peer_workspace_id!, event.text))
+          return;
         deps.updateMessage(existing, textIn(store, link.peer_workspace_id!, event.text));
         return;
       }

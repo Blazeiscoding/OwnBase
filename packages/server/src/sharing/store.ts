@@ -100,7 +100,8 @@ export class SharingStore {
       state: row.state === "claiming" ? "invited" : row.state,
       peerName: row.peer_name,
       peerUrl: row.peer_url,
-      codeExpiresAt: row.state === "invited" || row.state === "claiming" ? row.code_expires_at : null,
+      codeExpiresAt:
+        row.state === "invited" || row.state === "claiming" ? row.code_expires_at : null,
       createdAt: row.created_at,
       createdBy: row.created_by,
       endedAt: row.ended_at,
@@ -340,7 +341,11 @@ export class SharingStore {
    * They have no password and no sessions, so they never sign in here. Says
    * whether the row is new, for telling everyone they joined.
    */
-  upsertPerson(peer: string, workspace: string, person: PersonWire): { user: User; created: boolean } {
+  upsertPerson(
+    peer: string,
+    workspace: string,
+    person: PersonWire,
+  ): { user: User; created: boolean } {
     const existing = this.localId(peer, "user", person.id);
     const fields = {
       display_name: person.displayName.trim() || person.handle,
@@ -431,8 +436,7 @@ export class SharingStore {
   /** The workspace a remote person comes from, by its id. */
   peerOf(userId: ID): string | null {
     const row = this.db.prepare("SELECT remote_peer FROM users WHERE id = ?").get(userId) as
-      | { remote_peer: string | null }
-      | undefined;
+      { remote_peer: string | null } | undefined;
     return row?.remote_peer ?? null;
   }
 

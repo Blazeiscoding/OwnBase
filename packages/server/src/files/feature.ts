@@ -1,4 +1,10 @@
-import { endpoints, voiceNoteField, type FileMeta, type ID, type VoiceNote } from "@ownbase/protocol";
+import {
+  endpoints,
+  voiceNoteField,
+  type FileMeta,
+  type ID,
+  type VoiceNote,
+} from "@ownbase/protocol";
 import { createWriteStream, mkdirSync } from "node:fs";
 import { open, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -302,7 +308,9 @@ export function registerFiles(ctx: ServerContext) {
       storage.release(id);
       throw err;
     }
-    const dims = input.mime.startsWith("image/") ? imageSize(input.bytes.subarray(0, 64 * 1024)) : null;
+    const dims = input.mime.startsWith("image/")
+      ? imageSize(input.bytes.subarray(0, 64 * 1024))
+      : null;
     return store.files.create({
       id,
       channelId: input.channelId,

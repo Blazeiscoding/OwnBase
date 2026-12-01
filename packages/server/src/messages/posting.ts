@@ -180,7 +180,12 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
       throw new ScopeNeeded("missing_scope", "chat:write");
     // Queuing a message spent the budget once, so its delivery is never held
     // back; a note about a call, or a welcome, is the server's, not a request.
-    if (!input.scheduledId && !input.call && poster.kind !== "workspace" && poster.kind !== "remote")
+    if (
+      !input.scheduledId &&
+      !input.call &&
+      poster.kind !== "workspace" &&
+      poster.kind !== "remote"
+    )
       spend(poster);
     const userId = userIdOf(poster);
 

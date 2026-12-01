@@ -19,5 +19,7 @@ export interface MemberNotice {
  * guests (who last a day) and deactivated accounts are not counted.
  */
 export function planMembers(users: readonly User[]): number {
-  return users.filter((user) => !user.isBot && !user.deactivated && user.role !== "guest").length;
+  return users.filter(
+    (user) => !user.isBot && !user.deactivated && user.role !== "guest" && !user.remote,
+  ).length;
 }

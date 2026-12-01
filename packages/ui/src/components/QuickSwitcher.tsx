@@ -173,7 +173,8 @@ export function QuickSwitcher(props: {
         ranked.push({ kind: "conversation", id: c.id, label, tier, standing: standing(c.id) });
     }
     for (const u of Object.values(users)) {
-      if (u.id === selfId || u.deactivated) continue;
+      // Someone from a shared channel's other workspace has no DM to open (K32).
+      if (u.id === selfId || u.deactivated || u.remote) continue;
       const tiers = [matchTier(u.displayName, query), matchTier(u.handle, query)].filter(
         (tier) => tier >= 0,
       );

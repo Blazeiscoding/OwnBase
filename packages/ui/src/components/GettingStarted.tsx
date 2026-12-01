@@ -185,7 +185,7 @@ export function GettingStarted(props: {
   if (owner && current) {
     const rooms = Object.values(channels).filter((c) => isRoom(c.type) && !c.archived);
     const others = Object.values(users).filter(
-      (u) => u.id !== self.id && !u.isBot && !u.deactivated,
+      (u) => u.id !== self.id && !u.isBot && !u.deactivated && !u.remote,
     );
     // Asked only while it still has the name it started with: one started
     // with its own name, or since named, has nothing to tick off. First, as an

@@ -74,7 +74,10 @@ function png(width = 8, height = 8): Buffer {
   header.writeUInt32BE(height, 4);
   header[8] = 8;
   header[9] = 2;
-  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array(width).fill([200, 90, 60]).flat())]);
+  const row = Buffer.concat([
+    Buffer.from([0]),
+    Buffer.from(Array(width).fill([200, 90, 60]).flat()),
+  ]);
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", header),
@@ -99,14 +102,23 @@ async function start(workspaceName: string, owner: string, member: string): Prom
     workspaceName,
   });
   const base = `http://127.0.0.1:${server.port}`;
-  const side = { server, base, owner: await register(base, owner), member: await register(base, member) };
+  const side = {
+    server,
+    base,
+    owner: await register(base, owner),
+    member: await register(base, member),
+  };
   server.setPublicUrl(base);
   return side;
 }
 
 const makeChannel = async (side: Side, name: string, type: "public" | "private" = "public") =>
-  (await call<{ channel: Channel }>(side.base, "/api/channels", side.owner.token, "POST", { type, name }))
-    .data.channel;
+  (
+    await call<{ channel: Channel }>(side.base, "/api/channels", side.owner.token, "POST", {
+      type,
+      name,
+    })
+  ).data.channel;
 
 const shareCode = async (side: Side, channelId: string) =>
   call<{ link: SharedChannelLink; code: string }>(
@@ -173,7 +185,8 @@ describe("pairing", () => {
       ["maya.alpha", "Maya", { workspace: "Alpha Works" }],
       ["sam.alpha", "Sam", { workspace: "Alpha Works" }],
     ]);
-    for (const copy of copies) expect(beta.server.store.channels.isMember(betaChannel.id, copy.id)).toBe(true);
+    for (const copy of copies)
+      expect(beta.server.store.channels.isMember(betaChannel.id, copy.id)).toBe(true);
     expect(beta.server.accountCount()).toBe(2);
 
     // And alpha learns of beta's first member as the change comes over.
@@ -212,9 +225,15 @@ describe("pairing", () => {
 
   it("is for owners and admins, needs a public address, and only channels", async () => {
     const channel = await makeChannel(alpha, "launch");
-    const asMember = await call(alpha.base, "/api/admin/shared-channels", alpha.member.token, "POST", {
-      channelId: channel.id,
-    });
+    const asMember = await call(
+      alpha.base,
+      "/api/admin/shared-channels",
+      alpha.member.token,
+      "POST",
+      {
+        channelId: channel.id,
+      },
+    );
     expect(asMember.status).toBe(403);
 
     alpha.server.setPublicUrl(null);
@@ -275,7 +294,9 @@ describe("what goes across", () => {
       threadRootId: arrived.id,
     });
     expect(reply.status).toBe(201);
-    await expect.poll(() => alpha.server.store.threads.replyIds(sent.data.message.id).length).toBe(1);
+    await expect
+      .poll(() => alpha.server.store.threads.replyIds(sent.data.message.id).length)
+      .toBe(1);
     const replyOnAlpha = alpha.server.store.messages.get(
       alpha.server.store.threads.replyIds(sent.data.message.id)[0]!,
     )!;
@@ -294,10 +315,16 @@ describe("what goes across", () => {
       .toEqual([{ emoji: "tada", userIds: [samOnBeta.id] }]);
 
     // Sam edits the first message; Nina deletes her reply.
-    const edited = await call(alpha.base, `/api/messages/${sent.data.message.id}`, alpha.member.token, "PATCH", {
-      text: "Hello again",
-      expectedText: sent.data.message.text,
-    });
+    const edited = await call(
+      alpha.base,
+      `/api/messages/${sent.data.message.id}`,
+      alpha.member.token,
+      "PATCH",
+      {
+        text: "Hello again",
+        expectedText: sent.data.message.text,
+      },
+    );
     expect(edited.status).toBe(200);
     await expect.poll(() => beta.server.store.messages.get(arrived.id)!.text).toBe("Hello again");
     await call(beta.base, `/api/messages/${reply.data.message.id}`, beta.owner.token, "DELETE");
@@ -310,7 +337,9 @@ describe("what goes across", () => {
     await expect.poll(() => messagesIn(beta, betaChannel.id).length).toBe(1);
     // Beta's owner removes alpha's message from beta's copy: alpha keeps it.
     const copy = messagesIn(beta, betaChannel.id)[0]!;
-    expect((await call(beta.base, `/api/messages/${copy.id}`, beta.owner.token, "DELETE")).status).toBe(200);
+    expect(
+      (await call(beta.base, `/api/messages/${copy.id}`, beta.owner.token, "DELETE")).status,
+    ).toBe(200);
     await beta.server.flushSharing();
     await alpha.server.flushSharing();
     expect(alpha.server.store.messages.get(sent.data.message.id)).not.toBeNull();
@@ -363,7 +392,10 @@ describe("files and pictures", () => {
       body: form,
     });
     const { file } = (await uploaded.json()) as { file: { id: string } };
-    expect((await post(alpha, alpha.member.token, alphaChannel.id, { text: "", fileIds: [file.id] })).status).toBe(201);
+    expect(
+      (await post(alpha, alpha.member.token, alphaChannel.id, { text: "", fileIds: [file.id] }))
+        .status,
+    ).toBe(201);
 
     await expect.poll(() => messagesIn(beta, betaChannel.id).length).toBe(1);
     const copy = messagesIn(beta, betaChannel.id)[0]!;
@@ -382,7 +414,14 @@ describe("files and pictures", () => {
     await pair();
     const link = alpha.server.store.sharing.list()[0]!;
     const path = `/api/federation/v1/links/${link.id}/files/nothing`;
-    const missing = await call(alpha.base, path, null, "GET", undefined, signRequest(link.secret!, "GET", path, ""));
+    const missing = await call(
+      alpha.base,
+      path,
+      null,
+      "GET",
+      undefined,
+      signRequest(link.secret!, "GET", path, ""),
+    );
     expect([missing.status, missing.data.error]).toEqual([404, "file_not_found"]);
     const unsigned = await call(alpha.base, path, null);
     expect(unsigned.status).toBe(401);
@@ -396,9 +435,9 @@ describe("people from the other workspace", () => {
     const as = (path: string, method: string, body?: unknown) =>
       call(beta.base, path, beta.owner.token, method, body);
 
-    expect((await as("/api/channels", "POST", { type: "dm", memberIds: [sam.id] })).data.error).toBe(
-      "remote_person",
-    );
+    expect(
+      (await as("/api/channels", "POST", { type: "dm", memberIds: [sam.id] })).data.error,
+    ).toBe("remote_person");
     const other = (
       await call<{ channel: Channel }>(beta.base, "/api/channels", beta.owner.token, "POST", {
         type: "public",

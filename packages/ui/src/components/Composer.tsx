@@ -125,6 +125,11 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   const mayPostInChannel = useWorkspace((s) => selfMayPostIn(s, channelId));
   // A guest writes, but does not upload, schedule or run an app's commands.
   const guest = useWorkspace((s) => s.self?.role === "guest");
+  /** Shared with another workspace now (K32), whose people would see only a poll's words. */
+  const shared = useWorkspace((s) => {
+    const sharing = s.channels[channelId]?.sharing;
+    return !!sharing && !sharing.ended;
+  });
   /** The question the poll window opens with; null while it is closed. */
   const [pollQuestion, setPollQuestion] = useState<string | null>(null);
   /** What /gif looks for (K21); null while it shows nothing. */
@@ -594,6 +599,10 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
           ? "Guests cannot make polls. Create an account to make one."
           : `Guests cannot use /${name}. Create an account to use it.`,
       );
+      return;
+    }
+    if (name === "poll" && shared) {
+      setSendRefusal("Polls aren't available in channels shared with another workspace yet.");
       return;
     }
     setSendRefusal(null);
@@ -1202,12 +1211,16 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
                   icon: "attach",
                   onSelect: () => filePicker.current?.click(),
                 },
-                {
-                  id: "poll",
-                  label: "Create a poll",
-                  icon: "poll",
-                  onSelect: () => setPollQuestion(""),
-                },
+                ...(shared
+                  ? []
+                  : [
+                      {
+                        id: "poll",
+                        label: "Create a poll",
+                        icon: "poll" as const,
+                        onSelect: () => setPollQuestion(""),
+                      },
+                    ]),
               ]}
             />
           )}

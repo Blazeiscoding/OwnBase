@@ -37,7 +37,9 @@ const fromBase64Url = (text: string): string => {
 };
 
 export function encodeShareCode(code: ShareCode): string {
-  return SHARE_CODE_PREFIX + toBase64Url(JSON.stringify({ u: code.url, l: code.linkId, k: code.token }));
+  return (
+    SHARE_CODE_PREFIX + toBase64Url(JSON.stringify({ u: code.url, l: code.linkId, k: code.token }))
+  );
 }
 
 /** The parts of a pasted share code, or null when it is not one. Spaces around it are ignored. */

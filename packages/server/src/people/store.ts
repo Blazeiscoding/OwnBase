@@ -296,9 +296,7 @@ export class PeopleStore {
 
   count(): number {
     return countOf(
-      this.db.prepare(
-        "SELECT COUNT(*) AS n FROM users WHERE is_bot = 0 AND remote_peer IS NULL",
-      ),
+      this.db.prepare("SELECT COUNT(*) AS n FROM users WHERE is_bot = 0 AND remote_peer IS NULL"),
     );
   }
 

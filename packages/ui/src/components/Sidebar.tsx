@@ -529,7 +529,16 @@ export function Sidebar(props: {
         menu={rowMenu(ch, ch.name)}
         {...draggable(ch.id)}
         icon={
-          ch.whoCanPost === "managers" ? (
+          ch.sharing && !ch.sharing.ended ? (
+            // Shared with another workspace (K32), whatever else it is.
+            <span
+              role="img"
+              aria-label={`Shared with ${ch.sharing.workspace}`}
+              title={`Shared with ${ch.sharing.workspace}`}
+            >
+              <Icon name="link" size={14} />
+            </span>
+          ) : ch.whoCanPost === "managers" ? (
             // An announcement channel (K23), private or not.
             <span role="img" aria-label="Announcement channel" title="Announcement channel">
               <Icon name="megaphone" size={14} />

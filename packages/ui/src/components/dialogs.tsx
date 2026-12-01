@@ -511,7 +511,10 @@ export function NewDmDialog(props: {
   const [error, setError] = useState<string | null>(null);
 
   const candidates = Object.values(users)
-    .filter((u) => u.id !== selfId && ((!u.deactivated && !u.isBot) || picked.includes(u.id)))
+    .filter(
+      (u) =>
+        u.id !== selfId && ((!u.deactivated && !u.isBot && !u.remote) || picked.includes(u.id)),
+    )
     .filter(
       (u) =>
         u.handle.includes(q.toLowerCase()) || u.displayName.toLowerCase().includes(q.toLowerCase()),

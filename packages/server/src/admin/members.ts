@@ -79,15 +79,19 @@ export function registerMemberAdmin(
     const twoStepIds = store.accounts.twoStepUserIds();
     const timeouts = store.people.timeouts();
     return {
-      users: store.people.list().map((u) => {
-        const timeout = timeouts.get(u.id);
-        return {
-          ...u,
-          lastSeenAt: lastSeen[u.id] ?? null,
-          twoStep: twoStepIds.has(u.id),
-          ...(timeout ? { timeout } : {}),
-        };
-      }),
+      // People from a shared channel's other workspace are that workspace's to manage (K32).
+      users: store.people
+        .list()
+        .filter((u) => !u.remote)
+        .map((u) => {
+          const timeout = timeouts.get(u.id);
+          return {
+            ...u,
+            lastSeenAt: lastSeen[u.id] ?? null,
+            twoStep: twoStepIds.has(u.id),
+            ...(timeout ? { timeout } : {}),
+          };
+        }),
     };
   });
 

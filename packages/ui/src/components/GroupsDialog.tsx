@@ -288,7 +288,7 @@ function GroupForm({
   const candidates = useMemo(
     () =>
       Object.values(users).filter(
-        (user) => !user.isBot && !user.deactivated && !memberIds.includes(user.id),
+        (user) => !user.isBot && !user.deactivated && !user.remote && !memberIds.includes(user.id),
       ),
     [users, memberIds],
   );
