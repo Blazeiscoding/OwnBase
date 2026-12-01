@@ -8,7 +8,7 @@ import {
   type User,
 } from "@ownbase/protocol";
 import { hashPassword } from "../auth.js";
-import type { ServerContext } from "../core/context.js";
+import { remoteRefused, type ServerContext } from "../core/context.js";
 import { HttpError } from "../httpError.js";
 import { secretToken } from "../ids.js";
 import type { registerMessages } from "../messages/feature.js";
@@ -98,6 +98,7 @@ export function registerMemberAdmin(
   const timeoutTarget = (me: User, targetId: ID): User => {
     const target = store.people.get(targetId);
     if (!target) throw new HttpError(404, "user_not_found");
+    if (target.remote) throw remoteRefused();
     if (target.id === me.id) throw new HttpError(400, "cannot_change_self");
     if (target.isBot || isAdministrator(target.role))
       throw new HttpError(403, "timeout_protected", "Owners, admins and apps can't be timed out.");
@@ -146,6 +147,7 @@ export function registerMemberAdmin(
   route(endpoints.updateUserAdmin, async ({ user: me, body, params }) => {
     const target = store.people.get(params.id);
     if (!target) throw new HttpError(404, "user_not_found");
+    if (target.remote) throw remoteRefused();
     mayChange(me, target);
     if (body.role !== undefined && target.isBot) {
       throw new HttpError(400, "bots_have_no_role");
@@ -206,6 +208,7 @@ export function registerMemberAdmin(
   const resettable = (me: User, targetId: ID): { me: User; target: User } => {
     const target = store.people.get(targetId);
     if (!target) throw new HttpError(404, "user_not_found");
+    if (target.remote) throw remoteRefused();
     const refusal = changePersonRefusal(me, target);
     if (refusal === "self") throw new HttpError(400, "cannot_reset_self");
     if (target.isBot) throw new HttpError(400, "bots_have_no_password");

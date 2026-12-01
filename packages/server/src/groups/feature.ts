@@ -19,8 +19,12 @@ export function registerGroups(ctx: ServerContext) {
     const unique = [...new Set(ids)];
     for (const id of unique) {
       const user = store.people.get(id);
-      if (!user || user.isBot)
-        throw new HttpError(400, "invalid_group_member", "Only people can be in a group.");
+      if (!user || user.isBot || user.remote)
+        throw new HttpError(
+          400,
+          "invalid_group_member",
+          "Only people of this workspace can be in a group.",
+        );
     }
     return unique;
   };

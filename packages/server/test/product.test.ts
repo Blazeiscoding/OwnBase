@@ -304,6 +304,15 @@ describe("self-hosted product", () => {
           INSERT INTO messages_fts(rowid, text) VALUES (new.rowid, new.text);
         END;
       `);
+      db.exec("ALTER TABLE users DROP COLUMN remote_workspace");
+      db.exec("ALTER TABLE users DROP COLUMN remote_peer");
+      db.exec("ALTER TABLE channels DROP COLUMN shared_ended");
+      db.exec("ALTER TABLE channels DROP COLUMN shared_with");
+      db.exec("DROP INDEX idx_shared_links_channel");
+      db.exec("DROP INDEX idx_shared_ids_local");
+      db.exec("DROP TABLE shared_ids");
+      db.exec("DROP TABLE shared_outbox");
+      db.exec("DROP TABLE shared_links");
       db.exec("ALTER TABLE messages DROP COLUMN gif");
       db.exec("ALTER TABLE files DROP COLUMN voice");
       db.exec("ALTER TABLE users DROP COLUMN phone");

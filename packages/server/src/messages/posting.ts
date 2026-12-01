@@ -248,6 +248,13 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
           text: input.text,
           when: input.scheduledId ? "scheduled" : "now",
         });
+      // The other workspace of a shared channel would see only its words (K32).
+      if (input.poll && channel.sharing && !channel.sharing.ended)
+        throw new HttpError(
+          400,
+          "bad_poll",
+          "Polls aren't available in channels shared with another workspace yet.",
+        );
       // A poll is a question and its choices; files or a forward would be a second message.
       if (input.poll && (input.fileIds.length > 0 || input.forwardFromId))
         throw new HttpError(400, "bad_poll", "A poll cannot carry files or a forwarded message.");

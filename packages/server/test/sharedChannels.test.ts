@@ -38,7 +38,10 @@ async function call<T = any>(
     body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
   });
   const text = await res.text();
-  return { status: res.status, data: (text.startsWith("{") ? JSON.parse(text) : text) as T };
+  return {
+    status: res.status,
+    data: (text.startsWith("{") ? JSON.parse(text) : text) as T & { error?: string },
+  };
 }
 
 async function register(base: string, handle: string): Promise<Account> {
@@ -305,6 +308,55 @@ describe("what goes across", () => {
     const after = alpha.server.store.sharing.get(link.id)!;
     expect(after.last_error).toBeNull();
     expect(alpha.server.store.sharing.waiting(link.id)).toBe(0);
+  });
+});
+
+describe("people from the other workspace", () => {
+  it("are only in the shared channel: no DMs, invites, groups or account changes", async () => {
+    const { betaChannel } = await pair();
+    const sam = remotePeople(beta).find((u) => u.handle === "sam.alpha")!;
+    const as = (path: string, method: string, body?: unknown) =>
+      call(beta.base, path, beta.owner.token, method, body);
+
+    expect((await as("/api/channels", "POST", { type: "dm", memberIds: [sam.id] })).data.error).toBe(
+      "remote_person",
+    );
+    const other = (
+      await call<{ channel: Channel }>(beta.base, "/api/channels", beta.owner.token, "POST", {
+        type: "public",
+        name: "elsewhere",
+      })
+    ).data.channel;
+    expect(other.memberIds ?? []).not.toContain(sam.id);
+    expect(beta.server.store.channels.isMember(other.id, sam.id)).toBe(false);
+    expect(
+      (await as(`/api/channels/${other.id}/invite-member`, "POST", { userId: sam.id })).data.error,
+    ).toBe("remote_person");
+    expect(
+      (await as(`/api/channels/${betaChannel.id}/members/${sam.id}`, "DELETE")).data.error,
+    ).toBe("remote_person");
+    expect((await as(`/api/admin/users/${sam.id}`, "PATCH", { role: "admin" })).data.error).toBe(
+      "remote_person",
+    );
+    expect(
+      (await as("/api/admin/groups", "POST", { handle: "crew", name: "Crew", memberIds: [sam.id] }))
+        .data.error,
+    ).toBe("invalid_group_member");
+    // And they never sign in.
+    const signIn = await call(beta.base, "/api/auth/login", null, "POST", {
+      handle: sam.handle,
+      password: "",
+    });
+    expect(signIn.status).toBeGreaterThanOrEqual(400);
+  });
+
+  it("cannot be sent a poll in a shared channel, whose other side would see only its words", async () => {
+    const { betaChannel } = await pair();
+    const poll = await post(beta, beta.owner.token, betaChannel.id, {
+      text: "Lunch?",
+      poll: { options: ["Yes", "No"], multiple: false, anonymous: false },
+    });
+    expect([poll.status, poll.data.error]).toEqual([400, "bad_poll"]);
   });
 });
 
