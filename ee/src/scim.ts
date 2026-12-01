@@ -156,9 +156,12 @@ export function provisioning(opts: { licensed: () => boolean; now?: () => number
   const base = () => `${context?.publicUrl() ?? ""}/scim/v2`;
   const titleSetting = () => store().get("scim:title-from-provider") === "1";
 
-  /** A person the provider may see: not an app, not a guest, not one it deleted. */
+  /**
+   * A person the provider may see: not an app, not a guest, not someone from
+   * another workspace of a shared channel, not one it deleted.
+   */
   const visible = (user: User | null, stored = user ? storedOf(user.id) : null): user is User =>
-    !!user && !user.isBot && user.role !== "guest" && !stored?.deleted;
+    !!user && !user.isBot && user.role !== "guest" && !user.remote && !stored?.deleted;
 
   /** The person as SCIM shows them. */
   const resource = (user: User, stored = storedOf(user.id)): Attributes => {

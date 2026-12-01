@@ -1,6 +1,6 @@
-import { endpoints, voiceNoteField, type VoiceNote } from "@ownbase/protocol";
+import { endpoints, voiceNoteField, type FileMeta, type ID, type VoiceNote } from "@ownbase/protocol";
 import { createWriteStream, mkdirSync } from "node:fs";
-import { open, stat, unlink } from "node:fs/promises";
+import { open, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -280,8 +280,63 @@ export function registerFiles(ctx: ServerContext) {
     });
   });
 
+  /**
+   * Keeps a copy of a file from the other server of a shared channel (K32),
+   * as an upload is kept: counted against storage, waiting to be attached.
+   * Null when files are not kept here, it is too large, or there is no room.
+   */
+  const keepCopy = async (input: {
+    channelId: ID;
+    userId: ID;
+    name: string;
+    mime: string;
+    voice?: VoiceNote;
+    bytes: Buffer;
+  }): Promise<FileMeta | null> => {
+    if (!filesDir || input.bytes.length > maxFileSize) return null;
+    const id = ulid();
+    if (!storage.reserve(id, input.bytes.length)) return null;
+    try {
+      await writeFile(blobPath(id), input.bytes, { flag: "wx" });
+    } catch (err) {
+      storage.release(id);
+      throw err;
+    }
+    const dims = input.mime.startsWith("image/") ? imageSize(input.bytes.subarray(0, 64 * 1024)) : null;
+    return store.files.create({
+      id,
+      channelId: input.channelId,
+      userId: input.userId,
+      name: input.name.slice(0, 255),
+      mime: input.mime,
+      size: input.bytes.length,
+      width: dims?.width ?? null,
+      height: dims?.height ?? null,
+      ...(input.voice ? { voice: input.voice } : {}),
+    });
+  };
+
+  /** A stored file's bytes, as they are on disk now; null when they are not whole. */
+  const readBlob = async (fileId: ID): Promise<Buffer | null> => {
+    const file = store.files.get(fileId);
+    if (!file || !filesDir) return null;
+    let handle;
+    try {
+      handle = await open(blobPath(file.id), "r");
+      const bytes = await handle.readFile();
+      return bytes.length === file.size ? bytes : null;
+    } catch {
+      return null;
+    } finally {
+      await handle?.close();
+    }
+  };
+
   return {
     storage,
+    maxFileSize,
+    keepCopy,
+    readBlob,
     flushFileDeletions,
     expireAbandonedUploads,
     /**

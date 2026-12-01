@@ -26,6 +26,8 @@ export interface ApplyDeps {
   log: FastifyBaseLogger;
   /** Brings a message's files over from the other server, giving this server's file ids. */
   fetchFiles(link: LinkRow, message: MessageWire, authorId: ID): Promise<ID[]>;
+  /** Told of each person copied or brought up to date, to bring their picture over. */
+  personCopied(link: LinkRow, person: PersonWire, userId: ID): void;
 }
 
 export function createApply(deps: ApplyDeps) {
@@ -40,6 +42,7 @@ export function createApply(deps: ApplyDeps) {
         person,
       );
       emit({ type: created ? "user.joined" : "user.updated", user });
+      deps.personCopied(link, person, user.id);
       return user.id;
     });
 
@@ -96,8 +99,16 @@ export function createApply(deps: ApplyDeps) {
     // The link may have ended while the files came.
     if (store.sharing.get(link.id)?.state !== "active") return;
     let text = textIn(store, peer, wire.text);
-    if (!text.trim() && fileIds.length === 0 && !wire.gif)
-      text = wire.files.length > 0 ? "_A file that could not be copied here._" : "";
+    const missing = wire.files.length - fileIds.length;
+    if (missing > 0)
+      text = [
+        text,
+        missing === 1
+          ? "_A file that could not be copied here._"
+          : `_${missing} files that could not be copied here._`,
+      ]
+        .filter((part) => part.trim())
+        .join("\n");
     if (!text.trim() && fileIds.length === 0 && !wire.gif) return;
     const message = posting.post({
       poster: { kind: "remote", userId: authorId },

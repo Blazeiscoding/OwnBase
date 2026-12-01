@@ -383,6 +383,7 @@ async function startWorkspaceServer(
     posting,
     updateMessage: messages.updateMessage,
     removeMessage: messages.removeMessage,
+    files,
   });
 
   gateway.useSnapshot((user) => ({

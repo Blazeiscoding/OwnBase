@@ -1,6 +1,7 @@
 import {
   ERROR_CODES,
   SHARE_CODE_TTL_MS,
+  WORKSPACE_ICON_MAX_BYTES,
   type ErrorCode,
   decodeShareCode,
   encodeShareCode,
@@ -13,6 +14,8 @@ import type { FastifyRequest } from "fastify";
 import { randomBytes } from "node:crypto";
 import { hashToken } from "../auth.js";
 import { requireChannelAccess, type ServerContext } from "../core/context.js";
+import { checkedPicture, type WorkspaceIcon } from "../core/workspaceIcon.js";
+import type { Files } from "../files/feature.js";
 import { eventChannel } from "../events/registry.js";
 import { HttpError } from "../httpError.js";
 import type { Posting } from "../messages/posting.js";
@@ -31,6 +34,7 @@ import {
   verifyRequest,
   type AcceptAnswer,
   type MessageWire,
+  type PersonWire,
   type WireEvent,
 } from "./wire.js";
 
@@ -56,7 +60,7 @@ export function registerSharing(
     posting: Posting;
     updateMessage(existing: Message, text: string): Message;
     removeMessage(existing: Message): void;
-    fetchFiles?: (link: LinkRow, message: MessageWire, authorId: ID) => Promise<ID[]>;
+    files: Pick<Files, "keepCopy" | "readBlob" | "maxFileSize">;
   },
 ) {
   const { store, settings, route, mutate, onRecorded, onPublished, network, lifecycle, log } = ctx;
@@ -82,6 +86,12 @@ export function registerSharing(
     const refused = peerUrlRefusal(url, allowPrivate);
     if (refused) throw new HttpError(409, "no_public_url", refused);
     return url.replace(/\/+$/, "");
+  };
+
+  /** Whether `userId` is one of this workspace's own people. */
+  const ours = (userId: ID): boolean => {
+    const user = store.people.get(userId);
+    return !!user && !user.remote;
   };
 
   const linkView = (link: LinkRow) => store.sharing.view(store.sharing.get(link.id) ?? link);
@@ -196,6 +206,59 @@ export function registerSharing(
 
   // ---------- what arrives ----------
 
+  /**
+   * Copies a message's files from the other server, each within this
+   * server's own size limit and storage. One that does not fit, or does not
+   * come, is left out, and the message says so.
+   */
+  const fetchFiles = async (link: LinkRow, message: MessageWire, authorId: ID): Promise<ID[]> => {
+    const ids: ID[] = [];
+    for (const file of message.files) {
+      if (file.size > deps.files.maxFileSize) continue;
+      try {
+        const got = await calls.get(
+          target(link),
+          linkPath(link, `files/${encodeURIComponent(file.id)}`),
+          Math.max(1, file.size),
+        );
+        if (got.bytes.length !== file.size) continue;
+        const kept = await deps.files.keepCopy({
+          channelId: link.channel_id!,
+          userId: authorId,
+          name: file.name,
+          mime: file.mime,
+          ...(file.voice ? { voice: file.voice } : {}),
+          bytes: got.bytes,
+        });
+        if (kept) ids.push(kept.id);
+      } catch (err) {
+        log.warn({ err, linkId: link.id }, "could not copy a file from a shared channel");
+      }
+    }
+    return ids;
+  };
+
+  /** Brings someone's picture over when it is not the one this copy has. */
+  const personCopied = (link: LinkRow, person: PersonWire, userId: ID): void => {
+    const here = store.people.get(userId);
+    if (!here || (here.avatarVersion ?? null) === (person.avatarVersion ?? null)) return;
+    ctx.background.run("shared channel picture", async () => {
+      let picture: WorkspaceIcon | null = null;
+      if (person.avatarVersion) {
+        const got = await calls.get(
+          target(link),
+          linkPath(link, `people/${encodeURIComponent(person.id)}/avatar`),
+          WORKSPACE_ICON_MAX_BYTES,
+        );
+        picture = checkedPicture(got.bytes, got.type, "profile picture");
+      }
+      mutate((emit) => {
+        if (!store.people.get(userId)?.remote) return;
+        emit({ type: "user.updated", user: store.people.setAvatar(userId, picture) });
+      });
+    });
+  };
+
   const apply = createApply({
     store,
     mutate,
@@ -203,7 +266,8 @@ export function registerSharing(
     updateMessage: deps.updateMessage,
     removeMessage: deps.removeMessage,
     log,
-    fetchFiles: deps.fetchFiles ?? (async () => []),
+    fetchFiles,
+    personCopied,
   });
 
   /** Each link's changes are applied one batch at a time. */
@@ -291,6 +355,36 @@ export function registerSharing(
       if (applying.get(link.id) === settled) applying.delete(link.id);
     });
     return { receivedUpto: await run };
+  });
+
+  /** A file of this workspace's, on a message in the link's channel. */
+  route(endpoints.federationFile, async ({ req, reply, params }) => {
+    const link = signedLink(req, params.id, Buffer.alloc(0), ["active"]);
+    const file = store.files.get(params.fileId);
+    if (!file || file.channelId !== link.channel_id || !ours(file.userId))
+      throw new HttpError(404, "file_not_found");
+    const bytes = await deps.files.readBlob(file.id);
+    if (!bytes) throw new HttpError(404, "file_not_found");
+    return reply
+      .header("content-type", file.mime)
+      .header("x-content-type-options", "nosniff")
+      .header("cache-control", "no-store")
+      .send(bytes);
+  });
+
+  /** The picture of one of this workspace's people in the link's channel. */
+  route(endpoints.federationAvatar, async ({ req, reply, params }) => {
+    const link = signedLink(req, params.id, Buffer.alloc(0), ["active"]);
+    const picture =
+      ours(params.userId) && store.channels.isMember(link.channel_id!, params.userId)
+        ? store.people.avatar(params.userId)
+        : null;
+    if (!picture) throw new HttpError(404, "no_avatar");
+    return reply
+      .header("content-type", picture.type)
+      .header("x-content-type-options", "nosniff")
+      .header("cache-control", "no-store")
+      .send(Buffer.from(picture.bytes));
   });
 
   route(endpoints.federationEnd, async ({ req, params, body }) => {
@@ -471,10 +565,12 @@ export function registerSharing(
         emit({ type: "channel.created", channel: shared });
         emit({ type: "member.joined", channelId: made.id, userId: me.id });
         const local = new Map<string, ID>();
+        const link = store.sharing.get(joining.id)!;
         for (const person of answer.people) {
           const { user, created } = store.sharing.upsertPerson(peer, answer.workspaceName, person);
           emit({ type: created ? "user.joined" : "user.updated", user });
           local.set(person.id, user.id);
+          personCopied(link, person, user.id);
         }
         for (const memberId of answer.memberIds) {
           const userId = local.get(memberId);

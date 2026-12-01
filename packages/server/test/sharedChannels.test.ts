@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { crc32, deflateSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Channel, Message, SharedChannelLink, User } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
@@ -55,9 +59,37 @@ async function register(base: string, handle: string): Promise<Account> {
   return { token: made.data.token, id: made.data.user.id };
 }
 
+/** A real PNG of one colour. */
+function png(width = 8, height = 8): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const sum = Buffer.alloc(4);
+    sum.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, sum]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = 2;
+  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array(width).fill([200, 90, 60]).flat())]);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(Buffer.concat(Array(height).fill(row)))),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+const folders: string[] = [];
+
 async function start(workspaceName: string, owner: string, member: string): Promise<Side> {
+  const dataDir = mkdtempSync(join(tmpdir(), "ownbase-shared-"));
+  folders.push(dataDir);
   const server = await createWorkspaceServer({
-    dataDir: ":memory:",
+    dataDir,
     host: "127.0.0.1",
     port: 0,
     mdns: false,
@@ -121,6 +153,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await alpha.server.stop();
   await beta.server.stop();
+  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 
 describe("pairing", () => {
@@ -308,6 +341,51 @@ describe("what goes across", () => {
     const after = alpha.server.store.sharing.get(link.id)!;
     expect(after.last_error).toBeNull();
     expect(alpha.server.store.sharing.waiting(link.id)).toBe(0);
+  });
+});
+
+describe("files and pictures", () => {
+  it("copies a message's files and its author's picture to the other side", async () => {
+    const { alphaChannel, betaChannel } = await pair();
+    const picture = png(16, 16);
+    const set = await fetch(`${alpha.base}/api/me/avatar`, {
+      method: "PUT",
+      headers: { authorization: `Bearer ${alpha.member.token}`, "content-type": "image/png" },
+      body: picture,
+    });
+    expect(set.status).toBe(200);
+
+    const form = new FormData();
+    form.append("file", new Blob([new Uint8Array([1, 2, 3, 4, 5])]), "notes.bin");
+    const uploaded = await fetch(`${alpha.base}/api/channels/${alphaChannel.id}/files`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${alpha.member.token}` },
+      body: form,
+    });
+    const { file } = (await uploaded.json()) as { file: { id: string } };
+    expect((await post(alpha, alpha.member.token, alphaChannel.id, { text: "", fileIds: [file.id] })).status).toBe(201);
+
+    await expect.poll(() => messagesIn(beta, betaChannel.id).length).toBe(1);
+    const copy = messagesIn(beta, betaChannel.id)[0]!;
+    expect(copy.files.map((f) => [f.name, f.size])).toEqual([["notes.bin", 5]]);
+    const download = await fetch(`${beta.base}/api/files/${copy.files[0]!.id}`, {
+      headers: { authorization: `Bearer ${beta.owner.token}` },
+    });
+    expect(Buffer.from(await download.arrayBuffer())).toEqual(Buffer.from([1, 2, 3, 4, 5]));
+
+    const sam = () => remotePeople(beta).find((u) => u.handle === "sam.alpha")!;
+    await expect.poll(() => sam().avatarVersion).toBeTruthy();
+    expect(Buffer.from(beta.server.store.people.avatar(sam().id)!.bytes)).toEqual(picture);
+  });
+
+  it("keeps out files of the other channel and of people who are not ours", async () => {
+    await pair();
+    const link = alpha.server.store.sharing.list()[0]!;
+    const path = `/api/federation/v1/links/${link.id}/files/nothing`;
+    const missing = await call(alpha.base, path, null, "GET", undefined, signRequest(link.secret!, "GET", path, ""));
+    expect([missing.status, missing.data.error]).toEqual([404, "file_not_found"]);
+    const unsigned = await call(alpha.base, path, null);
+    expect(unsigned.status).toBe(401);
   });
 });
 
