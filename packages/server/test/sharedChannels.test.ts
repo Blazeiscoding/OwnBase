@@ -501,5 +501,20 @@ describe("stopping", () => {
     await post(alpha, alpha.member.token, alphaChannel.id, { text: "not sent" });
     await alpha.server.flushSharing();
     expect(messagesIn(beta, betaChannel.id).map((m) => m.text)).toEqual(["kept"]);
+
+    // Each side's record says who did what.
+    const record = (side: Side) =>
+      side.server.store.audit
+        .list({ limit: 20 })
+        .filter((e) => e.action.startsWith("channel.share"))
+        .map((e) => [e.action, e.actorId, e.details]);
+    expect(record(alpha)).toEqual([
+      ["channel.share_stopped", null, { name: "launch", workspace: "Beta Labs", by: "peer" }],
+      ["channel.share_code_made", alpha.owner.id, { name: "launch" }],
+    ]);
+    expect(record(beta)).toEqual([
+      ["channel.share_stopped", beta.owner.id, { name: "alpha-launch", workspace: "Alpha Works" }],
+      ["channel.share_joined", beta.owner.id, { name: "alpha-launch", workspace: "Alpha Works" }],
+    ]);
   });
 });

@@ -162,7 +162,7 @@ export function registerSharing(
           receivedUpto = eventsAnswer.parse(answer).receivedUpto;
         } catch (err) {
           if (err instanceof PeerError && err.code === "link_ended") {
-            endHere(link);
+            endHere(link, "peer");
             return;
           }
           const delay = Math.min(
@@ -317,12 +317,28 @@ export function registerSharing(
   };
 
   /** Stops a link on this side, keeping everything the channel has. */
-  const endHere = (link: LinkRow): void => {
+  /**
+   * Stops a link on this side, keeping everything the channel has. `by` is
+   * the admin here who stopped it, or "peer" when the other server did.
+   */
+  const endHere = (link: LinkRow, by: ID | "peer"): void => {
     mutate((emit) => {
       if (!store.sharing.end(link.id)) return;
       if (link.channel_id && link.state === "active") {
         store.sharing.markChannel(link.channel_id, link.peer_name, true);
-        emit({ type: "channel.updated", channel: store.channels.get(link.channel_id)! });
+        const channel = store.channels.get(link.channel_id)!;
+        emit({ type: "channel.updated", channel });
+        store.audit.record({
+          actorId: by === "peer" ? null : by,
+          action: "channel.share_stopped",
+          targetType: "channel",
+          targetId: channel.id,
+          details: {
+            name: channel.name,
+            workspace: link.peer_name,
+            ...(by === "peer" ? { by: "peer" } : {}),
+          },
+        });
       }
     });
   };
@@ -392,7 +408,7 @@ export function registerSharing(
 
   route(endpoints.federationEnd, async ({ req, params, body }) => {
     const link = signedLink(req, params.id, body, ["active", "joining", "ended"]);
-    endHere(link);
+    endHere(link, "peer");
     return { ok: true };
   });
 
@@ -498,12 +514,22 @@ export function registerSharing(
         "This channel is already shared with another workspace.",
       );
     const token = randomBytes(24).toString("base64url");
-    const link = store.sharing.offer(
-      channel.id,
-      me.id,
-      hashToken(token),
-      Date.now() + SHARE_CODE_TTL_MS,
-    );
+    const link = store.transaction(() => {
+      const offered = store.sharing.offer(
+        channel.id,
+        me.id,
+        hashToken(token),
+        Date.now() + SHARE_CODE_TTL_MS,
+      );
+      store.audit.record({
+        actorId: me.id,
+        action: "channel.share_code_made",
+        targetType: "channel",
+        targetId: channel.id,
+        details: { name: channel.name },
+      });
+      return offered;
+    });
     return {
       link: store.sharing.view(link),
       code: encodeShareCode({ url, linkId: link.id, token }),
@@ -583,6 +609,13 @@ export function registerSharing(
         const shared = store.channels.get(made.id)!;
         emit({ type: "channel.created", channel: shared });
         emit({ type: "member.joined", channelId: made.id, userId: me.id });
+        store.audit.record({
+          actorId: me.id,
+          action: "channel.share_joined",
+          targetType: "channel",
+          targetId: made.id,
+          details: { name: made.name, workspace: answer.workspaceName },
+        });
         const local = new Map<string, ID>();
         const link = store.sharing.get(joining.id)!;
         for (const person of answer.people) {
@@ -615,11 +648,11 @@ export function registerSharing(
     return { link: linkView(store.sharing.get(joining.id)!), channel };
   });
 
-  route(endpoints.stopSharedChannel, async ({ params }) => {
+  route(endpoints.stopSharedChannel, async ({ user: me, params }) => {
     const link = store.sharing.get(params.id);
     if (!link) throw new HttpError(404, "link_not_found");
     if (link.state === "ended") return { link: store.sharing.view(link) };
-    endHere(link);
+    endHere(link, me.id);
     if (link.state === "active") {
       await calls.post(target(link), linkPath(link, "end"), {}, 8_000).catch((err: unknown) => {
         // It learns at its next delivery, which this side refuses as ended.

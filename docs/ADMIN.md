@@ -475,6 +475,46 @@ Recent changes records each change, without the key. The details of
 each provider are in [GIFs](INTEGRATIONS.md#gifs) and
 [Where searches run](INTEGRATIONS.md#where-searches-run).
 
+## Shared channels
+
+You can share a channel with another OwnBase workspace, so people from both
+work in it together. Each workspace keeps its own copy of the channel and its
+own people. Both workspaces need a public address the other can reach, as
+described in [Shared channels](DEPLOYMENT.md#shared-channels).
+
+To share one of your channels:
+
+1. Open the channel's details. On **About**, under **Share with another
+   workspace**, press **Get a share code**.
+2. Press **Copy code** and send it to an owner or admin of the other
+   workspace. It works once, for seven days. **Make a new code** replaces it,
+   and **Withdraw code** stops it working.
+
+To join a channel another workspace shared:
+
+1. Open **Workspace settings → Shared channels**.
+2. Paste the code, choose the channel's **Name in this workspace**, and choose
+   **Private** (only you at first) or **Public**.
+3. Press **Join channel**. The channel appears in your sidebar, with the other
+   workspace's people already in it.
+
+In a shared channel:
+
+- People from the other workspace show their workspace's name beside theirs.
+  They are only in that channel: nobody can message them directly, add them
+  to other channels or groups, or change their account. Their own workspace
+  does that.
+- Messages sent before sharing stay where they were.
+- Calls and polls are turned off.
+- Each workspace sets its own channel name, topic, managers, slowmode and
+  posting rules, and they apply to its own people.
+- Deleting a message from the other workspace removes it from your copy only.
+
+**Workspace settings → Shared channels** lists every channel shared or offered,
+with how each stands. If the other workspace cannot be reached, it says how
+many changes are waiting and why, and keeps trying. **Stop sharing** ends it
+for both workspaces. Both keep the messages they have.
+
 ## Apps and integrations
 
 Only owners and admins open **Apps and integrations**. Members cannot create
@@ -559,6 +599,7 @@ It records:
 - the workspace's name, icon, who can join, link previews, permissions, who
   can add emoji, the welcome message and GIF settings;
 - slowmode changes in channels;
+- share codes made, shared channels joined, and sharing stopped;
 - custom emoji added and removed, and user groups made, changed and deleted;
 - invite codes made, revoked and sent by email;
 - apps, webhooks, slash commands and event subscriptions made, changed and

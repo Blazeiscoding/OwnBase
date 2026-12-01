@@ -130,6 +130,19 @@ export function describeAuditEntry(
         ? `${actor} set slowmode in ${channel} to one message every ${slowmodeEvery(d.to)}`
         : `${actor} turned off slowmode in ${channel}`;
     }
+    case "channel.share_code_made":
+      return `${actor} made a code to share ${has("name") ? `#${d.name}` : "a channel"} with another workspace`;
+    case "channel.share_joined":
+      return `${actor} joined ${has("name") ? `#${d.name}` : "a channel"}${
+        has("workspace") ? `, shared by ${d.workspace}` : ", shared by another workspace"
+      }`;
+    case "channel.share_stopped": {
+      const channel = has("name") ? `#${d.name}` : "a channel";
+      const other = has("workspace") ? String(d.workspace) : "the other workspace";
+      return d.by === "peer"
+        ? `${other} stopped sharing ${channel}`
+        : `${actor} stopped sharing ${channel} with ${other}`;
+    }
     case "workspace.welcome_changed":
       return d.enabled === true
         ? `${actor} turned on the welcome message`

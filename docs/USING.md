@@ -494,6 +494,15 @@ Click the channel's name in its header, or choose **Channel details** in its
 leaving a public channel you can join it again any time. After leaving a
 private one, someone in it has to add you back.
 
+### Shared channels
+
+A channel with a link icon in the sidebar is shared with another OwnBase
+workspace. Its header names that workspace. People from there show their
+workspace's name beside theirs, and you can mention them, reply to them and
+react to their messages as usual. You cannot message them directly, and calls
+and polls are not available in a shared channel. Only owners and admins can
+share or stop sharing a channel. See [Shared channels](ADMIN.md#shared-channels).
+
 ### Direct messages
 
 **New message**, beside **Direct messages**, starts a conversation with one
