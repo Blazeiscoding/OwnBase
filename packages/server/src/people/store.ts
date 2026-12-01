@@ -36,6 +36,8 @@ export const userRow = shape({
   pronouns: "text?",
   title: "text?",
   about: "text?",
+  remote_peer: "text?",
+  remote_workspace: "text?",
 });
 export type UserRow = RowOf<typeof userRow.columns>;
 
@@ -85,6 +87,7 @@ export function toUser(r: UserRow): User {
     ...(r.pronouns ? { pronouns: r.pronouns } : {}),
     ...(r.title ? { title: r.title } : {}),
     ...(r.about ? { about: r.about } : {}),
+    ...(r.remote_peer ? { remote: { workspace: r.remote_workspace ?? "" } } : {}),
   };
 }
 
@@ -292,7 +295,11 @@ export class PeopleStore {
   }
 
   count(): number {
-    return countOf(this.db.prepare("SELECT COUNT(*) AS n FROM users WHERE is_bot = 0"));
+    return countOf(
+      this.db.prepare(
+        "SELECT COUNT(*) AS n FROM users WHERE is_bot = 0 AND remote_peer IS NULL",
+      ),
+    );
   }
 
   create(input: {

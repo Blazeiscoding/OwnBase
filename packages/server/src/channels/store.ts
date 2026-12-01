@@ -33,6 +33,8 @@ const channelRow = shape({
   created_at: "number",
   who_can_post: oneOf({ everyone: true, managers: true }),
   slowmode_seconds: "number",
+  shared_with: "text?",
+  shared_ended: "number",
 });
 type ChannelRow = RowOf<typeof channelRow.columns>;
 const channelIdRow = channelRow.pick("id");
@@ -112,6 +114,14 @@ export class ChannelStore {
       createdAt: r.created_at,
       ...(r.who_can_post === "managers" ? { whoCanPost: "managers" as const } : {}),
       ...(r.slowmode_seconds > 0 ? { slowmodeSeconds: r.slowmode_seconds } : {}),
+      ...(r.shared_with !== null
+        ? {
+            sharing: {
+              workspace: r.shared_with,
+              ...(r.shared_ended === 1 ? { ended: true as const } : {}),
+            },
+          }
+        : {}),
     };
     if (ch.type === "dm" || ch.type === "group_dm") {
       ch.memberIds = people ? (people.members.get(r.id) ?? []) : this.memberIds(r.id);

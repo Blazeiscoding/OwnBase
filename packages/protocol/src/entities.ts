@@ -1,5 +1,6 @@
 import type { AppEventType } from "./appEvents.js";
 import type { MessageGif } from "./gifs.js";
+import type { ChannelSharing } from "./sharedChannels.js";
 
 /** All ids are ULID-style sortable strings. */
 export type ID = string;
@@ -95,6 +96,13 @@ export interface User {
   /** A few lines about them, as mrkdwn without mentions (K27). Absent when not given. */
   about?: string;
   /**
+   * Someone from the other workspace of a shared channel (K32): a copy of
+   * their profile, kept by their own server. They never sign in here, and are
+   * only ever in the channels shared with their workspace. Absent for
+   * everyone of this workspace.
+   */
+  remote?: { workspace: string };
+  /**
    * Whether this account may create invite codes: always for an owner or admin,
    * and for a member only when an administrator has allowed it.
    */
@@ -138,6 +146,11 @@ export interface Channel {
    * threads. Absent while it is off.
    */
   slowmodeSeconds?: number;
+  /**
+   * Shared with another workspace (K32): its name, and whether the sharing
+   * has stopped. Absent from a channel that was never shared.
+   */
+  sharing?: ChannelSharing;
 }
 
 export const NOTIFY_LEVELS = ["all", "mentions", "nothing"] as const;

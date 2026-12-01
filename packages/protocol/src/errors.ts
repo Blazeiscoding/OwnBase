@@ -164,6 +164,25 @@ export const ERROR_CODES = [
   "gif_not_allowed",
   "gif_provider_failed",
 
+  // Shared channels (K32)
+  "already_shared",
+  "bad_code",
+  "bad_peer_url",
+  "bad_signature",
+  "code_expired",
+  "code_not_found",
+  "link_ended",
+  "link_not_found",
+  "link_not_ready",
+  "no_public_url",
+  "not_shareable",
+  "peer_failed",
+  "peer_refused",
+  "remote_person",
+  "same_workspace",
+  "shared_channel_limit",
+  "verify_failed",
+
   // User groups
   "group_not_found",
   "invalid_group_member",

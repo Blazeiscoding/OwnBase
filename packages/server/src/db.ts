@@ -959,6 +959,58 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE messages ADD COLUMN gif TEXT;
   `,
+  // K32 — shared channels: a channel kept by two servers. A link is this
+  // side of one: its state, the other server, the secret the two sign with
+  // and how far each has confirmed the other's changes. The outbox holds the
+  // changes made here, numbered in the order they go; shared_ids maps the
+  // other server's ids for people, messages and files to this one's, per
+  // other workspace. People from there are users that never sign in, marked
+  // by that workspace's id in remote_peer. A channel keeps the other
+  // workspace's name, and whether the sharing ended, for everyone to see.
+  `
+  CREATE TABLE shared_links (
+    id TEXT PRIMARY KEY,
+    channel_id TEXT REFERENCES channels(id),
+    state TEXT NOT NULL,
+    peer_url TEXT,
+    peer_name TEXT NOT NULL DEFAULT '',
+    peer_workspace_id TEXT,
+    peer_link_id TEXT,
+    secret TEXT,
+    code_hash TEXT UNIQUE,
+    code_expires_at INTEGER,
+    sent_upto INTEGER NOT NULL DEFAULT 0,
+    received_upto INTEGER NOT NULL DEFAULT 0,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    next_attempt_at INTEGER,
+    last_error TEXT,
+    last_error_at INTEGER,
+    last_delivered_at INTEGER,
+    created_by TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    ended_at INTEGER
+  );
+  CREATE TABLE shared_outbox (
+    link_id TEXT NOT NULL REFERENCES shared_links(id) ON DELETE CASCADE,
+    n INTEGER NOT NULL,
+    body TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (link_id, n)
+  );
+  CREATE TABLE shared_ids (
+    peer TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    remote_id TEXT NOT NULL,
+    local_id TEXT NOT NULL,
+    PRIMARY KEY (peer, kind, remote_id)
+  );
+  CREATE UNIQUE INDEX idx_shared_ids_local ON shared_ids(peer, kind, local_id);
+  CREATE INDEX idx_shared_links_channel ON shared_links(channel_id);
+  ALTER TABLE channels ADD COLUMN shared_with TEXT;
+  ALTER TABLE channels ADD COLUMN shared_ended INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN remote_peer TEXT;
+  ALTER TABLE users ADD COLUMN remote_workspace TEXT;
+  `,
 ];
 
 /** The schema this build understands. A workspace above it cannot be opened. */

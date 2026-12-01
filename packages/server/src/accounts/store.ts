@@ -195,7 +195,7 @@ export class AccountStore {
     const rows = idRow.all(
       this.db.prepare(
         `SELECT u.id FROM users u
-         WHERE u.deactivated = 0 AND u.is_bot = 0
+         WHERE u.deactivated = 0 AND u.is_bot = 0 AND u.remote_peer IS NULL
            AND (u.role != 'guest' OR EXISTS (
              SELECT 1 FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?))
          ORDER BY u.id`,

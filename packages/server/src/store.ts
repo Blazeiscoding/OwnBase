@@ -20,6 +20,7 @@ import { ReminderStore } from "./reminders/store.js";
 import { SavedStore } from "./saved/store.js";
 import { ScheduledStore } from "./scheduled/store.js";
 import { SearchStore } from "./search/store.js";
+import { SharingStore } from "./sharing/store.js";
 import { ThreadStore } from "./threads/store.js";
 
 /** How long a session survives without being used. */
@@ -58,6 +59,7 @@ export class Store {
   readonly email: EmailStore;
   readonly emoji: EmojiStore;
   readonly groups: GroupStore;
+  readonly sharing: SharingStore;
 
   constructor(readonly db: DatabaseSync) {
     this.settings = new Settings(this);
@@ -80,6 +82,7 @@ export class Store {
     this.email = new EmailStore(db);
     this.emoji = new EmojiStore(db);
     this.groups = new GroupStore(db);
+    this.sharing = new SharingStore(db, this);
   }
 
   /** Only synchronous database work belongs here; publish events after this returns. */

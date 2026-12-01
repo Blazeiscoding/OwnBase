@@ -24,6 +24,7 @@ export * from "./gifs.js";
 export * from "./pageLinks.js";
 export * from "./limits.js";
 export * from "./profile.js";
+export * from "./sharedChannels.js";
 export * from "./endpoint.js";
 export * from "./endpoints.js";
 

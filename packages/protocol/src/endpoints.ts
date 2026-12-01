@@ -1,4 +1,5 @@
 import { bytes, endpoint, json, text, type EndpointSpec } from "./endpoint.js";
+import type { SharedChannelLink } from "./sharedChannels.js";
 import type {
   AccessPolicy,
   WorkspacePermissions,
@@ -1021,6 +1022,118 @@ export const endpoints = {
     path: "/api/admin/groups/:id",
     access: "admin",
     answer: json<{ ok: true }>(),
+  }),
+
+  // ---------- shared channels (K32) ----------
+
+  /** Every channel this workspace shares or has shared, with where each stands. */
+  listSharedChannels: endpoint({
+    method: "GET",
+    path: "/api/admin/shared-channels",
+    access: "admin",
+    answer: json<{ links: SharedChannelLink[] }>(),
+  }),
+
+  /**
+   * A share code for a public or private channel, for an owner or admin of
+   * another workspace to paste. It works once, for seven days; asking again
+   * for the same channel replaces a code nobody used. Needs this server's
+   * public address, which the other server reaches it on.
+   */
+  shareChannel: endpoint({
+    method: "POST",
+    path: "/api/admin/shared-channels",
+    access: "admin",
+    body: "shareChannelBody",
+    answer: json<{ link: SharedChannelLink; code: string }>(),
+    status: 201,
+  }),
+
+  /**
+   * Uses another workspace's share code: this server asks that one to share
+   * the channel, and makes this side's copy under the name given, with the
+   * caller as its first member. Needs this server's public address too.
+   */
+  acceptSharedChannel: endpoint({
+    method: "POST",
+    path: "/api/admin/shared-channels/accept",
+    access: "admin",
+    body: "acceptSharedChannelBody",
+    answer: json<{ link: SharedChannelLink; channel: Channel }>(),
+    status: 201,
+    timeoutMs: 30_000,
+  }),
+
+  /**
+   * Stops sharing a channel, or withdraws a code nobody used. Both sides keep
+   * the messages they have, and the channel goes on as an ordinary one.
+   */
+  stopSharedChannel: endpoint({
+    method: "DELETE",
+    path: "/api/admin/shared-channels/:id",
+    access: "admin",
+    answer: json<{ link: SharedChannelLink }>(),
+    timeoutMs: 20_000,
+  }),
+
+  /**
+   * Another OwnBase server using a share code from this one. Not signed: the
+   * code's token stands in, and the body brings the secret the two will sign
+   * with. This server checks the caller's address answers for that secret
+   * before it shares anything.
+   */
+  federationAccept: endpoint({
+    method: "POST",
+    path: "/api/federation/v1/accept",
+    access: "public",
+    body: "signed",
+    answer: json<unknown>(),
+    timeoutMs: 30_000,
+  }),
+
+  /** Another OwnBase server checking that this one asked to share a channel with it. Signed. */
+  federationVerify: endpoint({
+    method: "POST",
+    path: "/api/federation/v1/links/:id/verify",
+    access: "public",
+    body: "signed",
+    answer: json<unknown>(),
+  }),
+
+  /** Changes another OwnBase server made in a channel shared with this one, in order. Signed. */
+  federationEvents: endpoint({
+    method: "POST",
+    path: "/api/federation/v1/links/:id/events",
+    access: "public",
+    body: "signed",
+    answer: json<unknown>(),
+    timeoutMs: 30_000,
+  }),
+
+  /** Another OwnBase server stopping a shared channel. Signed. */
+  federationEnd: endpoint({
+    method: "POST",
+    path: "/api/federation/v1/links/:id/end",
+    access: "public",
+    body: "signed",
+    answer: json<unknown>(),
+  }),
+
+  /** A file on a message in a shared channel, for the other server's copy. Signed. */
+  federationFile: endpoint({
+    method: "GET",
+    path: "/api/federation/v1/links/:id/files/:fileId",
+    access: "public",
+    answer: bytes,
+    timeoutMs: 60_000,
+  }),
+
+  /** The profile picture of someone in a shared channel, for the other server's copy. Signed. */
+  federationAvatar: endpoint({
+    method: "GET",
+    path: "/api/federation/v1/links/:id/people/:userId/avatar",
+    access: "public",
+    answer: bytes,
   }),
 
   // ---------- polls (E6) ----------

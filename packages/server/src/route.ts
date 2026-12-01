@@ -63,7 +63,11 @@ export interface RouteContext<E extends EndpointSpec> {
   bot: E["access"] extends "bot" | "app" ? App : undefined;
   params: PathParams<E["path"]>;
   query: QueryOf<E>;
-  body: E extends { body: "image" } ? Buffer : E extends { body: "slack" } ? unknown : BodyOf<E>;
+  body: E extends { body: "image" | "signed" }
+    ? Buffer
+    : E extends { body: "slack" }
+      ? unknown
+      : BodyOf<E>;
 }
 
 /** What a handler returns: the declared JSON, or the reply it sent. */
@@ -223,7 +227,10 @@ export function createRouter(opts: RouterOptions): Router {
   const route: Route = (endpoint, handler) => {
     const query = schemaFor(endpoint.query);
     const body =
-      endpoint.body === "image" || endpoint.body === "file" || endpoint.body === "slack"
+      endpoint.body === "image" ||
+      endpoint.body === "file" ||
+      endpoint.body === "slack" ||
+      endpoint.body === "signed"
         ? undefined
         : schemaFor(endpoint.body);
     const options: RouteOptions = {
@@ -270,7 +277,7 @@ export function createRouter(opts: RouterOptions): Router {
           query: query?.parse(req.query),
           body: body
             ? body.parse(req.body ?? (endpoint.bodyOptional ? {} : undefined))
-            : endpoint.body === "image"
+            : endpoint.body === "image" || endpoint.body === "signed"
               ? Buffer.isBuffer(req.body)
                 ? req.body
                 : Buffer.alloc(0)
@@ -280,13 +287,14 @@ export function createRouter(opts: RouterOptions): Router {
         return handler(context) as Promise<unknown>;
       },
     };
-    if (endpoint.body !== "image") {
+    if (endpoint.body !== "image" && endpoint.body !== "signed") {
       app.route(options);
       return;
     }
     // A picture arrives as itself, typed by its Content-Type, so these routes
     // read every body as bytes, whatever it says it is, and the picture's own
-    // check answers.
+    // check answers. Another server's signed request is read the same way,
+    // since its signature covers the bytes as they were sent.
     void app.register(async (scope) => {
       scope.removeAllContentTypeParsers();
       scope.addContentTypeParser("*", { parseAs: "buffer" }, (_req, body, done) =>

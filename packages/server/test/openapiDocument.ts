@@ -246,6 +246,13 @@ export function openApiDocument() {
         description: "The image itself, typed by its Content-Type.",
         content: { "image/*": { schema: { type: "string", format: "binary" } } },
       };
+    } else if (endpoint.body === "signed") {
+      requestBody = {
+        required: true,
+        description:
+          "JSON from another OwnBase server, signed with the secret the two share (K32).",
+        content: { "application/json": { schema: { type: "object" } } },
+      };
     } else if (
       typeof endpoint.body === "string" &&
       endpoint.body !== "file" &&

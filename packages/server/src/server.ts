@@ -52,6 +52,7 @@ import { registerGroups } from "./groups/feature.js";
 import { registerSaved } from "./saved/feature.js";
 import { registerScheduled } from "./scheduled/feature.js";
 import { registerSearch } from "./search/feature.js";
+import { registerSharing } from "./sharing/feature.js";
 import { registerExtensions } from "./extensionHost.js";
 import { registerWelcome } from "./welcome/feature.js";
 import { EVENT_PRUNE_STEP, Store } from "./store.js";
@@ -111,6 +112,8 @@ export interface WorkspaceServer {
   flushPushes: () => Promise<void>;
   /** Resolves once every email asked for so far was sent or given up (G10). */
   flushMail: () => Promise<void>;
+  /** Sends every shared channel's waiting changes to the other server now (K32). */
+  flushSharing: () => Promise<void>;
   /**
    * Changes the address others reach this server on while it runs, or clears
    * it with null. A desktop host that opens a tunnel learns the address only
@@ -376,6 +379,11 @@ async function startWorkspaceServer(
   const search = registerSearch(ctx);
   const push = registerPush(ctx);
   const reminders = registerReminders(ctx, { reminderDue: push.reminderDue });
+  const sharing = registerSharing(ctx, {
+    posting,
+    updateMessage: messages.updateMessage,
+    removeMessage: messages.removeMessage,
+  });
 
   gateway.useSnapshot((user) => ({
     ...reminders.snapshot(user),
@@ -478,6 +486,7 @@ async function startWorkspaceServer(
     flushEventDeliveries: apps.flushEventDeliveries,
     flushPushes: push.settled,
     flushMail: email.settled,
+    flushSharing: sharing.flush,
     setPublicUrl: (url) => network.setPublicUrl(url),
     setTrustLoopbackProxy: (enabled) => network.setTrustLoopbackProxy(enabled),
     setIceServers: (servers) => huddles.setIceServers(servers),
