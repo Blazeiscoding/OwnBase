@@ -127,6 +127,37 @@ export function describeAuditEntry(
         ? `${actor} ${parts.join(", and ")}`
         : `${actor} changed the workspace's permissions`;
     }
+    case "workspace.message_rules_changed": {
+      // What changed (K25): how many words came and went, never which.
+      const count = (key: string) =>
+        typeof d[key] === "number" ? `${d[key]} word${d[key] === 1 ? "" : "s"}` : null;
+      const added = count("wordsAdded");
+      const removed = count("wordsRemoved");
+      const parts = [
+        ...(added ? [`added ${added}`] : []),
+        ...(removed ? [`removed ${removed}`] : []),
+        ...(d.wordAction === "flag" ? ["set listed words to be sent and reported"] : []),
+        ...(d.wordAction === "block" ? ["set listed words to stop a message"] : []),
+        ...(d.linksFromMembersOnly === true ? ["kept links to members"] : []),
+        ...(d.linksFromMembersOnly === false ? ["let guests send links"] : []),
+        ...(typeof d.maxMentions === "number"
+          ? [`limited mentions to ${d.maxMentions} a message`]
+          : []),
+        ...(d.maxMentions === null ? ["removed the limit on mentions"] : []),
+        ...(d.appsFollowRules === true ? ["checked apps' messages too"] : []),
+        ...(d.appsFollowRules === false ? ["stopped checking apps' messages"] : []),
+      ];
+      return parts.length > 0
+        ? `${actor} changed the message rules: ${listed(parts)}`
+        : `${actor} changed the message rules`;
+    }
+    case "message.blocked_by_rule": {
+      // Which rule and where, never the words (K25).
+      const why = typeof d.rule === "string" ? RULE_WORDS[d.rule] : undefined;
+      return `A message rule stopped a message from ${name(entry.actorId, "someone")}${
+        has("name") ? ` in #${d.name}` : ""
+      }${why ? `: ${why}` : ""}`;
+    }
     case "user.timed_out": {
       // How long and why, as the admin gave them (K24).
       const long = typeof d.seconds === "number" ? TIMEOUT_WORDS[d.seconds] : undefined;
@@ -253,6 +284,13 @@ const TIMEOUT_WORDS: Record<number, string> = {
   3600: "an hour",
   86_400: "a day",
   604_800: "a week",
+};
+
+/** Why a message rule stopped a message (K25). */
+const RULE_WORDS: Record<string, string> = {
+  word: "it had a word the workspace does not allow",
+  links: "a guest sent a link",
+  mentions: "it mentioned too many people",
 };
 
 /** What each workspace permission lets someone do, as the record's sentences say it. */

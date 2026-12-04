@@ -1,5 +1,6 @@
 import { bytes, endpoint, json, text, type EndpointSpec } from "./endpoint.js";
 import type { SharedChannelLink } from "./sharedChannels.js";
+import type { MessageRules } from "./contentRules.js";
 import type {
   AccessPolicy,
   WorkspacePermissions,
@@ -1758,6 +1759,30 @@ export const endpoints = {
     access: "admin",
     body: "workspacePermissionsBody",
     answer: json<{ permissions: WorkspacePermissions }>(),
+  }),
+
+  /**
+   * The workspace's message rules (K25), for the owner and admins: words it
+   * does not allow, links from guests and how many mentions a message may have.
+   */
+  messageRules: endpoint({
+    method: "GET",
+    path: "/api/admin/workspace/message-rules",
+    access: "admin",
+    answer: json<{ rules: MessageRules }>(),
+  }),
+
+  /**
+   * Sets the workspace's message rules (K25), for the owner and admins. The
+   * server checks every message and edit against them; owners and admins are
+   * not held to them, and apps only when the rules say so.
+   */
+  setMessageRules: endpoint({
+    method: "PUT",
+    path: "/api/admin/workspace/message-rules",
+    access: "admin",
+    body: "messageRulesBody",
+    answer: json<{ rules: MessageRules }>(),
   }),
 
   /** What the workspace sends each new member (K26), for the owner and admins, on or off. */

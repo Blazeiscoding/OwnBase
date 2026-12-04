@@ -1,5 +1,6 @@
 import {
   DEFAULT_WORKSPACE_NAME,
+  DEFAULT_MESSAGE_RULES,
   DEFAULT_WORKSPACE_PERMISSIONS,
   GIF_LOADING,
   GIF_RATINGS,
@@ -13,6 +14,7 @@ import {
   type GifRating,
   type GifSearches,
   type ID,
+  type MessageRules,
   type WorkspacePermission,
   type WorkspacePermissions,
   type WelcomeMessage,
@@ -110,6 +112,37 @@ function readGifs(row: string | null): StoredGifs | null {
   };
 }
 
+/**
+ * The `message_rules` row (K25), read field by field: a field it cannot read
+ * is as if never set, so a damaged row loosens a rule rather than refusing
+ * every message.
+ */
+function readMessageRules(row: string | null): MessageRules | null {
+  if (row === null) return null;
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(row) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null) return null;
+  const fallback = DEFAULT_MESSAGE_RULES;
+  return {
+    words: Array.isArray(parsed.words)
+      ? parsed.words.filter((word): word is string => typeof word === "string" && !!word.trim())
+      : fallback.words,
+    wordAction: parsed.wordAction === "flag" ? "flag" : "block",
+    linksFromMembersOnly: parsed.linksFromMembersOnly === true,
+    maxMentions:
+      typeof parsed.maxMentions === "number" &&
+      Number.isInteger(parsed.maxMentions) &&
+      parsed.maxMentions >= 1
+        ? parsed.maxMentions
+        : null,
+    appsFollowRules: parsed.appsFollowRules === true,
+  };
+}
+
 /** What each workspace setting holds. */
 interface SettingValues {
   workspaceId: ID;
@@ -121,6 +154,7 @@ interface SettingValues {
   ai: StoredAi;
   emojiAddingAdminsOnly: boolean;
   workspacePermissions: WorkspacePermissions;
+  messageRules: MessageRules;
   welcome: WelcomeMessage;
   welcomeSender: ID | null;
   claimCode: string | null;
@@ -223,6 +257,12 @@ export const SETTINGS: { [K in keyof SettingValues]: Setting<SettingValues[K]> }
     write: (permissions) =>
       WORKSPACE_PERMISSIONS.map((name): Row => [PERMISSION_ROWS[name], permissions[name]]),
     fallback: DEFAULT_WORKSPACE_PERMISSIONS,
+  },
+  /** What the workspace checks every message for (K25): nothing, until an owner or admin says. */
+  messageRules: {
+    read: (row) => readMessageRules(row("message_rules")),
+    write: (rules) => [["message_rules", JSON.stringify(rules)]],
+    fallback: DEFAULT_MESSAGE_RULES,
   },
   /**
    * The code that claims a workspace nobody owns yet; null once claimed. The

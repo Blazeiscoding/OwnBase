@@ -18,6 +18,7 @@ import { hashToken } from "../auth.js";
 import { HttpError } from "../httpError.js";
 import type { Limits } from "../limits.js";
 import type { Store } from "../store.js";
+import { auditingRuleRefusals, checkMessageContent } from "./contentRules.js";
 import { checkPostingRules } from "./postingRules.js";
 
 /**
@@ -168,6 +169,15 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
     return channel;
   };
 
+  /**
+   * `mutate`, counting a refusal by the workspace's message rules (K25) in the
+   * audit history once the change it refused has rolled back.
+   */
+  const mutateAudited = <T>(
+    who: { userId: ID; channelId: ID },
+    work: (record: (event: WorkspaceEvent) => EventEnvelope) => T,
+  ): T => auditingRuleRefusals(store, who, () => mutate(work));
+
   const requireThreadRoot = (channel: Channel, threadRootId: ID | null): void => {
     if (!threadRootId) return;
     const root = store.messages.get(threadRootId);
@@ -195,7 +205,7 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
       spend(poster);
     const userId = userIdOf(poster);
 
-    const message = mutate((record) => {
+    const message = mutateAudited({ userId, channelId: input.channelId }, (record) => {
       const channel = writableChannel(poster, input.channelId);
       // As with uploads: a guest takes part, and votes, but does not make polls.
       if (input.poll && store.people.get(userId)?.role === "guest")
@@ -248,7 +258,8 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
           );
       }
       // The other workspace held its own people to its own rules (K32).
-      if (!input.call && poster.kind !== "remote")
+      let flagged: string | null = null;
+      if (!input.call && poster.kind !== "remote") {
         checkPostingRules(store, {
           poster,
           userId,
@@ -259,6 +270,12 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
           text: input.text,
           when: input.scheduledId ? "scheduled" : "now",
         });
+        flagged = checkMessageContent(store, {
+          poster,
+          userId,
+          text: input.poll ? [input.text, ...input.poll.options].join("\n") : input.text,
+        });
+      }
       // The other workspace of a shared channel would see only its words (K32).
       if (input.poll && channel.sharing && !channel.sharing.ended)
         throw new HttpError(
@@ -351,6 +368,8 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
       if (input.nonce !== null)
         store.messages.recordRequest(userId, input.nonce, createdId, requestHash);
       if (input.scheduledId) store.scheduled.markSent(input.scheduledId, createdId);
+      // Posted, and waiting in Reported messages for an admin (K25).
+      if (flagged !== null) store.reports.file(createdId, userId, "rule", flagged);
       record({ type: "message.created", message: hydrated });
       return hydrated;
     });
@@ -372,7 +391,7 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
         ...(input.repeat ? [{ repeat: input.repeat }] : []),
       ]),
     );
-    return mutate(() => {
+    return mutateAudited({ userId: input.userId, channelId: input.channelId }, () => {
       const channel = writableChannel(poster, input.channelId);
       if (input.nonce) {
         const previous = store.scheduled.request(input.userId, input.nonce);
@@ -398,6 +417,8 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
         text: input.text,
         when: "later",
       });
+      // Refused now what would be refused as it goes; a flag waits until it goes.
+      checkMessageContent(store, { poster, userId: input.userId, text: input.text });
       if (input.sendAt <= Date.now()) {
         throw new HttpError(400, "send_at_in_past", "Choose a time in the future.");
       }
