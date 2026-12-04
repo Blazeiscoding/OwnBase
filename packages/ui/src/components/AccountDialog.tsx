@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { PASSWORD_MAX, PASSWORD_MIN } from "@ownbase/protocol";
-import type { SessionInfo, StorageUsage } from "@ownbase/protocol";
+import type { ID, SessionInfo } from "@ownbase/protocol";
 import { ApiError, failureOf, snoozedUntil } from "@ownbase/client-core";
 import { formatBytes, formatFull, formatWhen } from "../lib/format.js";
 import { useClient, usePlatform, useWorkspace } from "../context.js";
@@ -59,6 +59,7 @@ import { PushSettings } from "./PushSettings.js";
 import { KeywordSettings } from "./KeywordSettings.js";
 import { UnreadOnIconSetting } from "./UnreadOnIconSetting.js";
 import { NotifyScheduleSettings } from "./NotifyScheduleSettings.js";
+import { YourUploads } from "./YourUploads.js";
 
 type Confirmation = { kind: "device"; session: SessionInfo } | { kind: "others" };
 
@@ -81,8 +82,11 @@ export function AccountDialog({
   onClose,
   section: initialSection = "profile",
   onSectionChange,
+  onOpenMessage,
 }: {
   onClose: () => void;
+  /** Goes to a message, as Your uploads' Open does (F13). */
+  onOpenMessage?: (channelId: ID, messageId: ID) => void;
   /** The section to open on, and to move to when it changes, as Back and Forward do. */
   section?: AccountSection;
   /** Told when someone chooses another section, so the address can follow. */
@@ -596,7 +600,7 @@ export function AccountDialog({
             )}
           </section>
         )}
-        {section === "storage" && <WorkspaceStorage />}
+        {section === "storage" && <YourUploads onOpenMessage={onOpenMessage} />}
         {section === "updates" && <UpdateSettings />}
         {confirmation && (
           <section
@@ -1065,66 +1069,4 @@ const TEXT_SIZE_LABELS: Record<TextSize, string> = {
 function browserPermission(): NotificationPermission | "unsupported" {
   if (typeof Notification === "undefined") return "unsupported";
   return Notification.permission;
-}
-
-function WorkspaceStorage() {
-  const client = useClient();
-  const [usage, setUsage] = useState<StorageUsage | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    setLoading(true);
-    setError(null);
-    void client.account.storageUsage(controller.signal).then((usage) => {
-      if (controller.signal.aborted) return;
-      setLoading(false);
-      if (usage instanceof ApiError)
-        setError(failureText("Could not load storage use.", usage, "Try again."));
-      else setUsage(usage);
-    });
-    return () => controller.abort();
-  }, [client, attempt]);
-  return (
-    <section {...settingMark("storage")} aria-labelledby="account-storage-title">
-      <h3 id="account-storage-title" className="font-semibold">
-        Workspace attachment storage
-      </h3>
-      <p className="mt-1 text-sm text-ink-dim">
-        Files everyone in this workspace has uploaded, including uploads still in progress. The
-        person who hosts the workspace sets the limit.
-      </p>
-      {usage && (
-        <div className="my-3 text-sm">
-          <p>
-            {formatBytes(usage.usedBytes)} used ·{" "}
-            {usage.limitBytes === null
-              ? "No workspace limit"
-              : `${formatBytes(usage.limitBytes)} limit`}
-          </p>
-          {usage.availableBytes !== null && <p>{formatBytes(usage.availableBytes)} available</p>}
-          <p>{formatBytes(usage.maxFileBytes)} maximum per file</p>
-          {usage.availableBytes === 0 && (
-            <p role="status" className="mt-2 text-alert">
-              Storage is full. Nobody can upload files until someone deletes some or the host raises
-              the limit.
-            </p>
-          )}
-        </div>
-      )}
-      {error && (
-        <p role="alert" className="my-2 text-sm text-alert">
-          {error}
-        </p>
-      )}
-      <button
-        className={buttonClass("secondary", "mt-2")}
-        disabled={loading}
-        onClick={() => setAttempt((n) => n + 1)}
-      >
-        {loading ? "Loading storage…" : error ? "Retry storage" : "Refresh storage"}
-      </button>
-    </section>
-  );
 }

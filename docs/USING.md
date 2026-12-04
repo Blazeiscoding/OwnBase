@@ -761,7 +761,7 @@ search box finds any setting by name. Its sections:
 | **Voice & video** | Devices, noise suppression, push to talk and call keys                                         |
 | **Security**      | **Change password**, **Email address**, **Two-step sign-in**, **Blocked people**, **Sign out** |
 | **Devices**       | **Signed-in devices**, where you can sign out other devices                                    |
-| **Storage**       | How much of the workspace's file storage is used                                               |
+| **Your uploads**  | The files you have sent, your largest ones to open or delete                                   |
 | **Updates**       | In the desktop app, **Update automatically**                                                   |
 
 ### Themes

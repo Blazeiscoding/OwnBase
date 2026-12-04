@@ -3,7 +3,7 @@ import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, Message, User } from "@ownbase/protocol";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { Composer } from "../src/components/Composer.js";
 import { MessageEditor } from "../src/components/MessageEditor.js";
 import { ClientContext, PlatformContext } from "../src/context.js";
@@ -92,6 +92,11 @@ function history(box: HTMLTextAreaElement, value: string, inputType: string) {
   box.setSelectionRange(value.length, value.length);
   fireEvent(box, new InputEvent("input", { bubbles: true, inputType }));
 }
+
+// The suggestion lists arrive as their own chunk, fetched once something is
+// typed. Fetched cold under a full run's load, it could land after the typing
+// a test reads the list behind; here it is in hand before any test types.
+beforeAll(() => import("../src/components/SuggestionChoices.js"));
 
 describe("a mention in the composer", () => {
   it("shows @here when @here is chosen, and sends <!here>", async () => {

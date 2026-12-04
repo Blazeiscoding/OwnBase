@@ -927,6 +927,25 @@ export interface StorageUsage {
   maxFileBytes: number;
 }
 
+/**
+ * How much room the workspace has left for files, said without its numbers
+ * (F13): `low` past four fifths of its limit, `full` with none left, and
+ * null when the host set no limit.
+ */
+export type WorkspaceRoom = "plenty" | "low" | "full";
+
+/** One person's own uploads, as Account settings shows them (F13). */
+export interface MyStorageUsage {
+  /** Their files on messages still there, wherever they were sent. */
+  fileCount: number;
+  usedBytes: number;
+  /** Their five largest, in conversations they can still read, largest first. */
+  largest: SharedFile[];
+  /** The largest file the server takes. */
+  maxFileBytes: number;
+  workspaceRoom: WorkspaceRoom | null;
+}
+
 /** One signed-in device or browser, as its owner sees it. */
 export interface SessionInfo {
   id: ID;

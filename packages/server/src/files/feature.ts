@@ -136,6 +136,25 @@ export function registerFiles(ctx: ServerContext) {
     };
   });
 
+  route(endpoints.myStorageUsage, async ({ user: me }) => {
+    const own = store.files.ownUploads(me.id, 5);
+    const { limitBytes, usedBytes } = storage;
+    return {
+      fileCount: own.count,
+      usedBytes: own.bytes,
+      largest: own.largest,
+      maxFileBytes: maxFileSize,
+      workspaceRoom:
+        limitBytes === null
+          ? null
+          : usedBytes >= limitBytes
+            ? "full"
+            : usedBytes >= limitBytes * 0.8
+              ? "low"
+              : "plenty",
+    };
+  });
+
   route(endpoints.uploadFile, async ({ req, user: me, params }) => {
     ration("upload", me.id);
     const channel = requireChannelAccess(store, params.id, me);

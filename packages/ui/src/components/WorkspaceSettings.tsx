@@ -31,6 +31,7 @@ import { GroupPicker } from "./GroupPicker.js";
 import { TextField } from "./TextField.js";
 import { WelcomeSettings } from "./WelcomeSettings.js";
 import { WorkspaceIcon } from "./WorkspaceIcon.js";
+import { WorkspaceStorage } from "./WorkspaceStorage.js";
 
 /** The sections of Workspace settings, in the order its tabs show them. */
 const SECTIONS = [
@@ -41,6 +42,7 @@ const SECTIONS = [
   { id: "welcome", label: "Welcome" },
   { id: "gifs", label: "GIFs" },
   { id: "shared", label: "Shared channels" },
+  { id: "storage", label: "Storage" },
   // Only where the server's extensions add settings, for the owner (P9, P12).
   { id: "signin", label: "Sign-in" },
   { id: "compliance", label: "Compliance" },
@@ -127,6 +129,7 @@ export function WorkspaceSettings({
         {section === "welcome" && <WelcomeSettings />}
         {section === "gifs" && <GifSettings />}
         {section === "shared" && <SharedChannelSettings />}
+        {section === "storage" && <WorkspaceStorage />}
         {(section === "signin" || section === "compliance") && (
           <ExtensionPanels
             panels={extensions.panels.filter((p) => sectionOf(p) === section)}

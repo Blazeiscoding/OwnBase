@@ -3,7 +3,7 @@ import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, User } from "@ownbase/protocol";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { Composer } from "../src/components/Composer.js";
 import { ReactionPicker } from "../src/components/ReactionPicker.js";
 import { ClientContext, PlatformContext } from "../src/context.js";
@@ -79,6 +79,11 @@ async function renderComposer(extraUsers: User[] = []) {
   await waitFor(() => expect(box).toBeEnabled());
   return { box, client, user: userEvent.setup() };
 }
+
+// The suggestion lists arrive as their own chunk, fetched once something is
+// typed. Fetched cold under a full run's load, it could land after the typing
+// a test reads the list behind; here it is in hand before any test types.
+beforeAll(() => import("../src/components/SuggestionChoices.js"));
 
 /** The option a text box points at, which is what a screen reader reads. */
 function pointedAt(box: HTMLElement) {

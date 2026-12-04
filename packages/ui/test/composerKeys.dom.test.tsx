@@ -432,9 +432,13 @@ describe("Up in an empty box", () => {
 describe("a file over the workspace's limit", () => {
   it("is turned away as it is attached, saying why, while the others stay", async () => {
     const user = userEvent.setup();
-    const storageUsage = vi
-      .spyOn(Api.prototype, "storageUsage")
-      .mockResolvedValue({ usedBytes: 0, limitBytes: null, availableBytes: null, maxFileBytes: 4 });
+    const storageUsage = vi.spyOn(Api.prototype, "myStorageUsage").mockResolvedValue({
+      fileCount: 0,
+      usedBytes: 0,
+      largest: [],
+      maxFileBytes: 4,
+      workspaceRoom: null,
+    });
     const { filePicker } = await renderComposer();
     await waitFor(() => expect(storageUsage).toHaveBeenCalled());
     await user.upload(filePicker, [new File(["123456"], "big.bin"), new File(["12"], "small.txt")]);

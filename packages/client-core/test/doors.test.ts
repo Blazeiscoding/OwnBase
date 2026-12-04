@@ -239,7 +239,7 @@ describe("the largest file a workspace takes", () => {
   it("is asked once, and asked again after the server could not say", async () => {
     const { client } = signedIn();
     const usage = vi
-      .spyOn(client.api, "storageUsage")
+      .spyOn(client.api, "myStorageUsage")
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
       .mockResolvedValue({ maxFileBytes: 1_000 } as never);
     expect(await client.maxFileBytes()).toBeNull();

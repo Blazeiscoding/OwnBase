@@ -195,7 +195,8 @@ export function createRouter(opts: RouterOptions): Router {
     if (!allowed && endpoint.access === "owner") {
       throw new HttpError(403, "owner_only", "Only the workspace's owner can do this.");
     }
-    if (!allowed && endpoint.access === "admin") throw new HttpError(403, "admin_only");
+    if (!allowed && endpoint.access === "admin")
+      throw new HttpError(403, "admin_only", "Only the workspace's owner and admins can do this.");
     return user;
   };
 

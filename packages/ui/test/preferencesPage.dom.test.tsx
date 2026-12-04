@@ -69,11 +69,12 @@ function page(
     await options.emailAnswer;
     return { email: null, verifiedAt: null, pending: null };
   });
-  vi.spyOn(client.api, "storageUsage").mockResolvedValue({
+  vi.spyOn(client.api, "myStorageUsage").mockResolvedValue({
+    fileCount: 0,
     usedBytes: 0,
-    limitBytes: null,
-    availableBytes: null,
+    largest: [],
     maxFileBytes: 10_000_000,
+    workspaceRoom: null,
   });
   const platform: Platform = {
     kind: options.kind ?? "web",

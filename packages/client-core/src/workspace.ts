@@ -1803,7 +1803,7 @@ export class WorkspaceClient {
    * does not say, or could not be asked, which is asked again next time.
    */
   maxFileBytes(): Promise<number | null> {
-    this.fileLimit ??= this.api.storageUsage().then(
+    this.fileLimit ??= this.api.myStorageUsage().then(
       (usage) => (Number.isFinite(usage.maxFileBytes) ? usage.maxFileBytes : null),
       () => {
         this.fileLimit = null;
