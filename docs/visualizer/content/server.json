@@ -3,6 +3,27 @@
   "overview": "The server is the authority for accounts, conversation visibility, messages and durable events. One workspace folder holds SQLite plus attachment blobs; an exclusive writer hold keeps schedulers and storage accounting consistent. The protocol package supplies shared data shapes, request validation and small policies so web, desktop and server agree. Recent work removes redundant private content, contains malformed logging, bounds callback lifetimes and protects delayed replies. The further review's Q01 restore publication race is closed by a path lock held through the folder swap.",
   "entries": [
     {
+      "path": "packages/server/src/ai/notes.ts",
+      "plain": "Keeps a call's notes while it lasts: who said yes, what they said, and when the notes end.",
+      "summary": "CallNotes (K30b), in memory only: start and stop, Include me or Leave out my voice, who joined, and whether a piece of someone's voice may be taken.",
+      "details": [
+        "Anyone in the call starts notes; whoever started them stops them, or anyone in the call once they have left. Nobody's voice is taken before they choose Include me, and choosing Leave out later takes back what they said before.",
+        "A piece is taken only from someone included and in the call, or begun before they left or the notes ended, for 3 seconds after, so the words their device had when it heard are not lost. Nothing begun later is taken.",
+        "The notes end when the call empties or they are stopped; the write-up waits for pieces still being written down. Nothing is written to disk on the way."
+      ],
+      "concepts": ["ai", "privacy", "consent", "calls"]
+    },
+    {
+      "path": "packages/server/src/ai/notesFeature.ts",
+      "plain": "Takes in pieces of people's voices for a call's notes, and posts the notes in the conversation when they end.",
+      "summary": "registerCallNotes (K30b): POST /api/huddles/:id/notes/audio, refused before the audio is even decoded unless its sender chose Include me; and the write-up, posted from the workspace's own account with the transcript as call-notes.txt.",
+      "details": [
+        "Each piece goes to the transcription server as one multipart request and is dropped once written down. The key goes with it only when that server is the chat model's own host.",
+        "The write-up holds only the words of people still included at the end, names them, and names everyone else who joined as Also joined. If the model fails, the notes say so and the transcript is still attached."
+      ],
+      "concepts": ["ai", "privacy", "consent", "calls", "feature module"]
+    },
+    {
       "path": "packages/server/src/auth.ts",
       "plain": "Scrambles passwords so they are never saved as typed, and makes the secret keys that keep people signed in.",
       "summary": "Derives password credentials and turns bearer tokens into database lookup keys.",
