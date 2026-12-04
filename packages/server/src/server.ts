@@ -49,6 +49,7 @@ import { registerEmail } from "./email/feature.js";
 import { registerEmoji } from "./emoji/feature.js";
 import { registerGifs } from "./gifs/feature.js";
 import { registerAi } from "./ai/feature.js";
+import { registerCallNotes } from "./ai/notesFeature.js";
 import { registerGroups } from "./groups/feature.js";
 import { registerSaved } from "./saved/feature.js";
 import { registerScheduled } from "./scheduled/feature.js";
@@ -356,6 +357,13 @@ async function startWorkspaceServer(
 
   const email = registerEmail(ctx);
   const welcome = registerWelcome(ctx, { posting });
+  registerCallNotes(ctx, {
+    setup: ai.notesSetup,
+    rooms: huddles.rooms,
+    posting,
+    keepFile: files.keepCopy,
+    account: welcome.account,
+  });
   const accounts = registerAccounts(ctx, {
     joinPublicChannels,
     iconVersion: () => workspace.icon()?.version ?? null,

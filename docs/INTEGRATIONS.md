@@ -810,6 +810,41 @@ are on, never the address or model. The audit log records each change of AI
 settings, with the model and its host and whether the key changed, never the
 key.
 
+### Call notes
+
+With a **Transcription address** and **Transcription model** in **Workspace
+settings → AI**, anyone in a call can choose **Take notes** in the call's **More
+call options** menu. The address is a server that writes down speech as OpenAI's
+audio API does (`POST <address>/audio/transcriptions`), such as
+`https://api.openai.com/v1` with `whisper-1`. Leaving it empty keeps call notes
+off.
+
+Nobody's voice is taken until they agree:
+
+- When notes start, everyone in the call sees a banner: "Notes are being taken.
+  Your voice is sent to _host_ to write them.", with **Include me** and **Leave
+  out my voice**. Someone who joins later sees it too. The call shows **Notes**
+  beside its name while they last.
+- Each person's own app records only **its own microphone**, and only after they
+  choose **Include me**: a `MediaRecorder` on the microphone's track, never
+  anyone else's audio and never added to the call's connections. It records
+  nothing while they are muted, and sends a piece every 30 seconds to
+  `POST /api/huddles/:id/notes/audio`.
+- The server refuses a piece from anyone who has not chosen Include me, or is
+  not in the call, before it is decoded. **Leave out my voice** later takes back
+  what that person said before.
+- Whoever started the notes stops them, and anyone in the call can once that
+  person has left. They also stop when the call ends. Recording stops on every
+  device at once; a piece begun before then still comes in for 3 seconds after,
+  so the last words are not lost.
+
+Each piece is sent to the transcription server and dropped once written down;
+nothing is kept on disk while notes run. When they stop, the chat model writes
+a summary with decisions and action items, and the workspace's own account
+posts it in the call's conversation, saying whose voices are in the notes and
+who else joined, with the transcript as `call-notes.txt`. The key goes to the
+transcription server only when it is the same host as the chat model.
+
 ## The native client protocol
 
 The first-party clients use a WebSocket at `/ws` and the REST routes under

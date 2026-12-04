@@ -1,6 +1,12 @@
-import type { EphemeralEvent, HuddleRing, ID, ReadySnapshot } from "@ownbase/protocol";
+import {
+  endpoints,
+  type EphemeralEvent,
+  type HuddleRing,
+  type ID,
+  type ReadySnapshot,
+} from "@ownbase/protocol";
 import type { StoreApi } from "zustand/vanilla";
-import type { Api } from "./api.js";
+import { ApiError, type Api } from "./api.js";
 import { captureFailure } from "./capture.js";
 import type { MicrophoneSettings, NoiseFilter, OpenSystemMicrophone } from "./devices.js";
 import type {
@@ -43,6 +49,8 @@ export class Calls {
   private rejoins = 0;
   /** The call log of the last huddle, kept after leaving it for Diagnostics. */
   private lastCallLog: CallLogLine[] = [];
+  /** Records this person's own voice while their call takes notes and they chose Include me (K30b). */
+  private notesRecorder: import("./notesRecorder.js").NotesRecorder | null = null;
   private pendingHuddleJoin: {
     channelId: ID;
     requestId: string;
@@ -230,6 +238,7 @@ export class Calls {
     const session = this.session;
     if (!session) return;
     this.session = null;
+    this.notesChanged();
     if (tellServer) this.sendSocket({ type: "huddle.leave", channelId: session.channelId });
     if (why) session.note(why.message);
     session.destroy();
@@ -417,6 +426,7 @@ export class Calls {
         this.huddleAdmitted = true;
         // The roster that came before this answer was not yet this device's to read.
         this.session?.setHands(event.hands ?? []);
+        this.notesChanged();
       }
       pending.finish(event.accepted ? undefined : new HuddleJoinRefusedError(event.message));
     }
@@ -437,6 +447,63 @@ export class Calls {
 
   toggleHand(): void {
     this.session?.toggleHand();
+  }
+
+  /** Starts or stops notes in this device's call (K30b). */
+  setNotes(on: boolean): void {
+    const channelId = this.session?.channelId;
+    if (channelId && this.huddleAdmitted) this.sendSocket({ type: "huddle.notes", channelId, on });
+  }
+
+  /** Include me, or Leave out my voice, in this device's call's notes (K30b). */
+  chooseNotes(include: boolean): void {
+    const channelId = this.session?.channelId;
+    if (channelId && this.huddleAdmitted)
+      this.sendSocket({ type: "huddle.notesChoice", channelId, include });
+  }
+
+  /**
+   * Records this person's own voice while, and only while, they are in a
+   * call taking notes and chose Include me (K30b). Called whenever any of
+   * that may have changed.
+   */
+  notesChanged(): void {
+    const session = this.session;
+    const selfId = this.state.self?.id;
+    const notes = session ? this.state.huddleNotes[session.channelId] : undefined;
+    const wanted =
+      !!session && this.huddleAdmitted && !!selfId && !!notes?.included.includes(selfId);
+    if (!wanted) {
+      this.notesRecorder?.stop();
+      this.notesRecorder = null;
+      return;
+    }
+    if (this.notesRecorder) return;
+    const channelId = session.channelId;
+    const attempt = this.huddleAttempt;
+    void import("./notesRecorder.js").then(({ NotesRecorder, base64Of }) => {
+      if (this.notesRecorder || this.session !== session || this.huddleAttempt !== attempt) return;
+      if (!NotesRecorder.supported()) return;
+      // Asked again, in case it changed while the recorder's code loaded.
+      if (!this.state.huddleNotes[channelId]?.included.includes(selfId)) return;
+      this.notesRecorder = new NotesRecorder({
+        voice: () => session.notesVoice(),
+        upload: async ({ audio, mime, startedAt }) => {
+          try {
+            await this.api.call(endpoints.notesAudio, {
+              params: { id: channelId },
+              body: { audio: await base64Of(audio), mime, startedAt },
+            });
+            return true;
+          } catch (err) {
+            // A piece the server could not write down is lost; one it will
+            // not take means the notes went on without this person.
+            return !(err instanceof ApiError && err.code === "notes_not_included");
+          }
+        },
+      });
+      this.notesRecorder.start();
+    });
   }
 
   react(emoji: string): void {

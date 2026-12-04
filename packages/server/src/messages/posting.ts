@@ -155,7 +155,13 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
     // An app's bot posts where it was added. A public channel it was never
     // added to takes Slack's chat:write.public through the Web API; a webhook
     // or an answer to someone there is posting where it was asked to.
-    if (poster.kind !== "person" && !store.channels.isMember(channel.id, userId)) {
+    // The workspace's own account speaks for the server, never for a request:
+    // call notes (K30b) go to the call's conversation, whoever its members are.
+    if (
+      poster.kind !== "person" &&
+      poster.kind !== "workspace" &&
+      !store.channels.isMember(channel.id, userId)
+    ) {
       if (channel.type !== "public") throw new HttpError(403, "not_in_channel");
       if (poster.kind === "bot" && !poster.app.scopes.includes("chat:write.public"))
         throw new ScopeNeeded("not_in_channel", "chat:write.public");

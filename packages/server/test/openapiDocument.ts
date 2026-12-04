@@ -143,6 +143,8 @@ export const TAG_WORDS: Record<string, string> = {
   activity:
     "Mentions, replies and reactions addressed to the signed-in account, and channels it was removed from.",
   ai: "Summaries and translations from the workspace's own model, for the person who asks (K30).",
+  huddles:
+    "Call notes: a piece of the caller's own microphone, while their call takes notes and they chose Include me (K30b).",
   admin: "Running the workspace: members, audit history, reports, copies and status.",
   apps: "Apps and integrations: bot users, tokens, scopes, webhooks, commands, events.",
   auth: "Accounts, signing in and out, guests and sessions.",

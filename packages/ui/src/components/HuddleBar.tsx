@@ -6,6 +6,7 @@ import { Avatar } from "./Avatar.js";
 import { Icon } from "./Icon.js";
 import { Popover } from "./Popover.js";
 import { HuddleControls } from "./HuddleControls.js";
+import { NotesBadge } from "./CallNotes.js";
 import { HuddleAudio } from "./HuddleAudio.js";
 import { Tooltip } from "./Tooltip.js";
 import {
@@ -328,8 +329,11 @@ export function HuddleBar({
           <div className="flex min-w-40 flex-1 items-center gap-2.5">
             <Icon name="headphones" className="text-online" />
             <div className="min-w-0">
-              <div className="truncate text-sm font-semibold" title={`Huddle in ${where}`}>
-                Huddle in {where}
+              <div className="flex items-center gap-2">
+                <div className="truncate text-sm font-semibold" title={`Huddle in ${where}`}>
+                  Huddle in {where}
+                </div>
+                <NotesBadge channelId={huddle.channelId} />
               </div>
               <div role="status" className="truncate text-xs text-ink-faint" title={summary}>
                 {summary}

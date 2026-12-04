@@ -80,6 +80,8 @@ export function AiSettings() {
   const [key, setKey] = useState<KeyChange>({ kind: "keep" });
   const [summaries, setSummaries] = useState(true);
   const [translation, setTranslation] = useState(true);
+  const [heard, setHeard] = useState("");
+  const [heardModel, setHeardModel] = useState("");
   const [loadProblem, setLoadProblem] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [tested, setTested] = useState<AiTestResult | "testing" | null>(null);
@@ -94,6 +96,8 @@ export function AiSettings() {
     setModel(settings.model);
     setSummaries(settings.summaries);
     setTranslation(settings.translation);
+    setHeard(settings.transcriptionAddress ?? "");
+    setHeardModel(settings.transcriptionModel);
     setKey({ kind: "keep" });
   }
 
@@ -133,9 +137,12 @@ export function AiSettings() {
     model.trim() !== kept.model ||
     summaries !== kept.summaries ||
     translation !== kept.translation ||
+    heard.trim() !== (kept.transcriptionAddress ?? "") ||
+    heardModel.trim() !== kept.transcriptionModel ||
     newKey !== "" ||
     key.kind === "remove";
   const host = hostOf(address);
+  const heardHost = hostOf(heard);
   const askingKey = !kept.keySaved || key.kind === "replace";
 
   function changed() {
@@ -168,6 +175,8 @@ export function AiSettings() {
       ...(newKey ? { key: newKey } : key.kind === "remove" ? { key: "" } : {}),
       summaries,
       translation,
+      transcriptionAddress: heard.trim(),
+      transcriptionModel: heardModel.trim(),
     });
     if (!alive.current) return;
     setBusy(false);
@@ -376,6 +385,70 @@ export function AiSettings() {
                 label="Translation"
                 about="Translate someone else's message into the reader's language."
               />
+            </fieldset>
+            <fieldset className="space-y-4">
+              <legend className="mb-2 text-[13px] font-medium text-ink-dim">Call notes</legend>
+              <p className="text-[13px] text-ink-dim">
+                Anyone in a call can take notes. Everyone in it is asked first, and only the voices
+                of those who say yes are written down. The notes are posted in the conversation when
+                they stop.
+              </p>
+              <Field
+                label="Transcription address"
+                describedBy={heardHost ? `${id}-heard` : undefined}
+                hint="A server that writes down speech as OpenAI's audio API does, such as https://api.openai.com/v1. Leave it empty to keep call notes off."
+              >
+                {(wiring) => (
+                  <input
+                    {...wiring}
+                    type="url"
+                    inputMode="url"
+                    autoComplete="off"
+                    spellCheck={false}
+                    maxLength={AI_ADDRESS_MAX}
+                    value={heard}
+                    onChange={(event) => {
+                      setHeard(event.target.value);
+                      changed();
+                    }}
+                    className={inputCls}
+                  />
+                )}
+              </Field>
+              {heardHost && (
+                <p
+                  id={`${id}-heard`}
+                  className="rounded-lg bg-ink/[0.04] px-3 py-2 text-[13px] text-ink-dim"
+                >
+                  The voices of people who choose Include me are sent to{" "}
+                  <strong>{heardHost}</strong>.{" "}
+                  {heardHost === host
+                    ? "The key above goes with them."
+                    : "The key above stays here, since it is another server."}
+                </p>
+              )}
+              {heard.trim() && (
+                <Field
+                  label="Transcription model"
+                  hint="As the server names it, such as whisper-1."
+                >
+                  {(wiring) => (
+                    <input
+                      {...wiring}
+                      type="text"
+                      autoComplete="off"
+                      spellCheck={false}
+                      maxLength={AI_MODEL_MAX}
+                      value={heardModel}
+                      onChange={(event) => {
+                        setHeardModel(event.target.value);
+                        changed();
+                      }}
+                      className={inputCls}
+                    />
+                  )}
+                </Field>
+              )}
             </fieldset>
           </div>
         )}

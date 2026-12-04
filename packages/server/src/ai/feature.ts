@@ -35,6 +35,13 @@ import {
 } from "./prompts.js";
 import type { StoredAi } from "./store.js";
 
+/** Where call notes go (K30b): the model that summarises, and the server that transcribes. */
+export interface NotesSetup {
+  chat: ModelConnection;
+  transcription: ModelConnection;
+  host: string;
+}
+
 /** The longest answer asked of the model: a summary of a few points, or one message translated. */
 const SUMMARY_TOKENS = 700;
 const TRANSLATION_TOKENS = 1500;
@@ -58,10 +65,16 @@ export function registerAi(ctx: ServerContext) {
   const live = (ai: StoredAi) => !opts.isolated && ai.enabled && !!ai.address && !!ai.model;
 
   /** What everyone signed in is told: which features are on, never the address or key. */
-  const onFrom = (ai: StoredAi): AiOn | null =>
-    live(ai) && (ai.summaries || ai.translation)
-      ? { summaries: ai.summaries, translation: ai.translation }
+  const onFrom = (ai: StoredAi): AiOn | null => {
+    const notes = notesOn(ai);
+    return live(ai) && (ai.summaries || ai.translation || notes)
+      ? { summaries: ai.summaries, translation: ai.translation, notes }
       : null;
+  };
+
+  /** Call notes (K30b): AI on, with a transcription address and model. */
+  const notesOn = (ai: StoredAi): boolean =>
+    live(ai) && !!ai.transcriptionAddress && !!ai.transcriptionModel;
 
   const view = (ai: StoredAi): AiSettings => ({
     enabled: ai.enabled,
@@ -70,6 +83,8 @@ export function registerAi(ctx: ServerContext) {
     keySaved: !!ai.key,
     summaries: ai.summaries,
     translation: ai.translation,
+    transcriptionAddress: ai.transcriptionAddress,
+    transcriptionModel: ai.transcriptionModel,
   });
 
   const connectionOf = (ai: StoredAi): ModelConnection => ({
@@ -148,6 +163,20 @@ export function registerAi(ctx: ServerContext) {
       );
     if (body.enabled && !body.model)
       throw new HttpError(400, "ai_setup_incomplete", "Enter the model's name first.");
+    let transcriptionAddress = before.transcriptionAddress;
+    if (body.transcriptionAddress !== undefined) {
+      transcriptionAddress = body.transcriptionAddress || null;
+      const read = transcriptionAddress ? readModelAddress(transcriptionAddress) : null;
+      if (read && "problem" in read)
+        throw new HttpError(400, "ai_setup_incomplete", `For call notes: ${read.problem}`);
+    }
+    const transcriptionModel = body.transcriptionModel ?? before.transcriptionModel;
+    if (body.enabled && transcriptionAddress && !transcriptionModel)
+      throw new HttpError(
+        400,
+        "ai_setup_incomplete",
+        "Enter the name of the transcription model for call notes, such as whisper-1.",
+      );
     const next: StoredAi = {
       enabled: body.enabled,
       address,
@@ -155,6 +184,8 @@ export function registerAi(ctx: ServerContext) {
       key,
       summaries: body.summaries,
       translation: body.translation,
+      transcriptionAddress,
+      transcriptionModel,
     };
     store.transaction(() => {
       settings.set("ai", next);
@@ -170,6 +201,7 @@ export function registerAi(ctx: ServerContext) {
           model: next.model,
           summaries: next.summaries,
           translation: next.translation,
+          notesHost: next.transcriptionAddress ? modelHost(next.transcriptionAddress) : null,
           keyChanged,
         },
       });
@@ -298,5 +330,25 @@ export function registerAi(ctx: ServerContext) {
 
   return {
     snapshot: () => ({ ai: onFrom(stored()) }),
+    /**
+     * Where call notes go (K30b), or null while they are off: the chat model
+     * for the summary, and the transcription server. The key goes to the
+     * transcription server only when it is the chat model's own host.
+     */
+    notesSetup: (): NotesSetup | null => {
+      const ai = stored();
+      if (!notesOn(ai)) return null;
+      const chat = connectionOf(ai);
+      const host = modelHost(ai.transcriptionAddress!);
+      return {
+        chat,
+        transcription: {
+          address: ai.transcriptionAddress!,
+          model: ai.transcriptionModel,
+          key: host === modelHost(chat.address) ? chat.key : null,
+        },
+        host,
+      };
+    },
   };
 }

@@ -172,6 +172,7 @@ export const ERROR_CODES = [
   "ai_setup_incomplete",
   "ai_failed",
   "nothing_to_summarise",
+  "notes_not_included",
 
   // Shared channels (K32)
   "already_shared",

@@ -49,6 +49,10 @@ export const clientMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("huddle.hand"), channelId: idSchema, raised: z.boolean() }),
   /** Rings a member of the channel into its huddle, from a device in it (K18). */
   z.object({ type: z.literal("huddle.ask"), channelId: idSchema, userId: idSchema }),
+  /** Starts or stops taking notes in this device's call (K30b). */
+  z.object({ type: z.literal("huddle.notes"), channelId: idSchema, on: z.boolean() }),
+  /** Include me, or Leave out my voice, while the call takes notes (K30b). */
+  z.object({ type: z.literal("huddle.notesChoice"), channelId: idSchema, include: z.boolean() }),
 ]);
 
 export type ClientToServer = z.infer<typeof clientMessage>;

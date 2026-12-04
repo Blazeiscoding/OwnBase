@@ -297,7 +297,7 @@ function parseUrl(url: string): URL | OutboundError {
  */
 export async function postToUrl(
   url: string,
-  body: string,
+  body: string | Buffer,
   contentType: string,
   opts: OutboundOptions = {},
 ): Promise<OutboundResponse> {
@@ -306,7 +306,7 @@ export async function postToUrl(
   const res = await exchange(
     parsed,
     "POST",
-    Buffer.from(body, "utf8"),
+    typeof body === "string" ? Buffer.from(body, "utf8") : body,
     {
       "content-type": contentType,
       accept: "application/json, text/plain;q=0.9, */*;q=0.8",

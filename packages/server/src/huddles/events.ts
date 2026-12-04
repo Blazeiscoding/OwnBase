@@ -13,4 +13,5 @@ export const huddleEphemeral = {
   "huddle.react": "device",
   "huddle.ring": "person",
   "huddle.ask.refused": "device",
+  "huddle.notes": "channel",
 } as const satisfies Partial<EphemeralRegistry>;

@@ -38,6 +38,16 @@
       "concepts": ["HTTP", "typed boundary", "cancellation", "download tickets"]
     },
     {
+      "path": "packages/client-core/src/notesRecorder.ts",
+      "plain": "Records this person's own microphone for a call's notes, in half-minute pieces, and nothing else.",
+      "summary": "NotesRecorder (K30b): a MediaRecorder on the microphone's own track, never another person's and never added to a connection, restarted every 30 seconds so each piece is a whole file; loaded only when notes include this person.",
+      "details": [
+        "It records only while the voice goes out: muted, deafened or push to talk's key up, the piece so far is sent and none starts. A piece too small to hold speech, or too big to send, is dropped.",
+        "Calls starts it when this person is in a call taking notes and chose Include me, and stops it when they leave, choose Leave out, or the notes end; the piece it had then is still sent. A refusal from the server stops it too."
+      ],
+      "concepts": ["ai", "privacy", "consent", "calls"]
+    },
+    {
       "path": "packages/client-core/src/transport.ts",
       "plain": "The one way the apps talk to a workspace server over HTTP: it builds each address, sends the sign-in, gives up after the route's time limit and reads every refusal the same way.",
       "summary": "Transport (json, bytes, upload, postToWebhook) and ApiError, driven by an endpoint's declaration (untangle U2).",
@@ -603,6 +613,15 @@
         "Loaded with the Workspace settings window; it fetches the settings through aiFor, so the AI code arrives with that window, not the first download."
       ],
       "concepts": ["ai", "privacy"]
+    },
+    {
+      "path": "packages/ui/src/components/CallNotes.tsx",
+      "plain": "Asks everyone in a call taking notes whether their voice goes in, and shows that notes are being taken.",
+      "summary": "NotesConsent (the banner with Include me and Leave out my voice, for late joiners too) and NotesBadge (Notes beside where the call is) (K30b).",
+      "details": [
+        "The banner names the server voices are sent to and keeps asking until the person answers. Both answers look alike so it leans neither way, and the other one stays a press away."
+      ],
+      "concepts": ["ai", "privacy", "consent", "calls"]
     },
     {
       "path": "packages/ui/src/components/Summary.tsx",

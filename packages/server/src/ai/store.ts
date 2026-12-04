@@ -12,6 +12,9 @@ export interface StoredAi {
   key: string | null;
   summaries: boolean;
   translation: boolean;
+  /** Where call notes are written down (K30b); null, no notes. */
+  transcriptionAddress: string | null;
+  transcriptionModel: string;
 }
 
 export const NO_AI: StoredAi = {
@@ -21,6 +24,8 @@ export const NO_AI: StoredAi = {
   key: null,
   summaries: true,
   translation: true,
+  transcriptionAddress: null,
+  transcriptionModel: "",
 };
 
 /** The `ai` row, read field by field: one it cannot read leaves AI off. */
@@ -44,6 +49,8 @@ export function readAi(row: string | null): StoredAi | null {
     key: text(p.key),
     summaries: flag(p.summaries, NO_AI.summaries),
     translation: flag(p.translation, NO_AI.translation),
+    transcriptionAddress: text(p.transcriptionAddress),
+    transcriptionModel: text(p.transcriptionModel) ?? "",
   };
 }
 

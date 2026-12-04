@@ -102,7 +102,11 @@ export function describeAuditEntry(
       return d.enabled === false
         ? `${actor} turned off AI`
         : has("model") && has("host")
-          ? `${actor} set AI to use ${d.model} at ${d.host}${d.keyChanged ? " with a new key" : ""}`
+          ? `${actor} set AI to use ${d.model} at ${d.host}${d.keyChanged ? " with a new key" : ""}${
+              typeof d.notesHost === "string"
+                ? `, with call notes written down at ${d.notesHost}`
+                : ""
+            }`
           : `${actor} changed the AI settings`;
     case "workspace.emoji_adding_changed":
       return d.adminsOnly === true

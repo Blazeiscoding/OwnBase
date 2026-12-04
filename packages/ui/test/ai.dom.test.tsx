@@ -67,7 +67,7 @@ const message = (over: Partial<Message> = {}): Message => ({
   actions: [],
   ...over,
 });
-const ON: AiOn = { summaries: true, translation: true };
+const ON: AiOn = { summaries: true, translation: true, notes: false };
 
 const platform: Platform = {
   kind: "web",
@@ -142,6 +142,8 @@ describe("Workspace settings, AI", () => {
     keySaved: false,
     summaries: true,
     translation: true,
+    transcriptionAddress: null,
+    transcriptionModel: "",
   };
 
   async function open(settings = kept) {
@@ -154,6 +156,8 @@ describe("Workspace settings, AI", () => {
       keySaved: body.key === undefined ? settings.keySaved : body.key !== "",
       summaries: body.summaries,
       translation: body.translation,
+      transcriptionAddress: body.transcriptionAddress || null,
+      transcriptionModel: body.transcriptionModel ?? "",
     }));
     const test = vi
       .spyOn(aiFor(client), "test")
@@ -197,7 +201,43 @@ describe("Workspace settings, AI", () => {
       model: "llama3.2",
       summaries: true,
       translation: false,
+      transcriptionAddress: "",
+      transcriptionModel: "",
     });
+  });
+
+  it("asks where call notes are written down, names where voices go, and says whether the key goes too", async () => {
+    const { dialog, user, save } = await open({
+      ...kept,
+      enabled: true,
+      address: "https://api.openai.com/v1",
+      model: "gpt-4o-mini",
+      keySaved: true,
+    });
+    const group = within(dialog).getByRole("group", { name: "Call notes" });
+    // Empty keeps notes off, and no model is asked for until there is an address.
+    expect(within(group).queryByLabelText("Transcription model")).toBeNull();
+    const heard = within(group).getByLabelText("Transcription address");
+    await user.type(heard, "http://localhost:8000/v1");
+    expect(heard).toHaveAccessibleDescription(
+      expect.stringContaining(
+        "The voices of people who choose Include me are sent to localhost:8000. The key above stays here, since it is another server.",
+      ),
+    );
+    await user.clear(heard);
+    await user.type(heard, "https://api.openai.com/v1");
+    expect(heard).toHaveAccessibleDescription(
+      expect.stringContaining("sent to api.openai.com. The key above goes with them."),
+    );
+    await user.type(within(group).getByLabelText("Transcription model"), "whisper-1");
+    expect(await accessibilityProblems(dialog)).toEqual([]);
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(save).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        transcriptionAddress: "https://api.openai.com/v1",
+        transcriptionModel: "whisper-1",
+      }),
+    );
   });
 
   it("shows a saved key only as Saved, and replaces or removes it", async () => {
@@ -267,7 +307,7 @@ describe("what exists only while AI is on", () => {
     rerender(tree(client, <MessageItem message={{ ...root, userId: sam.id }} compact={false} />));
     expect(await moreItems(user)).not.toContain("Translate");
 
-    act(() => client.store.setState({ ai: { summaries: true, translation: false } }));
+    act(() => client.store.setState({ ai: { summaries: true, translation: false, notes: false } }));
     rerender(tree(client, <MessageItem message={root} compact={false} />));
     expect(await moreItems(user)).not.toContain("Translate");
 
@@ -311,7 +351,7 @@ describe("what exists only while AI is on", () => {
     await user.click(within(open.menu).getByRole("menuitem", { name: "Summarise unread" }));
     expect(onSummarise).toHaveBeenLastCalledWith(5);
 
-    act(() => client.store.setState({ ai: { summaries: false, translation: true } }));
+    act(() => client.store.setState({ ai: { summaries: false, translation: true, notes: false } }));
     open = await items();
     expect(open.names.some((name) => name?.startsWith("Summarise"))).toBe(false);
   });

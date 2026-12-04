@@ -71,6 +71,22 @@ export function summaryTurns(input: {
   ];
 }
 
+/** Call notes (K30b): what was said in a call, as a summary with decisions and action items. */
+export function notesTurns(input: { where: string; transcript: string }): ChatTurn[] {
+  return [
+    {
+      role: "system",
+      content: [
+        "You write the notes of a team call from its transcript.",
+        "Write in the language the call was held in. No greeting, no introduction, no closing line.",
+        "First a short summary of a few lines. Then *Decisions*, and then *Action items*, each with points on their own lines starting with '- ', naming who does what where the transcript says. Leave a part out when there is nothing for it.",
+        "Use only what the transcript says. You may use *bold* and _italic_. No headings, no tables, no HTML.",
+      ].join("\n"),
+    },
+    { role: "user", content: `Transcript of a call in ${input.where}:\n\n${input.transcript}` },
+  ];
+}
+
 /** One message's words in another language, its marks kept. */
 export function translationTurns(text: string, language: string): ChatTurn[] {
   return [

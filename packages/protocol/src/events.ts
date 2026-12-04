@@ -22,7 +22,7 @@ import type { HuddleAskRefusal, HuddleRing, HuddleSignal } from "./huddle.js";
 import type { MemberNotice } from "./plan.js";
 import type { NotifySchedule } from "./notifySchedule.js";
 import type { GifsOn } from "./gifs.js";
-import type { AiOn } from "./ai.js";
+import type { AiOn, HuddleNotes } from "./ai.js";
 
 /**
  * Durable workspace events. Every mutation appends one to the event log and
@@ -240,6 +240,8 @@ export type EphemeralEvent =
    * `unavailable` saying no more than a decline would, whether they paused
    * notifications or blocked the asker.
    */
+  /** A call started or stopped taking notes, or someone chose (K30b); null once over. */
+  | { type: "huddle.notes"; channelId: ID; notes: HuddleNotes | null }
   | {
       type: "huddle.ask.refused";
       channelId: ID;
@@ -307,6 +309,8 @@ export interface ReadySnapshot {
   huddles: Record<ID, ID[]>;
   /** The rings this account is part of, calling or called (E10). */
   huddleRings: HuddleRing[];
+  /** Calls the account can see that are taking notes (K30b). */
+  huddleNotes?: HuddleNotes[];
   /**
    * The server's clock as it sent this, so a client can tell how far off its
    * own is: reminders and scheduled messages go by the time the device chose.

@@ -475,6 +475,7 @@ export class WorkspaceClient {
       saved,
       huddles: snap.huddles,
       rings: Object.fromEntries(snap.huddleRings.map((ring) => [ring.channelId, ring])),
+      huddleNotes: Object.fromEntries((snap.huddleNotes ?? []).map((n) => [n.channelId, n])),
       friends: snap.friends,
       blocked: snap.blocked,
       keywords: snap.keywords,
@@ -895,6 +896,14 @@ export class WorkspaceClient {
       case "huddle.ask.refused":
         this.calls.askRefused(event);
         break;
+      case "huddle.notes": {
+        const huddleNotes = { ...s.huddleNotes };
+        if (event.notes) huddleNotes[event.channelId] = event.notes;
+        else delete huddleNotes[event.channelId];
+        this.store.setState({ huddleNotes });
+        this.calls.notesChanged();
+        break;
+      }
       case "huddle.moved":
         this.calls.moved(event);
         break;
@@ -1517,6 +1526,16 @@ export class WorkspaceClient {
   /** Raises your hand in the huddle, or lowers it (K17). */
   toggleHand(): void {
     this.calls.toggleHand();
+  }
+
+  /** Starts or stops notes in your call (K30b). */
+  setNotes(on: boolean): void {
+    this.calls.setNotes(on);
+  }
+
+  /** Include me, or Leave out my voice, in your call's notes (K30b). */
+  chooseNotes(include: boolean): void {
+    this.calls.chooseNotes(include);
   }
 
   /** Floats an emoji over your tile for everyone in the huddle (K17). */
