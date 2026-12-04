@@ -1,17 +1,27 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import {
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { isRoom, type FileMeta, type ID } from "@ownbase/protocol";
-import { timelineMessages, type EphemeralMessage, type PendingMessage } from "@ownbase/client-core";
+import { timelineMessages, type PendingMessage } from "@ownbase/client-core";
 import { useClient, useWorkspace } from "../context.js";
 import { formatDay, sameDay } from "../lib/format.js";
 import { MessageItem } from "./MessageItem.js";
 import { DeletedEditNote, placeDeletedEdits, useDeletedEdits } from "./DeletedEdit.js";
 import { ReplyQuote } from "./ReplyQuote.js";
-import { ForwardCard } from "./ForwardCard.js";
+import { ForwardSlot } from "./ForwardSlot.js";
 import { PendingPoll } from "./Polls.js";
 import { Avatar } from "./Avatar.js";
 import { ListStatus } from "./ListStatus.js";
 import { Lightbox, PendingAttachments } from "./Attachments.js";
-import { GifSlot } from "./GifSlot.js";
+import { GifSlot, messageParts } from "./GifSlot.js";
 import { Mrkdwn } from "./Mrkdwn.js";
 import { Icon } from "./Icon.js";
 import { Tooltip } from "./Tooltip.js";
@@ -24,6 +34,15 @@ import {
   type ReadingPosition,
 } from "../lib/route.js";
 import { useToday } from "../lib/today.js";
+
+// A slash command's private answers, fetched as the workspace opens with the
+// other parts only some messages carry.
+const LazyEphemeralRow = lazy(() =>
+  messageParts.load().then((module) => ({ default: module.EphemeralRow })),
+);
+const LazyDroppedEphemerals = lazy(() =>
+  messageParts.load().then((module) => ({ default: module.DroppedEphemeralsNotice })),
+);
 
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 
@@ -81,6 +100,9 @@ export const MessageTimeline = memo(function MessageTimeline({
   const pending = useWorkspace((s) => s.pending);
   const ephemerals = useWorkspace((s) => s.ephemerals[channelId]);
   const droppedEphemerals = useWorkspace((s) => s.ephemeralsDropped[channelId] ?? 0);
+  const parts = messageParts.loaded();
+  const EphemeralRow = parts?.EphemeralRow ?? LazyEphemeralRow;
+  const DroppedEphemeralsNotice = parts?.DroppedEphemeralsNotice ?? LazyDroppedEphemerals;
   const typing = useWorkspace((s) => s.typing[channelId]);
   const users = useWorkspace((s) => s.users);
   const selfId = useWorkspace((s) => s.self?.id);
@@ -678,12 +700,14 @@ export const MessageTimeline = memo(function MessageTimeline({
         {channelPending.map((p) => (
           <PendingRow key={p.nonce} pending={p} />
         ))}
-        {droppedEphemerals > 0 && (
-          <DroppedEphemeralsNotice channelId={channelId} count={droppedEphemerals} />
-        )}
-        {(ephemerals ?? []).map((e) => (
-          <EphemeralRow key={e.id} message={e} channelId={channelId} />
-        ))}
+        <Suspense fallback={null}>
+          {droppedEphemerals > 0 && (
+            <DroppedEphemeralsNotice channelId={channelId} count={droppedEphemerals} />
+          )}
+          {(ephemerals ?? []).map((e) => (
+            <EphemeralRow key={e.id} message={e} channelId={channelId} />
+          ))}
+        </Suspense>
         <div className="flex h-6 items-center px-5 pt-1 text-[12px] text-ink-faint">
           {/* Who is typing changes in place, rising out of a blur. */}
           <Swap on={typers.join()} text className="flex items-center gap-2">
@@ -730,68 +754,6 @@ export const MessageTimeline = memo(function MessageTimeline({
     </div>
   );
 });
-
-/**
- * A slash command's private answer. Marked plainly as unshared, because the
- * worst thing this could do is let someone think the channel saw it.
- */
-function EphemeralRow({ message, channelId }: { message: EphemeralMessage; channelId: ID }) {
-  const client = useClient();
-  const author = useWorkspace((s) => s.users[message.userId]);
-  const users = useWorkspace((s) => s.users);
-  const channels = useWorkspace((s) => s.channels);
-  return (
-    <div className="group flex gap-4 py-1.5 pl-4 pr-12">
-      <div className="w-10 shrink-0" />
-      <div className="min-w-0 flex-1 rounded-lg border border-dashed border-edge bg-raised/60 px-3 py-2">
-        <div className="mb-0.5 flex items-center gap-2">
-          {author && <span className="text-[13px] font-semibold">{author.displayName}</span>}
-          <span className="text-[12px] text-ink-faint">Only visible to you</span>
-          <Tooltip label="Dismiss">
-            <button
-              onClick={() => client.dismissEphemeral(channelId, message.id)}
-              className="ml-auto rounded p-1 text-ink-faint opacity-0 transition-opacity hover:bg-ink/[0.05] hover:text-ink focus-visible:opacity-100 group-hover:opacity-100"
-              aria-label="Dismiss"
-            >
-              <Icon name="close" size={14} />
-            </button>
-          </Tooltip>
-        </div>
-        <div className="bidi-text text-[15px] leading-relaxed text-ink-dim">
-          <Mrkdwn text={message.text} users={users} channels={channels} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/**
- * Says that older private answers here were cleared to stay within what the
- * app keeps (REV-04). Nothing of what they said is kept to show.
- */
-function DroppedEphemeralsNotice({ channelId, count }: { channelId: ID; count: number }) {
-  const client = useClient();
-  return (
-    <div className="flex gap-4 py-1 pl-4 pr-12">
-      <div className="w-10 shrink-0" />
-      <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 text-[13px] text-ink-faint">
-        <span className="font-medium">Only visible to you</span>
-        <span>
-          {count === 1
-            ? "OwnBase cleared 1 older private answer here to make room."
-            : `OwnBase cleared ${count} older private answers here to make room.`}
-        </span>
-        <button
-          onClick={() => client.dismissDroppedEphemerals(channelId)}
-          className="ml-auto rounded px-2 py-0.5 text-xs text-copper hover:bg-ink/[0.05]"
-          aria-label="Dismiss note about cleared answers"
-        >
-          Dismiss
-        </button>
-      </p>
-    </div>
-  );
-}
 
 /** Shown while the view is parked mid-history after a jump. */
 export function JumpToLatestBar({ channelId, onJump }: { channelId: ID; onJump?: () => void }) {
@@ -1005,7 +967,7 @@ function PendingRow({ pending }: { pending: PendingMessage }) {
           {pending.gif && <GifSlot gif={pending.gif} />}
           <PendingAttachments attachments={pending.attachments} progress={pending.uploadProgress} />
           {pending.forward && (
-            <ForwardCard
+            <ForwardSlot
               forward={pending.forward}
               users={users}
               channels={channels}

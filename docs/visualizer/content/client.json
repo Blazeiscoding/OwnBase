@@ -644,6 +644,15 @@
       ]
     },
     {
+      "path": "packages/ui/src/components/SavedSignInsTrouble.tsx",
+      "plain": "The screen shown when the app cannot read the sign-ins it saved, and the question before forgetting them.",
+      "summary": "RestoreFailed and ForgetSignInsDialog, loaded by App only when the saved sign-ins cannot be read.",
+      "details": [
+        "App keeps the state and the work (restoreServers, forgetSavedSignIns); these draw it. Nothing is removed until the person presses Forget and sign in again."
+      ],
+      "concepts": ["saved sign-ins", "lazy loading"]
+    },
+    {
       "path": "packages/ui/src/screens/JoinScreen.tsx",
       "plain": "The screen where you find a workspace or type its address, then sign in, create an account or join as a guest.",
       "summary": "Guides discovery, address probing, saved-token reconnect and password-based joining.",
@@ -2067,6 +2076,15 @@
       ]
     },
     {
+      "path": "packages/ui/src/components/ScheduleRecovery.tsx",
+      "plain": "What the message box shows when it could not tell whether a message was scheduled: check again, or keep the draft.",
+      "summary": "UnsureScheduled and ScheduleReadFailed (E3), loaded by the Composer only when a scheduled send's answer was lost.",
+      "details": [
+        "Check again sends the same request with the same nonce, so it cannot schedule the message twice. Keeping the draft warns that a message already scheduled still goes out."
+      ],
+      "concepts": ["scheduled messages", "lazy loading"]
+    },
+    {
       "path": "packages/ui/src/components/DraftPersistence.tsx",
       "plain": "Saves your drafts and messages waiting to send on the device while the app is open, and says so when it cannot.",
       "summary": "Runs client-core's LocalWork for the window and shows its failures.",
@@ -2457,12 +2475,30 @@
     },
     {
       "path": "packages/ui/src/components/MessageParts.ts",
-      "plain": "Gathers what only some messages carry, a missed-call note and a GIF, into one download fetched as the workspace opens.",
-      "summary": "MessageParts: re-exports CallNote (E10) and GifImage (K21) for GifSlot's preloadable chunk.",
+      "plain": "Gathers what only some messages carry, a missed-call note, a GIF, a command's private answer, a forward and a linked message's card, into one download fetched as the workspace opens.",
+      "summary": "MessageParts: re-exports CallNote (E10), GifImage (K21), EphemeralRow, ForwardCard (E1) and LinkedMessageCard for GifSlot's preloadable chunk.",
       "details": [
         "Kept out of the first download, which has a 750 kB budget; a message drawn before it arrives shows the rest of the message first."
       ],
       "concepts": ["lazy loading", "entry budget"]
+    },
+    {
+      "path": "packages/ui/src/components/EphemeralRows.tsx",
+      "plain": "A slash command's private answer, marked Only visible to you, and the note that older ones were cleared.",
+      "summary": "EphemeralRow and DroppedEphemeralsNotice, drawn by MessageTimeline through the preloaded message parts.",
+      "details": [
+        "Dismiss removes one answer from this device; the note says how many older answers were cleared to stay within what the app keeps (REV-04)."
+      ],
+      "concepts": ["slash commands", "lazy loading"]
+    },
+    {
+      "path": "packages/ui/src/components/ForwardSlot.tsx",
+      "plain": "Draws the message a forward passes on with a part that arrives as the workspace opens, not in the first download.",
+      "summary": "ForwardSlot: ForwardCard through GifSlot's messageParts, directly once loaded and through Suspense before.",
+      "details": [
+        "Both a sent forward and one still on its way use it; the forward dialog's preview draws ForwardCard itself."
+      ],
+      "concepts": ["forwarding", "lazy loading"]
     },
     {
       "path": "packages/ui/src/components/GifSlot.tsx",
@@ -2652,13 +2688,22 @@
     {
       "path": "packages/ui/src/components/LinkedMessages.tsx",
       "plain": "The box under a message that links to another message in the workspace, showing who wrote that message, when, what it says and where, as Slack does.",
-      "summary": "Shows each message a message links to in a card, read as the reader may see it now.",
+      "summary": "Finds the messages a message links to and draws a card for each through the preloaded message parts.",
       "details": [
-        "linkedMessages picks the links (at most three, each once, none in code) and drops one to the message itself. Each card says Posted in #name, or in a thread, or in a direct message with whom, then QuotedMessage, then View message, which opens it through OpenMessageContext.",
-        "useLinkedMessage uses the copy this device holds in a timeline or a loaded thread, so an edit shows as it is made. Otherwise it asks getMessage, once per message for each value of changedContent for its conversation, and keeps the last answer up while it asks again, so the card does not blink and stays while offline.",
-        "Each reader asks for their own copy, so a message from a private conversation shows only to its members and nothing is asked about a conversation missing from the replica. A 404, deleted or out of reach, shows no card, and neither does a message from someone this account blocked."
+        "linkedMessages picks the links (at most three, each once, none in code) and drops one to the message itself. The cards themselves are LinkedMessageCard, kept out of the first download: each asks the server for its message anyway."
       ],
       "concepts": ["message links", "per-reader privacy", "live replica"]
+    },
+    {
+      "path": "packages/ui/src/components/LinkedMessageCard.tsx",
+      "plain": "The card under a message that links to another one: who wrote that message, when, what it says and where, as Slack shows it.",
+      "summary": "LinkedMessageCard: one linked message, read as the reader may see it now, in the preloaded message parts.",
+      "details": [
+        "Each card says Posted in #name, or in a thread, or in a direct message with whom, then QuotedMessage, then View message, which opens it through OpenMessageContext.",
+        "useLinkedMessage uses the copy this device holds in a timeline or a loaded thread, so an edit shows as it is made. Otherwise it asks getMessage, once per message for each value of changedContent for its conversation, and keeps the last answer up while it asks again, so the card does not blink and stays while offline.",
+        "Each reader asks for their own copy, so a message from a private conversation shows only to its members. A 404, deleted or out of reach, shows no card, and neither does a message from someone this account blocked."
+      ],
+      "concepts": ["message links", "per-reader privacy", "lazy loading"]
     },
     {
       "path": "packages/ui/src/components/PollCard.tsx",

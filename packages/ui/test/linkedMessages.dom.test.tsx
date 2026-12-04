@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, type MockInstance } from "vitest";
+import { beforeAll, describe, expect, it, vi, type MockInstance } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ApiError, WorkspaceClient } from "@ownbase/client-core";
@@ -8,6 +8,7 @@ import { MessageItem } from "../src/components/MessageItem.js";
 import { ConfirmProvider } from "../src/components/Confirm.js";
 import { ToastProvider } from "../src/components/Toast.js";
 import { linkedMessages } from "../src/lib/linkedMessages.js";
+import { messageParts } from "../src/components/GifSlot.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { held as cached } from "./heldMessages.js";
 
@@ -101,6 +102,9 @@ function shown(item: Message, held: Message[] = [], answer?: (getMessage: Answer
   const row = screen.getByRole("article", { name: "Message from Priya Shah" });
   return { client, getMessage, openMessage, row, user: userEvent.setup() };
 }
+
+// The cards come with the parts only some messages carry, fetched as a workspace opens.
+beforeAll(() => messageParts.load());
 
 describe("a link to a message", () => {
   it("shows one this device holds, as it is now, and opens it here", async () => {

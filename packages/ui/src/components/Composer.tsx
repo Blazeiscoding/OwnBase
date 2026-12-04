@@ -79,6 +79,13 @@ const GifCommand = lazy(() =>
 const PollDialog = lazy(() =>
   import("./PollDialog.js").then((module) => ({ default: module.PollDialog })),
 );
+// A scheduled send whose answer was lost, rare enough to load only then.
+const UnsureScheduled = lazy(() =>
+  import("./ScheduleRecovery.js").then((module) => ({ default: module.UnsureScheduled })),
+);
+const ScheduleReadFailed = lazy(() =>
+  import("./ScheduleRecovery.js").then((module) => ({ default: module.ScheduleReadFailed })),
+);
 // Slowmode and time outs (K24), with the other stand-ins for the composer.
 const Limits = lazy(() =>
   import("./Blocking.js").then((module) => ({ default: module.ComposerLimits })),
@@ -935,76 +942,23 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
         </div>
       )}
       {pendingSchedule && (
-        <div className="mb-2 space-y-2 rounded-lg border border-edge p-3 text-sm text-ink-dim">
-          <p>
-            OwnBase could not tell if this message was scheduled. Check again uses the same{" "}
-            {!pendingSchedule.fileIds?.length
-              ? "text and time"
-              : pendingSchedule.fileIds.length === 1
-                ? "text, time and file"
-                : `text, time and ${pendingSchedule.fileIds.length} files`}
-            . It cannot schedule the message twice.
-          </p>
-          <button
-            disabled={scheduling}
-            className="mr-3 font-medium text-ink underline decoration-ink-faint/60 hover:decoration-ink"
-            onClick={() => void recoverSchedule()}
-          >
-            Check again
-          </button>
-          <details className="group">
-            <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 hover:text-ink">
-              <Icon
-                name="chevronDown"
-                size={14}
-                className="-rotate-90 transition-transform group-open:rotate-0"
-              />
-              Keep this draft instead
-            </summary>
-            <p className="my-2">
-              Look in Scheduled first. Keeping the draft does not cancel a message that is already
-              scheduled. If you send it again, it could go out twice.
-            </p>
-            <button
-              disabled={scheduling}
-              className="font-medium text-ink underline decoration-ink-faint/60 hover:decoration-ink"
-              onClick={() => void recoverSchedule(true)}
-            >
-              Keep the draft and stop checking
-            </button>
-          </details>
-        </div>
+        <Suspense fallback={null}>
+          <UnsureScheduled
+            files={pendingSchedule.fileIds?.length ?? 0}
+            busy={scheduling}
+            onCheck={() => void recoverSchedule()}
+            onKeep={() => void recoverSchedule(true)}
+          />
+        </Suspense>
       )}
       {!scheduleReady && scheduleError && (
-        <div className="mb-2 text-sm">
-          <button
-            className="mr-3 font-medium text-ink underline decoration-ink-faint/60 hover:decoration-ink"
-            onClick={() => setRestoreAttempt((attempt) => attempt + 1)}
-          >
-            Try again
-          </button>
-          <details className="group">
-            <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 hover:text-ink">
-              <Icon
-                name="chevronDown"
-                size={14}
-                className="-rotate-90 transition-transform group-open:rotate-0"
-              />
-              Keep this draft instead
-            </summary>
-            <p>
-              Look in Scheduled before you send this draft again. Keeping it does not cancel a
-              message that is already scheduled.
-            </p>
-            <button
-              disabled={scheduling}
-              className="font-medium text-ink underline decoration-ink-faint/60 hover:decoration-ink"
-              onClick={() => void recoverSchedule(true)}
-            >
-              Keep the draft and stop checking
-            </button>
-          </details>
-        </div>
+        <Suspense fallback={null}>
+          <ScheduleReadFailed
+            busy={scheduling}
+            onRetry={() => setRestoreAttempt((attempt) => attempt + 1)}
+            onKeep={() => void recoverSchedule(true)}
+          />
+        </Suspense>
       )}
       {scheduling && (
         <p role="status" className="mb-2 text-sm text-ink-faint">
