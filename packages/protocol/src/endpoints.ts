@@ -1723,6 +1723,21 @@ export const endpoints = {
     timeoutMs: 100_000,
   }),
 
+  /**
+   * A piece of the caller's own microphone while their call takes notes and
+   * they chose Include me (K30b). Refused from anyone else; the audio is
+   * written down and dropped.
+   */
+  notesAudio: endpoint({
+    method: "POST",
+    path: "/api/huddles/:id/notes/audio",
+    access: "guest",
+    body: "notesAudioBody",
+    answer: json<{ ok: true }>(),
+    // The server waits for the transcription before answering.
+    timeoutMs: 100_000,
+  }),
+
   /** Keeps adding custom emoji to the owner and admins, or opens it to every member (J12). */
   setEmojiAdding: endpoint({
     method: "PUT",

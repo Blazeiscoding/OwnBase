@@ -6,6 +6,7 @@ import {
   scheduleAllows,
   type HuddleAskRefusal,
   type EphemeralEvent,
+  type HuddleNotes,
   type HuddleRing,
   type ID,
   type ReadySnapshot,
@@ -56,6 +57,15 @@ interface Seat {
   reactedAt?: number;
 }
 
+/** What call notes (K30b) hear from the rooms: frames, and people coming and going. */
+export interface NotesHooks {
+  toggle(channelId: ID, userId: ID, on: boolean): void;
+  choose(channelId: ID, userId: ID, include: boolean): void;
+  joined(channelId: ID, userId: ID): void;
+  left(channelId: ID, userId: ID, roomEmpty: boolean): void;
+  snapshot(canSee: (channelId: ID) => boolean): HuddleNotes[];
+}
+
 export interface HuddleRoomsOptions {
   /** Shared with the gateway and the HTTP side, so one caller has one allowance overall. */
   limiter: RateLimiter | null;
@@ -79,6 +89,8 @@ export class HuddleRooms implements Huddles {
   readonly calls = new CallLog();
   /** How many hands have gone up, which orders them (K17). */
   private handsRaised = 0;
+  /** Call notes (K30b), once the AI feature has said how to take them. */
+  private notes: NotesHooks | null = null;
 
   constructor(
     private gateway: Gateway,
@@ -111,7 +123,31 @@ export class HuddleRooms implements Huddles {
       // Rationed by an allowance of its own, in `ask`.
       case "huddle.ask":
         return this.ask(frame, client);
+      // Only from the device in the call (K30b).
+      case "huddle.notes":
+        if (this.afford(client.userId) && this.inCallOn(frame.channelId, client))
+          this.notes?.toggle(frame.channelId, client.userId, frame.on);
+        return;
+      case "huddle.notesChoice":
+        if (this.afford(client.userId) && this.inCallOn(frame.channelId, client))
+          this.notes?.choose(frame.channelId, client.userId, frame.include);
+        return;
     }
+  }
+
+  /** Hands call notes (K30b) the frames and the comings and goings they follow. */
+  useNotes(notes: NotesHooks): void {
+    this.notes = notes;
+  }
+
+  /** Whether this is the device someone is in the call on. */
+  private inCallOn(channelId: ID, client: Client): boolean {
+    return this.rooms.get(channelId)?.get(client.userId)?.client === client;
+  }
+
+  /** Whether someone has a place in a call, on a device or waiting for it to come back. */
+  seated(channelId: ID, userId: ID): boolean {
+    return this.rooms.get(channelId)?.has(userId) ?? false;
   }
 
   /** Silent when refused, as a dropped typing notice is. */
@@ -119,7 +155,7 @@ export class HuddleRooms implements Huddles {
     return !this.options.limiter || this.options.limiter.take("ephemeral", userId).ok;
   }
 
-  snapshot(userId: ID): Pick<ReadySnapshot, "huddles" | "huddleRings"> {
+  snapshot(userId: ID): Pick<ReadySnapshot, "huddles" | "huddleRings" | "huddleNotes"> {
     const huddles: Record<ID, ID[]> = {};
     for (const [channelId, members] of this.rooms) {
       if (this.store.canAccess(channelId, userId)) huddles[channelId] = [...members.keys()];
@@ -127,7 +163,10 @@ export class HuddleRooms implements Huddles {
     const huddleRings = [...this.rings.values()]
       .filter((ring) => this.hearers(ring).includes(userId))
       .map((ring) => ({ ...ring.state }));
-    return { huddles, huddleRings };
+    const huddleNotes = this.notes?.snapshot((channelId) =>
+      this.store.canAccess(channelId, userId),
+    );
+    return { huddles, huddleRings, ...(huddleNotes?.length ? { huddleNotes } : {}) };
   }
 
   /** How many huddles are going and how many people are in them, for the host's metrics. */
@@ -239,6 +278,7 @@ export class HuddleRooms implements Huddles {
     if (!room) this.rooms.set(channelId, (room = new Map()));
     room.set(userId, { client, released: null });
     this.calls.add({ channelId, userId, kind: "joined" });
+    this.notes?.joined(channelId, userId);
     if (started) this.gateway.contained("huddle ring", () => this.startRing(channelId, userId));
     this.publish(channelId);
     reply({
@@ -311,6 +351,7 @@ export class HuddleRooms implements Huddles {
     room.delete(userId);
     this.calls.add({ channelId, userId, kind: "left", reason });
     if (room.size === 0) this.rooms.delete(channelId);
+    this.notes?.left(channelId, userId, room.size === 0);
     return true;
   }
 

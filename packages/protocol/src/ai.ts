@@ -23,6 +23,8 @@ export const AI_RECENT_MESSAGES = 100;
 export interface AiOn {
   summaries: boolean;
   translation: boolean;
+  /** Call notes (K30b): a transcription address is set, so a call can take notes. */
+  notes: boolean;
 }
 
 /** Workspace settings → AI, as the owner and admins see it. The key is never sent back. */
@@ -35,6 +37,12 @@ export interface AiSettings {
   keySaved: boolean;
   summaries: boolean;
   translation: boolean;
+  /**
+   * Where call notes are transcribed (K30b): an OpenAI-compatible server with
+   * `/audio/transcriptions`, such as faster-whisper or Speaches. Null: no notes.
+   */
+  transcriptionAddress: string | null;
+  transcriptionModel: string;
 }
 
 /** What the settings' test heard: the model's reply, or why there was none, in plain words. */
@@ -70,4 +78,27 @@ export interface AiTranslation {
   /** The language asked for, as a BCP 47 tag such as `en-GB`. */
   language: string;
   text: string;
+}
+
+/**
+ * Call notes (K30b): each person who chose Include me records only their own
+ * microphone and sends it in pieces this long, at most this large.
+ */
+export const AI_NOTES_CHUNK_MS = 30_000;
+export const AI_NOTES_CHUNK_MAX_BYTES = 450_000;
+
+/**
+ * Notes being taken in a call, as everyone who can see the call is told.
+ * Nobody's voice is sent until they choose Include me; whoever chose Leave
+ * out my voice, or has not chosen, appears in the notes only as having joined.
+ */
+export interface HuddleNotes {
+  channelId: string;
+  startedBy: string;
+  startedAt: number;
+  /** Where voices go to be written down, as the banner names it. */
+  host: string;
+  /** Who chose Include me, and who chose Leave out my voice. */
+  included: string[];
+  leftOut: string[];
 }

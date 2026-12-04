@@ -27,7 +27,7 @@ import { PAGE_ID_CHARS } from "./pageLinks.js";
 import { NOTIFICATION_PREVIEWS } from "./notify.js";
 import type { NotifyScheduleKind } from "./notifySchedule.js";
 import { KEYWORD_LENGTH_MAX, KEYWORDS_MAX } from "./keywords.js";
-import { AI_ADDRESS_MAX, AI_KEY_MAX, AI_MODEL_MAX } from "./ai.js";
+import { AI_ADDRESS_MAX, AI_KEY_MAX, AI_MODEL_MAX, AI_NOTES_CHUNK_MAX_BYTES } from "./ai.js";
 import {
   GIF_ADDRESS_MAX,
   GIF_KEY_MAX,
@@ -676,6 +676,9 @@ export const aiSettingsBody = z.object({
   key: z.string().trim().max(AI_KEY_MAX).optional(),
   summaries: z.boolean(),
   translation: z.boolean(),
+  /** Call notes (K30b); left out, they stay as they are. An empty address turns notes off. */
+  transcriptionAddress: z.string().trim().max(AI_ADDRESS_MAX).optional(),
+  transcriptionModel: z.string().trim().max(AI_MODEL_MAX).optional(),
 });
 
 /** One small request with these settings, before or after saving; with no key, the kept one. */
@@ -705,6 +708,20 @@ export const aiSummaryBody = z.object({
 
 /** One message to translate into the reader's language (K30). */
 export const aiTranslateBody = z.object({ messageId: idSchema, language: languageTag });
+
+/**
+ * A piece of one person's own microphone while a call takes notes (K30b):
+ * WebM or Ogg with Opus, base64, and when it began.
+ */
+export const notesAudioBody = z.object({
+  audio: z
+    .string()
+    .min(1)
+    .max(Math.ceil((AI_NOTES_CHUNK_MAX_BYTES * 4) / 3) + 4)
+    .regex(/^[A-Za-z0-9+/]+=*$/),
+  mime: z.enum(["audio/webm", "audio/ogg"]),
+  startedAt: z.number().int().nonnegative(),
+});
 
 /** `GET /api/gifs`: words to search for, none for what is popular, and where a page starts. */
 export const gifSearchQuery = z.object({
@@ -896,6 +913,7 @@ export type AiSettingsBody = z.input<typeof aiSettingsBody>;
 export type AiTestBody = z.input<typeof aiTestBody>;
 export type AiSummaryBody = z.input<typeof aiSummaryBody>;
 export type AiTranslateBody = z.input<typeof aiTranslateBody>;
+export type NotesAudioBody = z.infer<typeof notesAudioBody>;
 export type CreateInviteBody = z.infer<typeof createInviteBody>;
 export type ChannelPrefsBody = z.infer<typeof channelPrefsBody>;
 export type PushSubscriptionBody = z.infer<typeof pushSubscriptionBody>;

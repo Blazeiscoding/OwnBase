@@ -129,3 +129,74 @@ export async function askModel(
   if (!words) throw new ModelProblem(`The model at ${host} answered with nothing.`);
   return words;
 }
+
+/** The most of a transcription's answer read: 30 seconds of speech is a few hundred words. */
+const TRANSCRIPT_MAX_BYTES = 256 * 1024;
+
+/**
+ * Writes down one piece of someone's voice (K30b) with a server that answers
+ * as OpenAI's `/audio/transcriptions` does, such as faster-whisper or
+ * Speaches. The audio goes as a form upload; the words come back as JSON.
+ */
+export async function transcribe(
+  connection: ModelConnection,
+  audio: { bytes: Buffer; mime: string },
+  opts: { signal?: AbortSignal; timeoutMs?: number },
+): Promise<string> {
+  const host = modelHost(connection.address);
+  const read = readModelAddress(connection.address);
+  if ("problem" in read) throw new ModelProblem(read.problem);
+  const url = `${read.url.toString().replace(/\/+$/, "")}/audio/transcriptions`;
+  const boundary = `ownbase-${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+  const field = (name: string, value: string) =>
+    `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
+  const extension = audio.mime === "audio/ogg" ? "ogg" : "webm";
+  const body = Buffer.concat([
+    Buffer.from(
+      field("model", connection.model) +
+        field("response_format", "json") +
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="voice.${extension}"\r\nContent-Type: ${audio.mime}\r\n\r\n`,
+      "utf8",
+    ),
+    audio.bytes,
+    Buffer.from(`\r\n--${boundary}--\r\n`, "utf8"),
+  ]);
+  let answer;
+  try {
+    answer = await postToUrl(url, body, `multipart/form-data; boundary=${boundary}`, {
+      allowPrivate: true,
+      timeoutMs: opts.timeoutMs ?? MODEL_TIMEOUT_MS,
+      maxBytes: TRANSCRIPT_MAX_BYTES,
+      signal: opts.signal,
+      headers: connection.key ? { authorization: `Bearer ${connection.key}` } : {},
+    });
+  } catch (err) {
+    if (err instanceof OutboundError && err.code === "timeout")
+      throw new ModelProblem(`The transcription server at ${host} did not answer in time.`);
+    throw new ModelProblem(
+      `The transcription server at ${host} could not be reached. Check the address, and that it is running.`,
+    );
+  }
+  if (answer.status === 401 || answer.status === 403)
+    throw new ModelProblem(`The transcription server at ${host} refused the key.`);
+  if (answer.status === 404)
+    throw new ModelProblem(
+      `The server at ${host} has no transcription model called ${connection.model}, or the address is wrong.`,
+    );
+  if (answer.status < 200 || answer.status > 299)
+    throw new ModelProblem(
+      `The transcription server at ${host} answered with an error (${answer.status}).`,
+    );
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(answer.body);
+  } catch {
+    parsed = null;
+  }
+  const text = (parsed as { text?: unknown } | null)?.text;
+  if (typeof text !== "string")
+    throw new ModelProblem(
+      `The server at ${host} answered, but not as an OpenAI-compatible transcription server does.`,
+    );
+  return text.trim();
+}

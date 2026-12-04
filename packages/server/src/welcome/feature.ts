@@ -41,23 +41,36 @@ export function registerWelcome(ctx: ServerContext, { posting }: { posting: Post
     return { welcome };
   });
 
+  /**
+   * The workspace's own account, made the first time it is wanted and named
+   * after the workspace: the welcome's sender, and call notes' (K30b).
+   */
+  const account = (): User => mutate((emit) => senderWith(emit));
+
+  const senderWith = (
+    emit: (event: { type: "user.joined" | "user.updated"; user: User }) => void,
+  ): User => {
+    const name = settings.get("workspaceName");
+    const kept = settings.get("welcomeSender");
+    let sender = kept ? store.people.get(kept) : null;
+    if (!sender) {
+      // No password matches an empty hash: nothing signs in as it.
+      const id = store.apps.createBotUser(senderHandle(), name, "", "").id;
+      sender = store.people.get(id)!;
+      settings.set("welcomeSender", sender.id);
+      emit({ type: "user.joined", user: sender });
+    } else if (sender.displayName !== name) {
+      // It speaks for the workspace, so it goes by the workspace's name now.
+      sender = store.people.update(sender.id, { displayName: name });
+      emit({ type: "user.updated", user: sender });
+    }
+    return sender;
+  };
+
   /** The direct message between the workspace's account and `member`, made as needed. */
   const conversationWith = (member: User): ID =>
     mutate((emit) => {
-      const name = settings.get("workspaceName");
-      const kept = settings.get("welcomeSender");
-      let sender = kept ? store.people.get(kept) : null;
-      if (!sender) {
-        // No password matches an empty hash: nothing signs in as it.
-        const id = store.apps.createBotUser(senderHandle(), name, "", "").id;
-        sender = store.people.get(id)!;
-        settings.set("welcomeSender", sender.id);
-        emit({ type: "user.joined", user: sender });
-      } else if (sender.displayName !== name) {
-        // It speaks for the workspace, so it goes by the workspace's name now.
-        sender = store.people.update(sender.id, { displayName: name });
-        emit({ type: "user.updated", user: sender });
-      }
+      const sender = senderWith(emit);
       const memberIds = [sender.id, member.id].sort();
       const dmKey = memberIds.join(":");
       const existing = store.channels.findDmByKey(dmKey);
@@ -102,6 +115,7 @@ export function registerWelcome(ctx: ServerContext, { posting }: { posting: Post
 
   return {
     greet,
+    account,
     /** Holds a welcome for a member account just made; call it in the same transaction. */
     hold: (user: User) => {
       if (user.role !== "guest" && !user.isBot) store.people.holdWelcome(user.id);
