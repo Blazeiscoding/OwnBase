@@ -2970,6 +2970,16 @@
       "concepts": ["gifs", "workspace settings", "privacy"]
     },
     {
+      "path": "packages/ui/src/components/MessageRulesSettings.tsx",
+      "plain": "The Message rules tab of Workspace settings, where owners and admins list words the workspace does not allow and set limits on links and mentions.",
+      "summary": "Workspace settings, Message rules (K25): the word list, what a listed word does, links only from members, a mention limit and apps, kept with Save.",
+      "details": [
+        "It reads the rules through client.admin.messageRules as the tab opens. The words are typed one to a line; a list too long, a word too long or a limit out of range is said under its field before anything is sent.",
+        "The server checks every message; this form only keeps the rules. An unsaved change asks before the window closes, as the welcome message does."
+      ],
+      "concepts": ["workspace settings", "message rules", "check on send"]
+    },
+    {
       "path": "packages/ui/src/components/WelcomeSettings.tsx",
       "plain": "The Welcome tab of Workspace settings, where owners and admins write the message each new member is sent, turn it on or off, and see how it reads.",
       "summary": "Workspace settings, Welcome (K26): the welcome message's on/off checkbox, its words and a preview, kept with Save.",
