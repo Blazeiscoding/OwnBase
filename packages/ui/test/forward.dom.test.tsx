@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ApiError, WorkspaceClient } from "@ownbase/client-core";
@@ -9,6 +9,7 @@ import { ForwardCard } from "../src/components/ForwardCard.js";
 import { ForwardHost } from "../src/components/ForwardHost.js";
 import { ConfirmProvider } from "../src/components/Confirm.js";
 import { ToastProvider } from "../src/components/Toast.js";
+import { messageParts } from "../src/components/GifSlot.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { QUEUED } from "./sendAnswers.js";
 
@@ -116,6 +117,9 @@ async function openForward(user: ReturnType<typeof userEvent.setup>) {
   expect(within(dialog).getByRole("combobox", { name: "Forward to" })).toHaveFocus();
   return dialog;
 }
+
+// The cards come with the parts only some messages carry, fetched as a workspace opens.
+beforeAll(() => messageParts.load());
 
 describe("forwarding a message", () => {
   it("sends to a conversation chosen by typing, with words of its own", async () => {
