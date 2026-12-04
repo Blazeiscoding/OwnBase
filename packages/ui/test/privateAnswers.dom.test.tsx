@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
@@ -7,6 +7,7 @@ import { ClientContext } from "../src/context.js";
 import { MessageTimeline } from "../src/components/MessageTimeline.js";
 import { ConfirmProvider } from "../src/components/Confirm.js";
 import { ToastProvider } from "../src/components/Toast.js";
+import { messageParts } from "../src/components/GifSlot.js";
 import { accessibilityProblems } from "./accessibility.js";
 
 /**
@@ -80,6 +81,9 @@ function setup() {
   );
   return { client, answer };
 }
+
+// Private answers come with the parts only some messages carry, fetched as a workspace opens.
+beforeAll(() => messageParts.load());
 
 describe("private answers in the timeline", () => {
   it("shows at most twenty, says how many older ones were cleared, and the note can be dismissed by keyboard", async () => {
