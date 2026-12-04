@@ -53,7 +53,7 @@ import {
 } from "../lib/messageActions.js";
 import { CountBadge, useChanges } from "./Motion.js";
 import { ReplyQuote } from "./ReplyQuote.js";
-import { ForwardCard } from "./ForwardCard.js";
+import { ForwardSlot } from "./ForwardSlot.js";
 import { useForward } from "./ForwardHost.js";
 import { LinkPreviews } from "./LinkPreviews.js";
 import { GifSlot, LazyCallNote, messageParts } from "./GifSlot.js";
@@ -596,7 +596,7 @@ const MessageRow = memo(function MessageRow({
             </>
           )}
           {message.forwardedFrom && (
-            <ForwardCard
+            <ForwardSlot
               forward={message.forwardedFrom}
               users={users}
               channels={channels}

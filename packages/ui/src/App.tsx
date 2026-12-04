@@ -6,8 +6,6 @@ import type { Platform, SavedServer } from "./platform.js";
 import { parseDeepLink } from "./lib/deeplink.js";
 import { normalizeServerUrlSafe } from "./lib/deeplinkHelpers.js";
 import { WorkspaceScreen } from "./screens/WorkspaceScreen.js";
-import { Dialog } from "./components/Dialog.js";
-import { Icon } from "./components/Icon.js";
 import { LazyDialog } from "./components/LazyView.js";
 import { useHostingStatus, useLastHosted } from "./lib/hosting.js";
 import { useApplyAppearance } from "./lib/appearance.js";
@@ -24,6 +22,18 @@ const JoinScreen = lazy(() =>
 // Only the desktop app hosts, and only now and then, so its dialog loads on first use.
 const HostDialog = lazy(() =>
   import("./components/HostDialog.js").then((module) => ({ default: module.HostDialog })),
+);
+
+// Only when the saved sign-ins cannot be read, which is rare.
+const RestoreFailed = lazy(() =>
+  import("./components/SavedSignInsTrouble.js").then((module) => ({
+    default: module.RestoreFailed,
+  })),
+);
+const ForgetSignInsDialog = lazy(() =>
+  import("./components/SavedSignInsTrouble.js").then((module) => ({
+    default: module.ForgetSignInsDialog,
+  })),
 );
 
 // Only the desktop app updates itself, so the tray's "Restart to update" loads there alone.
@@ -593,43 +603,16 @@ export function App({ platform }: { platform: Platform }) {
           <div className="min-h-0 flex-1">
             {session.view === "loading" && <Starting />}
             {session.view === "restore_failed" && (
-              <div className="flex h-full items-center justify-center bg-ground p-6">
-                <div className="w-full max-w-md rounded-3xl border border-edge bg-raised p-8 text-center text-ink shadow-sm">
-                  <span
-                    className="mx-auto mb-5 flex size-12 items-center justify-center rounded-2xl bg-alert/10 text-alert"
-                    aria-hidden="true"
-                  >
-                    <Icon name="alert" size={22} />
-                  </span>
-                  <h1 className="text-xl font-semibold tracking-tight">
-                    OwnBase could not open your saved sign-ins
-                  </h1>
-                  <p role="alert" className="mt-3 text-sm leading-relaxed text-ink-dim">
-                    {platform.kind === "desktop"
-                      ? "Unlock your computer's password store, or sign in to the computer account that saved them. Then press Try again. Your sign-ins are still on this device."
-                      : "Your browser would not let OwnBase read what it saved. Nothing was deleted. Check that your browser lets this site store data, then press Try again."}
-                  </p>
-                  <div className="mt-7 flex flex-wrap justify-center gap-2">
-                    <button
-                      type="button"
-                      className={buttonClass("primary")}
-                      onClick={() => void restoreServers()}
-                    >
-                      Try again
-                    </button>
-                    <button
-                      type="button"
-                      className={buttonClass("secondary")}
-                      onClick={() => {
-                        setForgetError(false);
-                        setForgetConfirm(true);
-                      }}
-                    >
-                      Forget saved sign-ins
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <Suspense fallback={<Starting />}>
+                <RestoreFailed
+                  desktop={platform.kind === "desktop"}
+                  onRetry={() => void restoreServers()}
+                  onForget={() => {
+                    setForgetError(false);
+                    setForgetConfirm(true);
+                  }}
+                />
+              </Suspense>
             )}
             {session.view === "join" && (
               <ErrorBoundary
@@ -754,42 +737,14 @@ export function App({ platform }: { platform: Platform }) {
               </LazyDialog>
             )}
             {forgetConfirm && (
-              <Dialog
-                title="Forget saved sign-ins?"
-                onClose={() => {
-                  if (!forgetBusy) setForgetConfirm(false);
-                }}
-                dismissible={!forgetBusy}
-              >
-                <p className="text-sm text-ink-dim">
-                  This removes the sign-ins saved on this device. Then you sign in again. Drafts,
-                  messages waiting to send and workspaces you host stay on this device.
-                </p>
-                {forgetError && (
-                  <p role="alert" className="mt-3 text-sm text-alert">
-                    Could not remove the saved sign-ins. Check that OwnBase can save to this device,
-                    then try again.
-                  </p>
-                )}
-                <div className="mt-5 flex justify-end gap-2">
-                  <button
-                    type="button"
-                    className={buttonClass("quiet")}
-                    disabled={forgetBusy}
-                    onClick={() => setForgetConfirm(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    className={buttonClass("primary")}
-                    disabled={forgetBusy}
-                    onClick={() => void forgetSavedSignIns()}
-                  >
-                    {forgetBusy ? "Forgetting…" : "Forget and sign in again"}
-                  </button>
-                </div>
-              </Dialog>
+              <Suspense fallback={null}>
+                <ForgetSignInsDialog
+                  busy={forgetBusy}
+                  failed={forgetError}
+                  onClose={() => setForgetConfirm(false)}
+                  onForget={() => void forgetSavedSignIns()}
+                />
+              </Suspense>
             )}
           </div>
         </div>
