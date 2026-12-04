@@ -890,7 +890,7 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
                     </Courtesy>
                   ) : onlyReplies ? (
                     <Courtesy>
-                      <OnlyReplies />
+                      <OnlyReplies channelId={channelId} />
                     </Courtesy>
                   ) : (
                     <Composer

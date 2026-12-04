@@ -201,6 +201,10 @@ describe("an entry, as an administrator would say it", () => {
       "Alice let only owners and admins create public channels and create private channels, and let everyone invite people",
     );
     expect(changed({})).toBe("Alice changed the workspace's permissions");
+    // Groups by their handles when it changed (K33).
+    expect(changed({ createPublicChannels: "@leads, @ops", notifyChannel: "admins" })).toBe(
+      "Alice let only owners and admins use @channel and @here, and let only owners, admins, @leads and @ops create public channels",
+    );
   });
 
   it("says who was timed out, for how long and why, and who changed slowmode where", () => {

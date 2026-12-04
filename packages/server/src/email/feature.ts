@@ -239,7 +239,7 @@ export function registerEmail(ctx: ServerContext) {
 
   route(endpoints.emailInvite, async ({ user: me, body }) => {
     requireMail();
-    requireInvitePermission(me, settings.get("workspacePermissions"), "send invites");
+    requireInvitePermission(store, me, settings.get("workspacePermissions"), "send invites");
     ration("mailByClient", `user:${me.id}`);
     ration("mailByAddress", addressKey(body.email));
     // One of its own, used once: the link on screen may be for any number of

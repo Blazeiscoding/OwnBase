@@ -33,6 +33,7 @@ import type {
   SidebarSection,
   SlashCommand,
   StorageUsage,
+  MyStorageUsage,
   ThreadFollow,
   User,
   Webhook,
@@ -867,12 +868,27 @@ export const endpoints = {
 
   // ---------- files ----------
 
-  /** How much room uploads take and have left, and the largest file the server takes. */
+  /**
+   * How much room the whole workspace's uploads take and have left, and the
+   * largest file the server takes, for the owner and admins (F13).
+   */
   storageUsage: endpoint({
     method: "GET",
     path: "/api/storage",
-    access: "member",
+    access: "admin",
     answer: json<StorageUsage>(),
+  }),
+
+  /**
+   * The asker's own uploads (F13): how many and how large, their five
+   * largest in conversations they can still read, the largest file the server
+   * takes, and whether the workspace is running out of room, without its numbers.
+   */
+  myStorageUsage: endpoint({
+    method: "GET",
+    path: "/api/me/storage",
+    access: "member",
+    answer: json<MyStorageUsage>(),
   }),
 
   /**

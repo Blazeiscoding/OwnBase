@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import {
+  holdersInWords,
   slowmodeEvery,
   type AuditEntry,
   type GifProvider,
@@ -115,8 +116,21 @@ export function describeAuditEntry(
           .map(([, words]) => words);
       const admins = said("admins");
       const everyone = said("everyone");
+      // Groups as their handles when it changed, "@leads, @ops" (K33).
+      const byGroups = [
+        ...new Set(
+          Object.keys(PERMISSION_WORDS)
+            .map((name) => d[name])
+            .filter((holders): holders is string => typeof holders === "string")
+            .filter((holders) => holders.startsWith("@")),
+        ),
+      ];
       const parts = [
         ...(admins.length > 0 ? [`let only owners and admins ${listed(admins)}`] : []),
+        ...byGroups.map(
+          (handles) =>
+            `let only ${holdersInWords(["owners", "admins"], handles.split(", "))} ${listed(said(handles))}`,
+        ),
         ...(everyone.length > 0 ? [`let everyone ${listed(everyone)}`] : []),
       ];
       return parts.length > 0

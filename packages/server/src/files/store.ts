@@ -225,6 +225,52 @@ export class FileStore {
   }
 
   /**
+   * One account's own uploads (F13): how many and how many bytes, on
+   * messages still there wherever they were sent, and the `limit` largest in
+   * conversations it can still read, by the download rule `listShared` keeps.
+   * A file goes from both with its message.
+   */
+  ownUploads(userId: ID, limit: number): { count: number; bytes: number; largest: SharedFile[] } {
+    const totals = shape({ count: "number", bytes: "number" }).get(
+      this.db.prepare(
+        `SELECT COUNT(*) AS count, COALESCE(SUM(f.size), 0) AS bytes
+         FROM files f JOIN messages m ON m.id = f.message_id
+         WHERE f.user_id = ? AND m.deleted_at IS NULL`,
+      ),
+      userId,
+    )!;
+    const readable = this.store.people.isGuest(userId)
+      ? "c.type = 'public'"
+      : `(c.type = 'public' OR EXISTS (SELECT 1 FROM channel_members cm
+           WHERE cm.channel_id = c.id AND cm.user_id = ?))`;
+    const rows = sharedFileRow.all(
+      this.db.prepare(
+        `SELECT f.id, f.name, f.mime, f.size, f.width, f.height, f.voice, f.message_id,
+                m.channel_id, m.thread_root_id, m.user_id, m.created_at
+         FROM files f
+         JOIN messages m ON m.id = f.message_id
+         JOIN channels c ON c.id = m.channel_id
+         WHERE f.user_id = ? AND m.deleted_at IS NULL AND ${readable}
+         ORDER BY f.size DESC, f.id DESC LIMIT ?`,
+      ),
+      ...(this.store.people.isGuest(userId) ? [userId] : [userId, userId]),
+      limit,
+    );
+    return {
+      count: totals.count,
+      bytes: totals.bytes,
+      largest: rows.map((r) => ({
+        file: toFileMeta(r),
+        messageId: r.message_id,
+        channelId: r.channel_id,
+        threadRootId: r.thread_root_id,
+        userId: r.user_id,
+        sharedAt: r.created_at,
+      })),
+    };
+  }
+
+  /**
    * Binds uploads to their message. Only the uploader's own unattached files in
    * this channel, and none a scheduled message is holding unless it is that
    * scheduled message being delivered.

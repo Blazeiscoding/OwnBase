@@ -111,6 +111,8 @@ describe("making a group", () => {
       name: "Design",
       description: "",
       memberIds: [priya.id],
+      color: null,
+      channelIds: [],
     });
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Made @design. Anyone can mention it in a conversation now.",
@@ -180,6 +182,8 @@ describe("the list of groups", () => {
       name: "Design",
       description: "",
       memberIds: [owner.id],
+      color: null,
+      channelIds: [],
     });
     expect(await screen.findByRole("status")).toHaveTextContent("Saved @design.");
   });

@@ -107,6 +107,7 @@ export {
   mentionsElsewhere,
   selfIsAdministrator,
   selfMay,
+  selfGroupIds,
   selfMayCreateChannel,
   selfMayInvite,
   selfMayNotifyChannel,

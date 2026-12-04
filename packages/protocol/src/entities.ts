@@ -40,9 +40,10 @@ export const isAccessPolicy = (value: unknown): value is AccessPolicy =>
 
 /**
  * What the owner and admins may keep to themselves (K23). Each is
- * `everyone`, as a workspace starts, or `admins`. Guests do none of these
- * but @channel, whatever is chosen; inviting also needs a member's own
- * permission (`User.canInvite`).
+ * `everyone`, as a workspace starts, `admins`, or the owner and admins with
+ * the people of some user groups (K33). Guests do none of these but
+ * @channel, and that only while everyone may; inviting also needs a
+ * member's own permission (`User.canInvite`).
  */
 export const WORKSPACE_PERMISSIONS = [
   "createPublicChannels",
@@ -51,7 +52,7 @@ export const WORKSPACE_PERMISSIONS = [
   "invitePeople",
 ] as const;
 export type WorkspacePermission = (typeof WORKSPACE_PERMISSIONS)[number];
-export type PermissionHolders = "everyone" | "admins";
+export type PermissionHolders = "everyone" | "admins" | { groups: ID[] };
 export type WorkspacePermissions = Record<WorkspacePermission, PermissionHolders>;
 export const DEFAULT_WORKSPACE_PERMISSIONS: WorkspacePermissions = {
   createPublicChannels: "everyone",
@@ -140,6 +141,11 @@ export interface Channel {
    * replies in threads. Absent while everyone posts.
    */
   whoCanPost?: "managers";
+  /**
+   * The user groups whose people also post in an announcement channel (K33).
+   * Absent when there are none, and always absent while everyone posts.
+   */
+  postGroups?: ID[];
   /**
    * Slowmode (K24): someone who does not manage the channel waits this many
    * seconds between messages in it, and between replies in each of its
@@ -234,7 +240,30 @@ export interface UserGroup {
   name: string;
   description: string;
   memberIds: ID[];
+  /** Its colour (K33), shown as a dot beside it; absent when it has none. */
+  color?: GroupColor;
+  /**
+   * Its default channels (K33): people added to the group join them, as in
+   * Slack. Leaving the group leaves them where they are. Absent when none.
+   */
+  channelIds?: ID[];
 }
+
+/**
+ * The colours a group may have (K33), each a theme token (`--color-group-*`)
+ * that reads at 3:1 on every surface in every theme.
+ */
+export const GROUP_COLORS = [
+  "red",
+  "orange",
+  "yellow",
+  "green",
+  "teal",
+  "blue",
+  "purple",
+  "pink",
+] as const;
+export type GroupColor = (typeof GROUP_COLORS)[number];
 
 /**
  * How loudly a conversation notifies: its own level when one was chosen for
@@ -897,6 +926,25 @@ export interface StorageUsage {
   limitBytes: number | null;
   availableBytes: number | null;
   maxFileBytes: number;
+}
+
+/**
+ * How much room the workspace has left for files, said without its numbers
+ * (F13): `low` past four fifths of its limit, `full` with none left, and
+ * null when the host set no limit.
+ */
+export type WorkspaceRoom = "plenty" | "low" | "full";
+
+/** One person's own uploads, as Account settings shows them (F13). */
+export interface MyStorageUsage {
+  /** Their files on messages still there, wherever they were sent. */
+  fileCount: number;
+  usedBytes: number;
+  /** Their five largest, in conversations they can still read, largest first. */
+  largest: SharedFile[];
+  /** The largest file the server takes. */
+  maxFileBytes: number;
+  workspaceRoom: WorkspaceRoom | null;
 }
 
 /** One signed-in device or browser, as its owner sees it. */
