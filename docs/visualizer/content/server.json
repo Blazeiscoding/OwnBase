@@ -2031,12 +2031,18 @@
       "path": "packages/server/src/ai/store.ts",
       "plain": "Keeps the AI settings, key included, in the workspace's settings on the server.",
       "summary": "StoredAi and AI_SETTING (K30): one JSON row in meta, off by default, read defensively so a missing or partial row means off.",
+      "details": [
+        "The key lives only here and in the settings write; every view sent to a client is built without it."
+      ],
       "concepts": ["ai", "privacy"]
     },
     {
       "path": "packages/server/src/ai/events.ts",
       "plain": "Says who hears that AI was turned on or off.",
       "summary": "workspace.ai, heard by everyone signed in, carrying only which features are on.",
+      "details": [
+        "Sent only when what members are told changes, so a new address or key, which they never see, tells nobody."
+      ],
       "concepts": ["ai", "events"]
     },
     {

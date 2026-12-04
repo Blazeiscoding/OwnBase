@@ -742,6 +742,74 @@ apps on request (`GET /api/gifs/key`), because their terms have each device make
 its own searches; guests are never given it. While the server searches GIPHY or
 KLIPY, their key never leaves the server either, and that request is refused.
 
+## AI
+
+People can ask the workspace's own model to **summarise** a thread, or a
+conversation's unread or recent messages, and to **translate** someone else's
+message into their own language. What the model writes is shown to the person
+who asked and nobody else. Nothing is posted.
+
+- **Summarise thread**: the thread's **⋯ Thread options** menu. The summary shows
+  above the replies.
+- **Summarise unread**: the conversation's **⋯** menu, or the button beside the
+  "new messages" pill. It covers what came after the read mark the conversation
+  was opened at, leaving out the reader's own messages. With nothing unread the
+  menu offers **Summarise recent** instead: the last day, or the last 100
+  messages, whichever is fewer.
+- **Translate**: a message's **More actions** menu, for someone else's message.
+  The translation replaces the words for that reader, with **Show original**
+  under it.
+
+A summary opens beside the conversation. It says what it covers ("12 messages
+from 3 people since 09:40"), and the model is asked to name messages as `[1]`,
+`[2]`, which become links to them; a number it was not given is dropped. Its
+words are rendered as mrkdwn, never as HTML.
+
+### Which servers work
+
+AI is **off by default**. An owner or admin turns it on in **Workspace settings →
+AI** with the address of any server that answers as OpenAI's chat API does
+(`POST <address>/chat/completions`), a model name, and a key if that server
+needs one:
+
+| Server                      | Address                       | Key    |
+| --------------------------- | ----------------------------- | ------ |
+| Ollama on the same computer | `http://localhost:11434/v1`   | none   |
+| LM Studio, llama.cpp, vLLM  | the server's `/v1` address    | varies |
+| OpenAI                      | `https://api.openai.com/v1`   | yes    |
+| Another hosted provider     | its OpenAI-compatible address | yes    |
+
+A private or local address is allowed here, since an admin chose it. Requests are
+not streamed, wait at most 90 seconds, and read at most 1 MB of answer. The
+**Test** button sends one tiny request and shows the model's reply, or what went
+wrong in plain words, such as a key the server refused or a model it does not
+have. Summaries and Translation can each be turned off on their own; with AI off
+none of the menu items exist.
+
+### What is sent, and privacy
+
+Nothing is sent until someone asks. Then the workspace's server, never a
+person's app, sends the model:
+
+- for a summary, the messages the asker can read now, numbered, oldest first,
+  each with its author's display name and the names of any files (never their
+  contents). Deleted messages and messages from people the asker blocked are
+  left out. At most the newest 300 messages or 24,000 characters go; the
+  summary says when older ones were left out;
+- for a translation, that one message's words;
+- the asker's language, from their app (`navigator.language`).
+
+Mentions and channel links are sent as names, not ids. Each person may ask 20
+times in a row, then about twice a minute, and is told plainly when to try
+again. The server logs that a request failed and why, never what was asked or
+answered.
+
+The key stays on the server: settings show only **Saved**, with **Replace** and
+**Remove**, and no client is ever sent it. Members are told only which features
+are on, never the address or model. The audit log records each change of AI
+settings, with the model and its host and whether the key changed, never the
+key.
+
 ## The native client protocol
 
 The first-party clients use a WebSocket at `/ws` and the REST routes under
