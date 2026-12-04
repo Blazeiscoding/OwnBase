@@ -1,14 +1,12 @@
-import { useContext, useEffect, useMemo, useState } from "react";
-import { ApiError, type WorkspaceClient } from "@ownbase/client-core";
-import { isRoom, type FileMeta, type ID, type Message } from "@ownbase/protocol";
-import { OpenMessageContext, useClient, useWorkspace } from "../context.js";
-import { formatWhen } from "../lib/format.js";
-import { linkedMessages, type LinkedMessage } from "../lib/linkedMessages.js";
-import { useMessageReferences } from "../lib/messageReferences.js";
-import { QuotedMessage } from "./ForwardCard.js";
-import { conversationName } from "../lib/format.js";
-import { Icon } from "./Icon.js";
+import { Suspense, lazy, useMemo } from "react";
+import type { FileMeta, ID, Message } from "@ownbase/protocol";
+import { linkedMessages } from "../lib/linkedMessages.js";
+import { messageParts } from "./GifSlot.js";
 import { useOwnAddress } from "./ShareableServer.js";
+
+const LazyCard = lazy(() =>
+  messageParts.load().then((module) => ({ default: module.LinkedMessageCard })),
+);
 
 /**
  * The messages a message links to, each in a card under its words, as Slack
@@ -28,8 +26,10 @@ export function LinkedMessages(props: {
     [text, id, ours],
   );
   if (targets.length === 0) return null;
+  // Each card asks the server for its message anyway, so its code comes with the answer.
+  const LinkedMessageCard = messageParts.loaded()?.LinkedMessageCard ?? LazyCard;
   return (
-    <>
+    <Suspense fallback={null}>
       {targets.map((target) => (
         <LinkedMessageCard
           key={target.messageId}
@@ -38,129 +38,6 @@ export function LinkedMessages(props: {
           onChannelClick={props.onChannelClick}
         />
       ))}
-    </>
+    </Suspense>
   );
-}
-
-function LinkedMessageCard(props: {
-  target: LinkedMessage;
-  onOpenImage?: (file: FileMeta, gallery?: FileMeta[]) => void;
-  onChannelClick?: (id: ID) => void;
-}) {
-  const message = useLinkedMessage(props.target);
-  // Someone this account blocked stays out of sight here too.
-  const blocked = useWorkspace((s) => !!message && s.blocked.includes(message.userId));
-  if (!message || blocked) return null;
-  return (
-    <Card message={message} onOpenImage={props.onOpenImage} onChannelClick={props.onChannelClick} />
-  );
-}
-
-function Card(props: {
-  message: Message;
-  onOpenImage?: (file: FileMeta, gallery?: FileMeta[]) => void;
-  onChannelClick?: (id: ID) => void;
-}) {
-  const { message } = props;
-  const openMessage = useContext(OpenMessageContext);
-  const selfId = useWorkspace((s) => s.self?.id);
-  const author = useWorkspace((s) => s.users[message.userId]);
-  const { users, channels } = useMessageReferences(message);
-  const where = useWorkspace((s) => {
-    const channel = s.channels[message.channelId];
-    if (!channel) return null;
-    const name = conversationName(channel, s.users, s.self?.id);
-    return isRoom(channel.type) ? name : `a direct message with ${name}`;
-  });
-  return (
-    <div className="mt-1.5 max-w-xl rounded-lg border border-edge border-l-2 border-l-ink-faint bg-ink/[0.025] px-3 py-2">
-      <p className="flex items-center gap-1.5 text-xs text-ink-faint">
-        <Icon name="link" size={12} />
-        {message.threadRootId ? `Posted in a thread in ${where}` : `Posted in ${where}`}
-      </p>
-      <QuotedMessage
-        message={message}
-        author={author}
-        users={users}
-        channels={channels}
-        selfId={selfId}
-        when={formatWhen}
-        onOpenImage={props.onOpenImage}
-        onChannelClick={props.onChannelClick}
-      />
-      {openMessage && (
-        <button
-          type="button"
-          onClick={() => openMessage(message.channelId, message.id)}
-          className="mt-1 text-xs font-medium text-ink-dim hover:text-ink hover:underline"
-        >
-          View message
-        </button>
-      )}
-    </div>
-  );
-}
-
-/**
- * A linked message as this account can read it now. The copy this device
- * holds, when it holds one, so an edit shows as it is made; otherwise the
- * server's, asked for again whenever its conversation's content changes.
- * Null while it is asked for, and for one gone or out of this account's reach.
- */
-function useLinkedMessage({ channelId, messageId }: LinkedMessage): Message | null {
-  const client = useClient();
-  const readable = useWorkspace((s) => !!s.channels[channelId]);
-  const held = useWorkspace((s) => {
-    const message = s.messages[messageId];
-    return message?.channelId === channelId ? message : undefined;
-  });
-  const changed = useWorkspace((s) => s.changedContent[channelId] ?? 0);
-  const [asked, setAsked] = useState<{ id: ID; message: Message | null } | null>(null);
-  useEffect(() => {
-    if (held || !readable) return;
-    let live = true;
-    void askFor(client, channelId, messageId, changed).then((message) => {
-      // Not heard, as when offline: what was shown stays.
-      if (live && message !== undefined) setAsked({ id: messageId, message });
-    });
-    return () => {
-      live = false;
-    };
-  }, [client, channelId, messageId, changed, held, readable]);
-  if (!readable) return null;
-  if (held) return held;
-  // The last answer stays up while the next is asked for, so a card does not
-  // blink each time something else in its conversation changes.
-  return asked?.id === messageId ? asked.message : null;
-}
-
-/** Answers per client and message, kept until its conversation changes again. */
-const answers = new WeakMap<
-  WorkspaceClient,
-  Map<ID, { changed: number; answer: Promise<Message | null | undefined> }>
->();
-
-/**
- * Asks the server for one message, once for each change of its conversation
- * however many cards show it. Gone or unreadable is an answer, null; anything
- * else, such as being offline, is undefined and asked again the next time.
- */
-function askFor(
-  client: WorkspaceClient,
-  channelId: ID,
-  messageId: ID,
-  changed: number,
-): Promise<Message | null | undefined> {
-  let known = answers.get(client);
-  if (!known) answers.set(client, (known = new Map()));
-  const held = known.get(messageId);
-  if (held && held.changed === changed) return held.answer;
-  const answer = client.getMessage(channelId, messageId).then((message) => {
-    if (!(message instanceof ApiError)) return message.channelId === channelId ? message : null;
-    if (message.status === 404) return null;
-    if (known.get(messageId)?.answer === answer) known.delete(messageId);
-    return undefined;
-  });
-  known.set(messageId, { changed, answer });
-  return answer;
 }
