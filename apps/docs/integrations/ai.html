@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=e2d3fbda0b" data-guide="integrations">
+  <body class="docs-body" data-search="/search.json?v=339968c6e3" data-guide="integrations">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -127,6 +127,7 @@
         <ul>
           <li class="toc-3"><a href="#which-servers-work">Which servers work</a></li>
           <li class="toc-3"><a href="#what-is-sent-and-privacy">What is sent, and privacy</a></li>
+          <li class="toc-3"><a href="#call-notes">Call notes</a></li>
         </ul>
         <p class="docs-toc-foot"><a href="https://github.com/Blazeiscoding/OwnBase/edit/main/docs/INTEGRATIONS.md"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>Edit this page on GitHub</a></p>
       </aside>
@@ -196,6 +197,38 @@ answered.</p>
 are on, never the address or model. The audit log records each change of AI
 settings, with the model and its host and whether the key changed, never the
 key.</p>
+<h2 id="call-notes">Call notes<a class="doc-anchor" href="#call-notes" aria-label="Link to Call notes">#</a></h2>
+<p>With a <strong>Transcription address</strong> and <strong>Transcription model</strong> in <strong>Workspace
+settings → AI</strong>, anyone in a call can choose <strong>Take notes</strong> in the call&#39;s <strong>More
+call options</strong> menu. The address is a server that writes down speech as OpenAI&#39;s
+audio API does (<code>POST &lt;address&gt;/audio/transcriptions</code>), such as
+<code>https://api.openai.com/v1</code> with <code>whisper-1</code>. Leaving it empty keeps call notes
+off.</p>
+<p>Nobody&#39;s voice is taken until they agree:</p>
+<ul>
+<li>When notes start, everyone in the call sees a banner: &quot;Notes are being taken.
+Your voice is sent to <em>host</em> to write them.&quot;, with <strong>Include me</strong> and <strong>Leave
+out my voice</strong>. Someone who joins later sees it too. The call shows <strong>Notes</strong>
+beside its name while they last.</li>
+<li>Each person&#39;s own app records only <strong>its own microphone</strong>, and only after they
+choose <strong>Include me</strong>: a <code>MediaRecorder</code> on the microphone&#39;s track, never
+anyone else&#39;s audio and never added to the call&#39;s connections. It records
+nothing while they are muted, and sends a piece every 30 seconds to
+<code>POST /api/huddles/:id/notes/audio</code>.</li>
+<li>The server refuses a piece from anyone who has not chosen Include me, or is
+not in the call, before it is decoded. <strong>Leave out my voice</strong> later takes back
+what that person said before.</li>
+<li>Whoever started the notes stops them, and anyone in the call can once that
+person has left. They also stop when the call ends. Recording stops on every
+device at once; a piece begun before then still comes in for 3 seconds after,
+so the last words are not lost.</li>
+</ul>
+<p>Each piece is sent to the transcription server and dropped once written down;
+nothing is kept on disk while notes run. When they stop, the chat model writes
+a summary with decisions and action items, and the workspace&#39;s own account
+posts it in the call&#39;s conversation, saying whose voices are in the notes and
+who else joined, with the transcript as <code>call-notes.txt</code>. The key goes to the
+transcription server only when it is the same host as the chat model.</p>
         </article>
         <nav class="docs-pager" aria-label="Pages"><a class="docs-prev" href="/integrations/gifs"><span>Previous</span>GIFs</a></nav>
         <p class="docs-edit"><a href="https://github.com/Blazeiscoding/OwnBase/edit/main/docs/INTEGRATIONS.md"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>Edit this page on GitHub</a></p>
