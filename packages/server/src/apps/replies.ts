@@ -5,6 +5,7 @@ import { requireChannelAccess, type ServerContext } from "../core/context.js";
 import { HttpError } from "../httpError.js";
 import { secretToken } from "../ids.js";
 import { CAPABILITIES_ALIVE } from "../limits.js";
+import { auditingRuleRefusals, checkMessageContent } from "../messages/contentRules.js";
 import type { registerMessages } from "../messages/feature.js";
 import { requireMessageText, slackRefusal } from "../messages/posting.js";
 import { blocksToActions, payloadToText } from "./blockKit.js";
@@ -131,7 +132,20 @@ export function registerAppReplies(
       const replacement = payloadToText(payload);
       if (replacement) {
         requireMessageText(replacement);
+        // The workspace's message rules hold apps when it says so (K25).
+        const flagged = auditingRuleRefusals(
+          store,
+          { userId: existing.userId, channelId: existing.channelId },
+          () =>
+            checkMessageContent(store, {
+              poster: { kind: "appReply", botUserId: existing.userId },
+              userId: existing.userId,
+              text: replacement,
+              before: existing.text,
+            }),
+        );
         const updated = messages.updateMessage(existing, replacement, true);
+        if (flagged !== null) store.reports.file(updated.id, existing.userId, "rule", flagged);
         // An app may use this response URL again to update its own result;
         // only intervening changes from another operation invalidate it.
         if (target.originRevision) target.originRevision.value = messageRevision(updated);

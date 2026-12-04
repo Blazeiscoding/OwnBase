@@ -17,6 +17,7 @@ import { HttpError } from "../httpError.js";
 import { fetchLinkPreview, previewLinks, type FetchedPreview } from "../linkPreview.js";
 import { createPosting } from "../messages/posting.js";
 import { requireBroadcastAllowed } from "./postingRules.js";
+import { auditingRuleRefusals, checkMessageContent } from "./contentRules.js";
 import type { Keep } from "./store.js";
 import type { Gifs } from "../gifs/feature.js";
 
@@ -374,6 +375,48 @@ export function registerMessages(ctx: ServerContext, deps: { gifs: Pick<Gifs, "c
     return { message };
   });
 
+  route(endpoints.messageRules, async () => ({ rules: settings.get("messageRules") }));
+
+  route(endpoints.setMessageRules, async ({ user: me, body }) => {
+    const before = settings.get("messageRules");
+    // Each word once, whatever its case, as the list compares them.
+    const seen = new Set<string>();
+    const words = body.words
+      .map((word) => word.trim().replace(/\s+/g, " "))
+      .filter((word) => {
+        const key = word.normalize("NFKC").toLowerCase();
+        if (!word || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    const rules = { ...body, words };
+    const was = new Set(before.words);
+    const added = words.filter((word) => !was.has(word)).length;
+    const removed = before.words.filter((word) => !words.includes(word)).length;
+    // What changed, with how many words came and went but never which.
+    const changed = {
+      ...(added > 0 ? { wordsAdded: added } : {}),
+      ...(removed > 0 ? { wordsRemoved: removed } : {}),
+      ...Object.fromEntries(
+        (["wordAction", "linksFromMembersOnly", "maxMentions", "appsFollowRules"] as const)
+          .filter((name) => before[name] !== rules[name])
+          .map((name) => [name, rules[name]]),
+      ),
+    };
+    if (Object.keys(changed).length === 0) return { rules: before };
+    store.transaction(() => {
+      settings.set("messageRules", rules);
+      store.audit.record({
+        actorId: me.id,
+        action: "workspace.message_rules_changed",
+        targetType: "workspace",
+        targetId: null,
+        details: changed,
+      });
+    });
+    return { rules };
+  });
+
   route(endpoints.editMessage, async ({ user: me, body, params }) => {
     const existing = requireVisibleMessage(store, params.id, me);
     switch (editRefusal(me.id, existing)) {
@@ -398,7 +441,21 @@ export function registerMessages(ctx: ServerContext, deps: { gifs: Pick<Gifs, "c
     const before = broadcastsIn(existing.text);
     if ([...broadcastsIn(body.text)].some((b) => !before.has(b)))
       requireBroadcastAllowed(store, me.id, store.channels.get(existing.channelId)!, body.text);
-    return { message: updateMessage(existing, body.text) };
+    // New words meet the workspace's message rules as a new message does (K25).
+    const flagged = auditingRuleRefusals(
+      store,
+      { userId: me.id, channelId: existing.channelId },
+      () =>
+        checkMessageContent(store, {
+          poster: { kind: "person", userId: me.id },
+          userId: me.id,
+          text: body.text,
+          before: existing.text,
+        }),
+    );
+    const message = updateMessage(existing, body.text);
+    if (flagged !== null) store.reports.file(message.id, me.id, "rule", flagged);
+    return { message };
   });
 
   route(endpoints.deleteMessage, async ({ user: me, params }) => {
