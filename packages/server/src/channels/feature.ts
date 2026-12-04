@@ -3,6 +3,8 @@ import {
   canSetChannelManager,
   channelPermissions,
   endpoints,
+  holderGroups,
+  holdersInWords,
   mayCreateChannel,
   SIDEBAR_SECTIONS_MAX,
   type ID,
@@ -40,12 +42,17 @@ export function registerChannels(ctx: ServerContext) {
   route(endpoints.createChannel, async ({ reply, user: me, body }) => {
     return mutate((emit) => {
       if (body.type === "public" || body.type === "private") {
-        if (!mayCreateChannel(settings.get("workspacePermissions"), body.type, me.role))
+        const permissions = settings.get("workspacePermissions");
+        const groupIds = store.groups.idsOf(me.id);
+        if (!mayCreateChannel(permissions, body.type, me.role, groupIds)) {
+          const holders =
+            permissions[body.type === "public" ? "createPublicChannels" : "createPrivateChannels"];
           throw new HttpError(
             403,
             "channel_creation_restricted",
-            `Only owners and admins can create ${body.type} channels here.`,
+            `Only ${holdersInWords(["owners", "admins"], store.groups.handlesOf(holderGroups(holders)))} can create ${body.type} channels here.`,
           );
+        }
         if (store.channels.byName(body.name)) throw new HttpError(409, "name_taken");
         // A public channel takes in everyone here, as Discord's do, so it
         // shows up for them at once; each can leave it. A private one only
@@ -123,6 +130,8 @@ export function registerChannels(ctx: ServerContext) {
     if (body.name && body.name !== existing.name && store.channels.byName(body.name)) {
       throw new HttpError(409, "name_taken");
     }
+    if (body.postGroups?.some((id) => !store.groups.get(id)))
+      throw new HttpError(400, "group_not_found", "One of those groups is gone. Choose again.");
     return mutate((emit) => {
       const channel = store.channels.update(existing.id, body);
       const slowmodeBefore = existing.slowmodeSeconds ?? 0;

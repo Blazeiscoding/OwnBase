@@ -1,5 +1,6 @@
 import {
   ACCESS_POLICIES,
+  holderGroups,
   isAccessPolicy,
   isAdministrator,
   WORKSPACE_NAME_MAX,
@@ -7,12 +8,14 @@ import {
   type AccessPolicy,
   type ID,
   type MemberNotice,
+  type PermissionHolders,
   type ServerNotice,
   type User,
   type WorkspacePermissions,
   type Timeout,
 } from "@ownbase/protocol";
 import type { ServerContext } from "../core/context.js";
+import { HttpError } from "../httpError.js";
 import { secretToken } from "../ids.js";
 import { checkedPicture, type WorkspaceIcon } from "../core/workspaceIcon.js";
 
@@ -209,11 +212,26 @@ export function createWorkspace(ctx: ServerContext) {
    */
   const setPermissions = (patch: Partial<WorkspacePermissions>, by: ID): WorkspacePermissions => {
     const before = settings.get("workspacePermissions");
-    const after = { ...before, ...patch };
+    const after = { ...before };
+    for (const [name, holders] of Object.entries(patch) as [
+      keyof WorkspacePermissions,
+      PermissionHolders | undefined,
+    ][])
+      if (holders !== undefined) after[name] = checkedHolders(holders);
+    const same = (a: PermissionHolders, b: PermissionHolders) =>
+      JSON.stringify(a) === JSON.stringify(b);
+    // The audit log keeps who holds each changed one: a group by its handle now.
     const changed = Object.fromEntries(
-      Object.entries(after).filter(
-        ([name, holders]) => before[name as keyof typeof before] !== holders,
-      ),
+      Object.entries(after)
+        .filter(([name, holders]) => !same(before[name as keyof typeof before], holders))
+        .map(([name, holders]) => [
+          name,
+          typeof holders === "string"
+            ? holders
+            : holderGroups(holders)
+                .map((id) => `@${store.groups.get(id)!.handle}`)
+                .join(", "),
+        ]),
     );
     if (Object.keys(changed).length === 0) return before;
     store.transaction(() => {
@@ -228,6 +246,18 @@ export function createWorkspace(ctx: ServerContext) {
     });
     gateway.tellEveryone({ type: "workspace.permissions", permissions: after });
     return after;
+  };
+
+  /**
+   * A permission that names groups (K33): each group once, each one that
+   * exists. Naming none leaves it to owners and admins.
+   */
+  const checkedHolders = (holders: PermissionHolders): PermissionHolders => {
+    if (typeof holders === "string") return holders;
+    const groups = [...new Set(holders.groups)];
+    if (groups.some((id) => !store.groups.get(id)))
+      throw new HttpError(400, "group_not_found", "One of those groups is gone. Choose again.");
+    return groups.length > 0 ? { groups } : "admins";
   };
 
   /** Their own time out, while it lasts (K24). */

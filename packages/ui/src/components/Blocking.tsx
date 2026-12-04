@@ -1,5 +1,5 @@
 import { useEffect, useState, type RefObject } from "react";
-import { slowmodeEvery, slowmodeLeft, type ID } from "@ownbase/protocol";
+import { holdersInWords, slowmodeEvery, slowmodeLeft, type ID } from "@ownbase/protocol";
 import { selfIsAdministrator } from "@ownbase/client-core";
 import { selfTimedOutIn, slowmodeUntil } from "@ownbase/client-core/moderation";
 import { useClient, useWorkspace } from "../context.js";
@@ -78,13 +78,23 @@ export function DeactivatedComposer({ userId }: { userId: ID }) {
   );
 }
 
-/** In place of the composer in an announcement channel this account does not manage (K23). */
-export function OnlyReplies() {
+/**
+ * In place of the composer in an announcement channel this account does not
+ * manage (K23), naming the groups that also post there (K33). A guest is shown
+ * no groups, so is told only that some do.
+ */
+export function OnlyReplies({ channelId }: { channelId: ID }) {
+  const who = useWorkspace((s) => {
+    const ids = s.channels[channelId]?.postGroups ?? [];
+    const handles = ids.flatMap((id) => (s.userGroups[id] ? [`@${s.userGroups[id].handle}`] : []));
+    if (handles.length < ids.length) handles.push("some groups");
+    return holdersInWords(["channel managers", "admins"], handles);
+  });
   return (
     <div className="shrink-0 px-4 pb-5">
       <p className="flex items-center gap-3 rounded-xl border border-edge bg-ink/[0.03] px-4 py-3 text-sm text-ink-dim">
         <Icon name="megaphone" size={16} className="shrink-0 text-ink-faint" />
-        Only channel managers and admins post here. You can reply in threads.
+        Only {who} post here. You can reply in threads.
       </p>
     </div>
   );

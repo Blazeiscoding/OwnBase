@@ -15,6 +15,7 @@ import {
   type GifSearches,
   type ID,
   type MessageRules,
+  type PermissionHolders,
   type WorkspacePermission,
   type WorkspacePermissions,
   type WelcomeMessage,
@@ -58,6 +59,19 @@ export const PERMISSION_ROWS: Record<WorkspacePermission, string> = {
   notifyChannel: "permission_notify_channel",
   invitePeople: "permission_invite",
 };
+
+const GROUPS_ROW_PREFIX = "groups:";
+
+function readHolders(value: string | null): PermissionHolders {
+  if (value === "admins") return "admins";
+  if (value?.startsWith(GROUPS_ROW_PREFIX))
+    return { groups: value.slice(GROUPS_ROW_PREFIX.length).split(",").filter(Boolean) };
+  return "everyone";
+}
+
+function writeHolders(holders: PermissionHolders): string {
+  return typeof holders === "string" ? holders : GROUPS_ROW_PREFIX + holders.groups.join(",");
+}
 
 /**
  * GIF search as kept (K21): the provider in use, or null while GIFs are off,
@@ -239,19 +253,20 @@ export const SETTINGS: { [K in keyof SettingValues]: Setting<SettingValues[K]> }
   },
   /**
    * What the owner and admins keep to themselves (K23), a row for each that
-   * one of them changed. A row that is missing or holds anything else means
+   * one of them changed: "admins", or "groups:" and the ids of the groups
+   * that also may (K33). A row that is missing or holds anything else means
    * everyone, as before these existed.
    */
   workspacePermissions: {
     read: (row) =>
       Object.fromEntries(
-        WORKSPACE_PERMISSIONS.map((name) => [
-          name,
-          row(PERMISSION_ROWS[name]) === "admins" ? "admins" : "everyone",
-        ]),
+        WORKSPACE_PERMISSIONS.map((name) => [name, readHolders(row(PERMISSION_ROWS[name]))]),
       ) as WorkspacePermissions,
     write: (permissions) =>
-      WORKSPACE_PERMISSIONS.map((name): Row => [PERMISSION_ROWS[name], permissions[name]]),
+      WORKSPACE_PERMISSIONS.map((name): Row => [
+        PERMISSION_ROWS[name],
+        writeHolders(permissions[name]),
+      ]),
     fallback: DEFAULT_WORKSPACE_PERMISSIONS,
   },
   /** What the workspace checks every message for (K25): nothing, until an owner or admin says. */

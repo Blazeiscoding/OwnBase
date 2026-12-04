@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { UnsavedGuard } from "../lib/dismissGuard.js";
 import {
+  holderGroups,
   WORKSPACE_NAME_MAX,
   type AccessPolicy,
   type PermissionHolders,
@@ -26,6 +27,7 @@ import { SettingsWindow } from "./SettingsWindow.js";
 import { ExtensionPanels, useExtensionPanels } from "./ExtensionPanels.js";
 import { GifSettings } from "./GifSettings.js";
 import { SharedChannelSettings } from "./SharedChannel.js";
+import { GroupPicker } from "./GroupPicker.js";
 import { TextField } from "./TextField.js";
 import { WelcomeSettings } from "./WelcomeSettings.js";
 import { WorkspaceIcon } from "./WorkspaceIcon.js";
@@ -771,10 +773,17 @@ const PERMISSIONS: { id: WorkspacePermission; title: string; hint?: string }[] =
   },
 ];
 
-const HOLDERS: { id: PermissionHolders; label: string }[] = [
+/** Who may: everyone, owners and admins, or them and chosen user groups (K33). */
+type HoldersKind = "everyone" | "admins" | "groups";
+const HOLDERS: { id: HoldersKind; label: string }[] = [
   { id: "everyone", label: "Everyone" },
   { id: "admins", label: "Owners and admins" },
+  { id: "groups", label: "Owners, admins and chosen groups" },
 ];
+const kindOf = (holders: PermissionHolders): HoldersKind =>
+  typeof holders === "string" ? holders : "groups";
+const sameHolders = (a: PermissionHolders, b: PermissionHolders) =>
+  JSON.stringify(a) === JSON.stringify(b);
 
 /** Who may do each of four things, each saved the moment it is chosen. */
 function PermissionsSection() {
@@ -784,18 +793,40 @@ function PermissionsSection() {
   const current = useWorkspace((s) => s.workspacePermissions);
   /** Choices made and not yet kept, shown meanwhile. */
   const [choosing, setChoosing] = useState<Partial<typeof current>>({});
+  /**
+   * Permissions whose chosen-groups choice stays open with no group kept yet:
+   * picked before any group is ticked, or after the last is unticked, which
+   * keeps it to owners and admins meanwhile.
+   */
+  const [picking, setPicking] = useState<Partial<Record<WorkspacePermission, true>>>({});
   const [error, setError] = useState<string | null>(null);
   const request = useRef(0);
   const shown = { ...current, ...choosing };
 
+  function chooseKind(id: WorkspacePermission, kind: HoldersKind) {
+    if (kind === "groups") {
+      setPicking((now) => ({ ...now, [id]: true }));
+      return;
+    }
+    setPicking(({ [id]: _closed, ...rest }) => rest);
+    void choose(id, kind);
+  }
+
+  function chooseGroups(id: WorkspacePermission, groups: string[]) {
+    setPicking((now) => ({ ...now, [id]: true }));
+    void choose(id, groups.length > 0 ? { groups } : "admins");
+  }
+
   async function choose(id: WorkspacePermission, holders: PermissionHolders) {
-    if (holders === shown[id]) return;
+    if (sameHolders(holders, shown[id])) return;
     const ticket = ++request.current;
     setChoosing((now) => ({ ...now, [id]: holders }));
     setError(null);
     const refused = await client.setWorkspacePermissions({ [id]: holders });
     if (!alive.current) return;
     setChoosing(({ [id]: _kept, ...rest }) => rest);
+    // Kept with a group, the choice shows from what the workspace says.
+    if (!refused && typeof holders === "object") setPicking(({ [id]: _shown, ...rest }) => rest);
     if (ticket !== request.current) return;
     if (!refused) saved();
     else setError(failureText("Permissions were not changed.", refused, "Try again."));
@@ -821,7 +852,8 @@ function PermissionsSection() {
             )}
             <div className="flex flex-wrap gap-2">
               {HOLDERS.map((holders) => {
-                const chosen = shown[permission.id] === holders.id;
+                const chosen =
+                  (picking[permission.id] ? "groups" : kindOf(shown[permission.id])) === holders.id;
                 return (
                   <label
                     key={holders.id}
@@ -836,7 +868,7 @@ function PermissionsSection() {
                       name={permission.id}
                       value={holders.id}
                       checked={chosen}
-                      onChange={() => void choose(permission.id, holders.id)}
+                      onChange={() => chooseKind(permission.id, holders.id)}
                       className="sr-only"
                     />
                     <span
@@ -852,6 +884,19 @@ function PermissionsSection() {
                 );
               })}
             </div>
+            {(picking[permission.id] || kindOf(shown[permission.id]) === "groups") && (
+              <div className="mt-3">
+                <GroupPicker
+                  label={`Groups that can ${permission.title[0]!.toLowerCase()}${permission.title.slice(1)}`}
+                  chosen={holderGroups(shown[permission.id])}
+                  onChange={(groups) => chooseGroups(permission.id, groups)}
+                />
+                <p className="mt-1.5 text-[12px] text-ink-faint">
+                  People in the groups you tick can, as well as owners and admins. Guests in them
+                  cannot.
+                </p>
+              </div>
+            )}
           </fieldset>
         ))}
       </div>

@@ -7885,6 +7885,15 @@
               "managers"
             ]
           },
+          "postGroups": {
+            "maxItems": 25,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
           "slowmodeSeconds": {
             "type": "number",
             "enum": [
@@ -8127,6 +8136,31 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          "color": {
+            "default": null,
+            "nullable": true,
+            "type": "string",
+            "enum": [
+              "red",
+              "orange",
+              "yellow",
+              "green",
+              "teal",
+              "blue",
+              "purple",
+              "pink"
+            ]
+          },
+          "channelIds": {
+            "default": [],
+            "maxItems": 25,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
           }
         },
         "required": [
@@ -8154,6 +8188,29 @@
           },
           "memberIds": {
             "maxItems": 1000,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "color": {
+            "nullable": true,
+            "type": "string",
+            "enum": [
+              "red",
+              "orange",
+              "yellow",
+              "green",
+              "teal",
+              "blue",
+              "purple",
+              "pink"
+            ]
+          },
+          "channelIds": {
+            "maxItems": 25,
             "type": "array",
             "items": {
               "type": "string",
@@ -8547,31 +8604,115 @@
         "type": "object",
         "properties": {
           "createPublicChannels": {
-            "type": "string",
-            "enum": [
-              "everyone",
-              "admins"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "everyone",
+                  "admins"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "groups": {
+                    "maxItems": 25,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  }
+                },
+                "required": [
+                  "groups"
+                ]
+              }
             ]
           },
           "createPrivateChannels": {
-            "type": "string",
-            "enum": [
-              "everyone",
-              "admins"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "everyone",
+                  "admins"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "groups": {
+                    "maxItems": 25,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  }
+                },
+                "required": [
+                  "groups"
+                ]
+              }
             ]
           },
           "notifyChannel": {
-            "type": "string",
-            "enum": [
-              "everyone",
-              "admins"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "everyone",
+                  "admins"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "groups": {
+                    "maxItems": 25,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  }
+                },
+                "required": [
+                  "groups"
+                ]
+              }
             ]
           },
           "invitePeople": {
-            "type": "string",
-            "enum": [
-              "everyone",
-              "admins"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "everyone",
+                  "admins"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "groups": {
+                    "maxItems": 25,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  }
+                },
+                "required": [
+                  "groups"
+                ]
+              }
             ]
           }
         }

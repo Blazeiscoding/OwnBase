@@ -304,6 +304,9 @@ describe("self-hosted product", () => {
           INSERT INTO messages_fts(rowid, text) VALUES (new.rowid, new.text);
         END;
       `);
+      db.exec("ALTER TABLE channels DROP COLUMN post_groups");
+      db.exec("DROP TABLE user_group_channels");
+      db.exec("ALTER TABLE user_groups DROP COLUMN color");
       db.exec("ALTER TABLE users DROP COLUMN remote_workspace");
       db.exec("ALTER TABLE users DROP COLUMN remote_peer");
       db.exec("ALTER TABLE channels DROP COLUMN shared_ended");

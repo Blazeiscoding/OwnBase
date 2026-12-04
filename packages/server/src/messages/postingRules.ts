@@ -1,6 +1,8 @@
 import {
   broadcastsIn,
   channelPermissions,
+  holderGroups,
+  holdersInWords,
   isAdministrator,
   isDirect,
   isRoom,
@@ -41,10 +43,10 @@ export interface PostAttempt {
 type PostingRule = (store: Store, attempt: PostAttempt) => void;
 
 /**
- * An announcement channel keeps its own timeline to the people who manage it
- * and workspace admins (K23). Everyone else still replies in threads, but a
- * reply also sent to the channel is posting in it. An app posts where it was
- * added, as in Slack.
+ * An announcement channel keeps its own timeline to the people who manage it,
+ * workspace admins (K23) and the people of the groups it names (K33).
+ * Everyone else still replies in threads, but a reply also sent to the
+ * channel is posting in it. An app posts where it was added, as in Slack.
  */
 const announcementChannel: PostingRule = (store, attempt) => {
   const { channel, userId, poster } = attempt;
@@ -59,13 +61,18 @@ const announcementChannel: PostingRule = (store, attempt) => {
       "Only channel managers, admins and apps added to this channel post here.",
     );
   }
-  if (mayPostInChannel(store.people.get(userId) ?? undefined, channel, member)) return;
+  const groupIds = store.groups.idsOf(userId);
+  if (mayPostInChannel(store.people.get(userId) ?? undefined, channel, member, groupIds)) return;
+  const who = holdersInWords(
+    ["channel managers", "admins"],
+    store.groups.handlesOf(channel.postGroups ?? []),
+  );
   throw new HttpError(
     403,
     "posting_restricted",
     attempt.inThread
-      ? "Only channel managers and admins post here. Send your reply to the thread only."
-      : "Only channel managers and admins post here. You can reply in threads.",
+      ? `Only ${who} post here. Send your reply to the thread only.`
+      : `Only ${who} post here. You can reply in threads.`,
   );
 };
 
@@ -157,10 +164,15 @@ export function checkPostingRules(store: Store, attempt: PostAttempt): void {
 export function requireBroadcastAllowed(store: Store, userId: ID, channel: Channel, text: string) {
   if (!isRoom(channel.type) || broadcastsIn(text).size === 0) return;
   const role = store.people.get(userId)?.role;
-  if (mayUnder(store.settings.get("workspacePermissions"), "notifyChannel", role)) return;
+  const permissions = store.settings.get("workspacePermissions");
+  if (mayUnder(permissions, "notifyChannel", role, store.groups.idsOf(userId))) return;
+  const who = holdersInWords(
+    ["owners", "admins"],
+    store.groups.handlesOf(holderGroups(permissions.notifyChannel)),
+  );
   throw new HttpError(
     403,
     "broadcast_restricted",
-    "Only owners and admins can notify the whole channel here.",
+    `Only ${who} can notify the whole channel here.`,
   );
 }

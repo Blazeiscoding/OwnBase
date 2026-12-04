@@ -8,6 +8,7 @@ import {
   canRemoveChannelMember,
   canSetChannelManager,
   DEFAULT_CHANNEL_PREFS,
+  holdersInWords,
   isDirect,
   isRoom,
   SLOWMODE_CHOICES,
@@ -29,6 +30,7 @@ import { buttonClass } from "./Button.js";
 import { Menu, type MenuItem } from "./Menu.js";
 import { Icon } from "./Icon.js";
 import { AddPeople } from "./AddPeople.js";
+import { GroupPicker } from "./GroupPicker.js";
 import { ChannelSharing } from "./SharedChannel.js";
 import { NOTIFY_LEVELS, notifyLevelLabel } from "../lib/notifyLevels.js";
 
@@ -208,12 +210,15 @@ export function ChannelDetailsDialog(props: {
       );
   }
 
-  /** Makes it an announcement channel, or opens it to everyone again (K23). */
-  async function setWhoCanPost(whoCanPost: "everyone" | "managers") {
+  /**
+   * Makes it an announcement channel, or opens it to everyone again (K23),
+   * and chooses the groups that also post in it (K33).
+   */
+  async function setWhoCanPost(change: { whoCanPost: "everyone" | "managers"; postGroups?: ID[] }) {
     if (!permissions.manage || busy) return;
     setBusy(true);
     setError(null);
-    const refused = await client.updateChannel(props.channelId, { whoCanPost });
+    const refused = await client.updateChannel(props.channelId, change);
     setBusy(false);
     if (refused) setError(channelError(refused, "Could not change who can post."));
   }
@@ -346,7 +351,7 @@ export function ChannelDetailsDialog(props: {
                     <AboutLine term="Description">{channel.description || null}</AboutLine>
                     {channel.whoCanPost === "managers" && (
                       <AboutLine term="Who can post">
-                        Channel managers and admins. Everyone can reply in threads.
+                        <PostersInWords channel={channel} />. Everyone can reply in threads.
                       </AboutLine>
                     )}
                     {!!channel.slowmodeSeconds && (
@@ -413,7 +418,7 @@ export function ChannelDetailsDialog(props: {
                 <WhoCanPost
                   channel={channel}
                   busy={busy}
-                  onChange={(whoCanPost) => void setWhoCanPost(whoCanPost)}
+                  onChange={(change) => void setWhoCanPost(change)}
                 />
               )}
               {permissions.manage && !channel.archived && (
@@ -830,18 +835,52 @@ function AboutFields(props: {
 }
 
 /** One of a channel's details for someone who may read but not change them. */
-/** Who posts in the channel's own timeline, for those who manage it (K23). */
+/**
+ * "Channel managers, admins and @comms": who posts in an announcement
+ * channel (K33). A guest is shown no groups, so is told only that some do.
+ */
+function PostersInWords({ channel }: { channel: Channel }) {
+  const groups = useWorkspace((s) => s.userGroups);
+  const ids = channel.postGroups ?? [];
+  const handles = ids.flatMap((id) => (groups[id] ? [`@${groups[id].handle}`] : []));
+  if (handles.length < ids.length) handles.push("some groups");
+  const words = holdersInWords(["channel managers", "admins"], handles);
+  return <>{words[0]!.toUpperCase() + words.slice(1)}</>;
+}
+
+/**
+ * Who posts in the channel's own timeline, for those who manage it (K23):
+ * everyone, its managers and admins, or them and chosen groups (K33).
+ * Choosing groups changes nothing until one is ticked.
+ */
 function WhoCanPost(props: {
   channel: Channel;
   busy: boolean;
-  onChange: (whoCanPost: "everyone" | "managers") => void;
+  onChange: (change: { whoCanPost: "everyone" | "managers"; postGroups?: ID[] }) => void;
 }) {
   const id = useId();
-  const current = props.channel.whoCanPost ?? "everyone";
+  const [picking, setPicking] = useState(false);
+  const postGroups = props.channel.postGroups ?? [];
+  const current =
+    props.channel.whoCanPost !== "managers" && !picking
+      ? "everyone"
+      : picking || postGroups.length > 0
+        ? "groups"
+        : "managers";
   const choices = [
     { value: "everyone", label: "Everyone" },
     { value: "managers", label: "Channel managers and admins" },
+    { value: "groups", label: "Channel managers, admins and chosen groups" },
   ] as const;
+  function choose(value: (typeof choices)[number]["value"]) {
+    setPicking(value === "groups");
+    if (value === "everyone") props.onChange({ whoCanPost: "everyone" });
+    else if (value === "managers")
+      props.onChange({
+        whoCanPost: "managers",
+        ...(postGroups.length > 0 ? { postGroups: [] } : {}),
+      });
+  }
   return (
     <fieldset
       className="rounded-lg border border-edge p-3 text-sm"
@@ -856,16 +895,27 @@ function WhoCanPost(props: {
               type="radio"
               name={id}
               checked={current === choice.value}
-              onChange={() => props.onChange(choice.value)}
+              onChange={() => choose(choice.value)}
               className="accent-[var(--color-copper)]"
             />
             {choice.label}
           </label>
         ))}
       </div>
+      {current === "groups" && (
+        <div className="mt-2.5">
+          <GroupPicker
+            label="Groups that can post"
+            chosen={postGroups}
+            disabled={props.busy}
+            onChange={(groups) => props.onChange({ whoCanPost: "managers", postGroups: groups })}
+          />
+        </div>
+      )}
       <p id={`${id}-hint`} className="mt-2 text-[13px] text-ink-faint">
         With channel managers and admins, it becomes an announcement channel. Everyone else can
-        still react and reply in threads, and apps added to it can post.
+        still react and reply in threads, and apps added to it can post. People in the groups you
+        choose can post too, except guests.
       </p>
     </fieldset>
   );
