@@ -68,6 +68,10 @@
       "description": "Whether the server is up."
     },
     {
+      "name": "huddles",
+      "description": "Call notes: a piece of the caller's own microphone, while their call takes notes and they chose Include me (K30b)."
+    },
+    {
       "name": "invites",
       "description": "Invite codes."
     },
@@ -5181,6 +5185,51 @@
         }
       }
     },
+    "/api/huddles/{id}/notes/audio": {
+      "post": {
+        "operationId": "postHuddlesByIdNotesAudio",
+        "tags": [
+          "huddles"
+        ],
+        "summary": "A piece of the caller's own microphone while their call takes notes and they chose Include me (K30b).",
+        "description": "A piece of the caller's own microphone while their call takes notes and they chose Include me (K30b). Refused from anyone else; the audio is written down and dropped.\n\nNeeds a signed-in account. Guests may call it too.",
+        "x-access": "member",
+        "x-guests": true,
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotesAudioBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/admin/workspace/emoji-adding": {
       "put": {
         "operationId": "putAdminWorkspaceEmojiAdding",
@@ -8639,6 +8688,14 @@
           },
           "translation": {
             "type": "boolean"
+          },
+          "transcriptionAddress": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "transcriptionModel": {
+            "type": "string",
+            "maxLength": 200
           }
         },
         "required": [
@@ -8716,6 +8773,34 @@
         "required": [
           "messageId",
           "language"
+        ]
+      },
+      "NotesAudioBody": {
+        "type": "object",
+        "properties": {
+          "audio": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600004,
+            "pattern": "^[A-Za-z0-9+/]+=*$"
+          },
+          "mime": {
+            "type": "string",
+            "enum": [
+              "audio/webm",
+              "audio/ogg"
+            ]
+          },
+          "startedAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "audio",
+          "mime",
+          "startedAt"
         ]
       },
       "EmojiAddingBody": {

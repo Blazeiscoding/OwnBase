@@ -231,6 +231,8 @@ describe("AI settings", () => {
       keySaved: true,
       summaries: true,
       translation: true,
+      transcriptionAddress: null,
+      transcriptionModel: "",
     });
     expect(saved.raw).not.toContain(KEY);
     expect((await get("/api/admin/workspace/ai", owner.token)).raw).not.toContain(KEY);
@@ -238,9 +240,9 @@ describe("AI settings", () => {
     // Members hear which features are on, and nothing else.
     await expect
       .poll(() => frames.find((f) => f.type === "ephemeral" && f.event.type === "workspace.ai"))
-      .toMatchObject({ event: { ai: { summaries: true, translation: true } } });
+      .toMatchObject({ event: { ai: { summaries: true, translation: true, notes: false } } });
     const later = await listen(sam.token);
-    expect(snapshotOf(later).ai).toEqual({ summaries: true, translation: true });
+    expect(snapshotOf(later).ai).toEqual({ summaries: true, translation: true, notes: false });
     for (const said of [frames, later]) {
       expect(JSON.stringify(said)).not.toContain(KEY);
       expect(JSON.stringify(said)).not.toContain(stubBase);
@@ -460,6 +462,7 @@ describe("translation", () => {
     expect(snapshotOf(await listen(sam.token)).ai).toEqual({
       summaries: true,
       translation: false,
+      notes: false,
     });
     const msg = await send(owner.token, general, "Hola");
     const off = await request("/api/ai/translate", sam.token, {
