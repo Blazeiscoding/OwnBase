@@ -206,10 +206,17 @@ function Reported({
       <ul aria-label="Reports" className="mt-3 space-y-1 border-t border-edge pt-2.5">
         {item.reports.map((report) => (
           <li key={report.id} className="text-[13px] text-ink-dim">
-            <span className="font-medium text-ink">
-              {users[report.reporterId]?.displayName ?? "Someone"}
-            </span>
-            : {REPORT_REASON_LABELS[report.reason] ?? report.reason}
+            {report.reason === "rule" ? (
+              // Filed by the workspace's word list (K25), its note the listed word.
+              <span className="font-medium text-ink">Flagged by a message rule</span>
+            ) : (
+              <>
+                <span className="font-medium text-ink">
+                  {users[report.reporterId]?.displayName ?? "Someone"}
+                </span>
+                : {REPORT_REASON_LABELS[report.reason] ?? report.reason}
+              </>
+            )}
             {report.note && <span className="text-ink-faint"> · &ldquo;{report.note}&rdquo;</span>}
           </li>
         ))}
