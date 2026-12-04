@@ -503,6 +503,7 @@ const DIALOGS: { [K in Exclude<DialogKind, "none">]: DialogView<K> } = {
         onSectionChange={(section) =>
           nav.navigate({ to: "dialog", dialog: { kind: "account", section }, replace: true })
         }
+        onOpenMessage={go(nav).message}
       />
     ),
   },

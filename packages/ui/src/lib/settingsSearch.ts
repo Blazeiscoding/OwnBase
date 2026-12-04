@@ -9,7 +9,7 @@ export const SECTION_LABELS: Record<AccountSection, string> = {
   calls: "Voice & video",
   security: "Security",
   devices: "Devices",
-  storage: "Storage",
+  storage: "Your uploads",
   updates: "Updates",
 };
 
@@ -164,8 +164,8 @@ export const SETTINGS: readonly Setting[] = [
   {
     id: "storage",
     section: "storage",
-    label: "Workspace attachment storage",
-    words: "files uploads space limit disk",
+    label: "Your uploads",
+    words: "files storage space limit disk largest delete",
   },
   {
     id: "updates",

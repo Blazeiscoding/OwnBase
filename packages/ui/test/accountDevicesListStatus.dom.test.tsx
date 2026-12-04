@@ -52,11 +52,12 @@ function deferred<T>() {
 function accountDialog() {
   const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
   client.store.setState({ self: sam, users: { [sam.id]: sam }, status: "online" });
-  vi.spyOn(client.api, "storageUsage").mockResolvedValue({
+  vi.spyOn(client.api, "myStorageUsage").mockResolvedValue({
+    fileCount: 0,
     usedBytes: 0,
-    limitBytes: null,
-    availableBytes: null,
+    largest: [],
     maxFileBytes: 10_000_000,
+    workspaceRoom: null,
   });
   const platform: Platform = {
     kind: "web",

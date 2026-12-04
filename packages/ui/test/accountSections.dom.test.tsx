@@ -48,11 +48,12 @@ function settings(
   const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
   client.store.setState({ self: sam, users: { [sam.id]: sam }, status: "online" });
   vi.spyOn(client.api, "listSessions").mockResolvedValue({ sessions });
-  vi.spyOn(client.api, "storageUsage").mockResolvedValue({
+  vi.spyOn(client.api, "myStorageUsage").mockResolvedValue({
+    fileCount: 0,
     usedBytes: 0,
-    limitBytes: null,
-    availableBytes: null,
+    largest: [],
     maxFileBytes: 10_000_000,
+    workspaceRoom: null,
   });
   const updateMe = vi.spyOn(client.api, "updateMe").mockResolvedValue({ user: sam });
   const platform: Platform = {
@@ -93,7 +94,7 @@ describe("account settings, a section at a time", () => {
       "Voice & video",
       "Security",
       "Devices",
-      "Storage",
+      "Your uploads",
     ]);
     const profile = within(tabs).getByRole("tab", { name: "Profile" });
     expect(profile).toHaveAttribute("aria-selected", "true");
@@ -119,11 +120,11 @@ describe("account settings, a section at a time", () => {
     expect(tab("Notifications")).toHaveAttribute("aria-selected", "true");
     expect(within(dialog).getByRole("tabpanel", { name: "Notifications" })).toBeVisible();
     await user.keyboard("{ArrowRight}{End}");
-    expect(tab("Storage")).toHaveFocus();
+    expect(tab("Your uploads")).toHaveFocus();
     await user.keyboard("{ArrowDown}");
     expect(tab("Profile")).toHaveFocus();
     await user.keyboard("{ArrowUp}");
-    expect(tab("Storage")).toHaveFocus();
+    expect(tab("Your uploads")).toHaveFocus();
     await user.keyboard("{Home}");
     expect(tab("Profile")).toHaveFocus();
   });

@@ -50,8 +50,9 @@ export class AccountActions {
     return doneOf(() => this.api.removePushSubscription());
   }
 
-  storageUsage(signal?: AbortSignal) {
-    return answerOf(() => this.api.storageUsage(signal));
+  /** This account's own uploads, and whether the workspace is running out of room (F13). */
+  myStorageUsage(signal?: AbortSignal) {
+    return answerOf(() => this.api.myStorageUsage(signal));
   }
 
   /** Whether this account asks for a code at sign-in, and how many recovery codes it has left (E11). */
