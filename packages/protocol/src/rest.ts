@@ -18,6 +18,11 @@ import {
   VOICE_WAVEFORM_POINTS,
 } from "./entities.js";
 import { SLOWMODE_CHOICES, TIMEOUT_CHOICES, TIMEOUT_REASON_MAX } from "./moderation.js";
+import {
+  MESSAGE_RULE_MENTIONS_MAX,
+  MESSAGE_RULE_WORD_MAX,
+  MESSAGE_RULE_WORDS_MAX,
+} from "./contentRules.js";
 import { FILE_KINDS, SEARCH_SORTS, currentZoneName, isTimeZone } from "./search.js";
 import { idSchema } from "./socket.js";
 import { appEventType } from "./appEvents.js";
@@ -760,6 +765,18 @@ export const workspacePermissionsBody = z.object({
   createPrivateChannels: permissionHolders.optional(),
   notifyChannel: permissionHolders.optional(),
   invitePeople: permissionHolders.optional(),
+});
+
+/**
+ * `PUT /api/admin/workspace/message-rules` (K25): the whole set of rules.
+ * Words are trimmed, and blank ones dropped, by the server.
+ */
+export const messageRulesBody = z.object({
+  words: z.array(z.string().max(MESSAGE_RULE_WORD_MAX)).max(MESSAGE_RULE_WORDS_MAX),
+  wordAction: z.enum(["block", "flag"]),
+  linksFromMembersOnly: z.boolean(),
+  maxMentions: z.number().int().min(1).max(MESSAGE_RULE_MENTIONS_MAX).nullable(),
+  appsFollowRules: z.boolean(),
 });
 
 /** `PUT /api/admin/workspace/welcome` (K26): words kept while it is off, and needed to turn it on. */

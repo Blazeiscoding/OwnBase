@@ -21,6 +21,7 @@ import { useConfirm } from "./Confirm.js";
 import { openCustomEmoji } from "./CustomEmojiHost.js";
 import { Icon } from "./Icon.js";
 import { JoinPolicyChoice } from "./JoinPolicyChoice.js";
+import { MessageRulesSettings } from "./MessageRulesSettings.js";
 import { SettingsWindow } from "./SettingsWindow.js";
 import { ExtensionPanels, useExtensionPanels } from "./ExtensionPanels.js";
 import { AiSettings } from "./AiSettings.js";
@@ -35,6 +36,7 @@ const SECTIONS = [
   { id: "general", label: "General" },
   { id: "joining", label: "Who can join" },
   { id: "permissions", label: "Permissions" },
+  { id: "rules", label: "Message rules" },
   { id: "welcome", label: "Welcome" },
   { id: "gifs", label: "GIFs" },
   { id: "ai", label: "AI" },
@@ -121,6 +123,7 @@ export function WorkspaceSettings({
         )}
         {section === "joining" && <JoiningSection hostedHere={hostedHere} />}
         {section === "permissions" && <PermissionsSection />}
+        {section === "rules" && <MessageRulesSettings />}
         {section === "welcome" && <WelcomeSettings />}
         {section === "gifs" && <GifSettings />}
         {section === "ai" && <AiSettings />}

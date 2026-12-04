@@ -508,6 +508,11 @@ export interface Invite {
 export const REPORT_REASONS = ["spam", "harassment", "inappropriate", "other"] as const;
 export type ReportReason = (typeof REPORT_REASONS)[number];
 export const REPORT_NOTE_MAX = 500;
+/**
+ * Why a report is open: a person's reason, or `rule` for a message the
+ * workspace's word list flagged (K25), filed under its author's own id.
+ */
+export type ReportCause = ReportReason | "rule";
 
 export const REPORT_RESOLUTIONS = ["dismiss", "remove", "deactivate"] as const;
 export type ReportResolution = (typeof REPORT_RESOLUTIONS)[number];
@@ -516,8 +521,8 @@ export type ReportResolution = (typeof REPORT_RESOLUTIONS)[number];
 export interface MessageReport {
   id: ID;
   reporterId: ID;
-  reason: ReportReason;
-  /** What they added, or "". */
+  reason: ReportCause;
+  /** What they added, or ""; for a rule's report, the listed word it matched. */
   note: string;
   createdAt: number;
 }
@@ -554,6 +559,9 @@ export type AuditAction =
   | "workspace.ai_changed"
   | "workspace.emoji_adding_changed"
   | "workspace.permissions_changed"
+  | "workspace.message_rules_changed"
+  /** A message one of the workspace's rules refused (K25), with which rule but never its words. */
+  | "message.blocked_by_rule"
   | "user.timed_out"
   | "user.timeout_ended"
   | "channel.slowmode_changed"
