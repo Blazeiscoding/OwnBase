@@ -4,9 +4,11 @@ import {
   DEFAULT_WORKSPACE_PERMISSIONS,
   PROTOCOL_VERSION,
   type Channel,
+  type EphemeralEvent,
   type Invite,
   type ServerToClient,
   type UserGroup,
+  type WorkspaceEvent,
 } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 
@@ -72,7 +74,7 @@ async function connect(token: string) {
 
 /** Every event a socket was told, kept in the log or not. */
 const events = (frames: ServerToClient[]) =>
-  frames.flatMap((f) =>
+  frames.flatMap((f): (WorkspaceEvent | EphemeralEvent)[] =>
     f.type === "event" ? [f.envelope.event] : f.type === "ephemeral" ? [f.event] : [],
   );
 const permit = (body: Record<string, unknown>, token = maya.token) =>
