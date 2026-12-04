@@ -9,6 +9,7 @@ import { useToast } from "./Toast.js";
 import { Tooltip } from "./Tooltip.js";
 import { copyLinkItem, muteItem, starItem } from "../lib/conversationChoices.js";
 import { useShareableServer } from "./ShareableServer.js";
+import { useUnreadFrom } from "../lib/ai.js";
 
 /**
  * The last answer to each question the header asks, per client, so a
@@ -141,9 +142,13 @@ export function ConversationMenu(props: {
   /** Absent for a channel this account only looks into, which has no settings of its own. */
   onNotifications?: () => void;
   onDetails: () => void;
+  /** A summary from the workspace's AI of what came after `afterSeq`, or of the recent messages (K30). */
+  onSummarise: (afterSeq: number | undefined) => void;
 }) {
   const client = useClient();
   const toast = useToast();
+  const summaries = useWorkspace((s) => s.ai?.summaries === true);
+  const unreadFrom = useUnreadFrom(props.channelId);
   // A star is kept with a membership.
   const canStar = useWorkspace((s) => props.channelId in s.memberships);
   const starred = useWorkspace((s) => s.prefs[props.channelId]?.starred === true);
@@ -156,6 +161,16 @@ export function ConversationMenu(props: {
   const items: MenuItem[] = [
     { id: "pins", label: "Pinned messages", icon: "pin", onSelect: props.onPins },
     { id: "files", label: "Files", icon: "file", onSelect: props.onFiles },
+    ...(summaries
+      ? [
+          {
+            id: "summarise",
+            label: unreadFrom === undefined ? "Summarise recent" : "Summarise unread",
+            icon: "sparkles" as const,
+            onSelect: () => props.onSummarise(unreadFrom),
+          },
+        ]
+      : []),
     ...(canStar ? [starItem(client, toast, conversation, starred)] : []),
     // Here as in the sidebar row's menu: the header is where a noisy
     // conversation is being read when it is time to quiet it.

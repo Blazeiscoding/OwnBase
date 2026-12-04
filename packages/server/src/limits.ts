@@ -88,6 +88,11 @@ export interface Limits {
   /** GIF pictures one account may fetch through this server (K21): a page of results at once. */
   gifMedia: LimitRule;
   /**
+   * Summaries and translations one account may ask the workspace's model for
+   * (K30). The model may run on a laptop, where each one keeps it busy a while.
+   */
+  ai: LimitRule;
+  /**
    * Calls another OwnBase server makes about one shared channel (K32): its
    * batches of changes, and the files and pictures its copy fetches. A busy
    * channel sends batches of up to a hundred changes, so this is generous.
@@ -113,6 +118,8 @@ export const DEFAULT_LIMITS: Limits = {
   mailByClient: { burst: 10, perMinute: 2 },
   gifSearch: { burst: 20, perMinute: 30 },
   gifMedia: { burst: 200, perMinute: 600 },
+  // Twenty at once, then two a minute: twenty in ten minutes.
+  ai: { burst: 20, perMinute: 2 },
   federation: { burst: 300, perMinute: 1200 },
 };
 

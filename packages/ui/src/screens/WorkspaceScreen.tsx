@@ -732,6 +732,12 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
                       : undefined
                   }
                   onDetails={details}
+                  onSummarise={(afterSeq) =>
+                    nav.navigate({
+                      to: "panel",
+                      panel: { kind: "summary", channelId, afterSeq, asked: Date.now() },
+                    })
+                  }
                 />
               </div>
             )}

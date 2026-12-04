@@ -25,6 +25,7 @@ import { JoinPolicyChoice } from "./JoinPolicyChoice.js";
 import { MessageRulesSettings } from "./MessageRulesSettings.js";
 import { SettingsWindow } from "./SettingsWindow.js";
 import { ExtensionPanels, useExtensionPanels } from "./ExtensionPanels.js";
+import { AiSettings } from "./AiSettings.js";
 import { GifSettings } from "./GifSettings.js";
 import { SharedChannelSettings } from "./SharedChannel.js";
 import { GroupPicker } from "./GroupPicker.js";
@@ -41,6 +42,7 @@ const SECTIONS = [
   { id: "rules", label: "Message rules" },
   { id: "welcome", label: "Welcome" },
   { id: "gifs", label: "GIFs" },
+  { id: "ai", label: "AI" },
   { id: "shared", label: "Shared channels" },
   { id: "storage", label: "Storage" },
   // Only where the server's extensions add settings, for the owner (P9, P12).
@@ -128,6 +130,7 @@ export function WorkspaceSettings({
         {section === "rules" && <MessageRulesSettings />}
         {section === "welcome" && <WelcomeSettings />}
         {section === "gifs" && <GifSettings />}
+        {section === "ai" && <AiSettings />}
         {section === "shared" && <SharedChannelSettings />}
         {section === "storage" && <WorkspaceStorage />}
         {(section === "signin" || section === "compliance") && (

@@ -324,6 +324,7 @@ describe("a conversation's menu", () => {
             onPins={vi.fn()}
             onFiles={onFiles}
             onDetails={vi.fn()}
+            onSummarise={vi.fn()}
           />
         </ClientContext.Provider>
       </AppNotices>,

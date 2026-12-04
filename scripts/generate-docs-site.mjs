@@ -203,7 +203,7 @@ export const GUIDES = [
           "the-native-client-protocol",
         ],
       ],
-      ["Messages and forms", ["interactive-buttons", "modals", "block-kit", "gifs"]],
+      ["Messages and forms", ["interactive-buttons", "modals", "block-kit", "gifs", "ai"]],
     ],
   },
 ];

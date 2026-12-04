@@ -52,6 +52,7 @@ const ready = (over: Partial<ReadySnapshot> = {}): ReadySnapshot => ({
   iconVersion: null,
   linkPreviews: true,
   gifs: null,
+  ai: null,
   customEmoji: [],
   emojiAddingAdminsOnly: false,
   workspacePermissions: DEFAULT_WORKSPACE_PERMISSIONS,

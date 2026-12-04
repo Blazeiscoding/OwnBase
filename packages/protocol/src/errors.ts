@@ -167,6 +167,12 @@ export const ERROR_CODES = [
   "gif_not_allowed",
   "gif_provider_failed",
 
+  // AI with the workspace's own model (K30)
+  "ai_off",
+  "ai_setup_incomplete",
+  "ai_failed",
+  "nothing_to_summarise",
+
   // Shared channels (K32)
   "already_shared",
   "bad_code",

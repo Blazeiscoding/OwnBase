@@ -1148,6 +1148,15 @@
       "concepts": ["gifs", "third-party api"]
     },
     {
+      "path": "packages/protocol/src/ai.ts",
+      "plain": "Describes the workspace's own AI: its settings, what every member is told about it, and a summary with the messages it names.",
+      "summary": "AiOn, AiSettings, AiTestResult, AiSource, AiSummary, AiTranslation and the limits (K30): 300 messages or 24,000 characters a summary, recent meaning the last day or the last 100 messages.",
+      "details": [
+        "Members are told only which features are on. The address and model are for the owner and admins, and the key is never sent to any client: AiSettings says only whether one is kept."
+      ],
+      "concepts": ["ai", "privacy"]
+    },
+    {
       "path": "packages/protocol/src/errors.ts",
       "plain": "The list of every reason the server can give for turning a request down, so the app can only check for reasons that exist.",
       "summary": "ERROR_CODES and the ErrorCode type, used by the server's HttpError and the client's ApiError.",
@@ -2010,6 +2019,53 @@
         "Tenor's own API closed on 30 June 2026, so its address is refused with that reason; KLIPY's and GIPHY's Tenor-compatible addresses are refused too, since their terms have each device call them."
       ],
       "concepts": ["gifs", "third-party api"]
+    },
+    {
+      "path": "packages/server/src/ai/feature.ts",
+      "plain": "Lets each person summarise a conversation or thread, or translate a message, with the model the workspace's admins chose, from only what that person can read.",
+      "summary": "AI routes (K30): admin settings with the key kept and never sent back, the test button, summarise and translate for anyone signed in, a per-person limit, and ai in the startup snapshot.",
+      "details": [
+        "A summary is built from what the asker can read now: the channel access check of history, the thread's root unless its author is blocked, no deleted messages and nothing from people they blocked, file names but never their contents. Unread means after the read mark the conversation opened at, leaving out the asker's own messages.",
+        "The newest 300 messages or 24,000 characters are sent; older ones are cut, and the summary says so. Only the [n] numbers the model was given come back as links.",
+        "The model's address may be private (Ollama on the same machine), as an admin chose it. Requests and answers are never logged with their text, and a failure says in plain words what the model's server did."
+      ],
+      "concepts": ["ai", "privacy", "feature module", "access checks", "rate limit"]
+    },
+    {
+      "path": "packages/server/src/ai/client.ts",
+      "plain": "Asks a model that answers as OpenAI's chat API does, and says in plain words why it did not answer.",
+      "summary": "readModelAddress, modelHost and askModel (K30): one POST to <address>/chat/completions, not streamed, through the outbound guard with a 90-second timeout, a 1 MB answer cap and the key as a Bearer token.",
+      "details": [
+        "A <think> block some local models write before their answer is left out. Each failure (refused key, unknown model, nothing answering, too slow, an answer it could not read) becomes a ModelProblem naming the server's host, never the key or what was asked."
+      ],
+      "concepts": ["ai", "privacy", "third-party api", "outbound guard"]
+    },
+    {
+      "path": "packages/server/src/ai/prompts.ts",
+      "plain": "Writes what the model is asked: summarise these numbered messages, or translate this one, in the reader's language.",
+      "summary": "summaryTurns, translationTurns and TEST_TURNS (K30), all prompts in one place: short, no greeting, answer in the reader's language, cite messages as [n].",
+      "details": [
+        "Mentions and channel links are turned into names before sending, so the model sees words rather than ids; a translation keeps <@…> and <#…> tokens as they are, so they still render as mentions."
+      ],
+      "concepts": ["ai", "privacy"]
+    },
+    {
+      "path": "packages/server/src/ai/store.ts",
+      "plain": "Keeps the AI settings, key included, in the workspace's settings on the server.",
+      "summary": "StoredAi and AI_SETTING (K30): one JSON row in meta, off by default, read defensively so a missing or partial row means off.",
+      "details": [
+        "The key lives only here and in the settings write; every view sent to a client is built without it."
+      ],
+      "concepts": ["ai", "privacy"]
+    },
+    {
+      "path": "packages/server/src/ai/events.ts",
+      "plain": "Says who hears that AI was turned on or off.",
+      "summary": "workspace.ai, heard by everyone signed in, carrying only which features are on.",
+      "details": [
+        "Sent only when what members are told changes, so a new address or key, which they never see, tells nobody."
+      ],
+      "concepts": ["ai", "events"]
     },
     {
       "path": "packages/server/src/emoji/events.ts",

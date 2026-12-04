@@ -1,6 +1,7 @@
 import type {
   AccessPolicy,
   GifsOn,
+  AiOn,
   Channel,
   ChannelPrefs,
   ChannelRemoval,
@@ -153,6 +154,8 @@ export interface WorkspaceState extends MessageCache {
   linkPreviews: boolean | null;
   /** Who supplies GIFs and how their pictures load, or null while GIFs are off (K21). */
   gifs: GifsOn | null;
+  /** Which AI features this person may use, or null while AI is off (K30). */
+  ai: AiOn | null;
   /**
    * The workspace icon's version, as the server last said, or null when there
    * is none; undefined until the first snapshot says which.
@@ -289,6 +292,7 @@ export const initialState: WorkspaceState = {
   accessPolicy: null,
   linkPreviews: null,
   gifs: null,
+  ai: null,
   iconVersion: undefined,
   customEmoji: {},
   emojiAddingAdminsOnly: false,

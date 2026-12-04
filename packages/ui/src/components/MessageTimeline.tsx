@@ -3,6 +3,7 @@ import {
   memo,
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useReducer,
@@ -34,6 +35,8 @@ import {
   type ReadingPosition,
 } from "../lib/route.js";
 import { useToday } from "../lib/today.js";
+import { noteUnreadFrom } from "../lib/ai.js";
+import { NavigationContext } from "../lib/navigation.js";
 
 // A slash command's private answers, fetched as the workspace opens with the
 // other parts only some messages carry.
@@ -248,6 +251,18 @@ export const MessageTimeline = memo(function MessageTimeline({
       )
     : -1;
   const channelPending = pending.filter((p) => p.channelId === channelId && !p.threadRootId);
+  // Where the unread began as the conversation opened, for Summarise unread (K30).
+  const unreadSince = items.some(
+    (message) => message.seq > readBoundary.current.seq && message.userId !== selfId,
+  )
+    ? readBoundary.current.seq
+    : null;
+  useEffect(() => {
+    noteUnreadFrom(channelId, unreadSince);
+    return () => noteUnreadFrom(channelId, null);
+  }, [channelId, unreadSince]);
+  const summaries = useWorkspace((s) => s.ai?.summaries === true);
+  const nav = useContext(NavigationContext);
 
   const typers = Object.keys(typing ?? {})
     .filter((id) => id !== selfId)
@@ -569,19 +584,36 @@ export const MessageTimeline = memo(function MessageTimeline({
     >
       {unreadAbove && firstUnread >= 0 && (
         <div className="pointer-events-none sticky top-0 z-10 h-0 shrink-0">
-          <button
-            type="button"
-            onClick={toFirstUnread}
-            className="timeline-pill pointer-events-auto absolute left-1/2 top-2 -translate-x-1/2"
-          >
-            <Icon name="arrow" size={13} style={{ transform: "rotate(-90deg)" }} />
-            {/* Newer ones not loaded yet would go uncounted. */}
-            {timeline?.hasMoreNewer
-              ? "New messages"
-              : items.length - firstUnread === 1
-                ? "1 new message"
-                : `${items.length - firstUnread} new messages`}
-          </button>
+          <div className="absolute left-1/2 top-2 flex -translate-x-1/2 gap-1.5">
+            <button
+              type="button"
+              onClick={toFirstUnread}
+              className="timeline-pill pointer-events-auto"
+            >
+              <Icon name="arrow" size={13} style={{ transform: "rotate(-90deg)" }} />
+              {/* Newer ones not loaded yet would go uncounted. */}
+              {timeline?.hasMoreNewer
+                ? "New messages"
+                : items.length - firstUnread === 1
+                  ? "1 new message"
+                  : `${items.length - firstUnread} new messages`}
+            </button>
+            {summaries && unreadSince !== null && nav && (
+              <button
+                type="button"
+                onClick={() =>
+                  nav.navigate({
+                    to: "panel",
+                    panel: { kind: "summary", channelId, afterSeq: unreadSince, asked: Date.now() },
+                  })
+                }
+                className="timeline-pill pointer-events-auto"
+              >
+                <Icon name="sparkles" size={13} />
+                Summarise unread
+              </button>
+            )}
+          </div>
         </div>
       )}
       {/* A short conversation sits on the composer, as in any chat, rather than

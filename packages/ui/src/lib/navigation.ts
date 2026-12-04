@@ -31,8 +31,19 @@ export type Panel =
   | { kind: "files"; channelId?: ID }
   | { kind: "activity" }
   | { kind: "dms" }
-  | { kind: "members" };
+  | { kind: "members" }
+  /**
+   * A summary from the workspace's AI (K30): of what came after `afterSeq`,
+   * or without it of the recent messages. `asked` is when, so asking again
+   * asks again.
+   */
+  | { kind: "summary"; channelId: ID; afterSeq?: number; asked: number };
 export type PanelKind = Panel["kind"];
+
+/** A summary stays open beside the conversation it is of, while its links are followed. */
+function summaryOf(panel: Panel, channelId: ID): Panel {
+  return panel.kind === "summary" && panel.channelId === channelId ? panel : { kind: "none" };
+}
 
 export type Dialog =
   | { kind: "none" }
@@ -416,7 +427,9 @@ export class Navigation {
           {
             channelId,
             highlightId: rootId ?? messageId,
-            panel: rootId ? { kind: "thread", rootId, targetId: messageId } : { kind: "none" },
+            panel: rootId
+              ? { kind: "thread", rootId, targetId: messageId }
+              : summaryOf(this.state.panel, channelId),
           },
           true,
         );

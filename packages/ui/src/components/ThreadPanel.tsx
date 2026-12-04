@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FileMeta, ID, ReplyReference } from "@ownbase/protocol";
 import {
   draftKey,
@@ -26,6 +26,11 @@ import { conversationName } from "../lib/format.js";
 import { writeClipboard } from "../lib/useCopy.js";
 import { useToast } from "./Toast.js";
 import { failureText } from "../lib/failure.js";
+import { Menu } from "./Menu.js";
+
+const ThreadSummary = lazy(() =>
+  import("./Summary.js").then((module) => ({ default: module.ThreadSummary })),
+);
 
 interface Props {
   channelId: ID;
@@ -56,6 +61,9 @@ export function ThreadPanel({
   const deletedEdits = placeDeletedEdits(useDeletedEdits(channelId, replies ?? []), replies ?? []);
   const follows = useWorkspace((s) => s.threadFollows[rootId]?.following ?? false);
   const muted = useWorkspace((s) => s.threadFollows[rootId]?.muted === true);
+  const summaries = useWorkspace((s) => s.ai?.summaries === true);
+  /** Which thread a summary was asked for (K30), and when, so asking again asks again. */
+  const [summary, setSummary] = useState<{ rootId: ID; asked: number } | null>(null);
   const pending = useWorkspace((s) => s.pending).filter((p) => p.threadRootId === rootId);
   // A reply being written when the message it answers was deleted: kept, as
   // the reply box keeps its draft, until copied elsewhere or deleted.
@@ -302,6 +310,23 @@ export function ThreadPanel({
             </button>
           </Tooltip>
         )}
+        {root && summaries && (
+          <Menu
+            label="Thread options"
+            tooltip="More"
+            items={[
+              {
+                id: "summarise",
+                label: "Summarise thread",
+                icon: "sparkles",
+                onSelect: () => setSummary({ rootId, asked: Date.now() }),
+              },
+            ]}
+            triggerClassName="touch-target flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-faint transition-colors hover:bg-ink/[0.06] hover:text-ink aria-expanded:text-ink"
+            triggerContent={<Icon name="dots" size={16} strokeWidth={2} />}
+            triggerLabel="Thread options"
+          />
+        )}
         <button
           onClick={onClose}
           aria-label="Close thread"
@@ -310,6 +335,24 @@ export function ThreadPanel({
           <Icon name="close" size={16} />
         </button>
       </header>
+      {summary?.rootId === rootId && summaries && (
+        <div className="max-h-[45%] shrink-0 overflow-y-auto">
+          <Suspense
+            fallback={
+              <p role="status" className="border-b border-edge px-5 py-3 text-sm text-ink-faint">
+                Summarising…
+              </p>
+            }
+          >
+            <ThreadSummary
+              key={summary.asked}
+              channelId={channelId}
+              rootId={rootId}
+              onClose={() => setSummary(null)}
+            />
+          </Suspense>
+        </div>
+      )}
       {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- focus and keys bubble up from the replies, for arrow keys between them */}
       <div
         ref={scroller}

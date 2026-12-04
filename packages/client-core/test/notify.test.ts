@@ -85,6 +85,7 @@ function state(over: Partial<WorkspaceState> = {}): WorkspaceState {
     accessPolicy: "account_required",
     linkPreviews: true,
     gifs: null,
+    ai: null,
     iconVersion: null,
     customEmoji: {},
     emojiAddingAdminsOnly: false,

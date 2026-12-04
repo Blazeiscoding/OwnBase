@@ -55,6 +55,9 @@ const DraftsPanel = lazy(() =>
 const FilesPanel = lazy(() =>
   import("../components/FilesPanel.js").then((module) => ({ default: module.FilesPanel })),
 );
+const SummaryPanel = lazy(() =>
+  import("../components/Summary.js").then((module) => ({ default: module.SummaryPanel })),
+);
 const AppsDialog = lazy(() =>
   import("../components/AppsDialog.js").then((module) => ({ default: module.AppsDialog })),
 );
@@ -311,6 +314,18 @@ const PANELS: { [K in Exclude<PanelKind, "none" | "thread">]: PanelView<K> } = {
           channelId={panel.channelId}
           onClose={go(nav).close}
           onJump={go(nav).message}
+        />
+      </LazyPanel>
+    ),
+  },
+  summary: {
+    render: (panel, { nav }) => (
+      <LazyPanel name="Summary" onClose={go(nav).close}>
+        <SummaryPanel
+          // Asked again, it asks again.
+          key={panel.asked}
+          ask={{ channelId: panel.channelId, afterSeq: panel.afterSeq }}
+          onClose={go(nav).close}
         />
       </LazyPanel>
     ),

@@ -32,6 +32,7 @@ import { startReply } from "../lib/replyTarget.js";
 import { nearestComposer, refocusComposer, useEditRequest } from "../lib/editRequest.js";
 import { useLongPress } from "../lib/useLongPress.js";
 import { useFocusAfterRender } from "../lib/keys.js";
+import { showOriginal as untranslate, useTranslation } from "../lib/ai.js";
 import { Avatar } from "./Avatar.js";
 import { MessageAttachments } from "./Attachments.js";
 import { Mrkdwn } from "./Mrkdwn.js";
@@ -158,6 +159,8 @@ const MessageRow = memo(function MessageRow({
   const forwarding = useForward();
   const threadMuted = useWorkspace((s) => s.threadFollows[message.id]?.muted === true);
   const reminder = useWorkspace((s) => s.reminders[message.id] ?? null);
+  const translates = useWorkspace((s) => s.ai?.translation === true);
+  const translation = useTranslation(message.id, message.text);
   const [reminding, setReminding] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -382,6 +385,8 @@ const MessageRow = memo(function MessageRow({
     threadMuted,
     reminder,
     deleting,
+    canTranslate: translates && !mine && !!message.text.trim() && !message.call && !message.poll,
+    translated: !!translation,
     reply,
     openThread: () => onOpenThread?.(message.id),
     pickReaction: () => setPicking(true),
@@ -402,6 +407,10 @@ const MessageRow = memo(function MessageRow({
     edit: () => setEditing(true),
     report: () => setReporting(true),
     delete: () => void deleteMessage(),
+    toggleTranslation: () =>
+      translation
+        ? untranslate(message.id)
+        : void import("../lib/translate.js").then((module) => module.translate(client, message)),
   };
 
   return (
@@ -560,7 +569,7 @@ const MessageRow = memo(function MessageRow({
                 }`}
               >
                 <Mrkdwn
-                  text={message.text}
+                  text={translation?.kind === "done" ? translation.text : message.text}
                   users={users}
                   channels={channels}
                   selfId={selfId}
@@ -577,6 +586,29 @@ const MessageRow = memo(function MessageRow({
                 )}
               </div>
             )
+          )}
+          {translation && !editing && (
+            // Outside the words, so Copy text copies only what is shown above.
+            <p
+              role={translation.kind === "done" ? undefined : "status"}
+              className={`mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[12px] ${
+                translation.kind === "failed" ? "text-alert" : "text-ink-faint"
+              }`}
+            >
+              <Icon name="translate" size={12} />
+              {translation.kind === "asking"
+                ? "Translating…"
+                : translation.kind === "failed"
+                  ? translation.problem
+                  : "Translated by the workspace's AI."}
+              <button
+                type="button"
+                className="font-medium text-ink-dim underline-offset-2 hover:text-ink hover:underline"
+                onClick={() => untranslate(message.id)}
+              >
+                Show original
+              </button>
+            </p>
           )}
           {message.gif && <GifSlot gif={message.gif} messageId={message.id} />}
           {/* An edit changes only the words, so the files and a forwarded
