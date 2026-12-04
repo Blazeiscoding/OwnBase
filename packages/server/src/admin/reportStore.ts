@@ -1,4 +1,4 @@
-import type { ID, MessageReport, ReportReason } from "@ownbase/protocol";
+import type { ID, MessageReport, ReportCause } from "@ownbase/protocol";
 import type { DatabaseSync } from "node:sqlite";
 import { countOf, oneOf, shape } from "../core/rows.js";
 import { ulid } from "../ids.js";
@@ -20,7 +20,8 @@ const openReportRow = shape({
     harassment: true,
     inappropriate: true,
     other: true,
-  } satisfies Record<ReportReason, true>),
+    rule: true,
+  } satisfies Record<ReportCause, true>),
   note: "text",
   created_at: "number",
   channel_id: "text",
@@ -34,8 +35,11 @@ export class ReportStore {
     private readonly store: Store,
   ) {}
 
-  /** Keeps someone's report of a message; false when they have one open for it already. */
-  file(messageId: ID, reporterId: ID, reason: string, note: string): boolean {
+  /**
+   * Keeps someone's report of a message, or a message rule's under its
+   * author's id (K25); false when one is open for it already.
+   */
+  file(messageId: ID, reporterId: ID, reason: ReportCause, note: string): boolean {
     const kept =
       this.db
         .prepare(

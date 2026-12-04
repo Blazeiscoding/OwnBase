@@ -3,6 +3,7 @@ import {
   type AcceptSharedChannelBody,
   type CreateInviteBody,
   type ID,
+  type MessageRules,
   type ReportResolution,
   type TimeoutSeconds,
   type User,
@@ -136,6 +137,16 @@ export class AdminActions {
   /** Keeps the welcome message; answers it as the server kept it. */
   setWelcomeMessage(welcome: WelcomeMessage) {
     return answerOf(async () => (await this.api.setWelcomeMessage(welcome)).welcome);
+  }
+
+  /** What the workspace checks every message for (K25). */
+  messageRules() {
+    return answerOf(async () => (await this.api.messageRules()).rules);
+  }
+
+  /** Keeps the message rules; answers them as the server kept them. */
+  setMessageRules(rules: MessageRules) {
+    return answerOf(async () => (await this.api.setMessageRules(rules)).rules);
   }
 
   /** Every channel this workspace shares or has shared with another (K32). */
