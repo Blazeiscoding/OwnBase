@@ -26,6 +26,18 @@
       "concepts": ["posting rules", "rate limits", "Slack compatibility", "error mapping"]
     },
     {
+      "path": "packages/server/src/messages/contentRules.ts",
+      "plain": "Checks what a message says against the workspace's message rules: words it does not allow, links from guests, and too many mentions.",
+      "summary": "checkMessageContent(store, attempt) refuses with a RuleRefusal or gives back a listed word to flag; auditingRuleRefusals counts each refusal in the audit history (K25).",
+      "details": [
+        "post(), schedule(), the edit route and an app's replacement of its own message ask it after the posting rules. Owners and admins are not held to the rules, nor the workspace's own welcome or a message from the other workspace of a shared channel; apps only when the rules say appsFollowRules.",
+        "A listed word matches as a whole word in any case and script: both sides are NFKC-normalised and lower-cased, each word escaped into a pattern with letter-or-digit lookarounds and any spacing between a phrase's words. The patterns are built again only when the list changes.",
+        "Block refuses as word_not_allowed; flag lets the message go, and posting files a report with the reason rule under the author's own id, its note the word. An edit that keeps a flagged word it already had is not reported again.",
+        "A refusal rolls back the change it was part of, so auditingRuleRefusals writes the message.blocked_by_rule entry afterwards, on its own: who, which rule and the channel's name, never the words."
+      ],
+      "concepts": ["message rules", "posting rules", "moderation", "K25"]
+    },
+    {
       "path": "packages/server/src/messages/postingRules.ts",
       "plain": "The rules a workspace and a channel set on posting: announcement channels, and who may notify a whole channel.",
       "summary": "checkPostingRules(store, attempt) runs POSTING_RULES in order for post() and schedule(); requireBroadcastAllowed also guards an edit that adds @channel or @here (K23).",
@@ -1247,6 +1259,16 @@
         "mayAddEmoji, mayRemoveEmoji and mayManageInvite are who may add or remove a workspace emoji and send or revoke an invite; changePersonRefusal names why an admin may not change someone's role or account. The server refuses with them and the UI offers only what they allow."
       ],
       "concepts": ["authorization", "delegated managers", "shared policy"]
+    },
+    {
+      "path": "packages/protocol/src/contentRules.ts",
+      "plain": "What the workspace's message rules hold: a word list and what it does, links only from members, a limit on mentions, and whether apps are checked.",
+      "summary": "MessageRules, DEFAULT_MESSAGE_RULES and the limits the request schema and settings form share (K25).",
+      "details": [
+        "Kept in one meta row as JSON by the server's settings, read field by field so a damaged row loosens a rule rather than refusing every message.",
+        "A file of its own so only Workspace settings and the server load it, not the app's first screen."
+      ],
+      "concepts": ["message rules", "K25"]
     },
     {
       "path": "packages/protocol/src/moderation.ts",

@@ -259,6 +259,34 @@ describe("an entry, as an administrator would say it", () => {
     ).toBe("Alice removed Bob's message after 3 reports");
   });
 
+  it("says what changed in the message rules, and which rule stopped a message, never the words", () => {
+    expect(
+      say(
+        entry("workspace.message_rules_changed", {
+          details: { wordsAdded: 2, wordsRemoved: 1, wordAction: "flag", maxMentions: 3 },
+        }),
+      ),
+    ).toBe(
+      "Alice changed the message rules: added 2 words, removed 1 word, set listed words to be sent and reported and limited mentions to 3 a message",
+    );
+    expect(
+      say(entry("workspace.message_rules_changed", { details: { linksFromMembersOnly: true } })),
+    ).toBe("Alice changed the message rules: kept links to members");
+    expect(
+      say(
+        entry("message.blocked_by_rule", {
+          targetType: "channel",
+          details: { rule: "word", name: "general" },
+        }),
+      ),
+    ).toBe(
+      "A message rule stopped a message from Alice in #general: it had a word the workspace does not allow",
+    );
+    expect(say(entry("message.blocked_by_rule", { details: { rule: "mentions" } }))).toBe(
+      "A message rule stopped a message from Alice: it mentioned too many people",
+    );
+  });
+
   it("has a sentence for every action the server records", () => {
     const actions: AuditAction[] = [
       "user.role_changed",
@@ -278,6 +306,8 @@ describe("an entry, as an administrator would say it", () => {
       "workspace.gifs_changed",
       "workspace.emoji_adding_changed",
       "workspace.permissions_changed",
+      "workspace.message_rules_changed",
+      "message.blocked_by_rule",
       "user.timed_out",
       "user.timeout_ended",
       "channel.slowmode_changed",

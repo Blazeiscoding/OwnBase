@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MESSAGE_TEXT_MAX, isRoom, type Message } from "@ownbase/protocol";
-import { ApiError } from "@ownbase/client-core";
+import { ApiError, refusalReason } from "@ownbase/client-core";
 import { useClient, useWorkspace } from "../context.js";
 import {
   FormattingToolbar,
@@ -23,6 +23,9 @@ import { SuggestionList, useSuggestions } from "./Suggestions.js";
 import { editDraftKey } from "@ownbase/client-core";
 import { readEditDraft, type EditDraft } from "../lib/drafts.js";
 import { markdownLinks } from "../lib/markdownLinks.js";
+
+/** Refusals by the workspace's message rules (K25), said in the server's words. */
+const RULE_REFUSALS = new Set(["word_not_allowed", "links_not_allowed", "too_many_mentions"]);
 
 export function MessageEditor({ message, onClose }: { message: Message; onClose: () => void }) {
   const client = useClient();
@@ -154,12 +157,15 @@ export function MessageEditor({ message, onClose }: { message: Message; onClose:
         ? "This message is no longer available. Your edit is still here."
         : failure.code === "message_changed"
           ? "This message changed before your edit was saved. Nothing was overwritten, and your text is still here."
-          : // It answered, so the connection is not what to wait for.
-            failure.status >= 500
-            ? "The workspace could not save this edit. Your text is still here. Try again in a moment."
-            : failure.status !== 0
-              ? "The workspace did not accept this edit. Your text is still here."
-              : "Could not save this edit. Your text is still here. Try again when you're back online.",
+          : // The workspace's message rules (K25), in the server's words.
+            RULE_REFUSALS.has(failure.code)
+            ? `${refusalReason(failure) ?? "The workspace did not accept this edit."} Your text is still here.`
+            : // It answered, so the connection is not what to wait for.
+              failure.status >= 500
+              ? "The workspace could not save this edit. Your text is still here. Try again in a moment."
+              : failure.status !== 0
+                ? "The workspace did not accept this edit. Your text is still here."
+                : "Could not save this edit. Your text is still here. Try again when you're back online.",
     );
   }
 

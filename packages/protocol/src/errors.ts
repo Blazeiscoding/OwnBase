@@ -100,6 +100,7 @@ export const ERROR_CODES = [
   "invalid_attachments",
   "invalid_search_cursor",
   "invalid_search_date",
+  "links_not_allowed",
   "message_changed",
   "message_deleted",
   "message_kept",
@@ -128,6 +129,8 @@ export const ERROR_CODES = [
   "slowmode",
   "thread_not_found",
   "timed_out",
+  "too_many_mentions",
+  "word_not_allowed",
 
   // Files, pictures and storage
   "file_not_found",
