@@ -2,6 +2,13 @@ import type { HuddleNotes, ID } from "@ownbase/protocol";
 import { HttpError } from "../httpError.js";
 import type { NotesSetup } from "./feature.js";
 
+/**
+ * How long after someone leaves, or the notes end, a piece they began before
+ * then still comes in: their device sends what it had when it heard, so the
+ * last words are not lost. Nothing begun later is taken.
+ */
+export const NOTES_GRACE_MS = 3000;
+
 /** One piece of what someone said, written down. */
 export interface NotesLine {
   userId: ID;
@@ -30,6 +37,7 @@ export interface CallNotesDeps {
   transcribe: (setup: NotesSetup, audio: { bytes: Buffer; mime: string }) => Promise<string>;
   /** Writes the notes up and posts them. */
   finish: (notes: FinishedNotes) => Promise<void>;
+  graceMs?: number;
 }
 
 interface Live {
@@ -39,6 +47,9 @@ interface Live {
   lines: NotesLine[];
   /** Pieces still being written down, which the write-up waits for. */
   pending: Set<Promise<void>>;
+  /** When each person who left the call left it. */
+  left: Map<ID, number>;
+  endedAt: number | null;
 }
 
 /**
@@ -51,6 +62,8 @@ interface Live {
  */
 export class CallNotes {
   private live = new Map<ID, Live>();
+  /** Notes that ended, waiting a moment for their last pieces. */
+  private closing = new Set<Live>();
 
   constructor(private readonly deps: CallNotesDeps) {}
 
@@ -74,6 +87,8 @@ export class CallNotes {
         joined: new Set(this.deps.participants(channelId)),
         lines: [],
         pending: new Set(),
+        left: new Map(),
+        endedAt: null,
       });
       this.deps.tell(channelId, state);
       return;
@@ -96,11 +111,16 @@ export class CallNotes {
   }
 
   joined(channelId: ID, userId: ID): void {
-    this.live.get(channelId)?.joined.add(userId);
+    const live = this.live.get(channelId);
+    live?.joined.add(userId);
+    live?.left.delete(userId);
   }
 
-  left(channelId: ID, _userId: ID, roomEmpty: boolean): void {
-    if (roomEmpty && this.live.has(channelId)) void this.end(channelId);
+  left(channelId: ID, userId: ID, roomEmpty: boolean): void {
+    const live = this.live.get(channelId);
+    if (!live) return;
+    live.left.set(userId, Date.now());
+    if (roomEmpty) void this.end(channelId);
   }
 
   snapshot(canSee: (channelId: ID) => boolean): HuddleNotes[] {
@@ -109,10 +129,25 @@ export class CallNotes {
       .map((live) => live.state);
   }
 
-  /** Whether this person's voice may be taken now: notes on, them in the call, and Include me chosen. */
-  accepts(channelId: ID, userId: ID): boolean {
+  /**
+   * The notes a piece of this person's voice goes in, if any: they chose
+   * Include me, and are in the call, or began the piece before they left it
+   * or the notes ended, a moment ago.
+   */
+  accepts(channelId: ID, userId: ID, startedAt = Number.POSITIVE_INFINITY): Live | null {
+    const grace = this.deps.graceMs ?? NOTES_GRACE_MS;
+    const takes = (notes: Live, until: number | null) => {
+      if (!notes.state.included.includes(userId)) return false;
+      const leftAt = notes.left.get(userId);
+      if (leftAt === undefined && until === null) return this.deps.seated(channelId, userId);
+      const by = Math.min(leftAt ?? Infinity, until ?? Infinity);
+      return startedAt < by && Date.now() - by <= grace;
+    };
     const live = this.live.get(channelId);
-    return !!live && this.deps.seated(channelId, userId) && live.state.included.includes(userId);
+    if (live && takes(live, null)) return live;
+    for (const notes of this.closing)
+      if (notes.state.channelId === channelId && takes(notes, notes.endedAt)) return notes;
+    return null;
   }
 
   /**
@@ -124,8 +159,8 @@ export class CallNotes {
     userId: ID,
     audio: { bytes: Buffer; mime: string; startedAt: number },
   ): Promise<void> {
-    const live = this.live.get(channelId);
-    if (!live || !this.accepts(channelId, userId))
+    const live = this.accepts(channelId, userId, audio.startedAt);
+    if (!live)
       throw new HttpError(
         403,
         "notes_not_included",
@@ -148,7 +183,14 @@ export class CallNotes {
     const live = this.live.get(channelId);
     if (!live) return;
     this.live.delete(channelId);
+    live.endedAt = Date.now();
+    this.closing.add(live);
     this.deps.tell(channelId, null);
+    // The last pieces, begun before the end, on their way.
+    await new Promise<void>((resolve) =>
+      setTimeout(resolve, this.deps.graceMs ?? NOTES_GRACE_MS).unref?.(),
+    );
+    this.closing.delete(live);
     // A piece still being written down goes in; one that failed is left out.
     await Promise.allSettled([...live.pending]);
     await this.deps.finish({

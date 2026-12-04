@@ -1528,6 +1528,16 @@ export class WorkspaceClient {
     this.calls.toggleHand();
   }
 
+  /** Starts or stops notes in your call (K30b). */
+  setNotes(on: boolean): void {
+    this.calls.setNotes(on);
+  }
+
+  /** Include me, or Leave out my voice, in your call's notes (K30b). */
+  chooseNotes(include: boolean): void {
+    this.calls.chooseNotes(include);
+  }
+
   /** Floats an emoji over your tile for everyone in the huddle (K17). */
   reactInHuddle(emoji: string): void {
     this.calls.react(emoji);

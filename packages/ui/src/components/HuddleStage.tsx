@@ -16,6 +16,7 @@ import { avatarColor, channelTitle } from "../lib/format.js";
 import { aloneLine, ringingLine, useRingNotice } from "../lib/huddleView.js";
 import { Avatar, usePicture } from "./Avatar.js";
 import { HuddleControls } from "./HuddleControls.js";
+import { NotesBadge } from "./CallNotes.js";
 import { TileReactions } from "./CallReactions.js";
 import { Icon, type IconName } from "./Icon.js";
 import { Tooltip } from "./Tooltip.js";
@@ -1065,6 +1066,7 @@ export function HuddleStage({
             >
               {where}
             </p>
+            <NotesBadge channelId={huddle.channelId} />
             {main && (
               <>
                 {!compact && <span aria-hidden="true" className="h-4 w-px shrink-0 bg-ink/15" />}

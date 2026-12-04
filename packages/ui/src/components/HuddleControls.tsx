@@ -24,6 +24,7 @@ import { writeClipboard } from "../lib/useCopy.js";
 import { AskToJoin } from "./AskToJoin.js";
 import { useShareableServer } from "./ShareableServer.js";
 import { ToastContext } from "./Toast.js";
+import { NotesConsent, useCallNotes } from "./CallNotes.js";
 
 /** Where the controls show alone, as in a test, a copied link goes unannounced. */
 const quiet = () => () => {};
@@ -135,6 +136,15 @@ export function HuddleControls({
   const [reacting, setReacting] = useState(false);
   const [asking, setAsking] = useState(false);
   const room = useWorkspace((s) => isRoom(s.channels[s.huddle?.channelId ?? ""]?.type));
+  const notesOffered = useWorkspace((s) => !!s.ai?.notes);
+  const notes = useCallNotes();
+  // Whoever started the notes stops them; anyone, once they have left (K30b).
+  const canStopNotes = useWorkspace(
+    (s) =>
+      !!notes &&
+      (notes.startedBy === s.self?.id ||
+        !(s.huddles[notes.channelId] ?? []).includes(notes.startedBy)),
+  );
   const shareable = useShareableServer();
   const toast = useContext(ToastContext) ?? quiet;
   const [busy, setBusy] = useState<"screen" | "camera" | "microphone" | null>(null);
@@ -242,6 +252,28 @@ export function HuddleControls({
               },
             ]
           : []),
+        ...(notes
+          ? canStopNotes
+            ? [
+                {
+                  id: "notes",
+                  label: "Stop notes",
+                  icon: "sparkles" as const,
+                  onSelect: () => client.setNotes(false),
+                },
+              ]
+            : []
+          : notesOffered
+            ? [
+                {
+                  id: "notes",
+                  label: "Take notes",
+                  icon: "sparkles" as const,
+                  hint: "Asks everyone first",
+                  onSelect: () => client.setNotes(true),
+                },
+              ]
+            : []),
         // Opens the conversation and offers its call, as Copy link opens the conversation (K03).
         {
           id: "copy-call-link",
@@ -537,6 +569,7 @@ export function HuddleControls({
           The connection to the workspace dropped. You stay in the call while OwnBase reconnects.
         </p>
       )}
+      <NotesConsent inCall={inCall} />
       {huddle.talkingWhileMuted && huddle.micMuted && !huddle.micLost && (
         <p
           role="status"

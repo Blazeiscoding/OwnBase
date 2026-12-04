@@ -135,7 +135,7 @@ export function registerCallNotes(
 
   route(endpoints.notesAudio, async ({ user: me, params, body }) => {
     // Asked first, so audio from someone not included is never even decoded.
-    if (!notes.accepts(params.id, me.id))
+    if (!notes.accepts(params.id, me.id, body.startedAt))
       throw new HttpError(
         403,
         "notes_not_included",

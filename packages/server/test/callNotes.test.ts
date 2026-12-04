@@ -7,6 +7,7 @@ import { join } from "node:path";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ReadySnapshot, type ServerToClient } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import { CallNotes } from "../src/ai/notes.js";
 
 /**
  * Call notes with everyone's consent (K30b). Nobody's voice is accepted until
@@ -125,11 +126,11 @@ async function connect(token: string) {
 const general = () => server.store.channels.byName("general")!.id;
 
 /** A piece of "audio": the stub writes it down as the words it carries. */
-const speak = (token: string, words: string) =>
+const speak = (token: string, words: string, startedAt = Date.now()) =>
   request(`/api/huddles/${general()}/notes/audio`, token, {
     audio: Buffer.from(words, "utf8").toString("base64"),
     mime: "audio/webm",
-    startedAt: Date.now(),
+    startedAt,
   });
 
 async function setUp(transcriptionHost = "127.0.0.1") {
@@ -168,12 +169,15 @@ async function setUp(transcriptionHost = "127.0.0.1") {
 async function postedNotes() {
   let found: { text: string; files: { id: string }[]; userId: string } | undefined;
   await expect
-    .poll(() => {
-      found = server.store.messages
-        .forSummary({ channelId: general(), readerId: "nobody", limit: 20 })
-        .find((m) => m.text.startsWith("*Call notes*"));
-      return !!found;
-    })
+    .poll(
+      () => {
+        found = server.store.messages
+          .forSummary({ channelId: general(), readerId: "nobody", limit: 20 })
+          .find((m) => m.text.startsWith("*Call notes*"));
+        return !!found;
+      },
+      { timeout: 10_000 },
+    )
     .toBe(true);
   return found!;
 }
@@ -233,18 +237,24 @@ describe("call notes", () => {
     expect(transcribed[0]).toMatchObject({ model: "whisper-tiny", authorization: `Bearer ${KEY}` });
 
     // Only whoever started them stops them while they are in the call.
+    const beforeTheEnd = Date.now() - 1;
     await s.send({ type: "huddle.notes", on: false });
     expect(s.notes().at(-1)).not.toBeNull();
     await o.send({ type: "huddle.notes", on: false });
     await s.send({ type: "ping" });
     expect(s.notes().at(-1)).toBeNull();
+    // Nothing begun after the end is taken; the piece Sam's device was
+    // recording when they ended still comes in, and Olive's still does not.
     expect((await speak(sam.token, "Words after the end")).status).toBe(403);
+    expect((await speak(olive.token, "Olive kept out", beforeTheEnd)).status).toBe(403);
+    expect((await speak(sam.token, "Then we tested", beforeTheEnd)).status).toBe(200);
 
     const posted = await postedNotes();
     expect(posted.text).toContain("We agreed to ship on Friday.");
     expect(posted.text).toContain("In these notes: Sam Rivera.");
     expect(posted.text).toContain("Also joined: Olive Owner.");
     expect(prompts.at(-1)).toContain("Sam Rivera: We ship on Friday");
+    expect(prompts.at(-1)).toContain("Sam Rivera: Then we tested");
     expect(prompts.join()).not.toContain("kept out");
     expect(posted.files).toHaveLength(1);
     const file = await fetch(`${base}/api/files/${posted.files[0]!.id}`, {
@@ -278,8 +288,11 @@ describe("call notes", () => {
     await o.send({ type: "huddle.notesChoice", include: true });
     expect((await speak(olive.token, "Words taken back")).status).toBe(200);
     await o.send({ type: "huddle.notesChoice", include: false });
+    const beforeLeaving = Date.now() - 1;
     await s.send({ type: "huddle.leave" });
     expect((await speak(sam.token, "Gone already")).status).toBe(403);
+    // The piece Sam's device had when they left still comes in.
+    expect((await speak(sam.token, "Bye for now", beforeLeaving)).status).toBe(200);
 
     // Whoever started them left: anyone still in the call may stop them; here
     // nobody does, and the call ending ends them.
@@ -288,6 +301,7 @@ describe("call notes", () => {
     expect(posted.text).toContain("In these notes: Sam Rivera.");
     expect(posted.text).toContain("Also joined: Olive Owner.");
     expect(prompts.at(-1)).toContain("Sam Rivera: Hello from Sam");
+    expect(prompts.at(-1)).toContain("Sam Rivera: Bye for now");
     expect(prompts.at(-1)).not.toContain("taken back");
   });
 
@@ -319,5 +333,33 @@ describe("call notes", () => {
     await o.send({ type: "huddle.join", requestId: "o1" });
     await o.send({ type: "huddle.notes", on: true });
     expect(o.notes()).toEqual([]);
+  });
+});
+
+describe("the moment after someone leaves", () => {
+  it("takes a piece begun before they left only while it lasts", async () => {
+    const seated = new Set(["U1"]);
+    const notes = new CallNotes({
+      setup: () => ({
+        chat: { address: "http://127.0.0.1:9/v1", model: "tiny", key: null },
+        transcription: { address: "http://127.0.0.1:9/v1", model: "whisper", key: null },
+        host: "127.0.0.1:9",
+      }),
+      seated: (_channelId, userId) => seated.has(userId),
+      participants: () => [...seated],
+      tell: () => {},
+      transcribe: async () => "words",
+      finish: async () => {},
+      graceMs: 50,
+    });
+    notes.toggle("C1", "U1", true);
+    notes.choose("C1", "U1", true);
+    const before = Date.now() - 1;
+    seated.delete("U1");
+    notes.left("C1", "U1", false);
+    expect(notes.accepts("C1", "U1", before)).not.toBeNull();
+    expect(notes.accepts("C1", "U1", Date.now() + 1)).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(notes.accepts("C1", "U1", before)).toBeNull();
   });
 });
