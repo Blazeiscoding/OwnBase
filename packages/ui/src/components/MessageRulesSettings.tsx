@@ -82,7 +82,7 @@ const WORD_ACTIONS: { id: WordAction; label: string; hint: string }[] = [
   {
     id: "block",
     label: "Don't send it",
-    hint: "The sender sees “Your message has a word this workspace does not allow.” Their message stays in the box.",
+    hint: "It isn't sent. The sender sees “Your message has a word this workspace does not allow.” beside their words.",
   },
   {
     id: "flag",
@@ -180,11 +180,8 @@ export function MessageRulesSettings() {
     }`;
 
   return (
-    <section aria-labelledby={`${id}-title`}>
+    <section aria-label="Message rules">
       <UnsavedGuard dirty={dirty && !busy} what="the message rules" />
-      <h4 id={`${id}-title`} className="mb-1.5 text-[13px] font-medium text-ink-dim">
-        Message rules
-      </h4>
       <p className="mb-5 text-sm text-ink-dim">
         Every message and edit is checked against these rules before it's sent. Owners and admins
         are not held to them. Each message a rule stops is counted in the audit history, without its
