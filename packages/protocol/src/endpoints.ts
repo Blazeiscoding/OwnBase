@@ -41,6 +41,7 @@ import type {
 } from "./entities.js";
 import type { Timeout } from "./moderation.js";
 import type { GifPage, GifSettings, GifTestResult } from "./gifs.js";
+import type { AiSettings, AiSummary, AiTestResult, AiTranslation } from "./ai.js";
 import type { CallLogEntry } from "./huddle.js";
 import type { UnreadSummary } from "./rest.js";
 import type { NotifySchedule } from "./notifySchedule.js";
@@ -1664,6 +1665,62 @@ export const endpoints = {
     access: "admin",
     body: "gifTestBody",
     answer: json<GifTestResult>(),
+  }),
+
+  /** Workspace settings → AI (K30): the model's address and name, whether a key is kept, and which features are on. */
+  aiSettings: endpoint({
+    method: "GET",
+    path: "/api/admin/workspace/ai",
+    access: "admin",
+    answer: json<{ settings: AiSettings }>(),
+  }),
+
+  /**
+   * Turns AI on or off, or changes the model's address, name, key or features
+   * (K30). The key is kept on the server and never sent to any client.
+   */
+  setAiSettings: endpoint({
+    method: "PUT",
+    path: "/api/admin/workspace/ai",
+    access: "admin",
+    body: "aiSettingsBody",
+    answer: json<{ settings: AiSettings }>(),
+  }),
+
+  /** Sends the model one small request with these settings and says plainly what came back (K30). */
+  testAiSettings: endpoint({
+    method: "POST",
+    path: "/api/admin/workspace/ai/test",
+    access: "admin",
+    body: "aiTestBody",
+    answer: json<AiTestResult>(),
+    // The server waits up to a minute for a model that is still loading.
+    timeoutMs: 70_000,
+  }),
+
+  /**
+   * A summary for the caller alone of a thread, of a conversation's messages
+   * they had not read, or of its recent ones (K30), from what they can read
+   * now. Nothing is posted.
+   */
+  summarise: endpoint({
+    method: "POST",
+    path: "/api/ai/summary",
+    access: "guest",
+    body: "aiSummaryBody",
+    answer: json<AiSummary>(),
+    // The server waits up to 90 seconds for the model.
+    timeoutMs: 100_000,
+  }),
+
+  /** One message the caller can read, in their language, for them alone (K30). */
+  translate: endpoint({
+    method: "POST",
+    path: "/api/ai/translate",
+    access: "guest",
+    body: "aiTranslateBody",
+    answer: json<AiTranslation>(),
+    timeoutMs: 100_000,
   }),
 
   /** Keeps adding custom emoji to the owner and admins, or opens it to every member (J12). */

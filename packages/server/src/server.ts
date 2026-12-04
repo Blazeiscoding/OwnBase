@@ -48,6 +48,7 @@ import { createRouter } from "./route.js";
 import { registerEmail } from "./email/feature.js";
 import { registerEmoji } from "./emoji/feature.js";
 import { registerGifs } from "./gifs/feature.js";
+import { registerAi } from "./ai/feature.js";
 import { registerGroups } from "./groups/feature.js";
 import { registerSaved } from "./saved/feature.js";
 import { registerScheduled } from "./scheduled/feature.js";
@@ -343,6 +344,7 @@ async function startWorkspaceServer(
   const backups = registerBackups(ctx, { files, scheduled });
 
   const gifs = registerGifs(ctx);
+  const ai = registerAi(ctx);
   const messages = registerMessages(ctx, { gifs });
   const polls = registerPolls(ctx);
   const { posting } = messages;
@@ -396,6 +398,7 @@ async function startWorkspaceServer(
     ...workspace.snapshot(user),
     ...emoji.snapshot(),
     ...gifs.snapshot(),
+    ...ai.snapshot(),
     ...groups.snapshot(user),
     ...search.snapshot(user),
   }));

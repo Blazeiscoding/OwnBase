@@ -26,6 +26,7 @@ import {
   type WorkspaceIcon,
 } from "./workspaceIcon.js";
 import { WORKSPACE_NAME_ROW } from "./workspaceFile.js";
+import { AI_SETTING, type StoredAi } from "../ai/store.js";
 
 /** The rows of the database's `meta` table, which hold every workspace setting. */
 export interface MetaRows {
@@ -117,6 +118,7 @@ interface SettingValues {
   inviteOnlyBefore: boolean;
   linkPreviews: boolean;
   gifs: StoredGifs;
+  ai: StoredAi;
   emojiAddingAdminsOnly: boolean;
   workspacePermissions: WorkspacePermissions;
   welcome: WelcomeMessage;
@@ -176,6 +178,8 @@ export const SETTINGS: { [K in keyof SettingValues]: Setting<SettingValues[K]> }
     write: (gifs) => [["gifs", JSON.stringify(gifs)]],
     fallback: NO_GIFS,
   },
+  /** AI with the workspace's own model (K30): off until an owner or admin turns it on. */
+  ai: AI_SETTING,
   /** Whether only the owner and admins may add custom emoji (J12): any member may until one says. */
   emojiAddingAdminsOnly: {
     read: (row) => {

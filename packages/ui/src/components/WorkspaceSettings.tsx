@@ -23,6 +23,7 @@ import { Icon } from "./Icon.js";
 import { JoinPolicyChoice } from "./JoinPolicyChoice.js";
 import { SettingsWindow } from "./SettingsWindow.js";
 import { ExtensionPanels, useExtensionPanels } from "./ExtensionPanels.js";
+import { AiSettings } from "./AiSettings.js";
 import { GifSettings } from "./GifSettings.js";
 import { SharedChannelSettings } from "./SharedChannel.js";
 import { TextField } from "./TextField.js";
@@ -36,6 +37,7 @@ const SECTIONS = [
   { id: "permissions", label: "Permissions" },
   { id: "welcome", label: "Welcome" },
   { id: "gifs", label: "GIFs" },
+  { id: "ai", label: "AI" },
   { id: "shared", label: "Shared channels" },
   // Only where the server's extensions add settings, for the owner (P9, P12).
   { id: "signin", label: "Sign-in" },
@@ -121,6 +123,7 @@ export function WorkspaceSettings({
         {section === "permissions" && <PermissionsSection />}
         {section === "welcome" && <WelcomeSettings />}
         {section === "gifs" && <GifSettings />}
+        {section === "ai" && <AiSettings />}
         {section === "shared" && <SharedChannelSettings />}
         {(section === "signin" || section === "compliance") && (
           <ExtensionPanels

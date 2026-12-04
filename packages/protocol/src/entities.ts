@@ -551,6 +551,7 @@ export type AuditAction =
   | "workspace.icon_changed"
   | "workspace.link_previews_changed"
   | "workspace.gifs_changed"
+  | "workspace.ai_changed"
   | "workspace.emoji_adding_changed"
   | "workspace.permissions_changed"
   | "user.timed_out"

@@ -20,6 +20,10 @@
       "description": "Running the workspace: members, audit history, reports, copies and status."
     },
     {
+      "name": "ai",
+      "description": "Summaries and translations from the workspace's own model, for the person who asks (K30)."
+    },
+    {
       "name": "apps",
       "description": "Apps and integrations: bot users, tokens, scopes, webhooks, commands, events."
     },
@@ -5017,6 +5021,166 @@
         }
       }
     },
+    "/api/admin/workspace/ai": {
+      "get": {
+        "operationId": "getAdminWorkspaceAi",
+        "tags": [
+          "admin"
+        ],
+        "summary": "Workspace settings → AI (K30): the model's address and name, whether a key is kept, and which features are on.",
+        "description": "Workspace settings → AI (K30): the model's address and name, whether a key is kept, and which features are on.\n\nNeeds an administrator or the owner.",
+        "x-access": "admin",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putAdminWorkspaceAi",
+        "tags": [
+          "admin"
+        ],
+        "summary": "Turns AI on or off, or changes the model's address, name, key or features (K30).",
+        "description": "Turns AI on or off, or changes the model's address, name, key or features (K30). The key is kept on the server and never sent to any client.\n\nNeeds an administrator or the owner.",
+        "x-access": "admin",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiSettingsBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/admin/workspace/ai/test": {
+      "post": {
+        "operationId": "postAdminWorkspaceAiTest",
+        "tags": [
+          "admin"
+        ],
+        "summary": "Sends the model one small request with these settings and says plainly what came back (K30).",
+        "description": "Sends the model one small request with these settings and says plainly what came back (K30).\n\nNeeds an administrator or the owner.",
+        "x-access": "admin",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiTestBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/ai/summary": {
+      "post": {
+        "operationId": "postAiSummary",
+        "tags": [
+          "ai"
+        ],
+        "summary": "A summary for the caller alone of a thread, of a conversation's messages they had not read, or of its recent ones (K30), from what they can read now.",
+        "description": "A summary for the caller alone of a thread, of a conversation's messages they had not read, or of its recent ones (K30), from what they can read now. Nothing is posted.\n\nNeeds a signed-in account. Guests may call it too.",
+        "x-access": "member",
+        "x-guests": true,
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiSummaryBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/ai/translate": {
+      "post": {
+        "operationId": "postAiTranslate",
+        "tags": [
+          "ai"
+        ],
+        "summary": "One message the caller can read, in their language, for them alone (K30).",
+        "description": "One message the caller can read, in their language, for them alone (K30).\n\nNeeds a signed-in account. Guests may call it too.",
+        "x-access": "member",
+        "x-guests": true,
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiTranslateBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/admin/workspace/emoji-adding": {
       "put": {
         "operationId": "putAdminWorkspaceEmojiAdding",
@@ -8450,6 +8614,108 @@
         "required": [
           "provider",
           "rating"
+        ]
+      },
+      "AiSettingsBody": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "key": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "summaries": {
+            "type": "boolean"
+          },
+          "translation": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "model",
+          "summaries",
+          "translation"
+        ]
+      },
+      "AiTestBody": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "key": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "address",
+          "model"
+        ]
+      },
+      "AiSummaryBody": {
+        "type": "object",
+        "properties": {
+          "channelId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "threadRootId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "afterSeq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 35,
+            "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$"
+          }
+        },
+        "required": [
+          "channelId",
+          "language"
+        ]
+      },
+      "AiTranslateBody": {
+        "type": "object",
+        "properties": {
+          "messageId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 35,
+            "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$"
+          }
+        },
+        "required": [
+          "messageId",
+          "language"
         ]
       },
       "EmojiAddingBody": {

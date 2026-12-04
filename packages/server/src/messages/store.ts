@@ -903,6 +903,48 @@ export class MessageStore {
     return row?.id ?? null;
   }
 
+  /**
+   * What one reader asks to have summarised (K30), newest first: a thread's
+   * replies, or a conversation's own timeline after an event seq or since a
+   * time. Never a deleted message, nor one by someone the reader blocked;
+   * after a seq, not the reader's own either, as the New line skips them.
+   */
+  forSummary(opts: {
+    channelId: ID;
+    readerId: ID;
+    threadRootId?: ID;
+    afterSeq?: number;
+    since?: number;
+    limit: number;
+  }): Message[] {
+    const where = ["channel_id = ?", "deleted_at IS NULL"];
+    const args: (string | number)[] = [opts.channelId];
+    if (opts.threadRootId) {
+      where.push("thread_root_id = ?");
+      args.push(opts.threadRootId);
+    } else where.push(IN_CHANNEL_TIMELINE);
+    if (opts.afterSeq !== undefined) {
+      where.push("seq > ?", "user_id != ?");
+      args.push(opts.afterSeq, opts.readerId);
+    }
+    if (opts.since !== undefined) {
+      where.push("created_at >= ?");
+      args.push(opts.since);
+    }
+    where.push(
+      "NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE ub.user_id = ? AND ub.blocked_id = messages.user_id)",
+    );
+    args.push(opts.readerId);
+    const rows = messageRow.all(
+      this.db.prepare(
+        `SELECT * FROM messages WHERE ${where.join(" AND ")} ORDER BY id DESC LIMIT ?`,
+      ),
+      ...args,
+      opts.limit,
+    );
+    return this.hydrate(rows);
+  }
+
   /** Page forward from a message, for scrolling back down toward the tail. */
   after(channelId: ID, afterId: ID, limit: number): Message[] {
     const rows = messageRow.all(

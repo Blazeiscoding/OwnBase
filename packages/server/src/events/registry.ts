@@ -1,6 +1,7 @@
 import type { AppEventType, EphemeralEvent, ID, WorkspaceEvent } from "@ownbase/protocol";
 import type { Store } from "../store.js";
 import { adminEphemeral } from "../admin/events.js";
+import { aiEphemeral } from "../ai/events.js";
 import { appsEphemeral } from "../apps/events.js";
 import { channelDurable, channelEphemeral } from "../channels/events.js";
 import { emojiEphemeral } from "../emoji/events.js";
@@ -88,6 +89,7 @@ export const EPHEMERAL_AUDIENCE = {
   ...threadEphemeral,
   ...emojiEphemeral,
   ...groupEphemeral,
+  ...aiEphemeral,
 } as const satisfies EphemeralRegistry;
 
 type Audiences = typeof EPHEMERAL_AUDIENCE;

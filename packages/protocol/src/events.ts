@@ -22,6 +22,7 @@ import type { HuddleAskRefusal, HuddleRing, HuddleSignal } from "./huddle.js";
 import type { MemberNotice } from "./plan.js";
 import type { NotifySchedule } from "./notifySchedule.js";
 import type { GifsOn } from "./gifs.js";
+import type { AiOn } from "./ai.js";
 
 /**
  * Durable workspace events. Every mutation appends one to the event log and
@@ -115,6 +116,8 @@ export type EphemeralEvent =
   | { type: "workspace.linkPreviews"; enabled: boolean }
   /** GIFs were turned on, off or changed (K21), replacing what the ready snapshot gave. */
   | { type: "workspace.gifs"; gifs: GifsOn | null }
+  /** AI was turned on, off or its features changed (K30), replacing what the ready snapshot gave. */
+  | { type: "workspace.ai"; ai: AiOn | null }
   /** A custom emoji was added or removed (J12). Told to everyone signed in. */
   | { type: "emoji.added"; emoji: CustomEmoji }
   | { type: "emoji.removed"; id: ID; name: string }
@@ -332,6 +335,8 @@ export interface ReadySnapshot {
   linkPreviews: boolean;
   /** Who supplies GIFs and how their pictures load, or null while GIFs are off (K21). */
   gifs: GifsOn | null;
+  /** Which AI features members may use, or null while AI is off (K30). */
+  ai: AiOn | null;
   /** The workspace's own emoji, by name (J12). */
   customEmoji: CustomEmoji[];
   /** Whether only the owner and admins may add custom emoji. */

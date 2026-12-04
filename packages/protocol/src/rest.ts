@@ -27,6 +27,7 @@ import { PAGE_ID_CHARS } from "./pageLinks.js";
 import { NOTIFICATION_PREVIEWS } from "./notify.js";
 import type { NotifyScheduleKind } from "./notifySchedule.js";
 import { KEYWORD_LENGTH_MAX, KEYWORDS_MAX } from "./keywords.js";
+import { AI_ADDRESS_MAX, AI_KEY_MAX, AI_MODEL_MAX } from "./ai.js";
 import {
   GIF_ADDRESS_MAX,
   GIF_KEY_MAX,
@@ -664,6 +665,47 @@ export const gifTestBody = z.object({
   searches: z.enum(GIF_SEARCHES).optional(),
 });
 
+/**
+ * Workspace settings → AI (K30). A key, when given, replaces the kept one; an
+ * empty one removes it. Left out, the kept one stays.
+ */
+export const aiSettingsBody = z.object({
+  enabled: z.boolean(),
+  address: z.string().trim().max(AI_ADDRESS_MAX).optional(),
+  model: z.string().trim().max(AI_MODEL_MAX),
+  key: z.string().trim().max(AI_KEY_MAX).optional(),
+  summaries: z.boolean(),
+  translation: z.boolean(),
+});
+
+/** One small request with these settings, before or after saving; with no key, the kept one. */
+export const aiTestBody = z.object({
+  address: z.string().trim().max(AI_ADDRESS_MAX),
+  model: z.string().trim().min(1).max(AI_MODEL_MAX),
+  key: z.string().trim().max(AI_KEY_MAX).optional(),
+});
+
+/** A language to answer in, as a BCP 47 tag such as `en` or `pt-BR`. */
+const languageTag = z
+  .string()
+  .max(35)
+  .regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/);
+
+/**
+ * What to summarise (K30): a thread, or a conversation's messages after a
+ * read mark, or, with neither, its recent ones.
+ */
+export const aiSummaryBody = z.object({
+  channelId: idSchema,
+  threadRootId: idSchema.optional(),
+  /** Messages others wrote after this event seq: what the reader had not read. */
+  afterSeq: z.number().int().min(0).optional(),
+  language: languageTag,
+});
+
+/** One message to translate into the reader's language (K30). */
+export const aiTranslateBody = z.object({ messageId: idSchema, language: languageTag });
+
 /** `GET /api/gifs`: words to search for, none for what is popular, and where a page starts. */
 export const gifSearchQuery = z.object({
   q: z.string().trim().max(GIF_QUERY_MAX).optional(),
@@ -850,6 +892,10 @@ export type AcceptSharedChannelBody = z.infer<typeof acceptSharedChannelBody>;
 export type SendMessageBody = z.input<typeof sendMessageBody>;
 export type GifSettingsBody = z.input<typeof gifSettingsBody>;
 export type GifTestBody = z.input<typeof gifTestBody>;
+export type AiSettingsBody = z.input<typeof aiSettingsBody>;
+export type AiTestBody = z.input<typeof aiTestBody>;
+export type AiSummaryBody = z.input<typeof aiSummaryBody>;
+export type AiTranslateBody = z.input<typeof aiTranslateBody>;
 export type CreateInviteBody = z.infer<typeof createInviteBody>;
 export type ChannelPrefsBody = z.infer<typeof channelPrefsBody>;
 export type PushSubscriptionBody = z.infer<typeof pushSubscriptionBody>;

@@ -272,6 +272,15 @@
       "concepts": ["gifs", "third-party terms"]
     },
     {
+      "path": "packages/client-core/src/ai.ts",
+      "plain": "Asks the workspace's AI for a summary or a translation for this person, and gives the owner and admins its settings.",
+      "summary": "aiFor(client) (K30): settings(), save(), test(), summarise() and translate(), in the reader's language; its own package entry, so the first download does not carry it.",
+      "details": [
+        "A translation is kept for as long as the workspace is open, per message, edit and language, so showing it again asks nothing; a failure is asked again next time. aiProblem shows the server's own words for the model's failures and the per-person limit."
+      ],
+      "concepts": ["ai", "privacy"]
+    },
+    {
       "path": "packages/client-core/src/avatars.ts",
       "plain": "Fetches people's profile pictures with your session and keeps them ready to show.",
       "summary": "Holds profile pictures as object URLs named by person and version (E9).",
@@ -3013,6 +3022,33 @@
         "For GIPHY and KLIPY it says plainly what their terms mean: members' apps get the key and the provider sees who searches and reads."
       ],
       "concepts": ["gifs", "workspace settings", "privacy"]
+    },
+    {
+      "path": "packages/ui/src/components/AiSettings.tsx",
+      "plain": "Workspace settings → AI: the model's address and name, an optional key, which features are on, and a Test button.",
+      "summary": "AiSettings (K30): off until turned on; a line under the address names the host messages go to and says nothing is sent until someone asks; a saved key shows only as Saved, with Replace and Remove.",
+      "concepts": ["ai", "privacy"]
+    },
+    {
+      "path": "packages/ui/src/components/Summary.tsx",
+      "plain": "Shows a summary from the workspace's AI: what it covers, its words with links to the messages it names, and Copy.",
+      "summary": "SummaryView, SummaryPanel (a side panel for a conversation's unread or recent messages) and ThreadSummary (above a thread's replies) (K30), loaded only when asked for.",
+      "details": [
+        "Each [n] the model wrote becomes a link that opens that message in place; a number it was not given is dropped. The summary stays open while its links are followed in the same conversation."
+      ],
+      "concepts": ["ai", "privacy"]
+    },
+    {
+      "path": "packages/ui/src/lib/ai.ts",
+      "plain": "Remembers which messages this person is reading translated, and where each open conversation's unread began.",
+      "summary": "Two small stores read with useSyncExternalStore (K30): a translation per message (being asked, done, or refused, and of which text, so an edit shows the original again), and the read mark Summarise unread covers.",
+      "concepts": ["ai", "privacy"]
+    },
+    {
+      "path": "packages/ui/src/lib/translate.ts",
+      "plain": "Asks for a message in this person's language and shows it under their eyes only.",
+      "summary": "translate() (K30), loaded the first time someone presses Translate: asks the workspace's AI, and drops the answer if Show original was pressed meanwhile.",
+      "concepts": ["ai", "privacy"]
     },
     {
       "path": "packages/ui/src/components/WelcomeSettings.tsx",

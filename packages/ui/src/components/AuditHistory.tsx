@@ -96,6 +96,13 @@ export function describeAuditEntry(
         : d.provider === null
           ? `${actor} turned off GIFs`
           : `${actor} changed the GIF settings`;
+    case "workspace.ai_changed":
+      // Which model and where (K30); never the key, only whether it changed.
+      return d.enabled === false
+        ? `${actor} turned off AI`
+        : has("model") && has("host")
+          ? `${actor} set AI to use ${d.model} at ${d.host}${d.keyChanged ? " with a new key" : ""}`
+          : `${actor} changed the AI settings`;
     case "workspace.emoji_adding_changed":
       return d.adminsOnly === true
         ? `${actor} kept adding emoji to admins`

@@ -11,6 +11,7 @@
     "./callKeys": "./src/callKeys.ts",
     "./voice": "./src/voice.ts",
     "./gifs": "./src/gifs.ts",
+    "./ai": "./src/ai.ts",
     "./trustedAddresses": "./src/trustedAddresses.ts",
     "./deviceStorage": "./src/deviceStorage.ts",
     "./addressTrust": "./src/addressTrust.ts",

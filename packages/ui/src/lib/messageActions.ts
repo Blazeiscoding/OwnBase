@@ -20,6 +20,10 @@ export interface MessageActionContext {
   threadMuted: boolean;
   reminder: Reminder | null;
   deleting: boolean;
+  /** The workspace's AI translates, and this is someone else's words (K30). */
+  canTranslate: boolean;
+  /** Shown in this person's language, or being. */
+  translated: boolean;
   /** `ping`: Shift, as in Discord, answers without notifying the author. */
   reply: (ping: boolean) => void;
   openThread: () => void;
@@ -36,6 +40,8 @@ export interface MessageActionContext {
   edit: () => void;
   report: () => void;
   delete: () => void;
+  /** Into this person's language, or back to the words as written. */
+  toggleTranslation: () => void;
 }
 
 type Text = string | ((ctx: MessageActionContext) => string);
@@ -189,6 +195,14 @@ export const MESSAGE_ACTIONS = [
     run: (ctx) => ctx.toggleThreadMute(),
   },
   {
+    // Someone else's words in this person's language, for them alone (K30).
+    id: "translate",
+    label: (ctx) => (ctx.translated ? "Show original" : "Translate"),
+    icon: "translate",
+    available: (ctx) => ctx.canTranslate || ctx.translated,
+    run: (ctx) => ctx.toggleTranslation(),
+  },
+  {
     // Someone else's message, to the workspace's admins (E12).
     id: "report",
     label: "Report message…",
@@ -210,6 +224,7 @@ const MORE: readonly MessageActionId[] = [
   // The whole message in one press, as the phone's menu has it.
   "copy-text",
   "copy-link",
+  "translate",
   "forward",
   "remind",
   "remind-done",
@@ -227,6 +242,7 @@ const TOUCH: readonly MessageActionId[] = [
   "react",
   "copy-text",
   "copy-link",
+  "translate",
   "forward",
   "save",
   "remind",
