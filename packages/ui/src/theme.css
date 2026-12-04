@@ -2188,6 +2188,32 @@ textarea::placeholder {
   box-shadow: var(--sheen);
 }
 
+/* A user group's colour dot (K33), filled here rather than by a class each. */
+.group-dot[data-group-color="red"] {
+  background: var(--color-group-red);
+}
+.group-dot[data-group-color="orange"] {
+  background: var(--color-group-orange);
+}
+.group-dot[data-group-color="yellow"] {
+  background: var(--color-group-yellow);
+}
+.group-dot[data-group-color="green"] {
+  background: var(--color-group-green);
+}
+.group-dot[data-group-color="teal"] {
+  background: var(--color-group-teal);
+}
+.group-dot[data-group-color="blue"] {
+  background: var(--color-group-blue);
+}
+.group-dot[data-group-color="purple"] {
+  background: var(--color-group-purple);
+}
+.group-dot[data-group-color="pink"] {
+  background: var(--color-group-pink);
+}
+
 /*
  * Windows' contrast themes (forced colours) draw every background as the
  * window's own colour, so what is chosen or open, which is shown by a lighter
