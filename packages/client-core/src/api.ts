@@ -5,6 +5,7 @@ import {
   type AccessPolicy,
   type Endpoint,
   type WelcomeMessage,
+  type MessageRules,
   type AppReceive,
   type WorkspacePermissions,
   type AppScope,
@@ -435,6 +436,14 @@ export class Api {
 
   welcomeMessage() {
     return this.http.json(endpoints.welcomeMessage);
+  }
+
+  messageRules() {
+    return this.http.json(endpoints.messageRules);
+  }
+
+  setMessageRules(rules: MessageRules) {
+    return this.http.json(endpoints.setMessageRules, { body: rules });
   }
 
   setWelcomeMessage(welcome: WelcomeMessage) {

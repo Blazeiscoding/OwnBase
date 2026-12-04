@@ -5085,6 +5085,62 @@
         }
       }
     },
+    "/api/admin/workspace/message-rules": {
+      "get": {
+        "operationId": "getAdminWorkspaceMessageRules",
+        "tags": [
+          "admin"
+        ],
+        "summary": "The workspace's message rules (K25), for the owner and admins: words it does not allow, links from guests and how many mentions a message may have.",
+        "description": "The workspace's message rules (K25), for the owner and admins: words it does not allow, links from guests and how many mentions a message may have.\n\nNeeds an administrator or the owner.",
+        "x-access": "admin",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putAdminWorkspaceMessageRules",
+        "tags": [
+          "admin"
+        ],
+        "summary": "Sets the workspace's message rules (K25), for the owner and admins.",
+        "description": "Sets the workspace's message rules (K25), for the owner and admins. The server checks every message and edit against them; owners and admins are not held to them, and apps only when the rules say so.\n\nNeeds an administrator or the owner.",
+        "x-access": "admin",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageRulesBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/admin/workspace/welcome": {
       "get": {
         "operationId": "getAdminWorkspaceWelcome",
@@ -8636,6 +8692,45 @@
             ]
           }
         }
+      },
+      "MessageRulesBody": {
+        "type": "object",
+        "properties": {
+          "words": {
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          "wordAction": {
+            "type": "string",
+            "enum": [
+              "block",
+              "flag"
+            ]
+          },
+          "linksFromMembersOnly": {
+            "type": "boolean"
+          },
+          "maxMentions": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "appsFollowRules": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "words",
+          "wordAction",
+          "linksFromMembersOnly",
+          "maxMentions",
+          "appsFollowRules"
+        ]
       },
       "WelcomeMessageBody": {
         "type": "object",
