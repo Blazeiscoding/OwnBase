@@ -2564,6 +2564,24 @@
       "concepts": ["custom emoji", "images"]
     },
     {
+      "path": "packages/ui/src/components/GroupDot.tsx",
+      "plain": "Draws a user group's colour as a small dot beside its handle or name.",
+      "summary": "GroupDot (K33): a dot in one of the eight group colour tokens, hidden from screen readers, or nothing for a group with no colour. The colour is never the only sign of which group it is.",
+      "details": [
+        "First-screen code, since mention chips draw it, so it stays a span and a fixed table of class names the stylesheet keeps. In Windows' contrast themes the dot keeps its colour, ringed in the theme's text colour (theme.css)."
+      ],
+      "concepts": ["user groups", "themes"]
+    },
+    {
+      "path": "packages/ui/src/components/GroupPicker.tsx",
+      "plain": "Lets an admin tick the user groups that may do something.",
+      "summary": "GroupPicker (K33): a box per user group, by handle and colour, for a workspace permission or for who posts in an announcement channel. With no groups yet it says where to make one.",
+      "details": [
+        "Loaded with Workspace settings and Channel details, never on the first screen. Each tick is the caller's to save."
+      ],
+      "concepts": ["user groups", "permissions"]
+    },
+    {
       "path": "packages/ui/src/components/GroupMention.tsx",
       "plain": "Draws a user group named in a message, and shows who is in it when pressed.",
       "summary": "GroupMention: a chip with the group's handle now, marked as addressing the reader when they are in it, opening a popover of its people (J13). A group that is gone reads as the label it was sent with.",
