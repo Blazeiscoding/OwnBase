@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { GROUP_COLORS } from "@ownbase/protocol";
 import { avatarColor } from "../src/lib/format.js";
 
 const css = readFileSync(new URL("../src/theme.css", import.meta.url), "utf8");
@@ -135,6 +136,13 @@ describe("the other themes", () => {
       const own = [...block(THEME_BLOCKS[theme]).matchAll(/--color-([a-z-]+):/g)].map((m) => m[1]);
       expect(own.sort(), theme).toEqual(Object.keys(colourTokens("dark")).concat("mention").sort());
     }
+  });
+
+  it("draw every group's colour dot at 3:1 on every surface, in Onyx and White (K33)", () => {
+    const dots = GROUP_COLORS.map((color) => `group-${color}`);
+    const pairs = dots.flatMap((dot) => surfaces.map((s): [string, string] => [dot, s]));
+    expect(unreadable(pairs, 3, "dark")).toEqual([]);
+    expect(unreadable(pairs, 3, "light")).toEqual([]);
   });
 
   it("keep White as readable as Onyx", () => {

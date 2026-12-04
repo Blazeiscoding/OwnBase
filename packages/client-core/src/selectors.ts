@@ -98,7 +98,19 @@ export function selfMay(
   return roleMayCall(endpoints[name].access, state.self?.role);
 }
 
-type PermissionState = Pick<WorkspaceState, "self" | "workspacePermissions">;
+type PermissionState = Pick<WorkspaceState, "self" | "workspacePermissions" | "userGroups">;
+
+/**
+ * The user groups this account is in (K33), which may hold permissions. A
+ * guest is shown no groups, and being in one gives a guest nothing.
+ */
+export function selfGroupIds(state: Pick<WorkspaceState, "self" | "userGroups">): ID[] {
+  const selfId = state.self?.id;
+  if (!selfId) return [];
+  return Object.values(state.userGroups)
+    .filter((group) => group.memberIds.includes(selfId))
+    .map((group) => group.id);
+}
 
 /**
  * Whether this account may create a channel of `type` now, or of either
@@ -107,18 +119,23 @@ type PermissionState = Pick<WorkspaceState, "self" | "workspacePermissions">;
  */
 export function selfMayCreateChannel(state: PermissionState, type?: "public" | "private"): boolean {
   const may = (kind: "public" | "private") =>
-    mayCreateChannel(state.workspacePermissions, kind, state.self?.role);
+    mayCreateChannel(state.workspacePermissions, kind, state.self?.role, selfGroupIds(state));
   return type ? may(type) : may("public") || may("private");
 }
 
 /** Whether this account may invite people to the workspace now (K23). */
 export function selfMayInvite(state: PermissionState): boolean {
-  return mayInvitePeople(state.self, state.workspacePermissions);
+  return mayInvitePeople(state.self, state.workspacePermissions, selfGroupIds(state));
 }
 
 /** Whether this account may notify a whole channel with @channel or @here now (K23). */
 export function selfMayNotifyChannel(state: PermissionState): boolean {
-  return mayUnder(state.workspacePermissions, "notifyChannel", state.self?.role);
+  return mayUnder(
+    state.workspacePermissions,
+    "notifyChannel",
+    state.self?.role,
+    selfGroupIds(state),
+  );
 }
 
 /**
@@ -127,12 +144,18 @@ export function selfMayNotifyChannel(state: PermissionState): boolean {
  * not manage (K23).
  */
 export function selfMayPostIn(
-  state: Pick<WorkspaceState, "self" | "channels" | "memberships">,
+  state: Pick<WorkspaceState, "self" | "channels" | "memberships" | "userGroups">,
   channelId: ID,
 ): boolean {
   const channel = state.channels[channelId];
   return (
-    !channel || mayPostInChannel(state.self ?? undefined, channel, channelId in state.memberships)
+    !channel ||
+    mayPostInChannel(
+      state.self ?? undefined,
+      channel,
+      channelId in state.memberships,
+      selfGroupIds(state),
+    )
   );
 }
 

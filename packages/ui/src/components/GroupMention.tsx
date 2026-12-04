@@ -3,13 +3,15 @@ import { groupMentionLabel, type ID, type User, type UserGroup } from "@ownbase/
 import { useWorkspace } from "../context.js";
 import { groupSize } from "../lib/userGroups.js";
 import { Avatar } from "./Avatar.js";
+import { GroupDot } from "./GroupDot.js";
 import { Popover } from "./Popover.js";
 
 /**
  * A user group named in a message (J13): a chip with its handle now, which
  * opens the list of who is in it. One the reader is in is drawn as
- * addressing them. A group that is gone, or one a guest is not shown, reads
- * as the label it was sent with, as plain text.
+ * addressing them. A group with a colour shows it as a dot (K33). A group
+ * that is gone, or one a guest is not shown, reads as the label it was sent
+ * with, as plain text.
  */
 export function GroupMention({
   group,
@@ -35,6 +37,7 @@ export function GroupMention({
         onClick={() => setOpen(true)}
         className={`rounded px-1 font-medium text-ink hover:underline ${mine ? "bg-copper/25" : "bg-ink/[0.07]"}`}
       >
+        <GroupDot color={group.color} size={7} className="mr-1 align-middle" />
         {shown}
       </button>
       {open && (
@@ -63,7 +66,10 @@ function GroupMembers({ group, shown, selfId }: { group: UserGroup; shown: strin
     .sort((a, b) => a.displayName.localeCompare(b.displayName));
   return (
     <div className="p-3">
-      <p className="text-sm font-semibold text-ink">{group.name}</p>
+      <p className="flex items-center gap-1.5 text-sm font-semibold text-ink">
+        <GroupDot color={group.color} />
+        {group.name}
+      </p>
       <p className="text-xs text-ink-faint">
         {shown}, {groupSize(group)}
       </p>

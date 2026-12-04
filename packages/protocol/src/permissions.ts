@@ -2,6 +2,8 @@ import type { Access } from "./endpoint.js";
 import {
   isRoom,
   type Channel,
+  type ID,
+  type PermissionHolders,
   type Role,
   type User,
   type WorkspacePermission,
@@ -88,21 +90,32 @@ export function canSetChannelManager(
   );
 }
 
+/** The user groups a permission names (K33), or none for `everyone` and `admins`. */
+export function holderGroups(holders: PermissionHolders): ID[] {
+  return typeof holders === "object" ? holders.groups : [];
+}
+
 /**
- * Whether an account of `role` may do `what` under the workspace's
- * permissions (K23). Owners and admins always may. A guest may use @channel
- * and @here while everyone may, and never creates channels or invites.
- * Inviting also needs the member's own permission: see `mayInvitePeople`.
+ * Whether someone of `role`, in the user groups `groupIds`, may do `what`
+ * under the workspace's permissions (K23). Owners and admins always may. A
+ * permission that names groups (K33) adds the full members in them: a guest
+ * is not shown groups, so being in one gives a guest nothing. A guest may use
+ * @channel and @here while everyone may, and never creates channels or
+ * invites. Inviting also needs the member's own permission: see
+ * `mayInvitePeople`.
  */
 export function mayUnder(
   permissions: WorkspacePermissions,
   what: WorkspacePermission,
   role: Role | undefined | null,
+  groupIds: readonly ID[] = [],
 ): boolean {
   if (!role) return false;
   if (isAdministrator(role)) return true;
-  if (permissions[what] === "admins") return false;
-  return what === "notifyChannel" || role !== "guest";
+  const holders = permissions[what];
+  if (holders === "admins") return false;
+  if (holders === "everyone") return what === "notifyChannel" || role !== "guest";
+  return role !== "guest" && holders.groups.some((id) => groupIds.includes(id));
 }
 
 /** Creating a public or a private channel, as the workspace allows. */
@@ -110,37 +123,60 @@ export function mayCreateChannel(
   permissions: WorkspacePermissions,
   type: "public" | "private",
   role: Role | undefined | null,
+  groupIds: readonly ID[] = [],
 ): boolean {
   return mayUnder(
     permissions,
     type === "public" ? "createPublicChannels" : "createPrivateChannels",
     role,
+    groupIds,
   );
 }
 
 /**
  * Inviting people to the workspace: the account's own permission
  * (`User.canInvite`, always on for an owner or admin), while the workspace
- * lets members invite.
+ * lets members, or the groups they are in, invite.
  */
 export function mayInvitePeople(
   user: Pick<User, "role" | "canInvite"> | undefined | null,
   permissions: WorkspacePermissions,
+  groupIds: readonly ID[] = [],
 ): boolean {
-  return !!user && user.canInvite && mayUnder(permissions, "invitePeople", user.role);
+  return !!user && user.canInvite && mayUnder(permissions, "invitePeople", user.role, groupIds);
 }
 
 /**
  * Posting in a channel's own timeline: anyone who may write there, except in
- * an announcement channel, where only those who manage it do (K23). Replying
- * in a thread is not this.
+ * an announcement channel, where only those who manage it do (K23), and the
+ * full members of the groups it names (K33). Replying in a thread is not
+ * this.
  */
 export function mayPostInChannel(
   user: User | undefined,
   channel: Channel,
   isMember: boolean,
+  groupIds: readonly ID[] = [],
 ): boolean {
-  return channel.whoCanPost !== "managers" || channelPermissions(user, channel, isMember).manage;
+  if (channel.whoCanPost !== "managers") return true;
+  if (channelPermissions(user, channel, isMember).manage) return true;
+  return (
+    !!user &&
+    !user.deactivated &&
+    !user.isBot &&
+    user.role !== "guest" &&
+    !!channel.postGroups?.some((id) => groupIds.includes(id))
+  );
+}
+
+/**
+ * Who may do something, said after "Only": the two who always may, then each
+ * group's handle. "owners and admins", "owners, admins and @leads",
+ * "channel managers, admins, @comms and @leads".
+ */
+export function holdersInWords(always: readonly [string, string], handles: readonly string[]) {
+  const names = [...always, ...handles];
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
 /**

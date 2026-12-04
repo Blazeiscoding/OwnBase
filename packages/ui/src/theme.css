@@ -89,6 +89,15 @@
   --color-syntax-punctuation: #b9bac0;
   --color-syntax-added: #5adc83;
   --color-syntax-removed: #fc7a73;
+  /* User groups' colours (K33): dots that read at 3:1 on every surface. */
+  --color-group-red: #f66d67;
+  --color-group-orange: #f99549;
+  --color-group-yellow: #e9c944;
+  --color-group-green: #68cb6e;
+  --color-group-teal: #31c8c9;
+  --color-group-blue: #59a0f9;
+  --color-group-purple: #b082f7;
+  --color-group-pink: #f072b3;
 
   /*
    * Onest: open and round like Discord's own face, and bundled. Emoji are
@@ -577,6 +586,14 @@ body:has(> .call-dock) > .settings-backdrop[data-ownbase-modal] {
   --color-syntax-punctuation: #4e4f57;
   --color-syntax-added: #007134;
   --color-syntax-removed: #c2272d;
+  --color-group-red: #c92f33;
+  --color-group-orange: #c16300;
+  --color-group-yellow: #947b00;
+  --color-group-green: #2f8d39;
+  --color-group-teal: #008989;
+  --color-group-blue: #106dce;
+  --color-group-purple: #8347cf;
+  --color-group-pink: #c63288;
   --card-edge: rgba(15, 15, 19, 0.09);
   --card-edge-hover: rgba(15, 15, 19, 0.18);
   --card-fill: rgba(255, 255, 255, 0.6);
@@ -610,6 +627,14 @@ body:has(> .call-dock) > .settings-backdrop[data-ownbase-modal] {
     --color-syntax-punctuation: #4e4f57;
     --color-syntax-added: #007134;
     --color-syntax-removed: #c2272d;
+    --color-group-red: #c92f33;
+    --color-group-orange: #c16300;
+    --color-group-yellow: #947b00;
+    --color-group-green: #2f8d39;
+    --color-group-teal: #008989;
+    --color-group-blue: #106dce;
+    --color-group-purple: #8347cf;
+    --color-group-pink: #c63288;
     --card-edge: rgba(15, 15, 19, 0.09);
     --card-edge-hover: rgba(15, 15, 19, 0.18);
     --card-fill: rgba(255, 255, 255, 0.6);
@@ -672,6 +697,14 @@ body:has(> .call-dock) > .settings-backdrop[data-ownbase-modal] {
   --color-syntax-punctuation: #b9bac0;
   --color-syntax-added: #5adc83;
   --color-syntax-removed: #fc7a73;
+  --color-group-red: #f66d67;
+  --color-group-orange: #f99549;
+  --color-group-yellow: #e9c944;
+  --color-group-green: #68cb6e;
+  --color-group-teal: #31c8c9;
+  --color-group-blue: #59a0f9;
+  --color-group-purple: #b082f7;
+  --color-group-pink: #f072b3;
   --sheen: inset 0 1px 0 rgb(255 255 255 / 0.06);
   --shadow-float:
     0 0 0 1px rgb(0 0 0 / 0.04), 0 2px 4px -1px rgb(0 0 0 / 0.18),
@@ -2155,6 +2188,32 @@ textarea::placeholder {
   box-shadow: var(--sheen);
 }
 
+/* A user group's colour dot (K33), filled here rather than by a class each. */
+.group-dot[data-group-color="red"] {
+  background: var(--color-group-red);
+}
+.group-dot[data-group-color="orange"] {
+  background: var(--color-group-orange);
+}
+.group-dot[data-group-color="yellow"] {
+  background: var(--color-group-yellow);
+}
+.group-dot[data-group-color="green"] {
+  background: var(--color-group-green);
+}
+.group-dot[data-group-color="teal"] {
+  background: var(--color-group-teal);
+}
+.group-dot[data-group-color="blue"] {
+  background: var(--color-group-blue);
+}
+.group-dot[data-group-color="purple"] {
+  background: var(--color-group-purple);
+}
+.group-dot[data-group-color="pink"] {
+  background: var(--color-group-pink);
+}
+
 /*
  * Windows' contrast themes (forced colours) draw every background as the
  * window's own colour, so what is chosen or open, which is shown by a lighter
@@ -2183,6 +2242,14 @@ textarea::placeholder {
    */
   code [class*="text-syntax-"] {
     color: CanvasText;
+  }
+  /*
+   * A group's colour dot (K33) keeps its colour, ringed in the theme's text
+   * colour so it shows on whatever the theme paints behind it.
+   */
+  .group-dot {
+    forced-color-adjust: none;
+    outline: 1px solid CanvasText;
   }
   /* A switch drawn as a track and a thumb: both kept, in the theme's colours. */
   input[role="switch"] + span {

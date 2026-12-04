@@ -3,6 +3,7 @@ import {
   ACCESS_POLICIES,
   APP_RECEIVE,
   APP_SCOPES,
+  GROUP_COLORS,
   NOTIFY_LEVELS,
   REPORT_NOTE_MAX,
   REPORT_REASONS,
@@ -55,8 +56,10 @@ import {
   SEARCH_WORDS_MAX,
   STATUS_TEXT_MAX,
   TWO_STEP_CODE_MAX,
+  USER_GROUP_CHANNELS_MAX,
   USER_GROUP_DESCRIPTION_MAX,
   USER_GROUP_NAME_MAX,
+  USER_GROUPS_PER_RULE_MAX,
 } from "./limits.js";
 import { ABOUT_MAX, PHONE_MAX, PRONOUNS_MAX, TITLE_MAX, aboutText, oneLine } from "./profile.js";
 
@@ -368,6 +371,11 @@ export const updateChannelBody = z.object({
   archived: z.boolean().optional(),
   /** Makes it an announcement channel, or opens it to everyone again (K23). */
   whoCanPost: z.enum(["everyone", "managers"]).optional(),
+  /**
+   * The user groups whose people also post while only managers do (K33); it
+   * replaces the whole list. Cleared when everyone may post again.
+   */
+  postGroups: z.array(idSchema).max(USER_GROUPS_PER_RULE_MAX).optional(),
   /** Seconds between one person's messages, one of SLOWMODE_CHOICES; 0 turns it off (K24). */
   slowmodeSeconds: z.literal(SLOWMODE_CHOICES).optional(),
 });
@@ -716,8 +724,14 @@ export const addCustomEmojiQuery = z.object({ name: z.string().max(64) });
 
 export const emojiAddingBody = z.object({ adminsOnly: z.boolean() });
 
-/** Who may do each thing the workspace can keep to its owner and admins (K23); any left out stay. */
-const permissionHolders = z.enum(["everyone", "admins"]);
+/**
+ * Who may do each thing the workspace can keep to its owner and admins (K23),
+ * or to them and the people of some user groups (K33); any left out stay.
+ */
+const permissionHolders = z.union([
+  z.enum(["everyone", "admins"]),
+  z.object({ groups: z.array(idSchema).max(USER_GROUPS_PER_RULE_MAX) }),
+]);
 export const workspacePermissionsBody = z.object({
   createPublicChannels: permissionHolders.optional(),
   createPrivateChannels: permissionHolders.optional(),
@@ -756,12 +770,17 @@ export const RESERVED_HANDLES: readonly string[] = ["here", "channel", "everyone
 export const USER_GROUP_MAX_MEMBERS = 1000;
 
 const groupMemberIds = z.array(idSchema).max(USER_GROUP_MAX_MEMBERS);
+const groupChannelIds = z.array(idSchema).max(USER_GROUP_CHANNELS_MAX);
 
 export const createUserGroupBody = z.object({
   handle: handleSchema,
   name: z.string().trim().min(1).max(USER_GROUP_NAME_MAX),
   description: z.string().trim().max(USER_GROUP_DESCRIPTION_MAX).default(""),
   memberIds: groupMemberIds.default([]),
+  /** Its colour (K33), or none. */
+  color: z.enum(GROUP_COLORS).nullable().default(null),
+  /** Its default channels (K33): people added to it join them. */
+  channelIds: groupChannelIds.default([]),
 });
 
 /** What to change; `memberIds` replaces the whole list. */
@@ -770,6 +789,10 @@ export const updateUserGroupBody = z.object({
   name: z.string().trim().min(1).max(USER_GROUP_NAME_MAX).optional(),
   description: z.string().trim().max(USER_GROUP_DESCRIPTION_MAX).optional(),
   memberIds: groupMemberIds.optional(),
+  /** Its colour (K33); null takes it away. */
+  color: z.enum(GROUP_COLORS).nullable().optional(),
+  /** Its default channels (K33), replacing the whole list. */
+  channelIds: groupChannelIds.optional(),
 });
 
 /** A channel to share with another workspace (K32). */

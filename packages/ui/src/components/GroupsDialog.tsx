@@ -1,14 +1,21 @@
 import { useId, useMemo, useRef, useState } from "react";
 import {
+  GROUP_COLORS,
   HANDLE_MAX,
   HANDLE_MIN,
+  holderGroups,
   isHandle,
+  isRoom,
+  WORKSPACE_PERMISSIONS,
   USER_GROUP_DESCRIPTION_MAX,
   USER_GROUP_NAME_MAX,
   RESERVED_HANDLES,
+  type Channel,
+  type GroupColor,
   type ID,
   type User,
   type UserGroup,
+  type WorkspacePermission,
 } from "@ownbase/protocol";
 import { ApiError } from "@ownbase/client-core";
 import { useClient, useWorkspace } from "../context.js";
@@ -21,6 +28,7 @@ import { buttonClass } from "./Button.js";
 import { useConfirm } from "./Confirm.js";
 import { Dialog, DialogScroll } from "./Dialog.js";
 import { EmptyState } from "./EmptyState.js";
+import { GroupDot } from "./GroupDot.js";
 import { Icon } from "./Icon.js";
 import { Menu } from "./Menu.js";
 import { inputClass, TextField } from "./TextField.js";
@@ -81,6 +89,8 @@ function GroupList({
   const confirm = useConfirm();
   const groups = useWorkspace((s) => s.userGroups);
   const users = useWorkspace((s) => s.users);
+  const permissions = useWorkspace((s) => s.workspacePermissions);
+  const channels = useWorkspace((s) => s.channels);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const sorted = useMemo(
@@ -89,9 +99,10 @@ function GroupList({
   );
 
   async function remove(group: UserGroup) {
+    const holds = groupHolds(group, permissions, channels);
     const go = await confirm({
       title: `Delete @${group.handle}?`,
-      body: `It holds ${groupSize(group)}. Messages that mention it keep the words @${group.handle}, and mentioning it notifies nobody from now on.`,
+      body: `${holds ? `@${group.handle} can ${holds}. Deleting it takes that away. ` : ""}It holds ${groupSize(group)}. Messages that mention it keep the words @${group.handle}, and mentioning it notifies nobody from now on.`,
       confirmLabel: "Delete group",
       destructive: true,
     });
@@ -163,8 +174,9 @@ function GroupList({
                       <Icon name="members" size={16} />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium text-ink">
-                        {group.name}
+                      <span className="flex items-center gap-1.5 text-sm font-medium text-ink">
+                        <GroupDot color={group.color} />
+                        <span className="truncate">{group.name}</span>
                       </span>
                       <span className="block truncate text-[11px] text-ink-faint">
                         <span className="font-mono">@{group.handle}</span>
@@ -246,6 +258,180 @@ export function handleProblem(
   return null;
 }
 
+const PERMISSION_VERBS: Record<WorkspacePermission, string> = {
+  createPublicChannels: "create public channels",
+  createPrivateChannels: "create private channels",
+  notifyChannel: "use @channel and @here",
+  invitePeople: "invite people",
+};
+
+/** "a, b and c". */
+const listed = (items: readonly string[]) =>
+  items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+
+/**
+ * What a group's people may do because of it (K33), said after "can", or null
+ * when it holds nothing: the permissions that name it and the channels it
+ * posts in. Deleting the group takes them away.
+ */
+export function groupHolds(
+  group: UserGroup,
+  permissions: Record<WorkspacePermission, Parameters<typeof holderGroups>[0]>,
+  channels: Record<ID, Channel>,
+): string | null {
+  const things = WORKSPACE_PERMISSIONS.filter((name) =>
+    holderGroups(permissions[name]).includes(group.id),
+  ).map((name) => PERMISSION_VERBS[name]);
+  const posting = Object.values(channels)
+    .filter((channel) => channel.postGroups?.includes(group.id))
+    .map((channel) => `#${channel.name}`)
+    .sort();
+  if (posting.length > 0) things.push(`post in ${listed(posting)}`);
+  return things.length > 0 ? listed(things) : null;
+}
+
+const COLOR_NAMES: Record<GroupColor, string> = {
+  red: "Red",
+  orange: "Orange",
+  yellow: "Yellow",
+  green: "Green",
+  teal: "Teal",
+  blue: "Blue",
+  purple: "Purple",
+  pink: "Pink",
+};
+
+/** A group's colour (K33): none, or one of the fixed set, each a swatch. */
+function ColorChoice({
+  value,
+  onChange,
+}: {
+  value: GroupColor | null;
+  onChange: (color: GroupColor | null) => void;
+}) {
+  const name = useId();
+  const choices: (GroupColor | null)[] = [null, ...GROUP_COLORS];
+  return (
+    <fieldset>
+      <legend className="mb-2 text-[13px] font-medium text-ink-dim">Colour</legend>
+      <div className="flex flex-wrap gap-1.5">
+        {choices.map((color) => {
+          const chosen = value === color;
+          return (
+            <label
+              key={color ?? "none"}
+              title={color ? COLOR_NAMES[color] : "No colour"}
+              className={`flex size-8 cursor-pointer items-center justify-center rounded-full border-2 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-copper ${
+                chosen ? "border-ink" : "border-transparent hover:border-edge"
+              }`}
+            >
+              <input
+                type="radio"
+                name={name}
+                checked={chosen}
+                onChange={() => onChange(color)}
+                className="sr-only"
+                aria-label={color ? COLOR_NAMES[color] : "No colour"}
+              />
+              {color ? (
+                <GroupDot color={color} size={18} />
+              ) : (
+                <Icon name="close" size={14} className="text-ink-faint" />
+              )}
+            </label>
+          );
+        })}
+      </div>
+      <p className="mt-1.5 text-[12px] text-ink-faint">
+        Shown as a dot beside the group in mentions, profiles and settings.
+      </p>
+    </fieldset>
+  );
+}
+
+/**
+ * A group's default channels (K33): people added to the group join them, as
+ * in Slack. Offered: open channels, and private ones this admin is in, since
+ * only from inside can they add people to one.
+ */
+function DefaultChannels({ value, onChange }: { value: ID[]; onChange: (ids: ID[]) => void }) {
+  const selectId = useId();
+  const channels = useWorkspace((s) => s.channels);
+  const memberships = useWorkspace((s) => s.memberships);
+  const chosen = value
+    .map((id) => channels[id])
+    .filter((channel): channel is Channel => !!channel)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const offered = Object.values(channels)
+    .filter(
+      (channel) =>
+        isRoom(channel.type) &&
+        !channel.archived &&
+        !value.includes(channel.id) &&
+        (channel.type === "public" || channel.id in memberships),
+    )
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return (
+    <fieldset>
+      <legend className="mb-2 text-[13px] font-medium text-ink-dim">
+        Default channels <span className="font-normal text-ink-faint">({value.length})</span>
+      </legend>
+      {chosen.length > 0 && (
+        <ul aria-label="Default channels" className="mb-2 space-y-0.5">
+          {chosen.map((channel) => (
+            <li
+              key={channel.id}
+              className="flex items-center gap-2.5 rounded-lg px-2 py-1 text-sm hover:bg-ink/[0.04]"
+            >
+              <Icon
+                name={channel.type === "private" ? "lock" : "hash"}
+                size={14}
+                className="shrink-0 text-ink-faint"
+              />
+              <span className="min-w-0 flex-1 truncate">{channel.name}</span>
+              <button
+                type="button"
+                aria-label={`Remove #${channel.name}`}
+                onClick={() => onChange(value.filter((id) => id !== channel.id))}
+                className="flex size-7 items-center justify-center rounded-md text-ink-faint hover:bg-ink/[0.06] hover:text-ink"
+              >
+                <Icon name="close" size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {offered.length > 0 && (
+        <>
+          <label htmlFor={selectId} className="sr-only">
+            Add a default channel
+          </label>
+          <select
+            id={selectId}
+            value=""
+            onChange={(event) => {
+              if (event.target.value) onChange([...value, event.target.value]);
+            }}
+            className={inputClass("regular")}
+          >
+            <option value="">Add a channel…</option>
+            {offered.map((channel) => (
+              <option key={channel.id} value={channel.id}>
+                #{channel.name}
+                {channel.type === "private" ? " (private)" : ""}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
+      <p className="mt-1.5 text-[12px] text-ink-faint">
+        When you save, everyone in the group joins a channel you add here, and people you add to the
+        group later join all of them. Leaving the group does not take anyone out of a channel.
+      </p>
+    </fieldset>
+  );
+}
+
 function GroupForm({
   group,
   onDone,
@@ -262,6 +448,8 @@ function GroupForm({
   const [typedHandle, setTypedHandle] = useState<string | null>(group ? group.handle : null);
   const [description, setDescription] = useState(group?.description ?? "");
   const [memberIds, setMemberIds] = useState<ID[]>(group?.memberIds ?? []);
+  const [color, setColor] = useState<GroupColor | null>(group?.color ?? null);
+  const [channelIds, setChannelIds] = useState<ID[]>(group?.channelIds ?? []);
   const [tried, setTried] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [handleTakenHere, setHandleTakenHere] = useState<string | null>(null);
@@ -298,8 +486,15 @@ function GroupForm({
       handle !== group.handle ||
       description !== group.description ||
       memberIds.length !== group.memberIds.length ||
-      memberIds.some((id) => !group.memberIds.includes(id))
-    : name.trim() !== "" || description.trim() !== "" || memberIds.length > 0;
+      memberIds.some((id) => !group.memberIds.includes(id)) ||
+      color !== (group.color ?? null) ||
+      channelIds.length !== (group.channelIds ?? []).length ||
+      channelIds.some((id) => !group.channelIds?.includes(id))
+    : name.trim() !== "" ||
+      description.trim() !== "" ||
+      memberIds.length > 0 ||
+      color !== null ||
+      channelIds.length > 0;
 
   /** Back to the list, asking first when something typed would be lost, as closing does. */
   async function leave() {
@@ -327,6 +522,8 @@ function GroupForm({
       name: name.trim(),
       description: description.trim(),
       memberIds,
+      color,
+      channelIds,
     };
     const answer = group
       ? await client.updateUserGroup(group.id, fields)
@@ -427,6 +624,7 @@ function GroupForm({
             maxLength={USER_GROUP_DESCRIPTION_MAX}
             onChange={(event) => setDescription(event.target.value)}
           />
+          <ColorChoice value={color} onChange={setColor} />
           <fieldset>
             <legend className="mb-2 text-[13px] font-medium text-ink-dim">
               People in it <span className="font-normal text-ink-faint">({memberIds.length})</span>
@@ -473,6 +671,7 @@ function GroupForm({
               }}
             />
           </fieldset>
+          <DefaultChannels value={channelIds} onChange={setChannelIds} />
         </div>
       </DialogScroll>
       <div className="dialog-foot flex flex-wrap justify-end gap-2">

@@ -35,6 +35,7 @@ const channelRow = shape({
   slowmode_seconds: "number",
   shared_with: "text?",
   shared_ended: "number",
+  post_groups: "text?",
 });
 type ChannelRow = RowOf<typeof channelRow.columns>;
 const channelIdRow = channelRow.pick("id");
@@ -77,6 +78,13 @@ const sectionRow = shape({ id: "text", name: "text" });
 const idRow = shape({ id: "text" });
 const replyRow = shape({ seq: "number", broadcast: "number" });
 
+/** The groups a `post_groups` cell names (K33). */
+function postGroups(cell: string | null): ID[] {
+  if (!cell) return [];
+  const parsed: unknown = JSON.parse(cell);
+  return Array.isArray(parsed) ? parsed.filter((id): id is ID => typeof id === "string") : [];
+}
+
 function toPrefs(r: RowOf<typeof prefsRow.columns>): ChannelPrefs {
   return {
     notifyLevel: r.notify_level,
@@ -113,6 +121,9 @@ export class ChannelStore {
       archived: r.archived === 1,
       createdAt: r.created_at,
       ...(r.who_can_post === "managers" ? { whoCanPost: "managers" as const } : {}),
+      ...(r.who_can_post === "managers" && postGroups(r.post_groups).length > 0
+        ? { postGroups: postGroups(r.post_groups) }
+        : {}),
       ...(r.slowmode_seconds > 0 ? { slowmodeSeconds: r.slowmode_seconds } : {}),
       ...(r.shared_with !== null
         ? {
@@ -213,6 +224,7 @@ export class ChannelStore {
       description?: string;
       archived?: boolean;
       whoCanPost?: "everyone" | "managers";
+      postGroups?: ID[];
       slowmodeSeconds?: number;
     },
   ): Channel {
@@ -238,6 +250,12 @@ export class ChannelStore {
       sets.push("who_can_post = ?");
       params.push(patch.whoCanPost);
     }
+    // Groups post only while managers alone otherwise would (K33).
+    if (patch.whoCanPost === "everyone" || patch.postGroups !== undefined) {
+      const groups = patch.whoCanPost === "everyone" ? [] : [...new Set(patch.postGroups)];
+      sets.push("post_groups = ?");
+      params.push(groups.length > 0 ? JSON.stringify(groups) : null);
+    }
     if (patch.slowmodeSeconds !== undefined) {
       sets.push("slowmode_seconds = ?");
       params.push(patch.slowmodeSeconds);
@@ -248,6 +266,24 @@ export class ChannelStore {
     // Messages waiting for this channel to reopen can go at the next flush.
     if (patch.archived === false) this.store.scheduled.wakeHeld({ channelId: id });
     return this.get(id)!;
+  }
+
+  /** Takes a deleted group out of every channel's posting list (K33); gives back those it changed. */
+  dropPostGroup(groupId: ID): ID[] {
+    const rows = shape({ id: "text", post_groups: "text" }).all(
+      this.db.prepare("SELECT id, post_groups FROM channels WHERE post_groups IS NOT NULL"),
+    );
+    const changed: ID[] = [];
+    for (const row of rows) {
+      const groups = postGroups(row.post_groups);
+      if (!groups.includes(groupId)) continue;
+      const left = groups.filter((id) => id !== groupId);
+      this.db
+        .prepare("UPDATE channels SET post_groups = ? WHERE id = ?")
+        .run(left.length > 0 ? JSON.stringify(left) : null, row.id);
+      changed.push(row.id);
+    }
+    return changed;
   }
 
   /** Public channels + non-public channels the user belongs to; a guest, public only. */

@@ -17,6 +17,7 @@ import { readerTimeZone, theirTime, useMinute, zoneLabel } from "../lib/localTim
 import { zoneChoices } from "../lib/zoneChoices.js";
 import { useClient, useWorkspace } from "../context.js";
 import { Avatar } from "./Avatar.js";
+import { GroupDot } from "./GroupDot.js";
 import { Modal } from "./Modal.js";
 import { Icon } from "./Icon.js";
 import { avatarColor } from "../lib/format.js";
@@ -287,6 +288,7 @@ export function ProfileDialog(props: {
               </div>
             </section>
           )}
+          <PersonGroups userId={user.id} />
           {user.id !== selfId && !user.isBot && !user.remote && !blockedThem && !gone && (
             <div className="mt-3 border-t border-edge pt-3">
               <FriendActions userId={user.id} />
@@ -356,6 +358,38 @@ export function ProfileDialog(props: {
 }
 
 /** Edit your own name and status, in Account settings. */
+/**
+ * The groups someone is in (K33), each with its colour, so members can see
+ * who holds what the groups hold. A guest is shown no groups.
+ */
+function PersonGroups({ userId }: { userId: ID }) {
+  const groups = useWorkspace((s) => s.userGroups);
+  const theirs = useMemo(
+    () =>
+      Object.values(groups)
+        .filter((group) => group.memberIds.includes(userId))
+        .sort((a, b) => a.handle.localeCompare(b.handle)),
+    [groups, userId],
+  );
+  if (theirs.length === 0) return null;
+  return (
+    <section aria-label="Groups" className="mt-3 border-t border-edge pt-3">
+      <h3 className="mb-1.5 text-[12px] font-semibold text-ink-dim">Groups</h3>
+      <ul className="flex flex-wrap gap-1.5">
+        {theirs.map((group) => (
+          <li
+            key={group.id}
+            title={group.name}
+            className="flex items-center gap-1.5 rounded-md bg-ink/[0.06] px-2 py-0.5 text-[13px] text-ink"
+          >
+            <GroupDot color={group.color} />@{group.handle}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function ProfileForm() {
   const client = useClient();
   const self = useWorkspace((s) => s.self);
