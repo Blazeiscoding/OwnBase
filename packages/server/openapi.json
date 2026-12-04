@@ -2558,8 +2558,32 @@
         "tags": [
           "storage"
         ],
-        "summary": "How much room uploads take and have left, and the largest file the server takes.",
-        "description": "How much room uploads take and have left, and the largest file the server takes.\n\nNeeds a signed-in account.",
+        "summary": "How much room the whole workspace's uploads take and have left, and the largest file the server takes, for the owner and admins (F13).",
+        "description": "How much room the whole workspace's uploads take and have left, and the largest file the server takes, for the owner and admins (F13).\n\nNeeds an administrator or the owner.",
+        "x-access": "admin",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/me/storage": {
+      "get": {
+        "operationId": "getMeStorage",
+        "tags": [
+          "me"
+        ],
+        "summary": "The asker's own uploads (F13): how many and how large, their five largest in conversations they can still read, the largest file the server takes, and whethe…",
+        "description": "The asker's own uploads (F13): how many and how large, their five largest in conversations they can still read, the largest file the server takes, and whether the workspace is running out of room, without its numbers.\n\nNeeds a signed-in account.",
         "x-access": "member",
         "security": [
           {
