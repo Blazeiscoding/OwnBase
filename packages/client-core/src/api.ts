@@ -93,6 +93,10 @@ export class Api {
     return this.http.json(endpoints.storageUsage, {}, { signal });
   }
 
+  myStorageUsage(signal?: AbortSignal) {
+    return this.http.json(endpoints.myStorageUsage, {}, { signal });
+  }
+
   /** An address that downloads the file once, within a minute, by a browser's navigation. */
   async downloadUrl(fileId: ID): Promise<string> {
     const issued = await this.http.json(endpoints.fileDownloadToken, { params: { id: fileId } });

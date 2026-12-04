@@ -2274,7 +2274,8 @@
       "details": [
         "Uploads stream to disk under the storage budget; a picture's size is read from its header.",
         "A download ticket is issued through the router (ticketFor) for the file's path; a ticketed download is an attachment, and access is checked again after the disk is read.",
-        "Blob removals go a page at a time and wait while a backup copies attachments (holdingRemovals); orphaned blobs are queued at startup and abandoned uploads are freed hourly."
+        "Blob removals go a page at a time and wait while a backup copies attachments (holdingRemovals); orphaned blobs are queued at startup and abandoned uploads are freed hourly.",
+        "Storage where it belongs (F13): /api/storage, the workspace's use and limit, is for the owner and admins. /api/me/storage gives anyone their own uploads (FileStore.ownUploads) and only how much room the workspace has left, as plenty, low (80% of the limit) or full."
       ],
       "concepts": ["attachments", "storage budget", "feature module"]
     },
@@ -2284,7 +2285,8 @@
       "summary": "FileStore: files rows, shared files and the file deletion queue with its retry ladder.",
       "details": [
         "A file waiting for a scheduled message is never counted as abandoned.",
-        "A deletion that fails waits longer each time (DELETION_RETRY_MS); an id the server never gives is set aside for good."
+        "A deletion that fails waits longer each time (DELETION_RETRY_MS); an id the server never gives is set aside for good.",
+        "ownUploads counts a person's files on messages that are still there, and lists the largest only from conversations they can still read (F13)."
       ],
       "concepts": ["attachments", "queries"]
     },

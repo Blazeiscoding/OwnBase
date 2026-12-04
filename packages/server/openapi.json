@@ -2566,8 +2566,32 @@
         "tags": [
           "storage"
         ],
-        "summary": "How much room uploads take and have left, and the largest file the server takes.",
-        "description": "How much room uploads take and have left, and the largest file the server takes.\n\nNeeds a signed-in account.",
+        "summary": "How much room the whole workspace's uploads take and have left, and the largest file the server takes, for the owner and admins (F13).",
+        "description": "How much room the whole workspace's uploads take and have left, and the largest file the server takes, for the owner and admins (F13).\n\nNeeds an administrator or the owner.",
+        "x-access": "admin",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/me/storage": {
+      "get": {
+        "operationId": "getMeStorage",
+        "tags": [
+          "me"
+        ],
+        "summary": "The asker's own uploads (F13): how many and how large, their five largest in conversations they can still read, the largest file the server takes, and whethe…",
+        "description": "The asker's own uploads (F13): how many and how large, their five largest in conversations they can still read, the largest file the server takes, and whether the workspace is running out of room, without its numbers.\n\nNeeds a signed-in account.",
         "x-access": "member",
         "security": [
           {
@@ -8074,6 +8098,15 @@
               "managers"
             ]
           },
+          "postGroups": {
+            "maxItems": 25,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
           "slowmodeSeconds": {
             "type": "number",
             "enum": [
@@ -8316,6 +8349,31 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          "color": {
+            "default": null,
+            "nullable": true,
+            "type": "string",
+            "enum": [
+              "red",
+              "orange",
+              "yellow",
+              "green",
+              "teal",
+              "blue",
+              "purple",
+              "pink"
+            ]
+          },
+          "channelIds": {
+            "default": [],
+            "maxItems": 25,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
           }
         },
         "required": [
@@ -8343,6 +8401,29 @@
           },
           "memberIds": {
             "maxItems": 1000,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "color": {
+            "nullable": true,
+            "type": "string",
+            "enum": [
+              "red",
+              "orange",
+              "yellow",
+              "green",
+              "teal",
+              "blue",
+              "purple",
+              "pink"
+            ]
+          },
+          "channelIds": {
+            "maxItems": 25,
             "type": "array",
             "items": {
               "type": "string",
@@ -8874,31 +8955,115 @@
         "type": "object",
         "properties": {
           "createPublicChannels": {
-            "type": "string",
-            "enum": [
-              "everyone",
-              "admins"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "everyone",
+                  "admins"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "groups": {
+                    "maxItems": 25,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  }
+                },
+                "required": [
+                  "groups"
+                ]
+              }
             ]
           },
           "createPrivateChannels": {
-            "type": "string",
-            "enum": [
-              "everyone",
-              "admins"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "everyone",
+                  "admins"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "groups": {
+                    "maxItems": 25,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  }
+                },
+                "required": [
+                  "groups"
+                ]
+              }
             ]
           },
           "notifyChannel": {
-            "type": "string",
-            "enum": [
-              "everyone",
-              "admins"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "everyone",
+                  "admins"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "groups": {
+                    "maxItems": 25,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  }
+                },
+                "required": [
+                  "groups"
+                ]
+              }
             ]
           },
           "invitePeople": {
-            "type": "string",
-            "enum": [
-              "everyone",
-              "admins"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "everyone",
+                  "admins"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "groups": {
+                    "maxItems": 25,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  }
+                },
+                "required": [
+                  "groups"
+                ]
+              }
             ]
           }
         }

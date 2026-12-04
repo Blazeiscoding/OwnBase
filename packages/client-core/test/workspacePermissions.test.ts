@@ -3,6 +3,7 @@ import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { DEFAULT_WORKSPACE_PERMISSIONS } from "@ownbase/protocol";
 import {
   Api,
+  selfGroupIds,
   selfMayCreateChannel,
   selfMayInvite,
   selfMayNotifyChannel,
@@ -103,5 +104,28 @@ describe("an announcement channel", () => {
     await expect.poll(() => member.state.channels[channel.id]?.whoCanPost).toBe("managers");
     expect(selfMayPostIn(member.state, channel.id)).toBe(false);
     expect(selfMayPostIn(owner.state, channel.id)).toBe(true);
+  });
+});
+
+/** User groups as roles (K33): what a member may do follows the groups they are in. */
+describe("permissions held by groups", () => {
+  it("follow the member into and out of the group", async () => {
+    const leads = await owner.createUserGroup({ handle: "leads", name: "Leads" });
+    if (leads instanceof Error) throw leads;
+    await owner.setWorkspacePermissions({ createPublicChannels: { groups: [leads.id] } });
+    const news = await owner.createChannel({ type: "public", name: "news" });
+    if (news instanceof Error) throw news;
+    await owner.updateChannel(news.id, { whoCanPost: "managers", postGroups: [leads.id] });
+    await expect.poll(() => member.state.channels[news.id]?.postGroups).toEqual([leads.id]);
+    await expect
+      .poll(() => member.state.workspacePermissions.createPublicChannels)
+      .toEqual({ groups: [leads.id] });
+    expect(selfMayCreateChannel(member.state, "public")).toBe(false);
+    expect(selfMayPostIn(member.state, news.id)).toBe(false);
+
+    await owner.updateUserGroup(leads.id, { memberIds: [memberId] });
+    await expect.poll(() => selfMayCreateChannel(member.state, "public")).toBe(true);
+    expect(selfMayPostIn(member.state, news.id)).toBe(true);
+    expect(selfGroupIds(member.state)).toEqual([leads.id]);
   });
 });

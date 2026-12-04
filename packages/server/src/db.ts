@@ -1011,6 +1011,19 @@ const MIGRATIONS: string[] = [
   ALTER TABLE users ADD COLUMN remote_peer TEXT;
   ALTER TABLE users ADD COLUMN remote_workspace TEXT;
   `,
+  // K33 — user groups as roles: a group's colour, null for none; its default
+  // channels, which people added to it join; and the groups whose people also
+  // post in an announcement channel, as a JSON array or null. A workspace
+  // permission that names groups is its meta row, "groups:<id>,<id>".
+  `
+  ALTER TABLE user_groups ADD COLUMN color TEXT;
+  CREATE TABLE user_group_channels (
+    group_id TEXT NOT NULL REFERENCES user_groups(id) ON DELETE CASCADE,
+    channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+    PRIMARY KEY (group_id, channel_id)
+  ) WITHOUT ROWID;
+  ALTER TABLE channels ADD COLUMN post_groups TEXT;
+  `,
 ];
 
 /** The schema this build understands. A workspace above it cannot be opened. */

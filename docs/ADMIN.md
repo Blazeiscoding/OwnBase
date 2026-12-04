@@ -79,7 +79,7 @@ these in the command palette.
 ## Workspace settings
 
 **Workspace settings** has these tabs: **General**, **Who can join**,
-**Permissions**, **Welcome** and **GIFs**. The owner of a workspace with an
+**Permissions**, **Welcome**, **GIFs** and **Storage**. The owner of a workspace with an
 Enterprise license also sees **Sign-in** and **Compliance**. Choices save the
 moment you make them, and the window says "Saved". The name, the welcome
 message and the GIF settings are typed, so they have a **Save** button.
@@ -107,6 +107,14 @@ message and the GIF settings are typed, so they have a **Save** button.
   includes. See [A plan's members](DEPLOYMENT.md#a-plans-members).
 - **Download a copy.** Owner only. See
   [History, copies and backups](#history-copies-and-backups).
+
+### Storage
+
+The **Storage** tab shows how much room everyone's files take, the host's limit,
+how much is left and the largest file the server takes. Only the owner and
+admins see these numbers. Members see their own files in **Account settings →
+Your uploads**. When the workspace has used 80% of its limit, Your uploads says
+it is almost out of room, without the numbers.
 
 ### Sign-in and Compliance
 

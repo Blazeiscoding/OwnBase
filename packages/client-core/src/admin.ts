@@ -124,6 +124,11 @@ export class AdminActions {
   }
 
   /** The panels the server's extensions add to Workspace settings (P9). */
+  /** How much room the whole workspace's uploads take and have left (F13). */
+  storageUsage(signal?: AbortSignal) {
+    return answerOf(() => this.api.storageUsage(signal));
+  }
+
   /** What the workspace sends each new member (K26). */
   welcomeMessage() {
     return answerOf(async () => (await this.api.welcomeMessage()).welcome);

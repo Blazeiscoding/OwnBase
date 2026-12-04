@@ -1,5 +1,5 @@
 import {
-  isAdministrator,
+  mayUnder,
   type ID,
   type Invite,
   type InviteStatus,
@@ -380,14 +380,16 @@ export class AccountStore {
   }
 
   /**
-   * Whether the workspace lets someone of `role` invite (K23): a member's
-   * codes stop working while it keeps inviting to its owner and admins, and
-   * work again if it opens inviting back up.
+   * Whether the workspace lets the code's maker invite (K23): a member's
+   * codes stop working while it keeps inviting to its owner and admins, or to
+   * groups they are not in (K33), and work again once it lets them.
    */
-  private membersInvite(role: Role | null): boolean {
-    return (
-      isAdministrator(role) ||
-      this.store.settings.get("workspacePermissions").invitePeople === "everyone"
+  private membersInvite(role: Role | null, userId: ID): boolean {
+    return mayUnder(
+      this.store.settings.get("workspacePermissions"),
+      "invitePeople",
+      role,
+      this.store.groups.idsOf(userId),
     );
   }
 
@@ -401,7 +403,7 @@ export class AccountStore {
         : r.creator_deactivated !== 0
           ? "creator_deactivated"
           : !mayInvite(r.creator_role, r.creator_is_bot ?? 0, r.creator_can_invite) ||
-              !this.membersInvite(r.creator_role)
+              !this.membersInvite(r.creator_role, r.created_by)
             ? "creator_not_permitted"
             : r.expires_at !== null && now > r.expires_at
               ? "expired"

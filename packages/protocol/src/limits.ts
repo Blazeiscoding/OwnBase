@@ -18,6 +18,9 @@ export const CHANNEL_DESCRIPTION_MAX = 500;
 export const GROUP_DM_OTHERS_MAX = 8;
 export const USER_GROUP_NAME_MAX = 80;
 export const USER_GROUP_DESCRIPTION_MAX = 250;
+/** The most groups one permission or one channel's posting names, and default channels one group has (K33). */
+export const USER_GROUPS_PER_RULE_MAX = 25;
+export const USER_GROUP_CHANNELS_MAX = 25;
 export const SEARCH_WORDS_MAX = 200;
 
 /** Whether `text` is a username `handleSchema` takes. */
