@@ -47,15 +47,6 @@ const LazyDroppedEphemerals = lazy(() =>
   messageParts.load().then((module) => ({ default: module.DroppedEphemeralsNotice })),
 );
 
-// A slash command's private answers, fetched as the workspace opens with the
-// other parts only some messages carry.
-const LazyEphemeralRow = lazy(() =>
-  messageParts.load().then((module) => ({ default: module.EphemeralRow })),
-);
-const LazyDroppedEphemerals = lazy(() =>
-  messageParts.load().then((module) => ({ default: module.DroppedEphemeralsNotice })),
-);
-
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 
 interface Anchor {
