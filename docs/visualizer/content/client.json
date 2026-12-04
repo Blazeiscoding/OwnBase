@@ -2898,12 +2898,35 @@
         "The search lists matching settings from settingsSearch in place of the sections. Enter or a click opens the setting's section, scrolls the setting to the middle, focuses its control (or its heading) and marks it briefly for anyone who sees no focus ring. Escape in a filled search clears it; the next one closes the window. A setting whose label sits above its field, as Select and TextField draw it, is marked together with its field.",
         "Choices that save themselves report through savedNote, and the section's title row says \"Saved\" for two seconds in a polite live region that is always present, so it is read out without competing with the section's own status messages.",
         "Uses shared preference stores for notification preview, Enter behavior, appearance and join-muted choice. Calls includes a local microphone check and N04 retry for unreadable call preferences. When I press Enter is a Select.",
-        "Security and Devices change passwords, list/revoke sessions and sign out through the server; Storage displays server usage. Confirmation identifies destructive session changes.",
+        "Security and Devices change passwords, list/revoke sessions and sign out through the server. Confirmation identifies destructive session changes.",
+        "The storage section is Your uploads (F13): YourUploads shows this person's own files. The workspace's numbers moved to Workspace settings, Storage.",
         "The Q03 and Q04 repairs live in the underlying helpers; this dialog only shows their state, including Try again for a composer preference that could not be read.",
         "Security holds TwoStepSettings between Change password and Sign out (E11).",
         "Security lists blocked people after two-step sign-in (E12)."
       ],
       "concepts": ["account settings", "session management", "device preferences", "N04"]
+    },
+    {
+      "path": "packages/ui/src/components/YourUploads.tsx",
+      "plain": "The Your uploads part of Account settings: how many files you have sent and how much room they take, your largest ones to open or delete, and a line when the workspace is running out of room.",
+      "summary": "Each person's own uploads (F13), read from /api/me/storage, with no workspace totals.",
+      "details": [
+        "Says \"You've uploaded N files, X in all.\", or that there are none. The count covers every file on a message still there, including ones in conversations the person can no longer read.",
+        "Your largest files lists up to five, from conversations the person can still read, each with its size, day and conversation. Open goes to its message and closes settings (onOpenMessage). Delete asks first, because a file goes only with the message it was sent in, then deletes that message and loads the list again.",
+        "workspaceRoom comes from the server as plenty, low (80% of the limit) or full, never as numbers. Low and full each get a status line; plenty and no limit get nothing.",
+        "A failed load or delete says why under the list, with Try again."
+      ],
+      "concepts": ["storage", "account settings", "F13"]
+    },
+    {
+      "path": "packages/ui/src/components/WorkspaceStorage.tsx",
+      "plain": "The Storage tab of Workspace settings: how much room everyone's uploads take, the host's limit, what is left and the largest file the server takes.",
+      "summary": "The workspace's attachment storage for its owner and admins (F13), moved here from Account settings.",
+      "details": [
+        "Reads AdminActions.storageUsage (/api/storage). The server refuses it to members with admin_only, so it lives in Workspace settings, which only the owner and admins open.",
+        "Says when storage is full. Refresh storage loads it again, and becomes Retry storage after a failure."
+      ],
+      "concepts": ["storage", "workspace settings", "F13"]
     },
     {
       "path": "packages/ui/src/components/EmailSettings.tsx",
@@ -2956,7 +2979,8 @@
         "When this desktop app hosts the workspace on screen (hostedHere), Who can join says that Open to all in Manage hosting chooses who can join for the public link, and that Manage hosting shows and changes the same setting while the link is open.",
         "On a server without ReadySnapshot.workspaceSettings it shows the name, offers neither control, and says the workspace is changed where it is hosted.",
         "General starts with the workspace icon (UX-60): the current icon or its square, Upload icon, which opens a hidden file input from the keyboard or a touch, and Remove, which asks nothing since uploading again puts it back. A chosen picture goes through prepareIcon and WorkspaceClient.setWorkspaceIcon at once, says Saved, and a refusal is said under the buttons, described by Upload icon, which takes focus. Neither button is ever disabled; aria-disabled marks one while its request runs. A server without ReadySnapshot.workspaceIcon gets no icon part.",
-        "General ends with Link previews (E2): one checkbox, saved the moment it changes through WorkspaceClient.setLinkPreviews, with a plain note that the server reads pages so no device contacts the site, that private addresses are never read, and that turning it off keeps previews already shown. A server without previews leaves it out."
+        "General ends with Link previews (E2): one checkbox, saved the moment it changes through WorkspaceClient.setLinkPreviews, with a plain note that the server reads pages so no device contacts the site, that private addresses are never read, and that turning it off keeps previews already shown. A server without previews leaves it out.",
+        "Storage (F13) draws WorkspaceStorage: the whole workspace's use, limit and largest file size, which only the owner and admins can read."
       ],
       "concepts": ["workspace settings", "join policy", "check on send", "UX-60"]
     },
