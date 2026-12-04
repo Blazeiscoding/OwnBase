@@ -167,6 +167,9 @@ describe("the default for what notifies", () => {
       CREATE INDEX idx_download_tokens_file ON download_tokens(file_id);
       CREATE INDEX idx_download_tokens_session ON download_tokens(session_hash);
     `);
+    db.exec("ALTER TABLE channels DROP COLUMN post_groups");
+    db.exec("DROP TABLE user_group_channels");
+    db.exec("ALTER TABLE user_groups DROP COLUMN color");
     db.exec("ALTER TABLE users DROP COLUMN remote_workspace");
     db.exec("ALTER TABLE users DROP COLUMN remote_peer");
     db.exec("ALTER TABLE channels DROP COLUMN shared_ended");

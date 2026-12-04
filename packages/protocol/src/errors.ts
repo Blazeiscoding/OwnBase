@@ -186,6 +186,7 @@ export const ERROR_CODES = [
   // User groups
   "group_not_found",
   "invalid_group_member",
+  "invalid_group_channel",
 
   // Copies of the workspace
   "copies_unavailable",
