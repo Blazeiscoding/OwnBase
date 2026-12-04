@@ -67,7 +67,7 @@ const message = (over: Partial<Message> = {}): Message => ({
   actions: [],
   ...over,
 });
-const ON: AiOn = { summaries: true, translation: true };
+const ON: AiOn = { summaries: true, translation: true, notes: false };
 
 const platform: Platform = {
   kind: "web",
@@ -142,6 +142,8 @@ describe("Workspace settings, AI", () => {
     keySaved: false,
     summaries: true,
     translation: true,
+    transcriptionAddress: null,
+    transcriptionModel: "",
   };
 
   async function open(settings = kept) {
@@ -154,6 +156,8 @@ describe("Workspace settings, AI", () => {
       keySaved: body.key === undefined ? settings.keySaved : body.key !== "",
       summaries: body.summaries,
       translation: body.translation,
+      transcriptionAddress: body.transcriptionAddress || null,
+      transcriptionModel: body.transcriptionModel ?? "",
     }));
     const test = vi
       .spyOn(aiFor(client), "test")
@@ -267,7 +271,7 @@ describe("what exists only while AI is on", () => {
     rerender(tree(client, <MessageItem message={{ ...root, userId: sam.id }} compact={false} />));
     expect(await moreItems(user)).not.toContain("Translate");
 
-    act(() => client.store.setState({ ai: { summaries: true, translation: false } }));
+    act(() => client.store.setState({ ai: { summaries: true, translation: false, notes: false } }));
     rerender(tree(client, <MessageItem message={root} compact={false} />));
     expect(await moreItems(user)).not.toContain("Translate");
 
@@ -311,7 +315,7 @@ describe("what exists only while AI is on", () => {
     await user.click(within(open.menu).getByRole("menuitem", { name: "Summarise unread" }));
     expect(onSummarise).toHaveBeenLastCalledWith(5);
 
-    act(() => client.store.setState({ ai: { summaries: false, translation: true } }));
+    act(() => client.store.setState({ ai: { summaries: false, translation: true, notes: false } }));
     open = await items();
     expect(open.names.some((name) => name?.startsWith("Summarise"))).toBe(false);
   });

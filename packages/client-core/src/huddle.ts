@@ -387,6 +387,15 @@ export class HuddleSession {
     return this.mic?.stream ?? null;
   }
 
+  /**
+   * This side's own microphone while it goes out, for call notes (K30b):
+   * nothing while muted, deafened or push to talk's key is up.
+   */
+  notesVoice(): MediaStreamTrack | null {
+    if (this.destroyed || !this.sendingVoice) return null;
+    return this.localStream?.getAudioTracks()[0] ?? null;
+  }
+
   /** Whether the microphone goes out at all: not while muted, nor while push to talk's key is up. */
   private get sendingVoice(): boolean {
     return !this.muted && (!this.pushToTalk || this.talkHeld);

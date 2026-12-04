@@ -129,6 +129,7 @@ function state(over: Partial<WorkspaceState> = {}): WorkspaceState {
     draftTimes: {},
     huddles: {},
     rings: {},
+    huddleNotes: {},
     ringNotice: null,
     ephemerals: {},
     ephemeralsDropped: {},

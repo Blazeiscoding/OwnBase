@@ -475,6 +475,7 @@ export class WorkspaceClient {
       saved,
       huddles: snap.huddles,
       rings: Object.fromEntries(snap.huddleRings.map((ring) => [ring.channelId, ring])),
+      huddleNotes: Object.fromEntries((snap.huddleNotes ?? []).map((n) => [n.channelId, n])),
       friends: snap.friends,
       blocked: snap.blocked,
       keywords: snap.keywords,
@@ -895,6 +896,14 @@ export class WorkspaceClient {
       case "huddle.ask.refused":
         this.calls.askRefused(event);
         break;
+      case "huddle.notes": {
+        const huddleNotes = { ...s.huddleNotes };
+        if (event.notes) huddleNotes[event.channelId] = event.notes;
+        else delete huddleNotes[event.channelId];
+        this.store.setState({ huddleNotes });
+        this.calls.notesChanged();
+        break;
+      }
       case "huddle.moved":
         this.calls.moved(event);
         break;

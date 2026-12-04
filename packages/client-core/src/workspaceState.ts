@@ -7,6 +7,7 @@ import type {
   ChannelRemoval,
   CustomEmoji,
   Friendship,
+  HuddleNotes,
   HuddleRing,
   ID,
   MemberNotice,
@@ -239,6 +240,8 @@ export interface WorkspaceState extends MessageCache {
    * of, calling or called, while it rings (E10).
    */
   rings: Record<ID, HuddleRing>;
+  /** Calls taking notes (K30b), by conversation. */
+  huddleNotes: Record<ID, HuddleNotes>;
   /** Private replies per channel, newest last, within EPHEMERAL_LIMITS. */
   ephemerals: Record<ID, EphemeralMessage[]>;
   /** channelId -> private replies let go there to stay within the limits. */
@@ -328,6 +331,7 @@ export const initialState: WorkspaceState = {
   draftTimes: {},
   huddles: {},
   rings: {},
+  huddleNotes: {},
   huddle: null,
   huddleEnded: null,
   ringNotice: null,
