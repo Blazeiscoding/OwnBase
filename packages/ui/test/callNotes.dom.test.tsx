@@ -58,6 +58,7 @@ function call(state: { notes?: HuddleNotes; offered?: boolean; inCall?: string[]
       localCameraStream: null,
       localScreenStream: null,
       speaking: false,
+      micLost: false,
       peers: [],
     },
   });
