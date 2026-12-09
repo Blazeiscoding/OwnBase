@@ -60,7 +60,8 @@ export function plan(caches, { openPulls, branches }) {
     const name = family(cache.key);
     if (!name) continue;
     const kept = newest.get(name);
-    if (!kept || Date.parse(cache.created_at) > Date.parse(kept.created_at)) newest.set(name, cache);
+    if (!kept || Date.parse(cache.created_at) > Date.parse(kept.created_at))
+      newest.set(name, cache);
   }
   for (const cache of main) {
     const name = family(cache.key);
@@ -98,7 +99,9 @@ async function api(path, init = {}) {
 async function all(path, pick) {
   const items = [];
   for (let page = 1; ; page++) {
-    const batch = pick(await api(`${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`));
+    const batch = pick(
+      await api(`${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`),
+    );
     items.push(...batch);
     if (batch.length < 100) return items;
   }
@@ -124,7 +127,9 @@ async function main() {
   for (const { cache, reason } of doomed) {
     if (!dryRun) await api(`repos/${repo}/actions/caches/${cache.id}`, { method: "DELETE" });
     freed += cache.size_in_bytes;
-    console.log(`${dryRun ? "Would delete" : "Deleted"} ${megabytes(cache.size_in_bytes).padStart(7)}  ${cache.ref}  ${cache.key}  (${reason})`);
+    console.log(
+      `${dryRun ? "Would delete" : "Deleted"} ${megabytes(cache.size_in_bytes).padStart(7)}  ${cache.ref}  ${cache.key}  (${reason})`,
+    );
   }
   console.log(
     `${caches.length} caches, ${megabytes(total)}; ${dryRun ? "would delete" : "deleted"} ${doomed.length}, ${megabytes(freed)}; ${megabytes(total - freed)} left`,

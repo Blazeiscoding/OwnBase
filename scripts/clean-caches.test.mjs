@@ -29,7 +29,10 @@ test("family drops a trailing hash or version pair, and nothing else", () => {
   assert.equal(family("electron-macOS-ARM64-45.3.4_26.18.0"), "electron-macOS-ARM64");
   assert.equal(family(`node-cache-Linux-x64-pnpm-${LOCK_A}`), "node-cache-Linux-x64-pnpm");
   assert.equal(family(`codeql-trap-1-2.27.6-javascript-${SHA}`), "codeql-trap-1-2.27.6-javascript");
-  assert.equal(family(`turbo-Linux-X64-node-v24.22.3-${LOCK_A}-unit-ui-1-${SHA}`), `turbo-Linux-X64-node-v24.22.3-${LOCK_A}-unit-ui-1`);
+  assert.equal(
+    family(`turbo-Linux-X64-node-v24.22.3-${LOCK_A}-unit-ui-1-${SHA}`),
+    `turbo-Linux-X64-node-v24.22.3-${LOCK_A}-unit-ui-1`,
+  );
   assert.equal(family("docker.io--tonistiigi--binfmt-latest-linux-x64"), null);
   assert.equal(family("index-container-image-1-f921bd05#110"), null);
   assert.equal(family("buildkit-blob-1-sha256:05e1e088b14f6d5fdcff1efbaef5dea30e51a"), null);
@@ -43,13 +46,24 @@ test("a closed pull request's caches go, an open one's stay", () => {
     cache("refs/pull/573/merge", `electron-Windows-X64-${LOCK_B}`, at(0)),
   ];
   const doomed = plan(caches, { openPulls: new Set([573]), branches: new Set(["main"]) });
-  assert.deepEqual(doomed.map(({ cache }) => cache.ref).sort(), ["refs/pull/571/merge", "refs/pull/571/merge", "refs/pull/572/head"]);
+  assert.deepEqual(doomed.map(({ cache }) => cache.ref).sort(), [
+    "refs/pull/571/merge",
+    "refs/pull/571/merge",
+    "refs/pull/572/head",
+  ]);
   assert.match(doomed[0].reason, /#571 is closed/);
 });
 
 test("a deleted branch's caches go, a live branch's stay", () => {
-  const caches = [cache("refs/heads/gone", "a", at(0)), cache("refs/heads/live", "b", at(0)), cache("refs/tags/v1", "c", at(0))];
-  assert.deepEqual(keys(plan(caches, { openPulls: new Set(), branches: new Set(["main", "live"]) })), ["a"]);
+  const caches = [
+    cache("refs/heads/gone", "a", at(0)),
+    cache("refs/heads/live", "b", at(0)),
+    cache("refs/tags/v1", "c", at(0)),
+  ];
+  assert.deepEqual(
+    keys(plan(caches, { openPulls: new Set(), branches: new Set(["main", "live"]) })),
+    ["a"],
+  );
 });
 
 test("on main only the newest entry of each name stays", () => {
@@ -84,9 +98,18 @@ test("on main a BuildKit blob goes only when the latest image build did not use 
     cache(MAIN, "buildkit-blob-1-sha256:new", build - 120_000),
     cache(MAIN, "buildkit-blob-1-sha256:edge", at(0), build - BUILD_WINDOW_MS),
   ];
-  assert.deepEqual(keys(plan(caches, nothingOpen)), ["buildkit-blob-1-sha256:old-deps", "buildkit-blob-1-sha256:per-commit"]);
+  assert.deepEqual(keys(plan(caches, nothingOpen)), [
+    "buildkit-blob-1-sha256:old-deps",
+    "buildkit-blob-1-sha256:per-commit",
+  ]);
   // A pull request's blobs are not main's: they go with the pull request.
-  assert.deepEqual(plan([cache("refs/pull/9/merge", "buildkit-blob-1-sha256:x", at(0))], { openPulls: new Set([9]), branches: new Set() }), []);
+  assert.deepEqual(
+    plan([cache("refs/pull/9/merge", "buildkit-blob-1-sha256:x", at(0))], {
+      openPulls: new Set([9]),
+      branches: new Set(),
+    }),
+    [],
+  );
 });
 
 test("with no index on main no blob is judged", () => {
@@ -94,7 +117,8 @@ test("with no index on main no blob is judged", () => {
 });
 
 test("the Electron cache key names both versions, as one segment the clean-up replaces", () => {
-  const lock = "packages:\n\n  app-builder-lib@26.18.0:\n    resolution: {}\n\n  electron-builder@26.18.0:\n\n  electron@45.3.4:\n";
+  const lock =
+    "packages:\n\n  app-builder-lib@26.18.0:\n    resolution: {}\n\n  electron-builder@26.18.0:\n\n  electron@45.3.4:\n";
   assert.deepEqual(lockedVersions(lock), { electron: "45.3.4", builder: "26.18.0" });
   const key = electronCacheKey(lock, "Windows", "X64");
   assert.equal(key, "electron-Windows-X64-45.3.4_26.18.0");
@@ -104,5 +128,8 @@ test("the Electron cache key names both versions, as one segment the clean-up re
 
 test("the Electron cache key reads this repository's lockfile", () => {
   const lock = readFileSync(new URL("../pnpm-lock.yaml", import.meta.url), "utf8");
-  assert.match(electronCacheKey(lock, "Linux", "X64"), /^electron-Linux-X64-\d+\.\d+\.\d+_\d+\.\d+\.\d+$/);
+  assert.match(
+    electronCacheKey(lock, "Linux", "X64"),
+    /^electron-Linux-X64-\d+\.\d+\.\d+_\d+\.\d+\.\d+$/,
+  );
 });
