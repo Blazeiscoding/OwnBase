@@ -28,6 +28,12 @@ on:
       - ".github/workflows/container.yml"
       - "!**/*.md"
   workflow_dispatch:
+    inputs:
+      save-cache:
+        # Release saves the dependency layers on main; this tries that by hand.
+        description: Save the dependency layers to the Actions cache
+        type: boolean
+        default: false
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -42,3 +48,5 @@ jobs:
         with:
           node-version: 24
       - uses: ./.github/actions/container-image
+        with:
+          save-cache: ${{ inputs.save-cache == true }}

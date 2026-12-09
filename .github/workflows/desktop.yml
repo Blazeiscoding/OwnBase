@@ -25,6 +25,7 @@ on:
       - "scripts/desktop-ci-mode*.mjs"
       - "scripts/check-desktop-archive*.mjs"
       - "scripts/build-identity*.mjs"
+      - "scripts/electron-cache-key.mjs"
       - "tests/e2e/fresh*.ts"
       - "scripts/check-web-precompressed*.mjs"
       - ".github/workflows/desktop.yml"
@@ -62,15 +63,20 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - name: Cache Electron and packaging tools
-        uses: actions/cache@v6
+      # Keyed on the Electron and electron-builder versions, not the whole
+      # lockfile. Only release.yml saves these, on main; a pull request
+      # restores main's entry and saves none. There are no restore-keys: an
+      # older entry restored here carried its old downloads into every new one.
+      - name: Name the Electron cache
+        id: electron-key
+        run: node scripts/electron-cache-key.mjs
+      - name: Restore Electron and packaging tools
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/AppData/Local/electron/Cache
             ~/AppData/Local/electron-builder/Cache
-          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: |
-            electron-${{ runner.os }}-${{ runner.arch }}-
+          key: ${{ steps.electron-key.outputs.key }}
       - run: pnpm install --frozen-lockfile
       - name: Select packaging coverage
         id: packaging
@@ -112,15 +118,17 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - name: Cache Electron and packaging tools
-        uses: actions/cache@v6
+      # As in the windows job: main's entry, restored only.
+      - name: Name the Electron cache
+        id: electron-key
+        run: node scripts/electron-cache-key.mjs
+      - name: Restore Electron and packaging tools
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.cache/electron
             ~/.cache/electron-builder
-          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: |
-            electron-${{ runner.os }}-${{ runner.arch }}-
+          key: ${{ steps.electron-key.outputs.key }}
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck:automation
       - run: pnpm --filter @ownbase/desktop package --linux --dir

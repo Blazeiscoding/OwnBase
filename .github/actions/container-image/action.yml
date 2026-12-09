@@ -12,6 +12,12 @@ inputs:
     description: Where to write the OCI archive, outside the build context; the runner's temporary folder if empty.
     required: false
     default: ""
+  save-cache:
+    description: >-
+      "true" to save the dependency stage's layers to the Actions cache. Only
+      main's release does, so pull requests restore them and save nothing.
+    required: false
+    default: "false"
 outputs:
   archive:
     description: The OCI archive's path.
@@ -34,11 +40,12 @@ runs:
       id: epoch
       shell: bash
       run: echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
-    # Layers, the dependency stage among them, are kept in this repository's
-    # Actions cache under one scope, so a run whose lockfile is unchanged
-    # reuses them (REV-08). GitHub evicts the oldest past the repository's
-    # cache limit, and a new lockfile replaces the stage rather than adding
-    # to it.
+    # The dependency stage's layers come from this repository's Actions cache,
+    # under one scope, so a run whose lockfile is unchanged reuses them
+    # (REV-08). The builds here only read it. Saving the build stage too, as
+    # they once did, wrote about 177 MB of blobs on every image build that no
+    # later build could use, since that stage starts by copying the whole
+    # checkout. The last step saves the dependency stage alone, when asked.
     - name: Build for linux/amd64 and load it to test
       uses: docker/build-push-action@v7
       with:
@@ -56,7 +63,6 @@ runs:
         tags: ownbase:local
         load: true
         cache-from: type=gha,scope=container-image
-        cache-to: type=gha,scope=container-image,mode=max
     - name: Smoke test
       shell: bash
       run: node tests/docker-smoke.mjs
@@ -93,7 +99,6 @@ runs:
         sbom: false
         outputs: type=oci,dest=${{ steps.where.outputs.archive }}
         cache-from: type=gha,scope=container-image
-        cache-to: type=gha,scope=container-image,mode=max
     - name: Check the archive holds the tested image
       id: check
       shell: bash
@@ -106,3 +111,23 @@ runs:
     - name: Build cache size
       shell: bash
       run: docker buildx du | tail -n 3
+    # The builds above made these layers already, so this builds nothing and
+    # only exports them. The build arguments and SOURCE_DATE_EPOCH match the
+    # first build's, or its layers would not match (see the reuse test).
+    - name: Save the dependency stage to the cache
+      if: inputs.save-cache == 'true'
+      uses: docker/build-push-action@v7
+      with:
+        context: .
+        file: docker/Dockerfile
+        target: deps
+        platforms: linux/amd64
+        build-args: |
+          GITHUB_SHA=${{ github.sha }}
+          OWNBASE_VERSION=${{ inputs.version }}
+          SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.epoch }}
+        provenance: false
+        sbom: false
+        outputs: type=cacheonly
+        cache-from: type=gha,scope=container-image
+        cache-to: type=gha,scope=container-image,mode=max
