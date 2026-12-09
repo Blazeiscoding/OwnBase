@@ -84,6 +84,8 @@ jobs:
         run: node --test scripts/soak-cast.test.mjs
       - name: Test the product name check
         run: node --test scripts/check-product-name.test.mjs
+      - name: Test the cache clean-up
+        run: node --test scripts/clean-caches.test.mjs
       # On an atlas it builds from this checkout. The copy in docs/ is the
       # Atlas workflow's to rebuild, after the merge.
       - name: Test the project atlas generator
