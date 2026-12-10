@@ -1024,6 +1024,18 @@ const MIGRATIONS: string[] = [
   ) WITHOUT ROWID;
   ALTER TABLE channels ADD COLUMN post_groups TEXT;
   `,
+  // Deleting a message makes SQLite look for rows that point at it in every
+  // table with a key to messages(id). Without an index that look is a scan of
+  // the whole table per message, so a retention pass of 5,000 messages over
+  // 200k took 28 s with the event loop held. (channel_id, seq) serves read
+  // marks and opening at the first unread, which scanned the whole channel.
+  `
+  CREATE INDEX idx_message_requests_message ON message_requests(message_id);
+  CREATE INDEX idx_saved_items_message ON saved_items(message_id);
+  CREATE INDEX idx_pins_message ON pins(message_id);
+  CREATE INDEX idx_message_reports_message ON message_reports(message_id);
+  CREATE INDEX idx_messages_channel_seq ON messages(channel_id, seq);
+  `,
 ];
 
 /** The schema this build understands. A workspace above it cannot be opened. */
