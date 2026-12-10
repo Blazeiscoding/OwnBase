@@ -1,4 +1,4 @@
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync, statfsSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 /**
@@ -21,6 +21,7 @@ export class StorageBudget {
   constructor(
     directory: string | null,
     readonly limitBytes: number | null,
+    private readonly floor: DiskFloor | null = null,
   ) {
     if (directory)
       for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -33,6 +34,7 @@ export class StorageBudget {
 
   reserve(id: string, bytes: number): boolean {
     if (this.limitBytes !== null && bytes > this.limitBytes - this.usedBytes) return false;
+    if (this.floor && !this.floor.take(bytes)) return false;
     this.files.set(id, (this.files.get(id) ?? 0) + bytes);
     this.usedBytes += bytes;
     return true;
@@ -51,5 +53,58 @@ export class StorageBudget {
   release(id: string): void {
     this.usedBytes -= this.files.get(id) ?? 0;
     this.files.delete(id);
+  }
+}
+
+/** The free space kept when the host sets none: 1 GiB, or 2% of a larger disk. */
+export function defaultFloorBytes(totalBytes: number): number {
+  return Math.max(2 ** 30, Math.ceil(totalBytes * 0.02));
+}
+
+/** The parts of `statfsSync` the floor reads, so a test can stand in for the disk. */
+export type DiskStat = (path: string) => { bavail: number; blocks: number; bsize: number };
+
+/**
+ * Keeps free space on the disk that holds the workspace, so uploads cannot
+ * fill it and stop every database write with it: messages, read marks,
+ * sign-ins and backups all need room. Uploads are refused while chat goes on.
+ *
+ * Asking the disk for every 64 KiB chunk would cost a system call per chunk,
+ * so its answer is kept for a second, less what was taken since.
+ */
+export class DiskFloor {
+  private stat: { at: number; free: number; floor: number } | null = null;
+  private takenSinceStat = 0;
+
+  /** `minFreeBytes` undefined keeps `defaultFloorBytes`. */
+  constructor(
+    private readonly directory: string,
+    private readonly minFreeBytes: number | undefined,
+    private readonly statfs: DiskStat = statfsSync,
+    private readonly now: () => number = Date.now,
+    private readonly maxAgeMs = 1000,
+  ) {}
+
+  /** Whether `bytes` more still leaves the floor free; if so, counts them. */
+  take(bytes: number): boolean {
+    const at = this.now();
+    if (!this.stat || at - this.stat.at >= this.maxAgeMs) {
+      try {
+        const disk = this.statfs(this.directory);
+        const total = disk.blocks * disk.bsize;
+        this.stat = {
+          at,
+          free: disk.bavail * disk.bsize,
+          floor: this.minFreeBytes ?? defaultFloorBytes(total),
+        };
+      } catch {
+        // A disk that cannot say how full it is refuses nothing on that account.
+        this.stat = { at, free: Infinity, floor: 0 };
+      }
+      this.takenSinceStat = 0;
+    }
+    if (this.stat.free - this.takenSinceStat - bytes < this.stat.floor) return false;
+    this.takenSinceStat += bytes;
+    return true;
   }
 }

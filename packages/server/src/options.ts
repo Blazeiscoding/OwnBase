@@ -35,6 +35,12 @@ export interface ServerOptions {
   /** Attachment storage cap in bytes, including pending uploads. Zero/omitted is unlimited. */
   maxStorageBytes?: number;
   /**
+   * Free space kept on the disk that holds the workspace: an upload that would
+   * leave less is refused, so the database always has room. Omitted keeps
+   * 1 GiB or 2% of the disk, whichever is more; zero turns it off.
+   */
+  minFreeDiskBytes?: number;
+  /**
    * How long an upload may sit unattached before it counts as abandoned.
    * Default 24 hours. Must outlast the gap between choosing a file and sending
    * it, including a client that is offline in between.

@@ -200,6 +200,12 @@ async function startWorkspaceServer(
   ) {
     throw new Error("maxStorageBytes must be a non-negative safe integer");
   }
+  if (
+    opts.minFreeDiskBytes !== undefined &&
+    (!Number.isSafeInteger(opts.minFreeDiskBytes) || opts.minFreeDiskBytes < 0)
+  ) {
+    throw new Error("minFreeDiskBytes must be a non-negative safe integer");
+  }
   // Zero would sweep uploads the moment they land, taking working ones with it.
   if (
     opts.abandonedUploadTtlMs !== undefined &&

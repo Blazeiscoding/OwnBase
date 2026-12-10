@@ -43,6 +43,8 @@ export function notConnected(): ApiError {
 export function refusalReason(error: ApiError): string | null {
   if (error.code === "network_error") return "Check your connection and try again.";
   if (error.code === "too_many_requests") return "Wait a moment, then try again.";
+  if (error.code === "disk_full")
+    return "The workspace's server is out of disk space. Ask whoever hosts it to free some.";
   if (error.status >= 500)
     return "The workspace's server ran into a problem. Try again in a moment.";
   const text = error.message === error.code ? "" : error.message.trim();

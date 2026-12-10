@@ -492,6 +492,11 @@ ${extensions.map((extension) => `\n${extension.help.replace(/\n+$/, "")}\n`).joi
     flagOrEnv(values, "storage-limit-mb", envSetting),
     0,
   );
+  const minFreeDiskRaw = flagOrEnv(values, "min-free-disk-mb", envSetting);
+  const minFreeDiskMb =
+    minFreeDiskRaw === undefined
+      ? undefined
+      : numericOption("--min-free-disk-mb", minFreeDiskRaw, 0);
   const abandonedUploadHours = numericOption(
     "--abandoned-upload-hours",
     flagOrEnv(values, "abandoned-upload-hours", envSetting),
@@ -631,6 +636,9 @@ ${extensions.map((extension) => `\n${extension.help.replace(/\n+$/, "")}\n`).joi
   const server = await createWorkspaceServer({
     dataDir: resolve(values.data),
     maxStorageBytes: Math.round(storageLimitMb * 1024 * 1024),
+    ...(minFreeDiskMb === undefined
+      ? {}
+      : { minFreeDiskBytes: Math.round(minFreeDiskMb * 1024 * 1024) }),
     abandonedUploadTtlMs: Math.round(abandonedUploadHours * 3600_000),
     retentionDays,
     scheduledBackups,

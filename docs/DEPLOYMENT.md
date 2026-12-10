@@ -1506,6 +1506,15 @@ once the cleanup worker runs.
 Members can see usage under Account settings, including how much is left and the
 per-file maximum. `0` means unlimited, which is the default.
 
+Whatever the cap, uploads never take the last of the disk. Attachments share it
+with the database, and a full disk stops every write, messages included. So an
+upload that would leave less than 1 GiB free, or 2% of a disk larger than 50 GiB,
+is refused with the same `507`, while messages keep working. Set the floor in MiB
+with `--min-free-disk-mb` or `OWNBASE_MIN_FREE_DISK_MB`; `0` turns it off. The
+desktop app keeps the default floor when it hosts a workspace. If the database
+still finds the disk full, requests answer `507` with `disk_full` rather than a
+bare `500`, and the server's log says so.
+
 An attachment chosen and then thought better of would otherwise hold its bytes
 forever. Uploads never attached to a message are freed after 24 hours, tunable
 with `--abandoned-upload-hours` or `OWNBASE_ABANDONED_UPLOAD_HOURS`.

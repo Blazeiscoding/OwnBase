@@ -133,6 +133,7 @@ export const ERROR_CODES = [
   "word_not_allowed",
 
   // Files, pictures and storage
+  "disk_full",
   "file_not_found",
   "file_too_large",
   "icon_too_large",

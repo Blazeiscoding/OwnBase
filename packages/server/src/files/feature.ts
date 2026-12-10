@@ -15,7 +15,7 @@ import { requireChannelAccess, type ServerContext } from "../core/context.js";
 import { HttpError } from "../httpError.js";
 import { ulid } from "../ids.js";
 import { imageSize } from "../imageSize.js";
-import { StorageBudget } from "../storageBudget.js";
+import { DiskFloor, StorageBudget } from "../storageBudget.js";
 
 /** Upload size limit when the host sets none: 100 MB. */
 export const maxFileSizeOf = (opts: { maxFileSize?: number }) =>
@@ -30,7 +30,11 @@ export function registerFiles(ctx: ServerContext) {
   const filesDir = opts.dataDir === ":memory:" ? null : join(opts.dataDir, "files");
   if (filesDir) mkdirSync(filesDir, { recursive: true });
   const blobPath = (fileId: string) => join(filesDir!, fileId);
-  const storage = new StorageBudget(filesDir, opts.maxStorageBytes || null);
+  const storage = new StorageBudget(
+    filesDir,
+    opts.maxStorageBytes || null,
+    filesDir && opts.minFreeDiskBytes !== 0 ? new DiskFloor(filesDir, opts.minFreeDiskBytes) : null,
+  );
   const abandonedUploadTtlMs = opts.abandonedUploadTtlMs ?? 24 * 3600_000;
 
   /** Removals taken per turn; a full page means more may be due, taken on the next turn. */

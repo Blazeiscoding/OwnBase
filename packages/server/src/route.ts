@@ -141,6 +141,18 @@ function slackToken(req: FastifyRequest): string | null {
  * checks their access, validates the params, query and body, and answers
  * every refusal in one shape, `{ error, message }` with its status.
  */
+/**
+ * Whether `err` says the disk (or the database's own size cap) is full:
+ * node:sqlite's SQLITE_FULL, primary code 13 under any extended one, or a
+ * file write's ENOSPC.
+ */
+export function isDiskFull(err: unknown): boolean {
+  if (typeof err !== "object" || err === null) return false;
+  const { code, errcode } = err as { code?: unknown; errcode?: unknown };
+  if (code === "ENOSPC") return true;
+  return code === "ERR_SQLITE_ERROR" && typeof errcode === "number" && (errcode & 0xff) === 13;
+}
+
 export function createRouter(opts: RouterOptions): Router {
   const { app } = opts;
   const tickets = new DownloadTickets();
@@ -178,6 +190,14 @@ export function createRouter(opts: RouterOptions): Router {
       return reply.status(413).send({
         error: "too_many_parts",
         message: "Send one file per upload, with nothing extra.",
+      });
+    }
+    if (isDiskFull(err)) {
+      opts.log.error(err);
+      return reply.status(507).send({
+        error: "disk_full",
+        message:
+          "The server's disk is full, so nothing new can be saved. Ask whoever hosts it to free space.",
       });
     }
     if (typeof fastifyErr.statusCode === "number" && fastifyErr.statusCode < 500) {
