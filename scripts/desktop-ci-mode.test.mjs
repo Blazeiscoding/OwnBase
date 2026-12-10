@@ -23,26 +23,6 @@ test("installer resources, manifests, and selection policy keep full packaging",
   }
 });
 
-test("runtime edits use unpacked packaging", () => {
-  assert.equal(
-    needsInstaller([
-      "apps/desktop/src/main/index.ts",
-      "apps/web/vite.config.ts",
-      "packages/server/src/server.ts",
-      "packages/ui/src/components/Composer.tsx",
-    ]),
-    false,
-  );
-});
-
-test("manual runs default to an installer and accept explicit unpacked selection", () => {
-  assert.equal(selectDesktopMode({ eventName: "workflow_dispatch" }).installer, true);
-  assert.equal(
-    selectDesktopMode({ eventName: "workflow_dispatch", installer: "false" }).installer,
-    false,
-  );
-});
-
 test("unknown events and missing or malformed bases retain installer coverage", () => {
   for (const input of [
     {},

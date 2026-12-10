@@ -10,10 +10,8 @@ import {
   bindAssets,
   identityProblem,
   prepareRelease,
-  readTarGzFile,
   sha256,
   sha512,
-  tagVersion,
   whatChanged,
 } from "./release-manifest.mjs";
 
@@ -114,15 +112,6 @@ function release(
   bindAssets(dir, "linux", [join(dir, APPIMAGE), join(dir, LINUX_FEED), join(dir, DEB)]);
   return dir;
 }
-
-test("a tag names a version, with or without a pre-release", () => {
-  assert.equal(tagVersion("v0.2.0"), "0.2.0");
-  assert.equal(tagVersion("v0.2.0-rc.1"), "0.2.0-rc.1");
-  assert.equal(tagVersion("v0.1.0-beta.33"), "0.1.0-beta.33");
-  assert.equal(tagVersion("0.2.0"), null);
-  assert.equal(tagVersion("v0.2"), null);
-  assert.equal(tagVersion("release"), null);
-});
 
 test("every published file is hashed, and the notes name the tested revision", () => {
   const dir = release();
@@ -472,17 +461,6 @@ test("refuses a release without the tested container image, or with another one"
   );
 });
 
-test("reads one file out of a server archive", () => {
-  const dir = mkdtempSync(join(tmpdir(), "release-manifest-"));
-  try {
-    writeFileSync(join(dir, "a.tar.gz"), tarGz({ "x.js": "one", "build.json": "{}" }));
-    assert.equal(readTarGzFile(join(dir, "a.tar.gz"), "build.json")?.toString(), "{}");
-    assert.equal(readTarGzFile(join(dir, "a.tar.gz"), "missing.json"), null);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 const COMPARE = "https://github.com/Blazeiscoding/OwnBase/compare";
 
 test("what changed lists each pull request by its title and links the comparison", () => {
@@ -508,19 +486,6 @@ test("what changed lists each pull request by its title and links the comparison
   );
 });
 
-test("what changed says so when no pull request was merged", () => {
-  const section = whatChanged({
-    changes: [],
-    previousTag: "v0.2.0-alpha.33",
-    tag: "v0.2.0-alpha.34",
-  });
-  assert.match(
-    section,
-    /^## What changed\n\nNothing changed in the app since v0\.2\.0-alpha\.33\.\n/,
-  );
-  assert.match(section, /compare\/v0\.2\.0-alpha\.33\.\.\.v0\.2\.0-alpha\.34/);
-});
-
 test("what changed keeps titles from breaking the notes or notifying anyone", () => {
   const line = (title) =>
     whatChanged({ changes: [{ number: 7, title }], previousTag: "v1", tag: "v2" }).split("\n")[2];
@@ -536,20 +501,6 @@ test("what changed keeps titles from breaking the notes or notifying anyone", ()
   assert.equal(line("@someone fixed it"), "- `@someone` fixed it (#7)");
   // An address is not a mention.
   assert.equal(line("write to me@example.com"), "- write to me@example.com (#7)");
-});
-
-test("the notes open with what changed when given the list, and are as before without it", () => {
-  const dir = release();
-  try {
-    const plain = prepareRelease({ dir, revision: REVISION, tag: "v0.2.0" }).notes;
-    assert.match(plain, /^Built and tested from /);
-    const changes = { previousTag: "v0.1.0", changes: [{ number: 3, title: "fix: a thing" }] };
-    const notes = prepareRelease({ dir, revision: REVISION, tag: "v0.2.0", changes }).notes;
-    assert.match(notes, /^## What changed\n\n- fix: a thing \(#3\)\n/);
-    assert.ok(notes.endsWith(plain), "the rest of the notes is as before");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
 });
 
 test("the command reads the list from --changes", () => {

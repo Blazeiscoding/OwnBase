@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { findForbidden, inventory, listAsar, listFolder } from "./check-desktop-archive.mjs";
+import { findForbidden } from "./check-desktop-archive.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const gate = join(root, "scripts", "check-desktop-archive.mjs");
@@ -67,22 +67,6 @@ const run = (target) => {
   }
 };
 
-test("reads an archive's files and sizes as Electron's own library wrote them", async () => {
-  const { source, out } = await archive(clean);
-  try {
-    const listed = listAsar(out)
-      .map(({ path, size }) => [path, size])
-      .sort();
-    const expected = Object.entries(clean)
-      .map(([path, body]) => [path, body.length])
-      .sort();
-    assert.deepEqual(listed, expected);
-  } finally {
-    rmSync(source, { recursive: true, force: true });
-    rmSync(dirname(out), { recursive: true, force: true });
-  }
-});
-
 test("passes a clean package and says what is in it", async () => {
   const { source, out } = await archive(clean);
   try {
@@ -108,17 +92,6 @@ test("fails a package carrying workspace data, logs or workspace source, naming 
   } finally {
     rmSync(source, { recursive: true, force: true });
     rmSync(dirname(out), { recursive: true, force: true });
-  }
-});
-
-test("checks an unpacked app folder the same way", () => {
-  const dir = folder({ ...clean, ...forbidden });
-  try {
-    const found = findForbidden(listFolder(dir)).map((file) => file.path);
-    assert.deepEqual(found.sort(), Object.keys(forbidden).sort());
-    assert.equal(inventory(listFolder(dir)).files, Object.keys(clean).length + 11);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
 });
 

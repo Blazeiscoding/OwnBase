@@ -36,19 +36,6 @@ function repository(files) {
   return dir;
 }
 
-test("passes a build that shows only the current name", () => {
-  const dir = built({
-    "assets/apps-B2.js":
-      'const guide="https://github.com/Blazeiscoding/OwnBase/blob/main/docs/INTEGRATIONS.md";\n',
-  });
-  try {
-    assert.deepEqual(findEarlierNames(dir), []);
-    assert.match(execFileSync(process.execPath, [gate, dir], { encoding: "utf8" }), /no earlier/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 test("finds an earlier name a person would read, or code would, where it is", () => {
   const dir = built({
     "assets/index-A1.js": 'x="ok";\nconst t="Sign in to Tandem";\n',

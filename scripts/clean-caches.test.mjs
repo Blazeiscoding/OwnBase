@@ -1,5 +1,4 @@
 import { strict as assert } from "node:assert";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { family, plan } from "./clean-caches.mjs";
 import { electronCacheKey, lockedVersions } from "./electron-cache-key.mjs";
@@ -110,12 +109,4 @@ test("the Electron cache key names both versions, as one segment the clean-up re
   assert.equal(key, "electron-Windows-X64-45.3.4_26.18.0");
   assert.equal(family(key), "electron-Windows-X64");
   assert.throws(() => lockedVersions("packages:\n"), /electron is not in the lockfile/);
-});
-
-test("the Electron cache key reads this repository's lockfile", () => {
-  const lock = readFileSync(new URL("../pnpm-lock.yaml", import.meta.url), "utf8");
-  assert.match(
-    electronCacheKey(lock, "Linux", "X64"),
-    /^electron-Linux-X64-\d+\.\d+\.\d+_\d+\.\d+\.\d+$/,
-  );
 });

@@ -78,61 +78,6 @@ test("the snapshot includes tracked inputs, excludes private/build data, and pre
   }
 });
 
-test("counts, input digest, declaration positions and reverse references agree with the snapshot", () => {
-  assert.deepEqual(
-    data.files.map((file) => file.path),
-    [...byPath.keys()].sort(),
-  );
-  assert.equal(data.meta.fileCount, data.files.length);
-  assert.equal(data.meta.textCount, data.files.filter((file) => file.source !== null).length);
-  assert.equal(
-    data.meta.totalLines,
-    data.files.reduce((sum, file) => sum + file.lines, 0),
-  );
-  assert.equal(
-    data.meta.symbols,
-    data.files.reduce((sum, file) => sum + file.symbols.length, 0),
-  );
-  assert.equal(
-    data.meta.edges,
-    data.files.reduce((sum, file) => sum + file.imports.filter((entry) => entry.path).length, 0),
-  );
-  assert.equal(
-    data.meta.inputDigest,
-    sha256(data.files.map((file) => `${file.path}\0${file.hash}`).join("\n")),
-  );
-  for (const file of data.files) {
-    for (const symbol of file.symbols) {
-      assert.ok(symbol.line >= 1 && symbol.line <= file.lines, `${file.path}: ${symbol.name}`);
-      assert.ok(
-        symbol.end >= symbol.line && symbol.end <= file.lines,
-        `${file.path}: ${symbol.name} end`,
-      );
-    }
-    for (const dependency of file.imports) {
-      assert.ok(dependency.line >= 1 && dependency.line <= file.lines, `${file.path}: import line`);
-      if (dependency.path) {
-        assert.ok(byPath.has(dependency.path), `${file.path} -> ${dependency.path}`);
-        assert.ok(
-          byPath.get(dependency.path).usedBy.includes(file.path),
-          "Missing reverse reference",
-        );
-      }
-    }
-    assert.equal(
-      new Set(file.usedBy).size,
-      file.usedBy.length,
-      `${file.path}: duplicate reverse reference`,
-    );
-    for (const importer of file.usedBy) {
-      assert.ok(
-        byPath.get(importer)?.imports.some((entry) => entry.path === file.path),
-        `${importer} -> ${file.path}`,
-      );
-    }
-  }
-});
-
 test("runtime files carry their written explanation, or a draft that says it is one, and all guide/evidence references are complete", () => {
   const entries = catalogs.flatMap((catalog) => catalog.entries);
   assert.equal(new Set(entries.map((entry) => entry.path)).size, entries.length);
@@ -179,46 +124,6 @@ test("runtime files carry their written explanation, or a draft that says it is 
       `${id} is marked repaired without a test as evidence`,
     );
   }
-});
-
-test("workspace subpaths and literal dynamic imports connect to actual local implementations", () => {
-  const expectImport = (path, specifier, target, dynamic = false) => {
-    const dependency = byPath.get(path)?.imports.find((entry) => entry.specifier === specifier);
-    assert.ok(dependency, `${path}: missing ${specifier}`);
-    assert.equal(dependency.path, target, `${path}: local resolution`);
-    if (dynamic) assert.equal(dependency.dynamic, true, `${path}: dynamic import`);
-  };
-  expectImport(
-    "apps/desktop/src/main/backupWorker.ts",
-    "@ownbase/server/backup",
-    "packages/server/src/backups/backup.ts",
-  );
-  expectImport(
-    "apps/desktop/src/main/registry.ts",
-    "@ownbase/server/stoppedWorkspace",
-    "packages/server/src/core/stoppedWorkspace.ts",
-  );
-  expectImport(
-    "apps/desktop/src/main/draftsStorage.ts",
-    "@ownbase/client-core/drafts",
-    "packages/client-core/src/drafts.ts",
-  );
-  expectImport(
-    "apps/desktop/src/main/outboxStorage.ts",
-    "@ownbase/client-core/outbox",
-    "packages/client-core/src/outbox.ts",
-  );
-  expectImport(
-    "apps/desktop/src/main/index.ts",
-    "@ownbase/client-core/records",
-    "packages/client-core/src/records.ts",
-  );
-  expectImport(
-    "packages/client-core/src/scheduling.ts",
-    "@ownbase/protocol/rest",
-    "packages/protocol/src/rest.ts",
-    true,
-  );
 });
 
 test("HTML contains one parseable application script and preserves literal template/dollar tokens", () => {

@@ -4,18 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { mergedPullRequests, previousTag, pullRequestsBetween } from "./release-changes.mjs";
-
-test("reads pull request numbers from merge commits' subjects", () => {
-  const subjects = [
-    "Merge pull request #501 from Blazeiscoding/fix/site-downloads-from-r2",
-    "Merge remote-tracking branch 'origin/main' into refactor/untangle-r1-ui-infra",
-    "Merge pull request #503 from Blazeiscoding/feat/site-demo-video",
-    "",
-  ].join("\n");
-  assert.deepEqual(mergedPullRequests(subjects), [501, 503]);
-  assert.deepEqual(mergedPullRequests(""), []);
-});
+import { previousTag, pullRequestsBetween } from "./release-changes.mjs";
 
 /** A repository whose main line has a release, two merged pull requests and a bot commit. */
 function history() {

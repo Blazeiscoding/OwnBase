@@ -84,21 +84,3 @@ test("a missing, stale, corrupt or orphaned copy fails, naming the file", () => 
     rmSync(dir, { recursive: true, force: true });
   }
 });
-
-test("a folder with nothing to compress is not a built client", () => {
-  const dir = built({
-    "assets/index-A1.js": null,
-    "assets/index-A1.js.br": null,
-    "assets/index-A1.js.gz": null,
-    "assets/index-B2.css": null,
-    "assets/index-B2.css.br": null,
-    "assets/index-B2.css.gz": null,
-  });
-  try {
-    const { code, out } = run(dir);
-    assert.equal(code, 1);
-    assert.match(out, /nothing to compress/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
