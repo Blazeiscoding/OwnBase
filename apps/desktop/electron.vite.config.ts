@@ -45,7 +45,9 @@ export default defineConfig({
     build: { rolldownOptions: { output: { format: "cjs", entryFileNames: "index.cjs" } } },
   },
   renderer: {
-    define,
+    // Only the window's code: packages/ui leaves out what only the browser
+    // client draws (packages/ui/src/lib/surface.ts).
+    define: { ...define, __OWNBASE_SURFACE__: JSON.stringify("desktop") },
     // As in the web build: the call noise filter's model goes in as a data URL.
     assetsInclude: ["**/*.wasm"],
     plugins: [react(), tailwindcss()],

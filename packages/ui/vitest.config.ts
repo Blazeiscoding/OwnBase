@@ -6,6 +6,8 @@ import { defaultExclude, defineConfig } from "vitest/config";
 const limits = { testTimeout: 30_000, hookTimeout: 30_000 };
 
 export default defineConfig({
+  // As the browser client's build stamps it (src/lib/surface.ts).
+  define: { __OWNBASE_SURFACE__: JSON.stringify("web") },
   test: {
     projects: [
       {
