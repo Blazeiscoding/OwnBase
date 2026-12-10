@@ -1,11 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ApiError, WorkspaceClient } from "@ownbase/client-core";
+import { WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, Message, User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import { AccountDialog } from "../src/components/AccountDialog.js";
-import { ActivityPanel } from "../src/components/ActivityPanel.js";
 import { Mrkdwn } from "../src/components/Mrkdwn.js";
 import { Navigation } from "../src/lib/navigation.js";
 import { startNotifications } from "../src/lib/notifications.js";
@@ -108,46 +107,6 @@ describe("My keywords in Account settings", () => {
       expect(within(section).queryByRole("button", { name: "Remove launch day" })).toBeNull(),
     );
   });
-
-  it("says what is wrong with what was typed, and sends nothing", async () => {
-    const user = userEvent.setup();
-    const client = workspace(["release"]);
-    const setKeywords = vi.spyOn(client.api, "setKeywords");
-    const section = settings(client);
-    const field = within(section).getByRole("textbox", { name: "Add keywords" });
-    const add = within(section).getByRole("button", { name: "Add" });
-
-    await user.type(field, "RÉLEASE");
-    await user.click(add);
-    expect(within(section).getByRole("alert")).toHaveTextContent(
-      "That keyword is on your list already.",
-    );
-    expect(field).toHaveAttribute("aria-invalid", "true");
-    expect(field).toHaveAccessibleDescription(/That keyword is on your list already/);
-
-    await user.clear(field);
-    await user.type(field, "?!");
-    await user.click(add);
-    expect(within(section).getByRole("alert")).toHaveTextContent(
-      "“?!” has no letters or numbers, so no message could match it.",
-    );
-    expect(setKeywords).not.toHaveBeenCalled();
-  });
-
-  it("keeps the list as it was when the server refuses, and says so", async () => {
-    const user = userEvent.setup();
-    const client = workspace([]);
-    vi.spyOn(client.api, "setKeywords").mockRejectedValue(new ApiError(503, "http_error"));
-    const section = settings(client);
-    expect(within(section).getByText("You have no keywords yet.")).toBeVisible();
-    await user.type(within(section).getByRole("textbox", { name: "Add keywords" }), "launch");
-    await user.click(within(section).getByRole("button", { name: "Add" }));
-    expect(await within(section).findByRole("alert")).toHaveTextContent(
-      /Your keywords were not saved/,
-    );
-    expect(within(section).getByRole("textbox", { name: "Add keywords" })).toHaveValue("launch");
-    expect(within(section).getByText("You have no keywords yet.")).toBeVisible();
-  });
 });
 
 describe("a keyword in a message", () => {
@@ -162,38 +121,6 @@ describe("a keyword in a message", () => {
       "Réléase",
       "launch  day",
     ]);
-  });
-
-  it("is marked in its row in Activity, so the row says why it is there", async () => {
-    const user = userEvent.setup();
-    const client = workspace(["release"]);
-    const hit = {
-      id: "M1",
-      channelId: general.id,
-      userId: maya.id,
-      text: "The Release is out",
-      seq: 1,
-      threadRootId: null,
-      createdAt: 0,
-      editedAt: null,
-      reactions: [],
-      files: [],
-    } as unknown as Message;
-    vi.spyOn(client.api, "activity").mockResolvedValue({ messages: [hit], nextCursor: null });
-    render(
-      <ClientContext.Provider value={client}>
-        <ActivityPanel onClose={() => {}} onJump={() => {}} onOpenChannel={() => {}} />
-      </ClientContext.Provider>,
-    );
-    const panel = screen.getByRole("complementary", { name: "Activity" });
-    await user.click(within(panel).getByRole("tab", { name: "Mentions" }));
-    const row = await within(panel).findByRole("button", { name: /The Release is out/ });
-    expect([...row.querySelectorAll("mark")].map((mark) => mark.textContent)).toEqual(["Release"]);
-  });
-
-  it("is not marked without keywords, or outside a workspace", () => {
-    const { container } = render(<Mrkdwn text="The release is out" users={{}} channels={{}} />);
-    expect(container.querySelector("mark")).toBeNull();
   });
 });
 

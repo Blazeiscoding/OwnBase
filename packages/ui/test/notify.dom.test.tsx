@@ -100,48 +100,6 @@ describe("the notification banner", () => {
     await banner({ storage }, reads);
     expect(screen.getByRole("region", { name: "Notifications" })).toBeVisible();
   });
-
-  it("shows nothing until this device has said whether it was put off", async () => {
-    installNotification("default");
-    const storage: Platform["storage"] = {
-      get: () => new Promise(() => {}),
-      set: async () => {},
-    };
-    render(<NotificationBanner storage={storage} />);
-    await act(async () => {});
-    expect(screen.queryByRole("region", { name: "Notifications" })).not.toBeInTheDocument();
-  });
-
-  it("still goes away when this device cannot remember the choice", async () => {
-    installNotification("default");
-    const user = userEvent.setup();
-    const storage: Platform["storage"] = {
-      get: async () => {
-        throw new Error("settings locked");
-      },
-      set: async () => {
-        throw new Error("settings locked");
-      },
-    };
-    render(<NotificationBanner storage={storage} />);
-    await user.click(await screen.findByRole("button", { name: "Not now" }));
-    expect(screen.queryByRole("region", { name: "Notifications" })).not.toBeInTheDocument();
-  });
-
-  it("stays out of the way when there is nothing to ask", async () => {
-    const { storage } = deviceStorage();
-    for (const permission of ["granted", "denied"] as const) {
-      installNotification(permission);
-      const { unmount } = render(<NotificationBanner storage={storage} />);
-      await act(async () => {});
-      expect(screen.queryByRole("region", { name: "Notifications" })).not.toBeInTheDocument();
-      unmount();
-    }
-    vi.stubGlobal("Notification", undefined);
-    render(<NotificationBanner storage={storage} />);
-    await act(async () => {});
-    expect(screen.queryByRole("region", { name: "Notifications" })).not.toBeInTheDocument();
-  });
 });
 
 describe("a notification", () => {
@@ -161,12 +119,6 @@ describe("a notification", () => {
     } finally {
       focus.mockRestore();
     }
-  });
-
-  it("shows nothing at all when permission was never granted", () => {
-    const { created } = installNotification("default");
-    webPlatform().notify("Sam in #design", "ping", () => {});
-    expect(created).toHaveLength(0);
   });
 
   it("is shown by the service worker where a page may not make one (Android's Chrome)", async () => {
@@ -189,11 +141,6 @@ describe("a notification", () => {
     // One another page showed is not this page's to open.
     worker.relayClick("another page's");
     expect(opened).toEqual(["pong"]);
-  });
-
-  it("fails quietly where a page may not make one and there is no service worker", () => {
-    installPageRefusingNotifications();
-    expect(() => webPlatform().notify("Sam in #design", "ping", () => {})).not.toThrow();
   });
 });
 

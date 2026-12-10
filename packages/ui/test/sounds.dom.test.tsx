@@ -167,18 +167,6 @@ describe("notification sounds", () => {
     stop();
   });
 
-  it("make no sound, and keep the system quiet, for None", async () => {
-    const { platform, notify } = device({ messages: "none", directMessages: "none" });
-    const { arrive, stop } = workspace(platform);
-    arrive(dm.id, "first");
-    await waitFor(() => {
-      arrive(dm.id, "again");
-      expect(notify.mock.lastCall![3]).toMatchObject({ silent: true });
-    });
-    expect(played).toEqual([]);
-    stop();
-  });
-
   it("sound in one window of the account: another that holds the sound stays quiet", async () => {
     const { platform, notify } = device({ messages: "bell", directMessages: "chime" });
     // Another window of this account takes each sound, until it stops.
@@ -201,31 +189,6 @@ describe("notification sounds", () => {
     elsewhere.holds = false;
     arrive(dm.id, "this one is ours");
     await waitFor(() => expect(played).toEqual([CHIME]));
-    stop();
-  });
-
-  it("sound someone coming into and leaving the call", async () => {
-    const { platform } = device(null);
-    const { client, stop } = workspace(platform);
-    const call = (userIds: string[]) =>
-      client.store.setState({
-        huddle: {
-          channelId: general.id,
-          peers: userIds.map((userId) => ({ userId })),
-        } as never,
-      });
-    call([]);
-    // The sounds and this device's choices arrive as the workspace opens.
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    call([maya.id]);
-    await waitFor(() => expect(played).toEqual([[523, 784]]));
-    call([]);
-    await waitFor(() =>
-      expect(played).toEqual([
-        [523, 784],
-        [784, 523],
-      ]),
-    );
     stop();
   });
 

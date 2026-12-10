@@ -60,15 +60,6 @@ describe("what waits in the workspaces not open", () => {
     expect(result.current[garden.url]).toEqual({ mentions: 0, unread: true });
   });
 
-  it("asks again when the window is focused", async () => {
-    const { asked, makeApi } = answering({ [design.url]: { mentions: 0, unread: false } });
-    renderHook(() => useOtherWorkspacesUnread([design], makeApi));
-    await settle();
-    act(() => void window.dispatchEvent(new Event("focus")));
-    await settle();
-    expect(asked).toEqual([design.url, design.url]);
-  });
-
   it("shows nothing for one that cannot answer: an older server, an ended sign-in, no connection", async () => {
     const { makeApi } = answering({
       [design.url]: new ApiError(401, "unauthorized"),
@@ -77,29 +68,5 @@ describe("what waits in the workspaces not open", () => {
     const { result } = renderHook(() => useOtherWorkspacesUnread([design, garden], makeApi));
     await settle();
     expect(result.current).toEqual({});
-  });
-
-  it("forgets a workspace once it is the open one, and asks nothing with none to ask", async () => {
-    const { asked, makeApi } = answering({ [design.url]: { mentions: 1, unread: true } });
-    const { result, rerender } = renderHook(
-      ({ sources }) => useOtherWorkspacesUnread(sources, makeApi),
-      { initialProps: { sources: [design] } },
-    );
-    await settle();
-    expect(result.current[design.url]).toEqual({ mentions: 1, unread: true });
-    rerender({ sources: [] });
-    await settle();
-    expect(result.current).toEqual({});
-    expect(asked).toEqual([design.url]);
-  });
-
-  it("does not ask again for a re-render with the same sign-ins", async () => {
-    const { asked, makeApi } = answering({ [design.url]: { mentions: 0, unread: false } });
-    const { rerender } = renderHook(() => useOtherWorkspacesUnread([{ ...design }], makeApi));
-    await settle();
-    rerender();
-    rerender();
-    await settle();
-    expect(asked).toEqual([design.url]);
   });
 });

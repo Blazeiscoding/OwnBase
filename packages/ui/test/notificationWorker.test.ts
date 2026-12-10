@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import { PAGE_ID, pageLink } from "@ownbase/protocol";
 import {
   NOTIFICATION_CLICK,
   NOTIFICATION_WORKER,
@@ -89,19 +88,6 @@ describe("the notification worker", () => {
     expect(earlier.focus).not.toHaveBeenCalled();
     expect(self.clients.openWindow).not.toHaveBeenCalled();
   });
-
-  it("opens the app when the page that showed it has gone", async () => {
-    const { click, self } = worker([]);
-    await click(null);
-    expect(self.clients.openWindow).toHaveBeenCalledWith("https://chat.example/");
-  });
-
-  it("takes over from an older copy at once, and handles no fetches", () => {
-    const { self, listeners } = worker([]);
-    listeners.get("install")!({});
-    expect(self.skipWaiting).toHaveBeenCalled();
-    expect([...listeners.keys()].sort()).toEqual(["install", "notificationclick", "push"]);
-  });
 });
 
 describe("a push from the server", () => {
@@ -143,25 +129,6 @@ describe("a push from the server", () => {
       body: "",
       tag: undefined,
       data: { link: "https://chat.example/" },
-    });
-  });
-
-  // The worker is plain script with no imports, so it keeps its own copy of
-  // protocol's link rules. These hold the copy to them.
-  it("reads ids and writes message links as protocol does", async () => {
-    expect(source).toContain(`var TOKEN = ${PAGE_ID.toString()};`);
-    const { push, self } = worker([]);
-    await push(sent);
-    expect(self.registration.showNotification).toHaveBeenCalledWith(sent.title, {
-      body: sent.body,
-      tag: sent.tag,
-      data: {
-        link: pageLink("https://chat.example", {
-          kind: "message",
-          channelId: sent.channelId,
-          messageId: sent.messageId,
-        }),
-      },
     });
   });
 

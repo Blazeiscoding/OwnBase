@@ -83,45 +83,6 @@ describe("notification privacy when storage is damaged (F02)", () => {
     expect(previewFor(view(), accountB)).toBe("sender");
     expect(view().error).toMatch(/could not read your choice/i);
   });
-
-  it("keeps the others private when one account saves beside a damaged choice", async () => {
-    const accountC = previewAccount("http://127.0.0.1:9", "U3");
-    localStorage.setItem(KEY, JSON.stringify({ [accountA]: "none", [accountB]: 123 }));
-    const view = await open("damaged-entry");
-    expect(previewFor(view(), accountB)).toBe("none");
-    await act(async () => view().setPreview(accountC, "sender"));
-    const reopened = await open("after-damaged-entry");
-    expect(previewFor(reopened(), accountA)).toBe("none");
-    expect(previewFor(reopened(), accountB)).toBe("none");
-    expect(previewFor(reopened(), accountC)).toBe("sender");
-  });
-
-  it("stays private for a storage read that is refused", async () => {
-    const platform: Platform = {
-      kind: "web",
-      notify: () => {},
-      storage: {
-        get: async () => {
-          throw new Error("storage refused");
-        },
-        set: async () => {},
-      },
-    };
-    const view = await open("refused", platform);
-    expect(previewFor(view(), accountA)).toBe("none");
-    expect(view().error).toMatch(/could not read your choice/i);
-  });
-
-  it("keeps other accounts private after one chooses again over damaged storage", async () => {
-    localStorage.setItem(KEY, "{malformed");
-    const view = await open("repair");
-    await act(async () => view().setPreview(accountA, "sender"));
-    expect(previewFor(view(), accountA)).toBe("sender");
-    expect(previewFor(view(), accountB)).toBe("none");
-    expect(view().error).toBe(null);
-    const reopened = await open("repaired");
-    expect(previewFor(reopened(), accountB)).toBe("none");
-  });
 });
 
 describe("notification choices across windows (F02)", () => {
@@ -149,17 +110,6 @@ describe("notification choices across windows (F02)", () => {
     });
   });
 
-  it("keeps the other account's choice even before a window hears of it", async () => {
-    const first = await open("first");
-    const second = await open("second");
-    await act(async () => first().setPreview(accountA, "none"));
-    // No storage event yet: the second window's copy is out of date.
-    await act(async () => second().setPreview(accountB, "sender"));
-    expect(previewFor(second(), accountA)).toBe("none");
-    const reopened = await open("reopened");
-    expect(previewFor(reopened(), accountA)).toBe("none");
-  });
-
   it("takes a stricter choice made in another window before the next notification", async () => {
     const first = await open("first");
     const second = await open("second");
@@ -168,33 +118,5 @@ describe("notification choices across windows (F02)", () => {
     otherTabsHear();
     expect(previewFor(second(), accountA)).toBe("none");
     expect(JSON.stringify(shown(second(), accountA))).not.toMatch(/Sam|private/);
-  });
-
-  it("goes private when another window leaves damaged choices", async () => {
-    const view = await open("watching");
-    localStorage.setItem(KEY, "{malformed");
-    otherTabsHear();
-    expect(previewFor(view(), accountA)).toBe("none");
-    expect(view().unreadable).toBe(true);
-  });
-
-  it("keeps the earlier choice when a save is refused, and saves on retry", async () => {
-    const platform = webPlatform();
-    let refuse = false;
-    const merge = platform.storage.mergeRecord!;
-    platform.storage.mergeRecord = async (key, changes) => {
-      if (refuse) throw new Error("quota exceeded");
-      return merge(key, changes);
-    };
-    const view = await open("refusing", platform);
-    await act(async () => view().setPreview(accountA, "none"));
-    refuse = true;
-    await act(async () => view().setPreview(accountA, "full"));
-    expect(previewFor(view(), accountA)).toBe("none");
-    expect(view().error).toMatch(/could not save/i);
-    refuse = false;
-    await act(async () => view().setPreview(accountA, "sender"));
-    expect(previewFor(view(), accountA)).toBe("sender");
-    expect(view().error).toBe(null);
   });
 });

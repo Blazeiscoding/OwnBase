@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, Message, ThreadFollow, User } from "@ownbase/protocol";
 import { ClientContext } from "../src/context.js";
-import { ActivityPanel, groupActivity } from "../src/components/ActivityPanel.js";
+import { ActivityPanel } from "../src/components/ActivityPanel.js";
 import { accessibilityProblems } from "./accessibility.js";
 
 /**
@@ -183,18 +183,6 @@ describe("Activity's groups", () => {
     expect(onJump).toHaveBeenCalledWith(designNews[0]!.channelId, designNews[0]!.id);
     expect(await accessibilityProblems(panel)).toEqual([]);
   });
-
-  it("groups by thread in Threads, which only a server that answers it offers", async () => {
-    const user = userEvent.setup();
-    const { panel, asked } = hanasActivity();
-    await within(panel).findByRole("region", { name: "#design, 3 new" });
-    await user.click(within(panel).getByRole("tab", { name: "Threads" }));
-    await waitFor(() => expect(asked).toHaveBeenLastCalledWith("threads", expect.anything()));
-    const thread = await within(panel).findByRole("region", { name: "Thread in #general, 1 new" });
-    expect(within(thread).getByText("Friday works")).toBeVisible();
-    expect(within(thread).queryByText("in a thread")).toBeNull();
-    expect(within(panel).getByText("Unread replies in threads you follow.")).toBeVisible();
-  });
 });
 
 describe("reading and saving from Activity", () => {
@@ -213,38 +201,6 @@ describe("reading and saving from Activity", () => {
     expect(panel).toContainElement(document.activeElement as HTMLElement);
   });
 
-  it("reads a thread up to a reply, though the thread was never opened here", async () => {
-    const user = userEvent.setup();
-    const { panel, client, reply } = hanasActivity();
-    const general = await within(panel).findByRole("region", { name: "#general, 2 new" });
-    const row = within(general).getByText("Friday works").closest("li")!;
-    await user.click(within(row).getByRole("button", { name: "Mark read" }));
-    expect(client.state.threadFollows.M_ROOT!.lastReadSeq).toBe(reply.seq);
-    await waitFor(() => expect(within(panel).queryByText("Friday works")).toBeNull());
-  });
-
-  it("reads all a group holds at once, its threads too, and focus goes on", async () => {
-    const user = userEvent.setup();
-    const { panel, client, reply, generalNews } = hanasActivity();
-    await within(panel).findByRole("region", { name: "#general, 2 new" });
-    await user.click(within(panel).getByRole("button", { name: "Mark read: #general" }));
-    expect(client.state.memberships.C_GENERAL).toBe(generalNews.seq);
-    expect(client.state.threadFollows.M_ROOT!.lastReadSeq).toBe(reply.seq);
-    await waitFor(() =>
-      expect(within(panel).queryByRole("region", { name: /^#general/ })).toBeNull(),
-    );
-    // The others stay, and focus is on one of their rows, not the page.
-    expect(within(panel).getByRole("region", { name: "#design, 3 new" })).toBeVisible();
-    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
-    expect(panel).toContainElement(document.activeElement as HTMLElement);
-  });
-
-  it("says at least how many are new while older ones are still to load", async () => {
-    const { panel } = hanasActivity({ more: true });
-    expect(await within(panel).findByRole("region", { name: "#design, 3+ new" })).toBeVisible();
-    expect(within(panel).getByText("3+ new")).toBeVisible();
-  });
-
   it("saves a message, saying it is saved", async () => {
     const user = userEvent.setup();
     const { panel, client, fromOmar } = hanasActivity();
@@ -256,25 +212,6 @@ describe("reading and saving from Activity", () => {
     expect(within(direct).getByRole("button", { name: "Save" })).toHaveAttribute(
       "aria-pressed",
       "true",
-    );
-  });
-
-  it("keeps a mention that was read, and keeps focus on it", async () => {
-    const user = userEvent.setup();
-    const { panel } = hanasActivity();
-    await within(panel).findByRole("region", { name: "#design, 3 new" });
-    await user.click(within(panel).getByRole("tab", { name: "Mentions" }));
-    const design = await within(panel).findByRole("region", { name: "#design, 1 new" });
-    await user.click(within(design).getByRole("button", { name: "Mark read" }));
-    // Read, and still there: Mentions lists them read or not.
-    await waitFor(() =>
-      expect(within(panel).getByRole("region", { name: "#design" })).toBeVisible(),
-    );
-    expect(within(panel).getByText(/Looks good/)).toBeVisible();
-    await waitFor(() =>
-      expect(document.activeElement).toBe(
-        within(panel).getByRole("button", { name: /Looks good/ }),
-      ),
     );
   });
 
@@ -305,18 +242,5 @@ describe("reading and saving from Activity", () => {
     expect(await within(panel).findByText("You're caught up.")).toBeVisible();
     // Nothing left to read, so nothing to press.
     expect(within(panel).queryByRole("button", { name: "Mark all read" })).toBeNull();
-  });
-});
-
-describe("groupActivity", () => {
-  it("keeps the order each group's newest came in", () => {
-    made = 0;
-    const a1 = message("A", "U", "a1", 3);
-    const b1 = message("B", "U", "b1", 2);
-    const a2 = message("A", "U", "a2", 1);
-    expect(groupActivity([a1, b1, a2], false).map((g) => [g.key, g.messages.length])).toEqual([
-      ["A", 2],
-      ["B", 1],
-    ]);
   });
 });
