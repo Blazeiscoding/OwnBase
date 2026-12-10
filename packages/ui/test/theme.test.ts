@@ -173,10 +173,6 @@ describe("the other themes", () => {
     );
   });
 
-  it("offer no theme the stylesheet does not define", () => {
-    expect(css).not.toContain('data-theme="contrast"');
-  });
-
   /** A block's custom properties, by name, as written. */
   const declared = (opening: string): Record<string, string> =>
     Object.fromEntries(

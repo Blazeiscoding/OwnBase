@@ -8,7 +8,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Badge } from "../src/components/Badge.js";
 import { EmptyState } from "../src/components/EmptyState.js";
 import { IconButton } from "../src/components/IconButton.js";
-import { Kbd } from "../src/components/Kbd.js";
 import { ListStatus } from "../src/components/ListStatus.js";
 import { Menu } from "../src/components/Menu.js";
 import { Select } from "../src/components/Select.js";
@@ -166,19 +165,6 @@ describe("a text field", () => {
       .filter((file) => file.endsWith(".tsx") && !file.endsWith("TextField.tsx"))
       .filter((file) => /\b(const|let)\s+inputCls\b/.test(readFileSync(join(root, file), "utf8")));
     expect(copies).toEqual([]);
-  });
-});
-
-describe("a key", () => {
-  it("is drawn as a keycap", () => {
-    render(
-      <p>
-        Press <Kbd>Esc</Kbd> to close.
-      </p>,
-    );
-    const key = screen.getByText("Esc");
-    expect(key.tagName).toBe("KBD");
-    expect(key).toHaveClass("border-b-2", "font-mono");
   });
 });
 

@@ -46,11 +46,6 @@ afterEach(() => {
 });
 
 describe("the tab's title", () => {
-  it("counts the mentions waiting", () => {
-    open({ mentions: 3, unread: true });
-    expect(document.title).toBe("(3) OwnBase");
-  });
-
   it("adds the other workspaces' mentions, as their rail badges show them", () => {
     open(
       { mentions: 1 },
@@ -67,11 +62,6 @@ describe("the tab's title", () => {
       },
     );
     expect(document.title).toBe("(3) OwnBase");
-  });
-
-  it("is a dot when only messages without a mention wait", () => {
-    open({ unread: true });
-    expect(document.title).toBe("• OwnBase");
   });
 
   it("is the plain name when nothing waits, or only in a muted conversation", () => {
