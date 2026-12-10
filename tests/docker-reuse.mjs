@@ -57,11 +57,8 @@ function edited(path, change, work) {
   }
 }
 
-// The build before this one may have taken every step from the Actions cache,
-// which a rerun of the same commit does: BuildKit then never pulls the
-// dependency stage onto this machine, and these builds, which do not read that
-// cache, would fetch it whatever the edit. Building the stage unedited first
-// puts it here, so the edits below test only what they change.
+// Building the dependency stage unedited first puts it in this builder's
+// cache whatever ran before, so the edits below test only what they change.
 build("deps");
 
 const sourceEdit = edited(

@@ -161,9 +161,6 @@ jobs:
         with:
           version: ${{ needs.plan.outputs.version }}
           archive: release/container/ownbase.oci.tar
-          # Main's release refreshes the dependency layers pull requests
-          # restore; a pull request's run saves nothing.
-          save-cache: ${{ github.event_name != 'pull_request' }}
       # The server identity inside the image, which the manifest compares with
       # the server archive's, and the digest the release notes give.
       - name: Collect the image

@@ -13,17 +13,15 @@
 //   name is the key without its last segment, when that segment is a hash
 //   (a lockfile or commit) or a version pair (electron-cache-key.mjs). The
 //   newest is the one runs restore.
-// - On main, BuildKit blobs the latest image build did not use. That build
-//   reads or writes every blob the newest index names, which updates their
-//   last use. A blob last used before that build began is not in the index.
+// - BuildKit's entries (blobs and indexes), on any ref. The image builds no
+//   longer read or write the Actions cache (.github/actions/container-image).
 //
 // Usage: GH_TOKEN=... GITHUB_REPOSITORY=owner/repo node scripts/clean-caches.mjs [--dry-run]
 import { fileURLToPath } from "node:url";
 
 const HASH = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;
 const VERSIONS = /^[0-9][\w.-]*_[0-9][\w.-]*$/;
-/** How long before the newest index an image build can have started: two builds and the smoke test. */
-export const BUILD_WINDOW_MS = 30 * 60 * 1000;
+const BUILDKIT = /^(buildkit-blob-|index-container-image-)/;
 
 /** The name entries replace one another under, or null for a key that is never replaced. */
 export function family(key) {
@@ -44,6 +42,10 @@ export function plan(caches, { openPulls, branches }) {
   const drop = (cache, reason) => out.push({ cache, reason });
   const main = [];
   for (const cache of caches) {
+    if (BUILDKIT.test(cache.key)) {
+      drop(cache, "the image builds no longer use BuildKit's Actions cache");
+      continue;
+    }
     const pull = cache.ref.match(/^refs\/pull\/(\d+)\/(merge|head)$/);
     if (pull) {
       if (!openPulls.has(Number(pull[1]))) drop(cache, `pull request #${pull[1]} is closed`);
@@ -66,17 +68,6 @@ export function plan(caches, { openPulls, branches }) {
   for (const cache of main) {
     const name = family(cache.key);
     if (name && newest.get(name) !== cache) drop(cache, `replaced by ${newest.get(name).key}`);
-  }
-
-  const indexes = main.filter((cache) => cache.key.startsWith("index-"));
-  if (indexes.length > 0) {
-    const lastBuild = Math.max(...indexes.map((cache) => Date.parse(cache.created_at)));
-    const since = lastBuild - BUILD_WINDOW_MS;
-    for (const cache of main) {
-      if (cache.key.startsWith("buildkit-blob-") && Date.parse(cache.last_accessed_at) < since) {
-        drop(cache, "the latest image build did not use it");
-      }
-    }
   }
   return out;
 }

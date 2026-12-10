@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { BUILD_WINDOW_MS, family, plan } from "./clean-caches.mjs";
+import { family, plan } from "./clean-caches.mjs";
 import { electronCacheKey, lockedVersions } from "./electron-cache-key.mjs";
 
 const LOCK_A = "6d2b45756959739fef6ad4df93efed61afbc9d7133426cba76fd3d1ff2f5bede";
@@ -87,33 +87,19 @@ test("on main only the newest entry of each name stays", () => {
   ]);
 });
 
-test("on main a BuildKit blob goes only when the latest image build did not use it", () => {
-  const build = at(1000);
+test("BuildKit's entries go on every ref, open pull requests' too", () => {
   const caches = [
-    cache(MAIN, "index-container-image-1-f921bd05#110", at(0)),
-    cache(MAIN, "index-container-image-1-f921bd05#113", build),
-    cache(MAIN, "buildkit-blob-1-sha256:old-deps", at(-3000), at(500)),
-    cache(MAIN, "buildkit-blob-1-sha256:per-commit", at(400)),
-    cache(MAIN, "buildkit-blob-1-sha256:reused-deps", at(600), build - 60_000),
-    cache(MAIN, "buildkit-blob-1-sha256:new", build - 120_000),
-    cache(MAIN, "buildkit-blob-1-sha256:edge", at(0), build - BUILD_WINDOW_MS),
+    cache(MAIN, "index-container-image-1-f921bd05#113", at(0)),
+    cache(MAIN, "buildkit-blob-1-sha256:deps", at(0)),
+    cache("refs/pull/9/merge", "buildkit-blob-1-sha256:x", at(0)),
+    cache("refs/pull/9/merge", `turbo-Linux-X64-node-v24.22.3-${LOCK_B}-checks-${SHA}`, at(0)),
+    cache(MAIN, "docker.io--tonistiigi--binfmt-latest-linux-x64", at(0)),
   ];
-  assert.deepEqual(keys(plan(caches, nothingOpen)), [
-    "buildkit-blob-1-sha256:old-deps",
-    "buildkit-blob-1-sha256:per-commit",
+  assert.deepEqual(keys(plan(caches, { openPulls: new Set([9]), branches: new Set(["main"]) })), [
+    "buildkit-blob-1-sha256:deps",
+    "buildkit-blob-1-sha256:x",
+    "index-container-image-1-f921bd05#113",
   ]);
-  // A pull request's blobs are not main's: they go with the pull request.
-  assert.deepEqual(
-    plan([cache("refs/pull/9/merge", "buildkit-blob-1-sha256:x", at(0))], {
-      openPulls: new Set([9]),
-      branches: new Set(),
-    }),
-    [],
-  );
-});
-
-test("with no index on main no blob is judged", () => {
-  assert.deepEqual(plan([cache(MAIN, "buildkit-blob-1-sha256:x", at(0))], nothingOpen), []);
 });
 
 test("the Electron cache key names both versions, as one segment the clean-up replaces", () => {
