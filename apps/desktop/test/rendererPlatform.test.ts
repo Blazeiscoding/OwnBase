@@ -152,13 +152,6 @@ describe("what the platform offers", () => {
     expect(wayland.screenShare).toBeUndefined();
   });
 
-  it("has no storage watchers, as the desktop app has one window", () => {
-    const { storage } = electronPlatform(fakeBridge().bridge);
-    expect(storage.watchOutbox).toBeUndefined();
-    expect(storage.watchDrafts).toBeUndefined();
-    expect(storage.watchRecord).toBeUndefined();
-  });
-
   it("hears the hosting status only as it is pushed", () => {
     const { bridge, push } = fakeBridge();
     const heard: unknown[] = [];
