@@ -167,6 +167,13 @@ describe("the default for what notifies", () => {
       CREATE INDEX idx_download_tokens_file ON download_tokens(file_id);
       CREATE INDEX idx_download_tokens_session ON download_tokens(session_hash);
     `);
+    db.exec(`
+      DROP INDEX idx_message_requests_message;
+      DROP INDEX idx_saved_items_message;
+      DROP INDEX idx_pins_message;
+      DROP INDEX idx_message_reports_message;
+      DROP INDEX idx_messages_channel_seq;
+    `);
     db.exec("ALTER TABLE channels DROP COLUMN post_groups");
     db.exec("DROP TABLE user_group_channels");
     db.exec("ALTER TABLE user_groups DROP COLUMN color");
