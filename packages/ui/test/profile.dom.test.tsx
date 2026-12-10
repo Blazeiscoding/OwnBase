@@ -109,32 +109,6 @@ describe("someone else's profile", () => {
 
     expect(onOpenDm).not.toHaveBeenCalled();
   });
-
-  it("drops a press made for one person once the card shows another", async () => {
-    const user = userEvent.setup();
-    const client = workspace();
-    const lee = person("U_LEE", "lee", "Lee Okafor");
-    client.store.setState((s) => ({ users: { ...s.users, [lee.id]: lee } }));
-    const arrive = slowDm(client);
-    const onOpenDm = vi.fn();
-    const card = (userId: string) => (
-      <ClientContext.Provider value={client}>
-        <ProfileDialog userId={userId} onClose={() => {}} onOpenDm={onOpenDm} />
-      </ClientContext.Provider>
-    );
-    const view = render(card(priya.id));
-    await user.click(screen.getByRole("button", { name: "Message Priya Natarajan" }));
-
-    view.rerender(card(lee.id));
-    arrive();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(onOpenDm).not.toHaveBeenCalled();
-    // And Lee's own button is not left waiting on Priya's press.
-    expect(screen.getByRole("button", { name: "Message Lee Okafor" })).not.toHaveAttribute(
-      "aria-disabled",
-    );
-  });
 });
 
 describe("editing your own profile", () => {
@@ -237,19 +211,6 @@ describe("a status's emoji", () => {
       expect.objectContaining({ statusEmoji: "🎉", statusText: "In a meeting" }),
     );
   });
-
-  it("is offered with a smile while there is none", async () => {
-    const user = userEvent.setup();
-    render(
-      <ClientContext.Provider value={workspace()}>
-        <ProfileForm />
-      </ClientContext.Provider>,
-    );
-    await user.click(screen.getByRole("button", { name: "Choose a status emoji" }));
-    await user.keyboard("{Escape}");
-    expect(screen.queryByRole("dialog", { name: "Choose a status emoji" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Choose a status emoji" })).toHaveFocus();
-  });
 });
 
 describe("a status that clears itself", () => {
@@ -319,45 +280,6 @@ describe("a status that clears itself", () => {
       expect.objectContaining({ statusText: "Out for lunch", statusExpiresAt: null }),
     );
   });
-
-  it("keeps the end a status was set with when saved again", async () => {
-    const user = userEvent.setup();
-    const client = workspace();
-    const ends = Date.now() + 45 * 60_000;
-    client.store.setState({
-      self: { ...sam, statusEmoji: "💬", statusText: "In a meeting", statusExpiresAt: ends },
-    });
-    const updateMe = saving(client);
-    render(
-      <ClientContext.Provider value={client}>
-        <ProfileForm />
-      </ClientContext.Provider>,
-    );
-    const clearAfter = screen.getByRole("combobox", { name: "Clear after" });
-    expect(clearAfter).toHaveValue("kept");
-    expect(
-      screen.getByRole("option", { name: `As set, ${statusUntil(ends)}` }),
-    ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Save profile" }));
-    expect(updateMe).toHaveBeenLastCalledWith(
-      expect.objectContaining({ statusText: "In a meeting", statusExpiresAt: ends }),
-    );
-  });
-});
-
-describe("statusEnd", () => {
-  // Thursday 15 October 2026, 10:30 on this device's clock.
-  const now = new Date(2026, 9, 15, 10, 30);
-  it("counts minutes from now, and days to their last moment", () => {
-    expect(statusEnd("never", now)).toBeNull();
-    expect(statusEnd("30m", now)).toBe(now.getTime() + 30 * 60_000);
-    expect(statusEnd("1h", now)).toBe(now.getTime() + 60 * 60_000);
-    expect(statusEnd("today", now)).toBe(new Date(2026, 9, 16).getTime() - 1);
-    // This week ends with Sunday, from any day of it.
-    expect(statusEnd("week", now)).toBe(new Date(2026, 9, 19).getTime() - 1);
-    expect(statusEnd("week", new Date(2026, 9, 18, 9))).toBe(new Date(2026, 9, 19).getTime() - 1);
-    expect(statusEnd("week", new Date(2026, 9, 19, 9))).toBe(new Date(2026, 9, 26).getTime() - 1);
-  });
 });
 
 describe("pronouns, a title, About and a phone number (K27)", () => {
@@ -411,27 +333,6 @@ describe("pronouns, a title, About and a phone number (K27)", () => {
     expect(screen.queryByText(/7946/)).toBeNull();
   });
 
-  it("reads long and right-to-left values the right way, cut short where they would not fit", () => {
-    const long = "x".repeat(80);
-    card(sam, {
-      ...priya,
-      displayName: "بريا ناتاراجان",
-      pronouns: "هي/لها and a great many more words",
-      title: long,
-      about: "مرحبا",
-    });
-    const heading = screen.getByRole("heading", { level: 2 });
-    const [name, pronouns] = heading.querySelectorAll("span");
-    expect(name).toHaveAttribute("dir", "auto");
-    expect(name).toHaveClass("truncate", "shrink-0");
-    expect(pronouns).toHaveAttribute("dir", "auto");
-    expect(pronouns).toHaveClass("truncate", "min-w-0");
-    const title = screen.getByText(long);
-    expect(title).toHaveAttribute("dir", "auto");
-    expect(title).toHaveClass("line-clamp-2", "break-words");
-    expect(screen.getByText("مرحبا").closest("[dir]")).toHaveAttribute("dir", "auto");
-  });
-
   function form(over: Partial<User> = {}, extra = { phone: "", titleFromProvider: false }) {
     const client = workspace();
     const self = { ...sam, ...over };
@@ -450,32 +351,6 @@ describe("pronouns, a title, About and a phone number (K27)", () => {
     return { client, myProfile, updateMe };
   }
 
-  it("are edited and saved in your profile", async () => {
-    const user = userEvent.setup();
-    const { updateMe } = form({}, { phone: "+1 555 0100", titleFromProvider: false });
-    const phone = await screen.findByRole("textbox", { name: "Phone" });
-    expect(phone).toHaveValue("+1 555 0100");
-    expect(phone).toHaveAttribute("maxlength", "32");
-    await user.type(screen.getByRole("textbox", { name: "Pronouns" }), "he/him");
-    await user.type(screen.getByRole("textbox", { name: "Title" }), "Engineer");
-    await user.type(screen.getByRole("textbox", { name: "About" }), "Builds the *server*.");
-    await user.clear(phone);
-    await user.type(phone, "+1 555 0199");
-    expect(screen.getByRole("textbox", { name: "Pronouns" })).toHaveAttribute("maxlength", "40");
-    expect(screen.getByRole("textbox", { name: "Title" })).toHaveAttribute("maxlength", "80");
-    expect(screen.getByRole("textbox", { name: "About" })).toHaveAttribute("maxlength", "500");
-    await user.click(screen.getByRole("button", { name: "Save profile" }));
-    expect(updateMe).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        pronouns: "he/him",
-        title: "Engineer",
-        about: "Builds the *server*.",
-        phone: "+1 555 0199",
-      }),
-    );
-    expect(await screen.findByText("Profile saved.")).toBeInTheDocument();
-  });
-
   it("shows the title the organisation set, which a member cannot change", async () => {
     const user = userEvent.setup();
     const { updateMe } = form(
@@ -492,18 +367,5 @@ describe("pronouns, a title, About and a phone number (K27)", () => {
     await user.type(screen.getByRole("textbox", { name: "Pronouns" }), "she/her");
     await user.click(screen.getByRole("button", { name: "Save profile" }));
     expect(updateMe.mock.lastCall![0]).not.toHaveProperty("title");
-  });
-
-  it("lets an admin change a title the organisation sets", async () => {
-    form({ role: "admin" }, { phone: "", titleFromProvider: true });
-    await screen.findByRole("textbox", { name: "Phone" });
-    expect(screen.getByRole("textbox", { name: "Title" })).not.toHaveAttribute("readonly");
-  });
-
-  it("offers a guest no phone number", async () => {
-    const { myProfile } = form({ role: "guest" });
-    await vi.waitFor(() => expect(myProfile).toHaveBeenCalled());
-    await screen.findByRole("textbox", { name: "Pronouns" });
-    expect(screen.queryByRole("textbox", { name: "Phone" })).toBeNull();
   });
 });

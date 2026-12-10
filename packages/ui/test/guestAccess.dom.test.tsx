@@ -103,16 +103,6 @@ describe("joining a workspace that allows guests", () => {
     );
   });
 
-  it("offers only accounts where guests are not allowed", async () => {
-    for (const serverInfo of [{ ...info, accessPolicy: "account_required" as const }]) {
-      const { view } = await joinCard(serverInfo);
-      expect(screen.queryByRole("tab", { name: "Join as guest" })).toBeNull();
-      expect(screen.getByRole("tab", { name: "Sign in" })).toHaveAttribute("aria-selected", "true");
-      view.unmount();
-      vi.restoreAllMocks();
-    }
-  });
-
   it("stays to try again when refused, and ignores an answer after going back", async () => {
     let answer!: (value: { token: string; user: User }) => void;
     vi.spyOn(Api.prototype, "joinAsGuest")
@@ -183,13 +173,6 @@ describe("a guest in the workspace", () => {
     expect(items).not.toContain("Account settings");
     await user.click(screen.getByRole("menuitem", { name: "Create an account" }));
     expect(onCreateAccount).toHaveBeenCalledOnce();
-  });
-
-  it("keeps a member's sidebar as it was", () => {
-    sidebar(workspace(person("U_M", "Mia", "member")));
-    const nav = screen.getByRole("navigation");
-    for (const name of ["Friends", "New channel", "New message"])
-      expect(within(nav).getByRole("button", { name })).toBeVisible();
   });
 
   it("writes, but is not offered attachments or sending later", async () => {

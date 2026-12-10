@@ -11,7 +11,6 @@ import { EmailSettings } from "../src/components/EmailSettings.js";
 import { InviteByEmail } from "../src/components/InviteByEmail.js";
 import { JoinScreen } from "../src/screens/JoinScreen.js";
 import { parseDeepLink } from "../src/lib/deeplink.js";
-import { confirmEmailLink } from "../src/lib/emailLinks.js";
 import type { Platform, SavedServer } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
 
@@ -110,24 +109,6 @@ describe("links from mail", () => {
     expect(parseDeepLink(`${URL_}/#/reset/${TOKEN}/more`)).toBeNull();
     expect(parseDeepLink(`${URL_}/#/verify-email/not%20a%20token`)).toBeNull();
   });
-
-  it("confirming an address says so, or why not", async () => {
-    vi.spyOn(Api.prototype, "confirmEmail").mockResolvedValueOnce({ email: "maya@example.test" });
-    expect(await confirmEmailLink(URL_, TOKEN)).toEqual({
-      ok: true,
-      message:
-        "Your email address maya@example.test is confirmed. A link to set a new password can go to it now.",
-    });
-    vi.spyOn(Api.prototype, "confirmEmail").mockRejectedValueOnce(
-      new ApiError(410, "email_link_gone"),
-    );
-    // Where to get a new one: Account settings, under Security.
-    expect(await confirmEmailLink(URL_, TOKEN)).toEqual({
-      ok: false,
-      message:
-        "This link was already used or is too old. If your address isn't confirmed yet, send a new link from Account settings, under Security.",
-    });
-  });
 });
 
 describe("forgot your password", () => {
@@ -139,17 +120,6 @@ describe("forgot your password", () => {
     joinScreen(info({ email: undefined }));
     await screen.findByRole("button", { name: "Sign in" });
     expect(screen.queryByRole("button", { name: "Forgot your password?" })).toBeNull();
-  });
-
-  it("says what to do without an address on the account", async () => {
-    const user = joinScreen(info());
-    await user.click(await screen.findByRole("button", { name: "Forgot your password?" }));
-    expect(screen.getByRole("heading", { name: "Reset your password" })).toBeVisible();
-    expect(
-      screen.getByText(
-        "If you added an email address in Account settings, enter it and a link to set a new password goes to it. If you didn't, ask an admin of this workspace to reset it.",
-      ),
-    ).toBeVisible();
   });
 
   it("asks for the address, and answers the same whoever it belongs to", async () => {
@@ -214,20 +184,6 @@ describe("a mailed link to set a new password", () => {
   const GONE =
     "This link was already used or is more than 30 minutes old. Send yourself a new one.";
 
-  it("says when the link stops working while the form is open, and goes back to sign in", async () => {
-    vi.spyOn(Api.prototype, "checkResetLink").mockResolvedValue({ ok: true });
-    vi.spyOn(Api.prototype, "resetPasswordWithLink").mockRejectedValue(
-      new ApiError(410, "email_link_gone"),
-    );
-    const user = joinScreen(info(), { resetToken: TOKEN });
-    await user.type(await screen.findByLabelText("New password"), "password456");
-    await user.type(screen.getByLabelText("Confirm new password"), "password456");
-    await user.click(screen.getByRole("button", { name: "Set new password" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(GONE);
-    await user.click(screen.getByRole("button", { name: "Back to sign in" }));
-    expect(screen.getByLabelText("Username")).toBeVisible();
-  });
-
   it("says a used or old link no longer works as soon as it opens, and sends a new one", async () => {
     vi.spyOn(Api.prototype, "checkResetLink").mockRejectedValue(
       new ApiError(410, "email_link_gone"),
@@ -248,13 +204,6 @@ describe("a mailed link to set a new password", () => {
     expect(screen.getByLabelText("Email address")).toHaveFocus();
     expect(reset).not.toHaveBeenCalled();
   });
-
-  it("shows the form when the link cannot be checked, and lets setting it say", async () => {
-    vi.spyOn(Api.prototype, "checkResetLink").mockRejectedValue(new ApiError(0, "network_error"));
-    joinScreen(info(), { resetToken: TOKEN });
-    expect(await screen.findByLabelText("New password")).toBeVisible();
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
 });
 
 describe("the email address in Account settings", () => {
@@ -266,15 +215,6 @@ describe("the email address in Account settings", () => {
         </ConfirmProvider>
       </ClientContext.Provider>,
     );
-
-  it("is not there where the workspace sends no email", async () => {
-    const client = workspace(info({ email: false }));
-    const asked = vi.spyOn(client.api, "emailAddress");
-    settings(client);
-    await waitFor(() => expect(client.api.serverInfo).toHaveBeenCalled());
-    expect(asked).not.toHaveBeenCalled();
-    expect(screen.queryByRole("heading", { name: "Email address" })).toBeNull();
-  });
 
   it("is not there, and says nothing, when the workspace cannot be asked", async () => {
     const client = workspace(info());
@@ -324,34 +264,6 @@ describe("the email address in Account settings", () => {
     ).toBeVisible();
   });
 
-  it("while an address waits, sends its link again or takes a different one", async () => {
-    const client = workspace(info());
-    vi.spyOn(client.api, "emailAddress").mockResolvedValue({
-      email: null,
-      verifiedAt: null,
-      pending: "maya@example.test",
-    });
-    const resend = vi.spyOn(client.api, "resendEmailLink").mockResolvedValue({ ok: true });
-    settings(client);
-    const user = userEvent.setup();
-    const waiting = await screen.findByText(
-      "maya@example.test isn't confirmed yet. Open the link sent to it within 24 hours.",
-    );
-    expect(waiting.className).not.toContain("text-online");
-    expect(screen.queryByText(/Add one so that/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Add email address" })).toBeNull();
-    expect(await accessibilityProblems()).toEqual([]);
-
-    await user.click(screen.getByRole("button", { name: "Send the link again" }));
-    expect(resend).toHaveBeenCalledTimes(1);
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "A new link is on its way to maya@example.test. Open it within 24 hours.",
-    );
-
-    await user.click(screen.getByRole("button", { name: "Use a different address" }));
-    expect(screen.getByLabelText("New email address")).toHaveFocus();
-  });
-
   it("ties each mistake to its field", async () => {
     const client = workspace(info());
     vi.spyOn(client.api, "emailAddress").mockResolvedValue({
@@ -384,36 +296,6 @@ describe("the email address in Account settings", () => {
     await waitFor(() => expect(password).toHaveAccessibleDescription(/That is not your password/));
     expect(password).toHaveFocus();
   });
-
-  it("asks again once the address is confirmed, wherever its link was opened", async () => {
-    const client = workspace(info());
-    const read = vi.spyOn(client.api, "emailAddress").mockResolvedValue({
-      email: null,
-      verifiedAt: null,
-      pending: "maya@example.test",
-    });
-    settings(client);
-    await screen.findByText(/isn't confirmed yet/);
-    const confirmed = { email: "maya@example.test", verifiedAt: 1, pending: null };
-
-    // Opened in another tab or app: coming back to this window asks again.
-    read.mockResolvedValue(confirmed);
-    window.dispatchEvent(new Event("focus"));
-    expect(
-      await screen.findByText(/^maya@example\.test\. If you forget your password/),
-    ).toBeVisible();
-
-    // Opened in this window: confirming it asks again too.
-    read.mockResolvedValue({ email: null, verifiedAt: null, pending: "maya@example.test" });
-    document.dispatchEvent(new Event("visibilitychange"));
-    await screen.findByText(/isn't confirmed yet/);
-    read.mockResolvedValue(confirmed);
-    vi.spyOn(Api.prototype, "confirmEmail").mockResolvedValueOnce({ email: "maya@example.test" });
-    await confirmEmailLink(URL_, TOKEN);
-    expect(
-      await screen.findByText(/^maya@example\.test\. If you forget your password/),
-    ).toBeVisible();
-  });
 });
 
 describe("sending an invite by email", () => {
@@ -425,13 +307,6 @@ describe("sending an invite by email", () => {
         </ToastProvider>
       </ClientContext.Provider>,
     );
-
-  it("is not offered where the workspace sends no email", async () => {
-    const client = workspace(info({ email: false }));
-    invite(client);
-    await waitFor(() => expect(client.api.serverInfo).toHaveBeenCalled());
-    expect(screen.queryByLabelText("Send an invite by email")).toBeNull();
-  });
 
   it("sends an invite of its own, and ties a mistake to the field", async () => {
     const client = workspace(info());

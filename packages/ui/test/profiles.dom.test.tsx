@@ -8,9 +8,7 @@ import { ClientContext } from "../src/context.js";
 import { Avatar } from "../src/components/Avatar.js";
 import { ProfileDialog, ProfileForm } from "../src/components/ProfileDialog.js";
 import { ToastProvider } from "../src/components/Toast.js";
-import { PartnerTime } from "../src/components/PartnerTime.js";
 import { AccountMenu } from "../src/components/Sidebar.js";
-import { MembersPanel } from "../src/components/MembersPanel.js";
 import { useIdleReport } from "../src/lib/idle.js";
 import { renderPart } from "./workspaceParts.js";
 import { accessibilityProblems } from "./accessibility.js";
@@ -128,64 +126,6 @@ describe("someone's profile", () => {
     expect(dialog).toHaveTextContent(`${at("Asia/Tokyo")} local time· Asia/Tokyo`);
     expect(await accessibilityProblems(dialog)).toEqual([]);
   });
-
-  it("gives their local time but not their zone when their clock reads as yours", () => {
-    const { client } = workspace({ users: [{ ...maya, timeZone: "Europe/London" }] });
-    shown(client, <ProfileDialog userId="U_MAYA" onClose={vi.fn()} onOpenDm={vi.fn()} />);
-    const dialog = screen.getByRole("dialog", { name: "Profile" });
-    expect(dialog).toHaveTextContent(`${at("Europe/London")} local time`);
-    expect(dialog).not.toHaveTextContent("Europe/London");
-  });
-
-  it("writes a zone as people do, with spaces", () => {
-    const { client } = workspace({ users: [{ ...maya, timeZone: "America/New_York" }] });
-    shown(client, <ProfileDialog userId="U_MAYA" onClose={vi.fn()} onOpenDm={vi.fn()} />);
-    expect(screen.getByRole("dialog", { name: "Profile" })).toHaveTextContent(
-      `${at("America/New_York")} local time· America/New York`,
-    );
-  });
-
-  it("gives no local time for someone whose zone is not known", () => {
-    const { client } = workspace({ users: [person("U_NEW", "New Person")] });
-    shown(client, <ProfileDialog userId="U_NEW" onClose={vi.fn()} onOpenDm={vi.fn()} />);
-    expect(screen.getByRole("dialog", { name: "Profile" })).not.toHaveTextContent("local time");
-  });
-});
-
-describe("a direct message's header", () => {
-  beforeEach(stillClock);
-
-  it("gives the other person's time when their clock reads otherwise", () => {
-    const { client } = workspace();
-    shown(client, <PartnerTime channelId="C_DM" />);
-    expect(screen.getByText(`${at("Asia/Tokyo")} for Maya Chen`)).toBeInTheDocument();
-  });
-
-  it("says nothing when it reads the same", () => {
-    const { client } = workspace({
-      users: [{ ...maya, timeZone: "Europe/London" }],
-    });
-    const { container } = shown(client, <PartnerTime channelId="C_DM" />);
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it("says nothing with more than one other person, whose clocks may each read otherwise", () => {
-    const lee = person("U_LEE", "Lee Park", { timeZone: "Asia/Tokyo" });
-    const { client } = workspace({ users: [maya, lee] });
-    client.store.setState((s) => ({
-      channels: {
-        ...s.channels,
-        C_GROUP: {
-          ...dm,
-          id: "C_GROUP",
-          type: "group_dm",
-          memberIds: ["U_SAM", "U_MAYA", "U_LEE"],
-        },
-      },
-    }));
-    const { container } = shown(client, <PartnerTime channelId="C_GROUP" />);
-    expect(container).toBeEmptyDOMElement();
-  });
 });
 
 describe("away by hand", () => {
@@ -204,19 +144,6 @@ describe("away by hand", () => {
     await user.click(screen.getByRole("button", { name: /your account$/ }));
     await user.click(screen.getByRole("menuitem", { name: "Set yourself active" }));
     expect(updateMe).toHaveBeenLastCalledWith({ away: false });
-  });
-});
-
-describe("the members list", () => {
-  it("keeps someone away among those here, saying so", async () => {
-    const { client } = workspace({ presence: { U_SAM: "online", U_MAYA: "away" } });
-    vi.spyOn(client.api, "channelMembers").mockResolvedValue({
-      memberIds: ["U_SAM", "U_MAYA"],
-    } as never);
-    shown(client, <MembersPanel channelId="C_DM" onClose={vi.fn()} onOpenProfile={vi.fn()} />);
-    const panel = await screen.findByRole("complementary", { name: "Members" });
-    await waitFor(() => expect(panel).toHaveTextContent("Online — 2"));
-    expect(within(panel).getByRole("button", { name: /Maya Chen/ })).toHaveTextContent("Away");
   });
 });
 

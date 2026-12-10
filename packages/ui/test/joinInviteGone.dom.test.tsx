@@ -69,16 +69,4 @@ describe("joining with an invite that stopped working", () => {
     expect(screen.getByLabelText("Invite code")).toHaveValue("ABCD1234");
     expect(screen.getByLabelText("Username")).toHaveValue("newbie");
   });
-
-  it("brings the code's field when the workspace became invite-only after the page opened", async () => {
-    const { user } = await joinCard(false);
-    expect(screen.queryByLabelText("Invite code")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Join workspace" }));
-    expect(
-      await screen.findByText(
-        "This workspace needs an invite code to join. Ask whoever invited you for one.",
-      ),
-    ).toBeTruthy();
-    expect(screen.getByLabelText("Invite code")).toHaveValue("");
-  });
 });

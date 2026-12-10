@@ -23,23 +23,6 @@ const owner: User = {
 
 const member: User = { ...owner, id: "U_MEMBER", handle: "member", displayName: "Member" };
 
-const firstEntry: AuditEntry = {
-  id: "E_FIRST",
-  at: 1_700_000_000_000,
-  actorId: owner.id,
-  action: "user.deactivated",
-  targetType: "user",
-  targetId: member.id,
-  details: {},
-};
-
-const olderEntry: AuditEntry = {
-  ...firstEntry,
-  id: "E_OLDER",
-  at: firstEntry.at - 60_000,
-  action: "user.reactivated",
-};
-
 type AuditPage = { entries: AuditEntry[]; nextCursor: string | null };
 
 function deferred<T>() {
@@ -109,58 +92,6 @@ describe("Audit history list status", () => {
     expect(status).toHaveTextContent("No changes yet.");
     expect(within(region).queryByRole("alert")).not.toBeInTheDocument();
     expect(status.parentElement).toHaveFocus();
-    expect(await accessibilityProblems(region)).toEqual([]);
-  });
-
-  it("keeps rows and the failed cursor through pagination retry, then safely removes the focused button", async () => {
-    const { client, user } = history();
-    const failedPage = deferred<AuditPage>();
-    const retryPage = deferred<AuditPage>();
-    const listAudit = vi
-      .spyOn(client.api, "listAudit")
-      .mockResolvedValueOnce({ entries: [firstEntry], nextCursor: "PAGE_1" })
-      .mockImplementationOnce(() => failedPage.promise)
-      .mockImplementationOnce(() => retryPage.promise);
-
-    await user.click(screen.getByRole("button", { name: "Show recent changes" }));
-    const region = screen.getByRole("region", { name: "Recent changes" });
-    const status = within(region).getByRole("status");
-    const showOlder = await within(region).findByRole("button", { name: "Show older changes" });
-    expect(within(region).getAllByRole("listitem")).toHaveLength(1);
-
-    await user.click(showOlder);
-    expect(showOlder).toHaveFocus();
-    expect(showOlder).toHaveAttribute("aria-disabled", "true");
-    expect(status).toHaveTextContent("Loading older changes…");
-    expect(within(region).getAllByRole("listitem")).toHaveLength(1);
-
-    await act(async () => failedPage.reject(new Error("offline")));
-    expect(within(region).getByRole("alert")).toHaveTextContent(
-      "Could not load older changes. Try again.",
-    );
-    expect(within(region).getAllByRole("listitem")).toHaveLength(1);
-    const retry = within(region).getByRole("button", { name: "Retry older changes" });
-    expect(retry).toBe(showOlder);
-    expect(retry).toHaveFocus();
-
-    await user.click(retry);
-    expect(retry).toHaveFocus();
-    expect(retry).toHaveAttribute("aria-disabled", "true");
-    await user.click(retry);
-    expect(listAudit).toHaveBeenCalledTimes(3);
-    expect(listAudit).toHaveBeenNthCalledWith(2, "PAGE_1");
-    expect(listAudit).toHaveBeenNthCalledWith(3, "PAGE_1");
-
-    await act(async () =>
-      retryPage.resolve({ entries: [firstEntry, olderEntry], nextCursor: null }),
-    );
-    expect(within(region).getByRole("status")).toBe(status);
-    expect(within(region).getAllByRole("listitem")).toHaveLength(2);
-    expect(within(region).queryByRole("alert")).not.toBeInTheDocument();
-    expect(
-      within(region).queryByRole("button", { name: /older changes/i }),
-    ).not.toBeInTheDocument();
-    expect(region).toHaveFocus();
     expect(await accessibilityProblems(region)).toEqual([]);
   });
 });

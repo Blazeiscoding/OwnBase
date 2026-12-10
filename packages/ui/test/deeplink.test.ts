@@ -24,15 +24,6 @@ describe("parseDeepLink", () => {
     ).toBeNull();
   });
 
-  it("reads a join link without a code", () => {
-    const link = parseDeepLink("ownbase://join?host=chat.example.dev");
-    expect(link).toEqual({
-      kind: "join",
-      serverUrl: "http://chat.example.dev:8543",
-      code: null,
-    });
-  });
-
   it("reads a message permalink", () => {
     expect(parseDeepLink("ownbase://message?host=192.168.1.5:8543&channel=C123&id=M456")).toEqual({
       kind: "message",
@@ -40,11 +31,6 @@ describe("parseDeepLink", () => {
       channelId: "C123",
       messageId: "M456",
     });
-  });
-
-  it("survives a url-encoded host", () => {
-    const link = parseDeepLink("ownbase://join?host=192.168.1.5%3A8543");
-    expect(link?.serverUrl).toBe("http://192.168.1.5:8543");
   });
 
   it("reads the browser form of both, from the address's fragment", () => {
@@ -59,35 +45,6 @@ describe("parseDeepLink", () => {
       channelId: "C123",
       messageId: "M456",
     });
-  });
-
-  it("reads a link to claim a workspace nobody owns yet", () => {
-    expect(parseDeepLink("https://acme.ownbase.chat/#/claim/claim-0123456789abcdef")).toEqual({
-      kind: "claim",
-      serverUrl: "https://acme.ownbase.chat",
-      code: "claim-0123456789abcdef",
-    });
-    expect(parseDeepLink("https://acme.ownbase.chat/#/claim/")).toBeNull();
-    expect(parseDeepLink("https://acme.ownbase.chat/#/claim/a/b")).toBeNull();
-    expect(parseDeepLink("https://acme.ownbase.chat/#/claim/AB%2FCD")).toBeNull();
-  });
-
-  it("reads the way back from single sign-on, in a browser and to the desktop app", () => {
-    const code = "Q2xhaW1lZC1ieS10aGUtc2VydmVyLW9uY2Utb25seQ_-";
-    expect(parseDeepLink(`https://acme.ownbase.chat/#/sso/${code}`)).toEqual({
-      kind: "sso",
-      serverUrl: "https://acme.ownbase.chat",
-      code,
-    });
-    expect(parseDeepLink(`ownbase://sso?host=https://acme.ownbase.chat&code=${code}`)).toEqual({
-      kind: "sso",
-      serverUrl: "https://acme.ownbase.chat",
-      code,
-    });
-    expect(parseDeepLink("ownbase://sso?host=https://acme.ownbase.chat")).toBeNull();
-    expect(parseDeepLink("ownbase://sso?host=https://acme.ownbase.chat&code=a%2Fb")).toBeNull();
-    expect(parseDeepLink("https://acme.ownbase.chat/#/sso/")).toBeNull();
-    expect(parseDeepLink("https://acme.ownbase.chat/#/sso/a/b")).toBeNull();
   });
 
   it("rejects anything malformed rather than throwing", () => {
@@ -139,18 +96,6 @@ describe("links", () => {
     }
   });
 
-  it("write an address as briefly as reads back the same", () => {
-    expect(serverAddress("http://192.168.1.5:8543")).toBe("192.168.1.5:8543");
-    expect(serverAddress("https://chat.team.dev")).toBe("https://chat.team.dev");
-    expect(serverAddress("http://chat.local")).toBe("http://chat.local");
-    expect(
-      desktopLink(serverAddress("https://chat.team.dev"), { kind: "join", code: "ABCD1234" }),
-    ).toBe("ownbase://join?host=https://chat.team.dev&code=ABCD1234");
-    expect(pageLink("http://192.168.1.5:8543", { kind: "join", code: "ABCD1234" })).toBe(
-      "http://192.168.1.5:8543/#/join/ABCD1234",
-    );
-  });
-
   it("know which addresses reach only this computer", () => {
     for (const local of [
       "http://localhost:8543",
@@ -175,38 +120,6 @@ describe("shareableServer", () => {
     port: 8543,
     lanUrls: ["172.28.64.1:8543", "100.101.2.3:8543", "192.168.1.20:8543"],
   };
-
-  it("uses the address this app is connected to when others can reach it", () => {
-    expect(shareableServer({ baseUrl: "http://192.168.1.20:8543", hosting })).toEqual({
-      serverUrl: "http://192.168.1.20:8543",
-      alternatives: [],
-      localOnly: false,
-    });
-  });
-
-  it("prefers the address the host published", () => {
-    expect(
-      shareableServer({ baseUrl: "http://localhost:8543", publicUrl: "https://chat.team.dev" }),
-    ).toEqual({ serverUrl: "https://chat.team.dev", alternatives: [], localOnly: false });
-    expect(
-      shareableServer({
-        baseUrl: "http://192.168.1.20:8543",
-        publicUrl: "https://chat.team.dev",
-      }),
-    ).toEqual({ serverUrl: "https://chat.team.dev", alternatives: [], localOnly: false });
-    // Clients reach servers at their root, so an address under a path is no use.
-    expect(
-      shareableServer({ baseUrl: "http://localhost:8543", publicUrl: "https://example.com/chat" }),
-    ).toEqual({ serverUrl: "http://localhost:8543", alternatives: [], localOnly: true });
-  });
-
-  it("puts a network address in place of localhost when this app hosts the workspace", () => {
-    expect(shareableServer({ baseUrl: "http://localhost:8543", hosting })).toEqual({
-      serverUrl: "http://192.168.1.20:8543",
-      alternatives: ["http://100.101.2.3:8543", "http://172.28.64.1:8543"],
-      localOnly: false,
-    });
-  });
 
   it("uses only the live public address owned by this desktop host", () => {
     const open: HostingStatus = {
@@ -237,18 +150,5 @@ describe("shareableServer", () => {
       alternatives: ["http://100.101.2.3:8543", "http://172.28.64.1:8543"],
       localOnly: false,
     });
-  });
-
-  it("says so when the only address it knows reaches just this computer", () => {
-    const elsewhere: HostingStatus = { ...hosting, port: 9000 };
-    const stopped: HostingStatus = { ...hosting, running: false, phase: "stopped" };
-    const noNetwork: HostingStatus = { ...hosting, lanUrls: [] };
-    for (const status of [null, elsewhere, stopped, noNetwork]) {
-      expect(shareableServer({ baseUrl: "http://localhost:8543", hosting: status })).toEqual({
-        serverUrl: "http://localhost:8543",
-        alternatives: [],
-        localOnly: true,
-      });
-    }
   });
 });

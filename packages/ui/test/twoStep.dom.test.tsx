@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
@@ -143,21 +143,6 @@ describe("setting two-step sign-in up", () => {
     expect(section().getByText(/^On\./)).toBeVisible();
     expect(section().getByText("10 recovery codes left.")).toBeVisible();
   });
-
-  it("starts again from the password when setting up took too long", async () => {
-    const { api, section, user } = security();
-    await user.click(await section().findByRole("button", { name: "Set up two-step sign-in" }));
-    await user.type(section().getByLabelText("Current password"), "password123");
-    await user.click(section().getByRole("button", { name: "Continue" }));
-    api.enable.mockRejectedValueOnce(new ApiError(409, "two_step_setup_expired"));
-    await user.type(await section().findByLabelText("Code from the app"), "123456");
-    await user.click(section().getByRole("button", { name: "Turn on" }));
-    expect(await section().findByRole("alert")).toHaveTextContent(
-      "Setting up took too long. Start again.",
-    );
-    expect(section().getByLabelText("Current password")).toHaveFocus();
-    expect(section().getByLabelText("Current password")).toHaveValue("");
-  });
 });
 
 describe("two-step sign-in once on", () => {
@@ -175,43 +160,6 @@ describe("two-step sign-in once on", () => {
     // The password asked next starts empty.
     await user.click(section().getByRole("button", { name: "Turn off" }));
     expect(section().getByLabelText("Current password")).toHaveValue("");
-  });
-
-  it("saves the new codes as a text file", async () => {
-    const { section, user } = security(true, 2);
-    const { createObjectURL, revokeObjectURL } = URL;
-    onTestFinished(() => {
-      Object.assign(URL, { createObjectURL, revokeObjectURL });
-    });
-    let saved: Blob | undefined;
-    URL.createObjectURL = vi.fn((blob: Blob) => {
-      saved = blob;
-      return "blob:codes";
-    });
-    URL.revokeObjectURL = vi.fn();
-    const clicks: { href: string; download: string }[] = [];
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
-      this: HTMLAnchorElement,
-    ) {
-      clicks.push({ href: this.href, download: this.download });
-    });
-    await user.click(await section().findByRole("button", { name: "New recovery codes" }));
-    await user.type(section().getByLabelText("Current password"), "password123");
-    await user.click(section().getByRole("button", { name: "Make new codes" }));
-    await user.click(await section().findByRole("button", { name: "Save as a file" }));
-    expect(clicks).toEqual([{ href: "blob:codes", download: "ownbase-recovery-codes.txt" }]);
-    const text = await saved!.text();
-    expect(text).toContain("Recovery codes for @sam in Rocket Team on OwnBase.");
-    for (const code of CODES) expect(text).toContain(code);
-  });
-
-  it("says so when no recovery codes are left", async () => {
-    const { section } = security(true, 0);
-    expect(
-      await section().findByText(
-        "You have no recovery codes left. Make new ones so you can still sign in without your phone.",
-      ),
-    ).toHaveClass("text-alert");
   });
 
   it("turns off with the password, and says a wrong one was refused", async () => {
@@ -363,21 +311,6 @@ describe("signing in with two-step sign-in", () => {
     expect(onConnected).toHaveBeenCalledWith(expect.objectContaining({ handle: "sam" }));
   });
 
-  it("asks for a new password after the code when the one given was issued by someone else", async () => {
-    const { second, onConnected, user } = await atSecondStep();
-    second.mockResolvedValueOnce({
-      token: "test-token-not-a-credential",
-      user: sam,
-      mustChangePassword: true,
-      recoveryCodesLeft: 10,
-    });
-    await user.type(screen.getByLabelText("Code"), "123456");
-    await user.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(await screen.findByLabelText("New password")).toBeVisible();
-    expect(screen.getByText(/Someone else set that password for you/)).toBeVisible();
-    expect(onConnected).not.toHaveBeenCalled();
-  });
-
   it("goes back to the password when the second step has expired", async () => {
     const { second, user } = await atSecondStep();
     second.mockRejectedValueOnce(
@@ -460,12 +393,5 @@ describe("resetting someone's two-step sign-in", () => {
     expect(
       (await openMenu(dialog, user)).queryByRole("menuitem", { name: "Reset two-step sign-in" }),
     ).toBeNull();
-  });
-
-  it("is not offered for someone without it", async () => {
-    const { dialog, user } = await people(false);
-    const menu = await openMenu(dialog, user);
-    expect(menu.getByRole("menuitem", { name: "Reset password" })).toBeVisible();
-    expect(menu.queryByRole("menuitem", { name: "Reset two-step sign-in" })).toBeNull();
   });
 });

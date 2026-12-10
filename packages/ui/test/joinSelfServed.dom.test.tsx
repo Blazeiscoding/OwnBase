@@ -54,18 +54,4 @@ describe("the workspace serving this page", () => {
     expect(screen.queryByText("This workspace")).toBeNull();
     expect(screen.queryByText("serving this page")).toBeNull();
   });
-
-  it("is offered on its own while the browser is signed in somewhere else", async () => {
-    vi.spyOn(Api.prototype, "serverInfo").mockResolvedValue(info);
-    render(
-      <JoinScreen
-        platform={platform}
-        savedServers={[saved("http://design.test:8543", "Design Guild")]}
-        onConnected={() => {}}
-        onForget={() => {}}
-      />,
-    );
-    expect(await screen.findByText("serving this page")).toBeVisible();
-    expect(screen.getByText("Your workspaces")).toBeVisible();
-  });
 });

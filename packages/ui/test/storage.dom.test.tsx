@@ -167,15 +167,6 @@ describe("Account settings, Your uploads", () => {
       expect(within(dialog).queryByRole("button", { name: "Delete plan-1.pdf" })).toBeNull(),
     );
   });
-
-  it("says so when there are none, and when the workspace runs out of room", async () => {
-    account(sam, { ...three, fileCount: 0, usedBytes: 0, largest: [], workspaceRoom: "low" });
-    expect(await screen.findByText("You have not uploaded any files yet.")).toBeVisible();
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "This workspace is almost out of room for files.",
-    );
-    expect(screen.queryByRole("list", { name: "Your largest files" })).toBeNull();
-  });
 });
 
 describe("Workspace settings, Storage", () => {

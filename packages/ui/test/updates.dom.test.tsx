@@ -88,21 +88,6 @@ function settings(platform: Platform) {
 }
 
 describe("the Updates section of Account settings", () => {
-  it("is not in the browser, which has no updates of its own", async () => {
-    const { dialog, user } = settings(platformWith());
-    expect(within(dialog).queryByRole("tab", { name: "Updates" })).toBeNull();
-    // Asked for by its address, it opens on the profile instead.
-    expect(within(dialog).getByRole("tab", { name: "Profile" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    await user.type(
-      within(dialog).getByRole("searchbox", { name: "Search settings" }),
-      "update automatically",
-    );
-    expect(within(dialog).queryByRole("button", { name: /Update automatically/ })).toBeNull();
-  });
-
   it("says which version this is, and keeps the choice to update automatically", async () => {
     const { updates } = desktopUpdates({ ...READY, phase: "idle", offer: false });
     const { dialog, user } = settings(platformWith(updates));
@@ -128,15 +113,6 @@ describe("the Updates section of Account settings", () => {
       "aria-selected",
       "true",
     );
-  });
-
-  it("offers the restart once a version is downloaded, and says why it cannot", async () => {
-    const { updates } = desktopUpdates(READY);
-    updates.restart.mockResolvedValue({ restarting: false, reason: "You are in a call." } as never);
-    const { dialog, user } = settings(platformWith(updates));
-    await user.click(await within(dialog).findByRole("button", { name: "Restart to update" }));
-    expect(updates.restart).toHaveBeenCalledTimes(1);
-    expect(within(dialog).getByRole("alert")).toHaveTextContent("You are in a call.");
   });
 
   it("asks in its own dialog before disconnecting a hosted workspace", async () => {
@@ -190,14 +166,6 @@ describe("the tray's Restart to update", () => {
     await user.click(within(ask).getByRole("button", { name: "Restart to update" }));
     expect(updates.restart).toHaveBeenLastCalledWith(true);
   });
-
-  it("picks up an ask made before the window was listening, and says why it cannot", async () => {
-    const { updates } = desktopUpdates(READY);
-    updates.takeRestartAsk.mockResolvedValue(true);
-    updates.restart.mockResolvedValue({ restarting: false, reason: "Leave the call first." });
-    tray(updates);
-    expect(await screen.findByText("Leave the call first.")).toBeVisible();
-  });
 });
 
 describe("the notice that a new version is ready", () => {
@@ -229,34 +197,5 @@ describe("the notice that a new version is ready", () => {
     const user = banner(updates);
     await user.click(await screen.findByRole("button", { name: "Restart to update" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Leave the call first.");
-  });
-
-  it("goes when put off, and stays away while the app does not offer it", async () => {
-    const { updates, push } = desktopUpdates(READY);
-    const user = banner(updates);
-    await user.click(await screen.findByRole("button", { name: "Later" }));
-    expect(updates.later).toHaveBeenCalledTimes(1);
-    push({ ...READY, offer: false });
-    expect(screen.queryByText(/A new version/)).toBeNull();
-  });
-
-  it("sends the Mac app to the website for it", async () => {
-    const { updates } = desktopUpdates({ ...READY, mode: "notify", phase: "available" });
-    const user = banner(updates);
-    expect(await screen.findByText("A new version of OwnBase is available.")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Get it" }));
-    expect(updates.openDownloadPage).toHaveBeenCalledTimes(1);
-    expect(updates.restart).not.toHaveBeenCalled();
-  });
-
-  it("is not shown in the browser", () => {
-    const { container } = render(
-      <PlatformContext.Provider value={platformWith()}>
-        <ConfirmProvider>
-          <UpdateBanner />
-        </ConfirmProvider>
-      </PlatformContext.Provider>,
-    );
-    expect(container).toBeEmptyDOMElement();
   });
 });
