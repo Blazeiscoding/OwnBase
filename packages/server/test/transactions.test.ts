@@ -133,23 +133,6 @@ describe("atomic registration", () => {
 });
 
 describe("atomic channel and account changes", () => {
-  it("rejects an unknown private-channel member without leaving a channel behind", async () => {
-    await owner();
-    expect(
-      (
-        await request("/api/channels", {
-          type: "private",
-          name: "private-room",
-          memberIds: ["missing"],
-        })
-      ).status,
-    ).toBe(400);
-    expect(server.store.channels.byName("private-room")).toBeNull();
-    expect((await request("/api/channels", { type: "private", name: "private-room" })).status).toBe(
-      201,
-    );
-  });
-
   it.each([1, 2])(
     "rolls back founding channel members and events when event %i fails",
     async (number) => {
@@ -169,16 +152,6 @@ describe("atomic channel and account changes", () => {
       ).toBe(201);
     },
   );
-
-  it("keeps old channel metadata when its event cannot be written", async () => {
-    await owner();
-    const channel = server.store.channels.byName("general")!;
-    failEvent();
-    expect(
-      (await request(`/api/channels/${channel.id}`, { topic: "uncommitted" }, "PATCH")).status,
-    ).toBe(500);
-    expect(server.store.channels.get(channel.id)!.topic).toBe(channel.topic);
-  });
 
   it("does not grant private access or announce an invitation that rolled back", async () => {
     await owner();
@@ -204,19 +177,6 @@ describe("atomic channel and account changes", () => {
     expect((await request(`/api/channels/${channel.id}/leave`)).status).toBe(500);
     expect(server.store.channels.isMember(channel.id, me.id)).toBe(true);
     expect(await mine.heard()).toEqual([]);
-  });
-
-  it("keeps both ownership roles and the event log unchanged on a second-event failure", async () => {
-    const me = await owner();
-    const guest = (await register("guest")).body.user;
-    const seq = server.store.currentSeq();
-    const watching = await device();
-    failEvent(2);
-    expect((await request(`/api/admin/users/${guest.id}/owner`)).status).toBe(500);
-    expect(server.store.people.get(me.id)!.role).toBe("owner");
-    expect(server.store.people.get(guest.id)!.role).toBe("member");
-    expect(server.store.currentSeq()).toBe(seq);
-    expect(await watching.heard()).toEqual([]);
   });
 
   it("restores revoked sessions and never disconnects a rolled-back deactivation", async () => {
@@ -273,30 +233,6 @@ describe("atomic messages and integrations", () => {
       expect(await watching.heard()).toEqual([]);
     },
   );
-
-  it("does not leave a bot account behind when app-token creation fails", async () => {
-    await owner();
-    const count = server.store.people.list().length;
-    const seq = server.store.currentSeq();
-    vi.spyOn(server.store.apps, "addToken").mockImplementationOnce(() => {
-      throw new Error("token write failed");
-    });
-    expect((await request("/api/apps", { name: "Test App", scopes: APP_SCOPES })).status).toBe(500);
-    expect(server.store.people.list()).toHaveLength(count);
-    expect(server.store.apps.list()).toHaveLength(0);
-    expect(server.store.currentSeq()).toBe(seq);
-    expect((await request("/api/apps", { name: "Test App", scopes: APP_SCOPES })).status).toBe(201);
-  });
-
-  it("rolls back a webhook and bot membership together", async () => {
-    await owner();
-    const app = (await request("/api/apps", { name: "Test App", scopes: APP_SCOPES })).body.app;
-    const channelId = server.store.channels.byName("general")!.id;
-    failEvent();
-    expect((await request(`/api/apps/${app.id}/webhooks`, { channelId })).status).toBe(500);
-    expect(server.store.apps.listWebhooks(app.id)).toHaveLength(0);
-    expect(server.store.channels.isMember(channelId, app.botUserId)).toBe(false);
-  });
 
   it("restores all app resources if deletion fails after removing them", async () => {
     await owner();

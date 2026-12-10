@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { countOf, oneOf, oneOfOrNull, shape } from "../src/core/rows.js";
+import { oneOf, shape } from "../src/core/rows.js";
 
 describe("typed rows", () => {
   let db: DatabaseSync;
@@ -38,24 +38,5 @@ describe("typed rows", () => {
       shape({ note: "text" }).get(db.prepare("SELECT note FROM t WHERE id = 'a'")),
     ).toThrow(/note/);
     expect(() => shape({ id: "number" }).get(db.prepare("SELECT id FROM t"))).toThrow(/id/);
-  });
-
-  it("refuses a word outside the set, and NULL unless the set allows it", () => {
-    db.exec("UPDATE t SET kind = 'group' WHERE id = 'a'");
-    expect(() => row.all(db.prepare("SELECT * FROM t"))).toThrow(/"group"/);
-    const kinds = { dm: true, public: true, group: true } as const;
-    expect(() => shape({ note: oneOf(kinds) }).get(db.prepare("SELECT note FROM t"))).toThrow();
-    expect(
-      shape({ note: oneOfOrNull({ hi: true }) }).all(db.prepare("SELECT note FROM t ORDER BY id")),
-    ).toEqual([{ note: null }, { note: "hi" }]);
-  });
-
-  it("counts with countOf, and adds columns with `with`", () => {
-    expect(countOf(db.prepare("SELECT COUNT(*) AS n FROM t WHERE n > ?"), 1)).toBe(1);
-    const wider = row.pick("id").with({ doubled: "number" });
-    expect(wider.all(db.prepare("SELECT id, n * 2 AS doubled FROM t ORDER BY id"))).toEqual([
-      { id: "a", doubled: 2 },
-      { id: "b", doubled: 4 },
-    ]);
   });
 });

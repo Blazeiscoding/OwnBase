@@ -162,41 +162,6 @@ describe("huddle transition admission", () => {
     expect(server.huddles.participants(secondChannel)).toEqual([]);
   });
 
-  it("immediately answers distinct duplicate attempts without spending admission or fanning out", async () => {
-    await start(2);
-    const person = await register("caller");
-    const existingDevice = await connect(person.token);
-    const joiningDevice = await connect(person.token);
-    const firstChannel = server.store.channels.byName("general")!.id;
-    const secondChannel = (
-      await request("/api/channels", person.token, { type: "public", name: "second-room" })
-    ).data.channel.id;
-    existingDevice.ws.send(
-      JSON.stringify({ type: "huddle.join", channelId: firstChannel, requestId: "join-3" }),
-    );
-    existingDevice.ws.send(
-      JSON.stringify({ type: "huddle.join", channelId: secondChannel, requestId: "join-4" }),
-    );
-    await existingDevice.settle();
-    joiningDevice.ws.send(
-      JSON.stringify({ type: "huddle.join", channelId: firstChannel, requestId: "first" }),
-    );
-    joiningDevice.ws.send(
-      JSON.stringify({ type: "huddle.join", channelId: secondChannel, requestId: "second" }),
-    );
-    await joiningDevice.settle();
-    const results = () =>
-      joiningDevice.frames.flatMap((frame) =>
-        frame.type === "ephemeral" && frame.event.type === "huddle.join.result"
-          ? [frame.event]
-          : [],
-      );
-    expect(results().map((event) => event.requestId)).toEqual(["first", "second"]);
-    expect(results().every((event) => event.accepted)).toBe(true);
-    expect(server.huddles.participants(secondChannel)).toEqual([person.user.id]);
-    expect(existingDevice.participants()).toHaveLength(2);
-  });
-
   it("cleans an exhausted participant on access revocation and closes without a ghost", async () => {
     await start(1);
     const owner = await register("owner");

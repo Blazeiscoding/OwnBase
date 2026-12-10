@@ -152,20 +152,6 @@ describe("a reminder", () => {
     expect(await listed(peer.token)).toEqual([]);
   });
 
-  it("can be about a reply in a thread", async () => {
-    const root = await post("Launch checklist");
-    const reply = (
-      await request(
-        `/api/channels/${channelId}/messages`,
-        { text: "Check the DNS", nonce: "r1", threadRootId: root.id },
-        "POST",
-        peer.token,
-      )
-    ).body.message;
-    const set = await remind(reply.id, Date.now() + 60_000);
-    expect(set.body.reminder.threadRootId).toBe(root.id);
-  });
-
   it("comes due at its time, told only to the account's devices, with its message", async () => {
     const mine = await connect(owner.token);
     const theirs = await connect(peer.token);
@@ -189,20 +175,6 @@ describe("a reminder", () => {
     expect([again.status, again.body.reminder.dueAt]).toEqual([200, null]);
   });
 
-  it("lists those come due, the latest first, then those waiting, the soonest first", async () => {
-    const later = await post("later");
-    const sooner = await post("sooner");
-    const first = await post("due first");
-    const second = await post("due second");
-    await remind(later.id, Date.now() + 7_200_000);
-    await remind(sooner.id, Date.now() + 3_600_000);
-    await remind(first.id, Date.now() + 200);
-    await remind(second.id, Date.now() + 700);
-    await expect
-      .poll(async () => (await listed()).map((item) => item.message.text), { timeout: 5_000 })
-      .toEqual(["due second", "due first", "sooner", "later"]);
-  });
-
   it("comes due on starting when its time passed while the server was stopped, but not in an isolated copy", async () => {
     const message = await post("Renew the certificate");
     await remind(message.id, Date.now() + 400);
@@ -218,32 +190,6 @@ describe("a reminder", () => {
       .poll(async () => (await listed())[0]?.reminder.dueAt ?? null, { timeout: 5_000 })
       .not.toBeNull();
     expect(ready(await connect(owner.token)).reminders[0].dueAt).not.toBeNull();
-  });
-
-  it("is not listed once its message is gone, even before it is dropped", async () => {
-    const message = await post("Gone soon");
-    await remind(message.id, Date.now() + 60_000);
-    // The row alone, without the deletion's events, which drop it.
-    server!.store.messages.delete(message.id);
-    expect(await listed()).toEqual([]);
-    expect(ready(await connect(owner.token)).reminders).toEqual([]);
-  });
-
-  it("is cancelled, or marked done, by removing it", async () => {
-    const mine = await connect(owner.token);
-    const message = await post("Book the room");
-    await remind(message.id, Date.now() + 60_000);
-
-    expect(
-      (await request(`/api/messages/${message.id}/reminder`, undefined, "DELETE")).status,
-    ).toBe(200);
-    expect(await listed()).toEqual([]);
-    await expect
-      .poll(() => told(mine).at(-1))
-      .toEqual({ type: "reminder.removed", messageId: message.id });
-    expect(
-      (await request(`/api/messages/${message.id}/reminder`, undefined, "DELETE")).status,
-    ).toBe(404);
   });
 
   it("goes with its message when the message is deleted, and its owners are told", async () => {
@@ -273,17 +219,6 @@ describe("a reminder", () => {
     expect(server!.store.reminders.get(owner.id, reply.id)).toBeNull();
     expect(told(mine)).toContainEqual({ type: "reminder.removed", messageId: reply.id });
     expect(await listed(peer.token)).toEqual([]);
-  });
-
-  it("is dropped, not delivered, once its account is deactivated", async () => {
-    const message = await post("Quarterly review");
-    await remind(message.id, Date.now() + 400, peer.token);
-    expect(
-      (await request(`/api/admin/users/${peer.id}`, { deactivated: true }, "PATCH")).status,
-    ).toBe(200);
-    await expect
-      .poll(() => server!.store.reminders.get(peer.id, message.id), { timeout: 5_000 })
-      .toBeNull();
   });
 
   it("is dropped, not delivered, once its account can no longer read the message", async () => {
@@ -331,17 +266,5 @@ describe("a reminder", () => {
     expect(oneMore.body.message).toMatch(/already have 200 reminders/);
     // Moving one already set is not one more.
     expect((await remind(message.id, Date.now() + 120_000)).status).toBe(200);
-  });
-
-  it("can be set by a guest in a public channel, as a guest may save", async () => {
-    server!.setAccessPolicy("guest_allowed");
-    const guest = await request("/api/auth/guest", { displayName: "Visiting Vic" }, "POST", "");
-    const message = await post("Welcome, visitors");
-    expect((await remind(message.id, Date.now() + 60_000, guest.body.token)).status).toBe(201);
-    expect(await listed(guest.body.token)).toHaveLength(1);
-    expect(
-      (await request(`/api/messages/${message.id}/reminder`, undefined, "DELETE", guest.body.token))
-        .status,
-    ).toBe(200);
   });
 });

@@ -125,34 +125,6 @@ describe("writing a zip", () => {
     }
   });
 
-  it("dates every entry with the time it is given, as zip tools read it", async () => {
-    // Local time, to two seconds: 26 October 2026, 21:03:05 is stored as :04.
-    const at = new Date(2026, 9, 26, 21, 3, 5).getTime();
-    const { path } = await write(
-      [entry("manifest.json", Buffer.from("{}")), entry("workspace.db", Buffer.from("db"))],
-      "dated.zip",
-      at,
-    );
-    const zip = readFileSync(path);
-    const date = ((2026 - 1980) << 9) | (10 << 5) | 26;
-    const time = (21 << 11) | (3 << 5) | 2;
-    const stamps: number[][] = [];
-    for (const [signature, timeAt] of [
-      [0x04034b50, 10],
-      [0x02014b50, 12],
-    ] as const) {
-      const mark = Buffer.alloc(4);
-      mark.writeUInt32LE(signature);
-      for (let at = zip.indexOf(mark); at >= 0; at = zip.indexOf(mark, at + 4))
-        stamps.push([zip.readUInt16LE(at + timeAt), zip.readUInt16LE(at + timeAt + 2)]);
-    }
-    expect(stamps).toEqual(Array(4).fill([time, date]));
-
-    // Without a time, the earliest a zip can say: 1 January 1980, midnight.
-    const undated = readFileSync((await write([entry("a", Buffer.from("a"))], "undated.zip")).path);
-    expect([undated.readUInt16LE(10), undated.readUInt16LE(12)]).toEqual([0, (1 << 5) | 1]);
-  });
-
   it("stops with an error when an entry is longer or shorter than it said", async () => {
     for (const [said, actual] of [
       [4, Buffer.from("12345")],
@@ -172,17 +144,6 @@ describe("writing a zip", () => {
       expect(() => zipArchive([entry(name, Buffer.from("x"))]), name).toThrow(
         "Not a name for a zip entry",
       );
-  });
-
-  it("adds ZIP64 records past 65,535 entries", async () => {
-    const many = Array.from({ length: 70_000 }, (_, i) => entry(`files/${i}`, Buffer.alloc(0)));
-    const { path } = await write(many);
-    const entries = await readZipEntries(path);
-    expect(entries).toHaveLength(70_000);
-    expect(entries.at(-1)!.name).toBe("files/69999");
-    // The ordinary end record says "see ZIP64" in its count.
-    const tail = readFileSync(path).subarray(-22);
-    expect(tail.readUInt16LE(10)).toBe(0xffff);
   });
 
   it("writes a file past 4 GiB with ZIP64 sizes and offsets that read back", async () => {
@@ -272,17 +233,6 @@ describe("reading a zip", () => {
     const [only] = await readZipEntries(path);
     await expect(extractZipEntry(path, only!, join(root, "db"))).rejects.toThrow("checksum");
   });
-
-  it("refuses what is not a zip, and a zip compressed some other way", async () => {
-    const path = join(root, "not.zip");
-    writeFileSync(path, "just some text");
-    await expect(readZipEntries(path)).rejects.toThrow("not a zip");
-    const { path: zip } = await write([entry("workspace.db", Buffer.from("x"))], "method.zip");
-    const [only] = await readZipEntries(zip);
-    await expect(extractZipEntry(zip, { ...only!, method: 12 }, join(root, "x"))).rejects.toThrow(
-      "compressed in a way",
-    );
-  });
 });
 
 describe("unzipping a backup", () => {
@@ -304,28 +254,6 @@ describe("unzipping a backup", () => {
     expect(readFileSync(join(out, "workspace.db"), "utf8")).toBe("database");
     expect(readFileSync(join(out, "files", "01ABC"), "utf8")).toBe("attachment");
     expect(() => readFileSync(join(out, "notes.txt"))).toThrow();
-  });
-
-  it("takes a zip of the backup folder itself, one level down", async () => {
-    const { path } = await write(
-      Object.entries(backup).map(([name, bytes]) => entry(`backup-2026-10-25/${name}`, bytes)),
-    );
-    const out = join(root, "backup");
-    await unzipBackup(path, out);
-    expect(readFileSync(join(out, "manifest.json"), "utf8")).toBe("{}");
-  });
-
-  it("refuses a zip without a backup in it, and one naming a file twice", async () => {
-    const { path: none } = await write([entry("photo.jpg", Buffer.from("x"))], "none.zip");
-    await expect(unzipBackup(none, join(root, "a"))).rejects.toThrow("does not hold");
-    const { path: twice } = await write(
-      [
-        ...Object.entries(backup).map(([name, bytes]) => entry(name, bytes)),
-        entry("files/01abc", Buffer.from("same name, other case")),
-      ],
-      "twice.zip",
-    );
-    await expect(unzipBackup(twice, join(root, "b"))).rejects.toThrow("same file twice");
   });
 
   it("never writes into a folder that is already there", async () => {

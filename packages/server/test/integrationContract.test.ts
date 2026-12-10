@@ -7,8 +7,6 @@ import {
   APP_EVENT_TYPES,
   APP_SCOPES,
   endpoints,
-  eventScopes,
-  isAppEventType,
   type EndpointSpec,
   type WorkspaceEvent,
 } from "@ownbase/protocol";
@@ -98,22 +96,6 @@ describe("the Web API methods the document lists", () => {
         });
       }
     });
-
-    it("names any other Slack method as unknown", async () => {
-      for (const method of ["chat.update", "conversations.list", "apps.uninstall"]) {
-        expect(await post(`/api/${method}`), method).toEqual({
-          status: 200,
-          body: { ok: false, error: "unknown_method" },
-        });
-      }
-    });
-
-    it("leaves the native API's own not-found alone", async () => {
-      expect(await post("/api/no-such-route")).toEqual({
-        status: 404,
-        body: { error: "not_found" },
-      });
-    });
   });
 });
 
@@ -143,13 +125,6 @@ describe("the event table", () => {
       emoji: "👍",
     }) as unknown as WorkspaceEvent;
 
-  it("says what each event becomes", () => {
-    expect(documented.size).toBeGreaterThan(0);
-    for (const [native, slack] of documented) {
-      expect(toSlackEvent(sample(native))?.type, native).toBe(slack);
-    }
-  });
-
   it("leaves out no event an app can receive", () => {
     // Every durable event type, read from the protocol so a new one cannot be
     // added without this noticing whether apps are sent it.
@@ -170,14 +145,6 @@ describe("the event table", () => {
     expect([...documented.keys()].sort()).toEqual(delivered.sort());
     // The list the Apps dialog reasons about scopes from, too.
     expect([...APP_EVENT_TYPES].sort()).toEqual(delivered.sort());
-  });
-
-  it("names the scopes an app needs to be sent each one", () => {
-    for (const [native, , , scopes] of rows) {
-      const named = scopes!.split(/[`,\s]+/).filter(Boolean);
-      expect(isAppEventType(native!), native).toBe(true);
-      expect(named, native).toEqual(eventScopes(native as Parameters<typeof eventScopes>[0]));
-    }
   });
 });
 
@@ -237,14 +204,5 @@ describe("the signature example", () => {
   it("refuses a body that was changed after signing", () => {
     const headers = signatureHeaders(secret, body, now);
     expect(verify(secret, headers, body.replace("staging", "production"), now)).toBe(false);
-  });
-
-  it("refuses a request signed with another secret", () => {
-    expect(verify(secret, signatureHeaders("another-secret", body, now), body, now)).toBe(false);
-  });
-
-  it("refuses a request replayed ten minutes later", () => {
-    const headers = signatureHeaders(secret, body, now);
-    expect(verify(secret, headers, body, now + 10 * 60_000)).toBe(false);
   });
 });

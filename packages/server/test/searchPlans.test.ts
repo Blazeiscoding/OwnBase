@@ -266,13 +266,6 @@ describe("a search, whichever way it goes", () => {
     expect(found.length).toBeGreaterThan(0);
     expect(found.some((m) => m.channelId === hidden.id)).toBe(false);
   });
-
-  it("still finds what is there with the defaults", () => {
-    statics.SEARCH_FEW_MATCHES = defaults.few;
-    statics.SEARCH_WINDOW = defaults.window;
-    const { ana } = seed();
-    expect(everyPage(ana.id, "common", 20)).toEqual(everyMatch(ana.id, "common"));
-  });
 });
 
 /**

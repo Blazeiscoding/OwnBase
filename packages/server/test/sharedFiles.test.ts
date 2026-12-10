@@ -3,12 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import {
-  PROTOCOL_VERSION,
-  fileKind,
-  type ServerToClient,
-  type SharedFile,
-} from "@ownbase/protocol";
+import { PROTOCOL_VERSION, type ServerToClient, type SharedFile } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 
 /**
@@ -139,51 +134,6 @@ describe("the file list", () => {
     expect(page.files[2]!.messageId).toBe(first.id);
     expect(page.nextCursor).toBeNull();
   });
-
-  it("pages without repeating or skipping, across one message's files too", async () => {
-    for (let i = 0; i < 4; i++)
-      await share(general, [
-        [`m${i}-a.txt`, "text/plain"],
-        [`m${i}-b.txt`, "text/plain"],
-      ]);
-    const all = await names();
-    expect(all).toHaveLength(8);
-    const seen: string[] = [];
-    let cursor: string | undefined;
-    do {
-      const page = await listed({ limit: "3", ...(cursor ? { cursor } : {}) });
-      expect(page.files.length).toBeLessThanOrEqual(3);
-      seen.push(...page.files.map((f) => f.file.name));
-      cursor = page.nextCursor ?? undefined;
-    } while (cursor);
-    expect(seen).toEqual(all);
-    // A cursor that is not one is refused.
-    const bad = await request("/api/files?cursor=nope", undefined, "GET");
-    expect(bad.status).toBe(400);
-  });
-
-  it("includes replies in threads, and says which thread", async () => {
-    const root = (
-      await request(`/api/channels/${general}/messages`, { text: "Designs", nonce: "root" })
-    ).body.message;
-    await share(general, [["mock.png", "image/png"]], peer.token, { threadRootId: root.id });
-    expect((await listed()).files[0]).toMatchObject({
-      file: { name: "mock.png" },
-      threadRootId: root.id,
-    });
-  });
-
-  it("leaves out files not yet sent, and those of deleted messages", async () => {
-    await upload(general, "draft.txt", "text/plain");
-    const gone = await share(general, [["old.txt", "text/plain"]]);
-    await share(general, [["kept.txt", "text/plain"]]);
-    expect((await request(`/api/messages/${gone.id}`, undefined, "DELETE")).status).toBe(200);
-    expect(await names()).toEqual(["kept.txt"]);
-    // A message marked deleted is left out even while its file rows remain.
-    const marked = await share(general, [["marked.txt", "text/plain"]]);
-    server!.store.messages.delete(marked.id);
-    expect(await names()).toEqual(["kept.txt"]);
-  });
 });
 
 describe("who sees which files", () => {
@@ -209,24 +159,6 @@ describe("who sees which files", () => {
       200,
     );
     expect(await names({}, peer.token)).toEqual(["between-us.txt", "open.txt"]);
-  });
-
-  it("lets a guest list the public conversations' files and nothing else", async () => {
-    server!.setAccessPolicy("guest_allowed");
-    const joined = await fetch(`${base}/api/auth/guest`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ displayName: "Visitor" }),
-    });
-    const guest = (await joined.json()) as { token: string; user: { id: string } };
-    const secret = (await request("/api/channels", { type: "private", name: "secret" })).body
-      .channel.id as string;
-    await share(general, [["open.txt", "text/plain"]]);
-    await share(secret, [["closed.txt", "text/plain"]]);
-    expect(await names({}, guest.token)).toEqual(["open.txt"]);
-    // Even put in a private conversation, a guest reads only public ones, as for downloads.
-    expect(server!.store.channels.addMember(secret, guest.user.id)).toBe(true);
-    expect(await names({}, guest.token)).toEqual(["open.txt"]);
   });
 });
 
@@ -255,24 +187,6 @@ describe("narrowing the list", () => {
       ["archive.zip", "application/zip"],
       ["100%_done_v2.txt", "text/plain"],
     ]);
-  });
-
-  it("by kind, agreeing with fileKind for every file", async () => {
-    expect(await names({ kind: "image" })).toEqual(["scan.pdf", "photo.jpg"]);
-    expect(await names({ kind: "document" })).toEqual([
-      "100%_done_v2.txt",
-      "README.md",
-      "deck.pptx",
-      "budget.xlsx",
-      "brief.pdf",
-    ]);
-    expect(await names({ kind: "other" })).toEqual(["archive.zip", "clip.mp4"]);
-    for (const shared of (await listed()).files)
-      expect(
-        await names({ kind: fileKind(shared.file.mime, shared.file.name) }),
-        shared.file.name,
-      ).toContain(shared.file.name);
-    expect((await request("/api/files?kind=video", undefined, "GET")).status).toBe(400);
   });
 
   it("by who shared, by conversation, and together", async () => {

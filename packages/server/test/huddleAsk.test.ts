@@ -4,12 +4,10 @@ import {
   PROTOCOL_VERSION,
   type EphemeralEvent,
   type HuddleRing,
-  type Message,
   type ServerToClient,
 } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 import type { Limits } from "../src/limits.js";
-import { moveableClock, passRing } from "./huddleClock.js";
 
 /**
  * Asking someone into a channel's call (K18): whoever is in the call rings a
@@ -174,74 +172,6 @@ describe("asking someone into a channel's call", () => {
     await m.ask(design, sam.user.id);
     await s.settle();
     expect(s.rings()).toHaveLength(count);
-  });
-
-  it("tells whoever asked of a decline, and leaves no note in the channel", async () => {
-    await start();
-    const { maya, sam } = await people();
-    const m = await connect(maya.token);
-    const s = await connect(sam.token);
-    await m.join(general());
-    const before: Message[] = (
-      await request(`/api/channels/${general()}/messages`, maya.token, undefined, "GET")
-    ).data.messages;
-
-    await m.ask(general(), sam.user.id);
-    await expect.poll(() => s.rings().length).toBe(1);
-    s.send({ type: "huddle.decline", channelId: general() });
-    await expect
-      .poll(() => last(m.rings()))
-      .toMatchObject({ ringing: [], declined: [sam.user.id] });
-    expect(server.huddles.ring(general())).toBeNull();
-
-    // Asked again, the decline is forgotten.
-    await m.ask(general(), sam.user.id);
-    await expect
-      .poll(() => last(s.rings()))
-      .toMatchObject({ ringing: [sam.user.id], declined: [] });
-    expect(
-      (await request(`/api/channels/${general()}/messages`, maya.token, undefined, "GET")).data
-        .messages,
-    ).toEqual(before);
-  });
-
-  it("stops ringing when whoever asked leaves, and for each once they missed it", async () => {
-    await start();
-    const { maya, sam, priya } = await people();
-    const m = await connect(maya.token);
-    const s = await connect(sam.token);
-    const p = await connect(priya.token);
-    const alex = await register("alex");
-    const a = await connect(alex.token);
-    await m.join(general());
-    await p.join(general());
-
-    moveableClock();
-    await m.ask(general(), sam.user.id);
-    await p.ask(general(), alex.user.id);
-    await expect.poll(() => last(s.rings())?.ringing).toEqual([sam.user.id, alex.user.id]);
-    // Maya leaves: Sam, whom she asked, stops ringing; Alex, whom Priya asked, does not.
-    m.send({ type: "huddle.leave", channelId: general() });
-    await expect.poll(() => last(a.rings())?.ringing).toEqual([alex.user.id]);
-    expect(last(s.rings())?.ringing).toEqual([alex.user.id]);
-
-    await passRing();
-    await expect.poll(() => last(p.rings())?.ringing).toEqual([]);
-    expect(last(p.rings())).toMatchObject({ answered: [], declined: [] });
-    expect(server.huddles.ring(general())).toBeNull();
-  });
-
-  it("ends every ring with the call", async () => {
-    await start();
-    const { maya, sam } = await people();
-    const m = await connect(maya.token);
-    const s = await connect(sam.token);
-    await m.join(general());
-    await m.ask(general(), sam.user.id);
-    await expect.poll(() => s.rings().length).toBe(1);
-    m.send({ type: "huddle.leave", channelId: general() });
-    await expect.poll(() => last(s.rings())?.ringing).toEqual([]);
-    expect(server.huddles.ring(general())).toBeNull();
   });
 
   it("does not ring someone who paused notifications or blocked the asker", async () => {

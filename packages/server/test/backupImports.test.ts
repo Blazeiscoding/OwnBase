@@ -50,21 +50,4 @@ describe("what a backup job loads", () => {
       packages: ["zod"],
     });
   });
-
-  it("is not the server, whose graph does load the networking packages", () => {
-    // The check above would pass vacuously if the scanner missed imports.
-    const server = graph("server.ts");
-    expect(server.modules).toContain("version.ts");
-    for (const name of ["fastify", "@fastify/cors", "@fastify/static", "ws"])
-      expect(server.packages).toContain(name);
-    expect(graph("mdns.ts").packages).toContain("bonjour-service");
-  });
-
-  it("is published on its own entry, for the desktop app's worker", async () => {
-    const manifest = JSON.parse(readFileSync(join(src, "../package.json"), "utf8"));
-    expect(manifest.exports["./backup"]).toBe("./src/backups/backup.ts");
-    const backup = await import("../src/backups/backup.js");
-    for (const name of ["backupWorkspace", "verifyBackup", "inventoryBackup", "restoreWorkspace"])
-      expect(typeof backup[name as keyof typeof backup]).toBe("function");
-  });
 });

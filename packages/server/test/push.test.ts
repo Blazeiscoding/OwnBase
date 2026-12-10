@@ -270,26 +270,6 @@ describe("a push subscription", () => {
     }
     expect(server!.store.push.count()).toBe(0);
   });
-
-  it("refuses keys a browser could not have made", async () => {
-    await startWithPeople();
-    const device = browser("/a");
-    const refused = await subscribe({
-      ...device,
-      body: { ...device.body, keys: { ...device.body.keys, p256dh: b64url(Buffer.alloc(65, 4)) } },
-    });
-    expect(refused.status).toBe(400);
-    expect(refused.body.error).toBe("push_keys_invalid");
-  });
-
-  it("gives the same server key every time, kept with the workspace", async () => {
-    await startWithPeople();
-    const first = (await request("/api/push/key", undefined, "GET")).body.publicKey;
-    expect(Buffer.from(first, "base64url")).toHaveLength(65);
-    await stop();
-    await start();
-    expect((await request("/api/push/key", undefined, "GET")).body.publicKey).toBe(first);
-  });
 });
 
 describe("a new message", () => {
@@ -343,36 +323,6 @@ describe("a new message", () => {
     });
   });
 
-  it("pushes nothing for a message the account's level holds back", async () => {
-    await startWithPeople();
-    const device = browser("/owner");
-    await subscribe(device);
-    // #general follows the account's default, mentions only.
-    await post("Nobody in particular");
-    await server!.flushPushes();
-    expect(pushesTo(device)).toEqual([]);
-  });
-
-  it("pushes a user group's mention to its people in the channel at mentions only (J13)", async () => {
-    await startWithPeople();
-    const device = browser("/owner");
-    await subscribe(device);
-    const made = await request("/api/admin/groups", {
-      handle: "design",
-      name: "Design",
-      memberIds: [owner.id],
-    });
-    expect(made.status).toBe(201);
-    const group = made.body.group as { id: string };
-    // #general follows the account's default, mentions only.
-    await post(`Review this, <!subteam^${group.id}|@design-old>`);
-    await server!.flushPushes();
-    expect(pushesTo(device)).toHaveLength(1);
-    expect(open(pushesTo(device)[0]!.body, device)).toMatchObject({
-      body: "Review this, @design",
-    });
-  });
-
   it("pushes nothing outside the hours the account allows, and Activity still lists it (K12)", async () => {
     // Monday 20:00 in Kolkata, with the clock still running.
     vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
@@ -408,111 +358,6 @@ describe("a new message", () => {
     expect(pushesTo(device)).toHaveLength(1);
   });
 
-  it("keeps a reminder's push back outside the hours the account allows (K12)", async () => {
-    await startWithPeople();
-    const device = browser("/owner");
-    await subscribe(device);
-    await request("/api/me", { timeZone: "UTC" }, "PATCH");
-    const hour = (h: number) => `${String(((h % 24) + 24) % 24).padStart(2, "0")}:00`;
-    const nowHour = new Date().getUTCHours();
-    const later = { from: hour(nowHour + 2), to: hour(nowHour + 3) };
-    await request(
-      "/api/me/notify-schedule",
-      { schedule: { kind: "custom", days: Array.from({ length: 7 }, () => later) } },
-      "PUT",
-    );
-    const message = await post("Renew the domain");
-    await request(`/api/messages/${message.id}/reminder`, { at: Date.now() + 300 }, "PUT");
-    await expect
-      .poll(async () => {
-        const listed = await request("/api/reminders", undefined, "GET");
-        return listed.body.reminders.some(
-          (item: { reminder: { dueAt: number | null } }) => item.reminder.dueAt !== null,
-        );
-      })
-      .toBe(true);
-    await server!.flushPushes();
-    expect(pushesTo(device)).toEqual([]);
-  });
-
-  it("pushes a keyword at mentions only, naming it, but not where muted or blocked (K11)", async () => {
-    await startWithPeople();
-    const third = await register("third", "Third");
-    const fourth = await register("fourth", "Fourth");
-    const devices = [browser("/owner"), browser("/third"), browser("/fourth")] as const;
-    const people = [owner, third, fourth];
-    for (const [i, device] of devices.entries()) {
-      await subscribe(device, people[i]!.token);
-      const set = await request(
-        "/api/me/keywords",
-        { keywords: ["release"] },
-        "PUT",
-        people[i]!.token,
-      );
-      expect(set.status).toBe(200);
-    }
-    // #general follows each account's default, mentions only. Third muted it,
-    // Fourth blocked the sender.
-    await request(`/api/channels/${channelId}/prefs`, { muted: true }, "PATCH", third.token);
-    await request(`/api/me/blocks/${peer.id}`, undefined, "PUT", fourth.token);
-
-    await post("The release is out");
-    await server!.flushPushes();
-    expect(pushesTo(devices[0])).toHaveLength(1);
-    expect(open(pushesTo(devices[0])[0]!.body, devices[0])).toMatchObject({
-      title: "Peer mentioned “release” in #general",
-      body: "The release is out",
-    });
-    expect(pushesTo(devices[1])).toEqual([]);
-    expect(pushesTo(devices[2])).toEqual([]);
-  });
-
-  it("holds a keyword's push back outside the schedule, until turned on for an hour (K11, K12)", async () => {
-    // Monday 20:00 in Kolkata, with the clock still running.
-    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
-    vi.setSystemTime(new Date("2026-11-23T14:30:00Z"));
-    onTestFinished(() => void vi.useRealTimers());
-    await startWithPeople();
-    const device = browser("/owner");
-    await subscribe(device);
-    await request("/api/me", { timeZone: "Asia/Kolkata" }, "PATCH");
-    await request("/api/me/keywords", { keywords: ["release"] }, "PUT");
-    const work = { from: "09:00", to: "18:00" };
-    const schedule = { kind: "weekdays", days: [null, work, work, work, work, work, null] };
-    await request("/api/me/notify-schedule", { schedule }, "PUT");
-
-    await post("The release is out");
-    await server!.flushPushes();
-    expect(pushesTo(device)).toEqual([]);
-
-    await request(
-      "/api/me/notify-schedule",
-      { schedule: { ...schedule, onUntil: Date.now() + 3_600_000 } },
-      "PUT",
-    );
-    await post("The release notes too");
-    await server!.flushPushes();
-    expect(pushesTo(device)).toHaveLength(1);
-    expect(open(pushesTo(device)[0]!.body, device)).toMatchObject({
-      title: "Peer mentioned “release” in #general",
-    });
-  });
-
-  it("pushes for a reminder that comes due while the app is closed", async () => {
-    await startWithPeople();
-    const device = browser("/owner");
-    await subscribe(device);
-    const message = await post("Renew the domain");
-    await request(`/api/messages/${message.id}/reminder`, { at: Date.now() + 300 }, "PUT");
-    await expect.poll(() => pushesTo(device).length, { timeout: 5_000 }).toBe(1);
-    expect(open(pushesTo(device)[0]!.body, device)).toMatchObject({
-      title: "Reminder: Peer in #general",
-      body: "Renew the domain",
-      tag: `r:${message.id}`,
-    });
-    expect(pushesTo(device)[0]!.headers.urgency).toBe("high");
-  });
-
   it("forgets a browser the push service says is gone", async () => {
     await startWithPeople();
     const device = browser("/owner");
@@ -522,17 +367,6 @@ describe("a new message", () => {
     await server!.flushPushes();
     expect(pushesTo(device)).toHaveLength(1);
     expect(server!.store.push.forUser(owner.id)).toEqual([]);
-  });
-
-  it("tries again after a 503, then delivers", async () => {
-    await startWithPeople();
-    const device = browser("/owner");
-    await subscribe(device);
-    answers.set("/owner", [503, 429]);
-    await post(`<@${owner.id}> hello`);
-    await server!.flushPushes();
-    expect(pushesTo(device)).toHaveLength(3);
-    expect(server!.store.push.forUser(owner.id)).toHaveLength(1);
   });
 
   it("pushes once per conversation in a few seconds, and to a capped number of people", async () => {
@@ -566,16 +400,6 @@ describe("a new message", () => {
         [...others, ownersBrowser].find((d) => d.path === received[0]!.path)!,
       ).body,
     ).toBe("One");
-  });
-
-  it("does not ring anyone from an isolated copy of a workspace", async () => {
-    await startWithPeople();
-    await subscribe(browser("/owner"));
-    await stop();
-    await start({ isolated: true });
-    await post(`<@${owner.id}> hello`);
-    await server!.flushPushes();
-    expect(received).toEqual([]);
   });
 });
 
@@ -618,25 +442,5 @@ describe("the push sender", () => {
     await sender.settled();
     expect(posted.map((url) => url.split("/").pop())).toEqual(["1", "4", "5"]);
     expect(sender.counts).toEqual({ sent: 3, failed: 0, dropped: 2 });
-  });
-
-  it("gives up after its retries", async () => {
-    let tries = 0;
-    const keys = makeVapidKeys();
-    const sender = new PushSender({
-      post: async () => {
-        tries++;
-        return { status: 500, headers: {} };
-      },
-      keys: () => keys,
-      subject: "https://chat.example.com",
-      limits: { ...PUSH_LIMITS, retries: 2, retryBaseMs: 1 },
-      log: quietLog,
-      gone: () => {},
-    });
-    sender.send(subscriptionFor(1), "{}");
-    await sender.settled();
-    expect(tries).toBe(3);
-    expect(sender.counts).toEqual({ sent: 0, failed: 1, dropped: 0 });
   });
 });

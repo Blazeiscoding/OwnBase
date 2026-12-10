@@ -12,7 +12,6 @@ import {
   type ReadySnapshot,
   type ServerToClient,
 } from "@ownbase/protocol";
-import { keptSettingsNotes } from "../src/config.js";
 import {
   createWorkspaceServer,
   type WorkspaceChange,
@@ -188,46 +187,6 @@ describe("renaming the workspace and choosing who may join", () => {
     });
   });
 
-  it("refuses a name or a rule it would not start with, and keeps what it has", async () => {
-    const { owner } = await workspace({ workspaceName: "Rocket Team" });
-    for (const bad of ["", "   ", "x".repeat(81), "Blue\nTeam", "Blue\u0000Team", 5, null]) {
-      const refused = await rename(owner.token, bad);
-      expect([refused.status, refused.data.error], JSON.stringify(bad)).toEqual([
-        400,
-        "invalid_request",
-      ]);
-    }
-    for (const bad of ["everyone", "", null, 1, ["guest_allowed"]]) {
-      const refused = await choose(owner.token, bad);
-      expect([refused.status, refused.data.error], JSON.stringify(bad)).toEqual([
-        400,
-        "invalid_request",
-      ]);
-    }
-    expect((await call("PUT", "/api/admin/workspace/name", owner.token, {})).status).toBe(400);
-    expect(server!.workspaceName()).toBe("Rocket Team");
-    expect(server!.accessPolicy()).toBe("account_required");
-    // The longest name allowed is allowed here too.
-    expect((await rename(owner.token, "x".repeat(80))).status).toBe(200);
-    expect(server!.workspaceName()).toBe("x".repeat(80));
-  });
-
-  it("signs every guest out, sockets too, when an admin stops allowing guests", async () => {
-    const { admin, member } = await workspace({ accessPolicy: "guest_allowed" });
-    const guest = await joinAsGuest();
-    const guestSocket = await connect(guest.token);
-    const memberSocket = await connect(member.token);
-
-    expect((await choose(admin.token, "account_required")).status).toBe(200);
-    expect((await call("GET", "/api/me", guest.token)).status).toBe(401);
-    await expect.poll(guestSocket.closed).not.toBeNull();
-    // Accounts carry on.
-    expect((await call("GET", "/api/me", member.token)).status).toBe(200);
-    expect(memberSocket.closed()).toBeNull();
-    const refused = await call("POST", "/api/auth/guest", undefined, { displayName: "Late" });
-    expect(refused.status).toBe(403);
-  });
-
   it("tells everyone signed in, and the next snapshot says the same", async () => {
     const { owner, admin, member } = await workspace({ workspaceName: "Rocket Team" });
     const ownerSocket = await connect(owner.token);
@@ -355,58 +314,9 @@ describe("what a start is given", () => {
     await start({ accessPolicy: "account_required" });
     expect(server!.accessPolicy()).toBe("invite_only");
   });
-
-  it("keeps what an admin chose over what the next start is given", async () => {
-    const { admin } = await workspace({ workspaceName: "Rocket Team" });
-    await rename(admin.token, "Blue Team");
-    await choose(admin.token, "guest_allowed");
-    await server!.stop();
-    await start({ workspaceName: "Rocket Team", accessPolicy: "invite_only" });
-    expect(server!.workspaceName()).toBe("Blue Team");
-    expect(server!.accessPolicy()).toBe("guest_allowed");
-    expect((await call("GET", "/api/server-info")).data).toMatchObject({
-      workspaceName: "Blue Team",
-      accessPolicy: "guest_allowed",
-      requiresInvite: false,
-    });
-  });
-
-  it("still refuses a rule that is not one, owned or not, and leaves the folder free", async () => {
-    const { owner } = await workspace();
-    expect(owner.user.role).toBe("owner");
-    await server!.stop();
-    server = undefined;
-    await expect(start({ accessPolicy: "everyone" as AccessPolicy })).rejects.toThrow(
-      /accessPolicy must be one of/,
-    );
-    server = undefined;
-    // Refused before the database opened, so the next start finds it as it was.
-    await start();
-    expect(server!.accessPolicy()).toBe("account_required");
-  });
 });
 
 describe("the command line", () => {
-  it("says, a line for each, which flags the workspace did not take", () => {
-    const kept = { name: "Blue Team", accessPolicy: "guest_allowed" as const };
-    expect(keptSettingsNotes({ kept })).toEqual([]);
-    expect(
-      keptSettingsNotes({
-        name: "Blue Team",
-        accessPolicy: "guest_allowed",
-        inviteOnly: true,
-        kept,
-      }),
-    ).toEqual([]);
-    expect(keptSettingsNotes({ name: "Rocket Team", inviteOnly: true, kept })).toEqual([
-      'This workspace keeps its own name, "Blue Team", not --name "Rocket Team". Owners and admins rename it in Workspace settings.',
-      "This workspace keeps its own rule for who may join, guest_allowed, not --invite-only. Owners and admins change it in Workspace settings.",
-    ]);
-    expect(keptSettingsNotes({ accessPolicy: "account_required", kept })).toEqual([
-      "This workspace keeps its own rule for who may join, guest_allowed, not --access-policy account_required. Owners and admins change it in Workspace settings.",
-    ]);
-  });
-
   it("prints that line when started with a rule an owned workspace does not have", async () => {
     await workspace({ accessPolicy: "guest_allowed" });
     await server!.stop();

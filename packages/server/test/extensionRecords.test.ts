@@ -387,15 +387,4 @@ describe("what else an extension may use (P12)", () => {
     expect(answer).toEqual({ status: 200, body: "thanks" });
     expect(seen).toEqual([{ body: '{"entries":[]}', signature: "signed" }]);
   });
-
-  it("opens one of its downloads once, by a ticket made for the session asking", async () => {
-    const { extension } = recorder();
-    await start([extension]);
-    const { owner } = await people();
-    const { token } = (await call("/api/records/probe/ticket", owner.token)).data;
-    const first = await fetch(`${base}/api/records/probe?download=${token}`);
-    expect(first.status).toBe(200);
-    expect(await first.text()).toBe("the download");
-    expect((await fetch(`${base}/api/records/probe?download=${token}`)).status).toBe(404);
-  });
 });

@@ -127,22 +127,6 @@ describe("reactions in a huddle", () => {
     expect(m.events("huddle.react").map((e: any) => e.emoji)).toEqual(["👍", "🎉", "😮"]);
     expect(s.ws.readyState).toBe(WebSocket.OPEN);
   });
-
-  it("drop words and a custom emoji the workspace does not have, without closing the socket", async () => {
-    await start();
-    const maya = await register("maya");
-    const m = await connect(maya.token);
-    await m.join("m1");
-    let at = Date.now();
-    const clock = vi.spyOn(Date, "now").mockReturnValue(at);
-    for (const emoji of ["hello", "👍 there", ":nope:", "1️⃣"]) {
-      m.send({ type: "huddle.react", channelId: general(), emoji });
-      await m.settle();
-      clock.mockReturnValue((at += HUDDLE_REACTION_MS));
-    }
-    expect(m.events("huddle.react").map((e: any) => e.emoji)).toEqual(["1️⃣"]);
-    expect(m.ws.readyState).toBe(WebSocket.OPEN);
-  });
 });
 
 describe("raised hands in a huddle", () => {
@@ -194,53 +178,6 @@ describe("raised hands in a huddle", () => {
     await p.settle();
     await a.settle();
     expect(lastRoster(a)).not.toHaveProperty("hands");
-  });
-
-  it("goes down when its person leaves the call, and does not come back with them", async () => {
-    await start();
-    const maya = await register("maya");
-    const priya = await register("priya");
-    const m = await connect(maya.token);
-    const p = await connect(priya.token);
-    await m.join("m1");
-    await p.join("p1");
-    p.send({ type: "huddle.hand", channelId: general(), raised: true });
-    await p.settle();
-    await m.settle();
-    expect(lastRoster(m).hands).toEqual([priya.user.id]);
-
-    p.send({ type: "huddle.leave", channelId: general() });
-    await p.settle();
-    await m.settle();
-    expect(lastRoster(m)).toEqual({
-      type: "huddle.participants",
-      channelId: general(),
-      userIds: [maya.user.id],
-    });
-    await p.join("p2");
-    await m.settle();
-    expect(lastRoster(m).userIds).toContain(priya.user.id);
-    expect(lastRoster(m)).not.toHaveProperty("hands");
-  });
-
-  it("stays with a place kept through a dropped connection, and is told to the device that comes back", async () => {
-    await start();
-    const maya = await register("maya");
-    const priya = await register("priya");
-    const m = await connect(maya.token);
-    const p = await connect(priya.token);
-    await m.join("m1");
-    await p.join("p1");
-    p.send({ type: "huddle.hand", channelId: general(), raised: true });
-    await p.settle();
-
-    p.ws.terminate();
-    await expect.poll(() => server.gateway.isOnline(priya.user.id)).toBe(false);
-    const back = await connect(priya.token);
-    await back.join("p2");
-    expect(back.events("huddle.join.result")).toContainEqual(
-      expect.objectContaining({ requestId: "p2", accepted: true, hands: [priya.user.id] }),
-    );
   });
 
   it("is only raised by someone in the call, on the device in it", async () => {

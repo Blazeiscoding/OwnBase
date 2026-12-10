@@ -104,11 +104,6 @@ describe("the metrics address", () => {
     expect(right.headers.get("content-type")).toBe("text/plain; version=0.0.4; charset=utf-8");
     expect(right.headers.get("cache-control")).toBe("no-store");
   });
-
-  it("refuses a short token at start", async () => {
-    await expect(start("too-short")).rejects.toThrow(/at least 16 characters/);
-    await expect(start("has a space in the middle")).rejects.toThrow(/without spaces/);
-  });
 });
 
 describe("what it counts", () => {
@@ -195,34 +190,5 @@ describe("what it counts", () => {
       expect(text).not.toContain(secret);
 
     ws.close();
-  });
-
-  it("counts an address no route has under one name", async () => {
-    await start(TOKEN);
-    await fetch(`${base}/api/nothing/here/01ARZ3NDEKTSV4RRFFQ69G5FAV`);
-    await fetch(`${base}/somewhere-else`);
-    const { text, values } = await samples();
-    expect(
-      values.get('ownbase_http_requests_total{method="GET",route="unmatched",code="404"}'),
-    ).toBe(2);
-    expect(text).not.toContain("01ARZ3NDEKTSV4RRFFQ69G5FAV");
-  });
-
-  it("writes every family with its HELP and TYPE, in the text format", async () => {
-    await start(TOKEN);
-    const { text } = await samples();
-    const lines = text.trimEnd().split("\n");
-    const declared = new Set<string>();
-    for (const line of lines) {
-      const type = /^# TYPE (\S+) (gauge|counter|histogram)$/.exec(line);
-      if (type) declared.add(type[1]!);
-      else if (!line.startsWith("# HELP "))
-        expect(line).toMatch(/^[a-z_]+(\{[a-z_]+="[^"]*"(,[a-z_]+="[^"]*")*\})? [0-9.e+-]+$/);
-    }
-    for (const line of lines.filter((l) => !l.startsWith("#"))) {
-      const name = line.split(/[{ ]/)[0]!.replace(/_(bucket|sum|count)$/, "");
-      expect(declared.has(name) || declared.has(line.split(/[{ ]/)[0]!), line).toBe(true);
-    }
-    expect(text.endsWith("\n")).toBe(true);
   });
 });

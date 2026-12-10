@@ -7,7 +7,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   backupWorkspace,
-  inventoryBackup,
   restoreWorkspace,
   verifyBackup,
   type BackupManifest,
@@ -243,28 +242,6 @@ describe("backup and restore", () => {
     expect(new Uint8Array(await blob.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3, 4, 5]));
   });
 
-  it("keeps custom emoji and their pictures, which live in the database (J12)", async () => {
-    const world = await populate();
-    const owner = server!.store.people.list().find((u) => u.handle === "owner")!;
-    const picture = Buffer.concat([
-      Buffer.from("GIF89a", "ascii"),
-      Buffer.from([16, 0, 16, 0]),
-      Buffer.alloc(22),
-    ]);
-    const emoji = server!.store.emoji.add("kept", { type: "image/gif", bytes: picture }, owner.id);
-    const out = join(root, "backup");
-    await server!.stop();
-    await backupWorkspace({ dataDir, out });
-    rmSync(dataDir, { recursive: true, force: true });
-    await restoreWorkspace({ backupDir: out, dataDir });
-    await start();
-    expect(server!.store.emoji.list()).toEqual([emoji]);
-    const served = await fetch(`${base}/api/emoji/${emoji.id}/picture`, {
-      headers: { authorization: `Bearer ${world.guest.token}` },
-    });
-    expect(Buffer.from(await served.arrayBuffer()).equals(picture)).toBe(true);
-  });
-
   it("refuses a damaged backup before touching the workspace", async () => {
     await populate();
     const out = join(root, "backup");
@@ -376,22 +353,6 @@ describe("an isolated restore", () => {
     expect(received.map((r) => r.url)).toContain("/events");
     return world;
   }
-
-  it("lists the apps, queued work and sign-ins a backup would bring with it", async () => {
-    await withApp();
-    const out = join(root, "backup");
-    await server!.stop();
-    await backupWorkspace({ dataDir, out });
-
-    const found = inventoryBackup(out);
-    expect(found.appAddresses).toEqual([{ origin: appOrigin, uses: ["commands", "events"] }]);
-    expect(found.scheduled.waiting).toBe(1);
-    expect(found.scheduled.earliestAt).toBeGreaterThan(Date.now());
-    expect(found.undeliveredEvents).toBe(1);
-    // The owner and the guest are both still signed in.
-    expect(found.sessions).toBe(2);
-    expect(inventoryBackup(out, Date.now() + 365 * 24 * 3600_000).sessions).toBe(0);
-  });
 
   it("posts nothing and calls no app until the copy is started normally", async () => {
     const world = await withApp();

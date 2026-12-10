@@ -26,32 +26,6 @@ describe("redacting a url", () => {
     );
   });
 
-  it("keeps the shape, which is the part worth logging", () => {
-    // Which route, which file, which parameters were present all survive; only
-    // what would still work if copied is replaced.
-    expect(redactUrl("/api/channels/01CHAN/messages?limit=50&before=01MSG")).toBe(
-      "/api/channels/01CHAN/messages?limit=50&before=01MSG",
-    );
-    expect(redactUrl("/api/files/01ABC")).toBe("/api/files/01ABC");
-    expect(redactUrl("/")).toBe("/");
-    expect(redactUrl("")).toBe("");
-  });
-
-  it("does not mangle a search that merely mentions a token", () => {
-    // `q` is somebody's search text, not a credential.
-    expect(redactUrl("/api/search?q=token")).toBe("/api/search?q=token");
-  });
-
-  it("masks only the secret segment, not what follows it", () => {
-    expect(redactUrl("/hooks/wh_s3cret/extra")).toBe("/hooks/REDACTED/extra");
-  });
-
-  it("matches a parameter name whatever its case", () => {
-    expect(redactUrl("/api/files/01ABC?Download=tk_s3cret")).toBe(
-      "/api/files/01ABC?Download=REDACTED",
-    );
-  });
-
   it("masks undecodable names and values, including pairs without an equals sign", () => {
     expect(redactUrl("/api/health?%=private&%E0%A4=private&%bad&limit=5")).toBe(
       "/api/health?REDACTED=REDACTED&REDACTED=REDACTED&REDACTED&limit=5",

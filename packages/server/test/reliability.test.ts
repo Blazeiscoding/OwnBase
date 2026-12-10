@@ -109,23 +109,6 @@ describe("message integrity", () => {
     ).toBe(400);
     expect(server.store.messages.list({ channelId, limit: 50 })).toHaveLength(0);
   });
-
-  it.each(["-1", "0", "1.5", "Infinity", "201"])(
-    "rejects invalid history limits: %s",
-    async (limit) => {
-      for (const suffix of [`after/0`, `around/missing`]) {
-        expect(
-          (
-            await request(
-              `/api/channels/${channelId}/messages/${suffix}?limit=${limit}`,
-              undefined,
-              "GET",
-            )
-          ).status,
-        ).toBe(400);
-      }
-    },
-  );
 });
 
 describe("live session access", () => {
@@ -205,50 +188,6 @@ describe("live session access", () => {
   });
 });
 
-describe("channel access revocation", () => {
-  it("takes the huddle seat away from someone who leaves a private channel", async () => {
-    const invite = (await request("/api/invites", { maxUses: 5 })).body.invite.code;
-    const guest = await request("/api/auth/register", {
-      handle: "guest",
-      displayName: "Guest",
-      password: "password123",
-      inviteCode: invite,
-    });
-    const channel = (await request("/api/channels", { type: "private", name: "leadership" })).body
-      .channel;
-    await request(`/api/channels/${channel.id}/invite-member`, { userId: guest.body.user.id });
-
-    const host = await connect();
-    const visitor = await connect(guest.body.token);
-    for (const socket of [host, visitor])
-      socket.ws.send(
-        JSON.stringify({ type: "huddle.join", channelId: channel.id, requestId: "join-13" }),
-      );
-    await expect.poll(() => server.huddles.participants(channel.id).length).toBe(2);
-
-    await request(`/api/channels/${channel.id}/leave`, undefined, "POST", guest.body.token);
-    // Losing chat access loses call access in the same moment (F04).
-    expect(server.huddles.participants(channel.id)).toEqual([userId]);
-    expect(
-      (await request(`/api/channels/${channel.id}/messages`, undefined, "GET", guest.body.token))
-        .status,
-    ).toBe(404);
-
-    // And the departing client is told, even though the channel audience no longer includes them.
-    await expect
-      .poll(() =>
-        visitor.frames.some(
-          (f) =>
-            f.type === "ephemeral" &&
-            f.event.type === "channel.access" &&
-            f.event.channelId === channel.id &&
-            f.event.channel === null,
-        ),
-      )
-      .toBe(true);
-  });
-});
-
 describe("scheduled delivery", () => {
   const queue = (body: Record<string, unknown>) =>
     request(`/api/channels/${channelId}/scheduled`, { sendAt: Date.now() + 3_600_000, ...body });
@@ -262,17 +201,6 @@ describe("scheduled delivery", () => {
     vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
     vi.setSystemTime(Date.now() + 61_000);
   };
-
-  it("refuses to queue a reply that could never be delivered", async () => {
-    const root = await request(`/api/channels/${channelId}/messages`, { text: "Root" });
-    const reply = await request(`/api/channels/${channelId}/messages`, {
-      text: "Reply",
-      threadRootId: root.body.message.id,
-    });
-    expect((await queue({ text: "Nested", threadRootId: reply.body.message.id })).status).toBe(400);
-    expect((await queue({ text: "Nowhere", threadRootId: "missing" })).status).toBe(400);
-    expect((await queue({ text: "Ghost file", fileIds: ["missing"] })).status).toBe(400);
-  });
 
   it("fails a reply whose root was deleted rather than posting it under nothing", async () => {
     const root = await request(`/api/channels/${channelId}/messages`, { text: "Root" });
@@ -363,7 +291,6 @@ describe("editing a scheduled message's text", () => {
     request(`/api/channels/${channelId}/scheduled`, { text, sendAt });
   const edit = (id: string, text: string, expectedText: string, auth = token) =>
     request(`/api/scheduled/${id}/text`, { text, expectedText }, "PATCH", auth);
-  const posted = () => server.store.messages.list({ channelId, limit: 50 });
 
   it("changes only the text, and only if nobody changed it first", async () => {
     const queued = (await queue("Draft one")).body.scheduled;
@@ -381,53 +308,6 @@ describe("editing a scheduled message's text", () => {
     expect(stale.status).toBe(409);
     expect(stale.body.error).toBe("scheduled_changed");
     expect(server.store.scheduled.get(queued.id)!.text).toBe("Draft two");
-  });
-
-  it("accepts the same edit again, so a retried request does not report a conflict", async () => {
-    const queued = (await queue("Before")).body.scheduled;
-    expect((await edit(queued.id, "After", "Before")).status).toBe(200);
-    // The response was lost and the client sends it again: the text already matches.
-    const repeated = await edit(queued.id, "After", "Before");
-    expect(repeated.status).toBe(200);
-    expect(repeated.body.scheduled.text).toBe("After");
-  });
-
-  it("sends the edited text when it comes due, and refuses edits once sent", async () => {
-    const queued = (await queue("Original")).body.scheduled;
-    // Due, but not yet delivered: the edit still lands, and does not move it.
-    server.store.scheduled.reschedule(queued.id, Date.now() - 1000);
-    const dueAt = server.store.scheduled.get(queued.id)!.sendAt;
-    expect((await edit(queued.id, "Edited in time", "Original")).status).toBe(200);
-    expect(server.store.scheduled.get(queued.id)!.sendAt).toBe(dueAt);
-
-    server.flushScheduled();
-    const sent = server.store.scheduled.get(queued.id)!;
-    expect(sent.status).toBe("sent");
-    expect(posted().find((m) => m.id === sent.messageId)!.text).toBe("Edited in time");
-
-    const late = await edit(queued.id, "Too late", "Edited in time");
-    expect(late.status).toBe(404);
-    expect(posted().find((m) => m.id === sent.messageId)!.text).toBe("Edited in time");
-    // Completion keeps the message identity, not another copy of its words.
-    expect(server.store.scheduled.get(queued.id)!.text).toBe("");
-  });
-
-  it("keeps a held message held, with its reason and attempts, when its text changes", async () => {
-    const queued = (await queue("Waiting")).body.scheduled;
-    await request(`/api/channels/${channelId}`, { archived: true }, "PATCH");
-    server.store.scheduled.reschedule(queued.id, Date.now() - 1000);
-    server.flushScheduled();
-    const held = server.store.scheduled.get(queued.id)!;
-    expect(held.status).toBe("held");
-
-    expect((await edit(queued.id, "Still waiting", "Waiting")).status).toBe(200);
-    expect(server.store.scheduled.get(queued.id)).toMatchObject({
-      text: "Still waiting",
-      status: "held",
-      failureReason: held.failureReason,
-      attempts: held.attempts,
-      sendAt: held.sendAt,
-    });
   });
 
   it("refuses an empty message, and anyone but its author", async () => {

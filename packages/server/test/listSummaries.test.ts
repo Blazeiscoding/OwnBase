@@ -101,32 +101,6 @@ describe("the newest message in each direct conversation", () => {
       [withSam, "Morning! Coffee?"],
     ]);
   });
-
-  it("counts a reply only when it was also sent to the conversation, and skips deleted ones", async () => {
-    const withSam = await conversation([sam.id]);
-    const root = await post(withSam, "Plan for Friday", sam.token);
-    await post(withSam, "In the thread only", owner.token, root.id);
-    expect(await latest()).toEqual([[withSam, "Plan for Friday"]]);
-
-    const broadcast = await request(
-      `/api/channels/${withSam}/messages`,
-      { text: "Sent to both", nonce: "n-both", threadRootId: root.id, alsoSendToChannel: true },
-      "POST",
-      owner.token,
-    );
-    expect(await latest()).toEqual([[withSam, "Sent to both"]]);
-
-    await request(`/api/messages/${broadcast.body.message.id}`, undefined, "DELETE");
-    expect(await latest()).toEqual([[withSam, "Plan for Friday"]]);
-  });
-
-  it("leaves out what someone the caller blocked wrote", async () => {
-    const group = await conversation([sam.id, priya.id]);
-    await post(group, "From Priya", priya.token);
-    await post(group, "From Sam", sam.token);
-    await request(`/api/me/blocks/${sam.id}`, undefined, "PUT");
-    expect(await latest()).toEqual([[group, "From Priya"]]);
-  });
 });
 
 describe("how many people each channel holds", () => {

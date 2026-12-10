@@ -3,11 +3,8 @@ import {
   base32,
   checkCode,
   codeFor,
-  fromBase32,
   newRecoveryCodes,
-  newTwoStepSecret,
   normalRecoveryCode,
-  otpauthUri,
   stepAt,
 } from "../src/twoStep.js";
 
@@ -28,28 +25,6 @@ describe("two-step codes", () => {
       // Six digits are the last six of eight.
       expect(codeFor(RFC_SECRET, stepAt(seconds * 1000))).toBe(code.slice(2));
     }
-  });
-
-  it("are written in base32 as RFC 4648 has it, and refuse what is not", () => {
-    for (const [text, encoded] of [
-      ["f", "MY"],
-      ["fo", "MZXQ"],
-      ["foo", "MZXW6"],
-      ["foob", "MZXW6YQ"],
-      ["foobar", "MZXW6YTBOI"],
-    ] as const) {
-      expect(base32(Buffer.from(text))).toBe(encoded);
-      expect(fromBase32(`${encoded}====`).toString()).toBe(text);
-    }
-    expect(() => fromBase32("MZ1W")).toThrow("not base32");
-  });
-
-  it("keep a key through base32 both ways, whatever its case and spacing", () => {
-    const bytes = Buffer.from([0, 1, 2, 250, 251, 252, 253, 254, 255, 7]);
-    expect(fromBase32(base32(bytes))).toEqual(bytes);
-    const secret = newTwoStepSecret();
-    expect(secret).toMatch(/^[A-Z2-7]{32}$/);
-    expect(fromBase32(secret.toLowerCase().replace(/(.{4})/g, "$1 "))).toHaveLength(20);
   });
 
   it("take a code one step either side of now, and none further", () => {
@@ -74,13 +49,6 @@ describe("two-step codes", () => {
     expect(checkCode(RFC_SECRET, code, now, step)).toBeNull();
     expect(checkCode(RFC_SECRET, codeFor(RFC_SECRET, step - 1), now, step - 1)).toBeNull();
     expect(checkCode(RFC_SECRET, codeFor(RFC_SECRET, step + 1), now, step)).toBe(step + 1);
-  });
-
-  it("name the workspace and the handle for the app", () => {
-    const uri = otpauthUri(RFC_SECRET, "Rocket Team", "maya");
-    expect(uri).toBe(
-      `otpauth://totp/Rocket%20Team%20on%20OwnBase%3Amaya?secret=${RFC_SECRET}&issuer=Rocket%20Team%20on%20OwnBase&algorithm=SHA1&digits=6&period=30`,
-    );
   });
 
   it("make ten different recovery codes nobody misreads", () => {

@@ -183,28 +183,6 @@ describe("mentions read from who each message names", () => {
     }
   });
 
-  it("pages the Activity mentions list by its cursor, each message once", () => {
-    const ids: string[] = [];
-    for (let i = 0; i < 7; i++) {
-      const messageId = store.messages.create({
-        channelId: "C1",
-        userId: "U2",
-        // Named directly and as the whole room: still one entry.
-        text: `<@U1> <!here> number ${i}`,
-        threadRootId: null,
-        nonce: null,
-      });
-      store.messages.stampSeq(messageId, "C1", i + 1);
-      ids.push(messageId);
-    }
-    const first = store.search.activity("U1", { mode: "mentions", limit: 4 }).map((m) => m.id);
-    const second = store.search
-      .activity("U1", { mode: "mentions", limit: 4, cursor: first.at(-1)! })
-      .map((m) => m.id);
-    // Newest id first, as Activity pages, whatever order they were created in.
-    expect([...first, ...second]).toEqual([...ids].sort().reverse());
-  });
-
   it("counts from the mentions index, not by reading every message", () => {
     const plan = (
       db

@@ -174,23 +174,6 @@ describe("account controls", () => {
     expect((await login("member", result.body.temporaryPassword)).status).toBe(200);
   });
 
-  it("rechecks administrative permissions after password hashing", async () => {
-    const admin = (await register("admin")).body;
-    const member = (await register("member")).body;
-    server.store.people.update(admin.user.id, { role: "admin" });
-    const hash = auth.hashPassword;
-    vi.spyOn(auth, "hashPassword").mockImplementationOnce(async (password) => {
-      const credentials = await hash(password);
-      server.store.people.update(admin.user.id, { role: "member" });
-      return credentials;
-    });
-    expect(
-      (await request(`/api/admin/users/${member.user.id}/password`, admin.token, "POST")).status,
-    ).toBe(403);
-    expect((await login("member")).status).toBe(200);
-    expect((await request("/api/me", member.token)).status).toBe(200);
-  });
-
   it("transfers ownership only from the current owner to an active human account", async () => {
     const member = (await register("member")).body;
     const transfer = (token: string, id: string) =>

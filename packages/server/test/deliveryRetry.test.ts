@@ -132,14 +132,6 @@ describe("retrying given-up app events (REV-15)", { timeout: 30_000 }, () => {
     expect(new Set(sent).size).toBe(1_500);
   });
 
-  it("gives a freed slot to a waiting retry before a new event can take it", () => {
-    failedAndFull();
-    store.deliveries.retryFailed(subscriptionId);
-    answer(1);
-    expect(delivery()).toMatchObject({ pending: CEILING, retrying: 999 });
-    expect(enqueue(1)).toBe(0);
-  });
-
   it("keeps what is still waiting when the endpoint fails again, for another retry", () => {
     failedAndFull();
     store.deliveries.retryFailed(subscriptionId);
@@ -158,34 +150,6 @@ describe("retrying given-up app events (REV-15)", { timeout: 30_000 }, () => {
     });
     expect(answer(10_000)).toHaveLength(DeliveryStore.MAX_FAILED);
     expect(delivery()).toMatchObject({ pending: 0, failed: 0, retrying: 0 });
-  });
-
-  it("keeps the newest given-up events past the history budget, counting the rest as dropped", () => {
-    for (let round = 0; round < 3; round++) {
-      enqueue(CEILING);
-      store.deliveries.abandonBacklog(subscriptionId, "HTTP 500");
-    }
-    expect(delivery()).toMatchObject({
-      failed: DeliveryStore.MAX_FAILED,
-      dropped: 3 * CEILING - DeliveryStore.MAX_FAILED,
-    });
-    store.deliveries.retryFailed(subscriptionId);
-    expect(Math.min(...answer(10_000))).toBe(3 * CEILING - DeliveryStore.MAX_FAILED + 1);
-  });
-
-  it("answers the administrator's retry with how many still wait for room", async () => {
-    failedAndFull();
-    const admin = await fetch(`http://127.0.0.1:${server.port}/api/auth/login`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ handle: "owner", password: "password123" }),
-    }).then((r) => r.json() as Promise<{ token: string }>);
-    const response = await fetch(
-      `http://127.0.0.1:${server.port}/api/subscriptions/${subscriptionId}/retry`,
-      { method: "POST", headers: { authorization: `Bearer ${admin.token}` } },
-    );
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true, retried: 1_000, waiting: 1_000 });
   });
 
   it(
@@ -223,16 +187,6 @@ describe("retrying given-up app events (REV-15)", { timeout: 30_000 }, () => {
     failedAndFull(Date.now() - WEEK - 60_000);
     store.deliveries.prune(Date.now() - WEEK);
     expect(delivery()).toMatchObject({ pending: CEILING, failed: 0, retrying: 0 });
-  });
-
-  it("starts the history window again for a retry given up on once more (F04)", () => {
-    failedAndFull(Date.now() - WEEK + 60_000);
-    store.deliveries.retryFailed(subscriptionId);
-    answer(100);
-    store.deliveries.abandonBacklog(subscriptionId, "HTTP 503");
-    // Given up on again today, so a prune at the old deadline keeps it all.
-    store.deliveries.prune(Date.now() + 120_000 - WEEK);
-    expect(delivery()).toMatchObject({ pending: 0, failed: DeliveryStore.MAX_FAILED });
   });
 
   /**

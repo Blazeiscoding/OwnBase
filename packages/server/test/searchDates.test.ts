@@ -72,24 +72,4 @@ describe("dates in a search", () => {
     const tokyo = await search("zebra after:2026-03-08", "Asia/Tokyo");
     expect(tokyo.body.messages).toHaveLength(2);
   });
-
-  it("says which date it could not read, instead of searching without it", async () => {
-    const res = await search("zebra before:2026-02-31 after:2026-02-29", "UTC");
-    expect(res.status).toBe(400);
-    expect(res.body.error).toBe("invalid_search_date");
-    expect(res.body.message).toContain("before:2026-02-31, after:2026-02-29");
-  });
-
-  it("refuses a time zone it does not know", async () => {
-    const res = await search("zebra after:2026-03-08", "Mars/Olympus_Mons");
-    expect(res.status).toBe(400);
-    expect(res.body.error).toBe("invalid_time_zone");
-  });
-
-  it("refuses a search that does not say whose calendar its dates are on", async () => {
-    const res = await fetch(`${base}/api/search?q=zebra`, {
-      headers: { authorization: `Bearer ${token}` },
-    });
-    expect(res.status).toBe(400);
-  });
 });

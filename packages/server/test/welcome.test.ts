@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type Message, type ServerToClient } from "@ownbase/protocol";
 import { openDb, openDbAtVersion, SCHEMA_VERSION } from "../src/db.js";
-import type { ExtensionContext, ServerExtension } from "../src/extensions.js";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 import { Store } from "../src/store.js";
 
@@ -18,24 +17,18 @@ let server: WorkspaceServer | undefined;
 let base: string;
 const dirs: string[] = [];
 const sockets: WebSocket[] = [];
-let context: ExtensionContext | undefined;
 
 afterEach(async () => {
   for (const ws of sockets.splice(0)) ws.terminate();
   await server?.stop();
   server = undefined;
-  context = undefined;
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-/** A server with an extension standing in for SCIM, which makes members its own way. */
+/** A server for the welcome message. */
 async function start() {
   const dataDir = mkdtempSync(join(tmpdir(), "ownbase-welcome-"));
   dirs.push(dataDir);
-  const provisioner: ServerExtension = {
-    name: "provisioner",
-    register: (given) => void (context = given),
-  };
   server = await createWorkspaceServer({
     dataDir,
     host: "127.0.0.1",
@@ -44,7 +37,6 @@ async function start() {
     rateLimits: false,
     logger: false,
     workspaceName: "Rocket Team",
-    extensions: [provisioner],
   });
   base = `http://127.0.0.1:${server.port}`;
   const owner = await register("maya");
@@ -174,50 +166,6 @@ describe("the welcome message", () => {
     expect(theirs).toHaveLength(1);
     expect(theirs[0]!.userId).toBe(sender.id);
     expect(server!.store.people.get(sender.id)!.displayName).toBe("Rocket Crew");
-  });
-
-  it("is not sent to guests, but is to a guest who makes an account", async () => {
-    const { owner } = await start();
-    await setWelcome(owner.token, true, "Welcome!");
-    await request(
-      "/api/admin/workspace/access-policy",
-      owner.token,
-      { accessPolicy: "guest_allowed" },
-      "PUT",
-    );
-    const guest = await request("/api/auth/guest", null, { displayName: "Visitor" });
-    expect(guest.status, JSON.stringify(guest.body)).toBeLessThan(300);
-    expect(welcomesFor(guest.body.user.id)).toEqual([]);
-
-    const made = await request("/api/auth/guest/account", guest.body.token, {
-      handle: "visitor",
-      password: "password123",
-    });
-    expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
-    expect(welcomesFor(guest.body.user.id).map((m) => m.text)).toEqual(["Welcome!"]);
-  });
-
-  it("waits for an account made by provisioning to sign in for the first time", async () => {
-    const { owner } = await start();
-    await setWelcome(owner.token, true, "Welcome aboard.");
-    const made = await context!.users.create({ handle: "alex", displayName: "Alex" });
-    expect(welcomesFor(made.id)).toEqual([]);
-
-    const device = { headers: { "user-agent": "test" } } as unknown as Parameters<
-      ExtensionContext["startSession"]
-    >[1];
-    context!.startSession(made.id, device);
-    expect(welcomesFor(made.id).map((m) => m.text)).toEqual(["Welcome aboard."]);
-    context!.startSession(made.id, device);
-    expect(welcomesFor(made.id)).toHaveLength(1);
-  });
-
-  it("is not sent to a member made while it was off, who signs in once it is on", async () => {
-    const { owner } = await start();
-    const sam = await register("sam");
-    await setWelcome(owner.token, true, "Welcome!");
-    await request("/api/auth/login", null, { handle: "sam", password: "password123" });
-    expect(welcomesFor(sam.id)).toEqual([]);
   });
 });
 

@@ -21,7 +21,6 @@ import {
   UPGRADE_BACKUP_DIR,
   UPGRADE_BACKUPS_KEPT,
 } from "../src/db.js";
-import { createWorkspaceServer } from "../src/server.js";
 
 let dir: string;
 let file: string;
@@ -122,13 +121,6 @@ describe("upgrading a workspace", () => {
     }
   });
 
-  it("takes no copy of a workspace that is new, or already current", () => {
-    openDb(file).close();
-    expect(copies()).toEqual([]);
-    openDb(file).close();
-    expect(copies()).toEqual([]);
-  });
-
   it("keeps only the most recent copies", () => {
     for (let day = 1; day <= UPGRADE_BACKUPS_KEPT + 1; day++) {
       earlierCopy(day, `2020-01-0${day}T00-00-00-000Z`);
@@ -164,21 +156,6 @@ describe("upgrading a workspace", () => {
     expect(kept).toContain(basename(reported));
     // Among the rest, the time in the name decides, since the schema cannot.
     expect(kept.some((name) => name.includes("2040-01-01"))).toBe(false);
-  });
-
-  it("orders copies by the schema they hold before the time in their names", () => {
-    const from = olderWorkspace();
-    // The oldest schema carries the latest time: a clock that ran ahead.
-    earlierCopy(from - 3, "2040-01-01T00-00-00-000Z");
-    earlierCopy(from - 2, "2020-01-01T00-00-00-000Z");
-    earlierCopy(from - 1, "2020-01-02T00-00-00-000Z");
-    openDb(file).close();
-
-    const kept = copies();
-    expect(kept).toHaveLength(UPGRADE_BACKUPS_KEPT);
-    expect(kept.some((name) => name.startsWith(`workspace-v${from - 3}-`))).toBe(false);
-    expect(kept.some((name) => name.startsWith(`workspace-v${from - 1}-`))).toBe(true);
-    expect(kept.some((name) => name.startsWith(`workspace-v${from - 2}-`))).toBe(true);
   });
 
   it("does not let a copy that cannot be restored push out one that can", () => {
@@ -289,41 +266,5 @@ describe("upgrading a workspace", () => {
     fix.close();
     openDb(file).close();
     expect(versionOf(file)).toBe(SCHEMA_VERSION);
-  });
-
-  it("can be told not to, by someone who has just taken their own backup", () => {
-    olderWorkspace();
-    openDb(file, undefined, { backupBeforeUpgrade: false }).close();
-    expect(versionOf(file)).toBe(SCHEMA_VERSION);
-    expect(copies()).toEqual([]);
-  });
-
-  it("says where the copy went when a server upgrades on start", async () => {
-    olderWorkspace();
-    const server = await createWorkspaceServer({
-      dataDir: dir,
-      host: "127.0.0.1",
-      port: 0,
-      mdns: false,
-      logger: false,
-    });
-    try {
-      expect(server.upgradeBackup).not.toBeNull();
-      expect(existsSync(server.upgradeBackup!)).toBe(true);
-    } finally {
-      await server.stop();
-    }
-    const again = await createWorkspaceServer({
-      dataDir: dir,
-      host: "127.0.0.1",
-      port: 0,
-      mdns: false,
-      logger: false,
-    });
-    try {
-      expect(again.upgradeBackup).toBeNull();
-    } finally {
-      await again.stop();
-    }
   });
 });

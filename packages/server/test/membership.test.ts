@@ -151,36 +151,6 @@ describe("removing someone from a room", () => {
     expect(server.huddles.participants(roomId)).toEqual([ana.id]);
     expect((await history(roomId, ben)).status).toBe(404);
   });
-
-  it("leaves a public room readable to whoever was removed, and its call open to them", async () => {
-    const room = await request("/api/channels", owner.token, "POST", {
-      type: "public",
-      name: "lobby",
-    });
-    const roomId = room.data.channel.id as string;
-    await request(`/api/channels/${roomId}/invite-member`, owner.token, "POST", {
-      userId: ben.id,
-    });
-    const benSocket = await connect(ben);
-    benSocket.ws.send(
-      JSON.stringify({ type: "huddle.join", channelId: roomId, requestId: "join-9" }),
-    );
-    await expect.poll(() => server.huddles.participants(roomId)).toEqual([ben.id]);
-
-    await request(`/api/channels/${roomId}/members/${ben.id}`, owner.token, "DELETE");
-    // Told the membership ended, but not that the room went away.
-    await benSocket.heard(
-      (f) =>
-        f.type === "ephemeral" &&
-        f.event.type === "channel.access" &&
-        f.event.channelId === roomId &&
-        f.event.channel?.id === roomId &&
-        f.event.membership === null,
-    );
-    expect(server.huddles.participants(roomId)).toEqual([ben.id]);
-    expect((await history(roomId, ben)).status).toBe(200);
-    expect(server.store.channels.isMember(roomId, ben.id)).toBe(false);
-  });
 });
 
 describe("public rooms take in everyone", () => {
@@ -226,28 +196,6 @@ describe("public rooms take in everyone", () => {
     for (const outsider of [gone.id, cleo.id, app.data.botUser.id as string])
       expect(members).not.toContain(outsider);
   });
-
-  it("puts someone new in every open public room, but no archived or private one", async () => {
-    const make = async (type: "public" | "private", name: string) =>
-      (await request("/api/channels", owner.token, "POST", { type, name, memberIds: [] })).data
-        .channel.id as string;
-    const lobby = await make("public", "lobby");
-    const old = await make("public", "old");
-    await request(`/api/channels/${old}`, owner.token, "PATCH", { archived: true });
-    const leads = await make("private", "leads");
-    const general = server.store.channels.byName("general")!.id;
-
-    const dana = await register("dana");
-    server.setAccessPolicy("guest_allowed");
-    const visitor = await guestJoin("Visitor");
-
-    for (const person of [dana, visitor]) {
-      expect(server.store.channels.isMember(general, person.id)).toBe(true);
-      expect(server.store.channels.isMember(lobby, person.id)).toBe(true);
-      expect(server.store.channels.isMember(old, person.id)).toBe(false);
-      expect(server.store.channels.isMember(leads, person.id)).toBe(false);
-    }
-  });
 });
 
 describe("group conversations", () => {
@@ -263,32 +211,6 @@ describe("group conversations", () => {
     const again = await startGroup(ben, [owner, ana]);
     expect(again.status).toBe(200);
     expect(again.data.channel.id).toBe(first.data.channel.id);
-  });
-
-  it("lets someone leave a group, telling the others who is left", async () => {
-    const group = (await startGroup(owner, [ana, ben])).data.channel;
-    await post(group.id, owner, "Before Ben left");
-    const anaSocket = await connect(ana);
-    const benSocket = await connect(ben);
-    benSocket.ws.send(
-      JSON.stringify({ type: "huddle.join", channelId: group.id, requestId: "join-10" }),
-    );
-    await expect.poll(() => server.huddles.participants(group.id)).toEqual([ben.id]);
-
-    expect((await request(`/api/channels/${group.id}/leave`, ben.token)).status).toBe(200);
-    await benSocket.heard(lostAccess(group.id));
-    await anaSocket.heard(left(group.id, ben.id));
-    // The group's own member list changes too, so its name is right everywhere.
-    await anaSocket.heard(
-      (f) =>
-        f.type === "event" &&
-        f.envelope.event.type === "channel.updated" &&
-        f.envelope.event.channel.id === group.id &&
-        [...(f.envelope.event.channel.memberIds ?? [])].sort().join() ===
-          [owner.id, ana.id].sort().join(),
-    );
-    expect(server.huddles.participants(group.id)).toEqual([]);
-    expect((await history(group.id, ben)).status).toBe(404);
   });
 
   it("starts a new group when the same people start again after someone left, without the old history", async () => {

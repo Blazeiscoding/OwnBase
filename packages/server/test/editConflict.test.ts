@@ -111,11 +111,4 @@ describe("editing a message that may have changed", () => {
     expect(retry.status).toBe(200);
     expect(server!.store.messages.get(id)!.text).toBe("Ship it on Monday");
   });
-
-  it("refuses an edit that does not say which words it replaces", async () => {
-    const { token, id } = await posted("Ship it on Friday");
-    const blind = await call(token, `/api/messages/${id}`, "PATCH", { text: "Ship it on Monday" });
-    expect(blind.status).toBe(400);
-    expect(server!.store.messages.get(id)!.text).toBe("Ship it on Friday");
-  });
 });

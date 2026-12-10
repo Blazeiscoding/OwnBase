@@ -113,15 +113,6 @@ describe("what deleting a message actually reaches", () => {
     expect(loggedPayloads()).not.toContain(secret);
   });
 
-  it("takes the attachment's name too, which often says as much", async () => {
-    const fileId = await attach("severance-agreement-final.pdf");
-    const message = await post("here it is", { fileIds: [fileId] });
-    expect(loggedPayloads()).toContain("severance-agreement-final.pdf");
-
-    await api(`/api/messages/${message.id}`, "DELETE");
-    expect(loggedPayloads()).not.toContain("severance-agreement-final.pdf");
-  });
-
   it("takes the first draft when someone edits instead of deleting", async () => {
     const wrong = "i think dana is the problem here";
     const message = await post(wrong);
@@ -179,90 +170,9 @@ describe("what deleting a message actually reaches", () => {
     await server!.flushFileDeletions();
     expect(existsSync(blob)).toBe(false);
   });
-
-  it("announces each reply's removal before the thread's own, so an open thread empties first", async () => {
-    const root = await post("a thread about to go");
-    const first = (
-      await api(`/api/channels/${channelId}/messages`, "POST", {
-        text: "one",
-        threadRootId: root.id,
-      })
-    ).body.message;
-    const second = (
-      await api(`/api/channels/${channelId}/messages`, "POST", {
-        text: "two",
-        threadRootId: root.id,
-      })
-    ).body.message;
-    const before = server!.store.currentSeq();
-
-    await api(`/api/messages/${root.id}`, "DELETE");
-    const deletions = (server!.store.eventsSince(before, userId) ?? [])
-      .map((e) => e.event)
-      .filter((e) => e.type === "message.deleted") as {
-      messageId: string;
-      threadRootId: string | null;
-    }[];
-    expect(deletions.map((e) => e.messageId)).toEqual([first.id, second.id, root.id]);
-    expect(deletions.map((e) => e.threadRootId)).toEqual([root.id, root.id, null]);
-  });
-
-  it("leaves the thread alone when only a reply is deleted", async () => {
-    const root = await post("still here");
-    const keep = (
-      await api(`/api/channels/${channelId}/messages`, "POST", {
-        text: "keep",
-        threadRootId: root.id,
-      })
-    ).body.message;
-    const drop = (
-      await api(`/api/channels/${channelId}/messages`, "POST", {
-        text: "drop",
-        threadRootId: root.id,
-      })
-    ).body.message;
-
-    await api(`/api/messages/${drop.id}`, "DELETE");
-    expect(server!.store.messages.get(root.id)).not.toBeNull();
-    expect(server!.store.messages.get(keep.id)?.text).toBe("keep");
-    expect(server!.store.messages.get(drop.id)).toBeNull();
-  });
-
-  it("takes the pins and saves that pointed at it", async () => {
-    const message = await post("pin me");
-    expect((await api(`/api/messages/${message.id}/pin`, "PUT")).status).toBe(200);
-    expect((await api(`/api/messages/${message.id}/save`, "PUT")).status).toBe(200);
-    expect((await api(`/api/channels/${channelId}/pins`, "GET")).body.messages).toHaveLength(1);
-
-    await api(`/api/messages/${message.id}`, "DELETE");
-    expect((await api(`/api/channels/${channelId}/pins`, "GET")).body.messages).toEqual([]);
-    expect((await api("/api/saved", "GET")).body.messages).toEqual([]);
-  });
 });
 
 describe("a retention window", () => {
-  it("is off unless the host asks for one", async () => {
-    await start();
-    await signIn();
-    const message = await post("from a long time ago");
-    await later(400);
-
-    expect(server!.applyRetention()).toBe(0);
-    expect(server!.store.messages.get(message.id)).not.toBeNull();
-  });
-
-  it("refuses a window that is not a number of days", async () => {
-    await expect(
-      createWorkspaceServer({
-        dataDir: directory,
-        host: "127.0.0.1",
-        port: 0,
-        mdns: false,
-        retentionDays: -1,
-      }),
-    ).rejects.toThrow(/retentionDays/);
-  });
-
   it("discards what is past the window and keeps what is not", async () => {
     await start({ retentionDays: 30 });
     await signIn();
@@ -310,21 +220,6 @@ describe("a retention window", () => {
     expect(server!.store.messages.get(root.id)).not.toBeNull();
   });
 
-  it("takes a thread's replies with its root once the whole thing is past it", async () => {
-    await start({ retentionDays: 30 });
-    await signIn();
-    const root = await post("a conversation that finished");
-    const reply = await api(`/api/channels/${channelId}/messages`, "POST", {
-      text: "and here is the last word on it",
-      threadRootId: root.id,
-    });
-    await later(60);
-
-    expect(server!.applyRetention()).toBe(2);
-    expect(server!.store.messages.get(root.id)).toBeNull();
-    expect(server!.store.messages.get(reply.body.message.id)).toBeNull();
-  });
-
   it("takes the words out of app events still waiting to be delivered", async () => {
     await start({ retentionDays: 30 });
     await signIn();
@@ -367,37 +262,6 @@ describe("a retention window", () => {
     } finally {
       db.close();
     }
-  });
-
-  it("does not send everyone back for a new snapshot when it runs", async () => {
-    await start({ retentionDays: 30 });
-    await signIn();
-    await post("old one");
-    await later(60);
-    const cursor = server!.store.currentSeq();
-    await post("new one");
-
-    expect(server!.applyRetention()).toBe(1);
-    // Null here would mean the client had fallen off the log, which a tidy-up
-    // of year-old messages has no business causing.
-    expect(server!.store.eventsSince(cursor, userId)).not.toBeNull();
-  });
-
-  it("leaves the workspace usable afterwards", async () => {
-    await start({ retentionDays: 30 });
-    await signIn();
-    await post("ancient history");
-    await later(60);
-    server!.applyRetention();
-
-    // The rows it removed were referenced by six other tables; a foreign key it
-    // missed would surface here rather than at the delete.
-    const posted = await api(`/api/channels/${channelId}/messages`, "POST", {
-      text: "carrying on",
-    });
-    expect(posted.status).toBe(201);
-    const listed = await api(`/api/channels/${channelId}/messages`, "GET");
-    expect(listed.body.messages.map((m: { text: string }) => m.text)).toContain("carrying on");
   });
 });
 

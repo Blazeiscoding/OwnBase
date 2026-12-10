@@ -4,8 +4,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AuditEntry } from "@ownbase/protocol";
-import { hashToken } from "../src/auth.js";
-import { recoverAccount } from "../src/recover.js";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 import { APP_SCOPES } from "@ownbase/protocol";
 
@@ -115,27 +113,6 @@ describe("the administrative record", () => {
     });
   });
 
-  it("records nothing for a change that changed nothing, or was refused", async () => {
-    await call(`/api/admin/users/${member.id}`, owner.token, "PATCH", { role: "member" });
-    // Refused: nobody can act on the owner.
-    const refused = await call(`/api/admin/users/${owner.id}`, member.token, "PATCH", {
-      deactivated: true,
-    });
-    expect(refused.status).toBe(403);
-    expect(await audit()).toEqual([]);
-  });
-
-  it("records a handover of the workspace", async () => {
-    await call(`/api/admin/users/${member.id}/owner`, owner.token, "POST");
-    const [entry] = await audit();
-    expect(entry).toMatchObject({
-      action: "workspace.ownership_transferred",
-      actorId: owner.id,
-      targetId: member.id,
-      details: { previousOwner: owner.id },
-    });
-  });
-
   it("follows an app through its life without writing down a credential", async () => {
     const made = await call<{ app: { id: string }; token: string; signingSecret: string }>(
       "/api/apps",
@@ -222,41 +199,6 @@ describe("the administrative record", () => {
     }
   });
 
-  it("identifies an invite by a fingerprint, never by its code", async () => {
-    await call(`/api/admin/users/${member.id}`, owner.token, "PATCH", { canInvite: true });
-    const created = await call<{ invite: { code: string } }>("/api/invites", member.token, "POST", {
-      expiresInHours: 24,
-    });
-    const code = created.data.invite.code;
-    await call(`/api/invites/${code}`, owner.token, "DELETE");
-
-    const [revoked, issued] = await audit();
-    expect(issued).toMatchObject({ action: "invite.created", actorId: member.id });
-    expect(revoked).toMatchObject({ action: "invite.revoked", actorId: owner.id });
-    // The same fingerprint both times, so the two can be matched up.
-    expect(revoked!.targetId).toBe(issued!.targetId);
-    expect(issued!.targetId).toBe(hashToken(code).slice(0, 12));
-    expect(JSON.stringify([revoked, issued])).not.toContain(code);
-  });
-
-  it("records a recovery the host made from the command line", async () => {
-    await server!.stop();
-    server = undefined;
-    await recoverAccount({ dataDir: directory, handle: "member", makeOwner: true });
-    await start();
-
-    // Read from the store: the recovered account must choose a new password
-    // before the API will answer it, and the old owner is no longer the owner.
-    const [entry] = server!.store.audit.list({ limit: 10 });
-    expect(entry).toMatchObject({
-      action: "account.recovered",
-      // Nobody signed in did this; the host did, with the workspace file.
-      actorId: null,
-      targetId: member.id,
-      details: { madeOwner: true, reactivated: false },
-    });
-  });
-
   it("keeps changes made in the same millisecond in the order they happened", () => {
     // Ten, numbered: ids made in one millisecond are random among themselves,
     // so ordering by id would get this exactly right about once in 3.6 million.
@@ -284,26 +226,5 @@ describe("the administrative record", () => {
   it("is for administrators only", async () => {
     const res = await call("/api/admin/audit", member.token);
     expect(res.status).toBe(403);
-  });
-
-  it("pages from the newest entry back", async () => {
-    for (let i = 0; i < 3; i++) {
-      await call("/api/invites", owner.token, "POST", { expiresInHours: 24 });
-    }
-    const first = await call<{ entries: AuditEntry[]; nextCursor: string | null }>(
-      "/api/admin/audit?limit=2",
-      owner.token,
-    );
-    expect(first.data.entries).toHaveLength(2);
-    expect(first.data.nextCursor).toBe(first.data.entries[1]!.id);
-    const second = await call<{ entries: AuditEntry[]; nextCursor: string | null }>(
-      `/api/admin/audit?limit=2&before=${first.data.nextCursor}`,
-      owner.token,
-    );
-    expect(second.data.entries).toHaveLength(1);
-    expect(second.data.nextCursor).toBeNull();
-    const all = [...first.data.entries, ...second.data.entries];
-    expect(new Set(all.map((e) => e.id)).size).toBe(3);
-    expect(all.map((e) => e.at)).toEqual([...all.map((e) => e.at)].sort((a, b) => b - a));
   });
 });

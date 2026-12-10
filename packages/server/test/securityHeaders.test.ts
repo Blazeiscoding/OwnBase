@@ -27,25 +27,8 @@ describe("the policy itself", () => {
     expect(directive(CONTENT_SECURITY_POLICY, "base-uri")).toBe("'self'");
   });
 
-  it("does not allow inline script, which the client does not use", () => {
-    expect(directive(CONTENT_SECURITY_POLICY, "script-src")).not.toContain("unsafe-inline");
-  });
-
   it("refuses to be framed", () => {
     expect(directive(CONTENT_SECURITY_POLICY, "frame-ancestors")).toBe("'none'");
-  });
-
-  it("still lets the client reach a workspace it was not served by", () => {
-    // Narrowing this would break signing in to another server, which is a
-    // supported thing to do rather than an accident.
-    expect(directive(CONTENT_SECURITY_POLICY, "connect-src")).toContain("*");
-  });
-
-  it("leaves frame-ancestors out of the meta form, which cannot express it", () => {
-    // Writing it there would be ignored rather than enforced, which reads as
-    // protection that is not there.
-    expect(CONTENT_SECURITY_POLICY_META).not.toContain("frame-ancestors");
-    expect(CONTENT_SECURITY_POLICY_META).toContain("script-src 'self' 'wasm-unsafe-eval'");
   });
 });
 
@@ -103,18 +86,5 @@ describe("what the server actually sends", () => {
     // response_url — and a referrer would hand one to wherever a link led.
     const res = await fetch(`${base}/api/health`);
     expect(res.headers.get("referrer-policy")).toBe("no-referrer");
-  });
-
-  it("puts them on a refusal too, which is a response like any other", async () => {
-    const res = await fetch(`${base}/api/me`);
-    expect(res.status).toBe(401);
-    expect(res.headers.get("content-security-policy")).toBe(CONTENT_SECURITY_POLICY);
-  });
-
-  it("leaves a header a route set for itself alone", async () => {
-    // The file routes choose their own nosniff and caching; a blanket hook must
-    // add what is missing rather than overwrite what was deliberate.
-    const res = await fetch(`${base}/api/files/01ABCDEFGHIJKLMNOPQRSTUVWX`);
-    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
   });
 });

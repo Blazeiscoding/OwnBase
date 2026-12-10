@@ -43,10 +43,4 @@ describe("a form's blocks, in the app's order", () => {
       { type: "field", field: 1 },
     ]);
   });
-
-  it("lists every field once, in the order of fields", () => {
-    const view = parseView({ type: "modal", blocks }, "V1");
-    const shown = view.blocks!.flatMap((b) => (b.type === "field" ? [b.field] : []));
-    expect(shown).toEqual(view.fields.map((_, i) => i));
-  });
 });

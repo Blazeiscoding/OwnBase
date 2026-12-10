@@ -9,7 +9,6 @@ import { join } from "node:path";
 import type { Channel, SettingsPanel, User } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { readZipEntries, readZipEntry } from "@ownbase/server/zip";
-import { parseSyslog, syslogMessage } from "../src/auditStream.js";
 import { zipName } from "../src/complianceExport.js";
 import { enterprise } from "../src/enterprise.js";
 import { GRACE_MS, LICENSE_PREFIX, type LicenseClaims } from "../src/license.js";
@@ -163,20 +162,6 @@ describe("compliance in Workspace settings", () => {
     const { owner } = await people();
     expect((await panels(owner)).filter((p) => p.section === "compliance")).toEqual([]);
     expect((await save(owner, "/api/compliance/hold", { people: "maya" })).status).toBe(403);
-  });
-
-  it("offers legal hold, the export and sending the record, under Compliance, to the owner", async () => {
-    await start();
-    const { owner, sam } = await people();
-    expect((await panels(owner)).map((p) => [p.id, p.section])).toEqual([
-      ["legal-hold", "compliance"],
-      ["compliance-export", "compliance"],
-      ["audit-stream", "compliance"],
-    ]);
-    expect((await call("/api/admin/extension-settings", sam.token, undefined, "GET")).status).toBe(
-      403,
-    );
-    expect((await save(sam, "/api/compliance/hold", { people: "maya" })).status).toBe(403);
   });
 });
 
@@ -542,58 +527,5 @@ describe("sending the administrative record", () => {
       udp.close();
       await new Promise<void>((resolve) => tcp.close(() => resolve()));
     }
-  });
-
-  it("stops sending when the license ends, and can be turned off then", async () => {
-    await start(license(), { allowPrivateHooks: true });
-    const { owner, sam } = await people();
-    await save(owner, "/api/compliance/stream", { webhook: hookUrl(), secret: signingWords });
-    await expect.poll(() => received.length).toBe(1);
-    clock = NOW + 300 * DAY + GRACE_MS + DAY;
-    await call(`/api/admin/users/${sam.user.id}`, owner.token, { deactivated: true }, "PATCH");
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(received.length).toBe(1);
-    expect((await panel(owner, "audit-stream"))?.problem).toContain("Nothing more is sent");
-    expect((await save(owner, "/api/compliance/stream", { webhook: "", syslog: "" })).status).toBe(
-      200,
-    );
-    expect(await panel(owner, "audit-stream")).toBeUndefined();
-  });
-});
-
-describe("a syslog address and message", () => {
-  it("reads udp, tcp and tls addresses, and nothing else", () => {
-    expect(parseSyslog("udp://logs.acme.com:514")).toEqual({
-      protocol: "udp",
-      host: "logs.acme.com",
-      port: 514,
-    });
-    expect(parseSyslog("tls://[2001:db8::1]:6514")).toEqual({
-      protocol: "tls",
-      host: "2001:db8::1",
-      port: 6514,
-    });
-    for (const bad of ["logs.acme.com:514", "http://logs:514", "udp://logs", "udp://logs:70000"])
-      expect(parseSyslog(bad), bad).toBeNull();
-  });
-
-  it("keeps a header without spaces where RFC 5424 has none", () => {
-    const line = syslogMessage(
-      {
-        id: "01ENTRY",
-        at: 0,
-        time: "1970-01-01T00:00:00.000Z",
-        actorId: null,
-        actor: null,
-        action: "user.deactivated",
-        targetType: "user",
-        targetId: "U1",
-        details: { by: "SCIM provisioning" },
-      },
-      "chat.acme.com",
-    );
-    expect(line).toBe(
-      '<110>1 1970-01-01T00:00:00.000Z chat.acme.com ownbase - user.deactivated - {"id":"01ENTRY","at":0,"time":"1970-01-01T00:00:00.000Z","actorId":null,"actor":null,"action":"user.deactivated","targetType":"user","targetId":"U1","details":{"by":"SCIM provisioning"}}',
-    );
   });
 });

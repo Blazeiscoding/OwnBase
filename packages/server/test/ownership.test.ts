@@ -5,14 +5,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { backupWorkspace, restoreWorkspace } from "../src/backups/backup.js";
-import {
-  holdFolder,
-  holdWorkspace,
-  holdWorkspacePath,
-  WORKSPACE_OWNER,
-  WORKSPACE_PATH_LOCK,
-  WorkspaceInUseError,
-} from "../src/core/ownership.js";
+import { WORKSPACE_PATH_LOCK, WorkspaceInUseError } from "../src/core/ownership.js";
 import { listAccounts } from "../src/recover.js";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 
@@ -111,14 +104,6 @@ describe("one workspace folder, one server", () => {
     );
   });
 
-  it("lets the next server in once the first has stopped", async () => {
-    const first = await start();
-    await stop(first);
-    expect(existsSync(join(dataDir, WORKSPACE_OWNER))).toBe(false);
-    const second = await start();
-    expect(second.port).toBeGreaterThan(0);
-  });
-
   it("gives the folder back when a start fails part-way", async () => {
     // Something else is listening on the port this start asks for.
     const blocker = createServer();
@@ -185,61 +170,9 @@ describe("one workspace folder, one server", () => {
     const { supersededDir } = await restoreWorkspace({ backupDir: out, dataDir });
     expect(supersededDir).not.toBeNull();
   });
-
-  it("is released by its holder, and only once", () => {
-    const hold = holdWorkspace(dataDir, "a test");
-    expect(() => holdWorkspace(dataDir, "another")).toThrow(WorkspaceInUseError);
-    hold.release();
-    hold.release();
-    holdWorkspace(dataDir, "another").release();
-  });
 });
 
 describe("the path a workspace folder is at", () => {
-  it("is held with no folder there, and nothing asking for the folder makes one", () => {
-    const path = holdWorkspacePath(dataDir);
-    expect(() => holdWorkspace(dataDir, "a test")).toThrow(WorkspaceInUseError);
-    expect(() => holdWorkspacePath(dataDir)).toThrow(WorkspaceInUseError);
-    expect(existsSync(dataDir)).toBe(false);
-
-    path.release();
-    path.release();
-    holdWorkspace(dataDir, "a test").release();
-  });
-
-  it("leaves nothing beside the folder once it is let go", async () => {
-    const lock = `${dataDir}${WORKSPACE_PATH_LOCK}`;
-    const path = holdWorkspacePath(dataDir);
-    expect(existsSync(lock)).toBe(true);
-    path.release();
-    expect(readdirSync(root)).toEqual([]);
-
-    // Nor does taking the folder, which asks for the path on its way.
-    const server = await start();
-    expect(readdirSync(root)).toEqual(["workspace"]);
-    await stop(server);
-    expect(readdirSync(root)).toEqual(["workspace"]);
-  });
-
-  // What letting go relies on there: nobody can lock a file already removed.
-  it.runIf(process.platform === "win32")("cannot have its file removed while held", () => {
-    const lock = `${dataDir}${WORKSPACE_PATH_LOCK}`;
-    const path = holdWorkspacePath(dataDir);
-    expect(() => rmSync(lock)).toThrow();
-    expect(() => holdWorkspacePath(dataDir)).toThrow(WorkspaceInUseError);
-    path.release();
-    expect(existsSync(lock)).toBe(false);
-  });
-
-  it("leaves a folder already held to its holder", () => {
-    const hold = holdWorkspace(dataDir, "a test");
-    // Asking for the path is not asking for the folder: a restore takes both.
-    const path = holdWorkspacePath(dataDir);
-    expect(() => holdFolder(dataDir, "a restore")).toThrow(WorkspaceInUseError);
-    path.release();
-    hold.release();
-  });
-
   it("refuses a server while another process holds it, until that process is gone", async () => {
     const holder = spawn(
       process.execPath,

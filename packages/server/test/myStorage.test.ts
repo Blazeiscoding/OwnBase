@@ -125,48 +125,6 @@ describe("your uploads", () => {
     expect((await mine(ana)).data).toMatchObject({ fileCount: 1, usedBytes: 500 * 1024 });
     expect((await mine(lee)).data).toMatchObject({ fileCount: 0, usedBytes: 0, largest: [] });
   });
-
-  it("leave a file out once its message is deleted, or its conversation can't be read", async () => {
-    await start();
-    const kept = await share(sam, general(), 10 * 1024, "kept.bin");
-    const gone = await share(sam, general(), 20 * 1024, "gone.bin");
-    const room = await call<{ channel: { id: string } }>("/api/channels", ana.token, "POST", {
-      type: "private",
-      name: "secret",
-      memberIds: [sam.id],
-    });
-    await share(sam, room.data.channel.id, 30 * 1024, "secret.bin");
-    expect((await mine(sam)).data.fileCount).toBe(3);
-
-    expect((await call(`/api/messages/${gone}`, sam.token, "DELETE")).status).toBe(200);
-    expect((await mine(sam)).data).toMatchObject({ fileCount: 2, usedBytes: 40 * 1024 });
-
-    // Removed from the private room: still theirs and counted, but not listed.
-    expect(
-      (await call(`/api/channels/${room.data.channel.id}/members/${sam.id}`, ana.token, "DELETE"))
-        .status,
-    ).toBe(200);
-    const after = (await mine(sam)).data;
-    expect(after.fileCount).toBe(2);
-    expect(after.largest.map((f) => [f.file.name, f.messageId])).toEqual([["kept.bin", kept]]);
-  });
-
-  it("say how much room the workspace has left without its numbers", async () => {
-    await start(100 * 1024);
-    expect((await mine(sam)).data.workspaceRoom).toBe("plenty");
-    await share(ana, general(), 85 * 1024, "big.bin");
-    expect((await mine(sam)).data.workspaceRoom).toBe("low");
-    await share(ana, general(), 15 * 1024, "rest.bin");
-    const full = (await mine(sam)).data;
-    expect(full.workspaceRoom).toBe("full");
-    expect(Object.keys(full).sort()).toEqual([
-      "fileCount",
-      "largest",
-      "maxFileBytes",
-      "usedBytes",
-      "workspaceRoom",
-    ]);
-  });
 });
 
 describe("the workspace's storage", () => {

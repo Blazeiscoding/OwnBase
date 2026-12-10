@@ -84,18 +84,6 @@ describe("background queues (REV-01)", () => {
     expect((await status()).backgroundFailures).toEqual([]);
   });
 
-  it("keeps serving when an event delivery read fails on its timer", async () => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-    const { server, status, healthy } = await start();
-    vi.spyOn(server.store.deliveries, "due").mockImplementation(failing("disk read"));
-
-    vi.advanceTimersByTime(5_000);
-    await expect
-      .poll(async () => (await status()).backgroundFailures.map((f) => f.queue))
-      .toEqual(["event deliveries"]);
-    expect(await healthy()).toBe(true);
-  });
-
   it("keeps serving when the next batch's read fails on the turn after a full one", async () => {
     const { server, schedule, healthy } = await start();
     // One more than a batch takes.

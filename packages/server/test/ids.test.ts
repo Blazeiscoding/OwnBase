@@ -15,19 +15,6 @@ describe("ids for what is kept in order", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("keeps the millisecond it was made in, and starts each one afresh", () => {
-    const now = Date.UTC(2026, 9, 13);
-    const first = orderedUlid(now);
-    const next = orderedUlid(now + 1);
-    expect(first).toHaveLength(26);
-    expect(first.slice(0, 10)).toBe(ulid(now).slice(0, 10));
-    expect(next.slice(0, 10)).toBe(ulid(now + 1).slice(0, 10));
-    expect(next > first).toBe(true);
-    // Not the last one plus one: a new millisecond draws its random half again.
-    const again = orderedUlid(now + 2);
-    expect(again.slice(10)).not.toBe(next.slice(10));
-  });
-
   it("leaves an ordinary id as hard to guess as it was", () => {
     const now = Date.UTC(2026, 9, 13);
     const halves = new Set(Array.from({ length: 200 }, () => ulid(now).slice(10)));

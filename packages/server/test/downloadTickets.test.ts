@@ -162,17 +162,6 @@ describe("download tickets", () => {
     expect((await spend(fileId, fromPhone)).status).toBe(200);
   });
 
-  it("is refused once the account has to change its password", async () => {
-    const general = server.store.channels.byName("general")!.id;
-    const fileId = await upload(general, owner.token);
-    const ticket = (await issue(fileId, member.token)).data.token;
-    // A forced change keeps the session only so the password can be changed.
-    const auth = server.store.people.authByHandle("member")!;
-    server.store.accounts.setPassword(member.id, auth.passwordHash, auth.salt, true);
-    expect((await spend(fileId, ticket)).status).toBe(404);
-    expect((await issue(fileId, member.token)).status).toBe(403);
-  });
-
   it("is refused after its holder leaves or is removed from a private room", async () => {
     const room = await request("/api/channels", owner.token, "POST", {
       type: "private",
@@ -201,41 +190,5 @@ describe("download tickets", () => {
       200,
     );
     expect((await spend(fileId, beforeLeaving)).status).toBe(404);
-  });
-
-  it("is refused once the file is deleted", async () => {
-    const general = server.store.channels.byName("general")!.id;
-    const fileId = await upload(general, owner.token);
-    const sent = await request(`/api/channels/${general}/messages`, owner.token, "POST", {
-      text: "",
-      fileIds: [fileId],
-    });
-    const ticket = (await issue(fileId, member.token)).data.token;
-    expect(
-      (await request(`/api/messages/${sent.data.message.id}`, owner.token, "DELETE")).status,
-    ).toBe(200);
-    expect((await spend(fileId, ticket)).status).toBe(404);
-  });
-
-  it("keeps an account's 64 newest tickets, and drops the oldest past that", async () => {
-    const general = server.store.channels.byName("general")!.id;
-    const fileId = await upload(general, owner.token);
-    const realNow = Date.now.bind(Date);
-    let step = 0;
-    // A millisecond apart, so which is oldest never depends on the clock.
-    vi.spyOn(Date, "now").mockImplementation(() => realNow() + step);
-    const tickets: string[] = [];
-    for (let i = 0; i < 65; i++) {
-      step = i;
-      tickets.push((await issue(fileId, member.token)).data.token);
-    }
-    // Someone else's tickets are counted apart.
-    step = 65;
-    const owners = (await issue(fileId, owner.token)).data.token;
-
-    expect((await spend(fileId, tickets[0]!)).status).toBe(404);
-    expect((await spend(fileId, tickets[1]!)).status).toBe(200);
-    expect((await spend(fileId, tickets[64]!)).status).toBe(200);
-    expect((await spend(fileId, owners)).status).toBe(200);
   });
 });

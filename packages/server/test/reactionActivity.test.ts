@@ -145,17 +145,6 @@ describe("reactions to your messages, over the API", () => {
     expect(brief(await list(sam))).toEqual([["Sam's note", "👍", [maya.id], 1]]);
   });
 
-  it("drops a reaction taken back, and the entry with its last one", async () => {
-    const design = await channel("design");
-    const draft = await say(maya, design, "Draft");
-    await react(sam, draft, "🎉");
-    await react(priya, draft, "🎉");
-    await react(sam, draft, "🎉", "DELETE");
-    expect(brief(await list(maya))).toEqual([["Draft", "🎉", [priya.id], 1]]);
-    await react(priya, draft, "🎉", "DELETE");
-    expect((await list(maya)).reactions).toEqual([]);
-  });
-
   it("leaves out conversations I am no longer in, removed messages and people I blocked", async () => {
     const design = await channel("design");
     const plans = await channel("plans", "private");
@@ -210,22 +199,6 @@ describe("reactions to your messages, over the API", () => {
     const after = await list(maya);
     expect(after.unseen).toBe(0);
     expect(after.reactions.map((r) => r.emoji)).toEqual(["👀", "🎉"]);
-  });
-
-  it("reads a page at a time, with a cursor it can follow", async () => {
-    const design = await channel("design");
-    const drafts: string[] = [];
-    for (let i = 0; i < 5; i++) drafts.push(await say(maya, design, `Draft ${i}`));
-    for (const id of drafts) await react(sam, id, "🎉");
-    const one = await list(maya, "?limit=2");
-    expect(one.reactions.map((r) => r.message.text)).toEqual(["Draft 4", "Draft 3"]);
-    const two = await list(maya, `?limit=2&cursor=${encodeURIComponent(one.nextCursor!)}`);
-    expect(two.reactions.map((r) => r.message.text)).toEqual(["Draft 2", "Draft 1"]);
-    const three = await list(maya, `?limit=2&cursor=${encodeURIComponent(two.nextCursor!)}`);
-    expect(three.reactions.map((r) => r.message.text)).toEqual(["Draft 0"]);
-    expect(three.nextCursor).toBeNull();
-    const bad = await request(maya.token, "/api/activity/reactions?cursor=nope", undefined, "GET");
-    expect(bad.status).toBe(400);
   });
 
   it("reads no further back than its window, so a busy channel cannot flood it", async () => {

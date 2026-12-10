@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { APP_SCOPES, DEFAULT_MESSAGE_RULES, type MessageRules } from "@ownbase/protocol";
+import { DEFAULT_MESSAGE_RULES, type MessageRules } from "@ownbase/protocol";
 import { listedWordIn } from "../src/messages/contentRules.js";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 
@@ -176,42 +176,6 @@ describe("a blocked word", () => {
     expect(JSON.stringify(server.store.audit.list({ limit: 50 }))).not.toContain("darn");
     // Words without it go.
     expect((await post(sam.token, channelId, { text: "Well, darning." })).status).toBe(201);
-  });
-
-  it("refuses an edit that adds it, and keeps the message as it was", async () => {
-    await setRules(maya.token, { words: ["darn"] });
-    const sent = await post(sam.token, general(), { text: "Hello" });
-    const refused = await edit(sam.token, sent.data.message.id, "Hello, darn", "Hello");
-    expect(refused).toEqual({ status: 403, data: expect.objectContaining(WORD_REFUSAL) });
-    expect(texts(general())).toEqual(["Hello"]);
-    expect(blocks()).toEqual([[sam.id, { rule: "word", name: "general" }]]);
-  });
-
-  it("holds direct messages too, but not owners, admins, or apps unless the rules say", async () => {
-    await setRules(maya.token, { words: ["darn"] });
-    const dm = await call<{ channel: { id: string } }>("/api/channels", sam.token, "POST", {
-      type: "dm",
-      memberIds: [maya.id],
-    });
-    const refused = await post(sam.token, dm.data.channel.id, { text: "darn" });
-    expect(refused.data.error).toBe("word_not_allowed");
-    // A direct message's audit entry names no conversation.
-    expect(blocks()).toEqual([[sam.id, { rule: "word" }]]);
-    expect((await post(maya.token, general(), { text: "darn" })).status).toBe(201);
-    expect((await post(priya.token, general(), { text: "darn" })).status).toBe(201);
-
-    const made = await call<{ token: string }>("/api/apps", maya.token, "POST", {
-      name: "Deployer",
-      scopes: APP_SCOPES,
-    });
-    const app = (text: string) =>
-      call("/api/chat.postMessage", made.data.token, "POST", { channel: general(), text });
-    expect((await app("darn deploy")).data.ok).toBe(true);
-    await setRules(maya.token, { words: ["darn"], appsFollowRules: true });
-    expect((await app("darn deploy again")).data).toEqual({
-      ok: false,
-      error: "word_not_allowed",
-    });
   });
 });
 

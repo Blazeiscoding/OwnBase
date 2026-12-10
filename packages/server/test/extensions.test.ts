@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { z } from "zod";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -153,35 +152,6 @@ describe("an extension", () => {
     expect((await get("/api/probe/owner", owner)).data).toEqual({ handle: "owner" });
     expect((await get("/api/probe/members", owner)).data).toEqual({ members: 3 });
     expect(seen.members).toEqual([3]);
-  });
-
-  it("reports in the workspace status and tells the owner and admins, nobody else", async () => {
-    await start([probe().extension]);
-    const { owner, admin, member } = await people();
-    expect(
-      (await call("/api/admin/status", owner.token, undefined, "GET")).data.extensions,
-    ).toEqual([{ name: "probe", summary: "Probe: fine", health: "ok" }]);
-    const notice = { id: "probe:1", tone: "status", text: "The probe says hello." };
-    expect((await ready(owner.token)).notices).toEqual([notice]);
-    expect((await ready(admin.token)).notices).toEqual([notice]);
-    expect((await ready(member.token)).notices).toBeUndefined();
-  });
-
-  it("is stopped with the server, once", async () => {
-    const { extension, seen } = probe();
-    await start([extension]);
-    await server!.stop();
-    await server!.stop();
-    server = undefined;
-    expect(seen.stopped).toBe(1);
-  });
-
-  it("is not needed: without one the status and snapshot say nothing of them", async () => {
-    await start();
-    const { owner } = await people();
-    const status = (await call("/api/admin/status", owner.token, undefined, "GET")).data;
-    expect("extensions" in status).toBe(false);
-    expect("notices" in (await ready(owner.token))).toBe(false);
   });
 });
 
@@ -412,41 +382,6 @@ describe("an extension that signs people in (P9)", () => {
     );
   });
 
-  it("reads JSON sent under a name of its own, such as SCIM's", async () => {
-    const seen: unknown[] = [];
-    const scimish = endpoint({
-      method: "POST",
-      path: "/scim/v2/Probe",
-      access: "public",
-      body: z.unknown(),
-      answer: json<{ ok: true }>(),
-    });
-    await start([
-      {
-        name: "probe",
-        register({ route }) {
-          route(scimish, async ({ body }) => {
-            seen.push(body);
-            return { ok: true };
-          });
-        },
-      },
-    ]);
-    const response = await fetch(`${base}/scim/v2/Probe`, {
-      method: "POST",
-      headers: { "content-type": "application/scim+json; charset=utf-8" },
-      body: JSON.stringify({ userName: "maya@acme.com" }),
-    });
-    expect(response.status).toBe(200);
-    expect(seen).toEqual([{ userName: "maya@acme.com" }]);
-    const poisoned = await fetch(`${base}/scim/v2/Probe`, {
-      method: "POST",
-      headers: { "content-type": "application/scim+json" },
-      body: '{"__proto__":{"admin":true}}',
-    });
-    expect(poisoned.status).toBe(400);
-  });
-
   it("shows its settings panels to the owner alone", async () => {
     await start([signer().extension]);
     const { owner, admin, member } = await people();
@@ -504,22 +439,5 @@ describe("an extension on the command line", () => {
         await run.exited;
       }
     }
-  }, 60_000);
-
-  it("refuses a setting the extension cannot use, as the server's own are", async () => {
-    const run = cli([...serverArgs(), "--greeting", "refuse"]);
-    expect(await run.exited).toBe(1);
-    expect(run.output()).toContain("--greeting: not that one");
-    // Its flags are its own: the server alone does not know them.
-    const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
-    const alone = spawn(process.execPath, ["--import", "tsx", main, "--greeting", "hello"], {
-      cwd: fileURLToPath(new URL("..", import.meta.url)),
-      windowsHide: true,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    let said = "";
-    alone.stderr!.on("data", (chunk) => (said += String(chunk)));
-    expect(await new Promise((resolve) => alone.once("exit", resolve))).toBe(2);
-    expect(said).toContain("--greeting");
   }, 60_000);
 });

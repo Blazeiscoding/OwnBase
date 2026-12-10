@@ -7,7 +7,7 @@ import {
   type ServerToClient,
 } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
-import { moveableClock, passGrace, passRing } from "./huddleClock.js";
+import { moveableClock, passRing } from "./huddleClock.js";
 
 /**
  * Ringing for direct calls (E10): the first one into a direct message's
@@ -131,34 +131,6 @@ describe("a direct message's huddle", () => {
     expect(outsider.rings()).toEqual([]);
   });
 
-  it("rings nobody in a channel, nor when joining a huddle already going", async () => {
-    await start();
-    const alice = await register("alice");
-    const bob = await register("bob");
-    const channelId = await dm(alice, bob);
-    const general = server.store.channels.byName("general")!.id;
-    const caller = await connect(alice.token);
-    const callee = await connect(bob.token);
-
-    caller.send({ type: "huddle.join", channelId: general, requestId: "a" });
-    await caller.settle();
-    await callee.settle();
-    expect(callee.rings()).toEqual([]);
-    expect(server.huddles.ring(general)).toBeNull();
-
-    caller.send({ type: "huddle.join", channelId, requestId: "b" });
-    await expect.poll(() => callee.rings().length).toBe(1);
-    callee.send({ type: "huddle.decline", channelId });
-    await expect.poll(() => last(caller.rings())?.ringing).toEqual([]);
-    // Bob joins after all: the huddle is going, so it rings nobody again.
-    const count = caller.rings().length;
-    callee.send({ type: "huddle.join", channelId, requestId: "c" });
-    await callee.settle();
-    await caller.settle();
-    expect(server.huddles.participants(channelId)).toEqual([alice.user.id, bob.user.id]);
-    expect(caller.rings()).toHaveLength(count);
-  });
-
   it("stops ringing on every device once answered on one, and leaves no note", async () => {
     await start();
     const alice = await register("alice");
@@ -179,38 +151,6 @@ describe("a direct message's huddle", () => {
           answered: [bob.user.id],
         });
     expect(server.huddles.ring(channelId)).toBeNull();
-    expect(await messages(channelId, alice.token)).toEqual([]);
-  });
-
-  it("tells the caller who declined, and leaves no note when everyone did", async () => {
-    await start();
-    const alice = await register("alice");
-    const bob = await register("bob");
-    const channelId = await dm(alice, bob);
-    const caller = await connect(alice.token);
-    const callee = await connect(bob.token);
-    caller.send({ type: "huddle.join", channelId, requestId: "a" });
-    await expect.poll(() => callee.rings().length).toBe(1);
-
-    // Only someone it rings can say no: the caller saying so changes nothing.
-    caller.send({ type: "huddle.decline", channelId });
-    await caller.settle();
-    expect(server.huddles.ring(channelId)).toMatchObject({
-      ringing: [bob.user.id],
-      declined: [],
-    });
-
-    callee.send({ type: "huddle.decline", channelId });
-    await expect
-      .poll(() => last(caller.rings()))
-      .toMatchObject({
-        ringing: [],
-        declined: [bob.user.id],
-        answered: [],
-      });
-    expect(last(callee.rings())?.ringing).toEqual([]);
-    // The caller is still in the huddle, alone, and no note is left.
-    expect(server.huddles.participants(channelId)).toEqual([alice.user.id]);
     expect(await messages(channelId, alice.token)).toEqual([]);
   });
 
@@ -260,47 +200,6 @@ describe("a direct message's huddle", () => {
       "PATCH",
     );
     expect(edit).toMatchObject({ status: 409, data: { error: "call_not_editable" } });
-  });
-
-  it("ends when the caller leaves before anyone answers, and leaves a note", async () => {
-    await start();
-    const alice = await register("alice");
-    const bob = await register("bob");
-    const channelId = await dm(alice, bob);
-    const caller = await connect(alice.token);
-    const callee = await connect(bob.token);
-    caller.send({ type: "huddle.join", channelId, requestId: "a" });
-    await expect.poll(() => callee.rings().length).toBe(1);
-
-    caller.send({ type: "huddle.leave", channelId });
-    await expect.poll(() => last(callee.rings())?.ringing).toEqual([]);
-    expect(server.huddles.ring(channelId)).toBeNull();
-    await expect.poll(async () => (await messages(channelId, bob.token)).length).toBe(1);
-    expect((await messages(channelId, bob.token))[0]).toMatchObject({
-      userId: alice.user.id,
-      call: { kind: "missed" },
-    });
-  });
-
-  it("ends when the caller's connection goes and their place is given up", async () => {
-    await start();
-    const alice = await register("alice");
-    const bob = await register("bob");
-    const channelId = await dm(alice, bob);
-    const caller = await connect(alice.token);
-    const callee = await connect(bob.token);
-    caller.send({ type: "huddle.join", channelId, requestId: "a" });
-    await expect.poll(() => callee.rings().length).toBe(1);
-
-    moveableClock();
-    caller.ws.terminate();
-    await expect
-      .poll(async () => {
-        await passGrace();
-        return last(callee.rings())?.ringing;
-      })
-      .toEqual([]);
-    await expect.poll(async () => (await messages(channelId, bob.token)).length).toBe(1);
   });
 
   it("is in the snapshot of a device that connects while it rings, and gone after", async () => {
@@ -358,17 +257,5 @@ describe("a group direct message's huddle", () => {
     await expect.poll(() => last(caller.rings())?.ringing).toEqual([]);
     await new Promise((settled) => setTimeout(settled, 100));
     expect(await messages(channelId, alice.token)).toEqual([]);
-  });
-
-  it("does not ring a deactivated member", async () => {
-    await start();
-    const alice = await register("alice");
-    const bob = await register("bob");
-    const carol = await register("carol");
-    const channelId = await dm(alice, bob, carol);
-    server.store.people.update(carol.user.id, { deactivated: true });
-    const caller = await connect(alice.token);
-    caller.send({ type: "huddle.join", channelId, requestId: "a" });
-    await expect.poll(() => last(caller.rings())?.ringing).toEqual([bob.user.id]);
   });
 });

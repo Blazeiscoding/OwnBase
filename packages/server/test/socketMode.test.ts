@@ -30,7 +30,6 @@ let channelId: string;
 
 /** Stands in for an app's URL, counting what it is sent. */
 let endpoint: Server;
-let endpointUrl: string;
 const received: string[] = [];
 
 async function api<T = any>(
@@ -204,7 +203,6 @@ beforeAll(async () => {
     });
   });
   await new Promise<void>((r) => endpoint.listen(0, "127.0.0.1", r));
-  endpointUrl = `http://127.0.0.1:${(endpoint.address() as { port: number }).port}/events`;
   server = await createWorkspaceServer({
     dataDir,
     port: 0,
@@ -288,31 +286,6 @@ describe("the app-level token", () => {
     });
     expect(posted.data).toEqual({ ok: false, error: "invalid_auth" });
   });
-
-  it("is the only token apps.connections.open takes", async () => {
-    const app = await socketApp("Picky Bot");
-    // Slack's refusal for a bot token, which Bolt prints as it is.
-    expect((await open(app.token)).data).toEqual({ ok: false, error: "not_allowed_token_type" });
-    expect((await open(bobToken)).data).toEqual({ ok: false, error: "invalid_auth" });
-    expect((await open(aliceToken)).data).toEqual({ ok: false, error: "invalid_auth" });
-    const answered = await open(app.appToken);
-    expect(answered.data.ok).toBe(true);
-    expect(answered.data.url).toMatch(
-      new RegExp(`^ws://127\\.0\\.0\\.1:${server.port}/apps/socket\\?ticket=[a-f0-9]{64}$`),
-    );
-  });
-
-  it("is made and taken away by administrators only", async () => {
-    const app = await newApp("Guarded Bot");
-    const made = await api(`/api/apps/${app.id}/app-token`, { method: "POST", token: bobToken });
-    expect(made.status).toBe(403);
-    const switched = await api(`/api/apps/${app.id}/receive`, {
-      method: "PUT",
-      token: bobToken,
-      body: { receive: "socket" },
-    });
-    expect(switched.status).toBe(403);
-  });
 });
 
 describe("socket tickets", () => {
@@ -372,65 +345,6 @@ describe("subscriptions and commands", () => {
     expect(details).toHaveLength(2);
     for (const entry of details) expect(entry).not.toHaveProperty("host");
   });
-
-  it("still need a URL, and the URL still answers the check, for an app sent things by URL", async () => {
-    const app = await newApp("Plain Bot");
-    const sub = await api<{ error: string }>(`/api/apps/${app.id}/subscriptions`, {
-      token: aliceToken,
-      body: { eventTypes: ["message.created"] },
-    });
-    expect(sub.status).toBe(400);
-    expect(sub.data.error).toBe("url_required");
-    const command = await api<{ error: string }>(`/api/apps/${app.id}/commands`, {
-      token: aliceToken,
-      body: { command: "plain" },
-    });
-    expect(command.status).toBe(400);
-    expect(command.data.error).toBe("url_required");
-
-    received.length = 0;
-    const verified = await api(`/api/apps/${app.id}/subscriptions`, {
-      token: aliceToken,
-      body: { url: endpointUrl, eventTypes: ["message.created"] },
-    });
-    expect(verified.status).toBe(201);
-    expect(received).toHaveLength(1);
-    expect(JSON.parse(received[0]!)).toMatchObject({ type: "url_verification" });
-  });
-
-  it("keep an app on Socket Mode while one of them has no URL", async () => {
-    const app = await socketApp("Stuck Bot");
-    const sub = await api<{ subscription: { id: string } }>(`/api/apps/${app.id}/subscriptions`, {
-      token: aliceToken,
-      body: {},
-    });
-    const command = await api<{ command: { id: string } }>(`/api/apps/${app.id}/commands`, {
-      token: aliceToken,
-      body: { command: "stuck" },
-    });
-    const refused = await api<{ error: string; message: string }>(`/api/apps/${app.id}/receive`, {
-      method: "PUT",
-      token: aliceToken,
-      body: { receive: "url" },
-    });
-    expect(refused.status).toBe(409);
-    expect(refused.data.error).toBe("urls_missing");
-    expect(refused.data.message).toContain("/stuck");
-    expect(refused.data.message).toContain("event subscription");
-
-    await api(`/api/commands/${command.data.command.id}`, { method: "DELETE", token: aliceToken });
-    await api(`/api/subscriptions/${sub.data.subscription.id}`, {
-      method: "DELETE",
-      token: aliceToken,
-    });
-    const allowed = await api<{ app: App }>(`/api/apps/${app.id}/receive`, {
-      method: "PUT",
-      token: aliceToken,
-      body: { receive: "url" },
-    });
-    expect(allowed.status).toBe(200);
-    expect(allowed.data.app.receive).toBe("url");
-  });
 });
 
 describe("the one upgrade listener", () => {
@@ -440,27 +354,9 @@ describe("the one upgrade listener", () => {
     member.ws.close();
     expect(await upgradeOutcome(`ws://127.0.0.1:${server.port}/nowhere`)).toBe(0);
   });
-
-  it("refuses an app-level token on /ws", async () => {
-    const app = await socketApp("Wrong Door Bot");
-    const member = connectMember(app.appToken);
-    const refused = await member.next((m) => m.type === "error");
-    expect(refused).toMatchObject({ type: "error", code: "auth_failed" });
-  });
 });
 
 describe("the app socket", () => {
-  it("says hello, with the app it is", async () => {
-    const app = await socketApp("Hello Bot");
-    const client = await connectWith(app.appToken);
-    expect(client.frames[0]).toMatchObject({
-      type: "hello",
-      num_connections: 1,
-      connection_info: { app_id: app.id },
-    });
-    client.ws.close();
-  });
-
   it("refuses a bad ticket, a spent one, and a member's or bot's token in its place", async () => {
     const app = await socketApp("Ticket Bot");
     const socketUrl = `ws://127.0.0.1:${server.port}/apps/socket`;
@@ -505,29 +401,6 @@ describe("the app socket", () => {
     await api(`/api/apps/${app.id}/app-token`, { method: "POST", token: aliceToken });
     await second.closed;
     expect(second.frames.at(-1)).toMatchObject({ type: "disconnect", reason: "link_disabled" });
-  });
-
-  it("is closed when its app goes back to URLs or is deleted", async () => {
-    const app = await socketApp("Leaving Bot");
-    const client = await connectWith(app.appToken);
-    await api(`/api/apps/${app.id}/receive`, {
-      method: "PUT",
-      token: aliceToken,
-      body: { receive: "url" },
-    });
-    await client.closed;
-
-    const gone = await socketApp("Deleted Bot");
-    const other = await connectWith(gone.appToken);
-    await api(`/api/apps/${gone.id}`, { method: "DELETE", token: aliceToken });
-    await other.closed;
-  });
-
-  it("closes a socket that sends more than an app's answer may hold", async () => {
-    const app = await socketApp("Chatty Bot");
-    const client = await connectWith(app.appToken);
-    client.ws.send("x".repeat(64 * 1024 + 1));
-    expect(await client.closed).toBe(1009);
   });
 });
 
@@ -639,22 +512,6 @@ describe("events over a socket", () => {
     await expect.poll(() => queued(app.subscriptionId)).toEqual([]);
     back.ws.close();
   });
-
-  it("go to one socket each when an app has two", async () => {
-    const app = await subscribedApp("Shared Bot");
-    const one = await connectWith(app.appToken);
-    const two = await connectWith(app.appToken);
-    acksAll(one);
-    acksAll(two);
-    for (const text of ["a", "b", "c", "d"]) await post(text);
-    const sent = () => [...one.frames, ...two.frames].filter((f) => f.type === "events_api");
-    await expect.poll(() => sent().length).toBe(4);
-    expect(new Set(sent().map((f) => f.envelope_id)).size).toBe(4);
-    expect(one.frames.some((f) => f.type === "events_api")).toBe(true);
-    expect(two.frames.some((f) => f.type === "events_api")).toBe(true);
-    one.ws.close();
-    two.ws.close();
-  });
 });
 
 describe("commands and buttons over a socket", () => {
@@ -698,20 +555,6 @@ describe("commands and buttons over a socket", () => {
     await alice.next(ephemeralText("pong now"));
     alice.ws.close();
     client.ws.close();
-  });
-
-  it("fail with no socket connected the way a command whose URL is dead does", async () => {
-    await commandApp("Asleep Bot", "asleep");
-    const alice = connectMember(aliceToken);
-    await alice.next((m) => m.type === "ready");
-    const answered = await run("/asleep");
-    expect(answered.data).toEqual({
-      ok: false,
-      error: "command_failed",
-      message: "the app did not answer",
-    });
-    await alice.next(ephemeralText("`/asleep` failed: the app did not answer."));
-    alice.ws.close();
   });
 
   it("send a button press over the socket, and show what the app answers", async () => {

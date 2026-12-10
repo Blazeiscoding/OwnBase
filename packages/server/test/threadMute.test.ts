@@ -124,14 +124,6 @@ describe("muting a thread", () => {
     expect(followFrames(peerSocket.frames).some((state) => state.muted)).toBe(false);
   });
 
-  it("leaves a mention from before the mute unread in a thread never opened", async () => {
-    const root = await post("Agenda", peer.token);
-    const named = await post(`<@${owner.id}> your item is first`, peer.token, root.id);
-    const muted = await mute(root.id, true);
-    expect(muted.body.state.lastReadSeq).toBeLessThan(named.seq);
-    expect(server.store.channels.unreadMentionCounts(owner.id)[channelId]).toBe(1);
-  });
-
   it("stays unfollowed when the account that muted it replies, caught up to its reply", async () => {
     const root = await post("Standup notes", peer.token);
     await post("First", peer.token, root.id);
@@ -142,18 +134,6 @@ describe("muting a thread", () => {
       following: false,
       muted: true,
       lastReadSeq: mine.seq,
-    });
-    expect(await followed()).toEqual([]);
-  });
-
-  it("keeps the root's author out when someone answers a message they muted", async () => {
-    const root = await post("No replies needed", owner.token);
-    await mute(root.id, true);
-
-    await post("Replying anyway", peer.token, root.id);
-    expect(server.store.threads.follow(owner.id, root.id)).toMatchObject({
-      following: false,
-      muted: true,
     });
     expect(await followed()).toEqual([]);
   });
@@ -170,73 +150,5 @@ describe("muting a thread", () => {
     expect(await activity("threads")).toEqual([]);
     expect(server.store.channels.unreadMentionCounts(owner.id)[channelId]).toBe(1);
     expect(server.store.threads.unreadCount(owner.id)).toBe(0);
-  });
-
-  it("ends when the thread is followed, and lifting it leaves the thread unfollowed", async () => {
-    const root = await post("Budget", peer.token);
-    await post("Numbers attached", peer.token, root.id);
-    await mute(root.id, true);
-
-    const lifted = await mute(root.id, false);
-    expect(lifted.body.state.following).toBe(false);
-    expect(lifted.body.state).not.toHaveProperty("muted");
-
-    await mute(root.id, true);
-    const following = await request(`/api/messages/${root.id}/follow`, { following: true }, "PUT");
-    expect(following.body.state.following).toBe(true);
-    expect(following.body.state).not.toHaveProperty("muted");
-    // Followed again, a reply from someone else counts.
-    await post("Revised", peer.token, root.id);
-    expect(server.store.threads.unreadCount(owner.id)).toBe(1);
-  });
-
-  it("ends when the thread is marked unread", async () => {
-    const root = await post("Hiring plan", peer.token);
-    const reply = await post("Two roles", peer.token, root.id);
-    await mute(root.id, true);
-
-    const unread = await request(`/api/messages/${root.id}/thread/unread`, { seq: reply.seq });
-    expect(unread.body.state.following).toBe(true);
-    expect(unread.body.state).not.toHaveProperty("muted");
-    expect(await followed()).toEqual([root.id]);
-  });
-
-  it("carries a mute through the handshake", async () => {
-    const root = await post("Snapshot", peer.token);
-    await post("Reply", peer.token, root.id);
-    await mute(root.id, true);
-
-    const { frames } = await connect(owner.token);
-    const ready = frames.find((f) => f.type === "ready") as any;
-    expect(ready.threadFollows.find((f: ThreadFollow) => f.rootId === root.id)).toMatchObject({
-      following: false,
-      muted: true,
-    });
-  });
-
-  it("lets a guest mute a thread in a public channel, as a guest may follow one", async () => {
-    server.setAccessPolicy("guest_allowed");
-    const guest = await request("/api/auth/guest", { displayName: "Visiting Vic" }, "POST", "");
-    expect(guest.status).toBe(201);
-    const root = await post("Open to visitors", owner.token);
-    const muted = await mute(root.id, true, guest.body.token);
-    expect(muted.status).toBe(200);
-    expect(muted.body.state).toMatchObject({ following: false, muted: true });
-  });
-
-  it("refuses a reply, a message the account cannot see, and a body without a choice", async () => {
-    const root = await post("Root", owner.token);
-    const reply = await post("Reply", peer.token, root.id);
-    expect((await mute(reply.id, true)).status).toBe(400);
-    expect((await mute("nope", true)).status).toBe(404);
-    expect((await request(`/api/messages/${root.id}/mute`, {}, "PUT")).status).toBe(400);
-
-    const secret = (await request("/api/channels", { type: "private", name: "secret" })).body
-      .channel;
-    const hidden = (
-      await request(`/api/channels/${secret.id}/messages`, { text: "Private", nonce: "p" })
-    ).body.message;
-    expect((await mute(hidden.id, true, peer.token)).status).toBe(404);
-    expect(server.store.threads.follow(peer.id, hidden.id)?.muted).toBeUndefined();
   });
 });

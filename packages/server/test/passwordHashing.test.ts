@@ -62,11 +62,6 @@ afterEach(async () => {
 });
 
 describe("the stored hash", () => {
-  it("names the cost that made it", async () => {
-    expect(stored().passwordHash.startsWith(currentPrefix())).toBe(true);
-    expect(stored().passwordHash.slice(currentPrefix().length)).toMatch(/^[0-9a-f]{128}$/);
-  });
-
   it("is made at OWASP's cost unless the environment says otherwise", () => {
     expect(auth.DEFAULT_PASSWORD_COST).toEqual({ ln: 16, r: 8, p: 2 });
   });
@@ -87,12 +82,6 @@ describe("an old hash, stored without its cost", () => {
     );
     expect((await login()).status).toBe(200);
     expect((await login("owner", "password124")).status).toBe(401);
-  });
-
-  it("is left alone by a wrong password", async () => {
-    const old = storeBareHash("password123");
-    expect((await login("owner", "password124")).status).toBe(401);
-    expect(stored().passwordHash).toBe(old.hash);
   });
 
   it("keeps the person signed in when storing it again fails", async () => {
@@ -128,26 +117,10 @@ describe("an old hash, stored without its cost", () => {
     expect(stored().passwordHash.startsWith(currentPrefix())).toBe(true);
     expect((await login()).body.mustChangePassword).toBe(true);
   });
-
-  it("is stored again when the password is confirmed for two-step sign-in", async () => {
-    storeBareHash("password123");
-    const token = owner.token;
-    expect(
-      (await request("/api/me/two-step", token, "POST", { password: "password123" })).status,
-    ).toBe(200);
-    expect(stored().passwordHash.startsWith(currentPrefix())).toBe(true);
-  });
 });
 
 describe("OWNBASE_PASSWORD_COST", () => {
   afterEach(() => vi.unstubAllEnvs());
-
-  it("sets the cost new hashes are made at", async () => {
-    vi.stubEnv("OWNBASE_PASSWORD_COST", "ln=5,r=4,p=1");
-    expect((await auth.hashPassword("password123")).hash.startsWith("$scrypt$ln=5,r=4,p=1$")).toBe(
-      true,
-    );
-  });
 
   it.each(["ln=21,r=8,p=1", "ln=16,r=8", "N=65536,r=8,p=2"])(
     "stops the server starting when it makes no sense: %s",

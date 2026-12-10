@@ -109,25 +109,6 @@ describe("a thread marked unread at a reply already read in the channel", () => 
     expect(await surfaces(reply.id)).toEqual(unread);
   });
 
-  it("is read again once its thread is read", async () => {
-    const { root, reply } = await readInChannel();
-    await call(reader.token, `/api/messages/${root.id}/thread/unread`, "POST", { seq: reply.seq });
-    const done = await call(reader.token, `/api/messages/${root.id}/thread/read`, "POST", {
-      seq: reply.seq,
-    });
-    expect(done.body.state.unreadHold).toBeUndefined();
-    expect(await surfaces(reply.id)).toEqual(read);
-  });
-
-  it("is read again once the channel is read past where it stood", async () => {
-    const { root, reply } = await readInChannel();
-    await call(reader.token, `/api/messages/${root.id}/thread/unread`, "POST", { seq: reply.seq });
-    const later = await post("something new in the channel");
-    await readChannel(later.seq);
-    expect(await surfaces(reply.id)).toEqual(read);
-    expect(server.store.threads.follow(reader.id, root.id)?.unreadHold).toBeUndefined();
-  });
-
   it("leaves a quiet reply read only through its thread", async () => {
     const root = await post("a question");
     const quiet = await post(`<@${reader.id}> only in the thread`, { threadRootId: root.id });

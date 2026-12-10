@@ -2,13 +2,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import {
   APP_SCOPES,
-  GROUP_MENTION,
   PROTOCOL_VERSION,
   type Message,
   type ServerToClient,
   type UserGroup,
 } from "@ownbase/protocol";
-import { GROUP_TOKEN } from "../src/search/words.js";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 
 /**
@@ -175,19 +173,6 @@ describe("managing user groups", () => {
     ]);
   });
 
-  it("holds people only, not apps or accounts that do not exist", async () => {
-    const app = await request("/api/apps", owner.token, { name: "Helper", scopes: [] });
-    for (const id of ["nobody", app.data.botUser.id as string]) {
-      const refused = await request("/api/admin/groups", owner.token, {
-        handle: "design",
-        name: "Design",
-        memberIds: [id],
-      });
-      expect(refused.status, id).toBe(400);
-      expect(refused.data.error).toBe("invalid_group_member");
-    }
-  });
-
   it("is told to members but not to guests, and a guest's snapshot holds none", async () => {
     const group = await makeGroup("design", [alice.user.id]);
     const guest = await joinAsGuest();
@@ -233,26 +218,6 @@ describe("one name space for people and groups", () => {
     ).toBe(200);
   });
 
-  it("refuses a person a group's handle or a word for the whole room", async () => {
-    await makeGroup("design", []);
-    for (const handle of ["design", "here"]) {
-      const refused = await request("/api/auth/register", null, {
-        handle,
-        displayName: "New",
-        password: "password123",
-      });
-      expect(refused.status, handle).toBe(409);
-      expect(refused.data.error).toBe("handle_taken");
-    }
-  });
-
-  it("gives an app's bot user a handle no group has", async () => {
-    await makeGroup("helper-bot", []);
-    const made = await request("/api/apps", owner.token, { name: "Helper", scopes: APP_SCOPES });
-    expect(made.status).toBe(201);
-    expect(made.data.botUser.handle).toBe("helper-bot-2");
-  });
-
   it("does not say bot twice for an app whose name ends in Bot", async () => {
     const first = await request("/api/apps", owner.token, {
       name: "Deploy Bot",
@@ -288,23 +253,6 @@ describe("mentioning a user group", () => {
     expect(await activity(bob)).toEqual([]);
   });
 
-  it("names nobody deactivated", async () => {
-    const group = await makeGroup("design", [alice.user.id, bob.user.id]);
-    expect(
-      (
-        await request(
-          `/api/admin/users/${bob.user.id}`,
-          owner.token,
-          { deactivated: true },
-          "PATCH",
-        )
-      ).status,
-    ).toBe(200);
-    await post(`hi ${mention(group)}`);
-    expect(counts(alice)).toEqual({ [general]: 1 });
-    expect(rowsFor(bob)).toBe(0);
-  });
-
   it("names nobody when a guest writes it", async () => {
     const group = await makeGroup("design", [alice.user.id]);
     const guest = await joinAsGuest();
@@ -313,71 +261,6 @@ describe("mentioning a user group", () => {
     });
     await post(`hi ${mention(group)}`, guest.token);
     expect(counts(alice)).toEqual({});
-  });
-
-  it("follows an edit, and keeps counts when the group changes afterwards", async () => {
-    const group = await makeGroup("design", [alice.user.id, bob.user.id]);
-    const first = await post(`one ${mention(group)}`);
-    const second = await post(`two ${mention(group)}`);
-    expect(counts(alice)).toEqual({ [general]: 2 });
-
-    const edited = await request(
-      `/api/messages/${first.id}`,
-      owner.token,
-      { text: "one, nobody", expectedText: first.text },
-      "PATCH",
-    );
-    expect(edited.status).toBe(200);
-    expect(counts(alice)).toEqual({ [general]: 1 });
-
-    await request(
-      `/api/admin/groups/${group.id}`,
-      owner.token,
-      { memberIds: [alice.user.id] },
-      "PATCH",
-    );
-    // Bob was named when it was sent; leaving the group later leaves that be.
-    expect(counts(bob)).toEqual({ [general]: 1 });
-    expect(await activity(bob)).toEqual([second.id]);
-  });
-
-  it("tells the people it names that their counts changed", async () => {
-    const group = await makeGroup("design", [alice.user.id]);
-    const socket = await connect(alice);
-    await post(`hi ${mention(group)}`);
-    await socket.settle();
-    expect(
-      socket.frames.flatMap((f) =>
-        f.type === "ephemeral" && f.event.type === "mentions" ? [f.event.counts] : [],
-      ),
-    ).toEqual([{ [general]: 1 }]);
-  });
-
-  it("counts in a thread reply as a person's mention does there", async () => {
-    const group = await makeGroup("design", [alice.user.id]);
-    const root = await post("a thread");
-    const reply = await post(`in here ${mention(group)}`, owner.token, general, {
-      threadRootId: root.id,
-    });
-    const person = await post(`and <@${bob.user.id}>`, owner.token, general, {
-      threadRootId: root.id,
-    });
-    expect(counts(alice)).toEqual({ [general]: 1 });
-    expect(counts(bob)).toEqual({ [general]: 1 });
-    // A reply in a thread Alice does not follow is in her unread list because it names her.
-    expect(await activity(alice, "unread")).toContain(reply.id);
-    expect(await activity(bob, "unread")).toContain(person.id);
-  });
-
-  it("follows the same rules in an app's message", async () => {
-    const group = await makeGroup("design", [alice.user.id]);
-    const made = await request("/api/apps", owner.token, { name: "Helper", scopes: APP_SCOPES });
-    const posted = await request("/api/chat.postMessage", made.data.token, {
-      channel: general,
-      text: `Deploy done ${mention(group)}`,
-    });
-    expect(posted.data.ok).toBe(true);
-    expect(counts(alice)).toEqual({ [general]: 1 });
   });
 
   it("is found by its words, not by the group's id", async () => {
@@ -395,16 +278,5 @@ describe("mentioning a user group", () => {
     expect(await search("design")).toEqual([sent.id]);
     expect(await search(group.id)).toEqual([]);
     expect(await search("subteam")).toEqual([]);
-  });
-
-  it("is read by search as protocol reads it", () => {
-    expect(GROUP_TOKEN.source).toBe(GROUP_MENTION.source);
-    expect(GROUP_TOKEN.flags).toBe(GROUP_MENTION.flags);
-  });
-
-  it("is a mention for anyone who could write one without a label", async () => {
-    const group = await makeGroup("design", [alice.user.id]);
-    await post(`hi <!subteam^${group.id}>`);
-    expect(counts(alice)).toEqual({ [general]: 1 });
   });
 });

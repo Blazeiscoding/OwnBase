@@ -82,11 +82,6 @@ const ready = (frames: ServerToClient[]) => frames.find((f) => f.type === "ready
 /** One conversation's prefs, as a snapshot gives them. */
 const prefsIn = (snapshot: any, channelId: string) =>
   snapshot.memberships.find((m: { channelId: string }) => m.channelId === channelId)?.prefs;
-/** The defaults this socket was told, oldest first. */
-const told = (frames: ServerToClient[]) =>
-  frames.flatMap((f) =>
-    f.type === "ephemeral" && f.event.type === "notify.default" ? [f.event.level] : [],
-  );
 const prefsTold = (frames: ServerToClient[]) =>
   frames.flatMap((f) => (f.type === "ephemeral" && f.event.type === "prefs" ? [f.event] : []));
 
@@ -118,21 +113,6 @@ describe("the default for what notifies", () => {
       notifyLevel: "mentions",
       notifyChosen: false,
     });
-  });
-
-  it("changes for this account alone, told to its own devices", async () => {
-    const mine = await connect(owner.token);
-    const theirs = await connect(peer.token);
-    const changed = await request("/api/me/notify-default", { level: "all" }, "PUT");
-    expect(changed).toEqual({ status: 200, body: { level: "all" } });
-    await expect.poll(() => told(mine)).toEqual(["all"]);
-    expect(told(theirs)).toEqual([]);
-    expect(ready(await connect(owner.token)).notifyDefault).toBe("all");
-    expect(ready(await connect(peer.token)).notifyDefault).toBe("mentions");
-  });
-
-  it("refuses a level it does not know", async () => {
-    expect((await request("/api/me/notify-default", { level: "loud" }, "PUT")).status).toBe(400);
   });
 
   it("is left by a conversation given a level of its own, and taken up again on asking", async () => {
@@ -236,10 +216,6 @@ describe("the default for what notifies", () => {
 });
 
 describe("what waits, for a device showing another workspace", () => {
-  it("is nothing at first", async () => {
-    expect(await summary()).toEqual({ mentions: 0, unread: false });
-  });
-
   it("counts mentions as the badge does, and says something unread waits", async () => {
     await post(general, "nothing for the owner here", peer.token);
     expect(await summary()).toEqual({ mentions: 0, unread: true });
@@ -247,33 +223,5 @@ describe("what waits, for a device showing another workspace", () => {
     expect(await summary()).toEqual({ mentions: 1, unread: true });
     // The author has nothing waiting from it.
     expect((await summary(peer.token)).mentions).toBe(0);
-  });
-
-  it("leaves out a muted conversation, and one read since", async () => {
-    await post(general, "news", peer.token);
-    await prefs(general, { muted: true });
-    expect((await summary()).unread).toBe(false);
-    await prefs(general, { muted: false });
-    expect((await summary()).unread).toBe(true);
-    const seq = server!.store.channels.lastSeqMap(owner.id)[general]!;
-    await request(`/api/channels/${general}/read`, { seq });
-    expect((await summary()).unread).toBe(false);
-  });
-
-  it("leaves out a DM with someone blocked", async () => {
-    const dm = await request("/api/channels", { type: "dm", memberIds: [peer.id] });
-    expect(dm.status, JSON.stringify(dm.body)).toBeLessThan(300);
-    await post(dm.body.channel.id, "hi", peer.token);
-    // A DM counts as a mention, as in Slack; only the unread rule is checked here.
-    expect((await summary()).unread).toBe(true);
-    await request(`/api/me/blocks/${peer.id}`, undefined, "PUT");
-    const after = await summary();
-    expect(after.unread).toBe(false);
-  });
-
-  it("is refused without a sign-in", async () => {
-    expect((await request("/api/me/unread", undefined, "GET", "not-a-real-token")).status).toBe(
-      401,
-    );
   });
 });

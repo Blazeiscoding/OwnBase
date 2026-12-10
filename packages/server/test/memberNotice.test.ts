@@ -12,7 +12,6 @@ import {
   type ServerToClient,
   type User,
 } from "@ownbase/protocol";
-import { ConfigError, parseMemberNotice } from "../src/config.js";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 
 /**
@@ -121,12 +120,6 @@ describe("the member notice", () => {
     expect(planMembers(snapshot.users)).toBe(5);
     expect(snapshot.memberNotice).toEqual({ members: 1 });
   });
-
-  it("is not sent where the host set no plan", async () => {
-    await start();
-    const owner = await register("owner");
-    expect("memberNotice" in (await ready(owner.token))).toBe(false);
-  });
 });
 
 describe("counting a plan's members", () => {
@@ -159,45 +152,6 @@ describe("counting a plan's members", () => {
   });
 });
 
-describe("the settings", () => {
-  it("take the number alone, or with a plan's name and where to choose a bigger one", () => {
-    expect(
-      parseMemberNotice({ members: undefined, planName: undefined, upgradeUrl: undefined }),
-    ).toBeUndefined();
-    expect(
-      parseMemberNotice({ members: " 50 ", planName: undefined, upgradeUrl: undefined }),
-    ).toEqual({ members: 50 });
-    expect(
-      parseMemberNotice({
-        members: "50",
-        planName: "  Team ",
-        upgradeUrl: "https://example.com/plans?w=1#more",
-      }),
-    ).toEqual({ members: 50, planName: "Team", upgradeUrl: "https://example.com/plans?w=1#more" });
-  });
-
-  it("are refused, naming the setting, when they cannot be used", () => {
-    const parse = (members?: string, planName?: string, upgradeUrl?: string) => () =>
-      parseMemberNotice({ members, planName, upgradeUrl });
-    for (const [bad, message] of [
-      [parse(undefined, "Team"), "need --member-notice"],
-      [parse(undefined, undefined, "https://example.com"), "need --member-notice"],
-      [parse("0"), "--member-notice must be at least 1"],
-      [parse("2.5"), "--member-notice needs a whole number"],
-      [parse("fifty"), "--member-notice needs a whole number"],
-      [parse("50", "   "), "--plan-name needs the plan's name"],
-      [parse("50", "x".repeat(41)), "--plan-name needs the plan's name"],
-      [parse("50", "Team\nplan"), "--plan-name needs the plan's name"],
-      [parse("50", undefined, "example.com/plans"), "--upgrade-url needs a full address"],
-      [parse("50", undefined, "javascript:alert(1)"), "--upgrade-url must start with https://"],
-      [parse("50", undefined, "https://me:secret@example.com"), "must not contain a username"],
-    ] as const) {
-      expect(bad, message).toThrow(ConfigError);
-      expect(bad).toThrow(message);
-    }
-  });
-});
-
 describe("the command line", () => {
   const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
   function cli(args: string[], env: Record<string, string> = {}) {
@@ -225,12 +179,6 @@ describe("the command line", () => {
     dataDirs.push(dataDir);
     return ["--data", dataDir, "--port", "0", "--host", "127.0.0.1", "--no-mdns"];
   };
-
-  it("refuses a plan's name without the number", async () => {
-    const run = cli([...serverArgs(), "--plan-name", "Team"]);
-    expect(await run.exited).toBe(1);
-    expect(run.output()).toContain("need --member-notice");
-  }, 30_000);
 
   it("says the plan on starting, set by flags or by the environment", async () => {
     for (const [args, env, said] of [

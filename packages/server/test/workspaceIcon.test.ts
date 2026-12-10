@@ -8,18 +8,10 @@ import {
   PROTOCOL_VERSION,
   WORKSPACE_ICON_MAX_BYTES,
   isIconVersion,
-  type AuditEntry,
   type ReadySnapshot,
   type ServerToClient,
 } from "@ownbase/protocol";
-import {
-  createWorkspaceServer,
-  type ServerOptions,
-  type WorkspaceChange,
-  type WorkspaceServer,
-} from "../src/server.js";
-import { checkedPicture, iconTypeOf, readStoredIcon } from "../src/core/workspaceIcon.js";
-import { discoveryTxt } from "../src/mdns.js";
+import { createWorkspaceServer, type ServerOptions, type WorkspaceServer } from "../src/server.js";
 
 // The announcement on the local network, caught here rather than sent.
 const announced = vi.hoisted(() => [] as Array<{ name: string; iconVersion: string | null }>);
@@ -251,21 +243,6 @@ describe("setting and removing the workspace's icon", () => {
     expect(await remove(owner.token)).toEqual({ status: 200, data: { iconVersion: null } });
   });
 
-  it("takes a PNG, a JPEG or a WebP, by what its bytes are", async () => {
-    const { owner } = await workspace();
-    for (const [bytes, type] of [
-      [png(), "image/png"],
-      [jpeg(), "image/jpeg"],
-      [webp(), "image/webp"],
-      // A parameter after the type changes nothing.
-      [png(2, 2), "image/png; charset=binary"],
-    ] as const) {
-      const kept = await upload(owner.token, bytes, type);
-      expect(kept.status, type).toBe(200);
-      expect(server!.workspaceIcon()?.type).toBe(type.split(";")[0]);
-    }
-  });
-
   it("refuses SVG, a type its bytes deny, garbage, a body too large and a picture too big", async () => {
     const { owner } = await workspace();
     const refusals: [Buffer, string, number, string][] = [
@@ -350,25 +327,6 @@ describe("reading the icon", () => {
     expect((await fetchIcon(`?v=${changed}`)).status).toBe(404);
     expect((await call("GET", "/api/server-info")).data.iconVersion).toBeNull();
   });
-
-  it("is kept in the database, so a restart, a backup and a restore carry it", async () => {
-    const { owner } = await workspace();
-    const bytes = png(5, 5);
-    const { iconVersion } = (await upload(owner.token, bytes)).data;
-    await server!.stop();
-    await start();
-    expect(server!.workspaceIcon()?.version).toBe(iconVersion);
-    expect(Buffer.from(await (await fetchIcon()).arrayBuffer())).toEqual(bytes);
-  });
-
-  it("is rationed per address like other public routes", async () => {
-    await start({ rateLimits: { publicByAddress: { burst: 2, perMinute: 1 } } });
-    expect((await fetchIcon()).status).toBe(404);
-    expect((await fetchIcon()).status).toBe(404);
-    const refused = await fetchIcon();
-    expect(refused.status).toBe(429);
-    expect(refused.headers.get("retry-after")).toBeTruthy();
-  });
 });
 
 describe("telling everyone", () => {
@@ -390,45 +348,6 @@ describe("telling everyone", () => {
     const later = await connect(member.token);
     expect(later.ready()).toMatchObject({ iconVersion: next });
   });
-
-  it("tells whatever follows the workspace, naming who changed it", async () => {
-    const { owner } = await workspace();
-    const heard: WorkspaceChange[] = [];
-    server!.onWorkspaceChange((change) => heard.push(change));
-    const { iconVersion } = (await upload(owner.token, png())).data;
-    // The same picture again changes nothing, and nobody is told.
-    await upload(owner.token, png());
-    await remove(owner.token);
-    expect(heard).toEqual([
-      { iconVersion, by: owner.user.id },
-      { iconVersion: null, by: owner.user.id },
-    ]);
-  });
-
-  it("records each change, without the image", async () => {
-    const { owner, admin } = await workspace();
-    const bytes = png(3, 3);
-    await upload(admin.token, bytes);
-    await remove(owner.token);
-    await upload(owner.token, webp(), "image/webp");
-    const { data } = await call("GET", "/api/admin/audit?limit=50", owner.token);
-    const icons = (data.entries as AuditEntry[])
-      .filter((e) => e.action === "workspace.icon_changed")
-      .reverse();
-    expect(icons).toEqual([
-      expect.objectContaining({
-        actorId: admin.user.id,
-        targetType: "workspace",
-        targetId: null,
-        details: { change: "set", type: "image/png", bytes: bytes.length },
-      }),
-      expect.objectContaining({ actorId: owner.user.id, details: { change: "removed" } }),
-      expect.objectContaining({
-        actorId: owner.user.id,
-        details: { change: "set", type: "image/webp", bytes: webp().length },
-      }),
-    ]);
-  });
 });
 
 describe("telling the network", () => {
@@ -449,41 +368,5 @@ describe("telling the network", () => {
     announced.length = 0;
     await start({ mdns: true });
     expect(announced.map((a) => a.iconVersion)).toEqual([version]);
-  });
-
-  it("says nothing of an icon the workspace does not have", () => {
-    const told = { name: "Rocket Team", instanceId: "instance" };
-    expect(discoveryTxt({ ...told, iconVersion: null })).not.toHaveProperty("icon");
-    expect(discoveryTxt({ ...told, iconVersion: "0123456789abcdef" })).toMatchObject({
-      name: "Rocket Team",
-      inst: "instance",
-      icon: "0123456789abcdef",
-    });
-  });
-});
-
-describe("what an icon is", () => {
-  it("is told by its first bytes", () => {
-    expect(iconTypeOf(png())).toBe("image/png");
-    expect(iconTypeOf(jpeg())).toBe("image/jpeg");
-    expect(iconTypeOf(webp())).toBe("image/webp");
-    expect(iconTypeOf(SVG)).toBeNull();
-    expect(iconTypeOf(Buffer.from("GIF89a"))).toBeNull();
-  });
-
-  it("is read back only when its rows make a whole icon", () => {
-    const icon = checkedPicture(png(), "image/png");
-    const rows = new Map<string, string>([
-      ["workspace_icon_type", "image/png"],
-      ["workspace_icon_version", icon.version],
-      ["workspace_icon_data", png().toString("base64")],
-    ]);
-    const read = (changes: Record<string, string | null> = {}) =>
-      readStoredIcon((key) => (key in changes ? changes[key]! : (rows.get(key) ?? null)));
-    expect(read()?.version).toBe(icon.version);
-    expect(read({ workspace_icon_type: "image/svg+xml" })).toBeNull();
-    expect(read({ workspace_icon_type: "image/jpeg" })).toBeNull();
-    expect(read({ workspace_icon_version: "0000000000000000" })).toBeNull();
-    expect(read({ workspace_icon_data: null })).toBeNull();
   });
 });

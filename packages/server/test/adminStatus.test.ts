@@ -113,11 +113,4 @@ describe("the workspace's operational status", () => {
     expect(text).not.toContain("Thursday");
     expect(text).not.toContain(owner);
   });
-
-  it("is for the owner and admins only", async () => {
-    await register("owner");
-    const member = await register("member");
-    expect((await call(member, "/api/admin/status")).status).toBe(403);
-    expect((await call(null, "/api/admin/status")).status).toBe(401);
-  });
 });

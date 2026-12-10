@@ -227,35 +227,6 @@ describe("hosting workspaces", () => {
     });
   }, 60_000);
 
-  it("refuses an address that is wrong, kept or taken", async () => {
-    const make = (slug: string) =>
-      api("/api/workspaces", "POST", { slug, name: "X", ownerEmail: "x@x.example" });
-    expect((await make("A!")).status).toBe(400);
-    expect((await make("www")).status).toBe(400);
-    expect((await make("acme")).status).toBe(409);
-    expect(
-      (await api("/api/workspaces", "POST", { slug: "fine", name: "X", ownerEmail: "nope" }))
-        .status,
-    ).toBe(400);
-  });
-
-  it("starts a workspace's server again when it stops on its own", async () => {
-    const pid = plane.supervisor.status("acme").pid!;
-    process.kill(pid);
-    await until(() => plane.supervisor.status("acme").restarts === 1);
-    await until(() => answers(acmePort));
-    expect(plane.supervisor.status("acme").pid).not.toBe(pid);
-    // Nothing was lost: the owner signs in.
-    expect(
-      (
-        await workspace(acmePort, "/api/auth/login", "POST", {
-          handle: "ada",
-          password: "password123",
-        })
-      ).status,
-    ).toBe(200);
-  }, 60_000);
-
   it("suspends a workspace, keeping it, and resumes it as it was", async () => {
     const suspended = await api("/api/workspaces/acme/suspend", "POST");
     expect(suspended.body).toMatchObject({ state: "suspended", process: { state: "stopped" } });

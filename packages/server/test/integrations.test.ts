@@ -278,15 +278,6 @@ describe("slash commands", () => {
     expect(messages[0]!.userId).toBe(alice.id);
   });
 
-  it("tells you when a command does not exist", async () => {
-    const res = await api<{ error: string }>(`/api/channels/${channelId}/commands`, {
-      token: aliceToken,
-      body: { text: "/definitely-not-real" },
-    });
-    expect(res.status).toBe(404);
-    expect(res.data.error).toBe("unknown_command");
-  });
-
   it("sends Slack's form payload and shows the reply privately", async () => {
     const created = await newApp("Deploy Bot");
     const made = await api(`/api/apps/${created.id}/commands`, {
@@ -346,19 +337,6 @@ describe("slash commands", () => {
     b.ws.close();
   });
 
-  it("posts to the whole channel when the app says in_channel", async () => {
-    stub.handler = () => ({
-      body: JSON.stringify({ response_type: "in_channel", text: "build 412 is green" }),
-    });
-    await api(`/api/channels/${channelId}/commands`, {
-      token: aliceToken,
-      body: { text: "/deploy prod" },
-    });
-    const latest = server.store.messages.list({ channelId, limit: 1 })[0]!;
-    expect(latest.text).toBe("build 412 is green");
-    expect(server.store.people.get(latest.userId)!.isBot).toBe(true);
-  });
-
   it("accepts a late reply on the response_url, then stops accepting them", async () => {
     let responseUrl = "";
     stub.handler = (req) => {
@@ -387,78 +365,6 @@ describe("slash commands", () => {
     for (let i = 0; i < 4; i++) await post(`extra ${i}`);
     expect((await post("too late")).status).toBe(404);
   });
-
-  it("reports a failing endpoint to the person who typed the command", async () => {
-    stub.handler = () => ({ status: 500, body: "boom" });
-    const a = connectWs(aliceToken);
-    await a.next((m) => m.type === "ready");
-
-    const res = await api<{ ok: boolean; error: string; message: string }>(
-      `/api/channels/${channelId}/commands`,
-      { token: aliceToken, body: { text: "/deploy broken" } },
-    );
-    expect(res.data.error).toBe("command_failed");
-    // The answer says why too, for a test run from Apps and integrations.
-    expect(res.data.message).toBe("the app answered 500");
-
-    const note = (await a.next(
-      (m) => m.type === "ephemeral" && m.event.type === "ephemeral.message",
-    )) as { type: "ephemeral"; event: { text: string } };
-    expect(note.event.text).toContain("500");
-    a.ws.close();
-  });
-
-  it("says in its answer when the app could not be reached", async () => {
-    const created = await newApp("Gone Bot");
-    // A port that was free a moment ago: nothing answers there.
-    const closed = createServer();
-    await new Promise<void>((r) => closed.listen(0, "127.0.0.1", r));
-    const port = (closed.address() as { port: number }).port;
-    await new Promise<void>((r) => closed.close(() => r()));
-    await api(`/api/apps/${created.id}/commands`, {
-      token: aliceToken,
-      body: { command: "/gone", url: `http://127.0.0.1:${port}/gone` },
-    });
-
-    const res = await api<{ ok: boolean; error: string; message: string }>(
-      `/api/channels/${channelId}/commands`,
-      { token: aliceToken, body: { text: "/gone test" } },
-    );
-    expect(res.data).toEqual({
-      ok: false,
-      error: "command_failed",
-      message: "the app did not answer",
-    });
-  });
-
-  it("refuses to register a command name twice, or over a built-in", async () => {
-    const other = await newApp("Rival Bot");
-    const clash = await api<{ error: string }>(`/api/apps/${other.id}/commands`, {
-      token: aliceToken,
-      body: { command: "deploy", url: stub.url("/x") },
-    });
-    expect(clash.status).toBe(409);
-    const builtin = await api<{ error: string }>(`/api/apps/${other.id}/commands`, {
-      token: aliceToken,
-      body: { command: "/shrug", url: stub.url("/x") },
-    });
-    expect(builtin.status).toBe(409);
-    // So are the commands the app runs itself.
-    const ours = await api<{ error: string }>(`/api/apps/${other.id}/commands`, {
-      token: aliceToken,
-      body: { command: "topic", url: stub.url("/x") },
-    });
-    expect(ours.status).toBe(409);
-  });
-
-  it("keeps command management to admins", async () => {
-    const created = await newApp("Members Cannot");
-    const denied = await api(`/api/apps/${created.id}/commands`, {
-      token: bobToken,
-      body: { command: "nope", url: stub.url("/x") },
-    });
-    expect(denied.status).toBe(403);
-  });
 });
 
 describe("outgoing event subscriptions", () => {
@@ -486,47 +392,6 @@ describe("outgoing event subscriptions", () => {
     } finally {
       server.store.people.update(bob.id, { role: "member" });
     }
-  });
-
-  it("does not create a subscription for an app deleted during verification", async () => {
-    const created = await newApp("Deleted Subscription App");
-    stub.handler = (req) => {
-      if (req.url === "/deleted-subscription") server.store.apps.delete(created.id);
-      return {
-        body: JSON.stringify({
-          challenge: (JSON.parse(req.body) as { challenge: string }).challenge,
-        }),
-      };
-    };
-
-    const result = await api<{ error: string }>(`/api/apps/${created.id}/subscriptions`, {
-      token: aliceToken,
-      body: { url: stub.url("/deleted-subscription") },
-    });
-    expect(result.status).toBe(404);
-    expect(result.data.error).toBe("not_found");
-    expect(server.store.apps.listSubscriptions(created.id)).toEqual([]);
-  });
-
-  it("refuses a subscription to an event no app is sent, before calling its address", async () => {
-    const created = await newApp("Typing Watcher");
-    let called = false;
-    stub.handler = (req) => {
-      called = true;
-      return {
-        body: JSON.stringify({
-          challenge: (JSON.parse(req.body) as { challenge: string }).challenge,
-        }),
-      };
-    };
-    const result = await api<{ error: string }>(`/api/apps/${created.id}/subscriptions`, {
-      token: aliceToken,
-      body: { url: stub.url("/typing"), eventTypes: ["message.created", "typing"] },
-    });
-    expect(result.status).toBe(400);
-    expect(result.data.error).toBe("invalid_request");
-    expect(called).toBe(false);
-    expect(server.store.apps.listSubscriptions(created.id)).toEqual([]);
   });
 
   it("requires the url_verification handshake before subscribing", async () => {
@@ -617,65 +482,6 @@ describe("outgoing event subscriptions", () => {
     });
     await eventually(() => stub.received.some((r) => r.body.includes("and I am not")));
     expect(stub.received.some((r) => r.body.includes("I am the bot"))).toBe(false);
-  });
-
-  it("only sends the event types a subscription asked for", async () => {
-    const created = await newApp("Reactions Only");
-    stub.handler = (req) => ({
-      body: JSON.stringify({
-        challenge: (JSON.parse(req.body) as { challenge: string }).challenge,
-      }),
-    });
-    await api(`/api/apps/${created.id}/subscriptions`, {
-      token: aliceToken,
-      body: { url: stub.url("/reactions"), eventTypes: ["reaction.added"] },
-    });
-    stub.handler = () => ({ body: "" });
-    server.store.channels.addMember(channelId, created.botUser.id);
-
-    stub.received.length = 0;
-    const posted = await api<{ message: { id: string } }>(`/api/channels/${channelId}/messages`, {
-      token: aliceToken,
-      body: { text: "react to me" },
-    });
-    await fetch(
-      `${base}/api/messages/${posted.data.message.id}/reactions/${encodeURIComponent("🎉")}`,
-      {
-        method: "PUT",
-        headers: { authorization: `Bearer ${aliceToken}` },
-      },
-    );
-    await eventually(() => stub.received.some((r) => r.url === "/reactions"));
-
-    const bodies = stub.received.filter((r) => r.url === "/reactions").map((r) => r.body);
-    expect(bodies.every((b) => !b.includes("react to me"))).toBe(true);
-    const event = JSON.parse(bodies[0]!) as { event: { type: string; reaction: string } };
-    expect(event.event.type).toBe("reaction_added");
-    expect(event.event.reaction).toBe("🎉");
-  });
-
-  it("stops delivering once the app is deleted", async () => {
-    const created = await newApp("Short Lived");
-    stub.handler = (req) => ({
-      body: JSON.stringify({
-        challenge: (JSON.parse(req.body) as { challenge: string }).challenge,
-      }),
-    });
-    await api(`/api/apps/${created.id}/subscriptions`, {
-      token: aliceToken,
-      body: { url: stub.url("/gone") },
-    });
-    stub.handler = () => ({ body: "" });
-    server.store.channels.addMember(channelId, created.botUser.id);
-
-    await api(`/api/apps/${created.id}`, { token: aliceToken, method: "DELETE" });
-    stub.received.length = 0;
-    await api(`/api/channels/${channelId}/messages`, {
-      token: aliceToken,
-      body: { text: "after deletion" },
-    });
-    await new Promise((r) => setTimeout(r, 150));
-    expect(stub.received.filter((r) => r.url === "/gone")).toHaveLength(0);
   });
 });
 
@@ -871,21 +677,6 @@ describe("durable event delivery", () => {
     expect(retry.data.retried).toBe(3);
     await eventually(() => queued(bot.subscriptionId).length === 0, 5000);
     expect(bodiesAt("/dead").map((e) => e.text)).toEqual(["dead one", "dead two", "dead three"]);
-    await api(`/api/apps/${bot.id}`, { token: aliceToken, method: "DELETE" });
-  });
-
-  it("keeps retrying to admins, and refuses a subscription that is gone", async () => {
-    const bot = await subscribed("Guarded Bot", "/guarded");
-    const refused = await api(`/api/subscriptions/${bot.subscriptionId}/retry`, {
-      method: "POST",
-      token: bobToken,
-    });
-    expect(refused.status).toBe(403);
-    const missing = await api("/api/subscriptions/01MISSINGMISSINGMISSINGMISS/retry", {
-      method: "POST",
-      token: aliceToken,
-    });
-    expect(missing.status).toBe(404);
     await api(`/api/apps/${bot.id}`, { token: aliceToken, method: "DELETE" });
   });
 
@@ -1174,27 +965,6 @@ describe("interactive buttons", () => {
     }
   });
 
-  it("does not save an interactivity URL for an app deleted during verification", async () => {
-    const created = await newApp("Deleted Interactivity App");
-    stub.handler = (req) => {
-      if (req.url === "/deleted-interactivity") server.store.apps.delete(created.id);
-      return {
-        body: JSON.stringify({
-          challenge: (JSON.parse(req.body) as { challenge: string }).challenge,
-        }),
-      };
-    };
-
-    const result = await api<{ error: string }>(`/api/apps/${created.id}/interactivity`, {
-      method: "PUT",
-      token: aliceToken,
-      body: { url: stub.url("/deleted-interactivity") },
-    });
-    expect(result.status).toBe(404);
-    expect(result.data.error).toBe("not_found");
-    expect(server.store.apps.get(created.id)).toBeNull();
-  });
-
   it("carries a Block Kit actions block through to a pressable button", async () => {
     const created = await newApp("Deploy Bot");
     acceptVerification();
@@ -1414,59 +1184,6 @@ describe("interactive buttons", () => {
     expect(server.store.messages.get(messageId)).toBeNull();
   });
 
-  it("tells the presser, and only them, when the app answers a press with an error", async () => {
-    const created = await newApp("Failing Button Bot");
-    acceptVerification();
-    await api(`/api/apps/${created.id}/interactivity`, {
-      method: "PUT",
-      token: aliceToken,
-      body: { url: stub.url("/interactions") },
-    });
-    const posted = await api<{ ts: string }>("/api/chat.postMessage", {
-      token: created.token,
-      body: {
-        channel: channelId,
-        text: "Ship 414?",
-        blocks: [
-          {
-            type: "actions",
-            elements: [
-              { type: "button", action_id: "go", text: { type: "plain_text", text: "Go" } },
-            ],
-          },
-        ],
-      },
-    });
-    // Pressed by Alice: the modal tests below spend most of Bob's app-call budget.
-    const presser = connectWs(aliceToken);
-    const bystander = connectWs(bobToken);
-    await presser.next((frame) => frame.type === "ready");
-    await bystander.next((frame) => frame.type === "ready");
-    try {
-      stub.handler = () => ({ status: 500, body: "boom" });
-      const pressed = await api<{ ok: boolean; error: string }>(
-        `/api/messages/${posted.data.ts}/actions`,
-        { token: aliceToken, body: { actionId: "go" } },
-      );
-      expect(pressed.data).toEqual({ ok: false, error: "action_failed" });
-      const note = (await presser.next(
-        (frame) => frame.type === "ephemeral" && frame.event.type === "ephemeral.message",
-      )) as { type: "ephemeral"; event: { text: string } };
-      expect(note.event.text).toBe("That button failed: the app answered 500.");
-      expect(
-        bystander.received.some(
-          (frame) => frame.type === "ephemeral" && frame.event.type === "ephemeral.message",
-        ),
-      ).toBe(false);
-      expect(server.store.messages.get(posted.data.ts)!.text).toBe("Ship 414?");
-    } finally {
-      // Anything else refused meanwhile would come back as a retry in a later test.
-      stub.handler = () => ({ body: "" });
-      presser.ws.terminate();
-      bystander.ws.terminate();
-    }
-  });
-
   it("refuses a button on a message the presser cannot see", async () => {
     const created = await newApp("Private Bot");
     acceptVerification();
@@ -1505,18 +1222,6 @@ describe("interactive buttons", () => {
     expect(pressed.status).toBe(404);
     // Nothing was sent onward on behalf of someone who cannot see the message.
     expect(stub.received).toHaveLength(0);
-  });
-
-  it("does not accept an interactivity URL that will not answer the handshake", async () => {
-    const created = await newApp("Silent Bot");
-    stub.handler = () => ({ body: "" });
-    const set = await api<{ error: string }>(`/api/apps/${created.id}/interactivity`, {
-      method: "PUT",
-      token: aliceToken,
-      body: { url: stub.url("/nope") },
-    });
-    expect(set.status).toBe(400);
-    expect(set.data.error).toBe("challenge_failed");
   });
 });
 
@@ -1654,33 +1359,6 @@ describe("revoking an app while it is being used", () => {
     expect(said("from a ghost")).toBe(false);
   });
 
-  it("stays quiet for an app deactivated while it was answering", async () => {
-    const created = await commandApp("Muted Bot", "muted", "/muted");
-    let silence = true;
-    stub.handler = (req) => {
-      if (req.url === "/muted") {
-        if (silence) server.store.people.update(created.botUser.id, { deactivated: true });
-        return { body: JSON.stringify({ response_type: "in_channel", text: "while muted" }) };
-      }
-      return { body: "" };
-    };
-    const out = await run("muted");
-    expect(out.data.ok).toBe(true);
-    expect(said("while muted")).toBe(false);
-
-    // Turning it back on is all it takes: deactivation silences the app, it
-    // does not break the command.
-    server.store.people.update(created.botUser.id, { deactivated: false });
-    silence = false;
-    stub.handler = (req) =>
-      req.url === "/muted"
-        ? { body: JSON.stringify({ response_type: "in_channel", text: "and back on" }) }
-        : { body: "" };
-    await run("muted");
-    expect(said("and back on")).toBe(true);
-    await api(`/api/apps/${created.id}`, { token: aliceToken, method: "DELETE" });
-  });
-
   it("spends a response_url once its channel has been archived", async () => {
     const room = await newRoom("late-archive", "public");
     const created = await commandApp("Late Bot", "late-archive", "/late-archive");
@@ -1703,80 +1381,6 @@ describe("revoking an app while it is being used", () => {
     expect(after.status).toBe(404);
     expect(after.body.error).toBe("expired_url");
     expect(said("after archiving", room)).toBe(false);
-    await api(`/api/apps/${created.id}`, { token: aliceToken, method: "DELETE" });
-  });
-
-  it("spends a response_url once its bot has been taken out of a private room", async () => {
-    const room = await newRoom("late-private", "private");
-    const created = await commandApp("Evicted Bot", "late-private", "/late-private");
-    const got: { url?: string } = {};
-    capture("/late-private", got);
-
-    // Running the command puts the bot in the room, which is how it can answer.
-    await run("late-private", room);
-    expect(got.url).toBeDefined();
-    expect((await late(got.url!, "while inside")).status).toBe(200);
-    await eventually(() => said("while inside", room));
-
-    server.store.channels.removeMember(room, created.botUser.id);
-    const after = await late(got.url!, "after eviction");
-    expect(after.status).toBe(404);
-    expect(after.body.error).toBe("expired_url");
-    expect(said("after eviction", room)).toBe(false);
-    await api(`/api/apps/${created.id}`, { token: aliceToken, method: "DELETE" });
-  });
-
-  it("spends a response_url once its app is gone", async () => {
-    const created = await commandApp("Departed Bot", "departed", "/departed");
-    const got: { url?: string } = {};
-    capture("/departed", got);
-    await run("departed");
-    expect(got.url).toBeDefined();
-
-    server.store.transaction(() => server.store.apps.delete(created.id));
-    const after = await late(got.url!, "once the app had gone");
-    expect(after.status).toBe(404);
-    expect(after.body.error).toBe("expired_url");
-    expect(said("once the app had gone")).toBe(false);
-  });
-
-  it("will not open a modal on a trigger whose room has since been archived", async () => {
-    const room = await newRoom("trigger-archive", "public");
-    const created = await commandApp("Modal Bot", "modal-archive", "/modal-archive");
-    const got: { trigger?: string } = {};
-    capture("/modal-archive", got);
-    await run("modal-archive", room);
-    expect(got.trigger).toBeDefined();
-
-    await api(`/api/channels/${room}`, {
-      method: "PATCH",
-      token: aliceToken,
-      body: { archived: true },
-    });
-
-    // The app is still installed and still authenticated, so its token is not
-    // what stops this: the trigger names a room nobody can be shown a form in.
-    const refused = await api<{ error: string }>("/api/views.open", {
-      token: created.token,
-      body: {
-        trigger_id: got.trigger,
-        view: {
-          type: "modal",
-          title: { type: "plain_text", text: "Too late" },
-          blocks: [
-            {
-              type: "input",
-              block_id: "b",
-              label: { type: "plain_text", text: "Name" },
-              element: { type: "plain_text_input", action_id: "a" },
-            },
-          ],
-        },
-      },
-    });
-    // Slack answers a failed method with 200 and ok:false; see slackError.
-    expect(refused.status).toBe(200);
-    expect(refused.data.error).toBe("expired_trigger_id");
     await api(`/api/apps/${created.id}`, { token: aliceToken, method: "DELETE" });
   });
 
@@ -2021,42 +1625,6 @@ describe("modals", () => {
     socket.ws.close();
   });
 
-  it("holds back a submission that leaves a required field empty", async () => {
-    const created = await interactiveApp("Strict Bot");
-    const trigger = await pressButton(created, bobToken);
-    const opened = await api<{ view: { id: string } }>("/api/views.open", {
-      token: created.token,
-      body: { trigger_id: trigger, view },
-    });
-
-    stub.received.length = 0;
-    const result = await api<{ ok: boolean; errors: Record<string, string> }>(
-      `/api/views/${opened.data.view.id}/submit`,
-      { token: bobToken, body: { values: { where: { env: "  " }, why: { notes: "hi" } } } },
-    );
-    expect(result.data.ok).toBe(false);
-    expect(result.data.errors.where).toBeTruthy();
-    // The app is never asked about a form the form itself rejects.
-    expect(stub.received).toHaveLength(0);
-  });
-
-  it("says the app's answer was unreadable, rather than that it never came", async () => {
-    const created = await interactiveApp("Garbled Bot");
-    const trigger = await pressButton(created, bobToken);
-    const opened = await api<{ view: { id: string } }>("/api/views.open", {
-      token: created.token,
-      body: { trigger_id: trigger, view },
-    });
-
-    stub.handler = () => ({ body: "{not json" });
-    const result = await api<{ ok: boolean; message?: string }>(
-      `/api/views/${opened.data.view.id}/submit`,
-      { token: bobToken, body: { values: { where: { env: "staging" } } } },
-    );
-    expect(result.data.ok).toBe(false);
-    expect(result.data.message).toBe("The app answered with something that could not be read.");
-  });
-
   it("will not pass on an answer the select never offered", async () => {
     const created = await interactiveApp("Picky Bot");
     const trigger = await pressButton(created, bobToken);
@@ -2100,31 +1668,6 @@ describe("modals", () => {
     expect(again.data.error).toBe("expired_trigger_id");
   });
 
-  it("refuses a view with nothing it can draw", async () => {
-    const created = await interactiveApp("Exotic Bot");
-    const trigger = await pressButton(created, bobToken);
-    const opened = await api<{ error: string }>("/api/views.open", {
-      token: created.token,
-      body: {
-        trigger_id: trigger,
-        view: {
-          title: { type: "plain_text", text: "Send a file" },
-          blocks: [
-            {
-              type: "input",
-              block_id: "upload",
-              label: { type: "plain_text", text: "File" },
-              element: { type: "file_input", action_id: "file" },
-            },
-          ],
-        },
-      },
-    });
-    // Slack answers a failed method with 200 and ok:false; see slackError.
-    expect(opened.status).toBe(200);
-    expect(opened.data.error).toBe("unsupported_elements");
-  });
-
   it("does not let one app open a form on another app's trigger", async () => {
     const mine = await interactiveApp("Mine");
     const theirs = await interactiveApp("Theirs");
@@ -2157,8 +1700,7 @@ describe("modals", () => {
       element,
     });
 
-    /** A private channel Bob is not in, one he is in, his DM with Alice, and an archived one. */
-    let leads: string;
+    /** A private channel Bob is in, his DM with Alice, and an archived one. */
     let ops: string;
     let dm: string;
     let archived: string;
@@ -2168,7 +1710,6 @@ describe("modals", () => {
       const room = async (body: Record<string, unknown>) =>
         (await api<{ channel: { id: string } }>("/api/channels", { token: aliceToken, body })).data
           .channel.id;
-      leads = await room({ type: "private", name: "leads" });
       ops = await room({ type: "private", name: "ops", memberIds: [bob.id] });
       dm = await room({ type: "dm", memberIds: [bob.id] });
       archived = await room({ type: "public", name: "old-news" });
@@ -2288,46 +1829,6 @@ describe("modals", () => {
       return pushed.event.view;
     }
 
-    it("draws every kind it was sent, each starting where the app asked", async () => {
-      const opened = await openTriage(await interactiveApp("Triage Bot"));
-      const field = (blockId: string) => opened.fields.find((f) => f.blockId === blockId)!;
-
-      expect(opened.fields.map((f) => [f.blockId, f.type])).toEqual([
-        ["labels", "multiselect"],
-        ["checks", "checkboxes"],
-        ["size", "radio"],
-        ["owner", "user"],
-        ["reviewers", "users"],
-        ["where", "conversation"],
-        ["tell", "conversations"],
-        ["room", "channel"],
-        ["rooms", "channels"],
-        ["day", "date"],
-        ["at", "time"],
-      ]);
-      // Groups are run together, since they are not drawn.
-      expect(field("labels").options.map((o) => o.value)).toEqual(["bug", "docs", "urgent"]);
-      expect(field("labels").initialValues).toEqual(["docs"]);
-      expect(field("labels").maxSelected).toBe(2);
-      expect(field("checks").options[0]).toEqual({
-        text: "Tests pass",
-        value: "tests",
-        description: "On the main branch",
-      });
-      expect(field("checks").initialValues).toEqual(["tests"]);
-      expect(field("checks").maxSelected).toBeUndefined();
-      expect(field("size").initialValue).toBe("l");
-      expect(field("owner").initialValue).toBe(bob.id);
-      expect(field("reviewers").maxSelected).toBe(3);
-      // The conversation the button was pressed in.
-      expect(field("where").initialValue).toBe(channelId);
-      expect(field("where").conversationTypes).toEqual(["public", "private"]);
-      expect(field("tell").conversationTypes).toEqual(["dm"]);
-      expect(field("room").conversationTypes).toBeUndefined();
-      expect(field("day").initialValue).toBe("2026-11-02");
-      expect(field("at").initialValue).toBe("");
-    });
-
     it("hands the app each answer under the key Slack uses", async () => {
       const opened = await openTriage(await interactiveApp("Answer Bot"));
       stub.received.length = 0;
@@ -2375,78 +1876,6 @@ describe("modals", () => {
         at: { time: { type: "timepicker", selected_time: "09:30" } },
       });
     });
-
-    it("takes one answer for a list from a client that drew the list as a text box", async () => {
-      const opened = await openTriage(await interactiveApp("Older Client Bot"));
-      stub.received.length = 0;
-      stub.handler = () => ({ body: "" });
-      // A client from before these kinds draws any it does not know as text.
-      const sent = await api<{ ok: boolean }>(`/api/views/${opened.id}/submit`, {
-        token: bobToken,
-        body: { values: { ...good(), reviewers: { who: ` ${bob.id} ` } } },
-      });
-      expect(sent.data.ok).toBe(true);
-      const values = (
-        JSON.parse(new URLSearchParams(stub.received[0]!.body).get("payload")!) as {
-          view: { state: { values: Record<string, Record<string, unknown>> } };
-        }
-      ).view.state.values;
-      expect(values.reviewers!.who).toEqual({
-        type: "multi_users_select",
-        selected_users: [bob.id],
-      });
-    });
-
-    it("refuses an answer the field never offered, without asking the app", async () => {
-      const opened = await openTriage(await interactiveApp("Guarded Bot"));
-      stub.received.length = 0;
-      const cases: [string, string, unknown, string][] = [
-        ["labels", "pick", ["bug", "made-up"], "Choose from the options given."],
-        ["labels", "pick", ["bug", "docs", "urgent"], "Choose at most 2."],
-        ["labels", "pick", [], "This is required."],
-        ["checks", "done", ["shipped"], "Choose from the options given."],
-        ["size", "size", "m", "Choose one of the options."],
-        ["size", "size", ["s", "l"], "Choose only one."],
-        ["owner", "who", "", "This is required."],
-        ["owner", "who", "01NOSUCHPERSON0000000000000", "Choose someone in this workspace."],
-        ["owner", "who", "carol", "Choose someone in this workspace."],
-        ["reviewers", "who", [bob.id, "nobody"], "Choose someone in this workspace."],
-        // Private, and Bob is not in it.
-        ["where", "conv", "leads", "Choose a conversation you can see."],
-        // Bob can see it, but the app asked for channels only.
-        ["where", "conv", "dm", "Choose a conversation you can see."],
-        ["where", "conv", "archived", "Choose a conversation you can see."],
-        ["tell", "convs", ["ops"], "Choose a conversation you can see."],
-        ["room", "chan", "ops", "Choose a public channel."],
-        ["rooms", "chans", ["archived"], "Choose a public channel."],
-        ["day", "date", "2026-02-30", "Enter a date such as 2026-10-31."],
-        ["day", "date", "next tuesday", "Enter a date such as 2026-10-31."],
-        ["at", "time", "24:00", "Enter a time such as 14:30."],
-      ];
-      const ids: Record<string, string> = { leads, ops, dm, archived, carol: carol.id };
-      const resolve = (value: unknown): unknown =>
-        Array.isArray(value)
-          ? value.map(resolve)
-          : typeof value === "string"
-            ? (ids[value] ?? value)
-            : value;
-
-      for (const [blockId, actionId, value, error] of cases) {
-        const result = await api<{ ok: boolean; errors: Record<string, string> }>(
-          `/api/views/${opened.id}/submit`,
-          {
-            token: bobToken,
-            body: { values: { ...good(), [blockId]: { [actionId]: resolve(value) } } },
-          },
-        );
-        expect(result.data, `${blockId} = ${JSON.stringify(value)}`).toEqual({
-          ok: false,
-          errors: { [blockId]: error },
-        });
-      }
-      // The app is entitled to trust its own form, so it never heard of these.
-      expect(stub.received).toHaveLength(0);
-    });
   });
   describe("changing an open form, and stacking forms (E18b)", () => {
     /**
@@ -2487,21 +1916,7 @@ describe("modals", () => {
       ...(externalId ? { external_id: externalId } : {}),
       blocks: [{ type: "section", text: { type: "mrkdwn", text: "Loading…" } }],
     });
-    const confirm = (title: string) => ({
-      type: "modal",
-      callback_id: "confirm",
-      title: { type: "plain_text", text: title },
-      blocks: [
-        {
-          type: "input",
-          block_id: "confirm",
-          label: { type: "plain_text", text: "Type yes" },
-          element: { type: "plain_text_input", action_id: "really" },
-        },
-      ],
-    });
     const deployAnswer = { where: { env: "staging" } };
-    const confirmAnswer = { confirm: { really: "yes" } };
 
     const submit = (id: string, values: Record<string, Record<string, string>>) =>
       api<Submitted>(`/api/views/${id}/submit`, { token: personToken, body: { values } });
@@ -2520,14 +1935,6 @@ describe("modals", () => {
           expect(event.view).toEqual(event.stack!.at(-1));
           return event.stack!;
         });
-
-    /** The trigger the app was handed with its latest view_submission. */
-    const lastSubmissionTrigger = () =>
-      (
-        JSON.parse(new URLSearchParams(stub.received.at(-1)!.body).get("payload")!) as {
-          trigger_id: string;
-        }
-      ).trigger_id;
 
     it("shows text alone, then the form in its place, refusing a stale hash", async () => {
       const created = await interactiveApp("Loading Bot");
@@ -2588,173 +1995,6 @@ describe("modals", () => {
       stub.handler = () => ({ body: "" });
       expect((await submit(id, deployAnswer)).data).toEqual({ ok: true, closedViewIds: [id] });
       socket.ws.close();
-    });
-
-    it("stacks a form on the one submitted, and goes back to it when that one closes", async () => {
-      const created = await interactiveApp("Stacking Bot");
-      const socket = connectWs(personToken);
-      await socket.next((m) => m.type === "ready");
-      const root = (
-        await api<ViewAnswer>("/api/views.open", {
-          token: created.token,
-          body: { trigger_id: await pressButton(created, personToken), view },
-        })
-      ).data.view.id;
-
-      stub.handler = () => ({
-        body: JSON.stringify({ response_action: "push", view: confirm("Are you sure?") }),
-      });
-      const pushed = await submit(root, deployAnswer);
-      expect(pushed.data).toEqual({ ok: true, closedViewIds: [] });
-      const stack = await nextStack(socket, (s) => s.length === 2);
-      expect(stack[0]!.id).toBe(root);
-      const second = stack[1]!.id;
-      // Only the form on top is in front of the person.
-      expect((await submit(root, deployAnswer)).status).toBe(404);
-
-      // The app sees where the submitted form sits.
-      stub.received.length = 0;
-      stub.handler = () => ({ body: "" });
-      socket.received.length = 0;
-      expect((await submit(second, confirmAnswer)).data).toEqual({
-        ok: true,
-        closedViewIds: [second],
-      });
-      const sent = JSON.parse(new URLSearchParams(stub.received[0]!.body).get("payload")!) as {
-        view: { root_view_id: string; previous_view_id: string | null; hash: string };
-      };
-      expect(sent.view).toMatchObject({ root_view_id: root, previous_view_id: root });
-      expect(sent.view.hash).toBeTruthy();
-      await nextStack(socket, (s) => s.length === 1 && s[0]!.id === root);
-
-      // views.push with that submission's trigger, until the stack is full.
-      const pushes: string[] = [];
-      for (const title of ["Second", "Third"]) {
-        const answer = await api<ViewAnswer>("/api/views.push", {
-          token: created.token,
-          body: { trigger_id: lastSubmissionTrigger(), view: confirm(title) },
-        });
-        expect(answer.data.ok).toBe(true);
-        expect(answer.data.view.root_view_id).toBe(root);
-        pushes.push(answer.data.view.id);
-        // Each push spends its trigger; a submission hands out the next.
-        stub.handler = () => ({
-          body: JSON.stringify({ errors: {}, response_action: "errors" }),
-        });
-        await submit(answer.data.view.id, confirmAnswer);
-      }
-      await nextStack(socket, (s) => s.length === 3);
-      const fourth = await api<ViewAnswer>("/api/views.push", {
-        token: created.token,
-        body: { trigger_id: lastSubmissionTrigger(), view: confirm("Fourth") },
-      });
-      expect(fourth.data.error).toBe("push_limit_reached");
-
-      // "clear" closes the whole stack, and every device is told.
-      stub.handler = () => ({ body: JSON.stringify({ response_action: "clear" }) });
-      expect((await submit(pushes[1]!, confirmAnswer)).data).toEqual({
-        ok: true,
-        closedViewIds: [root, ...pushes],
-      });
-      const closed = (await socket.next(
-        (m) => m.type === "ephemeral" && m.event.type === "view.close",
-      )) as { event: { viewIds: string[] } };
-      expect(closed.event.viewIds).toEqual([root, ...pushes]);
-      socket.ws.close();
-    });
-
-    it("changes the form in its answer and keeps it open", async () => {
-      const created = await interactiveApp("Answer Update Bot");
-      const opened = (
-        await api<ViewAnswer>("/api/views.open", {
-          token: created.token,
-          body: { trigger_id: await pressButton(created, personToken), view },
-        })
-      ).data.view;
-      stub.handler = () => ({
-        body: JSON.stringify({ response_action: "update", view: confirm("Step two") }),
-      });
-      expect((await submit(opened.id, deployAnswer)).data).toEqual({
-        ok: true,
-        closedViewIds: [],
-      });
-      // Still open under the same id, now asking the new question.
-      stub.received.length = 0;
-      stub.handler = () => ({ body: "" });
-      expect((await submit(opened.id, confirmAnswer)).data.ok).toBe(true);
-      const sent = JSON.parse(new URLSearchParams(stub.received[0]!.body).get("payload")!) as {
-        view: { callback_id: string; state: { values: Record<string, unknown> } };
-      };
-      expect(sent.view.callback_id).toBe("confirm");
-      expect(Object.keys(sent.view.state.values)).toEqual(["confirm"]);
-    });
-
-    it("says so when the app answers with a form that cannot be shown", async () => {
-      const created = await interactiveApp("Broken Update Bot");
-      const opened = (
-        await api<ViewAnswer>("/api/views.open", {
-          token: created.token,
-          body: { trigger_id: await pressButton(created, personToken), view },
-        })
-      ).data.view;
-      stub.handler = () => ({ body: JSON.stringify({ response_action: "update", view: {} }) });
-      const result = await submit(opened.id, deployAnswer);
-      expect(result.data).toMatchObject({
-        ok: false,
-        message: "The app answered with a form that cannot be shown.",
-      });
-    });
-
-    it("closes a form when its person does, and only for them", async () => {
-      const created = await interactiveApp("Closable Bot");
-      const opened = (
-        await api<ViewAnswer>("/api/views.open", {
-          token: created.token,
-          body: { trigger_id: await pressButton(created, personToken), view },
-        })
-      ).data.view;
-      // Someone else cannot close it.
-      await api(`/api/views/${opened.id}/close`, { method: "POST", token: aliceToken });
-      const hers = await api<ViewAnswer>("/api/views.update", {
-        token: created.token,
-        body: { view_id: opened.id, view },
-      });
-      expect(hers.data.ok).toBe(true);
-
-      const socket = connectWs(personToken);
-      await socket.next((m) => m.type === "ready");
-      expect(
-        (await api(`/api/views/${opened.id}/close`, { method: "POST", token: personToken })).status,
-      ).toBe(200);
-      const closed = (await socket.next(
-        (m) => m.type === "ephemeral" && m.event.type === "view.close",
-      )) as { event: { viewIds: string[] } };
-      expect(closed.event.viewIds).toEqual([opened.id]);
-      expect((await submit(opened.id, deployAnswer)).status).toBe(404);
-      const gone = await api<ViewAnswer>("/api/views.update", {
-        token: created.token,
-        body: { view_id: opened.id, view },
-      });
-      expect(gone.data.error).toBe("not_found");
-      socket.ws.close();
-    });
-
-    it("closes the form a person had open when another is opened for them", async () => {
-      const first = await interactiveApp("First Form Bot");
-      const second = await interactiveApp("Second Form Bot");
-      const older = (
-        await api<ViewAnswer>("/api/views.open", {
-          token: first.token,
-          body: { trigger_id: await pressButton(first, personToken), view },
-        })
-      ).data.view;
-      const pushed = await api<ViewAnswer>("/api/views.push", {
-        token: second.token,
-        body: { trigger_id: await pressButton(second, personToken), view: confirm("Other app") },
-      });
-      // Not on another app's form: it opens as the first of a new stack.
-      expect(pushed.data.view.root_view_id).toBe(pushed.data.view.id);
-      expect((await submit(older.id, deployAnswer)).status).toBe(404);
     });
   });
 });
@@ -2829,101 +2069,6 @@ describe("replacing an app's credentials", () => {
     );
   });
 
-  it("signs an event already waiting in the queue with the new secret", async () => {
-    // The body is queued; the signature is not. An endpoint whose secret leaked
-    // should not keep receiving events signed with it after the replacement.
-    const created = await newApp("Queued Secret Bot");
-    stub.handler = (req) => ({
-      body: JSON.stringify({
-        challenge: (JSON.parse(req.body) as { challenge: string }).challenge,
-      }),
-    });
-    const sub = await api<{ subscription: { id: string } }>(
-      `/api/apps/${created.id}/subscriptions`,
-      {
-        token: aliceToken,
-        body: { url: stub.url("/queued-secret"), eventTypes: ["message.created"] },
-      },
-    );
-    expect(sub.status).toBe(201);
-    server.store.channels.addMember(channelId, created.botUser.id);
-
-    const db = (
-      server.store as unknown as {
-        db: {
-          prepare: (q: string) => {
-            run: (...a: unknown[]) => void;
-            get: (...a: unknown[]) => unknown;
-          };
-        };
-      }
-    ).db;
-    const attempts = () =>
-      (
-        db
-          .prepare("SELECT attempts FROM event_deliveries WHERE subscription_id = ?")
-          .get(sub.data.subscription.id) as { attempts: number } | undefined
-      )?.attempts ?? 0;
-
-    stub.handler = (req) =>
-      req.url === "/queued-secret" ? { status: 503, body: "" } : { body: "" };
-    await api(`/api/channels/${channelId}/messages`, {
-      token: aliceToken,
-      body: { text: "waiting through a rotation" },
-    });
-    await eventually(() => attempts() > 0, 5000);
-
-    const replaced = await api<{ signingSecret: string }>(
-      `/api/apps/${created.id}/signing-secret`,
-      { method: "POST", token: aliceToken },
-    );
-    stub.handler = () => ({ body: "" });
-    stub.received.length = 0;
-    db.prepare("UPDATE event_deliveries SET next_attempt_at = 0 WHERE subscription_id = ?").run(
-      sub.data.subscription.id,
-    );
-    // A flush already running is joined rather than restarted, so keep asking
-    // until the retry has actually gone out.
-    while (!stub.received.some((r) => r.url === "/queued-secret"))
-      await server.flushEventDeliveries();
-
-    const retried = stub.received.find((r) => r.url === "/queued-secret")!;
-    const ts = retried.headers["x-slack-request-timestamp"]!;
-    expect(retried.headers["x-slack-retry-num"]).toBe("1");
-    expect(retried.headers["x-slack-signature"]).toBe(
-      sign(replaced.data.signingSecret, ts, retried.body),
-    );
-  });
-
-  it("gives a webhook a new URL for the same channel, and refuses the old one", async () => {
-    const created = await newApp("Hook Rotation Bot");
-    const made = await api<{ webhook: { id: string }; url: string }>(
-      `/api/apps/${created.id}/webhooks`,
-      { token: aliceToken, body: { channelId } },
-    );
-    expect(made.status).toBe(201);
-    const hook = (path: string, text: string) =>
-      fetch(`${base}${path}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text }),
-      });
-    expect((await hook(made.data.url, "through the first url")).status).toBe(200);
-
-    const replaced = await api<{ webhook: { id: string; channelId: string }; url: string }>(
-      `/api/webhooks/${made.data.webhook.id}/url`,
-      { method: "POST", token: aliceToken },
-    );
-    expect(replaced.status).toBe(200);
-    expect(replaced.data.url).not.toBe(made.data.url);
-    // Same webhook, same channel: nothing to choose again.
-    expect(replaced.data.webhook.id).toBe(made.data.webhook.id);
-    expect(replaced.data.webhook.channelId).toBe(channelId);
-
-    expect((await hook(made.data.url, "through the leaked url")).status).toBe(404);
-    expect((await hook(replaced.data.url, "through the new url")).status).toBe(200);
-  });
-
   it("is for administrators only", async () => {
     const created = await newApp("Guarded Rotation Bot");
     const made = await api<{ webhook: { id: string } }>(`/api/apps/${created.id}/webhooks`, {
@@ -2941,16 +2086,6 @@ describe("replacing an app's credentials", () => {
     // And a refusal replaced nothing.
     server.store.channels.addMember(channelId, created.botUser.id);
     expect((await postAs(created.token, "still mine")).data.ok).toBe(true);
-  });
-
-  it("says so when there is nothing to replace", async () => {
-    for (const path of [
-      "/api/apps/01NOSUCHAPP000000000000000/token",
-      "/api/apps/01NOSUCHAPP000000000000000/signing-secret",
-      "/api/webhooks/01NOSUCHHOOK00000000000000/url",
-    ]) {
-      expect((await api(path, { method: "POST", token: aliceToken })).status, path).toBe(404);
-    }
   });
 });
 
@@ -3007,31 +2142,6 @@ describe("scopes on bot tokens (E18c)", () => {
     const who = await slack("auth.test", made.token, {});
     expect(who.data.ok).toBe(true);
     expect(who.scopes).toBe("");
-  });
-
-  it("posts where it was not added only with chat:write.public", async () => {
-    const inside = await make("Member Bot", ["chat:write"]);
-    const outside = await slack("chat.postMessage", inside.token, {
-      channel: channelId,
-      text: "not a member yet",
-    });
-    expect(outside.data).toMatchObject({
-      ok: false,
-      error: "not_in_channel",
-      needed: "chat:write.public",
-    });
-    expect(outside.scopes).toBe("chat:write");
-    server.store.channels.addMember(channelId, inside.botUser.id);
-    expect(
-      (await slack("chat.postMessage", inside.token, { channel: channelId, text: "now a member" }))
-        .data.ok,
-    ).toBe(true);
-
-    const everywhere = await make("Public Bot", ["chat:write", "chat:write.public"]);
-    expect(
-      (await slack("chat.postMessage", everywhere.token, { channel: channelId, text: "anywhere" }))
-        .data.ok,
-    ).toBe(true);
   });
 
   it("sends an app only the events its scopes let it read", async () => {

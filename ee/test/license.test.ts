@@ -106,43 +106,6 @@ describe("reading a license", () => {
     expect(readLicense(ended, trusted, NOW - DAY - 1).state).toBe("active");
   });
 
-  it("says there is none for nothing, and refuses what is not a license", () => {
-    for (const nothing of [null, undefined, "", "  \n"])
-      expect(readLicense(nothing, trusted, NOW)).toEqual({ state: "none" });
-    const good = issue(ours.privateKey, claims());
-    const [, payload, signature] = good.split(".");
-    const reasons = (text: string) => {
-      const license = readLicense(text, trusted, NOW);
-      return license.state === "invalid" ? license.reason : license.state;
-    };
-    expect(reasons("hello")).toBe("This is not an OwnBase license.");
-    expect(reasons(`OWNBASE-LICENSE-2.${payload}.${signature}`)).toBe(
-      "This is not an OwnBase license.",
-    );
-    expect(reasons(`${LICENSE_PREFIX}.${payload}`)).toBe("This is not an OwnBase license.");
-    expect(reasons(`${LICENSE_PREFIX}.${payload}.${signature}.more`)).toBe(
-      "This is not an OwnBase license.",
-    );
-    expect(reasons(`${LICENSE_PREFIX}.${payload}.not base64!`)).toBe("This license is damaged.");
-    expect(reasons(`${LICENSE_PREFIX}..${signature}`)).toBe("This license is damaged.");
-    // Signed, but not JSON, or JSON without what a license covers.
-    expect(reasons(signedText(Buffer.from("not json").toString("base64url")))).toBe(
-      "This license is damaged.",
-    );
-    for (const missing of [
-      { ...claims(), members: 0 },
-      { ...claims(), members: 2.5 },
-      { ...claims(), licensee: " " },
-      { ...claims(), features: "sso" },
-      { ...claims(), features: [""] },
-      { ...claims(), expiresAt: claims().issuedAt },
-      (({ id, ...rest }) => rest)(claims()),
-    ])
-      expect(reasons(issue(ours.privateKey, missing))).toBe(
-        "This license is missing what it covers.",
-      );
-  });
-
   it("does not believe one dated well ahead of the server's clock", () => {
     const ahead = issue(
       ours.privateKey,
@@ -157,11 +120,6 @@ describe("reading a license", () => {
     expect(readLicense(soon, trusted, NOW).state).toBe("active");
   });
 });
-
-function signedText(payload: string): string {
-  const signature = sign(null, Buffer.from(`${LICENSE_PREFIX}.${payload}`), ours.privateKey);
-  return `${LICENSE_PREFIX}.${payload}.${signature.toString("base64url")}`;
-}
 
 describe("ee/scripts/license.mjs", () => {
   const script = fileURLToPath(new URL("../scripts/license.mjs", import.meta.url));

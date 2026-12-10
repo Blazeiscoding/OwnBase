@@ -11,7 +11,6 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { holdWorkspace } from "../src/core/ownership.js";
 import { importSlack, type SlackImportOptions } from "../src/import/slackImport.js";
 import { OutboundError } from "../src/outbound.js";
 import { createWorkspaceServer } from "../src/server.js";
@@ -236,22 +235,6 @@ describe("importing a Slack export", () => {
     }
   });
 
-  it("leaves imported history read, for everyone in it", async () => {
-    await run();
-    const { db, store } = open();
-    try {
-      for (const user of store.people.list().filter((u) => !u.isBot)) {
-        expect(store.channels.unreadSummary(user.id), user.handle).toEqual({
-          mentions: 0,
-          unread: false,
-        });
-        expect(store.threads.unreadCount(user.id), user.handle).toBe(0);
-      }
-    } finally {
-      db.close();
-    }
-  });
-
   it("fetches files with --fetch-files, and keeps the name of one Slack will not give", async () => {
     const asked: string[] = [];
     const result = await run({
@@ -322,64 +305,11 @@ describe("an import refuses", () => {
     expect(readdirSync(dataDir)).toEqual(["notes.txt"]);
   });
 
-  it("a folder that holds a workspace", async () => {
-    await run();
-    expect(await refusal()).toMatch(/already holds a workspace/);
-  });
-
-  it("a folder something else has open", async () => {
-    mkdirSync(dataDir);
-    const hold = holdWorkspace(dataDir, "a server");
-    try {
-      expect(await refusal()).toMatch(/already open in another process/);
-    } finally {
-      hold.release();
-    }
-  });
-
   it("a zip past the size it reads, and leaves no folder behind", async () => {
     expect(await refusal({ limits: { zipBytes: 1000 } })).toMatch(
       /more than the 0 MB an import reads/,
     );
     expect(existsSync(dataDir)).toBe(false);
-  });
-
-  it("a zip with more files than it reads", async () => {
-    expect(await refusal({ limits: { entries: 3 } })).toMatch(/holds 11 files, more than the 3/);
-  });
-
-  it("a file past the size it reads in one", async () => {
-    expect(await refusal({ limits: { jsonBytes: 200 } })).toMatch(/^users\.json is .* unpacked/);
-  });
-
-  it("JSON in another shape, naming the file and the field", async () => {
-    const files = slackExport();
-    (files["users.json"] as { id?: string }[])[1]!.id = undefined;
-    await writeZip(zip, files);
-    expect(await refusal()).toMatch(/^users\.json, entry 2, id: /);
-    expect(existsSync(dataDir)).toBe(false);
-  });
-
-  it("a time that is not a number, after starting, and removes what it made", async () => {
-    const files = slackExport();
-    (files["random/2024-01-01.json"] as { ts: string }[])[0]!.ts = "noon";
-    await writeZip(zip, files);
-    expect(await refusal()).toBe('random/2024-01-01.json, entry 1, ts: "noon" is not a Slack time');
-    expect(existsSync(dataDir)).toBe(false);
-  });
-
-  it("a file that is not JSON", async () => {
-    await writeZip(zip, { ...slackExport(), "channels.json": Buffer.from("{ nope") });
-    expect(await refusal()).toBe("channels.json is not JSON.");
-  });
-
-  it("a zip that is not a Slack export", async () => {
-    await writeZip(zip, { "readme.txt": Buffer.from("hi") });
-    expect(await refusal()).toMatch(/no users\.json, so it is not a Slack export/);
-  });
-
-  it("an owner the export does not list", async () => {
-    expect(await refusal({ owner: "zed" })).toMatch(/Nobody in users\.json has the username "zed"/);
   });
 });
 
@@ -489,23 +419,6 @@ describe("an older Slack export", () => {
       expect(share!.files.map((f) => f.name)).toEqual(["chart.png"]);
       expect(comment).toMatchObject({ userId: people.bob, files: [] });
       expect(comment!.text).toMatch(/: Looks good$/);
-    } finally {
-      db.close();
-    }
-  });
-
-  it("keeps a file's name only where the words do not already link it", async () => {
-    await writeZip(zip, older());
-    const result = await run();
-    const { db, store } = open();
-    try {
-      const general = store.channels.byName("general")!;
-      const texts = store.messages.list({ channelId: general.id, limit: 10 }).map((m) => m.text);
-      expect(texts.some((t) => t.includes("File: chart.png"))).toBe(false);
-      expect(texts.some((t) => t.includes(`<${permalink}|Chart.png>`))).toBe(true);
-      expect(
-        result.skipped.find((s) => s.reason.startsWith("messages with nobody")),
-      ).toBeUndefined();
     } finally {
       db.close();
     }

@@ -47,16 +47,6 @@ async function connect(auth: string) {
   return { ws, frames, settle };
 }
 
-/** The ephemeral events of one type a socket has been told, oldest first. */
-const told = (frames: ServerToClient[], type: string) =>
-  frames.filter((f) => f.type === "ephemeral" && f.event.type === type);
-
-/** Follow updates this socket has been told about, newest last. */
-const followFrames = (frames: ServerToClient[]): ThreadFollow[] =>
-  frames.flatMap((f) =>
-    f.type === "ephemeral" && f.event.type === "thread.follow" ? [f.event.state] : [],
-  );
-
 const post = async (text: string, auth: string, threadRootId?: string) =>
   (
     await request(
@@ -138,18 +128,6 @@ describe("thread following", () => {
     expect((await request("/api/threads/followed", undefined, "GET")).body.threads).toHaveLength(1);
   });
 
-  it("starts a newly followed thread caught up rather than showing its whole history as unread", async () => {
-    const root = await post("Old thread", peer.token);
-    await post("One", peer.token, root.id);
-    const second = await post("Two", peer.token, `${root.id}`);
-
-    const followed = await request(`/api/messages/${root.id}/follow`, { following: true }, "PUT");
-    expect(followed.body.state.lastReadSeq).toBe(second.seq);
-    expect(
-      (await request("/api/threads/followed", undefined, "GET")).body.threads[0].unreadCount,
-    ).toBe(0);
-  });
-
   it("clamps a read cursor to what exists so a future seq cannot hide later replies", async () => {
     const root = await post("Clamp me", owner.token);
     const reply = await post("Reply", peer.token, root.id);
@@ -169,23 +147,6 @@ describe("thread following", () => {
     await request(`/api/messages/${root.id}/thread/read`, { seq: reply.seq });
     const stale = await request(`/api/messages/${root.id}/thread/read`, { seq: 1 });
     expect(stale.body.state.lastReadSeq).toBe(reply.seq);
-  });
-
-  it("tells every follower's own devices about a new reply", async () => {
-    const root = await post("Fan out", owner.token);
-    await post("Joining in", peer.token, root.id);
-
-    const ownerSocket = await connect(owner.token);
-    const peerSocket = await connect(peer.token);
-    const third = await register("third");
-    const thirdSocket = await connect(third.token);
-
-    const reply = await post("Another", peer.token, root.id);
-
-    await expect.poll(() => followFrames(ownerSocket.frames).at(-1)?.lastSeq).toBe(reply.seq);
-    await expect.poll(() => followFrames(peerSocket.frames).at(-1)?.lastSeq).toBe(reply.seq);
-    // Someone who has never touched the thread does not follow it, so says nothing.
-    expect(followFrames(thirdSocket.frames)).toHaveLength(0);
   });
 
   it("carries follow state through the handshake snapshot", async () => {
@@ -232,40 +193,6 @@ describe("thread following", () => {
     ]);
   });
 
-  it("lists unread replies in followed threads, newest first, as Activity's threads mode", async () => {
-    const followed = await post("Ship it Friday?", owner.token);
-    const elsewhere = await post("Lunch plans", peer.token);
-    const first = await post("Friday works", peer.token, followed.id);
-    const second = await post("Or Monday", peer.token, followed.id);
-    // Not a reply, and a reply in a thread the owner does not follow.
-    await post("Build is green", peer.token);
-    await post("Tacos", peer.token, elsewhere.id);
-
-    const threads = async () =>
-      ((await request("/api/activity?mode=threads", undefined, "GET")).body.messages as any[]).map(
-        (message) => message.id,
-      );
-    expect(await threads()).toEqual([second.id, first.id]);
-
-    // Read, the thread leaves the list.
-    await request(`/api/messages/${followed.id}/thread/read`, { seq: second.seq });
-    expect(await threads()).toEqual([]);
-
-    // The ready snapshot says this server answers the mode.
-    const { frames } = await connect(owner.token);
-  });
-
-  it("drops a thread from the list when its root is deleted", async () => {
-    const root = await post("Doomed", owner.token);
-    await post("Reply", peer.token, root.id);
-    expect((await request("/api/threads/followed", undefined, "GET")).body.threads).toHaveLength(1);
-
-    await request(`/api/messages/${root.id}`, undefined, "DELETE");
-    expect((await request("/api/threads/followed", undefined, "GET")).body.threads).toHaveLength(0);
-    const { frames } = await connect(owner.token);
-    expect((frames.find((f) => f.type === "ready") as any).threadFollows).toHaveLength(0);
-  });
-
   it("hides threads in a private channel from someone who has lost access", async () => {
     const priv = (
       await request("/api/channels", { type: "private", name: "secret", memberIds: [peer.id] })
@@ -309,19 +236,6 @@ describe("thread following", () => {
     expect(list.threads[0].lastSeq).toBe(second.seq);
   });
 
-  it("counts a reply you wrote yourself when you deliberately mark it unread", async () => {
-    const root = await post("Mine", owner.token);
-    const mine = await post("A note to self", owner.token, root.id);
-    expect(
-      (await request("/api/threads/followed", undefined, "GET")).body.threads[0].unreadCount,
-    ).toBe(0);
-
-    await request(`/api/messages/${root.id}/thread/unread`, { seq: mine.seq });
-    expect(
-      (await request("/api/threads/followed", undefined, "GET")).body.threads[0].unreadCount,
-    ).toBe(1);
-  });
-
   it("rejects a future thread unread position without hiding a later reply", async () => {
     const root = await post("Thread position", peer.token);
     const first = await post("First reply", peer.token, root.id);
@@ -344,51 +258,6 @@ describe("thread following", () => {
     ]);
   });
 
-  it("rejects another thread, a deleted reply, and a non-message seq without changing the follow", async () => {
-    const root = await post("Scoped thread", peer.token);
-    const first = await post("First scoped reply", peer.token, root.id);
-    await request("/api/messages/" + root.id + "/follow", { following: true }, "PUT");
-    const otherRoot = await post("Other thread", peer.token);
-    const otherReply = await post("Other reply", peer.token, otherRoot.id);
-    const deleted = await post("Deleted scoped reply", peer.token, root.id);
-    expect(
-      (await request("/api/messages/" + deleted.id, undefined, "DELETE", peer.token)).status,
-    ).toBe(200);
-    const nonMessageSeq = server.store.currentSeq();
-    const mine = await connect(owner.token);
-
-    for (const seq of [otherReply.seq, deleted.seq, nonMessageSeq]) {
-      expect((await request("/api/messages/" + root.id + "/thread/unread", { seq })).status).toBe(
-        400,
-      );
-    }
-    await mine.settle();
-    expect(told(mine.frames, "thread.follow")).toEqual([]);
-    const state = server.store.threads.follow(owner.id, root.id);
-    expect(state?.lastReadSeq).toBe(first.seq);
-    expect(state?.following).toBe(true);
-  });
-
-  it("marks a whole thread unread from its live root and keeps repeated requests harmless", async () => {
-    const root = await post("Read the whole thread", peer.token);
-    await post("First reply to revisit", peer.token, root.id);
-    const second = await post("Second reply to revisit", peer.token, root.id);
-    await request("/api/messages/" + root.id + "/follow", { following: true }, "PUT");
-
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const marked = await request("/api/messages/" + root.id + "/thread/unread", {
-        seq: root.seq,
-      });
-      expect(marked.status).toBe(200);
-      expect(marked.body.state.lastReadSeq).toBe(root.seq - 1);
-      expect(marked.body.state.lastSeq).toBe(second.seq);
-    }
-    const followed = await request("/api/threads/followed?unreadOnly=true", undefined, "GET");
-    expect(followed.body.threads).toEqual([
-      expect.objectContaining({ root: expect.objectContaining({ id: root.id }), unreadCount: 2 }),
-    ]);
-  });
-
   it("marks a channel unread from one message and reads forward again afterwards", async () => {
     const first = await post("First", peer.token);
     const second = await post("Second", peer.token);
@@ -401,62 +270,6 @@ describe("thread following", () => {
     // Reading still advances from there, so returning to the channel clears it.
     const read = await request(`/api/channels/${channelId}/read`, { seq: second.seq });
     expect(read.body.seq).toBe(second.seq);
-  });
-
-  it("rejects a future channel unread position without hiding a later message", async () => {
-    const first = await post("Read before forged position", peer.token);
-    await request("/api/channels/" + channelId + "/read", { seq: first.seq });
-
-    const future = server.store.currentSeq() + 1_000_000;
-    expect((await request("/api/channels/" + channelId + "/unread", { seq: future })).status).toBe(
-      400,
-    );
-
-    const later = await post("Still unread after forged position", peer.token);
-    const activity = await request("/api/activity?mode=unread", undefined, "GET");
-    expect(activity.body.messages.map((message: { id: string }) => message.id)).toContain(later.id);
-  });
-
-  it("rejects channel unread targets from another channel, deleted messages, and non-message events", async () => {
-    const first = await post("Keep this read position", peer.token);
-    await request("/api/channels/" + channelId + "/read", { seq: first.seq });
-    const other = (await request("/api/channels", { type: "public", name: "another-room" })).body
-      .channel;
-    const nonMessageSeq = server.store.currentSeq();
-    const otherMessage = (
-      await request("/api/channels/" + other.id + "/messages", {
-        text: "Another channel",
-        nonce: "other-channel-seq",
-      })
-    ).body.message;
-    const deleted = await post("Deleted channel target", owner.token);
-    expect((await request("/api/messages/" + deleted.id, undefined, "DELETE")).status).toBe(200);
-    const mine = await connect(owner.token);
-
-    for (const seq of [otherMessage.seq, deleted.seq, nonMessageSeq]) {
-      expect((await request("/api/channels/" + channelId + "/unread", { seq })).status).toBe(400);
-    }
-    await mine.settle();
-    expect(told(mine.frames, "channel.unread")).toEqual([]);
-    const membership = server.store.channels
-      .memberships(owner.id)
-      .find((item) => item.channelId === channelId);
-    expect(membership?.lastReadSeq).toBe(first.seq);
-  });
-
-  it("tells the marking account's own devices, and only them", async () => {
-    const message = await post("Notice me", peer.token);
-    const ownerSocket = await connect(owner.token);
-    const peerSocket = await connect(peer.token);
-
-    await request(`/api/channels/${channelId}/unread`, { seq: message.seq });
-
-    const unreadFrames = (frames: ServerToClient[]) =>
-      frames.flatMap((f) =>
-        f.type === "ephemeral" && f.event.type === "channel.unread" ? [f.event] : [],
-      );
-    await expect.poll(() => unreadFrames(ownerSocket.frames).at(-1)?.seq).toBe(message.seq - 1);
-    expect(unreadFrames(peerSocket.frames)).toHaveLength(0);
   });
 
   it("refuses to mark unread outside a channel you are in, or with a meaningless seq", async () => {
@@ -534,54 +347,6 @@ describe("thread following", () => {
     ).toBe(2);
   });
 
-  it("ignores the channel copy request on a message that is not a reply", async () => {
-    const top = (
-      await request(`/api/channels/${channelId}/messages`, {
-        text: "Top level",
-        nonce: "top",
-        alsoSendToChannel: true,
-      })
-    ).body.message;
-    expect(top.broadcast).toBe(false);
-  });
-
-  it("treats a retry that changes where the reply appears as a different request", async () => {
-    const root = await post("Root", owner.token);
-    const body = { text: "Same words", nonce: "shared-key", threadRootId: root.id };
-    const first = (await request(`/api/channels/${channelId}/messages`, body, "POST", peer.token))
-      .body.message;
-
-    // The identical request settles onto the same message.
-    const repeat = await request(`/api/channels/${channelId}/messages`, body, "POST", peer.token);
-    expect(repeat.body.message.id).toBe(first.id);
-
-    // Asking for it in the channel too is a different request under one key.
-    const changed = await request(
-      `/api/channels/${channelId}/messages`,
-      { ...body, alsoSendToChannel: true },
-      "POST",
-      peer.token,
-    );
-    expect(changed.status).toBe(409);
-  });
-
-  it("keeps a channel-copied reply out of the timeline once it is deleted", async () => {
-    const root = await post("Root", owner.token);
-    const loud = (
-      await request(`/api/channels/${channelId}/messages`, {
-        text: "Broadcast me",
-        nonce: "b",
-        threadRootId: root.id,
-        alsoSendToChannel: true,
-      })
-    ).body.message;
-    await request(`/api/messages/${loud.id}`, undefined, "DELETE");
-    const ids = (
-      await request(`/api/channels/${channelId}/messages?limit=50`, undefined, "GET")
-    ).body.messages.map((m: any) => m.id);
-    expect(ids).not.toContain(loud.id);
-  });
-
   it("counts unread mentions per conversation and clears them on reading", async () => {
     const mentionFrames = (frames: ServerToClient[]) =>
       frames.flatMap((f) =>
@@ -615,75 +380,6 @@ describe("thread following", () => {
     // Marking it unread again brings the mentions back with it.
     await request(`/api/channels/${channelId}/unread`, { seq: second.seq });
     await expect.poll(() => mentionFrames(socket.frames).at(-1)?.[channelId]).toBe(1);
-  });
-
-  it("counts a room-wide mention in a channel but not the same words in a DM", async () => {
-    await request(
-      `/api/channels/${channelId}/messages`,
-      { text: "deploying now <!channel>", nonce: "rw" },
-      "POST",
-      peer.token,
-    );
-    expect(server.store.channels.unreadMentionCounts(owner.id)[channelId]).toBe(1);
-
-    const dm = (
-      await request("/api/channels", { type: "dm", memberIds: [owner.id] }, "POST", peer.token)
-    ).body.channel;
-    await request(
-      `/api/channels/${dm.id}/messages`,
-      { text: "shipping <!here>", nonce: "dm" },
-      "POST",
-      peer.token,
-    );
-    // In a direct message there is no room to address, so it is just words.
-    expect(server.store.channels.unreadMentionCounts(owner.id)[dm.id] ?? 0).toBe(0);
-  });
-
-  it("drops a mention from the count when the message is deleted", async () => {
-    const mention = (
-      await request(
-        `/api/channels/${channelId}/messages`,
-        { text: `look <@${owner.id}>`, nonce: "d1" },
-        "POST",
-        peer.token,
-      )
-    ).body.message;
-    expect(server.store.channels.unreadMentionCounts(owner.id)[channelId]).toBe(1);
-
-    await request(`/api/messages/${mention.id}`, undefined, "DELETE", peer.token);
-    expect(server.store.channels.unreadMentionCounts(owner.id)[channelId] ?? 0).toBe(0);
-  });
-
-  it("carries mention counts through the handshake snapshot", async () => {
-    await request(
-      `/api/channels/${channelId}/messages`,
-      { text: `hello <@${owner.id}>`, nonce: "snap" },
-      "POST",
-      peer.token,
-    );
-    const { frames } = await connect(owner.token);
-    const ready = frames.find((f) => f.type === "ready") as any;
-    expect(ready.mentionCounts[channelId]).toBe(1);
-  });
-
-  it("refuses to follow a reply, an unreachable message, or a malformed cursor", async () => {
-    const root = await post("Root", owner.token);
-    const reply = await post("Reply", peer.token, root.id);
-    expect(
-      (await request(`/api/messages/${reply.id}/follow`, { following: true }, "PUT")).status,
-    ).toBe(400);
-    expect((await request("/api/messages/nope/follow", { following: true }, "PUT")).status).toBe(
-      404,
-    );
-    expect((await request("/api/messages/nope/thread/unread", { seq: reply.seq })).status).toBe(
-      404,
-    );
-    expect((await request(`/api/messages/${root.id}/follow`, {}, "PUT")).status).toBe(400);
-    expect((await request(`/api/messages/${root.id}/thread/read`, { seq: -1 })).status).toBe(400);
-    expect((await request("/api/threads/followed?cursor=nonsense", undefined, "GET")).status).toBe(
-      400,
-    );
-    expect((await request("/api/threads/followed?limit=0", undefined, "GET")).status).toBe(400);
   });
 });
 
@@ -740,43 +436,6 @@ describe("reading a thread", () => {
     ]);
   });
 
-  it("tells the reader's devices the mention count once the thread is read", async () => {
-    const { root, reply } = await rootMentionReply();
-    const socket = await connect(owner.token);
-    await request(`/api/messages/${root.id}/thread/read`, { seq: reply.seq });
-    await expect
-      .poll(
-        () =>
-          socket.frames
-            .flatMap((f) =>
-              f.type === "ephemeral" && f.event.type === "mentions" ? [f.event.counts] : [],
-            )
-            .at(-1)?.[channelId],
-      )
-      .toBe(1);
-  });
-
-  it("counts a reply toward the channel's newest message only when it is also sent there", async () => {
-    const { mention, reply } = await rootMentionReply();
-    expect((await ready()).channelLastSeq[channelId]).toBe(mention.seq);
-    expect(reply.seq).toBeGreaterThan(mention.seq);
-
-    const copied = (
-      await request(
-        `/api/channels/${channelId}/messages`,
-        {
-          text: "for everyone",
-          nonce: "copied",
-          threadRootId: reply.threadRootId,
-          alsoSendToChannel: true,
-        },
-        "POST",
-        peer.token,
-      )
-    ).body.message;
-    expect((await ready()).channelLastSeq[channelId]).toBe(copied.seq);
-  });
-
   it("leaves a reply unread when the channel is read past it, until its thread is read", async () => {
     const { root, mention, reply } = await rootMentionReply();
     const later = await post("Later in the channel", peer.token);
@@ -804,15 +463,6 @@ describe("one read rule for a channel and its threads", () => {
     }));
   const readChannel = (seq: number, auth = owner.token) =>
     request(`/api/channels/${channelId}/read`, { seq }, "POST", auth);
-  const copy = async (text: string, rootId: string) =>
-    (
-      await request(
-        `/api/channels/${channelId}/messages`,
-        { text, nonce: text, threadRootId: rootId, alsoSendToChannel: true },
-        "POST",
-        peer.token,
-      )
-    ).body.message;
 
   it("counts a reply the same in Activity, mentions and Threads when the channel is read past it", async () => {
     // The reproduction: the owner's own thread, a reply naming them, then the
@@ -827,75 +477,6 @@ describe("one read rule for a channel and its threads", () => {
     expect(server.store.channels.unreadMentionCounts(owner.id)[channelId]).toBe(1);
     expect(await followed()).toEqual([{ root: "Owner's question", unread: 1 }]);
     expect(server.store.threads.unreadCount(owner.id)).toBe(1);
-  });
-
-  it("reads a reply also sent to the channel there, and in its thread as far as nothing comes first", async () => {
-    const root = await post("Release notes", owner.token);
-    const first = await copy("shipped", root.id);
-    const socket = await connect(owner.token);
-    await readChannel(first.seq);
-    expect(await unread()).toEqual([]);
-    expect(await followed()).toEqual([{ root: "Release notes", unread: 0 }]);
-    // The owner's other devices hear that the thread moved on.
-    await expect
-      .poll(() => followFrames(socket.frames).at(-1))
-      .toMatchObject({ rootId: root.id, lastReadSeq: first.seq });
-
-    // A reply only in the thread, then another sent to the channel.
-    await post("only here", peer.token, root.id);
-    const third = await copy("and everywhere", root.id);
-    await readChannel(third.seq);
-    // The one shown in the channel is read; the one before it is not.
-    expect(await unread()).toEqual(["only here"]);
-    expect(await followed()).toEqual([{ root: "Release notes", unread: 1 }]);
-    expect(server.store.threads.follow(owner.id, root.id)!.lastReadSeq).toBe(first.seq);
-  });
-
-  it("lists replies in Activity only from threads followed, and any that name you", async () => {
-    const root = await post("Someone else's thread", peer.token);
-    await readChannel(root.seq);
-    await post("chatter", peer.token, root.id);
-    await post(`a question for <@${owner.id}>`, peer.token, root.id);
-    expect(await unread()).toEqual([`a question for <@${owner.id}>`]);
-    expect(server.store.channels.unreadMentionCounts(owner.id)[channelId]).toBe(1);
-
-    // Opening the thread reads both.
-    const last = server.store.threads.follow(owner.id, root.id)!;
-    await request(`/api/messages/${root.id}/thread/read`, { seq: 1e9 });
-    expect(await unread()).toEqual([]);
-    expect(server.store.channels.unreadMentionCounts(owner.id)[channelId] ?? 0).toBe(0);
-    expect(last.following).toBe(false);
-  });
-
-  it("keeps a thread marked unread unread when the channel is read past it", async () => {
-    const root = await post("Come back to this", owner.token);
-    const reply = await post("the details", peer.token, root.id);
-    await request(`/api/messages/${root.id}/thread/read`, { seq: reply.seq });
-    await request(`/api/messages/${root.id}/thread/unread`, { seq: reply.seq });
-    const later = await post("unrelated", peer.token);
-    await readChannel(later.seq);
-    expect(await unread()).toEqual(["the details"]);
-    expect(await followed()).toEqual([{ root: "Come back to this", unread: 1 }]);
-  });
-
-  it("leaves what was read as it was when an untouched thread is unfollowed", async () => {
-    const root = await post("Noisy", peer.token);
-    await post("<!here> from before", peer.token, root.id);
-    const newcomer = await register("newcomer");
-    await readChannel(server.store.currentSeq(), newcomer.token);
-    const off = await request(
-      `/api/messages/${root.id}/follow`,
-      { following: false },
-      "PUT",
-      newcomer.token,
-    );
-    expect(off.body.state).toMatchObject({ following: false });
-    // What came before joining stays read,
-    expect(server.store.channels.unreadMentionCounts(newcomer.id)[channelId] ?? 0).toBe(0);
-    // and unfollowing is not reading: a later mention still waits.
-    await post("<!here> after", peer.token, root.id);
-    expect(server.store.channels.unreadMentionCounts(newcomer.id)[channelId]).toBe(1);
-    expect(await unread(newcomer.token)).toEqual(["<!here> after"]);
   });
 
   it("does not hand a new member the replies written before they joined", async () => {

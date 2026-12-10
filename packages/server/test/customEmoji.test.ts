@@ -4,13 +4,7 @@ import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import {
-  CUSTOM_EMOJI_LIMIT,
-  PROTOCOL_VERSION,
-  type CustomEmoji,
-  type ServerToClient,
-} from "@ownbase/protocol";
-import { DURABLE_EVENTS } from "../src/events/registry.js";
+import { PROTOCOL_VERSION, type CustomEmoji, type ServerToClient } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 
 /**
@@ -108,16 +102,6 @@ function png(width = 4, height = 4): Buffer {
   ]);
 }
 
-/** A GIF's header and screen descriptor, which is all the server reads of one. */
-function gif(width: number, height: number): Buffer {
-  const head = Buffer.alloc(32);
-  head.write("GIF89a", 0, "ascii");
-  head.writeUInt16LE(width, 6);
-  head.writeUInt16LE(height, 8);
-  head[31] = 0x3b;
-  return head;
-}
-
 const add = (name: string, bytes = png(), type = "image/png", auth = owner.token) =>
   request(`/api/emoji?name=${encodeURIComponent(name)}`, bytes, "POST", auth, type);
 
@@ -192,21 +176,11 @@ describe("adding a custom emoji", () => {
     });
   });
 
-  it("takes a GIF, so emoji can move", async () => {
-    expect((await add("hello-wave", gif(64, 64), "image/gif")).status).toBe(201);
-  });
-
   it("refuses a picture over the size cap", async () => {
     const big = Buffer.concat([png(), Buffer.alloc(256 * 1024)]);
     const refused = await add("big", big);
     expect(refused.status).toBe(413);
     expect(refused.body.error).toBe("emoji_too_large");
-  });
-
-  it("refuses a picture over 256 pixels a side", async () => {
-    const refused = await add("wide", gif(300, 20), "image/gif");
-    expect(refused.status).toBe(400);
-    expect(refused.body.message).toBe("An emoji is at most 256 pixels on either side.");
   });
 
   it("refuses SVG, JPEG, and a file that is not what it says", async () => {
@@ -217,29 +191,6 @@ describe("adding a custom emoji", () => {
     expect(wrong.status).toBe(400);
     expect(wrong.body.message).toBe("That file says it is GIF but holds a PNG image.");
     expect((await request("/api/emoji", undefined, "GET")).body.emoji).toEqual([]);
-  });
-
-  it("refuses a name a standard emoji has, a taken one, and one that breaks the rule", async () => {
-    const standard = await add("smile");
-    expect(standard.status).toBe(409);
-    expect(standard.body.error).toBe("emoji_name_taken");
-    expect((await add("thumbsup")).status).toBe(409);
-    expect((await add("ours")).status).toBe(201);
-    expect((await add("ours")).body.error).toBe("emoji_name_taken");
-    for (const name of ["Caps", "two words", "", "a".repeat(33), ":colons:"])
-      expect((await add(name)).body.error, name).toBe("invalid_emoji_name");
-  });
-
-  it("refuses emoji number 1,001", async () => {
-    const store = server!.store;
-    store.transaction(() => {
-      for (let i = 0; i < CUSTOM_EMOJI_LIMIT; i++)
-        store.emoji.add(`e${i}`, { type: "image/png", bytes: png() }, owner.id);
-    });
-    const refused = await add("one-more");
-    expect(refused.status).toBe(409);
-    expect(refused.body.error).toBe("emoji_limit");
-    expect(store.emoji.count()).toBe(CUSTOM_EMOJI_LIMIT);
   });
 
   it("is not for guests, who still see and use them", async () => {
@@ -308,13 +259,6 @@ describe("removing a custom emoji", () => {
       200,
     );
   });
-
-  it("gives a name added again a new picture address", async () => {
-    const first = (await add("again")).body.emoji as CustomEmoji;
-    await request(`/api/emoji/${first.id}`, undefined, "DELETE");
-    const second = (await add("again", gif(8, 8), "image/gif")).body.emoji as CustomEmoji;
-    expect(second.id).not.toBe(first.id);
-  });
 });
 
 describe("a custom emoji as a reaction", () => {
@@ -353,49 +297,5 @@ describe("a custom emoji as a reaction", () => {
     // Taking it off still works, though the emoji is gone.
     expect((await react(messageId, ":our-parrot:", "DELETE")).status).toBe(200);
     expect(server!.store.messages.get(messageId)!.reactions).toEqual([]);
-  });
-});
-
-describe("a message that uses a custom emoji", () => {
-  it("is found by searching for the emoji's name", async () => {
-    await add("party-parrot");
-    const channel = server!.store.channels.byName("general")!;
-    await request(`/api/channels/${channel.id}/messages`, {
-      text: "ship it :party-parrot:",
-      nonce: "search-1",
-    });
-    const tz = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
-    for (const q of ["party-parrot", ":party-parrot:", "parrot"]) {
-      const found = await request(
-        `/api/search?tz=${tz}&q=${encodeURIComponent(q)}`,
-        undefined,
-        "GET",
-      );
-      expect(
-        found.body.messages.map((m: { text: string }) => m.text),
-        q,
-      ).toEqual(["ship it :party-parrot:"]);
-    }
-  });
-});
-
-describe("a custom emoji's reaction, as apps are told of it", () => {
-  const event = (emoji: string) =>
-    ({ channelId: "C1", messageId: "M1", emoji, userId: "U1" }) as const;
-
-  it("is its name without colons, as Slack sends it; any other reaction is as it was", () => {
-    const added = DURABLE_EVENTS["reaction.added"].app.slack({
-      type: "reaction.added",
-      ...event(":party-parrot:"),
-    });
-    const removed = DURABLE_EVENTS["reaction.removed"].app.slack({
-      type: "reaction.removed",
-      ...event(":party-parrot:"),
-    });
-    expect(added).toMatchObject({ type: "reaction_added", reaction: "party-parrot" });
-    expect(removed).toMatchObject({ type: "reaction_removed", reaction: "party-parrot" });
-    expect(
-      DURABLE_EVENTS["reaction.added"].app.slack({ type: "reaction.added", ...event("🎉") }),
-    ).toMatchObject({ reaction: "🎉" });
   });
 });

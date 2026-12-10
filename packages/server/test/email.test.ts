@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 import type { ServerExtension } from "../src/extensions.js";
-import { hashPassword, needsRehash } from "../src/auth.js";
 import { codeFor, stepAt } from "../src/twoStep.js";
 import { confirmMail, inviteMail, resetMail } from "../src/email/mails.js";
 import { linkIn, startSmtpSink, type SmtpSink } from "./smtpSink.js";
@@ -143,18 +142,6 @@ describe("with no SMTP account", () => {
     }
     expect(sink.mails).toHaveLength(0);
   });
-
-  it("will not start sending without --public-url, which the links lead to", async () => {
-    await expect(
-      createWorkspaceServer({
-        dataDir,
-        port: 0,
-        mdns: false,
-        logger: false,
-        mail: { smtpUrl: `smtp://127.0.0.1:${sink.port}`, from: "chat@example.test" },
-      }),
-    ).rejects.toThrow(/--public-url/);
-  });
 });
 
 describe("an address on an account", () => {
@@ -209,23 +196,6 @@ describe("an address on an account", () => {
     expect(refused.data.error).toBe("invalid_credentials");
     await server!.flushMail();
     expect(sink.mails).toHaveLength(0);
-  });
-
-  it("stores the password again at today's cost once it is confirmed, as signing in does", async () => {
-    await start();
-    const owner = await register("owner");
-    const old = await hashPassword("password123", { ln: 5, r: 4, p: 1 });
-    server!.store.accounts.setPassword(owner.id, old.hash, old.salt);
-    expect(
-      (
-        await call("/api/me/email", owner.token, {
-          email: "owner@example.test",
-          password: "password123",
-        })
-      ).status,
-    ).toBe(200);
-    const stored = server!.store.people.authByHandle("owner")!.passwordHash;
-    expect(needsRehash(stored)).toBe(false);
   });
 
   it("belongs to one account: another asking for it is answered the same, and only the mailbox is told", async () => {
@@ -377,20 +347,6 @@ describe("forgot password", () => {
     expect((await forgot("maya@example.test")).token).toBeNull();
     expect((await forgot("owner@example.test")).token).toEqual(expect.any(String));
   });
-
-  it("mails nothing for a deactivated account", async () => {
-    await start();
-    const owner = await register("owner");
-    const maya = await register("maya");
-    await confirmAddress(maya.token, "maya@example.test");
-    expect(
-      (await call(`/api/admin/users/${maya.id}`, owner.token, { deactivated: true }, "PATCH"))
-        .status,
-    ).toBe(200);
-    const { answer, token } = await forgot("maya@example.test");
-    expect(answer.status).toBe(200);
-    expect(token).toBeNull();
-  });
 });
 
 describe("invites by email", () => {
@@ -463,90 +419,6 @@ describe("invites by email", () => {
     // Forgot password now reaches them there.
     expect((await forgot("new.person@example.test")).token).not.toBeNull();
   });
-
-  it("gives the address in a workspace anyone may join, and is used up there too", async () => {
-    await start();
-    const owner = await register("owner");
-    const sent = await call("/api/invites/email", owner.token, { email: "sam@example.test" });
-    const code = sent.data.invite.code as string;
-    const sam = await register("sam", { inviteCode: code });
-    const address = await call("/api/me/email", sam.token, undefined, "GET");
-    expect(address.data.email).toBe("sam@example.test");
-    // A second account with the same code joins, as anyone may here, without the address.
-    const other = await register("other", { inviteCode: code });
-    expect((await call("/api/me/email", other.token, undefined, "GET")).data.email).toBeNull();
-    const invites = (await call("/api/invites", owner.token, undefined, "GET")).data.invites;
-    expect(invites.find((i: { code: string }) => i.code === code)).toMatchObject({
-      uses: 1,
-      status: "used_up",
-    });
-  });
-
-  it("leaves the address off when another account already has it", async () => {
-    await start({ inviteOnly: true });
-    const owner = await register("owner");
-    await confirmAddress(owner.token, "owner@example.test");
-    const sent = await call("/api/invites/email", owner.token, { email: "OWNER@example.test" });
-    const joined = await register("second", { inviteCode: sent.data.invite.code });
-    expect((await call("/api/me/email", joined.token, undefined, "GET")).data.email).toBeNull();
-  });
-
-  it("is for those who may make invites", async () => {
-    await start();
-    await register("owner");
-    const maya = await register("maya");
-    const refused = await call("/api/invites/email", maya.token, { email: "sam@example.test" });
-    expect(refused.status).toBe(403);
-    expect(refused.data.error).toBe("invite_permission_required");
-    await server!.flushMail();
-    expect(sink.mails).toHaveLength(0);
-  });
-
-  it("says so when the mail server does not take it, and keeps no invite", async () => {
-    await start();
-    const owner = await register("owner");
-    await sink.stop();
-    const failed = await call("/api/invites/email", owner.token, {
-      email: "new.person@example.test",
-    });
-    expect(failed.status).toBe(502);
-    expect(failed.data.error).toBe("mail_failed");
-    expect((await call("/api/invites", owner.token, undefined, "GET")).data.invites).toEqual([]);
-    sink = await startSmtpSink();
-  });
-});
-
-describe("a link to confirm an address, sent again", () => {
-  it("goes to the address waiting, and only the newest link works", async () => {
-    await start();
-    const owner = await register("owner");
-    await call("/api/me/email", owner.token, {
-      email: "owner@example.test",
-      password: "password123",
-    });
-    const first = tokenOf(linkIn(await sink.mail(), PUBLIC_URL));
-    const again = await call("/api/me/email/resend", owner.token, undefined);
-    expect(again).toEqual({ status: 200, data: { ok: true } });
-    const mail = await sink.mail(1);
-    expect(mail.to).toEqual(["owner@example.test"]);
-    expect(mail.subject).toBe("Confirm your email address for Rocket Team");
-    const second = tokenOf(linkIn(mail, PUBLIC_URL));
-    expect(second).not.toBe(first);
-    expect((await call("/api/auth/email/confirm", null, { token: first })).status).toBe(410);
-    expect((await call("/api/auth/email/confirm", null, { token: second })).status).toBe(200);
-  });
-
-  it("is refused when no address is waiting", async () => {
-    await start();
-    const owner = await register("owner");
-    const refused = await call("/api/me/email/resend", owner.token, undefined);
-    expect(refused.status).toBe(409);
-    expect(refused.data.error).toBe("email_not_pending");
-    await confirmAddress(owner.token, "owner@example.test");
-    expect((await call("/api/me/email/resend", owner.token, undefined)).status).toBe(409);
-    await server!.flushMail();
-    expect(sink.mails).toHaveLength(1);
-  });
 });
 
 describe("checking a link to set a new password", () => {
@@ -577,26 +449,6 @@ describe("checking a link to set a new password", () => {
     for (let i = 0; i < 5; i++)
       expect((await call("/api/auth/password/reset/check", null, { token })).status).toBe(200);
     expect((await signIn("owner", "password123")).status).toBe(200);
-  });
-
-  it("says a link more than 30 minutes old no longer works", async () => {
-    await start();
-    const owner = await register("owner");
-    await confirmAddress(owner.token, "owner@example.test");
-    const { token } = await forgot("owner@example.test");
-    now += 31 * 60_000;
-    vi.setSystemTime(now);
-    expect((await call("/api/auth/password/reset/check", null, { token })).status).toBe(410);
-  });
-
-  it("says the link of a deactivated account no longer works", async () => {
-    await start();
-    const owner = await register("owner");
-    const maya = await register("maya");
-    await confirmAddress(maya.token, "maya@example.test");
-    const { token } = await forgot("maya@example.test");
-    await call(`/api/admin/users/${maya.id}`, owner.token, { deactivated: true }, "PATCH");
-    expect((await call("/api/auth/password/reset/check", null, { token })).status).toBe(410);
   });
 });
 

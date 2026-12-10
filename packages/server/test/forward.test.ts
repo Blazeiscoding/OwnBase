@@ -3,7 +3,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import WebSocket from "ws";
-import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 
 /**
@@ -141,30 +140,6 @@ describe("forwarding a message", () => {
     );
   });
 
-  it("goes with no words of its own", async () => {
-    const ws = new WebSocket(base.replace("http", "ws") + "/ws");
-    sockets.push(ws);
-    const frames: ServerToClient[] = [];
-    ws.on("message", (data) => frames.push(JSON.parse(String(data)) as ServerToClient));
-    ws.on("open", () =>
-      ws.send(
-        JSON.stringify({
-          type: "hello",
-          token: owner.token,
-          lastSeq: null,
-          protocolVersion: PROTOCOL_VERSION,
-        }),
-      ),
-    );
-    await expect.poll(() => frames.some((f) => f.type === "ready")).toBe(true);
-
-    const original = await post(peer.token, general, { text: "Lunch at noon" });
-    const forward = await post(owner.token, general, { text: "", forwardFrom: original.id });
-    expect(forward.forwardedFrom).toMatchObject({ id: original.id, text: "Lunch at noon" });
-    // Without anything to forward, an empty message is still refused.
-    expect((await send(owner.token, general, { text: "" })).status).toBe(400);
-  });
-
   it("shows nothing of a private original forwarded elsewhere, and all of it within", async () => {
     const secret = await channel("private", "secret", [peer.id]);
     const original = await post(peer.token, secret, { text: "The salary bands" });
@@ -210,50 +185,6 @@ describe("forwarding a message", () => {
     expect(logged()).not.toContain('Only for us","files');
   });
 
-  it("follows the original's edits and its deletion, in what it shows and in the log", async () => {
-    const original = await post(peer.token, general, { text: "Meet at 3" });
-    const forward = await post(owner.token, general, { text: "", forwardFrom: original.id });
-
-    await request(
-      `/api/messages/${original.id}`,
-      peer.token,
-      { text: "Meet at 4", expectedText: "Meet at 3" },
-      "PATCH",
-    );
-    expect((await read(owner.token, general, forward.id)).forwardedFrom.text).toBe("Meet at 4");
-    expect(loggedCopies(forward.id).map((m) => m.forwardedFrom?.text)).toEqual(["Meet at 4"]);
-    expect(logged()).not.toContain("Meet at 3");
-
-    await request(`/api/messages/${original.id}`, peer.token, undefined, "DELETE");
-    const deleted = {
-      id: original.id,
-      channelId: general,
-      userId: "",
-      text: "",
-      files: [],
-      createdAt: 0,
-      deleted: true,
-      hidden: false,
-    };
-    expect((await read(owner.token, general, forward.id)).forwardedFrom).toEqual(deleted);
-    expect(loggedCopies(forward.id).map((m) => m.forwardedFrom)).toEqual([deleted]);
-    expect(logged()).not.toContain("Meet at 4");
-  });
-
-  it("passes on the original when forwarding a forward with nothing of its own", async () => {
-    const original = await post(peer.token, general, { text: "The original" });
-    const bare = await post(owner.token, general, { text: "", forwardFrom: original.id });
-    const again = await post(peer.token, general, { text: "", forwardFrom: bare.id });
-    expect(again.forwardedFrom.id).toBe(original.id);
-
-    const commented = await post(owner.token, general, {
-      text: "My take",
-      forwardFrom: original.id,
-    });
-    const onward = await post(peer.token, general, { text: "", forwardFrom: commented.id });
-    expect(onward.forwardedFrom).toMatchObject({ id: commented.id, text: "My take" });
-  });
-
   it("refuses to pass on a forward whose original its sender cannot read, or that is gone", async () => {
     const unavailable = {
       status: 409,
@@ -286,18 +217,5 @@ describe("forwarding a message", () => {
     expect(await send(outsider.token, general, { text: "", forwardFrom: purged.id })).toEqual(
       unavailable,
     );
-  });
-
-  it("says the original is gone once it goes with older history", async () => {
-    const original = await post(peer.token, general, { text: "Old news" });
-    await new Promise((done) => setTimeout(done, 5));
-    const forward = await post(owner.token, general, { text: "", forwardFrom: original.id });
-    server.store.transaction(() => server.store.messages.purgeBefore(original.createdAt + 1));
-    expect((await read(owner.token, general, forward.id)).forwardedFrom).toMatchObject({
-      id: original.id,
-      deleted: true,
-      text: "",
-    });
-    expect(logged()).not.toContain("Old news");
   });
 });

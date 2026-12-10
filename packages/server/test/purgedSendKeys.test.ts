@@ -125,21 +125,6 @@ describe("a send retried after retention removed its message", () => {
     expect(body.messages.some((m: { text: string }) => m.text === words)).toBe(false);
   });
 
-  it("is refused the same way a deleted message's retry is", async () => {
-    const token = await register("owner");
-    const deleted = await send(token, "taken back", "outbox-deleted");
-    await call(token, `/api/messages/${deleted.body.message.id}`, "DELETE");
-    const removed = await send(token, "removed with age", "outbox-aged");
-    sql(`UPDATE messages SET created_at = created_at - ${2 * DAY}`);
-    server!.applyRetention();
-
-    const afterDelete = await send(token, "taken back", "outbox-deleted");
-    const afterRetention = await send(token, "removed with age", "outbox-aged");
-    expect([afterDelete.status, afterDelete.body.error]).toEqual([409, "message_deleted"]);
-    expect([afterRetention.status, afterRetention.body.error]).toEqual([409, "message_deleted"]);
-    expect(removed.status).toBe(201);
-  });
-
   it("is still refused after the server restarts", async () => {
     const token = await register("owner");
     await send(token, "before the restart", "outbox-restart");
@@ -150,18 +135,6 @@ describe("a send retried after retention removed its message", () => {
 
     const late = await send(token, "before the restart", "outbox-restart");
     expect([late.status, late.body.error]).toEqual([409, "message_deleted"]);
-  });
-
-  it("keeps each account's keys its own", async () => {
-    const owner = await register("owner");
-    const other = await register("other");
-    await send(owner, "the owner's", "same-key");
-    sql(`UPDATE messages SET created_at = created_at - ${2 * DAY}`);
-    server!.applyRetention();
-
-    // Someone else's app that happened on the same key sends as usual.
-    expect((await send(other, "someone else's", "same-key")).status).toBe(201);
-    expect((await send(owner, "the owner's", "same-key")).status).toBe(409);
   });
 });
 

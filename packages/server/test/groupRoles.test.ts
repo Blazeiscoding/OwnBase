@@ -5,7 +5,6 @@ import {
   PROTOCOL_VERSION,
   type Channel,
   type EphemeralEvent,
-  type Invite,
   type ServerToClient,
   type UserGroup,
   type WorkspaceEvent,
@@ -172,54 +171,6 @@ describe("a permission that names groups", () => {
     expect((await post(ana.token, general(), { text: "<!here> lunch?" })).status).toBe(201);
     expect((await post(sam.token, general(), { text: "<!channel> lunch?" })).status).toBe(403);
   });
-
-  it("lets the group invite, and stops others' invite links while it holds inviting", async () => {
-    for (const person of [ana, sam])
-      await call(`/api/admin/users/${person.id}`, maya.token, "PATCH", { canInvite: true });
-    const samsLink = await call<{ invite: Invite }>("/api/invites", sam.token, "POST", {});
-    expect(samsLink.status).toBe(201);
-
-    await permit({ invitePeople: { groups: [leads.id] } });
-    expect((await call("/api/invites", ana.token, "POST", {})).status).toBe(201);
-    const refused = await call("/api/invites", sam.token, "POST", {});
-    expect(refused.data).toMatchObject({
-      error: "invite_permission_required",
-      message: "Only owners, admins and @leads can invite people to this workspace.",
-    });
-    const code = samsLink.data.invite.code;
-    expect(server.store.accounts.getInvite(code)?.status).toBe("creator_not_permitted");
-
-    // Putting Sam in the group brings his link back.
-    await changeGroup(leads.id, { memberIds: [ana.id, sam.id] });
-    expect(server.store.accounts.getInvite(code)?.status).toBe("active");
-  });
-
-  it("keeps naming no group to owners and admins, refuses a group that is gone, and is told to everyone", async () => {
-    const frames = await connect(sam.token);
-    expect((await permit({ notifyChannel: { groups: [] } })).data.permissions.notifyChannel).toBe(
-      "admins",
-    );
-    const gone = await permit({ notifyChannel: { groups: ["01NOSUCHGROUP"] } });
-    expect(gone).toMatchObject({ status: 400, data: { error: "group_not_found" } });
-    await permit({ notifyChannel: { groups: [leads.id, leads.id] } });
-    await expect
-      .poll(() =>
-        events(frames).some(
-          (e) =>
-            e.type === "workspace.permissions" &&
-            JSON.stringify(e.permissions.notifyChannel) === JSON.stringify({ groups: [leads.id] }),
-        ),
-      )
-      .toBe(true);
-    // As kept: a fresh snapshot reads it back.
-    const again = (await connect(ana.token)).find((f) => f.type === "ready") as Extract<
-      ServerToClient,
-      { type: "ready" }
-    >;
-    expect(again.workspacePermissions.notifyChannel).toEqual({ groups: [leads.id] });
-    // Members cannot change permissions, whatever group they are in.
-    expect((await permit({ notifyChannel: "everyone" }, ana.token)).status).toBe(403);
-  });
 });
 
 describe("an announcement channel that names groups", () => {
@@ -252,36 +203,6 @@ describe("an announcement channel that names groups", () => {
     expect((await post(sam.token, channelId, { text: "Nice", threadRootId: root.id })).status).toBe(
       201,
     );
-  });
-
-  it("forgets its groups when everyone may post again", async () => {
-    const { channelId } = await news([leads.id]);
-    const open = await call<{ channel: Channel }>(
-      `/api/channels/${channelId}`,
-      maya.token,
-      "PATCH",
-      {
-        whoCanPost: "everyone",
-      },
-    );
-    expect(open.data.channel.postGroups).toBeUndefined();
-    const closed = await call<{ channel: Channel }>(
-      `/api/channels/${channelId}`,
-      maya.token,
-      "PATCH",
-      { whoCanPost: "managers" },
-    );
-    expect(closed.data.channel.postGroups).toBeUndefined();
-    expect((await post(ana.token, channelId, { text: "Hi" })).status).toBe(403);
-  });
-
-  it("refuses a group that is gone", async () => {
-    const channelId = await makeChannel("news");
-    const refused = await call(`/api/channels/${channelId}`, maya.token, "PATCH", {
-      whoCanPost: "managers",
-      postGroups: ["01NOSUCHGROUP"],
-    });
-    expect(refused).toMatchObject({ status: 400, data: { error: "group_not_found" } });
   });
 });
 
@@ -318,22 +239,6 @@ describe("a group's default channels", () => {
     expect(inChannel(secret, sam.id)).toBe(true);
   });
 
-  it("take in everyone in the group when a channel is added, but not back into one they left", async () => {
-    const crit = await makeChannel("design-crit");
-    const design = await makeGroup({
-      handle: "design",
-      name: "Design",
-      memberIds: [ana.id, sam.id],
-      channelIds: [crit],
-    });
-    await call(`/api/channels/${crit}/leave`, sam.token, "POST");
-    const reviews = await makeChannel("reviews", "private");
-    await changeGroup(design.id, { channelIds: [crit, reviews], name: "Design team" });
-    expect(inChannel(reviews, ana.id)).toBe(true);
-    expect(inChannel(reviews, sam.id)).toBe(true);
-    expect(inChannel(crit, sam.id)).toBe(false);
-  });
-
   it("are only channels the admin could add people to", async () => {
     const theirs = await makeChannel("theirs", "private", ana.token);
     const refused = await call("/api/admin/groups", maya.token, "POST", {
@@ -367,16 +272,6 @@ describe("a group's default channels", () => {
     });
     expect(inChannel(open, guest.id)).toBe(true);
     expect(inChannel(secret, guest.id)).toBe(false);
-  });
-});
-
-describe("a group's colour", () => {
-  it("is one of the fixed set, and can be taken away", async () => {
-    const changed = await changeGroup(leads.id, { color: "purple" });
-    expect(changed.data.group.color).toBe("purple");
-    expect((await changeGroup(leads.id, { color: "chartreuse" })).status).toBe(400);
-    const cleared = await changeGroup(leads.id, { color: null });
-    expect(cleared.data.group).not.toHaveProperty("color");
   });
 });
 

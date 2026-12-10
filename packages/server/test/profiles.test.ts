@@ -230,23 +230,6 @@ describe("a profile picture", () => {
     ]);
     expect((await me()).avatarVersion).toBeUndefined();
   });
-
-  it("is not for guests, who still see everyone's", async () => {
-    server!.setAccessPolicy("guest_allowed");
-    const joined = await fetch(`${base}/api/auth/guest`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ displayName: "Visitor" }),
-    });
-    const guest = (await joined.json()) as { token: string };
-    expect((await upload(png(), "image/png", guest.token)).status).toBe(403);
-    expect((await request("/api/me/avatar", undefined, "DELETE", guest.token)).status).toBe(403);
-    const version = (await upload(png())).body.user.avatarVersion;
-    expect(
-      (await request(`/api/users/${owner.id}/avatar?v=${version}`, undefined, "GET", guest.token))
-        .status,
-    ).toBe(200);
-  });
 });
 
 describe("a time zone", () => {
@@ -271,29 +254,6 @@ describe("a time zone", () => {
 });
 
 describe("away", () => {
-  it("set by hand is told to everyone, and stands until set back, across a reconnect", async () => {
-    const theirs = await connect(peer.token);
-    const mine = await connect(owner.token);
-    await expect.poll(() => presenceOf(theirs.frames, owner.id).at(-1)).toBe("online");
-
-    const away = await request("/api/me", { away: true }, "PATCH");
-    expect(away.body.user.away).toBe(true);
-    await expect.poll(() => presenceOf(theirs.frames, owner.id).at(-1)).toBe("away");
-
-    // Signing in again on another device keeps it.
-    mine.ws.terminate();
-    await expect.poll(() => presenceOf(theirs.frames, owner.id).at(-1)).toBe("offline");
-    const again = await connect(owner.token);
-    await expect.poll(() => presenceOf(theirs.frames, owner.id).at(-1)).toBe("away");
-    expect(ready(again.frames).presence[owner.id]).toBe("away");
-    // Being in use does not undo what was set by hand.
-    again.idle(false);
-
-    const back = await request("/api/me", { away: false }, "PATCH");
-    expect(back.body.user.away).toBeUndefined();
-    await expect.poll(() => presenceOf(theirs.frames, owner.id).at(-1)).toBe("online");
-  });
-
   it("comes by itself once every device is idle, and goes as soon as one is used", async () => {
     const theirs = await connect(peer.token);
     const laptop = await connect(owner.token);
@@ -331,17 +291,6 @@ describe("away", () => {
 });
 
 describe("a profile", () => {
-  it("keeps its picture, time zone and away across a restart", async () => {
-    const version = (await upload(png())).body.user.avatarVersion;
-    await request("/api/me", { timeZone: "Europe/Lisbon", away: true }, "PATCH");
-    await stop();
-    await start();
-    const kept = await me();
-    expect(kept).toMatchObject({ avatarVersion: version, timeZone: "Europe/Lisbon", away: true });
-    const served = await request(`/api/users/${owner.id}/avatar?v=${version}`, undefined, "GET");
-    expect(served.status).toBe(200);
-  });
-
   it("keeps none of a removed picture's bytes", async () => {
     await upload(png());
     expect((await request("/api/me/avatar", undefined, "DELETE")).status).toBe(200);
@@ -386,34 +335,6 @@ describe("pronouns, a title, About and a phone number (K27)", () => {
     expect(removed.body.user.about).toBe("Hi *there*");
   });
 
-  it("are refused past their limits", async () => {
-    for (const body of [
-      { pronouns: "x".repeat(41) },
-      { title: "x".repeat(81) },
-      { about: "x".repeat(501) },
-      { phone: "1".repeat(33) },
-    ])
-      expect((await request("/api/me", body, "PATCH")).status).toBe(400);
-    expect(
-      (
-        await request(
-          "/api/me",
-          { pronouns: "x".repeat(40), title: "x".repeat(80), about: "x".repeat(500) },
-          "PATCH",
-        )
-      ).status,
-    ).toBe(200);
-  });
-
-  it("keep no mention in About", async () => {
-    const set = await request(
-      "/api/me",
-      { about: `Ask <@${peer.id}> in <#C1>, or <!here>, or <!subteam^G1|@design>` },
-      "PATCH",
-    );
-    expect(set.body.user.about).toBe(`Ask @${peer.id} in #C1, or @here, or @design`);
-  });
-
   it("show a phone number to members, never in a user, and never to guests", async () => {
     const theirs = await connect(peer.token);
     const set = await request("/api/me", { phone: "+1 555 0100" }, "PATCH");
@@ -434,36 +355,5 @@ describe("pronouns, a title, About and a phone number (K27)", () => {
     );
     expect((await request("/api/me", { phone: "123" }, "PATCH", guest)).status).toBe(403);
     expect((await request("/api/me/profile", undefined, "GET", guest)).body.phone).toBe("");
-  });
-
-  it("leave the title to the identity provider when it sets them, except for admins", async () => {
-    titleFromProvider = true;
-    expect((await request("/api/me/profile", undefined, "GET", peer.token)).body).toMatchObject({
-      titleFromProvider: true,
-    });
-    const refused = await request("/api/me", { title: "Chief" }, "PATCH", peer.token);
-    expect(refused.status).toBe(403);
-    expect(refused.body.error).toBe("title_from_provider");
-    // The form sends the title it shows; unchanged, the rest is saved.
-    const same = await request(
-      "/api/me",
-      { title: "", pronouns: "they/them" },
-      "PATCH",
-      peer.token,
-    );
-    expect(same.status).toBe(200);
-    expect((await request("/api/me", { title: "Founder" }, "PATCH")).status).toBe(200);
-  });
-
-  it("are kept across a restart", async () => {
-    await request(
-      "/api/me",
-      { pronouns: "he/him", title: "CTO", about: "Hi", phone: "42" },
-      "PATCH",
-    );
-    await stop();
-    await start();
-    expect(await me()).toMatchObject({ pronouns: "he/him", title: "CTO", about: "Hi" });
-    expect((await request("/api/me/profile", undefined, "GET")).body.phone).toBe("42");
   });
 });

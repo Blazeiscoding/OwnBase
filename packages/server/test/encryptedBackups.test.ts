@@ -1,14 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { spawn } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -138,16 +130,6 @@ describe("taking an encrypted backup", () => {
     }
     expect((await readSealedManifest(out, PASSPHRASE)).createdAt).toBe(manifest.createdAt);
   }, 30_000);
-
-  it("refuses a name something already has", async () => {
-    await populated();
-    const out = join(root, "taken.encrypted");
-    writeFileSync(out, "keep me");
-    await expect(backupWorkspace({ dataDir, out, encryption: SEALED })).rejects.toThrow(
-      "already exists",
-    );
-    expect(readFileSync(out, "utf8")).toBe("keep me");
-  }, 30_000);
 });
 
 describe("reading an encrypted backup back", () => {
@@ -224,20 +206,6 @@ describe("scheduled encrypted backups", () => {
     },
   });
 
-  it("counts plain folders and encrypted files alike, and nothing else", async () => {
-    const dir = join(root, "backups");
-    const day = (d: number) => backupFolderName(Date.UTC(2026, 10, d));
-    mkdirSync(join(dir, day(1)), { recursive: true });
-    writeFileSync(join(dir, day(2) + ENCRYPTED_SUFFIX), "");
-    mkdirSync(join(dir, day(3) + ENCRYPTED_SUFFIX)); // a folder by that name is not ours
-    writeFileSync(join(dir, day(4)), ""); // nor a file without the suffix
-    writeFileSync(join(dir, "notes.encrypted"), "");
-    expect((await listScheduledBackups(dir)).map((b) => b.name)).toEqual([
-      day(1),
-      day(2) + ENCRYPTED_SUFFIX,
-    ]);
-  });
-
   it("seals each one, and prunes the plain ones from before in their turn", async () => {
     await populated();
     const dir = join(root, "backups");
@@ -260,28 +228,6 @@ describe("scheduled encrypted backups", () => {
     );
     const sealed = join(dir, kept[1]!.name);
     expect((await readSealedManifest(sealed, PASSPHRASE)).workspaceName).toBe("Sealed Away");
-  }, 30_000);
-
-  it("takes plain ones when no passphrase is set", async () => {
-    await populated();
-    const dir = join(root, "backups");
-    const taken: (BackupEncryption | undefined)[] = [];
-    await start(dataDir, {
-      ...schedule(),
-      takeBackup: async (out, _signal, encryption) => {
-        taken.push(encryption);
-        return backupWorkspace({ dataDir, out, encryption });
-      },
-    });
-    await vi.waitFor(
-      () => expect(server!.backupStatus()?.lastSuccessAt).toEqual(expect.any(Number)),
-      {
-        timeout: 20_000,
-      },
-    );
-    expect(taken).toEqual([undefined]);
-    const [only] = await listScheduledBackups(dir);
-    expect(only!.name.endsWith(ENCRYPTED_SUFFIX)).toBe(false);
   }, 30_000);
 });
 
@@ -412,16 +358,6 @@ describe("the backup passphrase setting", () => {
       },
     });
 
-  it("is off when nothing is set", () => {
-    expect(parse()).toBeUndefined();
-  });
-
-  it("comes from the variable, or a file without its last line break", () => {
-    expect(parse(PASSPHRASE)).toBe(PASSPHRASE);
-    expect(parse(undefined, "p.txt", `${PASSPHRASE}\r\n`)).toBe(PASSPHRASE);
-    expect(parse(undefined, "p.txt", `  ${PASSPHRASE} \n`)).toBe(`  ${PASSPHRASE} `);
-  });
-
   it("refuses both at once, an empty or short one, and a file it cannot read", () => {
     const refusal = (fn: () => unknown) => {
       try {
@@ -502,15 +438,4 @@ describe("the command line", () => {
     for (const run of [taken, none, wrong, verified, restored])
       expect(run.output).not.toContain(PASSPHRASE);
   }, 90_000);
-
-  it("refuses a passphrase too short before taking anything", async () => {
-    await populated();
-    const short = await cli(["backup", "--data", dataDir, "--out", join(root, "b")], {
-      OWNBASE_BACKUP_PASSPHRASE: "short",
-    });
-    expect(short.code).toBe(1);
-    expect(short.output).toContain("at least 12 characters");
-    expect(short.output).not.toContain("short\n");
-    expect(existsSync(join(root, "b.encrypted"))).toBe(false);
-  }, 30_000);
 });

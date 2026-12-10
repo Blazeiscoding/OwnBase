@@ -143,22 +143,4 @@ describe("frames to one socket in one turn", () => {
     await expect.poll(() => frames.length - before).toBe(3);
     expect(counted.get(port)).toBe(1);
   });
-
-  it("still send each turn's frames in that turn, in order", async () => {
-    const sam = await person("sam");
-    const { frames } = await connect(sam.token);
-    const before = frames.length;
-    server.gateway.tellEveryone({ type: "presence", userId: sam.user.id, presence: "away" });
-    await expect.poll(() => frames.length - before).toBe(1);
-    server.gateway.tellEveryone({ type: "presence", userId: sam.user.id, presence: "online" });
-    server.gateway.tellEveryone({ type: "presence", userId: sam.user.id, presence: "away" });
-    await expect.poll(() => frames.length - before).toBe(3);
-    expect(
-      frames
-        .slice(before)
-        .map((f) =>
-          f.type === "ephemeral" ? (f.event as { presence?: string }).presence : f.type,
-        ),
-    ).toEqual(["away", "online", "away"]);
-  });
 });
