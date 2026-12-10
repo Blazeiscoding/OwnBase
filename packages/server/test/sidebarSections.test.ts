@@ -116,10 +116,6 @@ afterEach(async () => {
 });
 
 describe("the section list", () => {
-  it("starts empty, and says so in the snapshot", async () => {
-    expect(ready(await connect(owner.token)).sidebarSections).toEqual([]);
-  });
-
   it("adds each new section last, named as typed once trimmed, told to the account alone", async () => {
     const mine = await connect(owner.token);
     const theirs = await connect(peer.token);

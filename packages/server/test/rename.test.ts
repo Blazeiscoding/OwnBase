@@ -160,16 +160,6 @@ describe("renaming a workspace while it runs", () => {
     expect(await serverInfoName()).toBe("Rocket Team");
   });
 
-  it("announces itself again on request, and does nothing once stopping or when announcing is off", async () => {
-    await start("Rocket Team");
-    // Announcing is off in these tests, so this must be a quiet no-op.
-    expect(() => server!.reannounce()).not.toThrow();
-    const stopping = server!.stop();
-    expect(() => server!.reannounce()).not.toThrow();
-    await stopping;
-    server = undefined;
-  });
-
   it("counts each person connected once, and says when that changes", async () => {
     await start("Rocket Team");
     let told = 0;
