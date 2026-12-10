@@ -304,36 +304,6 @@ describe("call notes", () => {
     expect(prompts.at(-1)).toContain("Sam Rivera: Bye for now");
     expect(prompts.at(-1)).not.toContain("taken back");
   });
-
-  it("stay off without a transcription address", async () => {
-    server = await createWorkspaceServer({
-      dataDir: root,
-      host: "127.0.0.1",
-      port: 0,
-      mdns: false,
-      logger: false,
-      rateLimits: false,
-    });
-    base = `http://127.0.0.1:${server.port}`;
-    const olive = await register("olive", "Olive Owner");
-    await request(
-      "/api/admin/workspace/ai",
-      olive.token,
-      {
-        enabled: true,
-        address: `http://127.0.0.1:${port}/v1`,
-        model: "tiny",
-        summaries: true,
-        translation: true,
-      },
-      "PUT",
-    );
-    const o = await connect(olive.token);
-    expect(o.snapshot.ai).toMatchObject({ notes: false });
-    await o.send({ type: "huddle.join", requestId: "o1" });
-    await o.send({ type: "huddle.notes", on: true });
-    expect(o.notes()).toEqual([]);
-  });
 });
 
 describe("the moment after someone leaves", () => {

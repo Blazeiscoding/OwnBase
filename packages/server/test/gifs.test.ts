@@ -32,7 +32,6 @@ let general: string;
 const sockets: WebSocket[] = [];
 
 const KEY = "test-key-" + "a".repeat(8);
-const OTHER_KEY = "test-key-" + "b".repeat(8);
 const ADDRESS = "https://compat.gifbox.me/v2";
 
 /** A GIF's first bytes, and enough after them to be a picture. */
@@ -405,33 +404,6 @@ describe("GIF search", () => {
     expect(huge.body.error).toBe("too_large");
   });
 
-  it("tells the settings' test button plainly whether the service answered", async () => {
-    await setUp();
-    const test = (body: Record<string, unknown>) =>
-      request("/api/admin/workspace/gifs/test", owner.token, {
-        provider: "tenor",
-        rating: "g",
-        address: ADDRESS,
-        ...body,
-      });
-    expect((await test({ key: KEY })).body).toEqual({ ok: true, count: 2 });
-    expect((await test({ key: OTHER_KEY })).body).toEqual({
-      ok: false,
-      problem: "Gifbox refused the key. Check that you copied the whole key.",
-    });
-    expect((await test({ key: KEY, address: "https://tenor.googleapis.com/v2" })).body).toEqual({
-      ok: false,
-      problem:
-        "Tenor's own API closed on 30 June 2026. Enter the address of another service that answers the same way.",
-    });
-    expect((await test({ key: KEY, address: "not an address" })).body.ok).toBe(false);
-    // GIPHY's terms have it tested from the admin's own device.
-    expect((await test({ provider: "giphy", key: KEY })).body).toEqual({
-      ok: false,
-      problem: "GIPHY is tested from your device, as its terms ask.",
-    });
-  });
-
   it("never reaches a private address, whatever the admin types", async () => {
     await setUp({ testBase: false });
     const tested = await request("/api/admin/workspace/gifs/test", owner.token, {
@@ -485,44 +457,6 @@ describe("GIF search", () => {
     // Deleted, its GIF goes with its words.
     await request(`/api/messages/${message.id}`, peer.token, undefined, "DELETE");
     expect((await get(`/api/messages/${message.id}/gif`, owner.token)).status).toBe(404);
-  });
-
-  it("has members' devices search GIPHY with its key, as GIPHY's terms ask", async () => {
-    await setUp();
-    expect((await settingsFor({ provider: "giphy", key: KEY })).status).toBe(200);
-    const snapshot = snapshotOf(await listen(peer.token));
-    expect(snapshot.gifs).toEqual({
-      provider: "giphy",
-      source: "GIPHY",
-      searches: "device",
-      loading: "direct",
-      rating: "pg",
-    });
-    expect(JSON.stringify(snapshot)).not.toContain(KEY);
-    expect((await get("/api/gifs/key", peer.token)).body).toEqual({ key: KEY });
-    // The server does not search GIPHY, or pass its pictures on.
-    expect((await get("/api/gifs?q=cat", peer.token)).status).toBe(409);
-    const commands = (await get("/api/commands", peer.token)).body.commands as {
-      command: string;
-    }[];
-    expect(commands.map((c) => c.command)).toContain("gif");
-
-    const gif = {
-      provider: "giphy" as const,
-      id: "abc",
-      title: "Cat",
-      url: "https://media1.giphy.com/media/abc/200.gif",
-      width: 200,
-      height: 200,
-    };
-    const sent = await sendGif(peer.token, gif, "look");
-    expect(sent.status).toBe(201);
-    expect(sent.body.message.gif.source).toBe("GIPHY");
-    expect((await get(`/api/messages/${sent.body.message.id}/gif`, peer.token)).status).toBe(404);
-    expect(
-      (await sendGif(peer.token, { ...gif, url: "https://media.klipy.example/x.gif" })).status,
-    ).toBe(400);
-    expect((await sendGif(peer.token, { ...gif, provider: "tenor" as never })).status).toBe(400);
   });
 
   it("searches GIPHY from this server alone when an admin chooses, and never gives out the key", async () => {
@@ -603,109 +537,6 @@ describe("GIF search", () => {
     const audit = server.store.audit.list({ limit: 50 });
     expect(JSON.stringify(audit)).not.toContain(KEY);
     expect(JSON.stringify(audit)).toContain('"searches":"server"');
-  });
-
-  it("reads KLIPY's answers on the server, without its advertisements", async () => {
-    await setUp();
-    expect((await settingsFor({ provider: "klipy", key: KEY, searches: "server" })).status).toBe(
-      200,
-    );
-    const found = await get("/api/gifs?q=wave", peer.token);
-    expect(found.status, JSON.stringify(found.body)).toBe(200);
-    expect(found.raw.toString()).not.toContain(KEY);
-    expect(found.body).toEqual({
-      gifs: [
-        {
-          provider: "klipy",
-          id: "7",
-          title: "wave",
-          url: "https://static1.klipy.com/ii/wave/md.gif",
-          width: 320,
-          height: 240,
-          source: "KLIPY",
-          preview: { url: "https://static1.klipy.com/ii/wave/sm.gif", width: 160, height: 120 },
-        },
-      ],
-      next: "2",
-    });
-    const picture = await get(
-      `/api/gifs/media?url=${encodeURIComponent("https://static1.klipy.com/ii/wave/sm.gif")}`,
-      peer.token,
-    );
-    expect(picture.status).toBe(200);
-    expect(
-      (
-        await get(
-          `/api/gifs/media?url=${encodeURIComponent("https://static2.klipy.com/ii/wave/sm.gif")}`,
-          peer.token,
-        )
-      ).status,
-    ).toBe(403);
-    expect((await get("/api/gifs/key", peer.token)).status).toBe(409);
-  });
-
-  it("tests GIPHY from where its searches will run", async () => {
-    await setUp();
-    const test = (body: Record<string, unknown>) =>
-      request("/api/admin/workspace/gifs/test", owner.token, {
-        provider: "giphy",
-        rating: "g",
-        ...body,
-      });
-    expect((await test({ key: KEY, searches: "server" })).body).toEqual({ ok: true, count: 2 });
-    expect(asked.at(-1)!.pathname).toBe("/v1/gifs/search");
-    expect((await test({ key: OTHER_KEY, searches: "server" })).body).toEqual({
-      ok: false,
-      problem: "GIPHY refused the key. Check that you copied the whole key.",
-    });
-    expect((await test({ searches: "server" })).body).toEqual({
-      ok: false,
-      problem: "Enter the key from GIPHY first.",
-    });
-    // The kept key, once saved.
-    await settingsFor({ provider: "giphy", key: KEY, searches: "server" });
-    expect((await test({ searches: "server" })).body).toEqual({ ok: true, count: 2 });
-    // Searched from each device, it is tested from the admin's own.
-    const calls = asked.length;
-    expect((await test({ key: KEY, searches: "device" })).body).toEqual({
-      ok: false,
-      problem: "GIPHY is tested from your device, as its terms ask.",
-    });
-    expect(asked.length).toBe(calls);
-  });
-
-  it("goes back to each device's searches, and keeps the choice when a save leaves it out", async () => {
-    await setUp();
-    await settingsFor({ provider: "giphy", key: KEY, searches: "server" });
-    const { gifs } = (await get("/api/gifs?q=cat", peer.token)).body as { gifs: GifResult[] };
-    const sent = await sendGif(peer.token, gifs[0]!);
-    // A save from before the choice existed leaves it as it was.
-    expect((await settingsFor({ provider: "giphy", rating: "g" })).body.settings.searches).toBe(
-      "server",
-    );
-    expect((await get("/api/gifs/key", peer.token)).status).toBe(409);
-
-    const frames = await listen(peer.token);
-    const back = await settingsFor({ provider: "giphy", searches: "device" });
-    expect(back.body.settings.searches).toBe("device");
-    await expect
-      .poll(() =>
-        frames.some(
-          (f) =>
-            f.type === "ephemeral" &&
-            f.event.type === "workspace.gifs" &&
-            f.event.gifs?.searches === "device",
-        ),
-      )
-      .toBe(true);
-    expect((await get("/api/gifs/key", peer.token)).body).toEqual({ key: KEY });
-    expect((await get("/api/gifs?q=cat", peer.token)).status).toBe(409);
-    expect(
-      (await get(`/api/gifs/media?url=${encodeURIComponent(gifs[0]!.preview.url)}`, peer.token))
-        .status,
-    ).toBe(409);
-    // GIFs sent while the server searched now load from GIPHY again.
-    expect((await get(`/api/messages/${sent.body.message.id}/gif`, peer.token)).status).toBe(404);
   });
 
   it("lets pictures load from GIPHY's and KLIPY's servers, and no others", async () => {

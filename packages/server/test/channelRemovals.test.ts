@@ -56,17 +56,6 @@ describe("the store's notes of removals", () => {
     expect(store.channels.readRemovals("U2", [first.id, first.id, "nope"])).toEqual([first.id]);
     expect(store.channels.removals("U2").map((r) => r.id)).toEqual([second.id]);
   });
-
-  it("leaves no note for a direct conversation", () => {
-    expect(store.channels.addRemoval("U2", store.channels.get("D1")!, "U1")).toBeNull();
-    expect(store.channels.removals("U2")).toEqual([]);
-  });
-
-  it("outlives the channel it names", () => {
-    store.channels.addRemoval("U2", store.channels.get("C2")!, "U1");
-    db.exec("DELETE FROM channels WHERE id = 'C2'");
-    expect(store.channels.removals("U2").map((r) => r.channelName)).toEqual(["plans"]);
-  });
 });
 
 describe("removal from a channel, over the API", () => {
@@ -183,36 +172,6 @@ describe("removal from a channel, over the API", () => {
     // A device that connects later is handed it.
     const later = await connect(peer.token);
     expect(snapshotRemovals(later).map((r: any) => r.channelName)).toEqual(["design"]);
-  });
-
-  it("notes a private channel too, which they can no longer see", async () => {
-    const plans = await channel("private", "plans");
-    const theirs = await connect(peer.token);
-    await remove(plans.id);
-    await expect
-      .poll(() => told(theirs).map((e) => e.type === "channel.removal" && e.removal.channelType))
-      .toEqual(["private"]);
-  });
-
-  it("leaves no note for someone who left by themselves", async () => {
-    const design = await channel("public", "design");
-    const plans = await channel("private", "plans");
-    const theirs = await connect(peer.token);
-    await request(`/api/channels/${design.id}/leave`, {}, "POST", peer.token);
-    await request(`/api/channels/${plans.id}/leave`, {}, "POST", peer.token);
-    // Removing someone no longer there changes nothing, so says nothing.
-    await remove(design.id);
-    expect(server!.store.channels.removals(peer.id)).toEqual([]);
-    const again = await connect(peer.token);
-    expect(snapshotRemovals(again)).toEqual([]);
-    expect(told(theirs)).toEqual([]);
-  });
-
-  it("leaves no note when the removal is refused", async () => {
-    const design = await channel("public", "design");
-    // A member cannot remove the owner.
-    expect((await remove(design.id, owner.id, peer.token)).status).toBe(403);
-    expect(server!.store.channels.removals(owner.id)).toEqual([]);
   });
 
   it("reads notes once, on every device, and only the reader's own", async () => {

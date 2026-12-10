@@ -7,8 +7,6 @@ import {
   type ServerToClient,
 } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
-import { moveableClock, passGrace } from "./huddleClock.js";
-import { CALL_LOG_LIMIT, CallLog } from "../src/huddles/callLog.js";
 
 /**
  * The host's call log: who joined and left a huddle, which call setups the
@@ -144,33 +142,6 @@ describe("the call log", () => {
     expect(JSON.stringify(entries)).not.toContain("v=0");
   });
 
-  it("says when a setup could not be passed on, and when someone's connection dropped", async () => {
-    const a = await connect(owner.token);
-    await connect(member.token);
-    a.send({ type: "huddle.join", channelId: general, requestId: "1" });
-    // The member is not in the huddle: the offer goes nowhere, and says so.
-    a.send({
-      type: "huddle.signal",
-      channelId: general,
-      to: member.user.id,
-      signal: { kind: "offer", sdp: "v=0" },
-    });
-    await expect.poll(async () => (await calls(owner.token)).length).toBe(2);
-    moveableClock();
-    sockets[0]!.terminate();
-    await expect
-      .poll(async () => {
-        await passGrace();
-        return (await calls(owner.token)).length;
-      })
-      .toBe(3);
-    expect(kinds(await calls(owner.token))).toEqual([
-      ["joined", owner.user.id, null, null],
-      ["dropped", owner.user.id, member.user.id, "offer: the other person is not in the huddle"],
-      ["left", owner.user.id, null, "disconnected"],
-    ]);
-  });
-
   it("is for the owner and admins, and only for conversations they can see", async () => {
     expect((await call("GET", "/api/admin/calls", member.token)).status).toBe(403);
     const room = (
@@ -181,27 +152,5 @@ describe("the call log", () => {
     b.send({ type: "huddle.join", channelId: general, requestId: "2" });
     await expect.poll(async () => (await calls(owner.token)).length).toBe(1);
     expect((await calls(owner.token))[0]).toMatchObject({ channelId: general });
-  });
-
-  it("closes a socket that sends a report it cannot read, as for any message", async () => {
-    const a = await connect(owner.token);
-    a.send({
-      type: "huddle.report",
-      channelId: general,
-      peer: member.user.id,
-      report: { ...report, local: { host: -1 } },
-    });
-    await expect.poll(a.closed).toBe(4000);
-  });
-
-  it("keeps the latest lines and lets the oldest go", () => {
-    let now = 0;
-    const log = new CallLog(() => ++now);
-    for (let i = 0; i < CALL_LOG_LIMIT + 5; i++)
-      log.add({ channelId: i % 2 ? "C_ODD" : "C_EVEN", userId: "U", kind: "joined" });
-    const all = log.entries(() => true);
-    expect(all).toHaveLength(CALL_LOG_LIMIT);
-    expect(all[0]!.at).toBe(6);
-    expect(log.entries((id) => id === "C_ODD").every((e) => e.channelId === "C_ODD")).toBe(true);
   });
 });

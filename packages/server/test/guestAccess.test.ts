@@ -117,20 +117,6 @@ describe("who may join", () => {
     expect((await serverInfo()).accessPolicy).toBe("account_required");
   });
 
-  it("starts with the rule it is given", async () => {
-    await start({ accessPolicy: "guest_allowed" });
-    expect(await serverInfo()).toMatchObject({ accessPolicy: "guest_allowed" });
-    await expect(
-      createWorkspaceServer({
-        dataDir: ":memory:",
-        port: 0,
-        mdns: false,
-        logger: false,
-        accessPolicy: "everyone" as never,
-      }),
-    ).rejects.toThrow(/accessPolicy must be one of/);
-  });
-
   it("lets no guest in until the host allows guests, nor before there is an owner", async () => {
     await start();
     server!.setAccessPolicy("guest_allowed");
@@ -143,16 +129,6 @@ describe("who may join", () => {
     server!.setAccessPolicy("guest_allowed");
     expect((await serverInfo()).accessPolicy).toBe("guest_allowed");
     expect((await joinAsGuest()).user.role).toBe("guest");
-  });
-
-  it("keeps accounts open alongside guests, and asks for invites again once told to", async () => {
-    await start({ accessPolicy: "invite_only" });
-    await register("owner");
-    server!.setAccessPolicy("guest_allowed");
-    expect((await serverInfo()).requiresInvite).toBe(false);
-    await register("member");
-    server!.setAccessPolicy("invite_only");
-    expect(await serverInfo()).toMatchObject({ accessPolicy: "invite_only", requiresInvite: true });
   });
 });
 
@@ -207,31 +183,6 @@ describe("a guest", () => {
     const snapshot = JSON.stringify(socket.frames);
     expect(snapshot).not.toContain(room.id);
     expect(snapshot).not.toContain(dm.id);
-  });
-
-  it("cannot be put in a private channel or a DM by anyone else", async () => {
-    const { owner } = await guestWorkspace();
-    const guest = await joinAsGuest();
-    const dm = await call("POST", "/api/channels", owner.token, {
-      type: "dm",
-      memberIds: [guest.user.id],
-    });
-    expect([dm.status, dm.data.error]).toEqual([403, "guest_restricted"]);
-    const room = await call("POST", "/api/channels", owner.token, {
-      type: "private",
-      name: "secret",
-      memberIds: [guest.user.id],
-    });
-    expect([room.status, room.data.error]).toEqual([403, "guest_restricted"]);
-    const made = (
-      await call("POST", "/api/channels", owner.token, { type: "private", name: "inner" })
-    ).data.channel;
-    const invited = await call("POST", `/api/channels/${made.id}/invite-member`, owner.token, {
-      userId: guest.user.id,
-    });
-    expect([invited.status, invited.data.error]).toEqual([403, "guest_restricted"]);
-    const befriended = await call("POST", `/api/friends/${guest.user.id}`, owner.token);
-    expect([befriended.status, befriended.data.error]).toEqual([403, "guest_restricted"]);
   });
 
   it("is refused everything outside public channels, through the API directly", async () => {

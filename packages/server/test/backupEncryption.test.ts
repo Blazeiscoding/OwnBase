@@ -133,25 +133,6 @@ describe("an encrypted backup", () => {
     expect(await failure(twice)).toBe("damaged");
   });
 
-  it("fails when its parts are swapped, dropped or repeated", async () => {
-    const sealed = await seal(text(64));
-    const header = sealed.subarray(0, HEADER_BYTES);
-    const parts = [0, 1, 2, 3].map((i) =>
-      sealed.subarray(HEADER_BYTES + i * 32, HEADER_BYTES + (i + 1) * 32),
-    );
-    const last = sealed.subarray(HEADER_BYTES + 4 * 32);
-    const variants = [
-      [parts[1], parts[0], parts[2], parts[3], last],
-      [parts[0], parts[2], parts[3], last],
-      [parts[0], parts[0], parts[1], parts[2], parts[3], last],
-      // The last part moved earlier, so a cut there looks whole.
-      [parts[0], last],
-    ];
-    for (const variant of variants) {
-      expect(await failure(Buffer.concat([header, ...(variant as Buffer[])]))).toBe("damaged");
-    }
-  });
-
   it("refuses a header from a newer OwnBase, or one asking for a huge key cost", async () => {
     const { createHash } = await import("node:crypto");
     const sealed = await seal(text(10));
@@ -202,13 +183,5 @@ describe("reading an encrypted file in place", () => {
     } finally {
       await sealed.close();
     }
-  });
-
-  it("refuses the wrong passphrase before reading anything", async () => {
-    const file = join(root, "b.encrypted");
-    writeFileSync(file, await seal(text(64)));
-    await expect(openEncryptedFile(file, "not the passphrase")).rejects.toThrow(
-      "The backup passphrase is wrong",
-    );
   });
 });

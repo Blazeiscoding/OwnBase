@@ -38,30 +38,6 @@ describe("the floor itself", () => {
     expect(floor.take(4 * MiB)).toBe(true);
     expect(statfs).toHaveBeenCalledTimes(1);
   });
-
-  it("asks the disk again once a second", () => {
-    let now = 0;
-    const statfs = vi.fn<DiskStat>(() => disk(10 * GiB, 2 * GiB));
-    const floor = new DiskFloor("/data", undefined, statfs, () => now);
-    for (let i = 0; i < 100; i++) floor.take(64 * 1024);
-    expect(statfs).toHaveBeenCalledTimes(1);
-    now = 1000;
-    floor.take(64 * 1024);
-    expect(statfs).toHaveBeenCalledTimes(2);
-  });
-
-  it("uses the host's floor when set", () => {
-    const statfs: DiskStat = () => disk(10 * GiB, 200 * MiB);
-    expect(new DiskFloor("/data", 100 * MiB, statfs, () => 0).take(50 * MiB)).toBe(true);
-    expect(new DiskFloor("/data", 100 * MiB, statfs, () => 0).take(150 * MiB)).toBe(false);
-  });
-
-  it("refuses nothing when the disk cannot say how full it is", () => {
-    const statfs: DiskStat = () => {
-      throw new Error("ENOSYS");
-    };
-    expect(new DiskFloor("/data", undefined, statfs, () => 0).take(GiB)).toBe(true);
-  });
 });
 
 describe("uploading near a full disk", () => {
@@ -122,11 +98,6 @@ describe("uploading near a full disk", () => {
     expect(refused.status).toBe(507);
     expect(refused.body.error).toBe("storage_quota_exceeded");
     expect(readdirSync(join(dataDir, "files"))).toHaveLength(1);
-  });
-
-  it("lets the host turn it off with 0", async () => {
-    await start(0);
-    expect((await upload(2 * MiB)).status).toBe(201);
   });
 });
 

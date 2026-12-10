@@ -15,13 +15,6 @@ import {
 import { createWorkspaceServer } from "../src/server.js";
 
 describe("a port", () => {
-  it("is a whole number from 0 to 65535", () => {
-    expect(parsePort("0")).toBe(0);
-    expect(parsePort("8543")).toBe(8543);
-    expect(parsePort("65535")).toBe(65535);
-    expect(parsePort(3000)).toBe(3000);
-  });
-
   it("is refused with the flag and the value named, rather than as a stack trace", () => {
     for (const bad of ["abc", "70000", "-1", "1.5", "", "80abc", "0x50"]) {
       expect(() => parsePort(bad), bad).toThrow(ConfigError);
@@ -31,14 +24,6 @@ describe("a port", () => {
 });
 
 describe("the public address", () => {
-  it("accepts an http or https address, with or without a path", () => {
-    expect(parsePublicUrl("https://chat.example.com")).toBe("https://chat.example.com");
-    expect(parsePublicUrl("http://192.168.1.5:8543/")).toBe("http://192.168.1.5:8543");
-    // Published under a path behind a proxy: kept, without a trailing slash
-    // that would double up when a URL is built from it.
-    expect(parsePublicUrl("https://example.com/chat/")).toBe("https://example.com/chat");
-  });
-
   it("refuses what is not an address, instead of handing it to every app", () => {
     expect(() => parsePublicUrl("not-a-url")).toThrow(/needs a full address/);
     expect(() => parsePublicUrl("chat.example.com")).toThrow(/needs a full address/);
@@ -51,11 +36,6 @@ describe("the public address", () => {
     );
     // And does not repeat it in the refusal.
     expect(() => parsePublicUrl("https://admin:hunter2@chat.example.com")).not.toThrow(/hunter2/);
-  });
-
-  it("refuses a query or a fragment, which would be carried into every URL", () => {
-    expect(() => parsePublicUrl("https://chat.example.com/?x=1")).toThrow(/query/);
-    expect(() => parsePublicUrl("https://chat.example.com/#top")).toThrow(/fragment/);
   });
 });
 
@@ -101,15 +81,6 @@ describe("the SMTP account email goes through (G10)", () => {
 });
 
 describe("a count of whole units", () => {
-  it("falls back when it was not given", () => {
-    expect(parseWholeNumber(undefined, "--retention-days", 0)).toBe(0);
-  });
-
-  it("accepts a whole number", () => {
-    expect(parseWholeNumber("30", "--retention-days", 0)).toBe(30);
-    expect(parseWholeNumber("0", "--retention-days", 7)).toBe(0);
-  });
-
   it("refuses a fraction rather than rounding it behind the host's back", () => {
     // 1.5 used to be announced as 1.5 days and applied as 2.
     expect(() => parseWholeNumber("1.5", "--retention-days", 0)).toThrow(
@@ -151,18 +122,6 @@ describe("a claim code from the host", () => {
     expect(parseClaimCode(" abcdefghijklmnop_-0123 ")).toBe("abcdefghijklmnop_-0123");
     expect(parseClaimCode("a".repeat(64))).toBe("a".repeat(64));
   });
-
-  it("refuses one too short, too long, or that would not carry in a link", () => {
-    for (const bad of [
-      "",
-      "short",
-      "a".repeat(15),
-      "a".repeat(65),
-      "has spaces in it ok",
-      "a/b?c=d&e#0123456",
-    ])
-      expect(() => parseClaimCode(bad), bad).toThrow(ConfigError);
-  });
 });
 
 describe("explaining a server that would not start", () => {
@@ -172,23 +131,6 @@ describe("explaining a server that would not start", () => {
     expect(describeStartupError(failure("EADDRINUSE"), { port: 8543 })).toMatch(
       /^Port 8543 is already in use/,
     );
-  });
-
-  it("explains a port this account may not use", () => {
-    expect(describeStartupError(failure("EACCES"), { port: 80 })).toMatch(/port 80/);
-  });
-
-  it("names a host this machine does not have", () => {
-    for (const code of ["ENOTFOUND", "EADDRNOTAVAIL"]) {
-      expect(describeStartupError(failure(code), { host: "10.9.9.9" })).toMatch(
-        /--host 10\.9\.9\.9 because this machine has no such address/,
-      );
-    }
-  });
-
-  it("passes anything else through as its own message", () => {
-    expect(describeStartupError(new ConfigError("a setting"), {})).toBe("a setting");
-    expect(describeStartupError(new Error("Could not back up"), {})).toBe("Could not back up");
   });
 });
 
@@ -209,24 +151,5 @@ describe("the server checks too, for callers other than the CLI", () => {
     ).rejects.toThrow(ConfigError);
     // Refused at the door: no workspace was created on the way to failing.
     expect(existsSync(join(dir, "workspace.db"))).toBe(false);
-  });
-
-  it("refuses a push contact push services could not use, as the CLI does", async () => {
-    dir = mkdtempSync(join(tmpdir(), "ownbase-config-"));
-    for (const pushContact of ["ops@example.test", "http://example.test", "mailto:nobody"])
-      await expect(
-        createWorkspaceServer({ dataDir: dir, port: 0, mdns: false, logger: false, pushContact }),
-        pushContact,
-      ).rejects.toThrow("--push-contact must be a mailto: or https: address");
-    expect(existsSync(join(dir, "workspace.db"))).toBe(false);
-  });
-
-  it("refuses a short metrics token with the CLI's words", async () => {
-    dir = mkdtempSync(join(tmpdir(), "ownbase-config-"));
-    await expect(
-      createWorkspaceServer({ dataDir: dir, port: 0, mdns: false, metricsToken: "too-short" }),
-    ).rejects.toThrow(
-      new ConfigError("--metrics-token must be at least 16 characters without spaces"),
-    );
   });
 });

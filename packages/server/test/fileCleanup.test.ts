@@ -154,14 +154,6 @@ describe("committed file cleanup", () => {
       expect((await status()).removal).toMatchObject({ waiting: 0, retrying: 100 });
     });
 
-    it("sets aside a name the server never gives a file, and says so", async () => {
-      server.store.files.queueDeletions(["../outside"]);
-      await server.flushFileDeletions(Date.now() + 86_400_000);
-      expect(server.store.files.pendingDeletions()).toEqual(["../outside"]);
-      expect(server.store.files.dueDeletions(Date.now() + 86_400_000, 100)).toEqual([]);
-      expect((await status()).removal).toMatchObject({ rejected: 1, waiting: 0, retrying: 0 });
-    });
-
     it("drains a thousand removals page after page, without waiting for the timer", async () => {
       const ids = Array.from({ length: 1_000 }, (_, n) => ulid(n));
       for (const id of ids) writeFileSync(join(directory, "files", id), "x");

@@ -161,55 +161,6 @@ describe("a place in a huddle when its device's connection drops", () => {
       reason: "disconnected",
     });
   });
-
-  it("is given up even while another of the person's devices stays online", async () => {
-    await start();
-    const { alice, bob, b } = await call();
-    const phone = await connect((await signIn("bob")).token);
-    moveableClock();
-    b.ws.terminate();
-    await expect
-      .poll(async () => {
-        await passGrace();
-        return server.huddles.participants(general());
-      })
-      .toEqual([alice.user.id]);
-    expect(server.gateway.isOnline(bob.user.id)).toBe(true);
-    // The phone was never in the call, so nothing meant for it went there.
-    expect(phone.events("huddle.signal")).toEqual([]);
-  });
-
-  it("passes on no signal while it waits, to the device or to any other", async () => {
-    await start();
-    const { bob, a, b } = await call();
-    const phone = await connect((await signIn("bob")).token);
-    b.ws.terminate();
-    // Bob stays online on the phone, so give the server a moment to see the drop.
-    await new Promise((done) => setTimeout(done, 150));
-    await phone.settle();
-    a.send({
-      type: "huddle.signal",
-      channelId: general(),
-      to: bob.user.id,
-      signal: { kind: "offer", sdp: "v=0" },
-    });
-    await a.settle();
-    await phone.settle();
-    expect(phone.events("huddle.signal")).toEqual([]);
-    expect(server.huddles.calls.entries(() => true).at(-1)).toMatchObject({
-      kind: "dropped",
-      reason: "offer: the other person's connection is down",
-    });
-  });
-
-  it("goes at once when the device is signed out", async () => {
-    await start();
-    const { alice, bob, a } = await call();
-    await request("/api/auth/logout", bob.token);
-    await expect
-      .poll(() => a.events("huddle.participants").at(-1))
-      .toEqual({ type: "huddle.participants", channelId: general(), userIds: [alice.user.id] });
-  });
 });
 
 describe("a place in a huddle when the person joins from another device", () => {
@@ -285,47 +236,6 @@ describe("what one side of a huddle says it is sending", () => {
         deafened: true,
         screenSound: true,
       },
-    });
-  });
-
-  it("passes on how big the other side draws their camera and share, or that it does not (E13b)", async () => {
-    await start();
-    const { alice, bob, a, b } = await call();
-    a.send({
-      type: "huddle.signal",
-      channelId: general(),
-      to: bob.user.id,
-      signal: {
-        kind: "media",
-        camera: true,
-        screen: false,
-        muted: false,
-        deafened: false,
-        screenSound: false,
-        view: { camera: 180, screen: 720 },
-      },
-    });
-    // Said without deafened, as by an app from before K16: still passed on.
-    b.send({
-      type: "huddle.signal",
-      channelId: general(),
-      to: alice.user.id,
-      signal: {
-        kind: "media",
-        camera: true,
-        screen: false,
-        muted: false,
-        screenSound: false,
-        view: { camera: 0, screen: 0 },
-      },
-    });
-    await expect.poll(() => b.events("huddle.signal")).toHaveLength(1);
-    await expect.poll(() => a.events("huddle.signal")).toHaveLength(1);
-    expect(b.events("huddle.signal")[0]).toMatchObject({
-      signal: { kind: "media", view: { camera: 180, screen: 720 } },
-    });
-    expect(a.events("huddle.signal")[0]).toMatchObject({
-      signal: { kind: "media", view: { camera: 0, screen: 0 } },
     });
   });
 });

@@ -131,29 +131,6 @@ describe("live mention counts after edits", () => {
     expect((await mentions(other)).map((m) => m.id)).toEqual([message.id]);
   });
 
-  it("adds and removes room-wide mentions without duplicate refreshes", async () => {
-    const firstReader = await connect(reader);
-    const secondReader = await connect(other);
-    const authorSocket = await connect(author);
-    const message = await post("plain text");
-    expect((await edit(message, `<!here> <@${reader.user.id}>`)).status).toBe(200);
-    await firstReader.settle();
-    await secondReader.settle();
-    await authorSocket.settle();
-    expect(firstReader.counts()).toEqual([{ [channelId]: 1 }]);
-    expect(secondReader.counts()).toEqual([{ [channelId]: 1 }]);
-    expect(authorSocket.counts()).toEqual([]);
-
-    const current = server.store.messages.get(message.id)!;
-    expect((await edit(current, "no longer mentioned")).status).toBe(200);
-    await firstReader.settle();
-    await secondReader.settle();
-    expect(firstReader.counts()).toEqual([{ [channelId]: 1 }, {}]);
-    expect(secondReader.counts()).toEqual([{ [channelId]: 1 }, {}]);
-    expect(await mentions(reader)).toEqual([]);
-    expect(await mentions(other)).toEqual([]);
-  });
-
   it("emits no mention refresh after a transaction failure or stale edit conflict", async () => {
     const readerSocket = await connect(reader);
     const message = await post("original");

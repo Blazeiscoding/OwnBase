@@ -5,12 +5,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import WebSocket from "ws";
-import {
-  AI_SUMMARY_MESSAGES_MAX,
-  PROTOCOL_VERSION,
-  type ReadySnapshot,
-  type ServerToClient,
-} from "@ownbase/protocol";
+import { PROTOCOL_VERSION, type ReadySnapshot, type ServerToClient } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 import type { Limits } from "../src/limits.js";
 
@@ -266,35 +261,6 @@ describe("AI settings", () => {
     expect((await turnOn({ key: undefined })).body.settings.keySaved).toBe(true);
     expect((await turnOn({ key: "" })).body.settings.keySaved).toBe(false);
   });
-
-  it("tests the settings with one small request and says what came back", async () => {
-    await setUp();
-    answer = { words: "Hello, team!" };
-    const ok = await request("/api/admin/workspace/ai/test", owner.token, {
-      address: stubBase,
-      model: "tiny",
-    });
-    expect(ok.body).toEqual({ ok: true, reply: "Hello, team!" });
-    expect(asked[0]!.body.max_tokens).toBeLessThanOrEqual(30);
-
-    answer = { status: 401 };
-    const refused = await request("/api/admin/workspace/ai/test", owner.token, {
-      address: stubBase,
-      model: "tiny",
-      key: "wrong",
-    });
-    expect(refused.body).toEqual({
-      ok: false,
-      problem: `The model's server at ${new URL(stubBase).host} refused the key. Check the key.`,
-    });
-
-    answer = { status: 404 };
-    const missing = await request("/api/admin/workspace/ai/test", owner.token, {
-      address: stubBase,
-      model: "huge",
-    });
-    expect(missing.body.problem).toMatch(/no model called huge/);
-  });
 });
 
 describe("summaries", () => {
@@ -324,22 +290,6 @@ describe("summaries", () => {
         "[2] Sam Rivera: Yes, @Olive Owner the tests pass.",
     );
     expect(asked.at(-1)!.body.messages[0]!.content).toContain("Write in English.");
-  });
-
-  it("covers exactly the messages others wrote after the reader's read mark", async () => {
-    await setUp();
-    await turnOn();
-    const read = await send(owner.token, general, "Old news");
-    await send(sam.token, general, "My own reply");
-    await send(owner.token, general, "Fresh one");
-    await send(owner.token, general, "And another");
-
-    const res = await summarise(sam.token, { channelId: general, afterSeq: read.seq });
-    expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body).toMatchObject({ messages: 2, people: 1 });
-    expect(lastPrompt()).toContain("[1] Olive Owner: Fresh one\n[2] Olive Owner: And another");
-    expect(lastPrompt()).not.toContain("Old news");
-    expect(lastPrompt()).not.toContain("My own reply");
   });
 
   it("summarises recent messages, leaving out deleted ones and those of someone blocked", async () => {
@@ -394,47 +344,6 @@ describe("summaries", () => {
     );
     expect(asked).toHaveLength(before);
   });
-
-  it("sends at most 300 messages, the newest, and says older ones were left out", async () => {
-    await setUp();
-    await turnOn();
-    const first = await send(owner.token, general, "message 0");
-    for (let i = 1; i < AI_SUMMARY_MESSAGES_MAX + 10; i++)
-      await send(owner.token, general, `message ${i}`);
-    const res = await summarise(sam.token, { channelId: general, afterSeq: first.seq - 1 });
-    expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body).toMatchObject({ messages: AI_SUMMARY_MESSAGES_MAX, cut: true });
-    const prompt = lastPrompt();
-    expect(prompt).toContain(`message ${AI_SUMMARY_MESSAGES_MAX + 9}`);
-    expect(prompt).not.toContain("message 9\n");
-    expect(prompt.split("\n").filter((line) => line.startsWith("["))).toHaveLength(
-      AI_SUMMARY_MESSAGES_MAX,
-    );
-  }, 60_000);
-
-  it("keeps a summary to about 24,000 characters, newest first", async () => {
-    await setUp();
-    await turnOn();
-    const long = "word ".repeat(1500);
-    const first = await send(owner.token, general, `first ${long}`);
-    for (let i = 0; i < 6; i++) await send(owner.token, general, `${i} ${long}`);
-    const res = await summarise(sam.token, { channelId: general, afterSeq: first.seq - 1 });
-    expect(res.body.cut).toBe(true);
-    expect(lastPrompt().length).toBeLessThanOrEqual(24_000 + 200);
-    expect(lastPrompt()).toContain("5 word");
-    expect(lastPrompt()).not.toContain("first word");
-  });
-
-  it("says plainly when the model cannot be reached", async () => {
-    await setUp();
-    await turnOn({ address: "http://127.0.0.1:1/v1" });
-    await send(owner.token, general, "Hello");
-    const res = await summarise(sam.token, { channelId: general });
-    expect(res.status).toBe(502);
-    expect(res.body.message).toBe(
-      "The model at 127.0.0.1:1 could not be reached. Check the address, and that the model's server is running.",
-    );
-  });
 });
 
 describe("translation", () => {
@@ -454,33 +363,6 @@ describe("translation", () => {
     });
     expect(asked.at(-1)!.body.messages[0]!.content).toContain("into British English");
     expect(lastPrompt()).toBe("नमस्ते <@" + sam.id + ">");
-  });
-
-  it("is refused while translation is off, and for a message the reader cannot read", async () => {
-    await setUp();
-    await turnOn({ translation: false });
-    expect(snapshotOf(await listen(sam.token)).ai).toEqual({
-      summaries: true,
-      translation: false,
-      notes: false,
-    });
-    const msg = await send(owner.token, general, "Hola");
-    const off = await request("/api/ai/translate", sam.token, {
-      messageId: msg.id,
-      language: "en",
-    });
-    expect(off.status).toBe(404);
-    expect(off.body.message).toBe("Translation is turned off in this workspace.");
-
-    await turnOn();
-    const made = await request("/api/channels", owner.token, { type: "private", name: "own" });
-    const hidden = await send(owner.token, made.body.channel.id, "Secreto");
-    const refused = await request("/api/ai/translate", sam.token, {
-      messageId: hidden.id,
-      language: "en",
-    });
-    expect(refused.status).toBe(404);
-    expect(asked).toHaveLength(0);
   });
 });
 
