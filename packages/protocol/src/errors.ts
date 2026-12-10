@@ -143,6 +143,7 @@ export const ERROR_CODES = [
   "no_icon",
   "not_enough_space",
   "storage_quota_exceeded",
+  "too_many_parts",
   "unsupported_icon_type",
   "uploads_disabled",
 

@@ -169,7 +169,17 @@ export function createRouter(opts: RouterOptions): Router {
       if (err.retryAfter !== undefined) reply.header("retry-after", String(err.retryAfter));
       return reply.status(err.statusCode).send({ error: err.code, message: err.message });
     }
-    const fastifyErr = err as { statusCode?: number; message?: string };
+    const fastifyErr = err as { statusCode?: number; message?: string; code?: unknown };
+    if (
+      fastifyErr.code === "FST_PARTS_LIMIT" ||
+      fastifyErr.code === "FST_FIELDS_LIMIT" ||
+      fastifyErr.code === "FST_FILES_LIMIT"
+    ) {
+      return reply.status(413).send({
+        error: "too_many_parts",
+        message: "Send one file per upload, with nothing extra.",
+      });
+    }
     if (typeof fastifyErr.statusCode === "number" && fastifyErr.statusCode < 500) {
       return reply
         .status(fastifyErr.statusCode)

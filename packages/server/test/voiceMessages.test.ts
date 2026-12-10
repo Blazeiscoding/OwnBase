@@ -114,6 +114,16 @@ describe("voice messages", () => {
     expect(other.body.files).toEqual([]);
   });
 
+  it("fit the upload's field limit at their longest and loudest", async () => {
+    const largest: VoiceNote = {
+      durationMs: VOICE_MAX_MS,
+      waveform: Array.from({ length: VOICE_WAVEFORM_POINTS }, () => 100),
+    };
+    const uploaded = await upload("Voice message.webm", "audio/webm", JSON.stringify(largest));
+    expect(uploaded.status, JSON.stringify(uploaded.body)).toBe(201);
+    expect(uploaded.body.file.voice).toEqual(largest);
+  });
+
   it("leave other files as they were, with no voice at all", async () => {
     const plain = await upload("song.mp3", "audio/mpeg");
     expect(plain.status).toBe(201);

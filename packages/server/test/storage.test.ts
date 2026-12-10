@@ -234,6 +234,43 @@ describe("workspace storage quota", () => {
   });
 });
 
+describe("what an upload may carry", () => {
+  /** Posts a form of `fields` extra fields of `fieldBytes` each, then a file. */
+  async function uploadWith(fields: number, fieldBytes: number) {
+    const form = new FormData();
+    for (let i = 0; i < fields; i++) form.append(`extra${i}`, "x".repeat(fieldBytes));
+    form.append("file", new Blob([new Uint8Array(10)]), "f.bin");
+    const res = await fetch(`${base}/api/channels/${channelId}/files`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+      body: form,
+    });
+    return { status: res.status, body: (await res.json()) as any };
+  }
+
+  it("refuses many large fields with a 413 before holding them, and keeps nothing", async () => {
+    await start();
+    await signIn();
+    // 50 fields of 100 kB: the old limits held all 5 MB in memory per request.
+    const refused = await uploadWith(50, 100 * 1024);
+    expect(refused.status).toBe(413);
+    expect(refused.body).toEqual({
+      error: "too_many_parts",
+      message: "Send one file per upload, with nothing extra.",
+    });
+    expect(blobsOnDisk()).toEqual([]);
+    expect((await usage()).usedBytes).toBe(0);
+  });
+
+  it("refuses a second field before the file the same way", async () => {
+    await start();
+    await signIn();
+    expect((await uploadWith(2, 10)).body.error).toBe("too_many_parts");
+    // One small field and a file is what the app sends; it still goes.
+    expect((await uploadWith(1, 10)).status).toBe(201);
+  });
+});
+
 describe("abandoned uploads", () => {
   /** Moves the clock the server reads `ms` on, so uploads made before are that old. */
   function later(ms: number) {
