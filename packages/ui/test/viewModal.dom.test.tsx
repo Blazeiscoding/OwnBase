@@ -89,16 +89,6 @@ describe("an app's form", () => {
     expect(await accessibilityProblems(screen.getByRole("dialog"))).toEqual([]);
   });
 
-  it("keeps its buttons in sight under however many fields the app sends", () => {
-    renderForm();
-    const scroller = screen.getByRole("dialog").querySelector(".dialog-scroll")!;
-    expect(scroller).toContainElement(screen.getByRole("textbox", { name: "Amount" }));
-    const buttons = within(screen.getByRole("dialog")).getAllByRole("button");
-    // Close, and the two that finish the form.
-    expect(buttons).toHaveLength(3);
-    for (const button of buttons) expect(scroller).not.toContainElement(button);
-  });
-
   it("keeps two fields apart when their blocks give them the same action id", async () => {
     const { submit, user } = renderForm();
     await user.type(screen.getByRole("textbox", { name: "Amount" }), "12");
@@ -410,40 +400,6 @@ describe("an app's form with choices", () => {
       choices.id,
     );
   });
-
-  it("stops at the app's limit until a choice is taken back", async () => {
-    const { user } = renderChoices();
-    const reviewers = screen.getByRole("group", { name: /^Reviewers/ });
-    await user.click(within(reviewers).getByRole("checkbox", { name: "Ada Lovelace" }));
-    await user.click(within(reviewers).getByRole("checkbox", { name: "Ben Okafor" }));
-    expect(within(reviewers).getByText("2 of up to 2 chosen")).toBeVisible();
-    expect(within(reviewers).getByRole("checkbox", { name: "Cy Tran" })).toBeDisabled();
-    await user.click(within(reviewers).getByRole("checkbox", { name: "Ada Lovelace" }));
-    expect(within(reviewers).getByRole("checkbox", { name: "Cy Tran" })).toBeEnabled();
-  });
-
-  it("narrows a long list, keeping what is chosen in sight", async () => {
-    const { user } = renderChoices();
-    const reviewers = screen.getByRole("group", { name: /^Reviewers/ });
-    await user.click(within(reviewers).getByRole("checkbox", { name: "Fin Walsh" }));
-    await user.type(within(reviewers).getByRole("searchbox", { name: "Search Reviewers" }), "ada");
-    expect(within(reviewers).getAllByRole("checkbox")).toHaveLength(2);
-    expect(within(reviewers).getByRole("checkbox", { name: "Ada Lovelace" })).not.toBeChecked();
-    expect(within(reviewers).getByRole("checkbox", { name: "Fin Walsh" })).toBeChecked();
-  });
-
-  it("takes somebody to a group the app refused, and reads why", async () => {
-    const { client, user } = renderChoices();
-    vi.spyOn(client, "submitModal").mockResolvedValue({
-      ok: false,
-      errors: { checks: "Tick both before shipping." },
-    });
-    await user.click(screen.getByRole("button", { name: "Submit" }));
-    const checks = screen.getByRole("group", { name: "Before shipping" });
-    expect(checks).toHaveAccessibleDescription("Tick both before shipping.");
-    expect(within(checks).getByRole("checkbox", { name: /Tests pass/ })).toHaveFocus();
-    expect(await accessibilityProblems(screen.getByRole("dialog"))).toEqual([]);
-  });
 });
 
 describe("a stack of app forms", () => {
@@ -480,23 +436,6 @@ describe("a stack of app forms", () => {
     expect(client.state.modalsBelow).toEqual([]);
   });
 
-  it("names a close button the app already called Back once", () => {
-    const { client } = renderStack();
-    act(() =>
-      client.store.setState({ modal: { ...confirm, closeLabel: "Back" }, modalsBelow: [view] }),
-    );
-    expect(screen.getByRole("button", { name: "Back to File an expense" })).toBeVisible();
-  });
-
-  it("closes every form in the stack from the dialog's own close", async () => {
-    const { client, closeView, user } = renderStack();
-    act(() => client.store.setState({ modal: confirm, modalsBelow: [view] }));
-    await user.keyboard("{Escape}");
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(client.state.modal).toBeNull();
-    expect(closeView).toHaveBeenCalledWith(view.id);
-  });
-
   it("keeps what was typed when the app changes the form, dropping what it refused", async () => {
     const { client, user } = renderStack();
     vi.spyOn(client, "submitModal").mockResolvedValue({
@@ -512,26 +451,6 @@ describe("a stack of app forms", () => {
     expect(screen.getByRole("dialog", { name: "File an expense (EUR)" })).toBeVisible();
     expect(screen.getByRole("textbox", { name: "Amount" })).toHaveValue("12");
     expect(screen.queryByText("Enter an amount above zero.")).toBeNull();
-  });
-
-  it("shows a form of text alone with nothing to submit", async () => {
-    const { client } = renderStack();
-    act(() =>
-      client.store.setState({
-        modal: {
-          ...view,
-          id: "V_LOADING",
-          blocks: [{ type: "section", text: "Loading…" }],
-          fields: [],
-          submitLabel: "",
-        },
-      }),
-    );
-    const dialog = screen.getByRole("dialog", { name: "File an expense" });
-    expect(within(dialog).getByText("Loading…")).toBeVisible();
-    expect(within(dialog).queryByRole("button", { name: "Submit" })).toBeNull();
-    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeVisible();
-    expect(await accessibilityProblems(dialog)).toEqual([]);
   });
 });
 

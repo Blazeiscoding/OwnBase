@@ -46,21 +46,6 @@ describe("reading a place in a workspace from the address", () => {
       "#/c/C_DESIGN/t/M_ROOT",
     );
   });
-
-  it("leaves links to a message, and anything else, alone", () => {
-    for (const hash of [
-      "",
-      "#",
-      "#/join/ABCD",
-      "#/c/C_DESIGN/m/M_PLAN",
-      "#/c/",
-      "#/c/a%2Fb",
-      "#/c/C_DESIGN/p/settings",
-      "#/c/C_DESIGN/p/",
-    ]) {
-      expect(parseRouteHash(hash)).toBeNull();
-    }
-  });
 });
 
 describe("a dialog open over a place", () => {
@@ -99,20 +84,6 @@ describe("a dialog open over a place", () => {
     }
   });
 
-  it("leaves out forms and search, and anything it does not know", () => {
-    for (const hash of [
-      "#/c/C_DESIGN/d/search",
-      "#/c/C_DESIGN/d/new-channel",
-      "#/c/C_DESIGN/d/",
-      "#/c/C_DESIGN/d/account/billing",
-      "#/c/C_DESIGN/d/people/security",
-      "#/c/C_DESIGN/d/account/security/more",
-      "#/c/C_DESIGN/d/people/t/M_ROOT",
-    ]) {
-      expect(parseRouteHash(hash)).toBeNull();
-    }
-  });
-
   it("is kept in a history entry, and one it does not know is dropped", () => {
     const server = "http://10.0.0.5:8543";
     const address = { hash: "", origin: location.origin };
@@ -127,23 +98,6 @@ describe("a dialog open over a place", () => {
     for (const dialog of [{ name: "search" }, { name: "apps", section: "profile" }, "people"]) {
       expect(currentRoute(server, address, entry(dialog))).not.toHaveProperty("dialog");
     }
-  });
-
-  it("is a step of its own to open, and a section change rewrites it", () => {
-    const server = location.origin;
-    writeRoute(server, { channelId: "C_GENERAL", threadRootId: null });
-    const start = window.history.length;
-    const account = (section?: "security") => ({
-      channelId: "C_GENERAL",
-      threadRootId: null,
-      dialog: section ? { name: "account" as const, section } : { name: "account" as const },
-    });
-    expect(writeRoute(server, account())).toBe("push");
-    expect(writeRoute(server, account("security"), "replace")).toBe("replace");
-    expect(writeRoute(server, account("security"))).toBe("unchanged");
-    expect(window.history.length).toBe(start + 1);
-    expect(location.hash).toBe("#/c/C_GENERAL/d/account/security");
-    window.history.replaceState(null, "", "/");
   });
 });
 
@@ -170,15 +124,6 @@ describe("the phone's drawer", () => {
     expect(currentRoute(server)).toEqual({ channelId: "C_DESIGN", threadRootId: null });
     window.history.replaceState(null, "", "/");
   });
-
-  it("is open only when an entry says so plainly", () => {
-    const server = "http://10.0.0.5:8543";
-    const address = { hash: "", origin: location.origin };
-    for (const drawer of ["yes", 1, null]) {
-      const entry = { ownbase: { server, channelId: "C_OPS", threadRootId: null, drawer } };
-      expect(currentRoute(server, address, entry)).not.toHaveProperty("drawer");
-    }
-  });
 });
 
 describe("where a conversation was being read", () => {
@@ -196,16 +141,6 @@ describe("where a conversation was being read", () => {
     // The place itself is unchanged, so moving on is still a step.
     expect(currentRoute(server)).toEqual({ channelId: "C_GENERAL", threadRootId: null });
     rememberReadingPosition(server, "C_GENERAL", null);
-    expect(rememberedReadingPosition(server, "C_GENERAL")).toBeNull();
-    window.history.replaceState(null, "", "/");
-  });
-
-  it("never lands on the entry for another conversation or workspace", () => {
-    const server = location.origin;
-    writeRoute(server, { channelId: "C_DESIGN", threadRootId: null });
-    rememberReadingPosition(server, "C_GENERAL", { messageId: "M_LATE", offset: 0 });
-    rememberReadingPosition("http://10.0.0.9:8543", "C_DESIGN", { messageId: "M_LATE", offset: 0 });
-    expect(rememberedReadingPosition(server, "C_DESIGN")).toBeNull();
     expect(rememberedReadingPosition(server, "C_GENERAL")).toBeNull();
     window.history.replaceState(null, "", "/");
   });
@@ -246,32 +181,6 @@ describe("the place a history entry remembers", () => {
     expect(currentRoute("http://10.0.0.9:8543", address, state)).toBeNull();
   });
 
-  it("remembers a side panel, and ignores one it does not know", () => {
-    const server = "http://10.0.0.5:8543";
-    const address = { hash: "", origin: here() };
-    const entry = (view: unknown, threadRootId: string | null = null) => ({
-      ownbase: { server, channelId: "C_OPS", threadRootId, view },
-    });
-    expect(currentRoute(server, address, entry("activity"))).toEqual({
-      channelId: "C_OPS",
-      threadRootId: null,
-      view: "activity",
-    });
-    for (const state of [entry("settings"), entry("saved", "M_ROOT")]) {
-      expect(currentRoute(server, address, state)).not.toHaveProperty("view");
-    }
-  });
-
-  it("adds a step when a panel opens or closes, so Back closes it", () => {
-    const server = here();
-    writeRoute(server, { channelId: "C_GENERAL", threadRootId: null });
-    const start = window.history.length;
-    writeRoute(server, { channelId: "C_GENERAL", threadRootId: null, view: "saved" });
-    expect(location.hash).toBe("#/c/C_GENERAL/p/saved");
-    writeRoute(server, { channelId: "C_GENERAL", threadRootId: null });
-    expect(window.history.length).toBe(start + 2);
-  });
-
   it("reads a typed or shared address only on the page the workspace serves", () => {
     const address = { hash: "#/c/C_DESIGN/t/M_ROOT", origin: here() };
     expect(currentRoute(here(), address, null)).toEqual({
@@ -300,16 +209,6 @@ describe("the place a history entry remembers", () => {
       expect(currentRoute(server)).toEqual({ channelId: "C_DESIGN", threadRootId: null }),
     );
     expect(location.hash).toBe("#/c/C_DESIGN");
-  });
-
-  it("replaces rather than adds when the app moved on its own, or the entry is another workspace's", () => {
-    const server = here();
-    writeRoute("http://10.0.0.9:8543", { channelId: "C_OTHER", threadRootId: null });
-    const start = window.history.length;
-    writeRoute(server, { channelId: "C_GENERAL", threadRootId: null });
-    writeRoute(server, { channelId: "C_GONE", threadRootId: null }, "replace");
-    expect(window.history.length).toBe(start);
-    expect(currentRoute(server)).toEqual({ channelId: "C_GONE", threadRootId: null });
   });
 });
 

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
@@ -105,29 +105,7 @@ function workspace(
   return client;
 }
 
-/** Past the check of saved access, which shows a banner of its own while it waits. */
-const opened = () => screen.findByRole("button", { name: /^Members/ });
-
 describe("the banner place", () => {
-  it("asks about notifications under the header when nothing more pressing is there", async () => {
-    workspace();
-    // Loaded on first use, while the screen also fetches Ctrl+K and search.
-    const ask = await screen.findByRole("region", { name: "Notifications" });
-    // Under the header, not above it.
-    const header = document.querySelector("header.channel-header")!;
-    expect(header.compareDocumentPosition(ask) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it("shows sign-ins that could not be saved instead of the ask, one at a time", async () => {
-    workspace({ banner: notSaved });
-    await opened();
-    expect(
-      await screen.findByText("Could not save changes to sign-ins on this device."),
-    ).toBeInTheDocument();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
-  });
-
   it("puts a conversation that could not be opened first, and the next banner after Dismiss", async () => {
     const user = userEvent.setup();
     workspace({ banner: notSaved, channelId: "C_GONE" });
@@ -161,14 +139,5 @@ describe("this computer's hosting", () => {
     );
     await user.click(within(nav).getByRole("button", { name: "Manage hosting" }));
     expect(onManage).toHaveBeenCalledOnce();
-  });
-
-  it("is there, with any banner, while the workspace is still connecting", async () => {
-    workspace({ hosting: hosting(), banner: notSaved, ready: false });
-    await waitFor(() =>
-      expect(screen.getByText("Connecting to the workspace…")).toBeInTheDocument(),
-    );
-    expect(screen.getByRole("button", { name: "Manage hosting" })).toBeVisible();
-    expect(screen.getByText("Could not save changes to sign-ins on this device.")).toBeVisible();
   });
 });

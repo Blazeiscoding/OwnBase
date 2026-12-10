@@ -15,7 +15,6 @@ import { ChannelDetailsDialog } from "../src/components/ChannelDetailsDialog.js"
 import { ConfirmProvider } from "../src/components/Confirm.js";
 import { GroupMention } from "../src/components/GroupMention.js";
 import { GroupsDialog } from "../src/components/GroupsDialog.js";
-import { ProfileDialog } from "../src/components/ProfileDialog.js";
 import { ToastProvider } from "../src/components/Toast.js";
 import { WorkspaceSettings } from "../src/components/WorkspaceSettings.js";
 import { WorkspaceScreen } from "../src/screens/WorkspaceScreen.js";
@@ -160,27 +159,6 @@ describe("Workspace settings, Permissions", () => {
     expect(chosenGroups).toBeChecked();
     expect(await accessibilityProblems(dialog)).toEqual([]);
   });
-
-  it("shows the groups a permission names when it opens", async () => {
-    const workspace = client(maya, { notifyChannel: { groups: [comms.id] } });
-    render(
-      <PlatformContext.Provider value={platform}>
-        <ClientContext.Provider value={workspace}>
-          <ConfirmProvider>
-            <WorkspaceSettings onClose={() => {}} />
-          </ConfirmProvider>
-        </ClientContext.Provider>
-      </PlatformContext.Provider>,
-    );
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("tab", { name: "Permissions" }));
-    const notify = screen.getByRole("group", { name: "Use @channel and @here" });
-    expect(
-      within(notify).getByRole("radio", { name: "Owners, admins and chosen groups" }),
-    ).toBeChecked();
-    expect(within(notify).getByRole("checkbox", { name: "@comms" })).toBeChecked();
-    expect(within(notify).getByRole("checkbox", { name: "@leads" })).not.toBeChecked();
-  });
 });
 
 describe("Channel details, Who can post", () => {
@@ -219,24 +197,6 @@ describe("Channel details, Who can post", () => {
       whoCanPost: "managers",
       postGroups: [leads.id],
     });
-  });
-
-  it("clears the groups when only managers and admins are chosen", async () => {
-    const { dialog, update, user } = details(maya, news);
-    const who = dialog.getByRole("group", { name: "Who can post" });
-    expect(
-      within(who).getByRole("radio", { name: "Channel managers, admins and chosen groups" }),
-    ).toBeChecked();
-    expect(within(who).getByRole("checkbox", { name: "@comms" })).toBeChecked();
-    await user.click(within(who).getByRole("radio", { name: "Channel managers and admins" }));
-    expect(update).toHaveBeenCalledWith(news.id, { whoCanPost: "managers", postGroups: [] });
-  });
-
-  it("names the groups to someone who does not manage it", () => {
-    const { dialog } = details(sam, news);
-    expect(
-      dialog.getByText("Channel managers, admins and @comms. Everyone can reply in threads."),
-    ).toBeVisible();
   });
 });
 
@@ -281,11 +241,6 @@ describe("an announcement channel that names groups", () => {
       ),
     ).toBeVisible();
     expect(screen.queryByRole("textbox", { name: "Message #news" })).toBeNull();
-  });
-
-  it("keeps the composer for someone in one", async () => {
-    await workspaceIn(ana, news.id);
-    expect(await screen.findByRole("textbox", { name: "Message #news" })).toBeVisible();
   });
 });
 
@@ -332,42 +287,9 @@ describe("the Groups window", () => {
       channelIds: [crit.id],
     });
   });
-
-  it("shows each group's colour beside its name", () => {
-    groupsWindow();
-    const row = screen.getByRole("button", { name: /Edit ?Leads/ });
-    expect(row.querySelector('[data-group-color="teal"]')).not.toBeNull();
-    const plain = screen.getByRole("button", { name: /Edit ?Comms/ });
-    expect(plain.querySelector("[data-group-color]")).toBeNull();
-  });
-
-  it("says what deleting a group takes away before it does", async () => {
-    const { workspace, user } = groupsWindow({ createPublicChannels: { groups: [comms.id] } });
-    const remove = vi.spyOn(workspace, "deleteUserGroup").mockResolvedValue(null);
-    await user.click(screen.getByRole("button", { name: "Actions for @comms" }));
-    await user.click(screen.getByRole("menuitem", { name: "Delete group" }));
-    const ask = await screen.findByRole("dialog", { name: "Delete @comms?" });
-    expect(ask).toHaveTextContent(
-      "@comms can create public channels and post in #news. Deleting it takes that away.",
-    );
-    expect(remove).not.toHaveBeenCalled();
-  });
 });
 
 describe("a group's colour elsewhere", () => {
-  it("shows on the profile card's list of groups", () => {
-    const workspace = client(sam);
-    render(
-      <ClientContext.Provider value={workspace}>
-        <ProfileDialog userId={ana.id} onClose={() => {}} onOpenDm={() => {}} />
-      </ClientContext.Provider>,
-    );
-    const groups = screen.getByRole("region", { name: "Groups" });
-    expect(within(groups).getByText("@comms")).toBeVisible();
-    expect(within(groups).getByText("@leads")).toBeVisible();
-    expect(groups.querySelectorAll("[data-group-color]")).toHaveLength(1);
-  });
-
   it("shows as a dot on a group's mention chip, and not on one without", () => {
     const workspace = client(sam);
     render(

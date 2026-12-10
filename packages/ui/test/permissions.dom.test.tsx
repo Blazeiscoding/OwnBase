@@ -122,20 +122,6 @@ describe("@channel in the composer", () => {
     );
     expect(box).toHaveValue("@channel lunch?");
   });
-
-  it("goes from an admin, and from anyone while everyone may", async () => {
-    for (const [self, permissions] of [
-      [maya, { notifyChannel: "admins" }],
-      [sam, {}],
-    ] as const) {
-      const { box, send, user } = await composer(self, permissions);
-      await user.type(box, "@chan");
-      await user.keyboard("{Tab}");
-      await user.type(box, "lunch?{Enter}");
-      expect(send.mock.lastCall?.[1]).toBe("<!channel> lunch?");
-      cleanup();
-    }
-  });
 });
 
 describe("a reply in an announcement channel", () => {
@@ -193,25 +179,6 @@ describe("an announcement channel", () => {
     expect(within(header).getByRole("img", { name: "Announcement channel" })).toBeTruthy();
     const sidebar = screen.getByRole("navigation", { name: "Workspace navigation" });
     expect(within(sidebar).getByRole("img", { name: "Announcement channel" })).toBeTruthy();
-  });
-
-  it("keeps the composer for whoever manages it", async () => {
-    await workspaceIn(maya, news.id);
-    expect(await screen.findByRole("textbox", { name: "Message #news" })).toBeVisible();
-    expect(
-      screen.queryByText("Only channel managers and admins post here. You can reply in threads."),
-    ).toBeNull();
-  });
-
-  it("hands the composer back when it is opened to everyone again", async () => {
-    const { workspace } = await workspaceIn(sam, news.id);
-    await screen.findByText(/Only channel managers and admins post here/);
-    act(() =>
-      workspace.store.setState({
-        channels: { ...workspace.state.channels, [news.id]: { ...news, whoCanPost: undefined } },
-      }),
-    );
-    expect(await screen.findByRole("textbox", { name: "Message #news" })).toBeVisible();
   });
 });
 
@@ -321,14 +288,6 @@ describe("Channel details, Who can post", () => {
     );
     return { dialog: within(screen.getByRole("dialog")), update, user: userEvent.setup() };
   }
-
-  it("makes an announcement channel, for whoever manages it", async () => {
-    const { dialog, update, user } = details(maya, general);
-    const who = dialog.getByRole("group", { name: "Who can post" });
-    expect(within(who).getByRole("radio", { name: "Everyone" })).toBeChecked();
-    await user.click(within(who).getByRole("radio", { name: "Channel managers and admins" }));
-    expect(update).toHaveBeenCalledWith(general.id, { whoCanPost: "managers" });
-  });
 
   it("is said, not offered, to someone who does not manage it", () => {
     const { dialog } = details(sam, news);

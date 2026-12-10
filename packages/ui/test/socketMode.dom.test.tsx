@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, screen, within } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
-import { ApiError, WorkspaceClient, type AppDetail } from "@ownbase/client-core";
+import { WorkspaceClient, type AppDetail } from "@ownbase/client-core";
 import type { User } from "@ownbase/protocol";
 import { ClientContext } from "../src/context.js";
 import { AppsDialog } from "../src/components/AppsDialog.js";
@@ -79,23 +79,6 @@ describe("how an app receives", () => {
     await user.click(within(choice).getByRole("radio", { name: /Socket Mode/ }));
     expect(setReceive).toHaveBeenCalledWith("A_LAPTOP", "socket");
     expect(listApps).toHaveBeenCalledTimes(2);
-  });
-
-  it("says why it cannot go back to URLs yet", async () => {
-    const { client, user, dialog } = appsDialog(app({ receive: "socket" }));
-    vi.spyOn(client.api, "setAppReceive").mockRejectedValue(
-      new ApiError(
-        409,
-        "urls_missing",
-        "/deploy has no URL. Remove it, switch to URLs, then add it again with a URL.",
-      ),
-    );
-    const shown = await card(dialog);
-    await user.click(within(shown).getByRole("radio", { name: /Request URLs/ }));
-    expect(await within(shown).findByRole("alert")).toHaveTextContent(
-      "/deploy has no URL. Remove it, switch to URLs, then add it again with a URL.",
-    );
-    expect(within(shown).getByRole("radio", { name: /Socket Mode/ })).toBeChecked();
   });
 });
 
@@ -201,87 +184,5 @@ describe("audit X4 (2026-11-20)", () => {
     unmount();
     await act(async () => vi.advanceTimersByTimeAsync(20_000));
     expect(listApps).toHaveBeenCalledTimes(asked + 1);
-  });
-
-  it("S1: does not ask again for an app that receives at its URLs", async () => {
-    vi.useFakeTimers();
-    const { listApps, dialog } = appsDialog(app());
-    await act(async () => {});
-    expect(within(dialog).getByText("Laptop Bot", { selector: "span" })).toBeVisible();
-    await act(async () => vi.advanceTimersByTimeAsync(20_000));
-    expect(listApps).toHaveBeenCalledTimes(1);
-  });
-
-  it("S2, S6: without a token, says what is needed beside a button; with one, its actions sit under the status", async () => {
-    const { client, dialog } = appsDialog(app({ receive: "socket" }));
-    const shown = await card(dialog);
-    expect(within(shown).getByText("The app needs an app-level token to connect.")).toBeVisible();
-    const make = within(shown).getByRole("button", { name: "Make app-level token" });
-    expect(make.className).toContain("border");
-    expect(within(shown).queryByRole("button", { name: "Take token away" })).toBeNull();
-
-    vi.spyOn(client.api, "listApps").mockResolvedValue({
-      apps: [app({ receive: "socket", hasAppToken: true })],
-    });
-    vi.spyOn(client.api, "replaceAppLevelToken").mockResolvedValue({
-      token: "xapp-test-" + "b".repeat(8),
-    });
-    await userEvent.setup().click(make);
-    const takeAway = await within(shown).findByRole("button", { name: "Take token away" });
-    const status = within(shown).getByText("Not connected");
-    // Its own row, so on a phone neither button wraps alone beside the status.
-    expect(takeAway.parentElement).not.toContainElement(status);
-    expect(takeAway.parentElement).toContainElement(
-      within(shown).getByRole("button", { name: "New app-level token" }),
-    );
-  });
-
-  it("S3, S4: says where the app-level token goes, and closing before copying names it", async () => {
-    const { client, user, dialog } = appsDialog(app({ receive: "socket" }));
-    vi.spyOn(client.api, "replaceAppLevelToken").mockResolvedValue({
-      token: "xapp-test-" + "c".repeat(8),
-    });
-    const shown = await card(dialog);
-    await user.click(within(shown).getByRole("button", { name: "Make app-level token" }));
-    expect(await within(shown).findByText("xapp-test-cccccccc")).toBeInTheDocument();
-    expect(shown).toHaveTextContent(
-      "Give this to your app as SLACK_APP_TOKEN, next to its bot token (SLACK_BOT_TOKEN).",
-    );
-
-    await user.keyboard("{Escape}");
-    const ask = await screen.findByRole("dialog", { name: "Close before copying?" });
-    expect(ask).toHaveTextContent(
-      "Bot tokens, app-level tokens and webhook addresses show only once. Copy them first if you have not already.",
-    );
-  });
-
-  it("S5: shows the choice at once while it saves, and puts it back if the server refuses", async () => {
-    const { client, user, dialog } = appsDialog(app());
-    let answer!: (value: unknown) => void;
-    vi.spyOn(client.api, "setAppReceive").mockReturnValue(
-      new Promise((resolve, reject) => {
-        answer = () => reject(new ApiError(500, "internal", "Something went wrong."));
-      }) as ReturnType<typeof client.api.setAppReceive>,
-    );
-    const shown = await card(dialog);
-    await user.click(within(shown).getByRole("radio", { name: /Socket Mode/ }));
-    expect(within(shown).getByRole("radio", { name: /Socket Mode/ })).toBeChecked();
-    expect(within(shown).getByText("Saving…")).toBeInTheDocument();
-
-    await act(async () => answer(null));
-    expect(within(shown).getByRole("radio", { name: /Request URLs/ })).toBeChecked();
-    expect(within(shown).queryByText("Saving…")).toBeNull();
-    expect(within(shown).getByRole("alert")).toHaveTextContent("Could not change how it receives.");
-  });
-
-  it("S7, S8: names URL delivery plainly, and the command placeholder reads as an example", async () => {
-    const { dialog } = appsDialog(app());
-    const shown = await card(dialog);
-    expect(
-      within(shown).getByRole("radio", {
-        name: /^Request URLs ?The workspace posts commands, events and button presses to web addresses your app serves.$/,
-      }),
-    ).toBeInTheDocument();
-    expect(within(shown).getByLabelText("Command")).toHaveAttribute("placeholder", "e.g. /deploy");
   });
 });

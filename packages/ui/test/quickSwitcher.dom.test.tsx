@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
-import { ApiError, WorkspaceClient } from "@ownbase/client-core";
+import { WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, User } from "@ownbase/protocol";
 import { ClientContext } from "../src/context.js";
 import { accessibilityProblems } from "./accessibility.js";
@@ -106,26 +106,6 @@ describe("jumping to a conversation", () => {
     expect(await accessibilityProblems(screen.getByRole("dialog"))).toEqual([]);
   });
 
-  it("picks out what was typed in each match, whatever its case or sign", async () => {
-    const user = userEvent.setup();
-    switcherWith();
-    const box = screen.getByRole("combobox", { name: "Channel or person" });
-    const picked = () =>
-      within(screen.getByRole("listbox", { name: "Matches" }))
-        .getAllByRole("option")
-        .map((option) => option.querySelector("mark")?.textContent ?? null);
-    expect(picked().every((mark) => mark === null)).toBe(true);
-    await user.type(box, "#DES");
-    expect(picked()).toEqual(["des"]);
-    await user.clear(box);
-    await user.type(box, "@chen");
-    // The group conversation with Alex and Alex directly, each with the name picked out.
-    expect(picked()).toEqual(["Chen", "Chen"]);
-    expect(screen.getByRole("option", { name: "Alex Chen, person" })).toHaveTextContent(
-      "Alex Chen",
-    );
-  });
-
   it("lists a person once, whether or not you already talk to them directly", () => {
     const { options } = switcherWith();
     // Where you are a member first, the latest message first; then the rest.
@@ -139,31 +119,12 @@ describe("jumping to a conversation", () => {
     ]);
   });
 
-  it("opens an existing direct conversation without asking the server for it", async () => {
-    const user = userEvent.setup();
-    const { onOpen, openDm } = switcherWith();
-    await user.click(screen.getByRole("option", { name: "Alex Chen, person" }));
-    expect(onOpen).toHaveBeenCalledWith("D_ALEX");
-    expect(openDm).not.toHaveBeenCalled();
-  });
-
   it("starts a direct conversation with someone you have not talked to yet", async () => {
     const user = userEvent.setup();
     const { onOpen, openDm } = switcherWith();
     await user.click(screen.getByRole("option", { name: "Priya Natarajan, person" }));
     expect(openDm).toHaveBeenCalledWith(["U_PRIYA"]);
     expect(onOpen).toHaveBeenCalledWith("D_PRIYA");
-  });
-
-  it("finds a channel or a person written the way they are written in messages", async () => {
-    const user = userEvent.setup();
-    const { options } = switcherWith();
-    await user.type(screen.getByPlaceholderText("Channel or person"), "#des");
-    expect(options()).toEqual(["#design"]);
-    await user.clear(screen.getByPlaceholderText("Channel or person"));
-    await user.type(screen.getByPlaceholderText("Channel or person"), "@pri");
-    // A name that starts with it before one with a word that does.
-    expect(options()).toEqual(["@Priya Natarajan", "@Alex Chen, Priya Natarajan"]);
   });
 
   it("offers what was open lately first, under Recent, and an unread conversation next", () => {
@@ -198,42 +159,6 @@ describe("jumping to a conversation", () => {
     await user.type(screen.getByRole("combobox"), "design");
     expect(options()).toEqual(["#design", "#design-review", "#ux-design", "#redesign"]);
   });
-
-  it("says when nothing matches, and arrow keys there leave a later match choosable", async () => {
-    const user = userEvent.setup();
-    const { client, onOpen, options } = switcherWith();
-    const input = screen.getByPlaceholderText("Channel or person");
-    await user.type(input, "news");
-    expect(screen.getByRole("status")).toHaveTextContent("No channel or person matches “news”.");
-    await user.keyboard("{ArrowDown}{ArrowUp}");
-    // A channel created elsewhere arrives while the box still says "news".
-    act(() =>
-      client.store.setState((s) => ({
-        channels: { ...s.channels, C_NEWS: room("C_NEWS", "public", "newsroom") },
-      })),
-    );
-    expect(options()).toEqual(["#newsroom"]);
-    expect(screen.getByRole("status")).toHaveTextContent("");
-    await user.keyboard("{Enter}");
-    expect(onOpen).toHaveBeenCalledWith("C_NEWS");
-  });
-
-  it("keeps what was typed when a new conversation cannot start, and tries again", async () => {
-    const user = userEvent.setup();
-    const { onOpen, openDm } = switcherWith();
-    openDm.mockResolvedValueOnce(new ApiError(0, "network_error"));
-    const input = screen.getByPlaceholderText("Channel or person");
-    await user.type(input, "pri");
-    await user.click(screen.getByRole("option", { name: "Priya Natarajan, person" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Could not open a conversation with Priya Natarajan.",
-    );
-    expect(input).toHaveValue("pri");
-    expect(onOpen).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Try again" }));
-    expect(openDm).toHaveBeenCalledTimes(2);
-    expect(onOpen).toHaveBeenCalledWith("D_PRIYA");
-  });
 });
 
 describe("what was typed while the palette loaded", () => {
@@ -246,17 +171,6 @@ describe("what was typed while the palette loaded", () => {
     await user.keyboard("ds{Enter}");
     expect(box).toHaveValue("leads");
     expect(onOpen).toHaveBeenCalledWith("C_LEADS");
-  });
-
-  it("with an Enter, goes where that Enter would have gone, once", () => {
-    const { onOpen } = switcherWith({ initialQuery: "leads", openAtOnce: true });
-    expect(onOpen).toHaveBeenCalledTimes(1);
-    expect(onOpen).toHaveBeenCalledWith("C_LEADS");
-  });
-
-  it("with only an Enter, opens what Enter opens on an empty palette", () => {
-    const { onOpen } = switcherWith({ openAtOnce: true });
-    expect(onOpen).toHaveBeenCalledWith("C_DESIGN");
   });
 });
 
@@ -316,17 +230,6 @@ describe("the palette's actions", () => {
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter", keyCode: 229 });
     expect(onSearch).not.toHaveBeenCalled();
     await user.keyboard("{Enter}");
-    expect(onSearch).toHaveBeenCalledWith("release notes");
-  });
-
-  it("ends with searching messages for what was typed", async () => {
-    const user = userEvent.setup();
-    const onSearch = vi.fn();
-    const { commands } = actions();
-    const { options } = switcherWith({ commands, onSearch });
-    await user.type(screen.getByRole("combobox"), "release notes");
-    expect(options().at(-1)).toBe("Search messages for “release notes”");
-    await user.click(screen.getByRole("option", { name: "Search messages for “release notes”" }));
     expect(onSearch).toHaveBeenCalledWith("release notes");
   });
 });

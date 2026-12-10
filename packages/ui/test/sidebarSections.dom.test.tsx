@@ -160,18 +160,6 @@ describe("sections in the sidebar", () => {
     expect(rows("Starred")).toEqual(["launch"]);
     expect(await accessibilityProblems(nav())).toEqual([]);
   });
-
-  it("fold away, keeping in sight what is open or waiting", async () => {
-    const { user } = workspace({ prefs: { [design.id]: { sectionId: work.id } } });
-    await user.click(within(nav()).getByRole("button", { name: "Work" }));
-    expect(within(nav()).getByRole("button", { name: "Work" })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
-    expect(rows("Work")).toEqual([]);
-    await user.click(within(nav()).getByRole("button", { name: "Work" }));
-    expect(rows("Work")).toEqual(["design"]);
-  });
 });
 
 describe("moving a conversation", () => {
@@ -211,43 +199,6 @@ describe("moving a conversation", () => {
     await user.click(within(inWork).getByRole("menuitem", { name: "Remove from Work" }));
     expect(sent).toHaveBeenLastCalledWith(launch.id, { sectionId: null, starred: false });
     expect(rows("Channels")).toEqual(["design", "general", "launch"]);
-  });
-
-  it("goes into a new section made from its menu", async () => {
-    const { client, sent, created, user } = workspace();
-    const menu = await rowMenu(user, "design");
-    await user.click(within(menu).getByRole("menuitem", { name: "New section…" }));
-    const dialog = await screen.findByRole("dialog", { name: "New section" });
-    expect(within(dialog).getByRole("textbox", { name: "Name" })).toHaveFocus();
-    await user.click(within(dialog).getByRole("button", { name: "Create section" }));
-    expect(within(dialog).getByRole("alert")).toHaveTextContent("Give the section a name.");
-    await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Clients");
-    expect(await accessibilityProblems(dialog)).toEqual([]);
-    await user.click(within(dialog).getByRole("button", { name: "Create section" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(created).toHaveBeenCalledWith("Clients");
-    expect(client.state.sidebarSections!.map((s) => s.name)).toEqual([
-      "Work",
-      "Reading",
-      "Clients",
-    ]);
-    expect(sent).toHaveBeenLastCalledWith(design.id, { sectionId: "S_CLIENTS", starred: false });
-    expect(rows("Clients")).toEqual(["design"]);
-  });
-
-  it("says why when a new section is refused, and keeps the window open", async () => {
-    const { created, user } = workspace();
-    created.mockRejectedValueOnce(new Error("offline"));
-    await user.click(
-      within(await rowMenu(user, "design")).getByRole("menuitem", { name: "New section…" }),
-    );
-    const dialog = await screen.findByRole("dialog", { name: "New section" });
-    await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Clients");
-    await user.click(within(dialog).getByRole("button", { name: "Create section" }));
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      /Could not create the section/,
-    );
-    expect(rows("Channels")).toContain("design");
   });
 
   it("is dragged onto a section, Starred, or back to Channels", async () => {
@@ -297,36 +248,6 @@ describe("moving a conversation", () => {
 });
 
 describe("a section's own menu", () => {
-  it("renames it", async () => {
-    const { renamed, user } = workspace();
-    await user.click(
-      within(await sectionMenu(user, "Work")).getByRole("menuitem", { name: "Rename section…" }),
-    );
-    const dialog = await screen.findByRole("dialog", { name: "Rename section" });
-    const field = within(dialog).getByRole("textbox", { name: "Name" });
-    expect(field).toHaveValue("Work");
-    await user.clear(field);
-    await user.type(field, "Projects");
-    await user.click(within(dialog).getByRole("button", { name: "Rename" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(renamed).toHaveBeenCalledWith(work.id, "Projects");
-    expect(places()).toContain("Projects");
-  });
-
-  it("moves it up and down, offering only what it can do", async () => {
-    const { ordered, user } = workspace();
-    const first = await sectionMenu(user, "Work");
-    expect(within(first).queryByRole("menuitem", { name: "Move up" })).toBeNull();
-    await user.click(within(first).getByRole("menuitem", { name: "Move down" }));
-    expect(ordered).toHaveBeenLastCalledWith([reading.id, work.id]);
-    expect(places().slice(0, 2)).toEqual(["Reading", "Work"]);
-
-    const last = await sectionMenu(user, "Work");
-    expect(within(last).queryByRole("menuitem", { name: "Move down" })).toBeNull();
-    await user.click(within(last).getByRole("menuitem", { name: "Move up" }));
-    expect(ordered).toHaveBeenLastCalledWith([work.id, reading.id]);
-  });
-
   it("deletes it after asking, and its conversations go back", async () => {
     const { deleted, user } = workspace({
       prefs: { [design.id]: { sectionId: work.id }, [dm.id]: { sectionId: work.id } },

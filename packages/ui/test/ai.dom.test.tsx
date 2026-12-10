@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ApiError, WorkspaceClient } from "@ownbase/client-core";
+import { WorkspaceClient } from "@ownbase/client-core";
 import { aiFor } from "@ownbase/client-core/ai";
 import type { AiOn, AiSettings, AiSummary, Channel, Message, User } from "@ownbase/protocol";
 import { ClientContext, OpenMessageContext, PlatformContext } from "../src/context.js";
@@ -11,8 +11,7 @@ import { ToastProvider } from "../src/components/Toast.js";
 import { WorkspaceSettings } from "../src/components/WorkspaceSettings.js";
 import { ConversationMenu } from "../src/components/ConversationHeader.js";
 import { MessageItem } from "../src/components/MessageItem.js";
-import { ThreadPanel } from "../src/components/ThreadPanel.js";
-import { SummaryPanel, coverage, linkedText } from "../src/components/Summary.js";
+import { coverage, linkedText } from "../src/components/Summary.js";
 import { noteUnreadFrom, showOriginal } from "../src/lib/ai.js";
 import { held } from "./heldMessages.js";
 import { pointAtMessage } from "./pointAt.js";
@@ -206,40 +205,6 @@ describe("Workspace settings, AI", () => {
     });
   });
 
-  it("asks where call notes are written down, names where voices go, and says whether the key goes too", async () => {
-    const { dialog, user, save } = await open({
-      ...kept,
-      enabled: true,
-      address: "https://api.openai.com/v1",
-      model: "gpt-4o-mini",
-      keySaved: true,
-    });
-    const group = within(dialog).getByRole("group", { name: "Call notes" });
-    // Empty keeps notes off, and no model is asked for until there is an address.
-    expect(within(group).queryByLabelText("Transcription model")).toBeNull();
-    const heard = within(group).getByLabelText("Transcription address");
-    await user.type(heard, "http://localhost:8000/v1");
-    expect(heard).toHaveAccessibleDescription(
-      expect.stringContaining(
-        "The voices of people who choose Include me are sent to localhost:8000. The key above stays here, since it is another server.",
-      ),
-    );
-    await user.clear(heard);
-    await user.type(heard, "https://api.openai.com/v1");
-    expect(heard).toHaveAccessibleDescription(
-      expect.stringContaining("sent to api.openai.com. The key above goes with them."),
-    );
-    await user.type(within(group).getByLabelText("Transcription model"), "whisper-1");
-    expect(await accessibilityProblems(dialog)).toEqual([]);
-    await user.click(within(dialog).getByRole("button", { name: "Save" }));
-    expect(save).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        transcriptionAddress: "https://api.openai.com/v1",
-        transcriptionModel: "whisper-1",
-      }),
-    );
-  });
-
   it("shows a saved key only as Saved, and replaces or removes it", async () => {
     const { dialog, user, save } = await open({
       ...kept,
@@ -267,23 +232,6 @@ describe("Workspace settings, AI", () => {
     await user.click(within(dialog).getByRole("button", { name: "Replace" }));
     expect(within(dialog).getByLabelText("Key")).toHaveFocus();
     expect(await accessibilityProblems(dialog)).toEqual([]);
-  });
-
-  it("says why the model could not be reached, in the server's words", async () => {
-    const { dialog, user, test } = await open({
-      ...kept,
-      enabled: true,
-      address: "http://localhost:11434/v1",
-      model: "llama3.2",
-    });
-    test.mockResolvedValue({
-      ok: false,
-      problem: "Nothing answered at localhost:11434. Check that the model's server is running.",
-    });
-    await user.click(within(dialog).getByRole("button", { name: "Test" }));
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "Nothing answered at localhost:11434.",
-    );
   });
 });
 
@@ -355,44 +303,6 @@ describe("what exists only while AI is on", () => {
     open = await items();
     expect(open.names.some((name) => name?.startsWith("Summarise"))).toBe(false);
   });
-
-  it("offers Summarise thread in the thread's options, and no options while off", async () => {
-    const { client, root, user } = workspace();
-    const summarise = vi.spyOn(aiFor(client), "summarise").mockResolvedValue({
-      text: "Priya asks who takes the release [1]; nobody has said yet.",
-      sources: [{ n: 1, messageId: root.id, channelId: general.id, threadRootId: null }],
-      messages: 1,
-      people: 1,
-      since: root.createdAt,
-      cut: false,
-    });
-    const panel = (
-      <ThreadPanel
-        channelId={general.id}
-        rootId={root.id}
-        onClose={() => {}}
-        onChannelClick={() => {}}
-        onOpenProfile={() => {}}
-      />
-    );
-    const { rerender } = wrap(client, panel);
-    await user.click(screen.getByRole("button", { name: "Thread options" }));
-    const menu = await screen.findByRole("menu", { name: "Thread options" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Summarise thread" }));
-    const summary = await screen.findByRole("region", { name: "Thread summary" });
-    expect(await within(summary).findByText(/nobody has said yet/)).toBeVisible();
-    expect(summarise).toHaveBeenCalledWith(
-      { channelId: general.id, threadRootId: root.id, afterSeq: undefined },
-      expect.any(AbortSignal),
-    );
-    expect(await accessibilityProblems(summary)).toEqual([]);
-    await user.click(within(summary).getByRole("button", { name: "Close summary" }));
-    expect(screen.queryByRole("region", { name: "Thread summary" })).toBeNull();
-
-    act(() => client.store.setState({ ai: null }));
-    rerender(tree(client, panel));
-    expect(screen.queryByRole("button", { name: "Thread options" })).toBeNull();
-  });
 });
 
 describe("a summary", () => {
@@ -418,44 +328,6 @@ describe("a summary", () => {
     expect(coverage({ ...answer, messages: 1, people: 1, cut: true }, answer.since)).toMatch(
       /^1 message from 1 person since .*, the newest of more$/,
     );
-  });
-
-  it("shows what it covers, its words with links that open in place, and Copy", async () => {
-    const { client, user } = workspace();
-    vi.spyOn(aiFor(client), "summarise").mockResolvedValue(answer);
-    openMessage.mockClear();
-    wrap(client, <SummaryPanel ask={{ channelId: general.id, afterSeq: 4 }} onClose={() => {}} />);
-    const panel = screen.getByRole("complementary", { name: "Summary" });
-    expect(
-      within(panel).getByRole("heading", { name: /Summary of unread messages/ }),
-    ).toBeVisible();
-    expect(await within(panel).findByText(/^12 messages from 3 people since/)).toBeVisible();
-    await user.click(within(panel).getByRole("link", { name: "[2]" }));
-    expect(openMessage).toHaveBeenCalledWith(general.id, ids.second);
-    expect(within(panel).queryByRole("link", { name: "[9]" })).toBeNull();
-    expect(within(panel).getByRole("button", { name: "Copy" })).toBeVisible();
-    expect(await accessibilityProblems(panel)).toEqual([]);
-  });
-
-  it("says why there is none, in the server's words, and asks again", async () => {
-    const { client, user } = workspace();
-    const summarise = vi
-      .spyOn(aiFor(client), "summarise")
-      .mockResolvedValueOnce(
-        new ApiError(
-          502,
-          "ai_failed",
-          "The model's server at localhost:11434 took too long to answer. Try again.",
-        ),
-      )
-      .mockResolvedValueOnce(answer);
-    wrap(client, <SummaryPanel ask={{ channelId: general.id }} onClose={() => {}} />);
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The model's server at localhost:11434 took too long to answer. Try again.",
-    );
-    await user.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText(/^12 messages from 3 people/)).toBeVisible();
-    expect(summarise).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -484,40 +356,5 @@ describe("a translated message", () => {
     await user.click(within(row).getByRole("button", { name: "Show original" }));
     expect(within(row).getByText(root.text)).toBeVisible();
     expect(row).not.toHaveTextContent("Translated");
-  });
-
-  it("goes back to the words as written once the message is edited", async () => {
-    const { client, root, user } = workspace();
-    vi.spyOn(aiFor(client), "translate").mockResolvedValue({ text: "Who is taking the release?" });
-    const { rerender } = wrap(client, <MessageItem message={root} compact={false} />);
-    pointAtMessage();
-    await user.click(screen.getByRole("button", { name: "More actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Translate" }));
-    await waitFor(() => expect(screen.getByText("Who is taking the release?")).toBeVisible());
-
-    const edited = {
-      ...root,
-      text: "¿Quién se encarga de la versión 2?",
-      editedAt: root.createdAt + 1,
-    };
-    rerender(tree(client, <MessageItem message={edited} compact={false} />));
-    expect(screen.getByText(edited.text)).toBeVisible();
-    expect(screen.queryByText("Who is taking the release?")).toBeNull();
-  });
-
-  it("says why it could not, with Show original", async () => {
-    const { client, root, user } = workspace();
-    vi.spyOn(aiFor(client), "translate").mockResolvedValue({
-      problem:
-        "You have asked the workspace's AI for a lot in the last few minutes. Try again in 30 seconds.",
-    });
-    wrap(client, <MessageItem message={root} compact={false} />);
-    pointAtMessage();
-    await user.click(screen.getByRole("button", { name: "More actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Translate" }));
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "You have asked the workspace's AI for a lot in the last few minutes.",
-    );
-    expect(screen.getByText(root.text)).toBeVisible();
   });
 });

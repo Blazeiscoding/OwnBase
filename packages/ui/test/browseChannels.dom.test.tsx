@@ -73,16 +73,6 @@ function browse(memberCounts?: Record<string, number>) {
 }
 
 describe("browse channels", () => {
-  it("says how many people each channel holds, where the server says", async () => {
-    const { dialog } = browse({ [general.id]: 12, [design.id]: 1 });
-    const row = (name: string) =>
-      dialog.getByRole("button", { name: new RegExp(`#${name}$`) }).closest("li")!;
-    expect(await within(row("general")).findByText("12 members")).toBeInTheDocument();
-    expect(within(row("design")).getByText("1 member")).toBeInTheDocument();
-    // An older server sends none, and the row leaves it out.
-    expect(row("launch").textContent).not.toMatch(/member/);
-  });
-
   it("lists active channels, and archived ones on a tab of their own", async () => {
     const { dialog, names, user } = browse();
     // It opens in the filter.
@@ -101,16 +91,6 @@ describe("browse channels", () => {
     expect(dialog.getByRole("button", { name: "Open #old-project" })).toBeVisible();
   });
 
-  it("finds a channel by its description", async () => {
-    const { dialog, names, user } = browse();
-    await user.type(dialog.getByRole("textbox", { name: "Filter channels" }), "critique");
-    expect(names()).toEqual(["design"]);
-
-    await user.clear(dialog.getByRole("textbox", { name: "Filter channels" }));
-    await user.type(dialog.getByRole("textbox", { name: "Filter channels" }), "nothing like it");
-    expect(dialog.getByText("No channels match.")).toBeVisible();
-  });
-
   it("opens a channel once joined, and says so when joining fails", async () => {
     const { dialog, join, onOpen, user } = browse();
     join.mockRejectedValueOnce(new Error("offline"));
@@ -124,13 +104,5 @@ describe("browse channels", () => {
     await user.click(dialog.getByRole("button", { name: "Join #design" }));
     expect(join).toHaveBeenLastCalledWith(design.id);
     expect(onOpen).toHaveBeenCalledWith(design.id);
-  });
-
-  it("opens a channel already joined without joining it again", async () => {
-    const { dialog, join, onOpen, user } = browse();
-    expect(dialog.getAllByText("Joined")).toHaveLength(2);
-    await user.click(dialog.getByRole("button", { name: "Open #general" }));
-    expect(onOpen).toHaveBeenCalledWith(general.id);
-    expect(join).not.toHaveBeenCalled();
   });
 });

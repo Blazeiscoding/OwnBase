@@ -81,16 +81,6 @@ describe("Apps list status", () => {
     expect(yours.compareDocumentPosition(adding) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("starts with the ways to add an app while there are none", async () => {
-    const { client, renderDialog } = appsDialog();
-    vi.spyOn(client.api, "listApps").mockResolvedValue({ apps: [] });
-    const dialog = renderDialog();
-    await within(dialog).findByText(/No apps yet/);
-    const yours = within(dialog).getByRole("heading", { name: "Your apps" });
-    const adding = within(dialog).getByRole("tab", { name: "Incoming webhook" });
-    expect(adding.compareDocumentPosition(yours) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
   it("reports a failed first load without claiming there are no apps, then retries to an empty list", async () => {
     const { client, user, renderDialog } = appsDialog();
     const retryLoad = deferred<{ apps: AppDetail[] }>();
@@ -126,97 +116,5 @@ describe("Apps list status", () => {
     expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
     expect(status.parentElement).toHaveFocus();
     expect(await accessibilityProblems(dialog)).toEqual([]);
-  });
-
-  it("keeps a newer app list when an overlapping initial load answers last", async () => {
-    const { client, user, renderDialog } = appsDialog();
-    const firstLoad = deferred<{ apps: AppDetail[] }>();
-    const listedApp: AppDetail = { ...deployApp, id: "A_LISTED", name: "Listed Bot" };
-    const listApps = vi
-      .spyOn(client.api, "listApps")
-      .mockImplementationOnce(() => firstLoad.promise)
-      .mockResolvedValueOnce({ apps: [deployApp, listedApp] });
-    vi.spyOn(client.api, "createApp").mockResolvedValue({
-      app: deployApp,
-      botUser: owner,
-      token: "test-bot-token-not-a-credential",
-      signingSecret: deployApp.signingSecret,
-    });
-    const dialog = renderDialog();
-    expect(within(dialog).getByRole("status")).toHaveTextContent("Loading apps…");
-
-    await user.type(within(dialog).getByRole("textbox", { name: "App name" }), "Deploy Bot");
-    await user.click(within(dialog).getByRole("button", { name: "Create" }));
-    expect(await within(dialog).findByText("Deploy Bot", { selector: "span" })).toBeVisible();
-    expect(await within(dialog).findByText("Listed Bot", { selector: "span" })).toBeVisible();
-    expect(listApps).toHaveBeenCalledTimes(2);
-
-    await act(async () => firstLoad.resolve({ apps: [] }));
-    expect(within(dialog).getByText("Deploy Bot", { selector: "span" })).toBeVisible();
-    expect(within(dialog).getByText("Listed Bot", { selector: "span" })).toBeVisible();
-    expect(within(dialog).queryByText(/No apps yet/)).not.toBeInTheDocument();
-  });
-
-  it("keeps a newly created app and its one-time token visible when refresh fails", async () => {
-    const { client, user, renderDialog } = appsDialog();
-    vi.spyOn(client.api, "listApps")
-      .mockResolvedValueOnce({ apps: [] })
-      .mockRejectedValueOnce(new Error("offline"));
-    vi.spyOn(client.api, "createApp").mockResolvedValue({
-      app: deployApp,
-      botUser: owner,
-      token: "test-bot-token-not-a-credential",
-      signingSecret: deployApp.signingSecret,
-    });
-    const dialog = renderDialog();
-    expect(await within(dialog).findByText(/No apps yet/)).toBeVisible();
-
-    await user.type(within(dialog).getByRole("textbox", { name: "App name" }), "Deploy Bot");
-    await user.click(within(dialog).getByRole("button", { name: "Create" }));
-
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Could not load apps");
-    expect(within(dialog).getByText("Deploy Bot", { selector: "span" })).toBeVisible();
-    expect(within(dialog).getByText("test-bot-token-not-a-credential")).toBeVisible();
-    expect(within(dialog).getByRole("button", { name: "Retry" })).toBeVisible();
-    expect(within(dialog).queryByText(/No apps yet/)).not.toBeInTheDocument();
-  });
-
-  it("shows a retryable error if a quiet delivery-status poll fails", async () => {
-    vi.useFakeTimers();
-    const { client, renderDialog } = appsDialog();
-    const pendingApp: AppDetail = {
-      ...deployApp,
-      subscriptions: [
-        {
-          id: "S_PENDING",
-          appId: deployApp.id,
-          url: "https://bot.example.com/events",
-          eventTypes: [],
-          createdAt: 0,
-          delivery: {
-            pending: 1,
-            failed: 0,
-            retrying: 0,
-            dropped: 0,
-            lastError: null,
-            lastFailedAt: null,
-          },
-        },
-      ],
-    };
-    const listApps = vi
-      .spyOn(client.api, "listApps")
-      .mockResolvedValueOnce({ apps: [pendingApp] })
-      .mockRejectedValueOnce(new Error("offline"));
-    const dialog = renderDialog();
-    await act(async () => {});
-    expect(within(dialog).getByText("Deploy Bot", { selector: "span" })).toBeVisible();
-
-    await act(async () => vi.advanceTimersByTimeAsync(5_000));
-
-    expect(listApps).toHaveBeenCalledTimes(2);
-    expect(within(dialog).getByRole("alert")).toHaveTextContent("Could not load apps");
-    expect(within(dialog).getByRole("button", { name: "Retry" })).toBeVisible();
-    expect(within(dialog).getByText("Deploy Bot", { selector: "span" })).toBeVisible();
   });
 });

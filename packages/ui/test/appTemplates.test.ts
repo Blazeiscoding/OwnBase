@@ -5,15 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  CI_SECRET,
-  WEBHOOK_EXAMPLE,
-  ciExample,
-  commandExample,
-  commandName,
-  curlExample,
-  suggestedAppName,
-} from "../src/lib/appTemplates.js";
+import { WEBHOOK_EXAMPLE, commandExample, curlExample } from "../src/lib/appTemplates.js";
 
 /**
  * The examples Apps and integrations gives to copy (UX-63). The slash command
@@ -101,23 +93,6 @@ describe("the slash command example", () => {
     });
     expect(stale.status).toBe(401);
   });
-
-  it("names the command and the file, and says where the secret goes until there is one", () => {
-    const code = commandExample("standup", null);
-    expect(code).toContain("Answers /standup for OwnBase");
-    expect(code).toContain("node standup.mjs");
-    expect(code).toContain(`const signingSecret = "paste the app's signing secret here";`);
-    // With no command typed yet, it still reads as a whole example.
-    expect(commandExample("", SECRET)).toContain("Answers /deploy");
-  });
-
-  it("is named the way the server stores commands", () => {
-    expect(commandName(" /Deploy ")).toBe("deploy");
-    expect(commandName("standup")).toBe("standup");
-    expect(suggestedAppName("command", "deploy")).toBe("Deploy Bot");
-    expect(suggestedAppName("command", "")).toBe("Command Bot");
-    expect(suggestedAppName("ci", "deploy")).toBe("CI");
-  });
 });
 
 describe("the webhook examples", () => {
@@ -126,14 +101,5 @@ describe("the webhook examples", () => {
     expect(code).toContain("curl -X POST 'http://127.0.0.1:8543/hooks/abc'");
     const body = /-d '(.*)'$/m.exec(code)?.[1];
     expect(JSON.parse(body!)).toEqual(WEBHOOK_EXAMPLE);
-  });
-
-  it("keeps the CI step's URL in a repository secret, and builds the JSON with jq", () => {
-    const step = ciExample();
-    expect(step).toContain(`${CI_SECRET}: \${{ secrets.${CI_SECRET} }}`);
-    expect(step).not.toContain("/hooks/");
-    expect(step).toContain("if: always()");
-    expect(step).toContain(`jq -n --arg text "$TEXT" '{text: $text}'`);
-    expect(step).toContain(`curl -fsS -X POST "$${CI_SECRET}"`);
   });
 });

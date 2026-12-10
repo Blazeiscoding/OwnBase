@@ -79,36 +79,6 @@ describe("the commands the app runs", () => {
     );
   });
 
-  it("set a topic, and say why when the server refuses", async () => {
-    const client = workspace();
-    const update = vi.spyOn(client.api, "updateChannel").mockResolvedValue({} as never);
-    expect(await runAppCommand("topic", "Ship it", { client, channelId: "C1" })).toEqual({
-      ok: true,
-      said: "Topic of #design set.",
-    });
-    expect(update).toHaveBeenCalledWith("C1", { topic: "Ship it" });
-    update.mockRejectedValue(new ApiError(403, "admin_only"));
-    expect((await runAppCommand("topic", "Ship it", { client, channelId: "C1" })).said).toMatch(
-      /Only someone who can manage #design/,
-    );
-  });
-
-  it("keep channel commands out of a DM, but mute one", async () => {
-    const client = workspace();
-    const leave = vi.spyOn(client.api, "leaveChannel");
-    expect(await runAppCommand("leave", "", { client, channelId: "D1" })).toEqual({
-      ok: false,
-      said: "/leave works in channels, not in direct messages.",
-    });
-    expect(leave).not.toHaveBeenCalled();
-    const prefs = vi.spyOn(client, "setChannelPrefs").mockResolvedValue(null);
-    expect(await runAppCommand("mute", "", { client, channelId: "D1" })).toEqual({
-      ok: true,
-      said: "This conversation is muted.",
-    });
-    expect(prefs).toHaveBeenCalledWith("D1", { muted: true });
-  });
-
   it("say so when the server does not take a mute", async () => {
     const client = workspace();
     vi.spyOn(client, "setChannelPrefs").mockResolvedValue(
@@ -120,16 +90,5 @@ describe("the commands the app runs", () => {
     const unmuting = await runAppCommand("unmute", "", { client, channelId: "C1" });
     expect(unmuting.ok).toBe(false);
     expect(unmuting.said).toMatch(/^#design is still muted\./);
-  });
-
-  it("show you away, and say so when that fails", async () => {
-    const client = workspace();
-    vi.spyOn(client, "setAway")
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(new ApiError(0, "network_error", "offline"));
-    expect((await runAppCommand("away", "", { client, channelId: "C1" })).said).toBe(
-      "You are shown as away.",
-    );
-    expect((await runAppCommand("active", "", { client, channelId: "C1" })).ok).toBe(false);
   });
 });

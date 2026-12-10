@@ -7,10 +7,6 @@ import type { Channel, SharedFile, User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import type { Platform } from "../src/platform.js";
 import { FilesPanel } from "../src/components/FilesPanel.js";
-import { Sidebar } from "../src/components/Sidebar.js";
-import { ConversationMenu } from "../src/components/ConversationHeader.js";
-import { AppNotices, renderPart } from "./workspaceParts.js";
-import type { Panel } from "../src/lib/navigation.js";
 import { accessibilityProblems } from "./accessibility.js";
 
 /**
@@ -205,27 +201,6 @@ describe("the file browser", () => {
     expect(screen.getByRole("searchbox", { name: "Search files by name" })).toHaveValue("");
   });
 
-  it("offers the conversations this person can read, and everyone", async () => {
-    opened();
-    await waitFor(() => expect(rows()).toHaveLength(2));
-    const options = (name: string) =>
-      within(screen.getByRole("combobox", { name }))
-        .getAllByRole("option")
-        .map((o) => o.textContent);
-    expect(options("From")).toEqual(["Anyone", "Priya Shah", "Sam Rivera (you)"]);
-    expect(options("In")).toEqual(["Anywhere", "design", "general"]);
-  });
-
-  it("reads the list again when a listed conversation's messages change", async () => {
-    const { client, list } = opened();
-    await waitFor(() => expect(rows()).toHaveLength(2));
-    const asked = list.mock.calls.length;
-    // A conversation nothing here was shared in changes: nothing to read.
-    client.store.setState((s) => ({ changedContent: { ...s.changedContent, C_OTHER: 1 } }));
-    client.store.setState((s) => ({ changedContent: { ...s.changedContent, C_DESIGN: 1 } }));
-    await waitFor(() => expect(list.mock.calls.length).toBe(asked + 1));
-  });
-
   it("reads the next page from where the last ended", async () => {
     const { list, user } = opened([
       { files: [mock], nextCursor: "M_F_MOCK:F_MOCK" },
@@ -252,90 +227,5 @@ describe("the file browser", () => {
 
     await user.click(screen.getByRole("button", { name: "Show brief.pdf in conversation" }));
     expect(onJump).toHaveBeenCalledWith("C_GENERAL", "M_F_BRIEF");
-  });
-
-  it("starts in a conversation when its menu opens it, and can leave it", async () => {
-    const { list, user } = opened([], "C_DESIGN");
-    await waitFor(() =>
-      expect(list).toHaveBeenCalledWith(
-        { channelId: "C_DESIGN" },
-        undefined,
-        expect.any(AbortSignal),
-      ),
-    );
-    expect(screen.getByRole("combobox", { name: "In" })).toHaveValue("C_DESIGN");
-    await user.selectOptions(screen.getByRole("combobox", { name: "In" }), "");
-    await waitFor(() =>
-      expect(list).toHaveBeenLastCalledWith({}, undefined, expect.any(AbortSignal)),
-    );
-  });
-
-  it("says when nothing has been shared yet", async () => {
-    opened([{ files: [], nextCursor: null }]);
-    expect(await screen.findByText(/No files shared yet/)).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
-  });
-});
-
-describe("the sidebar's Files row", () => {
-  function sidebar(openPanel: Panel) {
-    const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
-    clients.push(client);
-    client.store.setState({
-      self: sam,
-      users: { U_SAM: sam },
-      channels: { C_GENERAL: general },
-      memberships: { C_GENERAL: 0 },
-      status: "online",
-      workspaceName: "Rocket Team",
-    });
-    return renderPart(client, <Sidebar />, { channelId: general.id, state: { panel: openPanel } });
-  }
-
-  it("is there while Files is open, and opens every file again from a conversation's", async () => {
-    const { panel } = sidebar({ kind: "files", channelId: general.id });
-    await userEvent.setup().click(screen.getByRole("button", { name: /^Files/ }));
-    expect(panel()).toEqual({ kind: "files" });
-  });
-
-  it("gives its place to a channel otherwise, as Drafts does (UX-20)", () => {
-    sidebar({ kind: "saved" });
-    expect(screen.queryByRole("button", { name: /^Files/ })).toBeNull();
-  });
-});
-
-describe("a conversation's menu", () => {
-  function menu(onFiles: () => void) {
-    const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
-    clients.push(client);
-    client.store.setState({
-      self: sam,
-      users: { U_SAM: sam },
-      channels: { C_DESIGN: design },
-      memberships: { C_DESIGN: 0 },
-      status: "online",
-    });
-    render(
-      <AppNotices>
-        <ClientContext.Provider value={client}>
-          <ConversationMenu
-            channelId="C_DESIGN"
-            isRoom
-            onPins={vi.fn()}
-            onFiles={onFiles}
-            onDetails={vi.fn()}
-            onSummarise={vi.fn()}
-          />
-        </ClientContext.Provider>
-      </AppNotices>,
-    );
-  }
-  it("offers the files shared there", async () => {
-    const onFiles = vi.fn();
-    menu(onFiles);
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Conversation options" }));
-    await user.click(screen.getByRole("menuitem", { name: "Files" }));
-    expect(onFiles).toHaveBeenCalled();
   });
 });

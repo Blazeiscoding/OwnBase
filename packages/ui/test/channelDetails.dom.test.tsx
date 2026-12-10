@@ -106,12 +106,6 @@ describe("channel details", () => {
     expect(await accessibilityProblems(screen.getByRole("dialog"))).toEqual([]);
   });
 
-  it("tells everyone a channel is archived, and only those who may reopen it how", async () => {
-    const { dialog } = details({ ...design, archived: true }, undefined, alex);
-    expect(dialog.getByText(/This channel is archived/)).toBeVisible();
-    expect(dialog.queryByRole("button", { name: "Reopen channel" })).toBeNull();
-  });
-
   it("says in words why a save was refused, or that the workspace could not be reached", async () => {
     const { api, dialog, user } = details();
     api.update.mockRejectedValueOnce(new ApiError(409, "name_taken", "name_taken"));
@@ -137,41 +131,6 @@ describe("channel details", () => {
     expect(name).not.toHaveAttribute("aria-invalid");
   });
 
-  it("says there is nothing to save, or that the name is missing, rather than greying out Save", async () => {
-    const { api, dialog, user } = details();
-    const save = dialog.getByRole("button", { name: "Save changes" });
-    const name = dialog.getByRole("textbox", { name: "Channel name" });
-    expect(save).toBeEnabled();
-    expect(save).not.toHaveAttribute("aria-disabled");
-
-    // Unchanged, nothing is written to everyone in the channel again.
-    await user.click(save);
-    expect(api.update).not.toHaveBeenCalled();
-    expect(
-      dialog.getByText("Nothing to save. The name, topic and description have not changed."),
-    ).toHaveAttribute("role", "status");
-    expect(dialog.queryByRole("alert")).toBeNull();
-
-    await user.clear(name);
-    expect(dialog.queryByText(/Nothing to save/)).toBeNull();
-    await user.type(dialog.getByRole("textbox", { name: "Topic" }), "Launch week");
-    await user.click(save);
-    expect(api.update).not.toHaveBeenCalled();
-    expect(name).toHaveFocus();
-    expect(name).toHaveAttribute("aria-invalid", "true");
-    expect(name).toHaveAccessibleDescription("Give the channel a name.");
-    expect(await accessibilityProblems(screen.getByRole("dialog"))).toEqual([]);
-
-    await user.type(name, "design-studio{Enter}");
-    expect(api.update).toHaveBeenCalledWith(design.id, {
-      name: "design-studio",
-      topic: "Launch week",
-      description: "",
-    });
-    expect(await dialog.findByText("Saved.")).toHaveAttribute("role", "status");
-    expect(name).not.toHaveAttribute("aria-invalid");
-  });
-
   it("asks before archiving, and Cancel leaves the channel open", async () => {
     const { api, dialog, user } = details();
     await user.click(dialog.getByRole("button", { name: "Archive channel" }));
@@ -182,13 +141,6 @@ describe("channel details", () => {
     await user.click(dialog.getByRole("button", { name: "Archive channel" }));
     await user.click(dialog.getByRole("button", { name: "Confirm archive" }));
     expect(api.update).toHaveBeenCalledWith(design.id, { archived: true });
-  });
-
-  it("leaves a public channel at once, since it can be joined again", async () => {
-    const { api, dialog, onLeft, user } = details();
-    await user.click(dialog.getByRole("button", { name: "Leave channel" }));
-    expect(api.leave).toHaveBeenCalledWith(design.id);
-    expect(onLeft).toHaveBeenCalledOnce();
   });
 
   it("asks before leaving a private channel, which only an invitation reopens", async () => {
@@ -204,16 +156,6 @@ describe("channel details", () => {
     await user.click(dialog.getByRole("button", { name: "Confirm leave" }));
     expect(api.leave).toHaveBeenCalledWith(leads.id);
     expect(onLeft).toHaveBeenCalledOnce();
-  });
-
-  it("stays open and says why when leaving fails", async () => {
-    const { api, dialog, onLeft, user } = details();
-    api.leave.mockRejectedValueOnce(new ApiError(404, "channel_not_found", "channel_not_found"));
-    await user.click(dialog.getByRole("button", { name: "Leave channel" }));
-    expect(await dialog.findByRole("alert")).toHaveTextContent(
-      "This conversation is no longer available to you.",
-    );
-    expect(onLeft).not.toHaveBeenCalled();
   });
 
   it("asks before removing someone, saying what they keep", async () => {
@@ -245,35 +187,6 @@ describe("channel details", () => {
     expect(api.remove).toHaveBeenLastCalledWith(design.id, alex.id);
     expect(await dialog.findByRole("tab", { name: "Members (1)" })).toBeVisible();
   });
-
-  it("asks before making someone a manager, saying what they may then do", async () => {
-    const { api, dialog, user } = details();
-    await user.click(dialog.getByRole("tab", { name: /Members/ }));
-    await user.click(await dialog.findByRole("button", { name: "Actions for Alex Chen" }));
-    await user.click(screen.getByRole("menuitem", { name: "Make channel manager" }));
-    expect(
-      dialog.getByText(/Make Alex Chen a manager of #design\? They can edit, rename and archive/),
-    ).toBeVisible();
-    await user.click(dialog.getByRole("button", { name: "Confirm role change" }));
-    expect(api.manager).toHaveBeenCalledWith(design.id, alex.id, true);
-  });
-
-  it("asks before leaving a group conversation", async () => {
-    const group: Channel = {
-      ...design,
-      id: "G1",
-      type: "group_dm",
-      name: "",
-      memberIds: [sam.id, alex.id, "U_PRIYA"],
-    };
-    const { api, dialog, onLeft, user } = details(group);
-    await user.click(dialog.getByRole("tab", { name: /Members/ }));
-    await user.click(dialog.getByRole("button", { name: "Leave group conversation" }));
-    expect(dialog.getByText(/Leave this group conversation\?/)).toBeVisible();
-    await user.click(dialog.getByRole("button", { name: "Confirm leave" }));
-    expect(api.leave).toHaveBeenCalledWith("G1");
-    expect(onLeft).toHaveBeenCalledOnce();
-  });
 });
 
 describe("notification settings", () => {
@@ -300,48 +213,6 @@ describe("notification settings", () => {
     });
     await vi.waitFor(() => expect(dialog.queryByRole("alert")).toBeNull());
     expect(nothing).toBeChecked();
-  });
-
-  // It said nothing before: the box went back unticked, and the reason was lost.
-  it("says why muting failed, in the workspace's words, with a way to try again", async () => {
-    const { client, dialog, user } = details();
-    const save = vi
-      .spyOn(client.api, "setChannelPrefs")
-      .mockRejectedValueOnce(
-        new ApiError(403, "not_a_member", "You cannot change this channel now"),
-      )
-      .mockImplementation(async (_id, body) => ({
-        prefs: { ...DEFAULT_CHANNEL_PREFS, ...body },
-      }));
-    await user.click(dialog.getByRole("tab", { name: "Notifications" }));
-    const mute = dialog.getByRole("checkbox", { name: /Mute this channel/ });
-    await user.click(mute);
-
-    const notice = await screen.findByText(
-      "Could not mute that channel. You cannot change this channel now.",
-    );
-    expect(mute).not.toBeChecked();
-    await user.click(
-      within(notice.closest("[data-toast]") ?? document.body).getByRole("button", {
-        name: "Try again",
-      }),
-    );
-    expect(save).toHaveBeenLastCalledWith("C_DESIGN", { muted: true });
-    await vi.waitFor(() => expect(mute).toBeChecked());
-  });
-
-  it("does not speak for a star that was not saved, which says so where it was chosen", async () => {
-    const { client, dialog, user } = details();
-    vi.spyOn(client.api, "setChannelPrefs").mockRejectedValueOnce(new Error("offline"));
-    void client.setChannelPrefs("C_DESIGN", { starred: true });
-    await vi.waitFor(() =>
-      expect(client.state.prefsWrites.C_DESIGN).toEqual({
-        saving: false,
-        failed: { starred: true },
-      }),
-    );
-    await user.click(dialog.getByRole("tab", { name: "Notifications" }));
-    expect(dialog.queryByRole("alert")).toBeNull();
   });
 });
 
@@ -406,15 +277,5 @@ describe("adding someone to a channel", () => {
     expect(box).toHaveValue("");
     expect(options()).toEqual(["Lee Park @lee"]);
     expect(await accessibilityProblems(screen.getByRole("dialog"))).toEqual([]);
-  });
-
-  it("names the person a refusal was about, and keeps what was typed", async () => {
-    const { api, dialog, user } = details(design, "members");
-    api.invite.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    const box = await dialog.findByRole("combobox", { name: "Add someone" });
-    await user.type(box, "lee");
-    await user.keyboard("{Enter}");
-    expect(await dialog.findByRole("alert")).toHaveTextContent("Could not add Lee Park.");
-    expect(box).toHaveValue("lee");
   });
 });

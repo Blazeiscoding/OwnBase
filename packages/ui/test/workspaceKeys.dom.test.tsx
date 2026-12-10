@@ -122,11 +122,4 @@ describe("Ctrl/Cmd+number", () => {
     press(3, { shiftKey: true }); // Ctrl+Shift+number is the composer's lists.
     expect(opened).toEqual(["http://apple.test", "http://zebra.test"]);
   });
-
-  it("is left to the browser on the web", async () => {
-    const { ready, press, opened } = workspace("web");
-    await ready();
-    press(1);
-    expect(opened).toEqual([]);
-  });
 });

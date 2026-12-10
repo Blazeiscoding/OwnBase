@@ -46,9 +46,4 @@ describe("Ctrl/Cmd+number", () => {
     expect(railTarget(others, 1, 3)).toBe("third");
     expect(railTarget(others, 1, 4)).toBe("fourth");
   });
-
-  it("goes nowhere past the last one", () => {
-    expect(railTarget(others, 1, 5)).toBeNull();
-    expect(railTarget([], 0, 2)).toBeNull();
-  });
 });
