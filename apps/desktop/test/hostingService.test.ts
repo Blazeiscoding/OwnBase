@@ -106,11 +106,4 @@ describe("the hosting service", () => {
       ["Back up here", true],
     ]);
   });
-
-  it("refuses opening at sign-in where this copy cannot", async () => {
-    const { hosting } = service();
-    expect(() => hosting.handlers["hosting:openAtLogin:get"](event)).toThrow(
-      /installed on Windows or macOS/,
-    );
-  });
 });

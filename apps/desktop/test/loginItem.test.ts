@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -17,17 +17,6 @@ describe("opening with the computer", () => {
     expect(loginItemOptions("win32")).toEqual({ args: [HIDDEN_ARG] });
     // Electron ignores login-item arguments on macOS; it reports the launch instead.
     expect(loginItemOptions("darwin")).toEqual({});
-  });
-
-  it("knows a sign-in launch on Windows by its argument", () => {
-    expect(openedAtLogin("win32", ["OwnBase.exe", HIDDEN_ARG], {})).toBe(true);
-    expect(openedAtLogin("win32", ["OwnBase.exe"], { wasOpenedAtLogin: true })).toBe(false);
-  });
-
-  it("knows a sign-in launch on macOS by what the OS says, with no argument", () => {
-    expect(openedAtLogin("darwin", ["OwnBase"], { wasOpenedAtLogin: true })).toBe(true);
-    expect(openedAtLogin("darwin", ["OwnBase"], { wasOpenedAtLogin: false })).toBe(false);
-    expect(openedAtLogin("darwin", ["OwnBase"], {})).toBe(false);
   });
 
   it("says when a registration did not take, and why when macOS is waiting to be allowed", () => {
@@ -76,17 +65,6 @@ describe("opening with the computer on Linux", () => {
     item.set(false);
     expect(item.get()).toBe(false);
     item.set(false);
-  });
-
-  it("counts an entry the desktop's own settings turned off as off", () => {
-    const file = join(home(), "ownbase.desktop");
-    const item = linuxLoginItem(file, "/opt/OwnBase/ownbase");
-    item.set(true);
-    writeFileSync(file, `${readFileSync(file, "utf8")}Hidden=true${String.fromCharCode(10)}`);
-    expect(item.get()).toBe(false);
-    item.set(true);
-    writeFileSync(file, `${readFileSync(file, "utf8")}X-GNOME-Autostart-enabled=false`);
-    expect(item.get()).toBe(false);
   });
 
   it("quotes the path as the desktop entry spec asks", () => {

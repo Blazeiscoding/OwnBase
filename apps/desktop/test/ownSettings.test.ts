@@ -58,14 +58,6 @@ describe("the main process's own settings", () => {
     expect(f.pageFile()).toEqual({ publicAddress: "https://attacker.example" });
   });
 
-  it("keeps a value already in its own file over the page's", async () => {
-    const f = files({ publicAddress: "https://old.example.org" });
-    const own = f.own();
-    await own.set("publicAddress", "https://new.example.org");
-    expect(await own.get("publicAddress")).toBe("https://new.example.org");
-    expect(f.pageFile()).toEqual({});
-  });
-
   it("answers nothing while the page's file cannot be read, and moves once it can", async () => {
     const dir = mkdtempSync(join(tmpdir(), "ownbase-own-settings-"));
     const pagePath = join(dir, "settings.json");

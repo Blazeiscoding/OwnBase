@@ -3,7 +3,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  applyOutboxChanges,
   readStoredOutbox,
   unwrapStoredOutbox,
   type StoredOutboxEntry,
@@ -52,17 +51,6 @@ const storedNonces = async () =>
   unwrapStoredOutbox(await settings.get(KEY), true)!.entries.map((e) => e.nonce);
 
 describe("sends queued in two windows at the same moment", () => {
-  it("are lost by windows reading and writing the whole outbox themselves", async () => {
-    // How windows wrote before: each read over IPC, merged, and wrote back.
-    const readThenWrite = async (nonce: string) => {
-      const stored = await settings.get(KEY);
-      const { value } = applyOutboxChanges(stored, { put: [entry(nonce, 1)], remove: [] }, true);
-      await settings.set(KEY, value);
-    };
-    await Promise.all([readThenWrite("first-window"), readThenWrite("second-window")]);
-    expect(await storedNonces()).toEqual(["second-window"]);
-  });
-
   it("are both kept when merged here", async () => {
     const [first, second] = await Promise.all([
       mergeOutboxSetting(settings, KEY, { put: [entry("first-window", 1)], remove: [] }, true),

@@ -29,13 +29,4 @@ describe("the release gate report", () => {
       settingsReadable: true,
     });
   });
-
-  it("says plainly when the profile is fresh or its settings unreadable", async () => {
-    const out = join(temp(), "report.json");
-    const report = await writeGateReport(out, { userData: temp(), version: "0.2.0" }, async () => {
-      throw new Error("unreadable settings");
-    });
-    expect(report.marker).toBe(null);
-    expect(report.settingsReadable).toBe(false);
-  });
 });

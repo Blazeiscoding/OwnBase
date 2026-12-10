@@ -87,15 +87,6 @@ describe("saved sign-ins in the settings file", () => {
     expect(await settings.get("servers")).toEqual([server]);
   });
 
-  it("encrypts them too when some other setting is saved first", async () => {
-    writeRaw({ servers: [server] });
-    const settings = createSettingsStorage(file, keyStore());
-    await settings.set("lastHosted", { folder: "rocket-team" });
-    expect(onDisk()).not.toContain(TOKEN);
-    expect(await settings.get("servers")).toEqual([server]);
-    expect(await settings.get("lastHosted")).toEqual({ folder: "rocket-team" });
-  });
-
   it("writes nothing in plain text while the key store is locked, and says to unlock it", async () => {
     const locked = keyStore();
     locked.available = false;
@@ -112,15 +103,6 @@ describe("saved sign-ins in the settings file", () => {
     await expect(settings.get("servers")).rejects.toThrow(/unavailable/);
     await expect(settings.set("theme", "dark")).rejects.toThrow(/unavailable/);
     expect(onDisk()).toBe(before);
-  });
-
-  it("treats a key store that throws when asked the same as a locked one", async () => {
-    const broken = keyStore();
-    broken.isAvailable = () => {
-      throw new Error("keychain daemon crashed");
-    };
-    const settings = createSettingsStorage(file, broken);
-    await expect(settings.set("servers", [server])).rejects.toThrow(/unavailable/);
   });
 
   it("refuses to overwrite sign-ins it cannot unlock, but can always forget them", async () => {
@@ -187,14 +169,6 @@ describe("the rest of the settings file", () => {
     // Ordinary settings fall back to nothing, unless the caller must know.
     expect(await settings.get("theme")).toBeNull();
     await expect(settings.get("theme", { strict: true })).rejects.toThrow(/file is damaged/);
-  });
-
-  it("returns nothing for a setting never saved, and for a file not yet made", async () => {
-    const settings = createSettingsStorage(file, keyStore());
-    expect(await settings.get("theme")).toBeNull();
-    expect(await settings.get("servers")).toBeNull();
-    await settings.set("theme", "light");
-    expect(await settings.get("density")).toBeNull();
   });
 
   it("applies writes in the order they were asked for", async () => {

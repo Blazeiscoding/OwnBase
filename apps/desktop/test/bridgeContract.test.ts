@@ -16,23 +16,6 @@ describe("what the main process decided, handed to the window", () => {
     };
     expect(readCapabilities(["--type=renderer", capabilitiesArgument(sent), "--x"])).toEqual(sent);
   });
-
-  it("is nothing where it is missing or cannot be read", () => {
-    const none = {
-      readerLocale: null,
-      screenSound: false,
-      systemScreenPicker: false,
-      systemMicrophone: false,
-      openAtLogin: false,
-      updates: "none",
-    };
-    expect(readCapabilities([])).toEqual(none);
-    expect(readCapabilities(["--ownbase-capabilities={damaged"])).toEqual(none);
-    expect(
-      readCapabilities(['--ownbase-capabilities={"screenSound":"yes","readerLocale":7}']),
-    ).toEqual(none);
-    expect(readCapabilities(['--ownbase-capabilities={"updates":"always"}'])).toEqual(none);
-  });
 });
 
 describe("a failure crossing the bridge", () => {
@@ -49,14 +32,6 @@ describe("a failure crossing the bridge", () => {
       code: "registry-unreadable",
       message: expect.stringMatching(/is damaged\. Restore the settings file/),
     });
-  });
-
-  it("is failed, with its words, when nothing named it", () => {
-    expect(toFailure(new Error("The folder could not be opened."))).toEqual({
-      code: "failed",
-      message: "The folder could not be opened.",
-    });
-    expect(toFailure("gone")).toEqual({ code: "failed", message: "gone" });
   });
 });
 

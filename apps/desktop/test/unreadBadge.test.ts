@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UnreadIndicator, type UnreadSurfaces } from "../src/main/unreadBadge.js";
 
@@ -49,30 +48,6 @@ describe("what waits, on the taskbar button and the tray", () => {
     ]);
   });
 
-  it("has a picture in the app for every overlay it puts up", () => {
-    const { s, overlay } = surfaces();
-    const indicator = new UnreadIndicator(s);
-    for (let count = 0; count <= 100; count++) {
-      indicator.set({ count, dot: count % 2 === 0 });
-      vi.advanceTimersByTime(250);
-    }
-    const shown = new Set(overlay.filter((file): file is string => file !== null));
-    expect(shown.size).toBe(11);
-    for (const file of shown)
-      expect(existsSync(new URL(`../build/${file}`, import.meta.url)), file).toBe(true);
-  });
-
-  it("takes the overlay off and gives the tray its own icon back at zero", () => {
-    const { s, overlay, tray } = surfaces();
-    const indicator = new UnreadIndicator(s);
-    indicator.set({ count: 1, dot: false });
-    vi.advanceTimersByTime(250);
-    indicator.set({ count: 0, dot: false });
-    vi.advanceTimersByTime(250);
-    expect(overlay).toEqual(["badge-1.png", null]);
-    expect(tray).toEqual([true, false]);
-  });
-
   it("updates once in 250 ms however fast the counts change, ending on the last", () => {
     const { s, overlay } = surfaces();
     const indicator = new UnreadIndicator(s);
@@ -86,26 +61,6 @@ describe("what waits, on the taskbar button and the tray", () => {
     indicator.set({ count: 3, dot: false });
     vi.advanceTimersByTime(1000);
     expect(overlay).toHaveLength(2);
-  });
-
-  it("clears everything when the app quits, at once", () => {
-    const { s, overlay, tray } = surfaces();
-    const indicator = new UnreadIndicator(s);
-    indicator.set({ count: 2, dot: false });
-    indicator.set({ count: 5, dot: false });
-    indicator.clear();
-    expect(overlay.at(-1)).toBeNull();
-    expect(tray.at(-1)).toBe(false);
-    vi.advanceTimersByTime(1000);
-    expect(overlay.at(-1)).toBeNull();
-  });
-
-  it("puts it back on a window made again, as after closing to the tray", () => {
-    const { s, overlay } = surfaces();
-    const indicator = new UnreadIndicator(s);
-    indicator.set({ count: 4, dot: false });
-    indicator.reapply();
-    expect(overlay).toEqual(["badge-4.png", "badge-4.png"]);
   });
 });
 

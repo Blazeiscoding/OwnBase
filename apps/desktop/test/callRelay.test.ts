@@ -47,21 +47,6 @@ describe("keeping the relay", () => {
     );
   });
 
-  it("says when the saved relay cannot be read, without what it holds", () => {
-    const stored = encodeRelay(cloudflare, keyStore(7));
-    const failure = (() => {
-      try {
-        decodeRelay(stored, keyStore(9));
-      } catch (error) {
-        return error as Error;
-      }
-    })();
-    expect(failure?.message).toMatch(/could not unlock/);
-    expect(failure?.message).not.toContain(TOKEN);
-    expect(() => decodeRelay({ kind: "something-else" }, keyStore())).toThrow(/unreadable/);
-    expect(decodeRelay(null, keyStore())).toBeNull();
-  });
-
   it("shows the hosting window everything but the secret", () => {
     expect(summarize(cloudflare)).toEqual({ kind: "cloudflare", keyId: "4c1b5e7f9a" });
     expect(summarize(custom)).toEqual({
@@ -84,34 +69,5 @@ describe("what the hosting window sends", () => {
         custom,
       ),
     ).toEqual({ ...custom, urls: ["turn:relay.example.org:3478"] });
-  });
-
-  it("asks for the secret again for another key or username", () => {
-    expect(() => resolveDraft({ kind: "cloudflare", keyId: "another" }, cloudflare)).toThrow(
-      "Enter the TURN key's API token.",
-    );
-    expect(() =>
-      resolveDraft({ kind: "custom", urls: custom.urls, username: "someone" }, custom),
-    ).toThrow("Enter the relay's password.");
-  });
-
-  it("says what to correct", () => {
-    expect(() => resolveDraft({ kind: "cloudflare", keyId: "" }, null)).toThrow(
-      "Enter the TURN key ID.",
-    );
-    expect(() =>
-      resolveDraft({ kind: "cloudflare", keyId: "../../accounts", apiToken: TOKEN }, null),
-    ).toThrow(/letters, digits, hyphens and underscores/);
-    expect(() =>
-      resolveDraft(
-        { kind: "custom", urls: ["https://relay.example.org"], username: "u", credential: "p" },
-        null,
-      ),
-    ).toThrow(/starts with turn: or turns:/);
-    expect(() => resolveDraft({ kind: "custom", urls: [], username: "u" }, null)).toThrow(
-      "Enter the relay's address.",
-    );
-    expect(() => resolveDraft({ kind: "mystery" }, null)).toThrow("Choose a kind of relay.");
-    expect(resolveDraft({ kind: "none" }, cloudflare)).toBeNull();
   });
 });

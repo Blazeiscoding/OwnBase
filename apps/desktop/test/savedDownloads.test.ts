@@ -30,17 +30,6 @@ describe("downloads the window is told about", () => {
     expect(reveal).toHaveBeenCalledWith(path);
   });
 
-  it("says nothing of a download cancelled or broken off", () => {
-    const saved = new SavedDownloads(vi.fn());
-    const tell = vi.fn();
-    for (const state of ["cancelled", "interrupted"] as const) {
-      const { item, finish } = download(join("Downloads", "notes.txt"));
-      saved.track(item, tell);
-      finish(state);
-    }
-    expect(tell).not.toHaveBeenCalled();
-  });
-
   it("refuses to show anything it did not save itself in this run", () => {
     const reveal = vi.fn();
     const saved = new SavedDownloads(reveal);

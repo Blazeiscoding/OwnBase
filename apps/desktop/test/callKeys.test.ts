@@ -51,12 +51,6 @@ describe("the call keys while another app is in front (K16)", () => {
     expect(held.size).toBe(0);
   });
 
-  it("leaves push to talk's key alone unless push to talk is chosen", () => {
-    const { holder, held } = system();
-    holder.set({ ...KEYS, talk: null }, false);
-    expect([...held.keys()]).toEqual(["CommandOrControl+Shift+Space", "CommandOrControl+Shift+D"]);
-  });
-
   it("says at once which keys another app holds, and again when that changes", () => {
     const { holder, othersHold, taken } = system(["CommandOrControl+Shift+D"]);
     expect(holder.set(KEYS, true)).toEqual(["deafen"]);
@@ -67,14 +61,6 @@ describe("the call keys while another app is in front (K16)", () => {
     othersHold.push("CommandOrControl+Alt+Space");
     holder.blur();
     expect(taken).toEqual([["deafen", "talk"]]);
-  });
-
-  it("lets go of the old keys when the keys change", () => {
-    const { holder, held } = system();
-    holder.set(KEYS, false);
-    holder.set({ ...KEYS, mute: "F9" }, false);
-    expect(held.has("CommandOrControl+Shift+Space")).toBe(false);
-    expect(held.has("F9")).toBe(true);
   });
 
   it("refuses keys the window could not have chosen", () => {

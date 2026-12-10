@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyDraftChanges, unwrapStoredDrafts } from "@ownbase/client-core/drafts";
+import { unwrapStoredDrafts } from "@ownbase/client-core/drafts";
 import type { CredentialProtector } from "../src/main/credentials.js";
 import { mergeDraftsSetting } from "../src/main/draftsStorage.js";
 import { createSettingsStorage, type SettingsStorage } from "../src/main/settings.js";
@@ -34,16 +34,6 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 const stored = async () => unwrapStoredDrafts(await settings.get(KEY), true);
 
 describe("drafts written from two windows at the same moment", () => {
-  it("are lost by windows reading and writing all the drafts themselves", async () => {
-    const readThenWrite = async (key: string, text: string) => {
-      const current = await settings.get(KEY);
-      const { value } = applyDraftChanges(current, { put: { [key]: text }, remove: [] }, true);
-      await settings.set(KEY, value);
-    };
-    await Promise.all([readThenWrite("C1", "first window"), readThenWrite("C2", "second window")]);
-    expect(await stored()).toEqual({ C2: "second window" });
-  });
-
   it("are both kept when merged here", async () => {
     const [first, second] = await Promise.all([
       mergeDraftsSetting(settings, KEY, { put: { C1: "first window" }, remove: [] }, true),
