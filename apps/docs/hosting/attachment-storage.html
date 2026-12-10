@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=339968c6e3" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=b19df08328" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -179,6 +179,14 @@ is full and keeps their draft. Deleting a message frees its attachments back
 once the cleanup worker runs.</p>
 <p>Members can see usage under Account settings, including how much is left and the
 per-file maximum. <code>0</code> means unlimited, which is the default.</p>
+<p>Whatever the cap, uploads never take the last of the disk. Attachments share it
+with the database, and a full disk stops every write, messages included. So an
+upload that would leave less than 1 GiB free, or 2% of a disk larger than 50 GiB,
+is refused with the same <code>507</code>, while messages keep working. Set the floor in MiB
+with <code>--min-free-disk-mb</code> or <code>OWNBASE_MIN_FREE_DISK_MB</code>; <code>0</code> turns it off. The
+desktop app keeps the default floor when it hosts a workspace. If the database
+still finds the disk full, requests answer <code>507</code> with <code>disk_full</code> rather than a
+bare <code>500</code>, and the server&#39;s log says so.</p>
 <p>An attachment chosen and then thought better of would otherwise hold its bytes
 forever. Uploads never attached to a message are freed after 24 hours, tunable
 with <code>--abandoned-upload-hours</code> or <code>OWNBASE_ABANDONED_UPLOAD_HOURS</code>.
