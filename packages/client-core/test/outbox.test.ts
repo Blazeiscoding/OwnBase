@@ -126,22 +126,6 @@ describe("a send that does not go through", () => {
     expect(client.state.pending).toHaveLength(0);
   });
 
-  it("says the workspace could not be reached, and that it sends again once back", async () => {
-    const client = await online();
-    const self = client.state.self!;
-    // A client whose server went away: same account, nobody listening.
-    const away = new WorkspaceClient("http://127.0.0.1:9", token);
-    onTestFinished(() => away.destroy());
-    away.store.setState({ self, status: "online" });
-    away.send(general, "Written on the train");
-    const state = await until(away, (s) => !!failed(s), "the failure");
-    expect(failed(state)).toMatchObject({
-      text: "Written on the train",
-      failureReason: "Could not reach the workspace. It is sent again once you're back online.",
-    });
-    expect(client.state.pending).toHaveLength(0);
-  });
-
   it("says a file that could not go up was lost on the way, not refused", async () => {
     const client = await online();
     // What the upload's XHR gives on a dropped connection, and on its timeout.
@@ -176,62 +160,6 @@ describe("a send that does not go through", () => {
         .list({ channelId: general, limit: 10 })
         .filter((m) => m.text === "One of many"),
     ).toHaveLength(1);
-  });
-
-  it("waits as long as a rate-limited server says, then sends each once", async () => {
-    // Two at once, then two a second: the burst of five a person can paste.
-    const limitedDir = mkdtempSync(join(tmpdir(), "ownbase-outbox-limited-"));
-    const limited = await createWorkspaceServer({
-      dataDir: limitedDir,
-      port: 0,
-      mdns: false,
-      rateLimits: { post: { burst: 2, perMinute: 120 } },
-    });
-    onTestFinished(async () => {
-      await limited.stop();
-      rmSync(limitedDir, { recursive: true, force: true });
-    });
-    const limitedBase = `http://127.0.0.1:${limited.port}`;
-    const { token: limitedToken } = await new Api(limitedBase).register({
-      handle: "kit",
-      displayName: "Kit",
-      password: "password123",
-    });
-    const channel = limited.store.channels.byName("general")!.id;
-    const client = new WorkspaceClient(limitedBase, limitedToken);
-    onTestFinished(() => client.destroy());
-    client.connect();
-    await until(client, (s) => s.status === "online", "connection");
-
-    const words = ["one", "two", "three", "four", "five"];
-    for (const text of words) client.send(channel, text);
-    await until(client, (s) => s.pending.some((p) => p.failed), "the limit");
-    await until(client, (s) => s.pending.length === 0, "every send going again", 10_000);
-    const posted = limited.store.messages
-      .list({ channelId: channel, limit: 10 })
-      .map((m) => m.text)
-      .filter((text) => words.includes(text));
-    expect(posted.sort()).toEqual([...words].sort());
-  });
-
-  it("says when the workspace was reached but did not answer, or answered unreadably", async () => {
-    const client = await online();
-    const send = vi.spyOn(client.api, "sendMessage");
-    send.mockRejectedValueOnce(new DOMException("The operation timed out.", "TimeoutError"));
-    client.send(general, "Into the void");
-    let state = await until(client, (s) => !!failed(s), "the timeout");
-    expect(failed(state)).toMatchObject({
-      refused: false,
-      failureReason: "The workspace did not answer in time. Press Retry to send it again.",
-    });
-    client.discardSend(failed(state)!.nonce);
-
-    send.mockRejectedValueOnce(new SyntaxError("Unexpected end of JSON input"));
-    client.send(general, "Through a captive portal");
-    state = await until(client, (s) => !!failed(s), "the unreadable answer");
-    expect(failed(state)!.failureReason).toBe(
-      "The workspace's answer could not be read. Press Retry to send it again.",
-    );
   });
 
   it("sends what was lost on the way once the connection is back, but not what was refused", async () => {

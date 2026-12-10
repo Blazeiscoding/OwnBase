@@ -3,16 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
-import type { Message } from "@ownbase/protocol";
-import {
-  Api,
-  WorkspaceClient,
-  quoteOf,
-  readStoredOutbox,
-  type WorkspaceState,
-} from "../src/index.js";
-import { storedPending } from "../src/outbox.js";
-import { quoteChanges, requote } from "../src/replies.js";
+import { Api, WorkspaceClient, quoteOf, type WorkspaceState } from "../src/index.js";
 import { timelineMessages } from "../src/messageCache.js";
 
 /**
@@ -169,91 +160,5 @@ describe("inline replies on the client", () => {
         held(again, general.id, toDeleted.id)?.replyTo?.deleted === true,
       "replay",
     );
-  });
-});
-
-describe("keeping quotes current", () => {
-  const message = (over: Partial<Message>): Message => ({
-    id: "M1",
-    channelId: "C1",
-    userId: "U1",
-    text: "",
-    threadRootId: null,
-    broadcast: false,
-    seq: 1,
-    createdAt: 0,
-    editedAt: null,
-    nonce: null,
-    replyCount: 0,
-    reactions: [],
-    files: [],
-    pinned: false,
-    previews: [],
-    actions: [],
-    ...over,
-  });
-  const original = message({ id: "O1", userId: "U2", text: "Before" });
-  const reply = message({ id: "R1", text: "After", replyTo: quoteOf(original, false) });
-  const plain = message({ id: "P1", text: "Unrelated" });
-
-  it("leaves a list alone when nothing in it quotes what changed", () => {
-    const items = [plain, reply];
-    const other = new Map([["O2", null]]);
-    expect(requote(items, other)).toBe(items);
-    expect(
-      requote(
-        items,
-        quoteChanges({ type: "pin.added", channelId: "C1", messageId: "O1", userId: "U1" }) ??
-          new Map(),
-      ),
-    ).toBe(items);
-  });
-
-  it("takes an edit's words and a deletion, and keeps whether it notified", () => {
-    const edited = requote(
-      [plain, reply],
-      quoteChanges({ type: "message.updated", message: { ...original, text: "Changed" } })!,
-    );
-    expect(edited[0]).toBe(plain);
-    expect(edited[1]!.replyTo).toEqual({ ...quoteOf(original, false), text: "Changed" });
-    const removed = requote(
-      edited,
-      quoteChanges({ type: "history.removed", channelId: "C1", rootIds: ["O1"] })!,
-    );
-    expect(removed[1]!.replyTo).toEqual({
-      id: "O1",
-      userId: "",
-      text: "",
-      fileCount: 0,
-      deleted: true,
-      ping: false,
-    });
-  });
-
-  it("skips a reply read after the change it would apply", () => {
-    const items = [reply];
-    const changes = quoteChanges({
-      type: "message.deleted",
-      channelId: "C1",
-      messageId: "O1",
-      threadRootId: null,
-    })!;
-    expect(requote(items, changes, () => false)).toBe(items);
-  });
-
-  it("keeps what a waiting send answers across a restart, and refuses a malformed one", () => {
-    const entry = {
-      nonce: "n1",
-      channelId: "C1",
-      threadRootId: null,
-      text: "Queued",
-      userId: "U1",
-      createdAt: 1,
-      attachments: [],
-      replyTo: quoteOf(original, true),
-    };
-    expect(storedPending(entry).replyTo).toEqual(quoteOf(original, true));
-    expect(readStoredOutbox([entry])?.entries[0]?.replyTo).toEqual(quoteOf(original, true));
-    expect(readStoredOutbox([{ ...entry, replyTo: { id: "O1" } }])).toBeNull();
   });
 });

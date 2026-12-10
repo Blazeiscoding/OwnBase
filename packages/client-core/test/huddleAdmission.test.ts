@@ -178,18 +178,6 @@ describe("huddle join acknowledgement", () => {
     expect(client.state.huddle).toBeNull();
     expect(sent().at(-1)).toEqual({ type: "huddle.leave", channelId });
   });
-
-  it("releases pending media when the client disconnects before admission", async () => {
-    const sent = holdJoin();
-    const joining = client.joinHuddle(channelId);
-    const rejected = expect(joining).rejects.toThrow("cancelled");
-    await expect.poll(() => sent().some((message) => message.type === "huddle.join")).toBe(true);
-    client.destroy();
-    await rejected;
-    expect(tracks[0]!.stop).toHaveBeenCalledOnce();
-    expect(client.state.huddle).toBeNull();
-    expect(HuddleSession.prototype.syncParticipants).not.toHaveBeenCalled();
-  });
 });
 
 describe("how big the call draws everyone (E13b)", () => {

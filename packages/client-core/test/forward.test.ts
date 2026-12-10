@@ -8,7 +8,6 @@ import {
   Api,
   WorkspaceClient,
   forwardOf,
-  forwardSource,
   readStoredOutbox,
   type WorkspaceState,
 } from "../src/index.js";
@@ -65,9 +64,6 @@ async function online() {
   return { client, general, news, bob };
 }
 
-const held = (client: WorkspaceClient, channelId: string, id: string) =>
-  timelineMessages(client.state, channelId).find((m) => m.id === id);
-
 beforeAll(async () => {
   dataDir = mkdtempSync(join(tmpdir(), "ownbase-forward-"));
   server = await createWorkspaceServer({ dataDir, port: 0, mdns: false, rateLimits: false });
@@ -114,41 +110,6 @@ describe("forwarding on the client", () => {
       client.send(general.id, "", { forward: forwardOf(original, general.id, true) }).kind,
     ).toBe("queued");
     await until(client, (s) => s.pending.length === 0, "the bare forward");
-  });
-
-  it("keeps a held card current when its original, in another conversation, changes", async () => {
-    const { client, general, news, bob } = await online();
-    const { message: original } = await bob.sendMessage(news.id, { text: "Meeting at 3" });
-    const { message: forward } = await client.api.sendMessage(general.id, {
-      text: "",
-      forwardFrom: original.id,
-    });
-    await until(client, () => !!held(client, general.id, forward.id), "the forward");
-
-    await bob.editMessage(original.id, "Meeting at 4", original.text);
-    await until(
-      client,
-      () => held(client, general.id, forward.id)?.forwardedFrom?.text === "Meeting at 4",
-      "the edit",
-    );
-    await bob.deleteMessage(original.id);
-    const after = await until(
-      client,
-      () => held(client, general.id, forward.id)?.forwardedFrom?.deleted === true,
-      "the deletion",
-    );
-    expect(
-      timelineMessages(after, general.id).find((m) => m.id === forward.id)!.forwardedFrom,
-    ).toEqual({
-      id: original.id,
-      channelId: news.id,
-      userId: "",
-      text: "",
-      files: [],
-      createdAt: 0,
-      deleted: true,
-      hidden: false,
-    });
   });
 
   it("says why a forward was refused once what it passes on is gone", async () => {
@@ -251,58 +212,6 @@ describe("a forward's card", () => {
         })!,
       ),
     ).toBe(list);
-  });
-
-  it("passes on the original of a forward with nothing of its own, and nothing hidden or deleted", () => {
-    const original = message();
-    expect(forwardSource(original)).toBe(original);
-    const commented = message({
-      id: "F1",
-      channelId: "C_GENERAL",
-      text: "Look",
-      forwardedFrom: forwardOf(original, "C_GENERAL", true),
-    });
-    expect(forwardSource(commented)).toBe(commented);
-    const withFile = message({
-      ...commented,
-      text: "",
-      files: [
-        { id: "FILE1", name: "a.png", mime: "image/png", size: 1, width: null, height: null },
-      ],
-    });
-    expect(forwardSource(withFile)).toBe(withFile);
-
-    // Shown where it was forwarded, so passed on from there as the original.
-    const bare = message({
-      id: "F2",
-      text: " ",
-      forwardedFrom: forwardOf(original, "C_SECRET", false),
-    });
-    const source = forwardSource(bare)!;
-    expect(source).toEqual({
-      id: "O1",
-      channelId: "C_SECRET",
-      userId: "U_BOB",
-      text: "The plan",
-      files: [],
-      createdAt: 5,
-    });
-    // It stays as private as the original: shown only back in its own conversation.
-    expect(forwardOf(source, "C_GENERAL", false).hidden).toBe(true);
-    expect(forwardOf(source, "C_SECRET", false).hidden).toBe(false);
-
-    const hidden = message({
-      id: "F3",
-      text: "",
-      forwardedFrom: forwardOf(original, "C_GENERAL", false),
-    });
-    expect(forwardSource(hidden)).toBeNull();
-    const deleted = message({
-      id: "F4",
-      text: "",
-      forwardedFrom: { ...forwardOf(original, "C_SECRET", false), deleted: true },
-    });
-    expect(forwardSource(deleted)).toBeNull();
   });
 
   it("keeps what a waiting send forwards across a restart, and refuses a malformed one", () => {

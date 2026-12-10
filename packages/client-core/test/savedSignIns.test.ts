@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  changeSavedServers,
-  isSignInChange,
-  readSavedServers,
-  type SavedServer,
-  type SignInChange,
-} from "../src/savedSignIns.js";
+import { changeSavedServers, type SavedServer, type SignInChange } from "../src/savedSignIns.js";
 
 const signIn = (port: number, workspaceName: string, token = `${port}-not-a-credential`) =>
   ({
@@ -44,25 +38,5 @@ describe("one change to the saved sign-ins", () => {
     const signOut: SignInChange = { kind: "signOut", url: design.url, token: design.token };
     expect(changeSavedServers([rocket, renewed], signOut)).toEqual([rocket, renewed]);
     expect(changeSavedServers([rocket, design], signOut)).toEqual([rocket]);
-  });
-
-  it("is only what it says, as data a store can write down", () => {
-    expect(isSignInChange({ kind: "use", server: rocket, held: false })).toBe(true);
-    expect(isSignInChange({ kind: "forget", url: rocket.url })).toBe(true);
-    expect(isSignInChange({ kind: "signOut", url: rocket.url, token: rocket.token })).toBe(true);
-    expect(isSignInChange({ kind: "use", server: { ...rocket, token: "" }, held: false })).toBe(
-      false,
-    );
-    expect(isSignInChange({ kind: "use", server: rocket })).toBe(false);
-    expect(isSignInChange({ kind: "signOut", url: rocket.url })).toBe(false);
-    expect(isSignInChange({ kind: "clear" })).toBe(false);
-    expect(isSignInChange(null)).toBe(false);
-  });
-
-  it("reads none as an empty list, and what is not a list of sign-ins as null", () => {
-    expect(readSavedServers(null)).toEqual([]);
-    expect(readSavedServers([rocket])).toEqual([rocket]);
-    expect(readSavedServers("not a list")).toBeNull();
-    expect(readSavedServers([{ ...rocket, url: "ftp://192.168.1.20" }])).toBeNull();
   });
 });

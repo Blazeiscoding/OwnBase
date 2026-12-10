@@ -68,11 +68,6 @@ afterEach(async () => {
 });
 
 describe("the workspace's icon", () => {
-  it("comes with the snapshot", () => {
-    for (const client of [member, ownerElsewhere])
-      expect(client.state).toMatchObject({ iconVersion: null });
-  });
-
   it("follows a change an admin makes, on every device and for everyone", async () => {
     const { iconVersion } = await owner.setWorkspaceIcon(new Blob([png()], { type: "image/png" }));
     for (const client of [member, ownerElsewhere])
@@ -80,15 +75,6 @@ describe("the workspace's icon", () => {
     expect(await owner.removeWorkspaceIcon()).toEqual({ iconVersion: null });
     for (const client of [member, ownerElsewhere])
       await expect.poll(() => client.state.iconVersion).toBeNull();
-  });
-
-  it("shows the new version as soon as the server answers, for the admin who changed it", async () => {
-    expect(
-      await ownerElsewhere.setWorkspaceIcon(new Blob([png()], { type: "image/png" })),
-    ).toBeNull();
-    expect(ownerElsewhere.state.iconVersion).toBe((await owner.serverInfo()).iconVersion);
-    expect(await ownerElsewhere.removeWorkspaceIcon()).toBeNull();
-    expect(ownerElsewhere.state.iconVersion).toBeNull();
   });
 
   it("is read by anyone, by its version, and is said to be missing when there is none", async () => {

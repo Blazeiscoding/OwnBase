@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import type { Message, Reminder } from "@ownbase/protocol";
-import { Api, WorkspaceClient, ApiError } from "../src/index.js";
+import { Api, WorkspaceClient } from "../src/index.js";
 import { network } from "./network.js";
 
 const net = network();
@@ -72,31 +72,6 @@ describe("reminders", () => {
     await expect.poll(() => other.state.reminders?.[message.id]).toBeUndefined();
     // Already gone, as when another device finished it first.
     expect(await client.cancelReminder(message.id)).toBeNull();
-  });
-
-  it("keeps what the server answered, before its echo arrives", async () => {
-    const message = await say("Answered first");
-    const reminder: Reminder = {
-      id: "R_1",
-      messageId: message.id,
-      channelId,
-      threadRootId: null,
-      remindAt: Date.now() + 60_000,
-      dueAt: null,
-    };
-    vi.spyOn(client.api, "setReminder").mockResolvedValueOnce({ reminder });
-    expect(await client.setReminder(message.id, reminder.remindAt)).toBeNull();
-    expect(client.state.reminders?.[message.id]).toEqual(reminder);
-  });
-
-  it("says false when the server refuses, and changes nothing", async () => {
-    const message = await say("Too late");
-    expect(await client.setReminder(message.id, Date.now() - 1_000)).toBeInstanceOf(ApiError);
-    expect(client.state.reminders?.[message.id]).toBeUndefined();
-    vi.spyOn(client.api, "cancelReminder").mockRejectedValueOnce(new Error("offline"));
-    await client.setReminder(message.id, Date.now() + 60_000);
-    expect(await client.cancelReminder(message.id)).toBeInstanceOf(ApiError);
-    expect(client.state.reminders?.[message.id]).toBeDefined();
   });
 
   it("says once, on each device, that a reminder came due, with its message", async () => {

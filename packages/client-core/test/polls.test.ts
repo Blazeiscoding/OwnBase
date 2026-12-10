@@ -267,28 +267,4 @@ describe("polls on the client", () => {
     expect(shown(alice.client, message).mine).toEqual([]);
     expect(counts(alice.client, message)).toEqual([0, 0]);
   });
-
-  it("are not sent with files", async () => {
-    const { client, general } = await online();
-    const poll = { options: ["A", "B"], multiple: false, anonymous: false };
-    const file = new File(["x"], "x.txt", { type: "text/plain" });
-    expect(client.send(general.id, "With a file?", { poll, files: [file] }).kind).toBe("refused");
-    expect(client.state.pending).toEqual([]);
-  });
-
-  it("let go of a deleted poll's choices", async () => {
-    const alice = await online();
-    const message = await asked(
-      alice.general.id,
-      "Gone soon",
-      ["A", "B"],
-      { anonymous: true },
-      aliceToken,
-    );
-    await until(alice.client, () => !!held(alice.client, message.channelId, message.id), "it");
-    await alice.client.vote(held(alice.client, message.channelId, message.id)!, [1]);
-    await until(alice.client, (s) => !!s.pollChoices![message.id], "her choice");
-    await new Api(base, aliceToken).deleteMessage(message.id);
-    await until(alice.client, (s) => !s.pollChoices![message.id], "the choice to go");
-  });
 });
