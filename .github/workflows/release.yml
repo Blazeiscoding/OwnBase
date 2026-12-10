@@ -29,6 +29,10 @@ on:
       - "apps/server-cli/**"
       - "apps/web/**"
       - "docker/Dockerfile"
+      # The server bundles @ownbase/ee (SSO, SCIM, SAML). The hosting control
+      # plane in ee/cloud is not in any release.
+      - "ee/**"
+      - "!ee/cloud/**"
       - "packages/**"
       - "package.json"
       - "pnpm-lock.yaml"

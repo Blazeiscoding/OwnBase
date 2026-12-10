@@ -131,7 +131,7 @@ The last step of the `checks` job runs `pnpm audit --audit-level high`. It fails
 An advisory published upstream turns every open pull request red at once. That is the point. Fix it in one pull request, and the others merge main after it lands:
 
 1. Update the package within its range: `pnpm update -r <package>`, which reaches it through other packages too. Check with `pnpm audit --audit-level high`.
-2. If the fix is outside the range a dependency allows, add an `overrides` entry to `pnpm-workspace.yaml` pinning the fixed version, with a comment saying which advisory it is for and when it can go (usually when the dependency itself moves on).
+2. If the fix is outside the range a dependency allows, add an entry to `pnpm.overrides` in the root `package.json` pinning the fixed version. JSON has no comments, so the commit message says which advisory it is for and when it can go (usually when the dependency itself moves on).
 3. If no fixed version exists, ignore the advisory in `pnpm-workspace.yaml`:
 
    ```yaml
