@@ -97,6 +97,18 @@ Its pull requests run Checks like any other, with a read-only token and no secre
 - Red because of one package: find it in the failing job's log. Either fix our code on the bot's branch (Dependabot stops updating a branch someone else has pushed to, so merge it soon), or hold that package back with an `ignore` entry in `.github/dependabot.yml` and a comment saying why and what would let it go. Comment `@dependabot recreate` on the pull request to rebuild it without the package.
 - Out of date with main: comment `@dependabot rebase`.
 
+### Updating a package by hand: the cooldown trap
+
+Dependabot hands its seven-day cooldown to pnpm as a "published by" cutoff for the whole install, not only for the packages it updates. If `package.json` or an `overrides` entry asks for a release newer than that cutoff, pnpm finds no matching version and the run fails with `ERR_PNPM_NO_MATCHING_VERSION`. No bot pull request opens, and the open ones close as "no longer updatable". This happened from 2026-12-01 to 2026-12-07: the hand pins in #568 (cross-spawn 7.1.2) and #571 (nodemailer 10.6.3) were newer than each run's cutoff, so all three runs failed.
+
+So before bumping a package by hand:
+
+1. Check when the version you want was published: `npm view <package> time --json`. A release that will be more than seven days old by the next Monday run is safe. Pick the newest such release unless the fix you need is newer.
+2. Keep the lockfile under the same cutoff. A `^` range resolves to the newest release, which may be too new, so install with pnpm's release-age setting, in minutes: `pnpm install --config.minimum-release-age=<minutes>`, with the cutoff it gives at or before the next run's date minus seven days. Electron 45.6.1 went in on Thursday 2026-12-10 with 4320 (three days, a cutoff of 2026-12-07 for the 12-14 run); without it, `^45.6.1` would have locked 45.7.0 from 12-09. Check the lockfile diff for the versions you expect.
+3. If an urgent fix needs a release under seven days old, choose one:
+   - Accept the stall. Dependabot fails until the release is seven days old at a Monday run, then recovers on its own.
+   - Exempt that package from the cooldown in `.github/dependabot.yml` with `cooldown.exclude: ["<package>"]`, with a comment saying why and when to remove it.
+
 ### What the audit step fails on
 
 The last step of the `checks` job runs `pnpm audit --audit-level high`. It fails on any high or critical advisory in the lockfile, development dependencies included, and prints only those. Moderate and low advisories do not fail it; run `pnpm audit` locally to see them. It runs even when an earlier step failed, so a new advisory never hides another failure. The registry's audit endpoint fails now and then, so the step tries once more after 20 seconds; if the second try fails too, the log says whether the registry or an advisory was the cause.
