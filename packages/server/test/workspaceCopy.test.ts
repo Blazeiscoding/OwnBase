@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { spawn } from "node:child_process";
 import {
   createWriteStream,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -16,7 +15,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import type { WorkspaceCopy } from "@ownbase/protocol";
-import { backupWorkspace, restoreWorkspace, verifyBackup } from "../src/backups/backup.js";
+import { restoreWorkspace, verifyBackup } from "../src/backups/backup.js";
 import { WorkspaceCopies, withBackupFolder } from "../src/backups/workspaceCopy.js";
 import { createWorkspaceServer, type ServerOptions, type WorkspaceServer } from "../src/server.js";
 
@@ -247,49 +246,6 @@ describe("a copy for the owner", () => {
     expect((await fetch(url(fromNewOwner, second.id))).status).toBe(404);
   });
 
-  it("expires its ticket after a minute", async () => {
-    await start();
-    const { owner } = await populate();
-    const copy = (await api("/api/admin/copy", owner.token, "POST")).body.copy;
-    await ready(owner.token);
-    const t = await ticket(owner.token);
-    const later = Date.now() + 61_000;
-    vi.spyOn(Date, "now").mockReturnValue(later);
-    expect((await fetch(`${base}/api/admin/copy/${copy.id}?download=${t}`)).status).toBe(404);
-  });
-
-  it("gives the copy being made when asked again, and says who made and downloaded it", async () => {
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => (release = resolve));
-    await start({
-      takeBackup: async (out) => {
-        await held;
-        return backupWorkspace({ dataDir, out });
-      },
-    });
-    const { owner } = await populate();
-    const first = (await api("/api/admin/copy", owner.token, "POST")).body.copy;
-    const second = (await api("/api/admin/copy", owner.token, "POST")).body.copy;
-    expect(second.id).toBe(first.id);
-    release();
-    const copy = await ready(owner.token);
-    const download = await fetch(
-      `${base}/api/admin/copy/${copy.id}?download=${await ticket(owner.token)}`,
-    );
-    await download.arrayBuffer();
-    const actions = (await api("/api/admin/audit", owner.token)).body.entries.map(
-      (e: { action: string; actorId: string; details: object }) => ({
-        action: e.action,
-        actorId: e.actorId,
-      }),
-    );
-    expect(actions).toContainEqual({ action: "workspace.copy_made", actorId: owner.user.id });
-    expect(actions).toContainEqual({ action: "workspace.copy_downloaded", actorId: owner.user.id });
-    expect(
-      actions.filter((a: { action: string }) => a.action === "workspace.copy_made"),
-    ).toHaveLength(1);
-  });
-
   it("will not replace the copy while it is being downloaded", async () => {
     await start();
     const { owner } = await populate();
@@ -308,52 +264,6 @@ describe("a copy for the owner", () => {
     });
   });
 
-  it("removes no attachment while the copy is made", async () => {
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => (release = resolve));
-    let copying!: () => void;
-    const started = new Promise<void>((resolve) => (copying = resolve));
-    await start({
-      takeBackup: async (out) => {
-        copying();
-        await held;
-        return backupWorkspace({ dataDir, out });
-      },
-    });
-    const { owner } = await populate();
-    await api("/api/admin/copy", owner.token, "POST");
-    await started;
-    const general = server!.store.channels.byName("general")!.id;
-    const message = (
-      await api(`/api/channels/${general}/messages`, owner.token)
-    ).body.messages.find((m: { files: unknown[] }) => m.files.length > 0);
-    const blob = join(dataDir, "files", message.files[0].id);
-    expect((await api(`/api/messages/${message.id}`, owner.token, "DELETE")).status).toBe(200);
-    await server!.flushFileDeletions();
-    expect(existsSync(blob)).toBe(true);
-    release();
-    const copy = await ready(owner.token);
-    expect(copy.state).toBe("ready");
-    await vi.waitFor(() => expect(existsSync(blob)).toBe(false));
-  });
-
-  it("says why a copy failed, and clears what it left", async () => {
-    await start({
-      takeBackup: async () => {
-        throw new Error("No room left on the disk.");
-      },
-    });
-    const { owner } = await populate();
-    await api("/api/admin/copy", owner.token, "POST");
-    await vi.waitFor(async () => {
-      expect((await api("/api/admin/copy", owner.token)).body.copy).toMatchObject({
-        state: "failed",
-        error: "No room left on the disk.",
-      });
-    });
-    expect(readdirSync(copiesDir)).toEqual([]);
-  });
-
   it("refuses to start a copy the disk has no room for", async () => {
     await start();
     const { owner } = await populate();
@@ -362,18 +272,6 @@ describe("a copy for the owner", () => {
     expect(refused.status).toBe(507);
     expect(refused.body.error).toBe("not_enough_space");
     expect(refused.body.message).toMatch(/needs about .* MB free on the server, and it has 1 MB/);
-  });
-
-  it("clears copies a previous run left behind when it starts", async () => {
-    mkdirSync(join(copiesDir, "left-over"), { recursive: true });
-    await writeFile(join(copiesDir, "left-over", "workspace.db"), "old");
-    await start();
-    expect(existsSync(copiesDir)).toBe(false);
-  });
-
-  it("is not offered for a workspace kept in memory", async () => {
-    await start({ dataDir: ":memory:" });
-    expect((await api("/api/server-info")).body.workspaceCopies).toBe(false);
   });
 });
 

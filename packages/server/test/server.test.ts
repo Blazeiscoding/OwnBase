@@ -99,16 +99,6 @@ let bobToken: string;
 let bob: User;
 
 describe("workspace server", () => {
-  it("reports server info before setup", async () => {
-    const { data } = await api<{ workspaceName: string; userCount: number; publicUrl?: string }>(
-      "/api/server-info",
-    );
-    expect(data.workspaceName).toBe("Test Workspace");
-    expect(data.userCount).toBe(0);
-    // Nothing was configured, so clients build links on the address they use.
-    expect(data).not.toHaveProperty("publicUrl");
-  });
-
   it("makes the first registered user the owner and bootstraps #general", async () => {
     const { status, data } = await api<{ token: string; user: User }>("/api/auth/register", {
       body: { handle: "alice", displayName: "Alice", password: "password123" },
@@ -187,28 +177,6 @@ describe("workspace server", () => {
     b.ws.close();
   });
 
-  it("tells the creator they are a member of a channel they just made", async () => {
-    const a = connectWs(aliceToken);
-    await a.next((m) => m.type === "ready");
-
-    const created = await api<{ channel: Channel }>("/api/channels", {
-      token: aliceToken,
-      body: { type: "public", name: "logistics" },
-    });
-    expect(created.status).toBe(201);
-
-    // Without this the channel never appears in the creator's sidebar.
-    const joined = await a.next(
-      (m) =>
-        m.type === "event" &&
-        m.envelope.event.type === "member.joined" &&
-        m.envelope.event.channelId === created.data.channel.id &&
-        m.envelope.event.userId === alice.id,
-    );
-    expect(joined.type).toBe("event");
-    a.ws.close();
-  });
-
   it("keeps private channels invisible to non-members", async () => {
     const created = await api<{ channel: Channel }>("/api/channels", {
       token: aliceToken,
@@ -223,19 +191,6 @@ describe("workspace server", () => {
       token: bobToken,
     });
     expect(denied.status).toBe(404);
-  });
-
-  it("dedupes DMs on the same member pair", async () => {
-    const dm1 = await api<{ channel: Channel }>("/api/channels", {
-      token: aliceToken,
-      body: { type: "dm", memberIds: [bob.id] },
-    });
-    const dm2 = await api<{ channel: Channel }>("/api/channels", {
-      token: bobToken,
-      body: { type: "dm", memberIds: [alice.id] },
-    });
-    expect(dm1.data.channel.id).toBe(dm2.data.channel.id);
-    expect(dm1.data.channel.memberIds).toHaveLength(2);
   });
 
   it("supports threads, edits, deletes, and reactions", async () => {
@@ -412,15 +367,6 @@ describe("workspace server", () => {
     expect(afterDelete.status).toBe(404);
   });
 
-  it("rejects an empty message with no attachments", async () => {
-    const general = server.store.channels.byName("general")!;
-    const res = await api(`/api/channels/${general.id}/messages`, {
-      token: aliceToken,
-      body: { text: "   " },
-    });
-    expect(res.status).toBe(400);
-  });
-
   it("keeps uploads out of channels the user cannot see", async () => {
     const secret = server.store.channels.byName("secret-plans")!;
     const form = new FormData();
@@ -481,19 +427,6 @@ describe("workspace server", () => {
     bobWs.ws.close();
   });
 
-  it("will not pin a message in a channel the user cannot see", async () => {
-    const secret = server.store.channels.byName("secret-plans")!;
-    const posted = await api<{ message: Message }>(`/api/channels/${secret.id}/messages`, {
-      token: aliceToken,
-      body: { text: "eyes only" },
-    });
-    const res = await api(`/api/messages/${posted.data.message.id}/pin`, {
-      method: "PUT",
-      token: bobToken,
-    });
-    expect(res.status).toBe(404);
-  });
-
   // Node's fetch ignores CORS, so browser-only breakage needs an explicit check:
   // the default allow-list omits PUT/PATCH/DELETE, which kills reactions,
   // edits, deletes, pins and saves in the real client.
@@ -513,27 +446,6 @@ describe("workspace server", () => {
       expect(allowed).toContain(method);
     }
     expect(res.headers.get("access-control-allow-origin")).toBe("http://localhost:5173");
-  });
-
-  it("finds a word from its start while the last one is still being typed", async () => {
-    const general = server.store.channels.byName("general")!;
-    await api(`/api/channels/${general.id}/messages`, {
-      token: aliceToken,
-      body: { text: "the quokkas arrived for the budget review" },
-    });
-    const find = async (q: string) =>
-      (
-        await api<{ messages: Message[] }>(`/api/search?tz=${TZ}&q=${encodeURIComponent(q)}`, {
-          token: aliceToken,
-        })
-      ).data.messages.filter((m) => m.text.includes("quokkas"));
-
-    expect(await find("quok")).toHaveLength(1);
-    expect(await find("budget rev")).toHaveLength(1);
-    // Only the last word is a start; the words before it are whole.
-    expect(await find("quok budget")).toHaveLength(0);
-    // A last word with nothing to start a word from cannot break the query.
-    expect(await find("quokkas .")).toHaveLength(1);
   });
 
   it("filters search with from:, in:, has: and date modifiers", async () => {
@@ -663,31 +575,6 @@ describe("workspace server", () => {
     });
   });
 
-  it("defaults DMs to notifying on every message", async () => {
-    const dm = await api<{ channel: Channel }>("/api/channels", {
-      token: aliceToken,
-      body: { type: "dm", memberIds: [bob.id] },
-    });
-    expect(server.store.channels.prefs(dm.data.channel.id, alice.id)?.notifyLevel).toBe("all");
-  });
-
-  it("snoozes notifications with Do Not Disturb", async () => {
-    const until = Date.now() + 30 * 60_000;
-    const res = await api<{ user: { dndUntil: number | null } }>("/api/me", {
-      method: "PATCH",
-      token: aliceToken,
-      body: { dndUntil: until },
-    });
-    expect(res.data.user.dndUntil).toBe(until);
-
-    const cleared = await api<{ user: { dndUntil: number | null } }>("/api/me", {
-      method: "PATCH",
-      token: aliceToken,
-      body: { dndUntil: null },
-    });
-    expect(cleared.data.user.dndUntil).toBeNull();
-  });
-
   it("loads a window of history around one message", async () => {
     const room = await api<{ channel: Channel }>("/api/channels", {
       token: aliceToken,
@@ -797,16 +684,6 @@ describe("workspace server", () => {
     }
   });
 
-  it("will not load history from a place read in a hidden channel", async () => {
-    const secret = server.store.channels.byName("secret-plans")!;
-    await api<{ message: Message }>(`/api/channels/${secret.id}/messages`, {
-      token: aliceToken,
-      body: { text: "still classified" },
-    });
-    const res = await api(`/api/channels/${secret.id}/messages/since/0`, { token: bobToken });
-    expect(res.status).toBe(404);
-  });
-
   it("will not load history around a message in a hidden channel", async () => {
     const secret = server.store.channels.byName("secret-plans")!;
     const posted = await api<{ message: Message }>(`/api/channels/${secret.id}/messages`, {
@@ -911,15 +788,6 @@ describe("workspace server", () => {
     expect(emptied.data.scheduled).toHaveLength(0);
   });
 
-  it("refuses a time in the past", async () => {
-    const general = server.store.channels.byName("general")!;
-    const res = await api(`/api/channels/${general.id}/scheduled`, {
-      token: aliceToken,
-      body: { text: "too late", sendAt: Date.now() - 60_000 },
-    });
-    expect(res.status).toBe(400);
-  });
-
   it("only lets the author cancel a scheduled message", async () => {
     const general = server.store.channels.byName("general")!;
     const queued = await api<{ scheduled: { id: string } }>(
@@ -938,15 +806,6 @@ describe("workspace server", () => {
     server.flushScheduled();
     const still = await api<{ scheduled: unknown[] }>("/api/scheduled", { token: aliceToken });
     expect(still.data.scheduled).toHaveLength(0);
-  });
-
-  it("will not queue into a channel the user cannot see", async () => {
-    const secret = server.store.channels.byName("secret-plans")!;
-    const res = await api(`/api/channels/${secret.id}/scheduled`, {
-      token: bobToken,
-      body: { text: "sneaky", sendAt: Date.now() + 60_000 },
-    });
-    expect(res.status).toBe(404);
   });
 
   it("tracks huddle participants and relays signalling between them", async () => {

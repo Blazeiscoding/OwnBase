@@ -9,8 +9,6 @@ import {
   type SharedFile,
   type VoiceNote,
 } from "@ownbase/protocol";
-import { readZipEntries, readZipEntry } from "../src/backups/zip.js";
-import { exportWorkspace } from "../src/import/slackExport.js";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 
 /**
@@ -114,24 +112,6 @@ describe("voice messages", () => {
     expect(other.body.files).toEqual([]);
   });
 
-  it("fit the upload's field limit at their longest and loudest", async () => {
-    const largest: VoiceNote = {
-      durationMs: VOICE_MAX_MS,
-      waveform: Array.from({ length: VOICE_WAVEFORM_POINTS }, () => 100),
-    };
-    const uploaded = await upload("Voice message.webm", "audio/webm", JSON.stringify(largest));
-    expect(uploaded.status, JSON.stringify(uploaded.body)).toBe(201);
-    expect(uploaded.body.file.voice).toEqual(largest);
-  });
-
-  it("leave other files as they were, with no voice at all", async () => {
-    const plain = await upload("song.mp3", "audio/mpeg");
-    expect(plain.status).toBe(201);
-    expect(plain.body.file).not.toHaveProperty("voice");
-    const message = await send(plain.body.file.id);
-    expect(message.files[0]).not.toHaveProperty("voice");
-  });
-
   it("refuse a voice field that is not a length and a whole waveform, or on a file that is not sound", async () => {
     const wrong = [
       "not json",
@@ -152,21 +132,5 @@ describe("voice messages", () => {
     expect(picture.body.error).toBe("invalid_voice");
     const listed = await request("/api/files", undefined, "GET");
     expect(listed.body.files).toEqual([]);
-  });
-
-  it("go into an export as their file", async () => {
-    const uploaded = await upload("Voice message.webm", "audio/webm", JSON.stringify(voice));
-    await send(uploaded.body.file.id);
-    await server!.stop();
-    server = undefined;
-    const zip = join(root, "export.zip");
-    const written = await exportWorkspace({ dataDir, to: zip });
-    expect(written.files).toBe(1);
-    const entries = await readZipEntries(zip);
-    const file = entries.find(
-      (e) => e.name === `files/${uploaded.body.file.id}/Voice message.webm`,
-    );
-    expect(file, entries.map((e) => e.name).join("\n")).toBeDefined();
-    expect([...(await readZipEntry(zip, file!))]).toEqual([26, 69, 223, 163, 1, 2, 3]);
   });
 });

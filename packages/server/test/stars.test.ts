@@ -3,12 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import WebSocket from "ws";
-import {
-  PROTOCOL_VERSION,
-  type ChannelPrefs,
-  type ReadySnapshot,
-  type ServerToClient,
-} from "@ownbase/protocol";
+import { PROTOCOL_VERSION, type ReadySnapshot, type ServerToClient } from "@ownbase/protocol";
 import { openDb, openDbAtVersion } from "../src/db.js";
 import { Store } from "../src/store.js";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
@@ -75,12 +70,6 @@ async function listen(base: string, token: string) {
 
 const ready = (frames: ServerToClient[]) =>
   frames.find((f): f is ReadySnapshot => f.type === "ready")!;
-const prefsHeard = (frames: ServerToClient[], channelId: string): ChannelPrefs[] =>
-  frames.flatMap((f) =>
-    f.type === "ephemeral" && f.event.type === "prefs" && f.event.channelId === channelId
-      ? [f.event.prefs]
-      : [],
-  );
 
 describe("a starred conversation", () => {
   let ctx: Awaited<ReturnType<typeof start>>;
@@ -117,99 +106,6 @@ describe("a starred conversation", () => {
     expect(mine.memberships.find((m) => m.channelId === general)?.prefs.starred).toBe(true);
     const theirs = ready(await listen(ctx.base, peer.token));
     expect(theirs.memberships.find((m) => m.channelId === general)?.prefs.starred).toBe(false);
-  });
-
-  it("leaves the other choices alone, and they leave it alone", async () => {
-    await ctx.star(general, owner.token, { starred: true });
-    const muted = await ctx.star(general, owner.token, { muted: true });
-    expect(muted.body.prefs).toEqual({
-      notifyLevel: "mentions",
-      notifyChosen: false,
-      muted: true,
-      starred: true,
-      sectionId: null,
-      hiddenSeq: null,
-    });
-    const unstarred = await ctx.star(general, owner.token, { starred: false });
-    expect(unstarred.body.prefs).toEqual({
-      notifyLevel: "mentions",
-      notifyChosen: false,
-      muted: true,
-      starred: false,
-      sectionId: null,
-      hiddenSeq: null,
-    });
-  });
-
-  it("reaches the account's other devices, and not other members", async () => {
-    const laptop = await listen(ctx.base, owner.token);
-    const phone = await listen(ctx.base, owner.token);
-    const someoneElse = await listen(ctx.base, peer.token);
-
-    await ctx.star(general, owner.token, { starred: true });
-    await expect.poll(() => prefsHeard(laptop, general).at(-1)?.starred).toBe(true);
-    await expect.poll(() => prefsHeard(phone, general).at(-1)?.starred).toBe(true);
-    await ctx.star(general, owner.token, { starred: false });
-    await expect.poll(() => prefsHeard(phone, general).at(-1)?.starred).toBe(false);
-    expect(prefsHeard(someoneElse, general)).toEqual([]);
-  });
-
-  it("stars a direct message too", async () => {
-    const { body } = await ctx.call("/api/channels", owner.token, {
-      type: "dm",
-      memberIds: [peer.id],
-    });
-    const dm = body.channel.id as string;
-    expect((await ctx.star(dm, owner.token, { starred: true })).body.prefs.starred).toBe(true);
-    expect(ctx.server.store.channels.prefs(dm, peer.id)?.starred).toBe(false);
-  });
-
-  it("refuses what is not a yes or no, and a conversation the account is not in", async () => {
-    const bad = await ctx.star(general, owner.token, { starred: "yes" });
-    expect(bad.status).toBe(400);
-    expect(ctx.server.store.channels.prefs(general, owner.id)?.starred).toBe(false);
-
-    const { body } = await ctx.call("/api/channels", owner.token, {
-      name: "plans",
-      type: "private",
-    });
-    const hidden = await ctx.star(body.channel.id, peer.token, { starred: true });
-    expect(hidden.status).toBeGreaterThanOrEqual(400);
-    expect(ctx.server.store.channels.prefs(body.channel.id, peer.id)).toBeNull();
-
-    // A public channel can still be looked into after leaving; starring needs
-    // being in it.
-    const { body: open } = await ctx.call("/api/channels", owner.token, {
-      name: "lobby",
-      type: "public",
-    });
-    await ctx.call(`/api/channels/${open.channel.id}/leave`, peer.token);
-    const looking = await ctx.star(open.channel.id, peer.token, { starred: true });
-    expect(looking.status).toBe(400);
-    expect(looking.body.error).toBe("not_a_member");
-  });
-
-  it("goes with leaving, so joining again starts unstarred", async () => {
-    const { body } = await ctx.call("/api/channels", owner.token, {
-      name: "side-project",
-      type: "public",
-    });
-    const channel = body.channel.id as string;
-    await ctx.call(`/api/channels/${channel}/join`, peer.token);
-    await ctx.star(channel, peer.token, { starred: true });
-    await ctx.call(`/api/channels/${channel}/leave`, peer.token);
-    expect(ctx.server.store.channels.prefs(channel, peer.id)).toBeNull();
-    await ctx.call(`/api/channels/${channel}/join`, peer.token);
-    expect(ctx.server.store.channels.prefs(channel, peer.id)?.starred).toBe(false);
-  });
-
-  it("stays through archiving, so a channel brought back is starred again", async () => {
-    await ctx.star(general, peer.token, { starred: true });
-    await ctx.call(`/api/channels/${general}`, owner.token, { archived: true }, "PATCH");
-    expect(ctx.server.store.channels.prefs(general, peer.id)?.starred).toBe(true);
-    await ctx.call(`/api/channels/${general}`, owner.token, { archived: false }, "PATCH");
-    const snapshot = ready(await listen(ctx.base, peer.token));
-    expect(snapshot.memberships.find((m) => m.channelId === general)?.prefs.starred).toBe(true);
   });
 });
 

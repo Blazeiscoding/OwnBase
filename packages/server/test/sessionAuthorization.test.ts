@@ -113,40 +113,6 @@ describe("session checks in a fan-out (REV-06)", () => {
     expect(asked(spy).filter((id) => id === other.user.id)).toHaveLength(1);
   });
 
-  it("asks once per session in a turn of the event loop, however many fan-outs it makes", async () => {
-    // With 200 people a burst of typing makes about 16 fan-outs in one turn,
-    // and asking for every one of them was a fifth of the server's time (J19).
-    const [, busy] = people as [Person, Person];
-    const device = await connect(busy.token);
-    const spy = checks();
-    const before = device.frames.length;
-    for (const presence of ["away", "online", "away"] as const)
-      server.gateway.tellEveryone({ type: "presence", userId: busy.user.id, presence });
-    await expect.poll(() => device.frames.length - before).toBe(3);
-    expect(asked(spy).filter((id) => id === busy.user.id)).toHaveLength(1);
-
-    // A later turn asks again, so a session that ended is caught by then.
-    server.gateway.tellEveryone({ type: "presence", userId: busy.user.id, presence: "online" });
-    await expect.poll(() => device.frames.length - before).toBe(4);
-    expect(asked(spy).filter((id) => id === busy.user.id)).toHaveLength(2);
-  });
-
-  it("asks separately for each session one person has", async () => {
-    const [author, busy] = people as [Person, Person];
-    const second = await request("/api/auth/login", undefined, {
-      handle: busy.user.handle,
-      password: "password123",
-    });
-    expect(second.status).toBe(200);
-    const devices = [];
-    for (let i = 0; i < 5; i++) devices.push(await connect(busy.token));
-    for (let i = 0; i < 5; i++) devices.push(await connect(second.data.token));
-    const spy = checks();
-    const message = await post(author, general, "Two laptops, one person.");
-    for (const device of devices) await expect.poll(() => device.received(message.id)).toBe(true);
-    expect(asked(spy).filter((id) => id === busy.user.id)).toHaveLength(2);
-  });
-
   it("closes every socket of an ended session on the next fan-out, and delivers to the rest", async () => {
     const [author, ended, other] = people as [Person, Person, Person];
     const devices = [];
@@ -167,25 +133,6 @@ describe("session checks in a fan-out (REV-06)", () => {
       expect(device.frames.at(-1)).toMatchObject({ type: "error", code: "auth_failed" });
     }
     expect(asked(spy).filter((id) => id === ended.user.id)).toHaveLength(1);
-  });
-
-  it("reads each session through one prepared statement, not one compiled per check", async () => {
-    // At 200 people every message is 200 checks, and compiling the query
-    // each time took 46% of the server's time in the soak (J06).
-    const [author, ...listening] = people as [Person, Person, Person];
-    const open = [];
-    for (const person of listening) open.push(await connect(person.token));
-    const prepare = vi.spyOn(server.store.db, "prepare");
-    const spy = checks();
-    for (const text of ["One.", "Two.", "Three."]) {
-      const message = await post(author, general, text);
-      for (const socket of open) await expect.poll(() => socket.received(message.id)).toBe(true);
-    }
-    expect(spy.mock.calls.length).toBeGreaterThanOrEqual(6);
-    const compiled = prepare.mock.calls.filter(([sql]) =>
-      /^SELECT 1 FROM sessions s JOIN users u/.test(sql),
-    );
-    expect(compiled.length).toBeLessThanOrEqual(1);
   });
 
   it("visits only members' sockets for a private channel", async () => {

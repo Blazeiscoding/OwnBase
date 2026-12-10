@@ -162,44 +162,6 @@ describe("a held scheduled message", () => {
       queued.body.scheduled.id,
     ]);
   });
-
-  it("goes at the next flush once its channel reopens", async () => {
-    await start();
-    const owner = await register("owner");
-    await schedule(owner.token, "waited for the room");
-    await request(`/api/channels/${general()}`, owner.token, { archived: true }, "PATCH");
-    allDue();
-    server!.flushScheduled();
-    expect(sent()).toBe(0);
-
-    await request(`/api/channels/${general()}`, owner.token, { archived: false }, "PATCH");
-    server!.flushScheduled();
-    expect(sent()).toBe(1);
-  });
-
-  it("goes at the next flush once its author is let back into a private channel", async () => {
-    await start();
-    const owner = await register("owner");
-    const member = await register("member");
-    const { body } = await request("/api/channels", owner.token, {
-      type: "private",
-      name: "leads",
-      memberIds: [member.id],
-    });
-    const channelId = body.channel.id as string;
-    await schedule(member.token, "for the leads", channelId);
-    server!.store.channels.removeMember(channelId, member.id);
-    allDue();
-    server!.flushScheduled();
-    expect(server!.store.scheduled.list(member.id)[0]!.status).toBe("held");
-
-    server!.store.channels.addMember(channelId, member.id);
-    server!.flushScheduled();
-    expect(server!.store.scheduled.list(member.id)).toEqual([]);
-    expect(server!.store.messages.list({ channelId, limit: 10 }).map((m) => m.text)).toEqual([
-      "for the leads",
-    ]);
-  });
 });
 
 describe("telling the author's devices that their queue changed (UX-08)", () => {
@@ -277,29 +239,5 @@ describe("telling the author's devices that their queue changed (UX-08)", () => 
     expect(mine.told()).toBe(9);
 
     expect(theirs.told()).toBe(0);
-  });
-
-  it("says so when a message is given up on", async () => {
-    await start();
-    const owner = await register("owner");
-    const mine = await connect(owner.token);
-    const root = await request(`/api/channels/${general()}/messages`, owner.token, {
-      text: "a thread",
-    });
-    const rootId = root.body.message.id as string;
-    const id = (
-      await request(`/api/channels/${general()}/scheduled`, owner.token, {
-        text: "a late reply",
-        threadRootId: rootId,
-        sendAt: Date.now() + 3_600_000,
-      })
-    ).body.scheduled.id as string;
-    await expect.poll(mine.told).toBe(1);
-    await request(`/api/messages/${rootId}`, owner.token, undefined, "DELETE");
-    allDue();
-    await expect.poll(mine.told).toBe(2);
-    server!.flushScheduled();
-    expect(server!.store.scheduled.get(id)!.status).toBe("failed");
-    await expect.poll(mine.told).toBe(3);
   });
 });

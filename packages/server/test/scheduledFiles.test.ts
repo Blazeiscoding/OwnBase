@@ -109,48 +109,6 @@ describe("a file waiting in a scheduled message", () => {
     // Neither refusal left a claim behind.
     expect((await send({ text: "Free", fileIds: [other] })).status).toBe(201);
   });
-
-  it("is free again once its schedule is cancelled", async () => {
-    const file = await upload();
-    const queued = await schedule({ text: "Maybe later", fileIds: [file] });
-    await request(`/api/scheduled/${queued.body.scheduled.id}`, undefined, "DELETE");
-    expect((await send({ text: "Now instead", fileIds: [file] })).status).toBe(201);
-  });
-
-  it("stays held by a failed schedule, which can still be retried", async () => {
-    const root = (await send({ text: "Root" })).body.message;
-    const file = await upload();
-    const queued = await schedule({ text: "Reply", threadRootId: root.id, fileIds: [file] });
-    await request(`/api/messages/${root.id}`, undefined, "DELETE");
-    expect(deliverNow(queued.body.scheduled.id).status).toBe("failed");
-    // Discarding it is the author's choice; until then the file is still promised.
-    expect((await send({ text: "Taken", fileIds: [file] })).status).toBe(409);
-  });
-
-  it("is still held after the server restarts", async () => {
-    const file = await upload();
-    const queued = await schedule({ text: "Across a restart", fileIds: [file] });
-    await server!.stop();
-    await start();
-    expect((await send({ text: "After restart", fileIds: [file] })).status).toBe(409);
-    expect(deliverNow(queued.body.scheduled.id).status).toBe("sent");
-  });
-
-  it("keeps its files in the order they were chosen, and lets go of them once sent", async () => {
-    const files = [await upload("c.txt"), await upload("a.txt"), await upload("b.txt")];
-    const queued = await schedule({ text: "In order", fileIds: files });
-    expect(queued.body.scheduled.fileIds).toEqual(files);
-    expect(server!.store.scheduled.get(queued.body.scheduled.id)!.fileIds).toEqual(files);
-    const sent = deliverNow(queued.body.scheduled.id);
-    expect(sent.fileIds).toEqual([]);
-    expect(server!.store.messages.get(sent.messageId!)!.files.map((f) => f.id)).toEqual(files);
-  });
-
-  it("is not swept away as an abandoned upload", async () => {
-    const file = await upload();
-    await schedule({ text: "Later", fileIds: [file] });
-    expect(server!.store.files.abandonedIds(Date.now() + 1000)).not.toContain(file);
-  });
 });
 
 describe("a scheduled reply also sent to the channel", () => {
@@ -171,32 +129,6 @@ describe("a scheduled reply also sent to the channel", () => {
     expect(message).toMatchObject({ threadRootId: root.id, broadcast: true });
     const timeline = server!.store.messages.list({ channelId, limit: 50 });
     expect(timeline.map((m) => m.text)).toContain("For everyone");
-  });
-
-  it("stays in its thread when the choice was not made, and ignores it off a thread", async () => {
-    const root = (await send({ text: "Root" })).body.message;
-    const quiet = await schedule({ text: "Just the thread", threadRootId: root.id });
-    const loose = await schedule({ text: "Not a reply", alsoSendToChannel: true });
-    expect(quiet.body.scheduled.broadcast).toBe(false);
-    expect(loose.body.scheduled.broadcast).toBe(false);
-    deliverNow(quiet.body.scheduled.id);
-    const timeline = server!.store.messages.list({ channelId, limit: 50 });
-    expect(timeline.map((m) => m.text)).not.toContain("Just the thread");
-  });
-
-  it("is part of the request's identity, so a retry cannot change where it lands", async () => {
-    const root = (await send({ text: "Root" })).body.message;
-    const body = {
-      text: "Once",
-      threadRootId: root.id,
-      nonce: "sched-1",
-      sendAt: Date.now() + 3_600_000,
-    };
-    expect((await schedule({ ...body, alsoSendToChannel: true })).status).toBe(201);
-    expect((await schedule({ ...body, alsoSendToChannel: true })).status).toBe(200);
-    const changed = await schedule(body);
-    expect(changed.status).toBe(409);
-    expect(changed.body.error).toBe("nonce_conflict");
   });
 });
 

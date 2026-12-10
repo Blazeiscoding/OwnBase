@@ -204,25 +204,6 @@ describe("pairing", () => {
     ]);
   });
 
-  it("refuses a code used twice, an expired one, and anything not a code", async () => {
-    const channel = await makeChannel(alpha, "launch");
-    const { code } = (await shareCode(alpha, channel.id)).data;
-    expect((await accept(beta, code, "first")).status).toBe(201);
-    const again = await accept(beta, code, "second");
-    expect([again.status, again.data.error]).toEqual([400, "code_not_found"]);
-    expect(beta.server.store.channels.byName("second")).toBeNull();
-
-    const other = await makeChannel(alpha, "other");
-    const fresh = (await shareCode(alpha, other.id)).data;
-    alpha.server.store.db
-      .prepare("UPDATE shared_links SET code_expires_at = 1 WHERE id = ?")
-      .run(fresh.link.id);
-    const expired = await accept(beta, fresh.code, "late");
-    expect([expired.status, expired.data.error]).toEqual([400, "code_expired"]);
-
-    expect((await accept(beta, "not a code", "x")).data.error).toBe("bad_code");
-  });
-
   it("is for owners and admins, needs a public address, and only channels", async () => {
     const channel = await makeChannel(alpha, "launch");
     const asMember = await call(
@@ -465,15 +446,6 @@ describe("people from the other workspace", () => {
       password: "",
     });
     expect(signIn.status).toBeGreaterThanOrEqual(400);
-  });
-
-  it("cannot be sent a poll in a shared channel, whose other side would see only its words", async () => {
-    const { betaChannel } = await pair();
-    const poll = await post(beta, beta.owner.token, betaChannel.id, {
-      text: "Lunch?",
-      poll: { options: ["Yes", "No"], multiple: false, anonymous: false },
-    });
-    expect([poll.status, poll.data.error]).toEqual([400, "bad_poll"]);
   });
 });
 

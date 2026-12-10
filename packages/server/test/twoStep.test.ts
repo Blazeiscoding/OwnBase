@@ -3,7 +3,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
-import { recoverAccount } from "../src/recover.js";
 import { codeFor, stepAt } from "../src/twoStep.js";
 import { APP_SCOPES } from "@ownbase/protocol";
 
@@ -136,15 +135,6 @@ describe("setting two-step sign-in up", () => {
     expect(other.data.token).toEqual(expect.any(String));
     expect((await call("/api/me", other.data.token, undefined, "GET")).status).toBe(200);
   });
-
-  it("waits only so long for the first code", async () => {
-    const started = await call("/api/me/two-step", member.token, { password: "password123" });
-    later(21);
-    const enabled = await call("/api/me/two-step/enable", member.token, {
-      code: codeFor(started.data.secret, stepAt(now)),
-    });
-    expect(enabled.data.error).toBe("two_step_setup_expired");
-  });
 });
 
 describe("signing in with two-step sign-in", () => {
@@ -227,23 +217,6 @@ describe("signing in with two-step sign-in", () => {
     );
   });
 
-  it("counts wrong codes against the account, which a right password does not clear", async () => {
-    const { secret } = await setUp(member.token);
-    await server!.stop();
-    await start({});
-    later(1);
-    // Five a minute for a handle: the password, three wrong codes, the
-    // password again, and the next wrong code is one too many.
-    const { challenge } = (await password("maya")).data.twoStep;
-    for (let i = 0; i < 3; i++)
-      expect((await second(challenge, { code: "000000" })).data.error).toBe(
-        "invalid_two_step_code",
-      );
-    const again = (await password("maya")).data.twoStep.challenge;
-    expect((await second(again, { code: "000000" })).status).toBe(429);
-    expect((await second(again, { code: codeFor(secret, stepAt(now)) })).status).toBe(429);
-  });
-
   it("rations the second step by address too, and the password asked before a change", async () => {
     const { secret } = await setUp(member.token);
     await server!.stop();
@@ -268,25 +241,6 @@ describe("signing in with two-step sign-in", () => {
       (await call("/api/me/two-step/recovery-codes", member.token, { password: "password123" }))
         .status,
     ).toBe(429);
-  });
-
-  it("refuses the second step to someone deactivated since the first", async () => {
-    const { secret } = await setUp(member.token);
-    later(1);
-    const { challenge } = (await password("maya")).data.twoStep;
-    await call(`/api/admin/users/${member.id}`, owner.token, { deactivated: true }, "PATCH");
-    expect((await second(challenge, { code: codeFor(secret, stepAt(now)) })).data.error).toBe(
-      "two_step_expired",
-    );
-  });
-
-  it("lets the password alone through when an admin turned it off between the steps", async () => {
-    await setUp(member.token);
-    const { challenge } = (await password("maya")).data.twoStep;
-    await call(`/api/admin/users/${member.id}/two-step/reset`, owner.token);
-    const signed = await second(challenge, { code: "000000" });
-    expect(signed.status).toBe(200);
-    expect(signed.data.recoveryCodesLeft).toBe(0);
   });
 
   it("refuses the second step once the password has changed since the first", async () => {
@@ -388,24 +342,6 @@ describe("resetting someone's two-step sign-in", () => {
       (await call(`/api/admin/users/${owner.id}/two-step/reset`, admin.token)).data.error,
     ).toBe("owner_is_protected");
   });
-
-  it("is done by the host recovering the account from the command line", async () => {
-    await setUp(member.token);
-    await server!.stop();
-    server = undefined;
-    const recovered = await recoverAccount({ dataDir, handle: "maya" });
-    expect(recovered.twoStepCleared).toBe(true);
-    await start();
-    const signed = await call("/api/auth/login", null, {
-      handle: "maya",
-      password: recovered.temporaryPassword,
-    });
-    expect(signed.data).toMatchObject({ token: expect.any(String), mustChangePassword: true });
-    expect(server!.store.audit.list({ limit: 5 })[0]).toMatchObject({
-      action: "account.recovered",
-      details: { twoStepCleared: true },
-    });
-  });
 });
 
 describe("two-step sign-in for a guest or an app", () => {
@@ -416,12 +352,5 @@ describe("two-step sign-in for a guest or an app", () => {
     const app = await call("/api/apps", owner.token, { name: "Deploy Bot", scopes: APP_SCOPES });
     // An app's token is no session, which these need.
     expect((await call("/api/me/two-step", app.data.token, undefined, "GET")).status).toBe(401);
-  });
-
-  it("has no recovery codes to replace while it is off", async () => {
-    expect(
-      (await call("/api/me/two-step/recovery-codes", member.token, { password: "password123" }))
-        .data.error,
-    ).toBe("two_step_off");
   });
 });

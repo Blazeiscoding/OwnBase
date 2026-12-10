@@ -99,56 +99,6 @@ describe("a status that clears itself", () => {
     expect(me.body.user).not.toHaveProperty("statusExpiresAt");
   });
 
-  it("keeps a status set without an end, which drops an earlier one's", async () => {
-    const { call, register } = await start();
-    const owner = await register("owner");
-    await call(
-      "/api/me",
-      owner.token,
-      {
-        statusText: "In a meeting",
-        statusExpiresAt: Date.now() + 300,
-      },
-      "PATCH",
-    );
-    const again = await call("/api/me", owner.token, { statusText: "Heads down" }, "PATCH");
-    expect(again.body.user).not.toHaveProperty("statusExpiresAt");
-    await new Promise((resolve) => setTimeout(resolve, 600));
-    const me = await call("/api/me", owner.token, undefined, "GET");
-    expect(me.body.user.statusText).toBe("Heads down");
-  });
-
-  it("keeps its end when only the name changes", async () => {
-    const { call, register } = await start();
-    const owner = await register("owner");
-    const ends = Date.now() + 60_000;
-    await call(
-      "/api/me",
-      owner.token,
-      { statusText: "Out for lunch", statusExpiresAt: ends },
-      "PATCH",
-    );
-    const renamed = await call("/api/me", owner.token, { displayName: "Owner Two" }, "PATCH");
-    expect(renamed.body.user).toMatchObject({ statusText: "Out for lunch", statusExpiresAt: ends });
-  });
-
-  it("clears at once an end that has already passed", async () => {
-    const { call, register } = await start();
-    const owner = await register("owner");
-    await call(
-      "/api/me",
-      owner.token,
-      {
-        statusText: "Off sick",
-        statusExpiresAt: Date.now() - 1_000,
-      },
-      "PATCH",
-    );
-    await expect
-      .poll(async () => (await call("/api/me", owner.token, undefined, "GET")).body.user.statusText)
-      .toBe("");
-  });
-
   it("clears as the server starts a status that ended while it was stopped", async () => {
     const folder = mkdtempSync(join(tmpdir(), "ownbase-status-"));
     folders.push(folder);

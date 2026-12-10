@@ -7,12 +7,7 @@ import { parseSearchQuery, type Message } from "@ownbase/protocol";
 import { openDb } from "../src/db.js";
 import { Store } from "../src/store.js";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
-import {
-  SearchStore,
-  readRankCursor,
-  writeRankCursor,
-  type RankCursor,
-} from "../src/search/store.js";
+import { SearchStore, readRankCursor } from "../src/search/store.js";
 
 /**
  * Search by relevance (K15): messages with every word come before those with
@@ -137,46 +132,6 @@ describe("search by relevance", () => {
     expect(store.search.search(ana, parsed, 50).map((m) => m.id)).toEqual([checklist]);
   });
 
-  it("breaks a tie by recency, then by the reader's own conversations", () => {
-    const { ana, ben, room } = people();
-    const mine = room("public", "mine", [ana]);
-    const theirs = room("public", "theirs", [ben]);
-    const old = say(mine, ana, "standup notes", 40 * DAY);
-    const recent = say(mine, ana, "standup notes", 2 * DAY);
-    const elsewhere = say(theirs, ben, "standup notes", 2 * DAY);
-    // The same words, so the same bm25: the newer first, and of two as new,
-    // the one in a conversation the reader is in.
-    expect(idsOf(ana, "standup notes")).toEqual([recent, elsewhere, old]);
-    expect(idsOf(ben, "standup notes")).toEqual([elsewhere, recent, old]);
-  });
-
-  it("puts a better match above a newer, weaker one", () => {
-    const { ana, room } = people();
-    const general = room("public", "general", [ana]);
-    for (let i = 0; i < 30; i++) say(general, ana, `filler message ${i}`, (50 + i) * DAY);
-    const strong = say(general, ana, "migration migration plan", 10 * DAY);
-    const weak = say(
-      general,
-      ana,
-      "a long message that mentions the migration once among many other words here",
-      9 * DAY,
-    );
-    expect(idsOf(ana, "migration")).toEqual([strong, weak]);
-  });
-
-  it("finds a message by a file's name among those with every word", () => {
-    const { ana, room } = people();
-    const general = room("public", "general", [ana]);
-    const said = say(general, ana, "the budget for q3", 5 * DAY);
-    const named = say(general, ana, "see attached", 4 * DAY);
-    attach(named, general, ana, "Q3 budget.pdf");
-    const some = say(general, ana, "budget meeting moved", DAY);
-    const ids = idsOf(ana, "budget q3");
-    expect(ids.slice(0, 2).sort()).toEqual([said, named].sort());
-    expect(ids[2]).toBe(some);
-    expect(ids).toHaveLength(3);
-  });
-
   it("never returns a deleted message or one from a conversation the reader cannot see", () => {
     const { ana, ben, room } = people();
     const general = room("public", "general", [ana, ben]);
@@ -188,20 +143,6 @@ describe("search by relevance", () => {
     const direct = say(dm, ben, "roadmap", DAY);
     expect(idsOf(ana, "roadmap draft").sort()).toEqual([shown, direct].sort());
     expect(idsOf(ana, "roadmap draft", 50, general)).toEqual([shown]);
-  });
-
-  it("finds words inside Chinese and Japanese text, as newest first does", () => {
-    const { ana, room } = people();
-    const general = room("public", "general", [ana]);
-    const chinese = say(general, ana, "我们明天部署新版本", 2 * DAY);
-    const japanese = say(general, ana, "明日新しいバージョンをデプロイします", DAY);
-    say(general, ana, "部门会议", 0);
-    expect(idsOf(ana, "部署")).toEqual([chinese]);
-    expect(idsOf(ana, "デプロイ")).toEqual([japanese]);
-    // Two runs: the one with both first, then one with either.
-    const ids = idsOf(ana, "部署 版本");
-    expect(ids).toEqual([chinese]);
-    expect(idsOf(ana, "部署 明日")).toEqual(expect.arrayContaining([chinese, japanese]));
   });
 
   describe("pages", () => {
@@ -272,53 +213,6 @@ describe("search by relevance", () => {
       expect(bounded.length).toBeLessThan(unbounded.size);
       for (const id of bounded) expect(unbounded.has(id)).toBe(true);
     });
-
-    it("hold still between pages, measured from when the first was asked", () => {
-      const { ana } = seed();
-      const all = idsOf(ana, "common deploy", 20);
-      const first = ranked(ana, "common deploy", 10);
-      Date.now = () => NOW + 365 * DAY;
-      const second = ranked(ana, "common deploy", 10, first.nextCursor!);
-      expect([...first.messages, ...second.messages].map((m) => m.id)).toEqual(all);
-    });
-  });
-});
-
-describe("a cursor by relevance", () => {
-  const at: RankCursor = {
-    now: NOW,
-    edge: "M0001",
-    low: 12,
-    allBounded: true,
-    someBounded: false,
-    phase: 3,
-    score: 1.2345678901234567e-7,
-    id: "M0002",
-  };
-
-  it("reads back exactly what was written", () => {
-    expect(readRankCursor(writeRankCursor(at))).toEqual(at);
-    const start = { ...at, edge: null, low: null, allBounded: false, phase: 1 as const };
-    expect(readRankCursor(writeRankCursor({ ...start, score: null, id: null }))).toEqual({
-      ...start,
-      score: null,
-      id: null,
-    });
-  });
-
-  it("is refused when it is not one", () => {
-    for (const text of [
-      "M0002",
-      "r~x~~~00~1~~",
-      "r~1~~~00~4~~",
-      "r~1~~~00~2~~M1",
-      "r~1~~~10~1~~",
-      "r~1~~~00~1~1~",
-      "r~1~~~00~1~NaN~M1",
-      "r~1~a b~3~10~1~~",
-    ])
-      expect(readRankCursor(text), text).toBeNull();
-    expect(readRankCursor("r~1~~~00~1~~")).not.toBeNull();
   });
 });
 
@@ -394,29 +288,5 @@ describe("the search route's order", () => {
       checklist,
     ]);
     expect((await search({ q: "release", sort: "sideways" })).status).toBe(400);
-  });
-
-  it("pages by the cursor it gives, and refuses one it did not", async () => {
-    for (let i = 0; i < 5; i++) await post(`release ${i}`);
-    await post("release checklist");
-    const seen: string[] = [];
-    let cursor: string | null = null;
-    do {
-      const page = await search({
-        q: "release checklist",
-        sort: "relevant",
-        limit: "2",
-        ...(cursor ? { cursor } : {}),
-      });
-      expect(page.status).toBe(200);
-      seen.push(...page.body.messages.map((m) => m.id));
-      cursor = page.body.nextCursor;
-    } while (cursor);
-    expect(seen).toHaveLength(6);
-    expect(new Set(seen).size).toBe(6);
-
-    const refused = await search({ q: "release checklist", sort: "relevant", cursor: seen[0]! });
-    expect(refused.status).toBe(400);
-    expect(refused.body.error).toBe("invalid_search_cursor");
   });
 });

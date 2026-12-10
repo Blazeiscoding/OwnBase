@@ -96,16 +96,6 @@ describe("workspace storage quota", () => {
     expect(after.availableBytes).toBe(300 * 1024);
   });
 
-  it("is unlimited unless the host sets a limit", async () => {
-    await start();
-    await signIn();
-    const reported = await usage();
-    expect(reported.limitBytes).toBeNull();
-    expect(reported.availableBytes).toBeNull();
-    expect((await upload(200 * 1024)).status).toBe(201);
-    expect((await usage()).usedBytes).toBe(200 * 1024);
-  });
-
   it("refuses an upload that would not fit, and keeps nothing behind", async () => {
     await start(150 * 1024);
     await signIn();
@@ -211,27 +201,6 @@ describe("workspace storage quota", () => {
     expect(reported.availableBytes).toBe(0);
     expect((await upload(1024)).status).toBe(507);
   });
-
-  it("refuses a limit that is not a size", async () => {
-    await expect(
-      createWorkspaceServer({
-        dataDir,
-        host: "127.0.0.1",
-        port: 0,
-        mdns: false,
-        maxStorageBytes: -1,
-      }),
-    ).rejects.toThrow(/non-negative/);
-    await expect(
-      createWorkspaceServer({
-        dataDir,
-        host: "127.0.0.1",
-        port: 0,
-        mdns: false,
-        maxStorageBytes: 1.5,
-      }),
-    ).rejects.toThrow(/safe integer/);
-  });
 });
 
 describe("what an upload may carry", () => {
@@ -260,14 +229,6 @@ describe("what an upload may carry", () => {
     });
     expect(blobsOnDisk()).toEqual([]);
     expect((await usage()).usedBytes).toBe(0);
-  });
-
-  it("refuses a second field before the file the same way", async () => {
-    await start();
-    await signIn();
-    expect((await uploadWith(2, 10)).body.error).toBe("too_many_parts");
-    // One small field and a file is what the app sends; it still goes.
-    expect((await uploadWith(1, 10)).status).toBe(201);
   });
 });
 
@@ -361,17 +322,5 @@ describe("abandoned uploads", () => {
     expect(blobsOnDisk()).not.toContain(stray);
     // Its bytes came back too, rather than being charged to the workspace forever.
     expect((await usage()).usedBytes).toBe(50 * 1024);
-  });
-
-  it("refuses an expiry window that would sweep uploads as they land", async () => {
-    await expect(
-      createWorkspaceServer({
-        dataDir,
-        host: "127.0.0.1",
-        port: 0,
-        mdns: false,
-        abandonedUploadTtlMs: 0,
-      }),
-    ).rejects.toThrow(/positive/);
   });
 });

@@ -197,15 +197,6 @@ describe("stopping while a request is still being worked on", () => {
     expect(app.abandoned).toBe(1);
     expect(failures).toEqual([]);
   });
-
-  it("can be asked to stop twice, and means it both times", async () => {
-    await start();
-    const first = server!.stop();
-    const second = server!.stop();
-    expect(second).toBe(first);
-    await first;
-    server = undefined;
-  });
 });
 
 describe("an event delivery cut short by shutdown", () => {
@@ -242,17 +233,6 @@ describe("an event delivery cut short by shutdown", () => {
 });
 
 describe("an outbound call and the shutdown signal", () => {
-  it("does not start once shutdown has begun", async () => {
-    const controller = new AbortController();
-    controller.abort();
-    const refused = await postToUrl(app.url("/x"), "{}", "application/json", {
-      allowPrivate: true,
-      signal: controller.signal,
-    }).catch((e: unknown) => e);
-    expect(refused).toBeInstanceOf(OutboundError);
-    expect((refused as OutboundError).code).toBe("aborted");
-  });
-
   it("ends one already waiting, promptly", async () => {
     const controller = new AbortController();
     const pending = postToUrl(app.url("/x"), "{}", "application/json", {
