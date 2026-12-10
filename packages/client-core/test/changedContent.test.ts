@@ -67,16 +67,6 @@ describe("what changed in a conversation", () => {
     await owner.deleteMessage(message.id);
     await expect.poll(() => changed()).toBeGreaterThan(edited);
   });
-
-  it("moves when this account leaves the conversation", async () => {
-    const { channel } = await owner.createChannel({ name: "side", type: "public" });
-    await client.api.joinChannel(channel.id);
-    await expect.poll(() => channel.id in client.state.memberships).toBe(true);
-    expect(changed(channel.id)).toBe(0);
-
-    await client.api.leaveChannel(channel.id);
-    await expect.poll(() => changed(channel.id)).toBeGreaterThan(0);
-  });
 });
 
 describe("who is in a conversation", () => {

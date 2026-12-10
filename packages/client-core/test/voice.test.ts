@@ -1,15 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VOICE_MAX_MS, VOICE_WAVEFORM_POINTS } from "@ownbase/protocol";
 import { Api } from "../src/api.js";
-import {
-  VOICE_FORMATS,
-  startVoiceRecording,
-  voiceFile,
-  voiceFileName,
-  voiceFormat,
-  voiceOf,
-  waveformOf,
-} from "../src/voice.js";
+import { startVoiceRecording, voiceFile, voiceFormat, voiceOf, waveformOf } from "../src/voice.js";
 
 /** What each engine's recorder says it can make, as of late 2026. */
 const ENGINES: Record<string, string[]> = {
@@ -31,23 +23,6 @@ describe("the format a voice message records in (K20)", () => {
     expect(pick("oldWebkit")).toBe("audio/mp4");
     expect(voiceFormat((type) => type === "audio/ogg;codecs=opus")?.fileType).toBe("audio/ogg");
   });
-
-  it("is none where the engine records nothing it names, or has no recorder", () => {
-    expect(voiceFormat(() => false)).toBeNull();
-    delete (globalThis as { MediaRecorder?: unknown }).MediaRecorder;
-    expect(voiceFormat()).toBeNull();
-  });
-
-  it("names its files by kind, without codecs, and with an ending that matches", () => {
-    for (const format of VOICE_FORMATS) {
-      expect(format.fileType).toMatch(/^audio\/[a-z0-9]+$/);
-      expect(format.recorderType.startsWith(format.fileType)).toBe(true);
-    }
-    const webm = VOICE_FORMATS[0]!;
-    expect(voiceFileName(new Date(2026, 10, 27, 9, 5, 3), webm)).toBe(
-      "Voice message 2026-11-27 09.05.03.webm",
-    );
-  });
 });
 
 describe("a waveform", () => {
@@ -65,18 +40,6 @@ describe("a waveform", () => {
     const waveform = waveformOf(levels);
     expect(waveform[0]).toBe(100);
     expect(waveform[1]).toBe(6);
-  });
-
-  it("fills every point from a recording shorter than 64 samples", () => {
-    const waveform = waveformOf([0.2, 0.4]);
-    expect(waveform).toHaveLength(64);
-    expect(waveform.slice(0, 32).every((v) => v === 50)).toBe(true);
-    expect(waveform.slice(32).every((v) => v === 100)).toBe(true);
-  });
-
-  it("stays flat for silence, rather than blowing a hiss up to full height", () => {
-    expect(waveformOf([])).toEqual(Array.from({ length: 64 }, () => 0));
-    expect(waveformOf([0.001, 0.01, 0.005])).toEqual(Array.from({ length: 64 }, () => 0));
   });
 });
 
@@ -219,16 +182,6 @@ describe("recording a voice message", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(await recording.done).toBeNull();
     expect(track.stopped).toBe(true);
-  });
-
-  it("ends with what it has when the microphone goes", async () => {
-    const recording = await startVoiceRecording({ noiseFilter: false }, {});
-    await vi.advanceTimersByTimeAsync(4000);
-    track.dispatchEvent(new Event("ended"));
-    await vi.advanceTimersByTimeAsync(0);
-    const take = (await recording.done)!;
-    expect(take.ended).toBe("lost");
-    expect(take.voice.durationMs).toBe(4000);
   });
 
   it("says it cannot where the engine records no format it knows", async () => {

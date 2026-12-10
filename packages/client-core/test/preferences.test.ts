@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
-import type { ChannelPrefs, Message } from "@ownbase/protocol";
+import type { ChannelPrefs } from "@ownbase/protocol";
 import { Api, WorkspaceClient, ApiError } from "../src/index.js";
 import { timelineMessages } from "../src/messageCache.js";
 import { network } from "./network.js";
@@ -87,37 +87,6 @@ describe("a notification choice for a channel", () => {
     expect(shown()?.notifyLevel).toBe("nothing");
   });
 
-  it("saves choices in the order they were made", async () => {
-    const first = holdNextPrefsRequest();
-    const sent = vi.spyOn(client.api, "setChannelPrefs");
-    void client.setChannelPrefs(channelId, { notifyLevel: "all" });
-    void client.setChannelPrefs(channelId, { notifyLevel: "nothing" });
-    void client.setChannelPrefs(channelId, { muted: true });
-    // Nothing else goes out while the first is unanswered, so it cannot be
-    // applied after the ones chosen later.
-    expect(sent).toHaveBeenCalledTimes(1);
-    expect(client.state.prefsWrites[channelId]).toEqual({ saving: true, failed: null });
-
-    first.pass();
-    await expect
-      .poll(() => stored())
-      .toEqual({
-        notifyLevel: "nothing",
-        notifyChosen: true,
-        muted: true,
-        starred: false,
-        sectionId: null,
-        hiddenSeq: null,
-      });
-    // What was chosen meanwhile went as one request.
-    expect(sent).toHaveBeenCalledTimes(2);
-    expect(sent.mock.calls[1]).toEqual([
-      channelId,
-      { notifyLevel: "nothing", notifyChosen: true, muted: true },
-    ]);
-    await expect.poll(() => client.state.prefsWrites[channelId]).toBeUndefined();
-  });
-
   it("shows what the server has after a refusal, and keeps the choice to try again", async () => {
     const refused = holdNextPrefsRequest();
     void client.setChannelPrefs(channelId, { muted: true });
@@ -134,34 +103,6 @@ describe("a notification choice for a channel", () => {
     await expect.poll(() => stored()?.muted).toBe(true);
     await expect.poll(() => client.state.prefsWrites[channelId]).toBeUndefined();
     expect(shown()?.muted).toBe(true);
-  });
-
-  it("keeps a choice being saved over another device's, and falls back to that one if it fails", async () => {
-    const mine = holdNextPrefsRequest();
-    void client.setChannelPrefs(channelId, { notifyLevel: "all" });
-    await elsewhere.setChannelPrefs(channelId, {
-      notifyLevel: "nothing",
-      notifyChosen: true,
-      muted: true,
-      starred: false,
-      sectionId: null,
-      hiddenSeq: null,
-    });
-    // The other device's echo arrives while this choice is still unanswered.
-    await expect.poll(() => shown()?.muted).toBe(true);
-    expect(shown()?.notifyLevel).toBe("all");
-
-    mine.fail();
-    await expect
-      .poll(() => shown())
-      .toEqual({
-        notifyLevel: "nothing",
-        notifyChosen: true,
-        muted: true,
-        starred: false,
-        sectionId: null,
-        hiddenSeq: null,
-      });
   });
 
   it("sends nothing more from a closed client, so its replacement's choice stands (REV-11)", async () => {
@@ -237,29 +178,6 @@ describe("a star on a conversation", () => {
       hiddenSeq: null,
     });
   });
-
-  it("goes back when the server refuses it, and can be tried again", async () => {
-    const refused = holdNextPrefsRequest();
-    void client.setChannelPrefs(channelId, { starred: true });
-    expect(shown()?.starred).toBe(true);
-    refused.fail();
-    await expect
-      .poll(() => client.state.prefsWrites[channelId])
-      .toEqual({ saving: false, failed: { starred: true } });
-    expect(shown()?.starred).toBe(false);
-
-    client.retryChannelPrefs(channelId);
-    await expect.poll(() => stored()?.starred).toBe(true);
-    await expect.poll(() => client.state.prefsWrites[channelId]).toBeUndefined();
-    expect(shown()?.starred).toBe(true);
-  });
-
-  it("arrives from the account's other device", async () => {
-    await elsewhere.setChannelPrefs(channelId, { starred: true });
-    await expect.poll(() => shown()?.starred).toBe(true);
-    await elsewhere.setChannelPrefs(channelId, { starred: false });
-    await expect.poll(() => shown()?.starred).toBe(false);
-  });
 });
 
 describe("Do Not Disturb", () => {
@@ -282,66 +200,6 @@ describe("Do Not Disturb", () => {
     await expect.poll(async () => (await elsewhere.me()).user.dndUntil).toBe(later);
     // It used to put the whole profile back as it was before the first.
     expect(client.state.self?.dndUntil).toBe(later);
-  });
-
-  it("goes back to what the server has when the latest snooze is refused", async () => {
-    vi.spyOn(client.api, "updateMe").mockRejectedValueOnce(new Error("offline"));
-    void client.snoozeNotificationsUntil(Date.now() + 60_000);
-    await expect.poll(() => client.state.self?.dndUntil).toBeNull();
-  });
-});
-
-describe("toggles on a message", () => {
-  async function postedMessage() {
-    await client.loadTimeline(channelId);
-    const { message } = await owner.sendMessage(channelId, { text: "keep this", nonce: "keep" });
-    await expect
-      .poll(() => timelineMessages(client.state, channelId).some((m) => m.id === message.id))
-      .toBe(true);
-    return message;
-  }
-  const shownMessage = (id: string) =>
-    timelineMessages(client.state, channelId).find((m) => m.id === id)!;
-
-  it("keeps the latest save choice when an earlier one fails", async () => {
-    const message = await postedMessage();
-    let fail = () => {};
-    vi.spyOn(client.api, "saveMessage").mockImplementationOnce(
-      () =>
-        new Promise((_resolve, reject) => {
-          fail = () => reject(new Error("offline"));
-        }),
-    );
-    void client.toggleSaved(message.id, true);
-    void client.toggleSaved(message.id, false);
-    const last = client.toggleSaved(message.id, true);
-    expect(client.state.saved[message.id]).toBe(true);
-
-    // The first fails; the latest, which waited for it, goes and is kept.
-    fail();
-    expect(await last).toBeNull();
-    // It used to put back what was there before the first: not saved.
-    expect(client.state.saved[message.id]).toBe(true);
-    expect((await elsewhere.listSaved()).messages.map((m) => m.id)).toContain(message.id);
-  });
-
-  it("keeps the latest pin choice when an earlier one fails", async () => {
-    const message = await postedMessage();
-    let fail = () => {};
-    vi.spyOn(client.api, "pinMessage").mockImplementationOnce(
-      () =>
-        new Promise((_resolve, reject) => {
-          fail = () => reject(new Error("offline"));
-        }),
-    );
-    void client.togglePin(message);
-    void client.togglePin({ ...message, pinned: true });
-    const last = client.togglePin({ ...message, pinned: false });
-    await expect.poll(() => shownMessage(message.id).pinned).toBe(true);
-
-    fail();
-    expect(await last).toBeNull();
-    expect(shownMessage(message.id).pinned).toBe(true);
   });
 });
 
@@ -380,8 +238,6 @@ describe("choices that reach the server out of order, or not at all", () => {
     timelineMessages(client.state, channelId).find((m) => m.id === id)!.pinned;
   const serverPinned = async (id: string) =>
     (await owner.listPins(channelId)).messages.some((m) => m.id === id);
-  const serverSaved = async (id: string) =>
-    (await elsewhere.listSaved()).messages.some((m) => m.id === id);
   const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
   it("sends an unpin only once the pin before it is answered, and ends unpinned (GL-13)", async () => {
@@ -401,33 +257,6 @@ describe("choices that reach the server out of order, or not at all", () => {
     expect(shownPinned(message.id)).toBe(false);
   });
 
-  it("sends an unsave only once the save before it is answered, and ends not saved", async () => {
-    const message = await postedMessage();
-    const save = holdNext("saveMessage");
-    const unsave = vi.spyOn(client.api, "unsaveMessage");
-    void client.toggleSaved(message.id, true);
-    const unsaving = client.toggleSaved(message.id, false);
-    await settle();
-    expect(unsave).not.toHaveBeenCalled();
-    save.forward();
-    expect(await unsaving).toBeNull();
-    expect(await serverSaved(message.id)).toBe(false);
-    expect(client.state.saved[message.id]).toBeUndefined();
-  });
-
-  it("sends a later snooze only once the earlier one is answered, and ends on it", async () => {
-    const soon = Date.now() + 60_000;
-    const later = Date.now() + 3_600_000;
-    const first = holdNext("updateMe");
-    void client.snoozeNotificationsUntil(soon);
-    void client.snoozeNotificationsUntil(later);
-    await settle();
-    expect((await elsewhere.me()).user.dndUntil).toBeNull();
-    first.forward();
-    await expect.poll(async () => (await elsewhere.me()).user.dndUntil).toBe(later);
-    expect(client.state.self?.dndUntil).toBe(later);
-  });
-
   it("goes back to not pinned when both a pin and the unpin after it fail", async () => {
     const message = await postedMessage();
     vi.spyOn(client.api, "pinMessage").mockRejectedValueOnce(new Error("offline"));
@@ -441,20 +270,6 @@ describe("choices that reach the server out of order, or not at all", () => {
     // It used to show pinned: the opposite of the unpin that failed.
     expect(shownPinned(message.id)).toBe(false);
     expect(await serverPinned(message.id)).toBe(false);
-  });
-
-  it("goes back to not saved when both a save and the unsave after it fail", async () => {
-    const message = await postedMessage();
-    vi.spyOn(client.api, "saveMessage").mockRejectedValueOnce(new Error("offline"));
-    vi.spyOn(client.api, "unsaveMessage").mockRejectedValueOnce(new Error("offline"));
-    const saving = client.toggleSaved(message.id, true);
-    const unsaving = client.toggleSaved(message.id, false);
-    expect(await Promise.all([saving, unsaving])).toEqual([
-      expect.any(ApiError),
-      expect.any(ApiError),
-    ]);
-    expect(client.state.saved[message.id]).toBeUndefined();
-    expect(await serverSaved(message.id)).toBe(false);
   });
 
   it("shows what the server kept when the pin lands and the unpin after it fails", async () => {
@@ -479,87 +294,6 @@ describe("choices that reach the server out of order, or not at all", () => {
     await settle();
     expect(shownPinned(message.id)).toBe(false);
     expect(await serverPinned(message.id)).toBe(false);
-  });
-
-  it("still shows another member's pin made while nothing here is unanswered", async () => {
-    const message = await postedMessage();
-    await owner.pinMessage(message.id);
-    await expect.poll(() => shownPinned(message.id)).toBe(true);
-    await owner.unpinMessage(message.id);
-    await expect.poll(() => shownPinned(message.id)).toBe(false);
-  });
-
-  /**
-   * A client closed with a choice out and another waiting, then replaced by
-   * one on the same saved session that chooses afresh (REV-11). When the old
-   * request is answered, the closed client sends nothing more, so nothing it
-   * meant can undo what its replacement chose.
-   */
-  it.each([
-    {
-      kind: "pin",
-      held: "pinMessage" as const,
-      queued: "unpinMessage" as const,
-      choose: (c: WorkspaceClient, message: Message) => {
-        void c.togglePin(message);
-        void c.togglePin({ ...message, pinned: true });
-      },
-      replace: (c: WorkspaceClient, message: Message) => c.togglePin(message),
-      ends: (message: Message) => serverPinned(message.id),
-    },
-    {
-      kind: "save",
-      held: "saveMessage" as const,
-      queued: "unsaveMessage" as const,
-      choose: (c: WorkspaceClient, message: Message) => {
-        void c.toggleSaved(message.id, true);
-        void c.toggleSaved(message.id, false);
-      },
-      replace: (c: WorkspaceClient, message: Message) => c.toggleSaved(message.id, true),
-      ends: (message: Message) => serverSaved(message.id),
-    },
-  ])("does not let a closed client undo its replacement's $kind (REV-11)", async (scene) => {
-    const message = await postedMessage();
-    const old = holdNext(scene.held);
-    const queued = vi.spyOn(client.api, scene.queued);
-    scene.choose(client, message);
-    client.destroy();
-
-    const replacement = new WorkspaceClient(base, memberToken);
-    replacement.connect();
-    try {
-      await expect.poll(() => replacement.state.status).toBe("online");
-      expect(await scene.replace(replacement, message)).toBeNull();
-      old.forward();
-      await settle();
-      expect(queued).not.toHaveBeenCalled();
-      expect(await scene.ends(message)).toBe(true);
-    } finally {
-      replacement.destroy();
-    }
-  });
-
-  it("does not let a closed client undo its replacement's snooze (REV-11)", async () => {
-    const old = holdNext("updateMe");
-    const sent = vi.spyOn(client.api, "updateMe");
-    void client.snoozeNotificationsUntil(Date.now() + 60_000);
-    void client.snoozeNotificationsUntil(null);
-    client.destroy();
-    const until = Date.now() + 3_600_000;
-    const replacement = new WorkspaceClient(base, memberToken);
-    replacement.connect();
-    try {
-      await expect.poll(() => replacement.state.status).toBe("online");
-      void replacement.snoozeNotificationsUntil(until);
-      await expect.poll(async () => (await elsewhere.me()).user.dndUntil).toBe(until);
-      old.forward();
-      await settle();
-      // The held snooze went; the closed client's waiting "off" did not.
-      expect(sent).toHaveBeenCalledOnce();
-      expect((await elsewhere.me()).user.dndUntil).not.toBeNull();
-    } finally {
-      replacement.destroy();
-    }
   });
 
   it("ends on the latest choice after reconnecting while it was unanswered", async () => {

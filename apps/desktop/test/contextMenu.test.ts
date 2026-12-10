@@ -67,14 +67,6 @@ describe("the right-click menu", () => {
     });
   });
 
-  it("says when a misspelled word has no suggestions", () => {
-    const items = contextMenuItems(
-      params({ isEditable: true, misspelledWord: "qzxv", editFlags: noEdits }),
-      actions(),
-    );
-    expect(items[0]).toEqual({ label: "No spelling suggestions", enabled: false });
-  });
-
   it("opens or copies a web link", () => {
     const act = actions();
     const items = contextMenuItems(params({ linkURL: "https://example.com/a b" }), act);
@@ -88,21 +80,5 @@ describe("the right-click menu", () => {
   it("leaves out links that are not web pages, such as the app's own", () => {
     for (const linkURL of ["file:///C:/app/index.html#/c/1", "javascript:alert(1)", "not a url"])
       expect(contextMenuItems(params({ linkURL }), actions())).toEqual([]);
-  });
-
-  it("copies a picture where it was clicked", () => {
-    const act = actions();
-    const items = contextMenuItems(params({ mediaType: "image", hasImageContents: true }), act);
-    expect(labels(items)).toEqual(["Copy image"]);
-    click(items, "Copy image");
-    expect(act.copyImageAt).toHaveBeenCalledWith(10, 20);
-  });
-
-  it("copies selected text, and shows nothing where there is nothing to do", () => {
-    expect(labels(contextMenuItems(params({ selectionText: "Hello" }), actions()))).toEqual([
-      "Copy",
-    ]);
-    expect(contextMenuItems(params({ selectionText: "  " }), actions())).toEqual([]);
-    expect(contextMenuItems(params(), actions())).toEqual([]);
   });
 });

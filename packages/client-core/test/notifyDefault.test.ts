@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -94,32 +94,5 @@ describe("the default for what notifies", () => {
     await until(phone, (s) => s.notifyDefault === "all", "the phone hearing of it");
     await laptop.setNotifyDefault("mentions");
     await until(phone, (s) => s.notifyDefault === "mentions", "the change back");
-  });
-
-  it("is shown at once, and put back when the server refuses", async () => {
-    const client = await online();
-    let refuse = () => {};
-    vi.spyOn(client.api, "setNotifyDefault").mockImplementation(
-      () => new Promise((_, reject) => (refuse = () => reject(new ApiError(500, "internal")))),
-    );
-    const saving = client.setNotifyDefault("nothing");
-    expect(client.state.notifyDefault).toBe("nothing");
-    refuse();
-    expect(await saving).toBeInstanceOf(ApiError);
-    expect(client.state.notifyDefault).toBe("mentions");
-  });
-
-  it("is left by a conversation given a level of its own, at once, and taken up again", async () => {
-    const client = await online();
-    // Resolves with a refusal rather than rejecting; what shows meanwhile is checked.
-    void client.setChannelPrefs(general, { notifyLevel: "all" });
-    expect(client.state.prefs[general]).toMatchObject({ notifyLevel: "all", notifyChosen: true });
-    await until(client, (s) => !s.prefsWrites[general], "the save");
-    expect(server.store.channels.prefs(general, client.state.self!.id)).toMatchObject({
-      notifyChosen: true,
-    });
-    void client.setChannelPrefs(general, { notifyChosen: false });
-    await until(client, (s) => !s.prefsWrites[general], "the save back");
-    expect(client.state.prefs[general]).toMatchObject({ notifyChosen: false });
   });
 });

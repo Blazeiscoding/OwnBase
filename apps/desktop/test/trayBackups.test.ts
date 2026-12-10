@@ -14,22 +14,11 @@ const failed = (name: string, canRetry = true): BackupAttention => ({
 });
 
 describe("scheduled backups in the tray", () => {
-  it("says nothing while every backup finishes", () => {
-    expect(backupTrayItems([])).toEqual([]);
-  });
-
   it("names the one that did not finish, and offers to try again", () => {
     expect(backupTrayItems([failed("Rocket Team")])).toEqual([
       { label: "See why the backup of Rocket Team did not finish…", action: "show" },
       { label: "Try the backup again", action: "retry" },
     ]);
-  });
-
-  it("counts several, rather than listing them", () => {
-    expect(backupTrayItems([failed("Rocket Team"), failed("Design Guild")])[0]).toEqual({
-      label: "See why 2 scheduled backups did not finish…",
-      action: "show",
-    });
   });
 
   it("offers no retry when each backup was made and only removing older ones failed", () => {

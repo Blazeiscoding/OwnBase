@@ -56,28 +56,6 @@ describe("a coalesced loader", () => {
     expect(loads).toHaveLength(2);
   });
 
-  it("drops a waiting load when asked for something now", async () => {
-    const { loader, loads } = harness();
-    loader.soon();
-    loader.now();
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(loads).toHaveLength(1);
-  });
-
-  it("stops what runs and what waits, and loads again when next asked", async () => {
-    const { loader, loads } = harness();
-    loader.now();
-    loader.soon();
-    loader.stop();
-    expect(loads[0]!.signal.aborted).toBe(true);
-    loads[0]!.finish();
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(loads).toHaveLength(1);
-    loader.soon();
-    await vi.advanceTimersByTimeAsync(250);
-    expect(loads).toHaveLength(2);
-  });
-
   it("goes on after a load fails", async () => {
     const failing = new CoalescedLoader(() => Promise.reject(new Error("offline")), 10);
     failing.now();

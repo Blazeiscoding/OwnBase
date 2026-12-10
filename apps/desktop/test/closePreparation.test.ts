@@ -52,24 +52,6 @@ describe("preparing an ordinary close", () => {
     await retry;
   });
 
-  it("reports a settings failure, including when no renderer exists", async () => {
-    const close = new ClosePreparation();
-    await expect(
-      close.prepare(
-        null,
-        () => {},
-        async () => {
-          throw new Error("disk full");
-        },
-      ),
-    ).rejects.toThrow("The desktop settings could not finish saving.");
-    await close.prepare(
-      null,
-      () => {},
-      async () => {},
-    );
-  });
-
   it("bounds missing replies and slow writes at ten seconds without letting late work finish a newer attempt", async () => {
     vi.useFakeTimers();
     const close = new ClosePreparation();

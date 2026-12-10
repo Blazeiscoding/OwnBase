@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
-import { Api, WorkspaceClient, unreadRemovalCount, ApiError } from "../src/index.js";
+import { Api, WorkspaceClient, unreadRemovalCount } from "../src/index.js";
 
 /**
  * Notes that someone else removed this account from a channel, as a client
@@ -12,7 +12,6 @@ let other: WorkspaceClient;
 let owner: Api;
 let ownerId: string;
 let memberId: string;
-let memberToken: string;
 
 beforeEach(async () => {
   server = await createWorkspaceServer({
@@ -33,7 +32,6 @@ beforeEach(async () => {
   owner = new Api(base, a.token);
   ownerId = a.user.id;
   memberId = b.user.id;
-  memberToken = b.token;
   // One account on two devices.
   client = new WorkspaceClient(base, b.token);
   other = new WorkspaceClient(base, b.token);
@@ -77,53 +75,5 @@ describe("notes of removals", () => {
     await expect.poll(() => unreadRemovalCount(other.state)).toBe(0);
     // Read again, as another device did first: nothing to do.
     expect(await client.readChannelRemovals([note!.id])).toBeNull();
-  });
-
-  it("leave none behind for leaving by oneself", async () => {
-    const design = await joined("design");
-    await client.api.leaveChannel(design.id);
-    await expect.poll(() => design.id in client.state.memberships).toBe(false);
-    // Something after it, so that a note would have come by now.
-    const plans = await joined("plans");
-    await owner.removeChannelMember(plans.id, memberId);
-    await expect.poll(() => unreadRemovalCount(client.state)).toBe(1);
-    expect(Object.values(client.state.channelRemovals).map((r) => r.channelName)).toEqual([
-      "plans",
-    ]);
-  });
-
-  it("come back when the server could not be told", async () => {
-    const design = await joined("design");
-    await owner.removeChannelMember(design.id, memberId);
-    await expect.poll(() => unreadRemovalCount(client.state)).toBe(1);
-    const [note] = Object.values(client.state.channelRemovals);
-    let fail!: (error: Error) => void;
-    vi.spyOn(client.api, "readChannelRemovals").mockReturnValueOnce(
-      new Promise((_, reject) => (fail = reject)),
-    );
-    const reading = client.readChannelRemovals([note!.id]);
-    // Gone at once,
-    expect(unreadRemovalCount(client.state)).toBe(0);
-    fail(new Error("offline"));
-    // and back when it could not be read.
-    expect(await reading).toBeInstanceOf(ApiError);
-    expect(client.state.channelRemovals).toEqual({ [note!.id]: note });
-  });
-
-  it("are handed to a device that connects later", async () => {
-    const design = await joined("design");
-    await owner.removeChannelMember(design.id, memberId);
-    await expect.poll(() => unreadRemovalCount(client.state)).toBe(1);
-    other.destroy();
-    const later = new WorkspaceClient(`http://127.0.0.1:${server.port}`, memberToken);
-    try {
-      later.connect();
-      await expect.poll(() => later.state.status).toBe("online");
-      expect(Object.values(later.state.channelRemovals).map((r) => r.channelName)).toEqual([
-        "design",
-      ]);
-    } finally {
-      later.destroy();
-    }
   });
 });

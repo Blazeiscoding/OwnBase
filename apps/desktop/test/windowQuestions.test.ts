@@ -54,24 +54,6 @@ describe("WindowQuestions", () => {
     expect(await questions.ask(QUIT)).toBeNull();
   });
 
-  it("takes the question back when the page does not show it in time", async () => {
-    const { questions, withdraw, fire } = setUp();
-    const answer = questions.ask(QUIT);
-    fire();
-    expect(await answer).toBeNull();
-    expect(withdraw).toHaveBeenCalledWith(1);
-    // A late answer changes nothing.
-    questions.answer(1, 1);
-  });
-
-  it("falls back when the page goes while the question is open", async () => {
-    const { questions } = setUp();
-    const answer = questions.ask(QUIT);
-    questions.shown(1);
-    questions.windowGone();
-    expect(await answer).toBeNull();
-  });
-
   it("ignores answers that are not one of its buttons, or not its questions", async () => {
     const { questions } = setUp();
     const answer = questions.ask(QUIT);

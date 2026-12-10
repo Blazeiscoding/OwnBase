@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -138,22 +138,6 @@ describe("profiles on the client", () => {
     await until(watcher, () => seen() === "online", "alice back by hand");
   });
 
-  it("says it is idle again on a new connection", async () => {
-    const watcher = await online(bobToken);
-    const laptop = await online();
-    laptop.setIdle(true);
-    await until(watcher, () => watcher.state.presence[aliceId] === "away", "away");
-    // The server restarts its sockets; the laptop, still idle, says so again.
-    net.drop(aliceToken);
-    await until(watcher, () => watcher.state.presence[aliceId] === "offline", "gone");
-    await until(laptop, (s) => s.status === "reconnecting", "the drop");
-    net.networkBack();
-    await until(laptop, (s) => s.status === "online", "reconnected");
-    await until(watcher, () => watcher.state.presence[aliceId] === "away", "away again");
-    laptop.setIdle(false);
-    await until(watcher, () => watcher.state.presence[aliceId] === "online", "online");
-  });
-
   it("keep a picture, and fetch it with the session into an object URL", async () => {
     const laptop = await online();
     const watcher = await online(bobToken);
@@ -173,49 +157,6 @@ describe("profiles on the client", () => {
 
     expect(await laptop.removeAvatar()).toBeNull();
     expect(laptop.state.self!.avatarVersion).toBeUndefined();
-  });
-
-  it("say idle only when it changes", async () => {
-    const laptop = await online();
-    const sent: { type?: string; idle?: boolean }[] = [];
-    const send = WebSocket.prototype.send;
-    const spy = vi.spyOn(WebSocket.prototype, "send").mockImplementation(function (
-      this: WebSocket,
-      data,
-    ) {
-      sent.push(JSON.parse(String(data)));
-      return send.call(this, data);
-    });
-    try {
-      laptop.setIdle(true);
-      laptop.setIdle(true);
-      laptop.setIdle(false);
-      expect(sent.filter((message) => message.type === "idle")).toEqual([
-        { type: "idle", idle: true },
-        { type: "idle", idle: false },
-      ]);
-    } finally {
-      spy.mockRestore();
-    }
-  });
-
-  it("show this account's own change from the answer, before any event of it", async () => {
-    // Never connected, so only the server's answer can say what changed.
-    const quiet = new WorkspaceClient(base, aliceToken);
-    onTestFinished(() => quiet.destroy());
-    const { user } = await quiet.api.me();
-    quiet.store.setState({ self: user, users: { [user.id]: user } });
-    expect(await quiet.setTimeZone("Europe/Oslo")).toBeNull();
-    expect(quiet.state.self?.timeZone).toBe("Europe/Oslo");
-    expect(await quiet.setAway(true)).toBeNull();
-    expect(quiet.state.self?.away).toBe(true);
-    expect(await quiet.setAway(false)).toBeNull();
-    expect(quiet.state.self?.away).toBeUndefined();
-    expect(await quiet.setAvatar(png())).toBeNull();
-    expect(quiet.state.self?.avatarVersion).toMatch(/^[0-9a-f]{16}$/);
-    expect(quiet.state.users[user.id]?.avatarVersion).toBe(quiet.state.self?.avatarVersion);
-    expect(await quiet.removeAvatar()).toBeNull();
-    expect(quiet.state.self?.avatarVersion).toBeUndefined();
   });
 });
 

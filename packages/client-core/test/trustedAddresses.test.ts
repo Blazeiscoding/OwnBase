@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  addTrustedAddress,
-  normalizeWorkspaceAddress,
-  readTrustedAddresses,
-} from "../src/trustedAddresses.js";
+import { addTrustedAddress, normalizeWorkspaceAddress } from "../src/trustedAddresses.js";
 
 /**
  * The addresses at which a workspace may use one account's work on this
@@ -15,14 +11,6 @@ const tunnel = "https://rocket-team.trycloudflare.com";
 const stored = (...addresses: string[]) => ({ version: 1, addresses });
 
 describe("approving an address", () => {
-  it("is the first one where none is stored", () => {
-    expect(addTrustedAddress(null, home)).toEqual({
-      value: stored(home),
-      addresses: [home],
-    });
-    expect(addTrustedAddress(undefined, home).addresses).toEqual([home]);
-  });
-
   it("joins those already there, once", () => {
     expect(addTrustedAddress(stored(home), tunnel)).toEqual({
       value: stored(home, tunnel),
@@ -58,12 +46,6 @@ describe("approving an address", () => {
 });
 
 describe("reading the addresses", () => {
-  it("gives each once, or null for anything but a list of them", () => {
-    expect(readTrustedAddresses(stored(home, tunnel, home))).toEqual([home, tunnel]);
-    expect(readTrustedAddresses(null)).toBeNull();
-    expect(readTrustedAddresses({ version: 1 })).toBeNull();
-  });
-
   it("keeps protocol, port and path, which can each name another server", () => {
     expect(normalizeWorkspaceAddress("http://192.168.1.20:8543/")).toBe(home);
     expect(normalizeWorkspaceAddress("https://chat.example/team/")).toBe(

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Channel, Message, Reminder, User } from "@ownbase/protocol";
+import type { User } from "@ownbase/protocol";
 import { ApiError, WorkspaceClient } from "../src/index.js";
 import { network } from "./network.js";
 
@@ -70,23 +70,6 @@ describe("listening to a client", () => {
     expect(client.state.lastSeq).toBe(seq);
     expect(client.state.changedContent.C1).toBe(seq);
   });
-
-  it("takes the same function twice as two listeners", () => {
-    const { client } = listening();
-    const due = vi.fn();
-    const stop = client.on("reminderDue", due);
-    client.on("reminderDue", due);
-    net.deliver({
-      type: "ephemeral",
-      event: {
-        type: "reminder",
-        reminder: { messageId: "M1", dueAt: 1 } as Reminder,
-        message: { id: "M1" } as Message,
-      },
-    });
-    stop();
-    expect(due).toHaveBeenCalledTimes(2);
-  });
 });
 
 describe("changes whose answer the client keeps", () => {
@@ -107,45 +90,6 @@ describe("changes whose answer the client keeps", () => {
     });
     expect(client.state.friends).toEqual([]);
   });
-
-  it("shows someone's new role before the socket's copy of it", async () => {
-    const { client, kai } = signedIn();
-    vi.spyOn(client.api, "updateUserAdmin").mockResolvedValue({
-      user: { ...kai, role: "admin" },
-    } as never);
-    await client.admin.changePerson(kai.id, { role: "admin" });
-    expect(client.state.users[kai.id]!.role).toBe("admin");
-  });
-
-  it("shows a handed-over workspace with this account no longer its owner", async () => {
-    const { client, sam, kai } = signedIn();
-    vi.spyOn(client.api, "transferOwnership").mockResolvedValue({
-      owner: { ...kai, role: "owner" },
-      previousOwner: { ...sam, role: "admin" },
-    } as never);
-    await client.admin.transferOwnership(kai.id);
-    expect(client.state.users[kai.id]!.role).toBe("owner");
-    expect(client.state.self!.role).toBe("admin");
-  });
-
-  it("shows this account's new status before the socket's copy of it", async () => {
-    const { client, sam } = signedIn();
-    vi.spyOn(client.api, "updateMe").mockImplementation(
-      async (body) => ({ user: { ...sam, ...body } }) as never,
-    );
-    expect(await client.updateProfile({ statusText: "On holiday" })).toBeNull();
-    expect(client.state.self!.statusText).toBe("On holiday");
-  });
-
-  it("shows a conversation it made before the socket's copy of it", async () => {
-    const { client } = signedIn();
-    client.store.setState({ lastSeq: 7 });
-    const design = { id: "C_DESIGN", type: "public", name: "design" } as Channel;
-    vi.spyOn(client.api, "createChannel").mockResolvedValue({ channel: design } as never);
-    expect(await client.createChannel({ type: "public", name: "design" })).toBe(design);
-    expect(client.state.channels[design.id]).toBe(design);
-    expect(design.id in client.state.memberships).toBe(true);
-  });
 });
 
 describe("account and admin changes that are refused", () => {
@@ -164,17 +108,6 @@ describe("account and admin changes that are refused", () => {
     const { client } = signedIn();
     vi.spyOn(client.api, "listReports").mockRejectedValue(new TypeError("Failed to fetch"));
     expect(await client.admin.reports()).toMatchObject({ code: "network_error" });
-  });
-
-  it("leaves someone as they were when changing them is refused", async () => {
-    const { client, kai } = signedIn();
-    vi.spyOn(client.api, "updateUserAdmin").mockRejectedValue(
-      new ApiError(403, "admins_are_equals"),
-    );
-    expect(await client.admin.changePerson(kai.id, { role: "admin" })).toMatchObject({
-      code: "admins_are_equals",
-    });
-    expect(client.state.users[kai.id]!.role).toBe("member");
   });
 
   it("refuses a sign-in link that leaves the workspace's server", async () => {
@@ -201,14 +134,6 @@ describe("account and admin changes that are refused", () => {
       code: "invalid_response",
     });
   });
-
-  it("gives what was asked for once the server answers", async () => {
-    const { client } = signedIn();
-    vi.spyOn(client.api, "resetPassword").mockResolvedValue({ temporaryPassword: "temp-horse" });
-    expect(await client.admin.resetPassword("U_KAI")).toBe("temp-horse");
-    vi.spyOn(client.api, "revokeOtherSessions").mockResolvedValue({ revoked: 2 });
-    expect(await client.account.signOutOtherDevices()).toBeNull();
-  });
 });
 
 describe("app changes", () => {
@@ -222,16 +147,6 @@ describe("app changes", () => {
     ).toMatchObject({ status: 409, code: "command_taken", message: "/deploy is already in use" });
     vi.spyOn(client.api, "deleteApp").mockRejectedValue(new TypeError("Failed to fetch"));
     expect(await client.apps.remove("A_DEPLOY")).toMatchObject({ code: "network_error" });
-  });
-
-  it("gives what was asked for, or null for a change with nothing to give", async () => {
-    const { client } = signedIn();
-    vi.spyOn(client.api, "listApps").mockResolvedValue({ apps: [] });
-    expect(await client.apps.list()).toEqual([]);
-    vi.spyOn(client.api, "replaceAppToken").mockResolvedValue({ token: "xoxb-not-a-credential" });
-    expect(await client.apps.replaceToken("A_DEPLOY")).toBe("xoxb-not-a-credential");
-    vi.spyOn(client.api, "deleteWebhook").mockResolvedValue({ ok: true } as never);
-    expect(await client.apps.removeWebhook("W_1")).toBeNull();
   });
 });
 

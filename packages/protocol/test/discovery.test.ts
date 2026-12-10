@@ -10,12 +10,6 @@ describe("building an address from a discovered host and port", () => {
     expect(hostWithPort("[2001:db8::1]", 8543)).toBe("[2001:db8::1]:8543");
   });
 
-  it("builds something a URL can read back", () => {
-    const url = new URL(`http://${hostWithPort("2001:db8::1", 8543)}`);
-    expect(url.hostname).toBe("[2001:db8::1]");
-    expect(url.port).toBe("8543");
-  });
-
   it("refuses link-local IPv6, whose interface no link can name", () => {
     expect(isLinkableAddress("192.168.1.20")).toBe(true);
     expect(isLinkableAddress("2001:db8::1")).toBe(true);

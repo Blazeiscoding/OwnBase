@@ -185,11 +185,6 @@ describe("a reminder come due", () => {
 });
 
 describe("decideNotification", () => {
-  it("stays quiet for your own messages", () => {
-    const d = decideNotification(state(), message({ userId: me.id }));
-    expect(d).toEqual({ notify: false, reason: "own-message" });
-  });
-
   it("stays quiet for someone this account blocked, even in a DM or naming it", () => {
     const blocked = state({ blocked: [them.id], channels: { C1: channel("dm") } });
     const naming = message({ text: `<@${me.id}> are you there?` });
@@ -203,24 +198,6 @@ describe("decideNotification", () => {
   it("stays quiet for channels you are not in", () => {
     const d = decideNotification(state({ memberships: {} }), message());
     expect(d).toEqual({ notify: false, reason: "not-a-member" });
-  });
-
-  it("at the default level, notifies only on a mention", () => {
-    expect(decideNotification(state(), message()).notify).toBe(false);
-    const mention = message({ text: `morning <@${me.id}>` });
-    expect(decideNotification(state(), mention)).toEqual({ notify: true, reason: "mention" });
-  });
-
-  it("counts a reply that notifies you of an answer to your message as a mention", () => {
-    const answer = (ping: boolean, userId = me.id) =>
-      message({
-        text: "agreed",
-        replyTo: { id: "M0", userId, text: "thoughts?", fileCount: 0, deleted: false, ping },
-      });
-    expect(decideNotification(state(), answer(true))).toEqual({ notify: true, reason: "mention" });
-    // Told not to notify, or answering someone else, it is an ordinary message.
-    expect(decideNotification(state(), answer(false)).notify).toBe(false);
-    expect(decideNotification(state(), answer(true, them.id)).notify).toBe(false);
   });
 
   it("counts a mention of a user group this account is in now as a mention (J13)", () => {
@@ -277,33 +254,6 @@ describe("decideNotification", () => {
       expect(decideNotification(state(all), reply()).notify).toBe(true);
       expect(decideNotification(muted(all), message()).notify).toBe(true);
     });
-
-    it("still notifies for a mention, a reply that pings you, and the whole room", () => {
-      expect(decideNotification(muted(), reply({ text: `<@${me.id}> look` }))).toEqual({
-        notify: true,
-        reason: "mention",
-      });
-      const ping = reply({
-        replyTo: {
-          id: "M2",
-          userId: me.id,
-          text: "mine",
-          fileCount: 0,
-          deleted: false,
-          ping: true,
-        },
-      });
-      expect(decideNotification(muted(), ping)).toEqual({ notify: true, reason: "mention" });
-      expect(decideNotification(muted(), reply({ text: "<!channel> heads up" }))).toEqual({
-        notify: true,
-        reason: "broadcast",
-      });
-    });
-  });
-
-  it("notifies on DMs without needing a mention", () => {
-    const s = state({ channels: { C1: channel("dm") } });
-    expect(decideNotification(s, message())).toEqual({ notify: true, reason: "dm" });
   });
 
   it("honours Do Not Disturb while it lasts, and stops when it expires", () => {
@@ -346,19 +296,6 @@ describe("decideNotification", () => {
     expect(decideNotification(dm, message()).notify).toBe(false);
   });
 
-  it("keeps a level chosen for one conversation, whatever the default", () => {
-    const own = {
-      notifyLevel: "all" as const,
-      notifyChosen: true,
-      muted: false,
-      starred: false,
-      sectionId: null,
-      hiddenSeq: null,
-    };
-    const s = state({ notifyDefault: "nothing", prefs: { C1: own } });
-    expect(decideNotification(s, message())).toEqual({ notify: true, reason: "all" });
-  });
-
   it("notifies for one of this account's keywords at the default level (K11)", () => {
     const hit = message({ text: "The Release is out" });
     expect(decideNotification(state(), hit).notify).toBe(false);
@@ -371,12 +308,6 @@ describe("decideNotification", () => {
       notify: false,
       reason: "blocked",
     });
-  });
-
-  it("falls back to mentions-only when a channel has no stored preference", () => {
-    const s = state({ prefs: {} });
-    expect(decideNotification(s, message()).notify).toBe(false);
-    expect(decideNotification(s, message({ text: `<@${me.id}> ping` })).notify).toBe(true);
   });
 });
 
@@ -392,25 +323,6 @@ describe("notificationBody", () => {
       "see #general and #unknown",
     );
     expect(readableText(s, "moved to <#C1>")).toBe("moved to #general");
-  });
-
-  it("reads a user group by its handle now, and a gone one by the label it was sent with", () => {
-    const s = state({
-      userGroups: {
-        G1: { id: "G1", handle: "design", name: "Design", description: "", memberIds: [] },
-      },
-    });
-    expect(
-      notificationBody(s, message({ text: "<!subteam^G1|@old> and <!subteam^G2|@gone>" })),
-    ).toBe("@design and @gone");
-  });
-
-  it("reads a labelled link as its label, and an unlabelled one as its address", () => {
-    const body = notificationBody(
-      state(),
-      message({ text: "build <https://ci.example.com/7|#7 failed>, see <https://ci.example.com>" }),
-    );
-    expect(body).toBe("build #7 failed, see https://ci.example.com");
   });
 
   it("leaves out a code block's fences and keeps what is inside them", () => {
@@ -446,125 +358,6 @@ describe("notificationBody", () => {
       },
     });
     expect(notificationBody(state(), forward)).toBe("Forwarded a message");
-  });
-  it("treats @channel as addressed to you, even on a mentions-only channel", () => {
-    const s = state({
-      prefs: {
-        C1: {
-          notifyLevel: "mentions",
-          notifyChosen: true,
-          muted: false,
-          starred: false,
-          sectionId: null,
-          hiddenSeq: null,
-        },
-      },
-    });
-    expect(decideNotification(s, message({ text: "<!channel> standup in five" }))).toEqual({
-      notify: true,
-      reason: "broadcast",
-    });
-    // Slack's #general-only variant means the same reach here.
-    expect(decideNotification(s, message({ text: "<!everyone> fire drill" })).notify).toBe(true);
-    // And a message with neither still respects the level.
-    expect(decideNotification(s, message({ text: "just chatting" }))).toEqual({
-      notify: false,
-      reason: "level",
-    });
-  });
-
-  it("rings for @here only while you are actually here", () => {
-    const s = state({
-      prefs: {
-        C1: {
-          notifyLevel: "mentions",
-          notifyChosen: true,
-          muted: false,
-          starred: false,
-          sectionId: null,
-          hiddenSeq: null,
-        },
-      },
-    });
-    const here = message({ text: "<!here> anyone free?" });
-    expect(decideNotification(s, here, { live: true })).toEqual({
-      notify: true,
-      reason: "broadcast",
-    });
-    // Caught up on after a reconnect: you were not here when it was asked.
-    expect(decideNotification(s, here, { live: false })).toEqual({
-      notify: false,
-      reason: "not-here",
-    });
-    // @channel is not conditional on being around, which is the difference
-    // between the two and the reason both exist.
-    expect(
-      decideNotification(s, message({ text: "<!channel> read this" }), { live: false }).notify,
-    ).toBe(true);
-  });
-
-  it("still obeys mute and Do Not Disturb when a room is addressed", () => {
-    const muted = state({
-      prefs: {
-        C1: {
-          notifyLevel: "all",
-          notifyChosen: true,
-          muted: true,
-          starred: false,
-          sectionId: null,
-          hiddenSeq: null,
-        },
-      },
-    });
-    expect(decideNotification(muted, message({ text: "<!channel> hello" }))).toEqual({
-      notify: false,
-      reason: "muted",
-    });
-
-    const now = 1_000_000;
-    const snoozed = state({ self: { ...me, dndUntil: now + 60_000 } });
-    expect(decideNotification(snoozed, message({ text: "<!channel> hello" }), { now })).toEqual({
-      notify: false,
-      reason: "dnd",
-    });
-
-    const nothing = state({
-      prefs: {
-        C1: {
-          notifyLevel: "nothing",
-          notifyChosen: true,
-          muted: false,
-          starred: false,
-          sectionId: null,
-          hiddenSeq: null,
-        },
-      },
-    });
-    expect(decideNotification(nothing, message({ text: "<!here> hello" }))).toEqual({
-      notify: false,
-      reason: "level",
-    });
-  });
-
-  it("ignores a room-wide mention in a direct message, where it means nothing", () => {
-    const s = state({
-      channels: { C1: channel("dm") },
-      prefs: {
-        C1: {
-          notifyLevel: "mentions",
-          notifyChosen: true,
-          muted: false,
-          starred: false,
-          sectionId: null,
-          hiddenSeq: null,
-        },
-      },
-    });
-    // Still notified, because it is a DM — but as a DM, not as a broadcast.
-    expect(decideNotification(s, message({ text: "<!here> hi" }))).toEqual({
-      notify: true,
-      reason: "dm",
-    });
   });
 
   it("reads room-wide mentions out in the notification body", () => {

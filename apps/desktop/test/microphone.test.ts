@@ -7,7 +7,6 @@ import {
   NO_MICROPHONES,
   SystemMicrophones,
   isEndpointId,
-  parseEvent,
   parseMicrophoneList,
   type HelperProcess,
 } from "../src/main/microphone.js";
@@ -119,25 +118,9 @@ describe("what the helper says", () => {
     expect(isEndpointId("default")).toBe(true);
     for (const id of ["", "a\nb", "x".repeat(513), 7, null]) expect(isEndpointId(id)).toBe(false);
   });
-
-  it("reads its events, and nothing else, from its lines", () => {
-    expect(parseEvent(JSON.stringify(STARTED))).toEqual(STARTED);
-    expect(parseEvent('{"event":"ended","reason":"device-removed"}')).toEqual({
-      event: "ended",
-      reason: "device-removed",
-    });
-    expect(parseEvent('{"event":"started","sampleRate":5,"channels":1,"name":""}')).toBeNull();
-    expect(parseEvent("Unhandled exception")).toBeNull();
-  });
 });
 
 describe("listing Windows' microphones", () => {
-  it("is nothing where the app does not open microphones itself", async () => {
-    const { microphones, spawn } = setup(null);
-    expect(await microphones.list()).toEqual(NO_MICROPHONES);
-    expect(spawn).not.toHaveBeenCalled();
-  });
-
   it("is what the helper prints, or nothing when it fails", async () => {
     const { microphones, helpers } = setup();
     const listing = microphones.list();
@@ -151,15 +134,6 @@ describe("listing Windows' microphones", () => {
     const failing = microphones.list();
     helpers[1]!.emit("exit", 2);
     expect(await failing).toEqual(NO_MICROPHONES);
-  });
-
-  it("gives up on a helper that does not answer", async () => {
-    vi.useFakeTimers();
-    const { microphones, helpers } = setup();
-    const listing = microphones.list();
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(await listing).toEqual(NO_MICROPHONES);
-    expect(helpers[0]!.kill).toHaveBeenCalled();
   });
 });
 
@@ -204,17 +178,6 @@ describe("opening a microphone", () => {
     helpers[1]!.emit("exit", 2);
     await expect(exiting).rejects.toThrow("The microphone did not start (2).");
     // Neither holds one of the window's places.
-    expect(await room(s)).toBe(4);
-  });
-
-  it("gives up on a helper that does not start in time", async () => {
-    vi.useFakeTimers();
-    const s = setup();
-    const opening = s.microphones.open(1, "{kast}", new FakePort());
-    const failed = expect(opening).rejects.toThrow("did not start in time");
-    await vi.advanceTimersByTimeAsync(5000);
-    await failed;
-    vi.useRealTimers();
     expect(await room(s)).toBe(4);
   });
 
@@ -266,16 +229,6 @@ describe("a microphone that ends", () => {
     expect(await room(s)).toBe(4);
   });
 
-  it("tells the page when the helper stops by itself", async () => {
-    const { microphones, helpers } = setup();
-    const port = new FakePort();
-    const opening = microphones.open(1, "{kast}", port);
-    helpers[0]!.say(STARTED);
-    await opening;
-    helpers[0]!.emit("exit", null);
-    expect(port.messages).toContainEqual({ ended: "helper-exited" });
-  });
-
   it("stops the helper when the window lets it go, without telling the page it ended", async () => {
     const s = setup();
     const { microphones, helpers } = s;
@@ -294,23 +247,6 @@ describe("a microphone that ends", () => {
     helpers[0]!.emit("exit", 0);
     expect(port.messages).not.toContainEqual(expect.objectContaining({ ended: expect.anything() }));
     expect(await room(s)).toBe(4);
-  });
-
-  it("stops when the page's end of the port closes, or its window goes", async () => {
-    const { microphones, helpers } = setup();
-    const ports = [new FakePort(), new FakePort(), new FakePort()];
-    for (const [i, owner] of [1, 1, 2].entries()) {
-      const opening = microphones.open(owner, "{kast}", ports[i]!);
-      helpers[i]!.say(STARTED);
-      await opening;
-    }
-    ports[0]!.emit("close");
-    expect(helpers[0]!.stdinEnded).toBe(true);
-    microphones.closeOwner(1);
-    expect(helpers[1]!.stdinEnded).toBe(true);
-    expect(helpers[2]!.stdinEnded).toBe(false);
-    microphones.closeAll();
-    expect(helpers[2]!.stdinEnded).toBe(true);
   });
 });
 

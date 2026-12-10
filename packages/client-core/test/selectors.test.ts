@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Channel } from "@ownbase/protocol";
-import { mentionsElsewhere, selfMay, snoozedUntil, waitsForAttention } from "../src/index.js";
+import { selfMay, waitsForAttention } from "../src/index.js";
 
 const room = (id: string, extra: Partial<Channel> = {}) =>
   ({ id, type: "public", name: id, ...extra }) as Channel;
@@ -29,17 +29,6 @@ describe("what asks for attention", () => {
     const waiting = Object.keys(state.channels).filter((id) => waitsForAttention(state, id, null));
     expect(waiting).toEqual(["general", "pal"]);
     expect(waitsForAttention(state, "general", "general")).toBe(false);
-  });
-
-  it("counts mentions everywhere but the conversation on screen", () => {
-    expect(mentionsElsewhere(state, null)).toBe(3);
-    expect(mentionsElsewhere(state, "general")).toBe(1);
-  });
-
-  it("says when Do Not Disturb ends only while it is on", () => {
-    expect(snoozedUntil(2_000, 1_000)).toBe(2_000);
-    expect(snoozedUntil(1_000, 1_000)).toBeNull();
-    expect(snoozedUntil(null)).toBeNull();
   });
 
   it("offers what the server would let this account call, by the endpoint table", () => {

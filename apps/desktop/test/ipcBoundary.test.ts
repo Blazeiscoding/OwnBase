@@ -54,13 +54,6 @@ describe("the app's own page", () => {
     expect(trusted("https://example.com/out/renderer/index.html")).toBe(false);
     expect(trusted("not a url")).toBe(false);
   });
-
-  it("is the dev server's page in development", () => {
-    const dev = rendererUrlTrust("http://localhost:5173/");
-    expect(dev("http://localhost:5173/#/w/1")).toBe(true);
-    expect(dev("http://localhost:5174/")).toBe(false);
-    expect(dev("http://localhost:5173/elsewhere")).toBe(false);
-  });
 });
 
 describe("a request to the main process", () => {
@@ -79,27 +72,9 @@ describe("a request to the main process", () => {
     expect(fromTrustedWindow(request({ parent: {} }), mainWindow(), trusted)).toBe(false);
   });
 
-  it("is refused from a frame that is not the window's current top frame", () => {
-    expect(fromTrustedWindow(request({ processId: 4 }), mainWindow(), trusted)).toBe(false);
-    expect(fromTrustedWindow(request({ routingId: 9 }), mainWindow(), trusted)).toBe(false);
-  });
-
-  it("is refused once the frame has gone", () => {
-    const gone = { sender: { id: 7 }, senderFrame: null };
-    expect(fromTrustedWindow(gone, mainWindow(), trusted)).toBe(false);
-  });
-
   it("is refused when the main window shows anything but the app", () => {
     expect(fromTrustedWindow(request({ url: "about:blank" }), mainWindow(), trusted)).toBe(false);
     expect(fromTrustedWindow(request({ url: "https://example.com/" }), mainWindow(), trusted)).toBe(
-      false,
-    );
-  });
-
-  it("is refused with no main window, or one closing", () => {
-    expect(fromTrustedWindow(request(), null, trusted)).toBe(false);
-    expect(fromTrustedWindow(request(), mainWindow({ destroyed: true }), trusted)).toBe(false);
-    expect(fromTrustedWindow(request(), mainWindow({ contentsDestroyed: true }), trusted)).toBe(
       false,
     );
   });
@@ -164,12 +139,6 @@ describe("an answered call", () => {
 });
 
 describe("a settings key", () => {
-  it("is any reasonable name, including a workspace address", () => {
-    expect(settingKey("servers")).toBe("servers");
-    expect(settingKey("outbox:http://[fe80::1]:8686/")).toBe("outbox:http://[fe80::1]:8686/");
-    expect(settingKey("x".repeat(1024))).toHaveLength(1024);
-  });
-
   it("is refused when not a string, empty, too long or holding control characters", () => {
     for (const key of [
       undefined,

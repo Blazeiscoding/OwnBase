@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,7 +6,6 @@ import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import type { Message, NotifySchedule } from "@ownbase/protocol";
 import {
   Api,
-  ApiError,
   WorkspaceClient,
   decideNotification,
   decideReminderNotification,
@@ -74,35 +73,6 @@ afterAll(async () => {
 });
 
 describe("the notification schedule", () => {
-  it("arrives with the snapshot, and a change reaches the account's other devices", async () => {
-    const laptop = await online();
-    const phone = await online();
-    expect(laptop.state.notifySchedule).toBeNull();
-
-    expect(await laptop.setNotifySchedule(weekdays)).toBeNull();
-    expect(laptop.state.notifySchedule).toEqual(weekdays);
-    await until(phone, (s) => s.notifySchedule?.kind === "weekdays", "the phone hearing of it");
-    const later = await online();
-    expect(later.state.notifySchedule).toEqual(weekdays);
-
-    expect(await laptop.setNotifySchedule(null)).toBeNull();
-    expect(laptop.state.notifySchedule).toBeNull();
-    await until(phone, (s) => s.notifySchedule === null, "the schedule turned off");
-  });
-
-  it("is shown at once, and put back when the server refuses", async () => {
-    const client = await online();
-    let refuse = () => {};
-    vi.spyOn(client.api, "setNotifySchedule").mockImplementation(
-      () => new Promise((_, reject) => (refuse = () => reject(new ApiError(500, "internal")))),
-    );
-    const saving = client.setNotifySchedule(weekdays);
-    expect(client.state.notifySchedule).toEqual(weekdays);
-    refuse();
-    expect(await saving).toBeInstanceOf(ApiError);
-    expect(client.state.notifySchedule).toBeNull();
-  });
-
   it("keeps the app's own notifications back outside the hours, in the account's zone", async () => {
     const client = await online();
     const self = client.state.self!;

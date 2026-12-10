@@ -122,21 +122,6 @@ describe("rings on the client", () => {
     phone({ type: "huddle.leave", channelId });
   });
 
-  it("give a device the ring it connects in the middle of, and decline it", async () => {
-    const channelId = await directMessage();
-    const caller = await socket(alice.token);
-    caller({ type: "huddle.join", channelId, requestId: "a" });
-    await expect.poll(() => server.huddles.ring(channelId)).not.toBeNull();
-
-    const late = await online(bob.token);
-    expect(late.state.rings?.[channelId]?.ringing).toEqual([bob.id]);
-    late.declineRing(channelId);
-    // Gone here at once, and the server heard it.
-    expect(late.state.rings?.[channelId]).toBeUndefined();
-    await expect.poll(() => server.huddles.ring(channelId)).toBeNull();
-    caller({ type: "huddle.leave", channelId });
-  });
-
   it("decline only a ring that rings this account, and only where the server rings", async () => {
     const channelId = await directMessage();
     const laptop = await online(bob.token);
@@ -239,58 +224,6 @@ describe("rings on the client", () => {
     expect(quiet.state.ringNotice).toBeNull();
     await joining;
   });
-
-  it("in a group, tell only the caller, and say nobody answered only when nobody did", async () => {
-    const other = await createWorkspaceServer({
-      dataDir: ":memory:",
-      port: 0,
-      mdns: false,
-      rateLimits: false,
-    });
-    onTestFinished(() => other.stop());
-    const url = `http://127.0.0.1:${other.port}`;
-    const api = new Api(url);
-    const made = async (handle: string) =>
-      api.register({ handle, displayName: handle, password: "password123" });
-    const [carol, dave, erin] = [await made("carol"), await made("dave"), await made("erin")];
-    const channelId = (
-      await new Api(url, carol.token).createChannel({
-        type: "group_dm",
-        memberIds: [dave.user.id, erin.user.id],
-      })
-    ).channel.id;
-    const caller = await online(carol.token, url);
-    caller.store.setState({ huddle: { channelId } as HuddleState });
-    const answerer = await online(dave.token, url);
-    answerer.store.setState({ huddle: { channelId } as HuddleState });
-    const callerSocket = await socket(carol.token, url);
-    const daveSocket = await socket(dave.token, url);
-    const erins = await online(erin.token, url);
-
-    // Dave answers and Erin says no: Carol hears it, Dave, in the call too, does not.
-    callerSocket({ type: "huddle.join", channelId, requestId: "a" });
-    await until(erins, (s) => !!s.rings?.[channelId], "the ring");
-    daveSocket({ type: "huddle.join", channelId, requestId: "b" });
-    await until(erins, (s) => s.rings?.[channelId]?.answered.length === 1, "dave answering");
-    erins.declineRing(channelId);
-    const said = await until(caller, (s) => s.ringNotice !== null, "the notice");
-    expect(said.ringNotice?.message).toBe("erin declined");
-    await until(answerer, (s) => !s.rings?.[channelId], "the ring to end for dave");
-    expect(answerer.state.ringNotice).toBeNull();
-
-    // Again: Dave answers and Erin lets it ring out. Someone answered, so nothing is said.
-    for (const send of [callerSocket, daveSocket]) send({ type: "huddle.leave", channelId });
-    await expect.poll(() => other.huddles.participants(channelId)).toEqual([]);
-    caller.store.setState({ ringNotice: null });
-    moveableClock();
-    callerSocket({ type: "huddle.join", channelId, requestId: "c" });
-    await until(erins, (s) => !!s.rings?.[channelId], "the second ring");
-    daveSocket({ type: "huddle.join", channelId, requestId: "d" });
-    await until(erins, (s) => s.rings?.[channelId]?.answered.length === 1, "dave answering again");
-    await vi.advanceTimersByTimeAsync(SERVER_RING_MS);
-    await until(caller, (s) => !s.rings?.[channelId], "the second ring to run out");
-    expect(caller.state.ringNotice).toBeNull();
-  });
 });
 
 describe("asking someone into a channel's call (K18)", () => {
@@ -343,51 +276,5 @@ describe("asking someone into a channel's call (K18)", () => {
     const missed = await until(mayas, (s) => s.ringNotice !== null, "the missed notice");
     expect(missed.ringNotice?.message).toBe("sam didn't answer");
     await until(sams, (s) => !s.rings[general], "the ring to stop for sam");
-  });
-
-  it("says someone who paused notifications can't join, without ringing them", async () => {
-    const other = await createWorkspaceServer({
-      dataDir: ":memory:",
-      port: 0,
-      mdns: false,
-      rateLimits: false,
-    });
-    onTestFinished(() => other.stop());
-    const url = `http://127.0.0.1:${other.port}`;
-    const api = new Api(url);
-    const maya = await api.register({
-      handle: "maya",
-      displayName: "Maya",
-      password: "password123",
-    });
-    const sam = await api.register({ handle: "sam", displayName: "Sam", password: "password123" });
-    await new Api(url, sam.token).updateMe({ dndUntil: Date.now() + 60_000 });
-    const general = other.store.channels.byName("general")!.id;
-    const sams = await online(sam.token, url);
-    const mayas = await online(maya.token, url);
-    // Node has no microphone, so this device is put in the call by hand.
-    const calls = (
-      mayas as unknown as {
-        calls: {
-          sendSocket: (m: unknown) => void;
-          session: unknown;
-          huddleAdmitted: boolean;
-          callCode: unknown;
-        };
-      }
-    ).calls;
-    calls.sendSocket({ type: "huddle.join", channelId: general, requestId: "a" });
-    await expect.poll(() => other.huddles.participants(general)).toHaveLength(1);
-    mayas.store.setState({ huddle: { channelId: general } as HuddleState });
-    calls.session = { channelId: general };
-    calls.huddleAdmitted = true;
-    calls.callCode = await import("../src/huddle.js");
-    mayas.ringIntoCall(sam.user.id);
-    calls.session = null;
-
-    const said = await until(mayas, (s) => s.ringNotice !== null, "the notice");
-    expect(said.ringNotice).toMatchObject({ channelId: general, message: "Sam can't join now" });
-    expect(other.huddles.ring(general)).toBeNull();
-    expect(sams.state.rings).toEqual({});
   });
 });

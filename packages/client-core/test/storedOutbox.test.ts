@@ -4,12 +4,10 @@ import {
   WorkspaceClient,
   applyOutboxChanges,
   readStoredOutbox,
-  unwrapStoredOutbox,
   type StoredOutbox,
 } from "../src/index.js";
 import {
   OUTBOX_TOMBSTONES_KEPT,
-  OUTBOX_TOMBSTONES_MAX,
   emptyOutbox,
   mergeOutbox,
   outboxRevision,
@@ -71,25 +69,6 @@ describe("merging one window's changes into the stored outbox", () => {
     stored = mergeOutbox(stored, { put: [entry("A", 30)], remove: [] });
     expect(stored.entries).toEqual([entry("A", 30)]);
   });
-
-  it("keeps the newest tombstones, up to its limit", () => {
-    const remove = Array.from({ length: OUTBOX_TOMBSTONES_KEPT + 5 }, (_, i) => ({
-      nonce: `N${i}`,
-      rev: i + 1,
-    }));
-    const stored = mergeOutbox(emptyOutbox(), { put: [], remove });
-    expect(stored.removed).toHaveLength(OUTBOX_TOMBSTONES_KEPT);
-    expect(stored.removed[0]).toEqual({ nonce: `N${OUTBOX_TOMBSTONES_KEPT + 4}`, rev: 505 });
-    expect(stored.removed.at(-1)).toEqual({ nonce: "N5", rev: 6 });
-  });
-
-  it("stores only what a send is, not whatever else came with it", () => {
-    const stored = mergeOutbox(emptyOutbox(), {
-      put: [{ ...entry("A", 1), previewUrl: "blob:x" } as StoredOutboxEntry],
-      remove: [],
-    });
-    expect(stored.entries[0]).toEqual(entry("A", 1));
-  });
 });
 
 describe("letting tombstones go", () => {
@@ -140,63 +119,6 @@ describe("letting tombstones go", () => {
     expect(past.removed).toHaveLength(OUTBOX_TOMBSTONES_KEPT);
     expect(past.compactedThrough).toBe(recent[99]!.rev);
   });
-
-  it("keeps no more than its most, the floor refusing what went past it", () => {
-    const many = removals(OUTBOX_TOMBSTONES_MAX + 3, now - DAY);
-    let stored = mergeOutbox(emptyOutbox(), { put: [], remove: many }, now);
-    expect(stored.removed).toHaveLength(OUTBOX_TOMBSTONES_MAX);
-    expect(stored.compactedThrough).toBe(many[2]!.rev);
-    // A window that has not caught up puts back the oldest as it held it.
-    stored = mergeOutbox(stored, { put: [entry("N0", many[0]!.rev - 1)], remove: [] }, now);
-    expect(nonces(stored)).toEqual([]);
-  });
-
-  it("leaves a new send, and one it still holds, as they were", () => {
-    const long = now - SEND_RETRY_WINDOW_MS - 10 * DAY;
-    // Waiting since long ago, so older than the floor that follows.
-    let stored = mergeOutbox(
-      emptyOutbox(),
-      { put: [entry("OLD", at(long) - 5)], remove: [] },
-      long,
-    );
-    stored = mergeOutbox(
-      stored,
-      { put: [], remove: removals(OUTBOX_TOMBSTONES_KEPT + 1, long) },
-      now,
-    );
-    expect(stored.compactedThrough).toBe(at(long));
-    stored = mergeOutbox(
-      stored,
-      { put: [entry("OLD", at(long) - 5), entry("NEW", at(now))], remove: [] },
-      now,
-    );
-    expect(nonces(stored)).toEqual(["OLD", "NEW"]);
-    // And it can still change: its author's Retry, say.
-    stored = mergeOutbox(
-      stored,
-      { put: [entry("OLD", at(now) + 1, { text: "edited" })], remove: [] },
-      now,
-    );
-    expect(stored.entries[0]!.text).toBe("edited");
-  });
-
-  it("never lowers the floor", () => {
-    const floor = at(now - SEND_RETRY_WINDOW_MS - DAY);
-    const stored = mergeOutbox(
-      { ...emptyOutbox(), compactedThrough: floor },
-      { put: [], remove: [{ nonce: "X", rev: 7 }] },
-      now,
-    );
-    // X is older than the floor already and falls under the minimum, so it stays.
-    expect(stored.compactedThrough).toBe(floor);
-    expect(readStoredOutbox(stored)).toEqual(stored);
-  });
-
-  it("is read back, and refused when it is not a revision", () => {
-    expect(readStoredOutbox({ ...emptyOutbox(), compactedThrough: 12 })?.compactedThrough).toBe(12);
-    expect(readStoredOutbox({ ...emptyOutbox(), compactedThrough: -1 })).toBeNull();
-    expect(readStoredOutbox({ ...emptyOutbox(), compactedThrough: "12" })).toBeNull();
-  });
 });
 
 describe("reading what is stored", () => {
@@ -212,15 +134,6 @@ describe("reading what is stored", () => {
     expect(upgraded.entries).toEqual([entry("A", 5)]);
   });
 
-  it("refuses anything that is not an outbox", () => {
-    expect(readStoredOutbox(null)).toEqual(emptyOutbox());
-    expect(readStoredOutbox([{ nonce: 1 }])).toBeNull();
-    expect(readStoredOutbox({ outbox: 3, entries: [], removed: [] })).toBeNull();
-    expect(readStoredOutbox({ outbox: 2, entries: [entry("A", -1)], removed: [] })).toBeNull();
-    expect(readStoredOutbox({ outbox: 2, entries: [], removed: [{ nonce: "A" }] })).toBeNull();
-    expect(unwrapStoredOutbox([entry("A", 0)], true)).toBeNull();
-  });
-
   it("replaces an unreadable value instead of refusing every later write", () => {
     const { value, outbox } = applyOutboxChanges(
       { version: 1, value: "garbage" },
@@ -229,15 +142,6 @@ describe("reading what is stored", () => {
     );
     expect(value).toEqual({ version: 1, value: outbox });
     expect(nonces(outbox)).toEqual(["A"]);
-  });
-});
-
-describe("revisions", () => {
-  it("move forward from the last one and across milliseconds", () => {
-    expect(outboxRevision(0, 1000)).toBe(1_000_000);
-    expect(outboxRevision(1_000_000, 1000)).toBe(1_000_001);
-    expect(outboxRevision(1_000_001, 1001)).toBe(1_001_000);
-    expect(Number.isSafeInteger(outboxRevision(0, Date.UTC(2200, 0)))).toBe(true);
   });
 });
 

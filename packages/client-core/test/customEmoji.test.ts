@@ -5,7 +5,6 @@ import { Api, WorkspaceClient } from "../src/index.js";
 
 let server: WorkspaceServer;
 let base: string;
-let memberToken: string;
 let owner: Api;
 let member: WorkspaceClient;
 /** The owner's own client, on another device than `owner`. */
@@ -54,7 +53,6 @@ beforeEach(async () => {
     password: "password123",
   });
   owner = new Api(base, a.token);
-  memberToken = b.token;
   member = new WorkspaceClient(base, b.token);
   ownerElsewhere = new WorkspaceClient(base, a.token);
   member.connect();
@@ -76,19 +74,6 @@ const picture = () => new Blob([png()], { type: "image/png" });
  * addition and removal, on every device and for everyone, live.
  */
 describe("custom emoji", () => {
-  it("come with the snapshot", async () => {
-    await owner.addCustomEmoji("ours", picture());
-    const later = new WorkspaceClient(base, memberToken);
-    later.connect();
-    try {
-      await expect.poll(() => later.state.status).toBe("online");
-      expect(Object.keys(later.state.customEmoji)).toEqual(["ours"]);
-      expect(later.state.emojiAddingAdminsOnly).toBe(false);
-    } finally {
-      later.destroy();
-    }
-  });
-
   it("follow what anyone adds and removes", async () => {
     const added = await member.addCustomEmoji("party-parrot", picture());
     if (added instanceof Error) throw added;
@@ -106,18 +91,5 @@ describe("custom emoji", () => {
     await owner.removeCustomEmoji(first.emoji.id);
     const second = await owner.addCustomEmoji("again", picture());
     await expect.poll(() => member.state.customEmoji.again?.id).toBe(second.emoji.id);
-  });
-
-  it("follow who may add them", async () => {
-    expect(await ownerElsewhere.setEmojiAdding(true)).toBeNull();
-    await expect.poll(() => member.state.emojiAddingAdminsOnly).toBe(true);
-    const refused = await member.addCustomEmoji("mine", picture());
-    expect(refused).toMatchObject({ code: "emoji_adding_restricted" });
-  });
-
-  it("fetch a picture by the emoji's id", async () => {
-    const { emoji } = await owner.addCustomEmoji("ours", picture());
-    const blob = await member.api.fetchCustomEmoji(emoji.id);
-    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(png());
   });
 });

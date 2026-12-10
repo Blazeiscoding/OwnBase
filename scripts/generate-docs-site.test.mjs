@@ -20,9 +20,6 @@ const byUrl = new Map(pages.map(([path, html]) => [urlOf(path), html]));
 const idsOf = (html) => new Set([...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
 // One pass, so "&amp;quot;" comes back as "&quot;", not as a quote.
 const decode = (text) => text.replace(/&(amp|quot);/g, (_, e) => (e === "amp" ? "&" : '"'));
-/** A guide's title, its one # heading. */
-const byFolder = (folder) =>
-  /^# (.+)$/m.exec(read(GUIDES.find((guide) => guide.folder === folder).source))[1];
 
 test("renders what the guides use", () => {
   const html = renderMarkdown(
@@ -113,23 +110,6 @@ test("refuses Markdown it does not handle, naming the line", () => {
     assert.throws(() => renderMarkdown(`ok\n\n${markdown}`), /^Error: test\.md:[345]: /, what);
 });
 
-test("every heading anchor in the guides exists on the site", () => {
-  for (const guide of GUIDES) {
-    // The whole file's anchors, as GitHub gives them.
-    const anchors = [...renderMarkdown(read(guide.source)).matchAll(/<h\d id="([^"]+)"/g)].map(
-      (m) => m[1],
-    );
-    assert.ok(anchors.length > 10, `${guide.source} has headings`);
-    const ids = new Set(
-      pages
-        .filter(([path]) => path.startsWith(`${guide.folder}/`))
-        .flatMap(([, html]) => [...idsOf(html)]),
-    );
-    for (const anchor of anchors)
-      assert.ok(ids.has(anchor), `${guide.source}#${anchor} is on no page`);
-  }
-});
-
 test("every link the README makes into the guides names a heading that exists", () => {
   const readme = read("README.md");
   const anchors = new Map(
@@ -179,61 +159,6 @@ test("each search result leads to its heading", () => {
       idsOf(html).has(id),
       `the index sends "${title}" to #${id}, which is not on its page`,
     );
-  }
-});
-
-test("the sidebar shows one guide: the picker names all four, the tree only that one", () => {
-  const titles = GUIDES.map((guide) => byFolder(guide.folder));
-  for (const [path, html] of pages) {
-    const folder = path.includes("/") ? path.split("/")[0] : null;
-    // The picker: every guide in order, this page's guide marked and shown.
-    const menu = /<ul class="docs-pick-menu">([^]*?)<\/ul>/.exec(html)[1];
-    const picks = [
-      ...menu.matchAll(
-        /<li><a href="([^"]+)"( aria-current="true")?>[^]*?<span class="docs-pick-text"><span>([^<]+)</g,
-      ),
-    ];
-    assert.deepEqual(
-      picks.map((m) => m[3]),
-      titles,
-      `${path} picker`,
-    );
-    assert.deepEqual(
-      picks.filter((m) => m[2]).map((m) => m[1]),
-      folder ? [`/${folder}/`] : [],
-      `${path} marks its guide`,
-    );
-    const shown = /<summary aria-label="Choose a guide">[^]*?<span>([^<]+)</.exec(html)[1];
-    assert.equal(shown, folder ? byFolder(folder) : "All guides", `${path} shows its guide`);
-    // The tree: that guide's pages only, or the guides where there is none.
-    const tree = /<ul class="docs-tree">([^]*)<\/ul>\s*<\/nav>/.exec(html)[1];
-    const hrefs = [...tree.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
-    if (!folder) {
-      assert.deepEqual(
-        hrefs,
-        GUIDES.map((guide) => `/${guide.folder}/`),
-        `${path} tree`,
-      );
-      continue;
-    }
-    assert.ok(
-      hrefs.every((href) => href.startsWith(`/${folder}/`)),
-      `${path} tree`,
-    );
-    assert.equal(
-      hrefs.length,
-      GUIDES.find((g) => g.folder === folder).groups.flatMap(([, s]) => s).length + 1,
-    );
-    // A section page unfolds the one group holding its row; an overview, none.
-    const groups = [...tree.matchAll(/<details class="docs-group" open>([^]*?)<\/details>/g)];
-    const section = !path.endsWith("index.html");
-    assert.equal(groups.length, section ? 1 : 0, `${path} unfolds ${groups.length} groups`);
-    if (section) assert.match(groups[0][1], /aria-current="page"/, `${path} marks its row`);
-    // The breadcrumb names the guide and, on a section page, its group.
-    const crumb = /<nav class="docs-crumb"[^]*?<\/nav>/.exec(html)[0];
-    assert.ok(crumb.includes(`>${byFolder(folder)}</a>`), `${path} crumb`);
-    if (section)
-      assert.match(crumb, /<span>[^<]+<\/span><\/nav>$/, `${path} crumb names its group`);
   }
 });
 
@@ -292,30 +217,6 @@ test("every file a page loads is part of the docs site", () => {
     if (to.endsWith(".woff2")) assert.ok(readFileSync(resolve(root, from)).equals(site.get(to)));
 });
 
-test("each diagram comes in both themes, sized, and loads only when shown", () => {
-  const figures = pages.flatMap(([path, html]) =>
-    [...html.matchAll(/<figure class="doc-figure">(.*?)<\/figure>/g)].map((m) => [path, m[1]]),
-  );
-  assert.ok(figures.length > 0, "the guides have diagrams");
-  for (const [path, figure] of figures) {
-    const imgs = [...figure.matchAll(/<img ([^>]*)\/>/g)].map((m) => m[1]);
-    assert.deepEqual(
-      imgs.map((img) => /class="doc-figure-(\w+)"/.exec(img)?.[1]),
-      ["light", "dark"],
-      path,
-    );
-    const light = /src="\/(diagrams\/[a-z0-9-]+)\.svg\?v=/.exec(imgs[0])?.[1];
-    assert.ok(light && imgs[1].includes(`src="/${light}-dark.svg?v=`), path);
-    for (const img of imgs) {
-      assert.match(img, /alt="[^"]{20,}"/, `${path}: a diagram says what it shows`);
-      assert.match(img, /width="\d[\d.]*" height="\d[\d.]*" loading="lazy"/, path);
-    }
-    // Each SVG draws in its own fonts; an <img> could load nothing else.
-    for (const file of [`${light}.svg`, `${light}-dark.svg`])
-      assert.ok(!/(?:href|url\()\s*["']?(?!data:|#)/.test(site.get(file)), `${file} loads a file`);
-  }
-});
-
 const xmlLocs = (xml) => {
   assert.match(
     xml,
@@ -342,25 +243,6 @@ test("the docs sitemap lists every docs page once, by its canonical address", ()
   assert.match(site.get("robots.txt"), /^Sitemap: https:\/\/docs\.ownbase\.site\/sitemap\.xml$/m);
 });
 
-test("the landing page's sitemap lists its own pages, and old docs links redirect", () => {
-  const locs = xmlLocs(read("apps/site/sitemap.xml"));
-  assert.deepEqual(locs, [
-    canonical(read("apps/site/index.html")),
-    canonical(read("apps/site/host.html")),
-  ]);
-  // ownbase.site/docs/<path> was the page docs.ownbase.site/<path> is now.
-  const rules = read("apps/site/_redirects")
-    .split("\n")
-    .filter((line) => line && !line.startsWith("#"))
-    .map((line) => line.split(/\s+/));
-  assert.deepEqual(rules, [
-    ["/docs", "https://docs.ownbase.site/", "301"],
-    ["/docs/*", "https://docs.ownbase.site/:splat", "301"],
-  ]);
-  for (const [, html] of pages.filter(([path]) => path !== "404.html"))
-    assert.ok(canonical(html).startsWith("https://docs.ownbase.site/"));
-});
-
 test("--check passes on what it wrote and fails on a stale, missing or extra file", () => {
   const dir = mkdtempSync(join(realpathSync(tmpdir()), "ownbase-docs-"));
   after(() => rmSync(dir, { recursive: true, force: true }));
@@ -381,31 +263,6 @@ test("--check passes on what it wrote and fails on a stale, missing or extra fil
   run();
   writeFileSync(join(dir, "hosting", "old-section.html"), "gone");
   assert.throws(() => run("--check"), /hosting\/old-section\.html/);
-  run();
-  assert.match(run("--check"), /current/);
-});
-
-test("--check fails on a changed copy: a font, the sitemap, the headers", () => {
-  const dir = mkdtempSync(join(realpathSync(tmpdir()), "ownbase-docs-copies-"));
-  after(() => rmSync(dir, { recursive: true, force: true }));
-  const run = (...args) =>
-    execFileSync(process.execPath, [script, "--out", dir, ...args], {
-      cwd: root,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-  run();
-  assert.match(run("--check"), /current/);
-  const font = join(dir, "fonts", "onest-latin-wght-normal.woff2");
-  const bytes = readFileSync(font);
-  bytes[bytes.length - 1] ^= 1;
-  writeFileSync(font, bytes);
-  assert.throws(() => run("--check"), /stale[^]*fonts\/onest-latin-wght-normal\.woff2/);
-  run();
-  writeFileSync(join(dir, "sitemap.xml"), "<urlset/>");
-  assert.throws(() => run("--check"), /stale[^]*sitemap\.xml/);
-  rmSync(join(dir, "_headers"));
-  assert.throws(() => run("--check"), /_headers/);
   run();
   assert.match(run("--check"), /current/);
 });

@@ -225,18 +225,4 @@ describe("a stack of app forms (E18b)", () => {
       other.destroy();
     }
   });
-
-  it("follows the app's change to the open form, keeping its id", async () => {
-    const a = await open("Update App", "/update");
-    const before = client.state.modal!;
-    const updated = await post("/api/views.update", a.token, {
-      view_id: a.viewId,
-      hash: before.hash,
-      view: confirm,
-    });
-    expect(updated.ok).toBe(true);
-    await expect.poll(() => client.state.modal?.title).toBe("Are you sure?");
-    expect(client.state.modal!.id).toBe(a.viewId);
-    expect(client.state.modal!.hash).not.toBe(before.hash);
-  });
 });

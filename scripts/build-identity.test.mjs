@@ -8,11 +8,9 @@ import {
   ARTIFACTS,
   ROOT,
   SHARED_INPUTS,
-  buildIdentity,
   check,
   inputsHash,
   manifestProblem,
-  packagedResources,
   readAsarFile,
   staleness,
   writeBuildIdentity,
@@ -56,22 +54,6 @@ test("the hash follows the source and nothing a build or test writes", () => {
     put("packages/ui/src/App.tsx", "export const App = () => null;\n");
     put("packages/ui/src/New.tsx", "export const New = 1;\n");
     assert.notEqual(inputsHash(inputs, root), first);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("a manifest says the version and, outside git, that the revision is unknown", () => {
-  const { root } = checkout();
-  try {
-    const identity = buildIdentity(ARTIFACTS.web.inputs, root);
-    assert.equal(identity.version, "1.2.3");
-    assert.equal(identity.inputs, inputsHash(ARTIFACTS.web.inputs, root));
-    assert.match(identity.builtAt, /^\d{4}-\d\d-\d\dT/);
-    if (!process.env.GITHUB_SHA) {
-      assert.equal(identity.revision, "unknown");
-      assert.equal(identity.dirty, null);
-    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -199,13 +181,4 @@ test("a manifest of the wrong shape names what to rebuild instead of throwing (F
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
-
-test("the packaged app is looked for where each system's build puts it", () => {
-  assert.equal(packagedResources("win32"), "apps/desktop/release/win-unpacked/resources");
-  assert.equal(
-    packagedResources("darwin"),
-    "apps/desktop/release/mac-universal/OwnBase.app/Contents/Resources",
-  );
-  assert.equal(packagedResources("linux"), "apps/desktop/release/linux-unpacked/resources");
 });

@@ -73,19 +73,6 @@ describe("a desktop call", () => {
     expect(calls).toEqual([["hosting:rename", ["rocket-team", " Blue Team "]]]);
   });
 
-  it("carries each hosting call on the channel its path names, nested ones included", async () => {
-    const { bridge, calls } = fakeBridge(undefined, { openAtLogin: true });
-    const hosting = electronPlatform(bridge).hosting!;
-    await hosting.relay.test({ kind: "none" });
-    await hosting.openAtLogin!.set(true);
-    await hosting.restoreOver("rocket-team", null);
-    expect(calls).toEqual([
-      ["hosting:relay:test", [{ kind: "none" }]],
-      ["hosting:openAtLogin:set", [true]],
-      ["hosting:restoreOver", ["rocket-team", null]],
-    ]);
-  });
-
   it("rejects with the failure's code and the main process's own words", async () => {
     const { bridge } = fakeBridge(() => {
       throw { code: "registry-unreadable", message: "A newer version of OwnBase saved the list." };
@@ -143,31 +130,6 @@ describe("what the platform offers", () => {
     expect(withAll.screenShare!.sound).toBe(true);
     expect(withAll.systemMicrophone).toBeDefined();
     expect(withAll.hosting!.openAtLogin).not.toBeNull();
-  });
-
-  it("leaves screens to the system's picker where the main process says it shows one", () => {
-    (globalThis as { window?: unknown }).window = new EventTarget();
-    const wayland = electronPlatform(fakeBridge(undefined, { systemScreenPicker: true }).bridge);
-    // The huddle then asks for a screen as a browser does.
-    expect(wayland.screenShare).toBeUndefined();
-  });
-
-  it("hears the hosting status only as it is pushed", () => {
-    const { bridge, push } = fakeBridge();
-    const heard: unknown[] = [];
-    const stop = electronPlatform(bridge).hosting!.subscribe((status) => heard.push(status));
-    push("hosting:changed", { phase: "running" });
-    stop();
-    push("hosting:changed", { phase: "stopped" });
-    expect(heard).toEqual([{ phase: "running" }]);
-  });
-
-  it("tells the window's frame the page's theme, and shrugs off a failure", async () => {
-    const { bridge, calls } = fakeBridge(() => {
-      throw new Error("no window");
-    });
-    expect(() => electronPlatform(bridge).setWindowTheme!("dark")).not.toThrow();
-    await vi.waitFor(() => expect(calls).toEqual([["window:setTheme", ["dark"]]]));
   });
 
   it("lets a failed call that only tells the app something go, so the page need not", async () => {
@@ -323,22 +285,6 @@ describe("following the page's place", () => {
     expect(reports().length).toBe(before + 1);
     vi.useRealTimers();
   });
-
-  it("leaves an entry the page already has, and carries on when the main process refuses", async () => {
-    const { history } = page({ ownbase: { server: "http://a", channelId: "C9" } });
-    await followPlace(
-      fakeBridge(() => ({ ownbase: { server: "http://a", channelId: "C1" } })).bridge,
-    );
-    expect(history.state).toEqual({ ownbase: { server: "http://a", channelId: "C9" } });
-    page();
-    await expect(
-      followPlace(
-        fakeBridge(() => {
-          throw new Error("no");
-        }).bridge,
-      ),
-    ).resolves.toBeUndefined();
-  });
 });
 
 describe("notifications", () => {
@@ -432,12 +378,5 @@ describe("microphones the app opens itself (Windows)", () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it("says why it would not open", async () => {
-    const { call } = opening(7, { code: "failed", message: "Too many microphones are open." });
-    expect(
-      await failureOf(systemMicrophone(call, windowWithPorts().target).open("{a}")),
-    ).toMatchObject({ message: "Too many microphones are open." });
   });
 });

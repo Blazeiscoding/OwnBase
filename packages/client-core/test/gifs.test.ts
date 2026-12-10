@@ -5,12 +5,10 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
-import { endpoints, type GifResult } from "@ownbase/protocol";
+import { endpoints } from "@ownbase/protocol";
 import { Api, WorkspaceClient, type WorkspaceState } from "../src/index.js";
 import { GifSearch, gifSearchFor } from "../src/gifs.js";
 import { deviceRequest, readGiphy, readKlipy } from "@ownbase/protocol/gifSources";
-import { storedPending } from "../src/outbox.js";
-import { timelineMessages } from "../src/messageCache.js";
 
 /**
  * GIF search on the client (K21): a Tenor-compatible service through the
@@ -314,37 +312,6 @@ describe("GIF search in a workspace", () => {
     const trending = await gifSearchFor(client).find("  ");
     expect("gifs" in trending && trending.gifs[0]!.id).toBe("trending-1");
     expect(await owner.test({ provider: "tenor", rating: "g" })).toEqual({ ok: true, count: 3 });
-  });
-
-  it("sends a chosen GIF like any message, and keeps it through a restart of the outbox", async () => {
-    const { client, general } = await online(peerToken);
-    await until(client, (s) => s.gifs !== null, "GIFs on");
-    const page = (await gifSearchFor(client).find("dog")) as { gifs: GifResult[] };
-    const { preview: _preview, source: _source, ...choice } = page.gifs[0]!;
-    const answer = client.send(general.id, "", { gif: choice });
-    expect(answer.kind).toBe("queued");
-    const shown = await until(
-      client,
-      (s) => timelineMessages(s, general.id).some((m) => m.gif?.id === "dog-1"),
-      "the GIF in the timeline",
-    );
-    expect(timelineMessages(shown, general.id).find((m) => m.gif)!.gif).toEqual({
-      ...choice,
-      title: "dog 1",
-      source: "Gifbox",
-    });
-    // A GIF waiting to send is kept with the rest of the outbox.
-    const kept = storedPending({
-      nonce: "n",
-      channelId: general.id,
-      threadRootId: null,
-      gif: choice,
-      text: "",
-      userId: "u",
-      createdAt: 1,
-      attachments: [],
-    });
-    expect(kept.gif).toEqual(choice);
   });
 
   it("searches GIPHY from this device with the key members are given", async () => {

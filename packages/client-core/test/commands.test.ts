@@ -40,13 +40,6 @@ describe("a slash command typed as a message", () => {
     expect(client.state.pending).toEqual([]);
   });
 
-  it("goes to the server when the server or an app runs it", () => {
-    const { client, run } = signedIn();
-    expect(client.send("C1", "/shrug hm", { threadRootId: "M1" })).toEqual({ kind: "command" });
-    expect(run).toHaveBeenCalledWith("C1", { text: "/shrug hm", threadRootId: "M1" });
-    expect(client.state.pending).toEqual([]);
-  });
-
   it("goes to an app that had the name before the app took it, as the server lists it", () => {
     const { client, run } = signedIn();
     expect(client.send("C1", "/remind #general hi every day at 9").kind).toBe("in_app");

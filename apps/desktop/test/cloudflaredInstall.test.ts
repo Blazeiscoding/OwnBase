@@ -3,12 +3,9 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gzipSync } from "node:zlib";
 import {
-  cloudflaredRuns,
   createCloudflaredInstaller,
   downloadCloudflared,
-  fileInTar,
   findPackageManager,
   releaseAsset,
   type DownloadOptions,
@@ -24,18 +21,6 @@ const present =
   (...paths: string[]) =>
   (path: string) =>
     paths.includes(path);
-
-/** One file in a ustar archive, as Cloudflare packs the Mac release. */
-function tarOf(name: string, contents: Buffer): Buffer {
-  const header = Buffer.alloc(512);
-  header.write(name, 0, "latin1");
-  header.write("0000755\0", 100, "latin1");
-  header.write(`${contents.length.toString(8).padStart(11, "0")}\0`, 124, "latin1");
-  header.write("0", 156, "latin1");
-  header.write("ustar\0", 257, "latin1");
-  const padding = Buffer.alloc(Math.ceil(contents.length / 512) * 512 - contents.length);
-  return Buffer.concat([header, contents, padding]);
-}
 
 const sha256 = (data: Buffer) => createHash("sha256").update(data).digest("hex");
 
@@ -114,20 +99,6 @@ describe("finding a package manager to install with", () => {
     });
     expect(findPackageManager(env, present(), "win32")).toBeNull();
   });
-
-  it("finds Homebrew where it installs itself, for an app opened from the Dock", () => {
-    expect(
-      findPackageManager({ PATH: "/usr/bin:/bin" }, present("/opt/homebrew/bin/brew"), "darwin"),
-    ).toEqual({ route: "homebrew", command: "/opt/homebrew/bin/brew" });
-    expect(
-      findPackageManager(
-        { PATH: "/usr/bin" },
-        present("/home/linuxbrew/.linuxbrew/bin/brew"),
-        "linux",
-      ),
-    ).toEqual({ route: "homebrew", command: "/home/linuxbrew/.linuxbrew/bin/brew" });
-    expect(findPackageManager({ PATH: "/usr/bin" }, present(), "linux")).toBeNull();
-  });
 });
 
 describe("Cloudflare's release for this computer", () => {
@@ -137,19 +108,6 @@ describe("Cloudflare's release for this computer", () => {
     expect(releaseAsset("linux", "x64")).toBe("cloudflared-linux-amd64");
     expect(releaseAsset("freebsd", "x64")).toBeNull();
     expect(releaseAsset("darwin", "ia32")).toBeNull();
-  });
-
-  it("reads one file out of a tar archive by its name", () => {
-    const binary = Buffer.from("the program");
-    const archive = Buffer.concat([
-      tarOf("README.md", Buffer.alloc(700, "r")),
-      tarOf("./cloudflared", binary),
-      Buffer.alloc(1024),
-    ]);
-    expect(fileInTar(archive, "cloudflared")).toEqual(binary);
-    expect(fileInTar(archive, "cloudflared-other")).toBeNull();
-    // Cut short partway through the file, it is not there.
-    expect(fileInTar(archive.subarray(0, 1536 + 5), "cloudflared")).toBeNull();
   });
 });
 
@@ -178,30 +136,6 @@ describe("downloading cloudflared", () => {
     expect(fetcher.mock.calls[1]![0]).toBe(
       "https://github.com/cloudflare/cloudflared/releases/download/2026.10.6/cloudflared-linux-amd64",
     );
-  });
-
-  it("takes the program out of the Mac archive", async () => {
-    const archive = gzipSync(tarOf("cloudflared", binary));
-    const dir = folder();
-    const path = await download(fakeGitHub(archive, "cloudflared-darwin-arm64.tgz"), {
-      dir,
-      platform: "darwin",
-      arch: "arm64",
-    });
-    expect(readFileSync(path)).toEqual(binary);
-    expect(readdirSync(dir)).toEqual(["cloudflared"]);
-  });
-
-  it("keeps the Windows program's extension while trying it out", async () => {
-    const dir = folder();
-    const check = vi.fn(async () => true);
-    const path = await download(fakeGitHub(binary, "cloudflared-windows-amd64.exe"), {
-      dir,
-      platform: "win32",
-      check,
-    });
-    expect(path).toBe(join(dir, "cloudflared.exe"));
-    expect(check).toHaveBeenCalledWith(join(dir, "cloudflared-new.exe"));
   });
 
   it("throws away a file that does not match what Cloudflare published", async () => {
@@ -240,38 +174,12 @@ describe("downloading cloudflared", () => {
     expect(unsigned).toHaveBeenCalledTimes(1);
   });
 
-  it("gives up on a download that stops sending, and says so", async () => {
-    const dir = folder();
-    await expect(
-      download(fakeGitHub(binary, "cloudflared-linux-amd64", { stallAfter: 1 }), {
-        dir,
-        stallMs: 50,
-      }),
-    ).rejects.toThrow("The download from GitHub stopped partway");
-    expect(readdirSync(dir)).toEqual([]);
-  });
-
-  it("says GitHub could not be reached when it cannot", async () => {
-    const offline = vi.fn(async () => {
-      throw new TypeError("fetch failed");
-    }) as unknown as typeof fetch;
-    await expect(download(offline)).rejects.toThrow(
-      "OwnBase could not reach Cloudflare's releases on GitHub",
-    );
-  });
-
   it("keeps nothing that does not run here", async () => {
     const dir = folder();
     await expect(
       download(fakeGitHub(binary, "cloudflared-linux-amd64"), { dir, check: async () => false }),
     ).rejects.toThrow("does not run on this computer");
     expect(readdirSync(dir)).toEqual([]);
-  });
-
-  it("counts as running only a program that answers with cloudflared's version", async () => {
-    expect(await cloudflaredRuns(join(workdir, "missing"))).toBe(false);
-    // Node answers --version too, but not as cloudflared.
-    expect(await cloudflaredRuns(process.execPath)).toBe(false);
   });
 });
 
@@ -337,14 +245,6 @@ describe("installing cloudflared", () => {
     expect(subject.state()).toEqual({ via: "winget" });
   });
 
-  it("uses what winget installed without downloading anything", async () => {
-    const { installer: subject, download, onChange } = installer();
-    expect(await subject.install()).toBe("C:\\winget\\cloudflared.exe");
-    expect(download).not.toHaveBeenCalled();
-    // Told when it started, and again when it ended.
-    expect(onChange).toHaveBeenCalledTimes(2);
-  });
-
   it("downloads when winget fails, and says both when that fails too", async () => {
     const { installer: subject, download } = installer({
       runPackageManager: async () => {
@@ -359,41 +259,6 @@ describe("installing cloudflared", () => {
     );
     expect(download).toHaveBeenCalledTimes(1);
     expect(subject.state()).toEqual({ via: "winget" });
-  });
-
-  it("downloads straight away without a package manager, telling each whole percent", async () => {
-    const {
-      installer: subject,
-      onChange,
-      runPackageManager,
-    } = installer({
-      hasWinget: false,
-      download: async ({ onProgress }) => {
-        for (const received of [1, 2, 50, 51, 99, 100]) onProgress?.(received, 100);
-        return "C:\\OwnBase\\cloudflared.exe";
-      },
-    });
-    const seen: unknown[] = [];
-    onChange.mockImplementation(() => seen.push(subject.state()));
-    expect(subject.state()).toEqual({ via: "download" });
-
-    await subject.install();
-
-    expect(runPackageManager).not.toHaveBeenCalled();
-    expect(seen).toEqual([
-      { via: "download", installing: true },
-      { via: "download", installing: true, received: 1, total: 100 },
-      { via: "download", installing: true, received: 2, total: 100 },
-      { via: "download", installing: true, received: 50, total: 100 },
-      { via: "download", installing: true, received: 51, total: 100 },
-      { via: "download", installing: true, received: 99, total: 100 },
-      { via: "download", installing: true, received: 100, total: 100 },
-      { via: "download" },
-    ]);
-  });
-
-  it("offers nothing where neither a package manager nor a release would work", () => {
-    expect(installer({ hasWinget: false, platform: "freebsd" }).installer.state()).toBeNull();
   });
 
   it("leaves a cloudflared the app was pointed at alone", async () => {

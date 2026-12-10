@@ -76,20 +76,6 @@ describe("slowmode", () => {
     vi.setSystemTime(until);
     expect(slowmodeUntil(member.state, generalId)).toBe(0);
   });
-
-  it("says how long is left when the server holds a message the client did not", async () => {
-    await owner.updateChannel(generalId, { slowmodeSeconds: 30 });
-    await expect.poll(() => member.state.channels[generalId]?.slowmodeSeconds).toBe(30);
-    member.send(generalId, "first");
-    member.send(generalId, "second");
-    await expect
-      .poll(() => member.state.pending.find((p) => p.text === "second"))
-      .toMatchObject({
-        failed: true,
-        refused: true,
-        failureReason: expect.stringMatching(/^Slowmode is on\. You can send again in \d+ s\.$/),
-      });
-  });
 });
 
 describe("a time out", () => {

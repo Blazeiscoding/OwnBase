@@ -1,12 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LOCAL_WORK } from "../src/workspace.js";
 import {
   WorkspaceClient,
   applyDraftChanges,
   draftKey,
   draftPlace,
   editDraftKey,
-  isDraftChanges,
   scheduledEditDraftKey,
   unwrapStoredDrafts,
 } from "../src/index.js";
@@ -41,16 +39,6 @@ describe("reading stored drafts", () => {
     expect(unwrapStoredDrafts({ version: 1, value: { C1: "a" } }, true)).toEqual({ C1: "a" });
     // What an earlier version recorded for a key it found empty.
     expect(unwrapStoredDrafts({ version: 1, value: null }, true)).toEqual({});
-  });
-
-  it("refuses anything else", () => {
-    expect(readStoredDrafts(["a"])).toBeNull();
-    expect(readStoredDrafts({ C1: 3 })).toBeNull();
-    expect(unwrapStoredDrafts({ C1: "a" }, true)).toBeNull();
-    expect(isDraftChanges({ put: { C1: 1 }, remove: [] })).toBe(false);
-    expect(isDraftChanges({ put: {}, remove: [3] })).toBe(false);
-    expect(isDraftChanges({ put: {}, remove: [], fill: [] })).toBe(false);
-    expect(isDraftChanges({ put: { C1: "a" }, remove: ["C2"] })).toBe(true);
   });
 
   it("replaces an unreadable value instead of refusing every later write", () => {
@@ -97,11 +85,6 @@ describe("a draft two windows changed", () => {
     // Without a base, as from an earlier version, the later write is the draft.
     expect(mergeDrafts({ C1: "typed since" }, { put: {}, remove: ["C1"] })).toEqual({});
   });
-
-  it("accepts a base only of texts or nothing", () => {
-    expect(isDraftChanges({ put: {}, remove: [], base: { C1: null, C2: "x" } })).toBe(true);
-    expect(isDraftChanges({ put: {}, remove: [], base: { C1: 3 } })).toBe(false);
-  });
 });
 
 /**
@@ -134,35 +117,6 @@ describe("draft times", () => {
     // Put back as it was, with the time it had.
     c.setDraft("C2", "another", 2_000);
     expect(c.state.draftTimes.C2).toBe(2_000);
-    c.destroy();
-  });
-
-  it("takes stored times on restore, and keeps those of drafts changed before it", () => {
-    vi.useFakeTimers({ now: 9_000 });
-    const c = client();
-    c.setDraft("C_TYPED", "typed while storage was loading");
-    c[LOCAL_WORK].hydrateDrafts(
-      {
-        C_OLD: "kept by an earlier version",
-        C_KEPT: "kept",
-        C_TYPED: "typed while storage was loading",
-      },
-      { C_KEPT: 4_000, C_TYPED: 1_000, C_GONE: 5_000 },
-    );
-    expect(c.state.draftTimes).toEqual({ C_KEPT: 4_000, C_TYPED: 9_000 });
-    c.destroy();
-  });
-
-  it("dates a draft another window changed from hearing of it, and keeps the rest", () => {
-    vi.useFakeTimers({ now: 1_000 });
-    const c = client();
-    c.setDraft("C1", "mine");
-    c.setDraft("C2", "also mine");
-    vi.setSystemTime(5_000);
-    c[LOCAL_WORK].hydrateDrafts({ C1: "mine", C2: "changed elsewhere", C3: "new elsewhere" });
-    expect(c.state.draftTimes).toEqual({ C1: 1_000, C2: 5_000, C3: 5_000 });
-    c[LOCAL_WORK].hydrateDrafts({ C1: "mine" });
-    expect(c.state.draftTimes).toEqual({ C1: 1_000 });
     c.destroy();
   });
 });

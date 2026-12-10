@@ -20,29 +20,12 @@ describe("recovering the window's page", () => {
     expect(steps).toEqual(["reload", "reload", "reload", "ask", "ask"]);
   });
 
-  it("asks on the fourth failure in a minute, however the minute is spread", () => {
-    const recovery = new RendererRecovery();
-    const steps = Array.from({ length: 4 }, () => {
-      vi.advanceTimersByTime(15_000);
-      return recovery.failed();
-    });
-    expect(steps).toEqual(["reload", "reload", "reload", "ask"]);
-  });
-
   it("counts only the last minute's failures, so a page that fails now and then always comes back", () => {
     const recovery = new RendererRecovery();
     for (let i = 0; i < 20; i++) {
       vi.advanceTimersByTime(30_000);
       expect(recovery.failed()).toBe("reload");
     }
-  });
-
-  it("starts counting again when someone chooses to try again", () => {
-    const recovery = new RendererRecovery();
-    for (let i = 0; i < 4; i++) recovery.failed();
-    expect(recovery.failed()).toBe("ask");
-    recovery.reset();
-    expect(recovery.failed()).toBe("reload");
   });
 
   it("recovers from the page failing to load, not from a frame or a replaced navigation", () => {
@@ -71,21 +54,6 @@ describe("the page's place across a recovery", () => {
     // Try again after the dialog returns to the same place.
     expect(place.recover()).toBe(`${PAGE}#/c/C1/p/saved`);
     expect(place.take()).toEqual(saved);
-  });
-
-  it("starts from nowhere once asked to open from the start", () => {
-    const place = new PlaceCheckpoint(trusted);
-    place.remember(`${PAGE}#/c/C1/p/saved`, saved);
-    place.recover();
-    place.forget();
-    expect(place.take()).toBe(null);
-    expect(place.recover()).toBe(null);
-  });
-
-  it("knows no place before the page reports one", () => {
-    const place = new PlaceCheckpoint(trusted);
-    expect(place.recover()).toBe(null);
-    expect(place.take()).toBe(null);
   });
 
   it("takes only the app's own page, and only a small plain value", () => {

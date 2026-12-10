@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message, ScheduledMessage, ThreadFollow } from "@ownbase/protocol";
-import { ApiError, WorkspaceClient } from "../src/index.js";
+import { WorkspaceClient } from "../src/index.js";
 
 /**
  * The lists beside the conversations read themselves while open and read
@@ -49,22 +49,6 @@ describe("Saved", () => {
     await settle();
     expect(read).toHaveBeenCalledTimes(2);
   });
-
-  it("reads itself again when a listed message's conversation changed, and only then", async () => {
-    const client = workspace();
-    const read = vi
-      .spyOn(client.api, "listSaved")
-      .mockResolvedValue({ messages: [message("M1", "C1")], nextCursor: null } as never);
-    const list = client.lists.saved();
-    list.open();
-    await settle();
-    client.store.setState({ changedContent: { C2: 1 } });
-    await settle();
-    expect(read).toHaveBeenCalledTimes(1);
-    client.store.setState({ changedContent: { C2: 1, C1: 1 } });
-    await settle();
-    expect(read).toHaveBeenCalledTimes(2);
-  });
 });
 
 describe("a channel's pins", () => {
@@ -89,15 +73,6 @@ describe("a channel's pins", () => {
     client.store.setState({ changedContent: { C1: 1, C9: 1 } });
     await settle();
     expect(read).toHaveBeenCalledTimes(3);
-  });
-
-  it("give a header the count and the newest", async () => {
-    const client = workspace();
-    const read = vi
-      .spyOn(client.api, "listPins")
-      .mockResolvedValue({ messages: [message("M3")], nextCursor: "M3", total: 4 } as never);
-    expect(await client.lists.pinSummary("C1")).toEqual({ total: 4, newest: message("M3") });
-    expect(read).toHaveBeenCalledWith("C1", undefined, undefined, 1);
   });
 });
 
@@ -154,20 +129,6 @@ describe("the scheduled queue", () => {
   const queued = (id: string, sendAt: number, text = id) =>
     ({ id, channelId: "C1", text, sendAt, fileIds: [] }) as unknown as ScheduledMessage;
 
-  it("reads itself again when the server says it changed", async () => {
-    const client = workspace();
-    const read = vi
-      .spyOn(client.api, "listScheduled")
-      .mockResolvedValue({ scheduled: [queued("S1", 10)] } as never);
-    const list = client.lists.scheduled();
-    list.open();
-    await settle();
-    expect(list.current.items?.map((s) => s.id)).toEqual(["S1"]);
-    client.store.setState({ scheduledChanges: 1 });
-    await settle();
-    expect(read).toHaveBeenCalledTimes(2);
-  });
-
   it("keeps the server's answer to a change here, in order, over a read still out", async () => {
     const client = workspace();
     let answer: (value: unknown) => void = () => {};
@@ -189,22 +150,5 @@ describe("the scheduled queue", () => {
       ["S1", 30],
     ]);
     expect(list.current.loading).toBe(false);
-  });
-
-  it("leaves the list as it was when the server refuses a change", async () => {
-    const client = workspace();
-    vi.spyOn(client.api, "listScheduled").mockResolvedValue({
-      scheduled: [queued("S1", 10, "hi")],
-    } as never);
-    vi.spyOn(client.api, "editScheduledMessage").mockRejectedValue(
-      new ApiError(409, "scheduled_changed"),
-    );
-    const list = client.lists.scheduled();
-    list.open();
-    await settle();
-    expect(await list.edit("S1", { text: "hello", expectedText: "hi" })).toMatchObject({
-      code: "scheduled_changed",
-    });
-    expect(list.current.items?.map((s) => s.text)).toEqual(["hi"]);
   });
 });

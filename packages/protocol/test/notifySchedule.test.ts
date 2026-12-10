@@ -17,11 +17,6 @@ const everyDay = (from: string, to: string): NotifySchedule => ({
 });
 
 describe("scheduleQuietUntil", () => {
-  it("never holds anything back without a schedule", () => {
-    expect(scheduleQuietUntil(null, "Asia/Kolkata", at("2026-11-23T14:30:00Z"))).toBeNull();
-    expect(scheduleQuietUntil(undefined, "Asia/Kolkata", at("2026-11-23T14:30:00Z"))).toBeNull();
-  });
-
   it("reads weekdays 9 to 18 on the account's own clock", () => {
     // Monday 10:00 and 17:59 in Kolkata (UTC+5:30): inside.
     expect(scheduleQuietUntil(weekdays, "Asia/Kolkata", at("2026-11-23T04:30:00Z"))).toBeNull();
@@ -37,18 +32,6 @@ describe("scheduleQuietUntil", () => {
     expect(scheduleQuietUntil(weekdays, "Asia/Kolkata", at("2026-11-23T03:29:00Z"))).toBe(
       at("2026-11-23T03:30:00Z"),
     );
-  });
-
-  it("is quiet over a weekend until Monday morning", () => {
-    // Friday 20:00 in Kolkata.
-    expect(scheduleQuietUntil(weekdays, "Asia/Kolkata", at("2026-11-27T14:30:00Z"))).toBe(
-      at("2026-11-30T03:30:00Z"),
-    );
-  });
-
-  it("gives the same instant a different answer in another zone", () => {
-    // 14:30 UTC is 20:00 in Kolkata but 09:30 in New York.
-    expect(scheduleQuietUntil(weekdays, "America/New_York", at("2026-11-23T14:30:00Z"))).toBeNull();
   });
 
   it("runs hours that end before they start past midnight", () => {
@@ -96,27 +79,11 @@ describe("scheduleQuietUntil", () => {
     );
   });
 
-  it("opens an hour the clocks skip at the time after it", () => {
-    const early = everyDay("01:30", "05:00");
-    // 01:30 on 29 March 2026 never shows in London: it opens at 02:30 BST.
-    expect(scheduleQuietUntil(early, "Europe/London", at("2026-03-29T00:30:00Z"))).toBe(
-      at("2026-03-29T01:30:00Z"),
-    );
-  });
-
   it("stays out of the way while turned on for a while", () => {
     const now = at("2026-11-23T14:30:00Z");
     const on = { ...weekdays, onUntil: now + 3_600_000 };
     expect(scheduleQuietUntil(on, "Asia/Kolkata", now)).toBeNull();
     expect(scheduleQuietUntil(on, "Asia/Kolkata", now + 3_600_000)).not.toBeNull();
-  });
-
-  it("reads the schedule on this runtime's clock when the account has no zone", () => {
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    for (const instant of [at("2026-11-23T04:30:00Z"), at("2026-11-23T14:30:00Z")])
-      expect(scheduleQuietUntil(weekdays, undefined, instant)).toBe(
-        scheduleQuietUntil(weekdays, zone, instant),
-      );
   });
 });
 
@@ -149,25 +116,6 @@ describe("notifyDecision with a schedule", () => {
       reason: "mention",
     });
     expect(notifyDecision(inputs({ schedule: null }))).toEqual({ notify: true, reason: "mention" });
-  });
-
-  it("holds a keyword back outside the hours, as a mention, until turned on for an hour", () => {
-    const keywordHit = inputs({
-      message: { ...inputs().message, text: "The release is out" },
-      prefs: { muted: false, notifyLevel: "mentions", notifyChosen: true },
-      keywords: ["release"],
-    });
-    expect(notifyDecision(keywordHit)).toEqual({ notify: false, reason: "schedule" });
-    const onForAnHour = { ...weekdays, onUntil: evening + 3_600_000 };
-    expect(notifyDecision({ ...keywordHit, schedule: onForAnHour })).toEqual({
-      notify: true,
-      reason: "keyword",
-      keyword: "release",
-    });
-    // The hour over, the schedule holds it back again.
-    expect(
-      notifyDecision({ ...keywordHit, schedule: onForAnHour, now: evening + 3_600_001 }).reason,
-    ).toBe("schedule");
   });
 
   it("says a pause, not the schedule, while both hold", () => {

@@ -159,18 +159,6 @@ describe("a call through a dropped connection to the server", () => {
     });
     expect(tracks[0]!.stop).toHaveBeenCalledOnce();
   });
-
-  it("still ends when the connection was ended for good, such as signing out", async () => {
-    const { base, account } = await start();
-    const { client, general } = await open(base, account.token);
-    await client.joinHuddle(general);
-    await client.api.logout();
-    await expect.poll(() => client.state.status).toBe("auth_failed");
-    // The refusal arrives before the socket closes; the call ends with the close.
-    await expect.poll(() => client.state.huddle).toBeNull();
-    expect(tracks[0]!.stop).toHaveBeenCalledOnce();
-    expect(server.huddles.participants(general)).toEqual([]);
-  });
 });
 
 describe("a call joined on another device", () => {

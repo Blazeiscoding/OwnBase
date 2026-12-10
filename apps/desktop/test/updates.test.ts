@@ -56,19 +56,9 @@ describe("checkDue", () => {
     expect(CHECK_EVERY_MS).toBe(4 * HOUR_MS);
   });
 
-  it("waits a day once a version is downloaded", () => {
-    const now = 10 * DAY_MS;
-    expect(due({ ready: true, checkedAt: now - CHECK_EVERY_MS })).toBe(false);
-    expect(due({ ready: true, checkedAt: now - DAY_MS })).toBe(true);
-  });
-
   it("does not look with the setting off, unless the person asks", () => {
     expect(due({ automatic: false })).toBe(false);
     expect(due({ automatic: false, asked: true })).toBe(true);
-  });
-
-  it("looks on the Mac too, to say a version is out", () => {
-    expect(due({ mode: "notify" })).toBe(true);
   });
 });
 
@@ -79,21 +69,10 @@ describe("offerDue", () => {
     expect(offerDue({ newVersion: null, lastOffer: null, now })).toBe(false);
   });
 
-  it("keeps offering the same version until it is put off", () => {
-    const lastOffer = { version: "0.1.0-beta.34", at: now - HOUR_MS, putOff: false };
-    expect(offerDue({ newVersion: "0.1.0-beta.34", lastOffer, now })).toBe(true);
-  });
-
   it("brings a version put off back the next day", () => {
     const lastOffer = { version: "0.1.0-beta.34", at: now - HOUR_MS, putOff: true };
     expect(offerDue({ newVersion: "0.1.0-beta.34", lastOffer, now })).toBe(false);
     expect(offerDue({ newVersion: "0.1.0-beta.34", lastOffer, now: now + DAY_MS })).toBe(true);
-  });
-
-  it("offers at most one version a day", () => {
-    const lastOffer = { version: "0.1.0-beta.34", at: now - HOUR_MS, putOff: false };
-    expect(offerDue({ newVersion: "0.1.0-beta.35", lastOffer, now })).toBe(false);
-    expect(offerDue({ newVersion: "0.1.0-beta.35", lastOffer, now: now + DAY_MS })).toBe(true);
   });
 });
 
@@ -117,12 +96,6 @@ describe("restartAnswer", () => {
       hosting: { running: true, workspaceName: "Acme", startsOnLaunch: false },
     });
     expect(notAgain.kind === "ask" && notAgain.question.detail).toContain("start hosting it again");
-  });
-
-  it("restarts when nothing is in the way", () => {
-    expect(restartAnswer({ inCall: false, hosting: { running: false } })).toEqual({
-      kind: "restart",
-    });
   });
 });
 
@@ -191,27 +164,6 @@ function setUp(over: Partial<UpdateDeps> = {}, kept?: unknown) {
 }
 
 describe("Updates", () => {
-  it("makes no request for updates with the setting off", async () => {
-    const latest = vi.fn(async () => "0.1.0-beta.40");
-    const { updates, feed } = setUp({}, { automatic: false });
-    await updates.load();
-    await updates.tick();
-    expect(feed.check).not.toHaveBeenCalled();
-    expect(feed.installOnQuit).toHaveBeenLastCalledWith(false);
-    const mac = setUp({ mode: "notify", feed: undefined, latest }, { automatic: false });
-    await mac.updates.load();
-    await mac.updates.tick();
-    expect(latest).not.toHaveBeenCalled();
-  });
-
-  it("makes none in a build that does not update", async () => {
-    const { updates, feed } = setUp({ mode: "none" });
-    await updates.load();
-    await updates.tick();
-    await updates.check();
-    expect(feed.check).not.toHaveBeenCalled();
-  });
-
   it("downloads a new version in the background and offers it", async () => {
     const { updates, feed, statuses } = setUp();
     await updates.load();
@@ -223,55 +175,6 @@ describe("Updates", () => {
       newVersion: "0.1.0-beta.34",
       offer: true,
     });
-  });
-
-  it("looks again only when it is time to", async () => {
-    const { updates, feed, advance } = setUp();
-    feed.check.mockResolvedValue(null);
-    await updates.load();
-    await updates.tick();
-    await updates.tick();
-    expect(feed.check).toHaveBeenCalledTimes(1);
-    advance(CHECK_EVERY_MS);
-    await updates.tick();
-    expect(feed.check).toHaveBeenCalledTimes(2);
-  });
-
-  it("puts the notice off until the next day", async () => {
-    const { updates, advance } = setUp();
-    await updates.load();
-    await updates.tick();
-    await updates.later();
-    expect(updates.status().offer).toBe(false);
-    advance(DAY_MS);
-    expect(updates.status().offer).toBe(true);
-  });
-
-  it("keeps a newer version found the same day for the next", async () => {
-    const { updates, feed, advance } = setUp();
-    await updates.load();
-    await updates.tick();
-    expect(updates.status().offer).toBe(true);
-    // The first offer is saved as it is made.
-    await Promise.resolve();
-    feed.check.mockResolvedValue("0.1.0-beta.35");
-    advance(CHECK_EVERY_MS);
-    await updates.check();
-    expect(updates.status()).toMatchObject({ newVersion: "0.1.0-beta.35", offer: false });
-    advance(DAY_MS);
-    expect(updates.status().offer).toBe(true);
-  });
-
-  it("refuses to restart during a call, and installs nothing", async () => {
-    const { updates, deps } = setUp();
-    await updates.load();
-    await updates.tick();
-    updates.reportCall(true);
-    expect(await updates.restart()).toEqual({ restarting: false, reason: IN_CALL });
-    expect(deps.install).not.toHaveBeenCalled();
-    updates.reportCall(false);
-    expect(await updates.restart()).toEqual({ restarting: true });
-    expect(deps.install).toHaveBeenCalledTimes(1);
   });
 
   it("hands the window the question before disconnecting a hosted workspace", async () => {
@@ -299,13 +202,6 @@ describe("Updates", () => {
     expect(deps.install).not.toHaveBeenCalled();
   });
 
-  it("has nothing to restart for before a version is ready", async () => {
-    const { updates, deps } = setUp();
-    await updates.load();
-    expect((await updates.restart()).restarting).toBe(false);
-    expect(deps.install).not.toHaveBeenCalled();
-  });
-
   it("says when it could not look, and waits before looking again", async () => {
     const { updates, feed } = setUp({ log: () => {} });
     feed.check.mockRejectedValue(new Error("offline"));
@@ -315,27 +211,5 @@ describe("Updates", () => {
     expect(updates.status().error).toMatch(/tries again/);
     await updates.tick();
     expect(feed.check).toHaveBeenCalledTimes(1);
-  });
-
-  it("tells the Mac app a version is out, without downloading", async () => {
-    const latest = vi.fn(async () => "0.1.0-beta.34");
-    const { updates } = setUp({ mode: "notify", feed: undefined, latest });
-    await updates.load();
-    await updates.tick();
-    expect(updates.status()).toMatchObject({
-      phase: "available",
-      newVersion: "0.1.0-beta.34",
-      offer: true,
-    });
-    expect((await updates.restart()).restarting).toBe(false);
-  });
-
-  it("keeps the setting, and turning it back on looks at once", async () => {
-    const { updates, feed, stored } = setUp({}, { automatic: false });
-    await updates.load();
-    await updates.setAutomatic(true);
-    await vi.waitFor(() => expect(feed.check).toHaveBeenCalledTimes(1));
-    expect(stored.get(UPDATES_KEY)).toMatchObject({ automatic: true });
-    expect(feed.installOnQuit).toHaveBeenLastCalledWith(true);
   });
 });

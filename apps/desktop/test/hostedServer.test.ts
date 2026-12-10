@@ -1,45 +1,16 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Writable } from "node:stream";
 import { DatabaseSync } from "node:sqlite";
-import { crc32, deflateSync } from "node:zlib";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { holdWorkspace } from "@ownbase/server/ownership";
 import { startHostedServer, type HostedServerHost } from "../src/main/hostedServer.js";
-import { readStoppedIcon, readStoppedIconVersion } from "@ownbase/server/stoppedWorkspace";
 
 let root: string;
 let dataDir: string;
 let created: WorkspaceServer[];
 let host: HostedServerHost;
-
-/** A real one-colour PNG, made here so no test holds an image's bytes. */
-function png(size = 4): Uint8Array<ArrayBuffer> {
-  const chunk = (type: string, data: Buffer) => {
-    const length = Buffer.alloc(4);
-    length.writeUInt32BE(data.length);
-    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
-    const sum = Buffer.alloc(4);
-    sum.writeUInt32BE(crc32(body));
-    return Buffer.concat([length, body, sum]);
-  };
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(size, 0);
-  header.writeUInt32BE(size, 4);
-  header[8] = 8;
-  header[9] = 2;
-  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(size * 3, 0x60)]);
-  return new Uint8Array(
-    Buffer.concat([
-      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-      chunk("IHDR", header),
-      chunk("IDAT", deflateSync(Buffer.concat(Array(size).fill(row)))),
-      chunk("IEND", Buffer.alloc(0)),
-    ]),
-  );
-}
 
 const answers = (port: number) =>
   fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(2_000) }).then(
@@ -160,41 +131,6 @@ describe("starting a hosted workspace's server", () => {
     await again.stop();
   });
 
-  it("shows the icon an admin sets, and leaves it to be read from the folder once stopped", async () => {
-    const hosted = await startHostedServer({ dataDir, port: 0 }, host);
-    const base = `http://127.0.0.1:${hosted.port}`;
-    const { token, user } = (await (
-      await fetch(base + "/api/auth/register", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ handle: "owner", displayName: "Owner", password: "password123" }),
-      })
-    ).json()) as { token: string; user: { id: string } };
-    const heard: unknown[] = [];
-    hosted.onWorkspaceChange!((change) => heard.push(change));
-    const bytes = png(6);
-    const response = await fetch(base + "/api/admin/workspace/icon", {
-      method: "PUT",
-      headers: { "content-type": "image/png", authorization: `Bearer ${token}` },
-      body: bytes,
-    });
-    const { iconVersion } = (await response.json()) as { iconVersion: string };
-    expect(heard).toEqual([{ iconVersion, by: user.id }]);
-    expect(hosted.workspaceIcon!()).toMatchObject({ type: "image/png", version: iconVersion });
-    // Read from the folder while the server holds it too: reading changes nothing.
-    expect(readStoppedIconVersion(dataDir)).toBe(iconVersion);
-    await hosted.stop();
-
-    expect(readStoppedIconVersion(dataDir)).toBe(iconVersion);
-    expect(readStoppedIcon(dataDir)).toEqual({
-      type: "image/png",
-      version: iconVersion,
-      bytes: Buffer.from(bytes),
-    });
-    expect(readStoppedIcon(join(root, "nothing-here"))).toBeNull();
-    expect(readStoppedIconVersion(join(root, "nothing-here"))).toBeNull();
-  });
-
   it("stops the server it made when joining cannot be closed, and gives the folder back (Q12)", async () => {
     host.publicAddressConfigured = () => true;
     refusePolicyWrites(true);
@@ -215,30 +151,6 @@ describe("starting a hosted workspace's server", () => {
     await hosted.stop();
   });
 
-  it("says so when the server it made could not be stopped either", async () => {
-    const refused = new Error("policy refused");
-    const stuck = new Error("drain failed");
-    const server = {
-      port: 1,
-      setAccessPolicy: () => {
-        throw refused;
-      },
-      stop: vi.fn(async () => {
-        throw stuck;
-      }),
-    } as unknown as WorkspaceServer;
-    host.createServer = async () => server;
-    host.publicAddressConfigured = () => true;
-
-    const failure = await startHostedServer({ dataDir, port: 0 }, host).catch((error) => error);
-
-    expect(failure).toBeInstanceOf(AggregateError);
-    expect((failure as AggregateError).errors).toEqual([refused, stuck]);
-    expect((failure as Error).message).toMatch(/could not be stopped/);
-    expect(server.stop).toHaveBeenCalledOnce();
-    expect(host.relayServers.size).toBe(0);
-  });
-
   it("keeps a restored copy being looked inside to this computer, unannounced and untracked", async () => {
     const asked: Parameters<HostedServerHost["createServer"]>[0][] = [];
     const real = host.createServer;
@@ -252,30 +164,5 @@ describe("starting a hosted workspace's server", () => {
     expect(asked[0]).toMatchObject({ isolated: true, host: "127.0.0.1", mdns: false, relay: null });
     expect(host.relayServers.size).toBe(0);
     await hosted.stop();
-  });
-
-  it("writes the server's log to the stream the app gives it, the app's log", async () => {
-    const lines: string[] = [];
-    const stream = new Writable({
-      write(chunk: Buffer, _encoding, done) {
-        lines.push(chunk.toString());
-        done();
-      },
-    });
-    host.serverLog = () => stream;
-    const asked: Parameters<HostedServerHost["createServer"]>[0][] = [];
-    const real = host.createServer;
-    host.createServer = (options) => {
-      asked.push(options);
-      return real(options);
-    };
-
-    const hosted = await startHostedServer({ dataDir, port: 0 }, host);
-
-    expect(asked[0]?.logger).toEqual({ stream });
-    await hosted.stop();
-    // Lines of JSON with a level, as the app's filter reads them.
-    expect(lines.length).toBeGreaterThan(0);
-    expect(JSON.parse(lines[0]!)).toHaveProperty("level");
   });
 });

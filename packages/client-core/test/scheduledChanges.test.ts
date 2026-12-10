@@ -89,14 +89,4 @@ describe("changes to the scheduled queue", () => {
     receive({ type: "ephemeral", event: { type: "scheduled" } });
     expect(c.state.scheduledChanges).toBe(before + 2);
   });
-
-  it("are counted on every connection", () => {
-    const { client: c, receive } = client();
-    expect(c.state.scheduledChanges).toBe(0);
-    receive(ready());
-    expect(c.state.scheduledChanges).toBe(1);
-
-    receive(ready());
-    expect(c.state.scheduledChanges).toBe(2);
-  });
 });

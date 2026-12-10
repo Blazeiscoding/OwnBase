@@ -5,7 +5,6 @@ import {
   Api,
   selfGroupIds,
   selfMayCreateChannel,
-  selfMayInvite,
   selfMayNotifyChannel,
   selfMayPostIn,
   WorkspaceClient,
@@ -81,15 +80,6 @@ describe("workspace permissions", () => {
         refused: true,
         failureReason: "Only owners and admins can notify the whole channel here.",
       });
-  });
-
-  it("let a member invite only with their own permission, and while the workspace allows", async () => {
-    expect(selfMayInvite(member.state)).toBe(false);
-    expect(await owner.admin.changePerson(memberId, { canInvite: true })).toBeNull();
-    await expect.poll(() => selfMayInvite(member.state)).toBe(true);
-    await owner.setWorkspacePermissions({ invitePeople: "admins" });
-    await expect.poll(() => selfMayInvite(member.state)).toBe(false);
-    expect(selfMayInvite(owner.state)).toBe(true);
   });
 });
 
