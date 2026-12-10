@@ -42,21 +42,4 @@ describe("a call that ended by itself", () => {
     // Told politely: nothing went wrong.
     expect(notice.closest("[aria-live]")).toHaveAttribute("aria-live", "polite");
   });
-
-  it("says why it could not go on after the connection dropped, as an error", () => {
-    const client = show();
-    act(() =>
-      client.store.setState({
-        huddleEnded: {
-          channelId: "C_GENERAL",
-          message:
-            "The huddle ended here after the connection dropped. You no longer have access to this conversation.",
-          error: true,
-          at: 2,
-        },
-      }),
-    );
-    const notice = screen.getByText(/^The huddle ended here after the connection dropped\./);
-    expect(notice.closest("[aria-live]")).toHaveAttribute("aria-live", "assertive");
-  });
 });

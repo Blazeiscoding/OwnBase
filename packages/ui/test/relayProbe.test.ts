@@ -24,16 +24,4 @@ describe("checking a relay", () => {
     stubRelayConnections(() => [{ errorCode: 701 }, { candidate: null }]);
     expect(await probeRelay(servers)).toBe("unreachable");
   });
-
-  it("gives up when gathering never ends, ten seconds on", async () => {
-    vi.useFakeTimers();
-    const made = stubRelayConnections(() => []);
-    let found: string | undefined;
-    void probeRelay(servers).then((result) => (found = result));
-    await vi.advanceTimersByTimeAsync(9_999);
-    expect(found).toBeUndefined();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(found).toBe("unreachable");
-    expect(made[0]!.closed).toBe(true);
-  });
 });

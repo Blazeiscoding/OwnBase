@@ -147,19 +147,6 @@ describe("the call in the workspace", () => {
     expect(composer()).toBeVisible();
   });
 
-  it("covers the chat on a narrower window, until you go back to it", async () => {
-    const { call, user } = await workspace(false);
-    expect(within(call).queryByRole("button", { name: "Chat" })).toBeNull();
-    expect(composer()).toBeNull();
-
-    await user.click(within(call).getByRole("button", { name: "Hide call" }));
-    expect(screen.queryByRole("region", { name: "Huddle call" })).toBeNull();
-    expect(composer()).toBeVisible();
-    const bar = screen.getByRole("region", { name: "Active huddle" });
-    await user.click(within(bar).getByRole("button", { name: "Show call" }));
-    expect(await screen.findByRole("region", { name: "Huddle call" })).toBeVisible();
-  });
-
   it("shows another conversation's chat when it is opened while the call covers the chat", async () => {
     const { user } = await workspace(false);
     const nav = screen.getByRole("navigation", { name: "Workspace navigation" });

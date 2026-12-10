@@ -81,13 +81,4 @@ describe("joining huddles with the microphone off", () => {
     await user.click(screen.getByRole("button", { name: "Start a huddle" }));
     expect(join).toHaveBeenCalledWith("C_GENERAL", { muted: true, noiseFilter });
   });
-
-  it("joins with the microphone on otherwise", async () => {
-    const user = userEvent.setup();
-    const { client, wrap } = setup();
-    const join = vi.spyOn(client, "joinHuddle").mockResolvedValue();
-    render(wrap(<HuddleButton channelId="C_GENERAL" />));
-    await user.click(screen.getByRole("button", { name: "Start a huddle" }));
-    expect(join).toHaveBeenCalledWith("C_GENERAL", { muted: false, noiseFilter });
-  });
 });

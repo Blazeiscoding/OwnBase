@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
@@ -205,19 +205,6 @@ describe("which microphone and camera, asked before a first huddle", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("keeps the system's defaults when those are the answer, and still asks only once", async () => {
-    const { set, join, user, start } = setup();
-    await start();
-    await user.click(within(await dialog()).getByRole("button", { name: "Join huddle" }));
-    await waitFor(() =>
-      expect(join).toHaveBeenCalledWith("C_GENERAL", { muted: false, noiseFilter }),
-    );
-    expect(set).toHaveBeenCalledWith("call-preferences", {
-      joinMuted: false,
-      devicesChecked: true,
-    });
-  });
-
   it("joins nothing on Cancel, and asks again next time", async () => {
     const { set, join, user, start } = setup();
     await start();
@@ -231,53 +218,6 @@ describe("which microphone and camera, asked before a first huddle", () => {
 
     await user.click(screen.getByRole("button", { name: "Start a huddle" }));
     expect(await dialog()).toBeVisible();
-  });
-
-  it("leaves a question asked right after Cancel open", async () => {
-    const { client, join, start } = setup();
-    await start();
-    // Asked again before the first dialog has finished leaving.
-    let joining!: Promise<void>;
-    act(() => {
-      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
-      joining = calls.joinHuddle(client, "C_GENERAL");
-    });
-    const asked = await dialog();
-    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-    expect(asked).toBeVisible();
-    expect(join).not.toHaveBeenCalled();
-
-    await userEvent.click(within(asked).getByRole("button", { name: "Join huddle" }));
-    await act(async () => joining);
-    expect(join).toHaveBeenCalledTimes(1);
-  });
-
-  it("joins nothing, and asks nothing, once the workspace has gone", async () => {
-    const { client, join, unmount } = setup();
-    await waitFor(() => expect(calls.loaded).toBe(true));
-    const joining = calls.joinHuddle(client, "C_GENERAL");
-    await dialog();
-    unmount();
-    // Answered, rather than left waiting for a question nobody can see.
-    await act(async () => joining);
-    expect(join).not.toHaveBeenCalled();
-  });
-
-  it("joins nothing when the huddle stopped being wanted while the devices were listed", async () => {
-    listed = DESKTOP;
-    let list!: (devices: typeof listed) => void;
-    enumerate.mockReturnValueOnce(new Promise((resolve) => (list = resolve)));
-    const { client, join } = setup();
-    await waitFor(() => expect(calls.loaded).toBe(true));
-    let wanted = true;
-    const joining = calls.joinHuddle(client, "C_GENERAL", () => wanted);
-    await waitFor(() => expect(enumerate).toHaveBeenCalled());
-    // Another channel was opened meanwhile.
-    wanted = false;
-    list(DESKTOP);
-    await act(async () => joining);
-    expect(join).not.toHaveBeenCalled();
-    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it.each([

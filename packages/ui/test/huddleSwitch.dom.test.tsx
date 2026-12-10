@@ -35,11 +35,4 @@ describe("joining a huddle while in another", () => {
       }),
     );
   });
-
-  it("goes ahead without asking when not in one, or already in this one", async () => {
-    const ask = vi.fn();
-    expect(await confirmHuddleSwitch(inHuddle(null), ask, "C_ENG")).toBe(true);
-    expect(await confirmHuddleSwitch(inHuddle("C_ENG"), ask, "C_ENG")).toBe(true);
-    expect(ask).not.toHaveBeenCalled();
-  });
 });

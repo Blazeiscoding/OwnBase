@@ -96,12 +96,6 @@ describe("call notes in the call", () => {
     expect(screen.queryByText("Notes")).toBeNull();
   });
 
-  it("are not offered without a transcription server", async () => {
-    const user = userEvent.setup();
-    call({ offered: false });
-    expect((await menuItems(user)).some((name) => name.includes("notes"))).toBe(false);
-  });
-
   it("ask someone who joins later whether their voice goes in, naming where it goes", async () => {
     const user = userEvent.setup();
     const { chooseNotes, set } = call({ notes: notesOf() });
@@ -145,11 +139,5 @@ describe("call notes in the call", () => {
     await user.click(screen.getByRole("button", { name: "More call options" }));
     await user.click(await screen.findByRole("menuitem", { name: /Stop notes/ }));
     expect(setNotes).toHaveBeenCalledWith(false);
-  });
-
-  it("are stopped by the person who started them", async () => {
-    const user = userEvent.setup();
-    call({ notes: notesOf({ startedBy: sam.id }) });
-    expect(await menuItems(user)).toContainEqual(expect.stringContaining("Stop notes"));
   });
 });

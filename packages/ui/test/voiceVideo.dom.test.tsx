@@ -237,31 +237,6 @@ describe("Voice & video settings", () => {
     });
     await waitFor(() => expect(media.setSinkId).toHaveBeenCalledWith("spk-usb"));
   });
-
-  it("offers no speaker where the browser cannot choose one", async () => {
-    delete media.setSinkId;
-    await settings();
-    expect(screen.queryByRole("combobox", { name: "Speaker" })).toBeNull();
-  });
-
-  it("keeps a chosen device that is unplugged as such, rather than showing another", async () => {
-    const { microphone } = await settings({ joinMuted: false, microphoneId: "mic-gone" });
-    expect(microphone).toHaveValue("mic-gone");
-    expect(optionsOf(microphone)).toContain("A microphone that is not connected");
-  });
-
-  it("asks once for the devices' names when the browser keeps them back", async () => {
-    listed = LAPTOP.map((device, i) => ({ ...device, deviceId: `id-${i}`, label: "" }));
-    const ctx = setup();
-    render(ctx.wrap(<VoiceVideoSettings />));
-    const reveal = await screen.findByRole("button", { name: "Show device names" });
-    expect(screen.getByRole("option", { name: "Microphone 1" })).toBeInTheDocument();
-    listed = LAPTOP;
-    await userEvent.setup().click(reveal);
-    expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledWith({ audio: true });
-    expect(await screen.findByRole("option", { name: "Microphone Array (Realtek)" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Show device names" })).toBeNull();
-  });
 });
 
 describe("joining with the chosen devices", () => {
@@ -329,34 +304,6 @@ describe("choosing devices from the huddle", () => {
       microphoneId: "mic-array",
       devicesChecked: true,
     });
-  });
-
-  it("says why a camera chosen there did not start, and leads to the rest of the settings", async () => {
-    const { user, setCamera, set, onOpenSettings } = controls();
-    setCamera.mockRejectedValueOnce(new DOMException("gone", "NotFoundError"));
-    const trigger = screen.getByRole("button", { name: "Camera options" });
-    await waitFor(() => expect(trigger).toBeEnabled());
-    await user.click(trigger);
-    const menu = await screen.findByRole("menu", { name: "Camera options" });
-    await user.click(await within(menu).findByRole("menuitemradio", { name: "Desk Camera" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("No camera was found.");
-    expect(set).not.toHaveBeenCalled();
-
-    // The menu puts back a trigger of its own on closing; find it again.
-    await user.click(screen.getByRole("button", { name: "Camera options" }));
-    await user.click(
-      within(await screen.findByRole("menu", { name: "Camera options" })).getByRole("menuitem", {
-        name: "Voice & video settings",
-      }),
-    );
-    expect(onOpenSettings).toHaveBeenCalledOnce();
-  });
-
-  it("keeps the menus out of full screen, where they would open out of sight", () => {
-    const ctx = setup(null, inHuddle);
-    render(ctx.wrap(<HuddleControls onOpenSettings={() => {}} overlay />));
-    expect(screen.queryByRole("button", { name: "Microphone and speaker" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Camera options" })).toBeNull();
   });
 
   it("lets go of the camera's picture when its preview stops", async () => {

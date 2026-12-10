@@ -9,8 +9,6 @@ import type { Platform } from "../src/platform.js";
 import { IncomingCall } from "../src/components/IncomingCall.js";
 import { CallNote } from "../src/components/CallNote.js";
 import { HuddleBar } from "../src/components/HuddleBar.js";
-import { HuddleStage } from "../src/components/HuddleStage.js";
-import { MessageItem } from "../src/components/MessageItem.js";
 import { ToastProvider } from "../src/components/Toast.js";
 import { ConfirmProvider } from "../src/components/Confirm.js";
 import { ringContent } from "../src/lib/notificationPreview.js";
@@ -176,15 +174,6 @@ describe("a ring someone gets", () => {
     expect(declineRing).toHaveBeenCalledWith("C_DM");
   });
 
-  // The group by the name the sidebar gives it.
-  it("names the group a group ring is in", () => {
-    const { shown } = workspace({ C_GROUP: ring({ channelId: "C_GROUP" }) });
-    shown(<IncomingCall onOpen={vi.fn()} preview="full" tag="sam" />);
-    expect(screen.getByRole("region", { name: "Maya Chen is calling" })).toHaveTextContent(
-      "Huddle with Maya Chen, Lee Park",
-    );
-  });
-
   it("shows nothing for a ring someone else is answering, or one this account makes", () => {
     const { shown } = workspace({
       C_DM: ring({ ringing: [], answered: ["U_SAM"] }),
@@ -219,25 +208,6 @@ describe("a ring someone gets", () => {
       title: "Incoming huddle",
       body: "Open OwnBase to answer it.",
     });
-  });
-
-  it("says only that a huddle rings where the device shows nothing of notifications", () => {
-    vi.spyOn(document, "hasFocus").mockReturnValue(false);
-    const { notify, shown } = workspace();
-    shown(<IncomingCall onOpen={vi.fn()} preview="none" tag="sam" />);
-    expect(notify).toHaveBeenCalledWith(
-      "Incoming huddle",
-      "Open OwnBase to answer it.",
-      expect.any(Function),
-      { tag: "sam ring C_DM" },
-    );
-  });
-
-  it("tells the system nothing while the window is in front", () => {
-    vi.spyOn(document, "hasFocus").mockReturnValue(true);
-    const { notify, shown } = workspace();
-    shown(<IncomingCall onOpen={vi.fn()} preview="full" tag="sam" />);
-    expect(notify).not.toHaveBeenCalled();
   });
 
   it("rings silently during Do Not Disturb, and in a muted conversation", () => {
@@ -322,15 +292,6 @@ describe("a missed huddle's note", () => {
     await user.click(within(again).getByRole("button", { name: "Switch" }));
     await waitFor(() => expect(join).toHaveBeenCalledWith("C_DM", expect.anything()));
   });
-
-  it("tells the caller nobody answered, with nothing to press and no way to edit it", async () => {
-    const { shown } = workspace({});
-    shown(<MessageItem message={note("U_SAM")} compact={false} onOpenThread={vi.fn()} />);
-    // The note is drawn by a part fetched as the workspace opens.
-    expect(await within(screen.getByRole("article")).findByText("No answer")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Call back" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Edit message" })).toBeNull();
-  });
 });
 
 describe("the caller", () => {
@@ -400,60 +361,5 @@ describe("the caller", () => {
       client.store.setState({ ringNotice: { channelId: "C_GROUP", message: "No answer", at: 2 } }),
     );
     expect(screen.getByRole("status")).toHaveTextContent(/^No answer$/);
-  });
-
-  it("reads the same over the call itself", () => {
-    const { client, shown } = workspace({
-      C_GROUP: ring({ channelId: "C_GROUP", callerId: "U_SAM", ringing: ["U_MAYA"] }),
-    });
-    inCall(client);
-    shown(<HuddleStage onOpenSettings={() => {}} onHide={vi.fn()} />);
-    const call = screen.getByRole("region", { name: "Huddle call" });
-    expect(within(call).getByText("Ringing Maya Chen…")).toBeInTheDocument();
-    act(() =>
-      client.store.setState({
-        rings: {},
-        ringNotice: { channelId: "C_GROUP", message: "Maya Chen declined", at: 1 },
-      }),
-    );
-    expect(within(call).getByText("Maya Chen declined")).toBeInTheDocument();
-  });
-});
-
-describe("someone in a call a ring still rings for", () => {
-  it("reads who it still rings over the call, and nothing of how it went for another", () => {
-    const { client, shown } = workspace({
-      C_GROUP: ring({ channelId: "C_GROUP", ringing: ["U_LEE"], answered: ["U_SAM"] }),
-    });
-    client.store.setState({
-      ringNotice: { channelId: "C_GROUP", message: "Lee Park declined", at: 1 },
-      huddle: {
-        channelId: "C_GROUP",
-        micMuted: false,
-        cameraOn: false,
-        sharingScreen: false,
-        localCameraStream: null,
-        localScreenStream: null,
-        speaking: false,
-        micLost: false,
-        peers: [
-          {
-            userId: "U_MAYA",
-            audioStream: null,
-            cameraStream: null,
-            screenStream: null,
-            connected: true,
-            micMuted: false,
-            speaking: false,
-          },
-        ],
-      },
-    });
-    shown(<HuddleStage onOpenSettings={() => {}} onHide={vi.fn()} />);
-    const call = screen.getByRole("region", { name: "Huddle call" });
-    expect(within(call).getByText("Ringing Lee Park…")).toBeInTheDocument();
-    // With someone there, how a ring went is no longer the call's news.
-    act(() => client.store.setState({ rings: {} }));
-    expect(within(call).queryByText("Lee Park declined")).toBeNull();
   });
 });

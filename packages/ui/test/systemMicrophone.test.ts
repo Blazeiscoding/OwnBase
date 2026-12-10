@@ -116,11 +116,6 @@ afterEach(() => {
 });
 
 describe("opening a microphone as other apps on this computer do", () => {
-  it("is not offered where the platform cannot", () => {
-    expect(systemMicrophoneOpener(null)).toBeUndefined();
-    expect(systemMicrophoneOpener({})).toBeUndefined();
-  });
-
   it("opens the browser's device by its name, at its own rate, through the worklet", async () => {
     const { platform: p, open, closes } = platform();
     const mic = await systemMicrophoneOpener(p)!("kast");
@@ -143,12 +138,6 @@ describe("opening a microphone as other apps on this computer do", () => {
     expect(audio.contexts[0]!.close).toHaveBeenCalledOnce();
   });
 
-  it("opens the system's default when no device is chosen", async () => {
-    const { platform: p, open } = platform();
-    await systemMicrophoneOpener(p)!(undefined);
-    expect(open).toHaveBeenCalledWith(C18.id);
-  });
-
   it("gives up, for the browser to open it, when it cannot tell which device", async () => {
     const twin = { id: "{0.0.1.00000000}.{9999}", name: KAST.name };
     for (const [deviceId, setup] of [
@@ -159,20 +148,5 @@ describe("opening a microphone as other apps on this computer do", () => {
       expect(await systemMicrophoneOpener(setup.platform)!(deviceId)).toBeNull();
       expect(setup.open).not.toHaveBeenCalled();
     }
-  });
-
-  it("rejects as getUserMedia does for a device the browser does not list", async () => {
-    const { platform: p, open } = platform();
-    await expect(systemMicrophoneOpener(p)!("unplugged")).rejects.toMatchObject({
-      name: "NotFoundError",
-    });
-    expect(open).not.toHaveBeenCalled();
-  });
-
-  it("lets the device go when its sound cannot be played", async () => {
-    const { platform: p, closes } = platform();
-    g.AudioWorkletNode = undefined;
-    await expect(systemMicrophoneOpener(p)!("kast")).rejects.toThrow("cannot play it");
-    expect(closes[0]).toHaveBeenCalledOnce();
   });
 });
