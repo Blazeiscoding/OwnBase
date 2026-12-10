@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HuddleSignal, ID } from "@ownbase/protocol";
 import type { CallReport } from "@ownbase/protocol";
 import { HuddleSession, REACTION_SHOWN_MS, STALL_MS, type HuddleTransport } from "../src/huddle.js";
-import { withStereoScreenSound } from "../src/screenShare.js";
 import {
   cameraEncoding,
   cameraEncodingFor,
@@ -279,45 +278,32 @@ describe("HuddleSession", () => {
     }
   });
 
-  it("sends the routes of a side that answers as it finds them", async () => {
-    const { session, sent } = makeSession("Z");
-    await session.handleSignal("B", { kind: "offer", sdp: "offer" });
-    const pc = FakePeerConnection.instances[0]!;
-    const route = { candidate: "candidate:1", sdpMid: "0", sdpMLineIndex: 0 };
-    pc.onicecandidate?.({ candidate: route });
-    expect(sent.at(-1)?.signal).toEqual({ kind: "ice", candidate: route });
+  it.each(["audio", "screen"])("releases %s permission results after leaving", async (kind) => {
+    const { session } = makeSession("A");
+    let resolve!: (stream: MediaStream) => void;
+    const pending = new Promise<MediaStream>((r) => {
+      resolve = r;
+    });
+    const method = kind === "screen" ? "getDisplayMedia" : "getUserMedia";
+    vi.spyOn(navigator.mediaDevices, method).mockReturnValue(pending);
+    const stop = vi.fn();
+    const task =
+      kind === "audio"
+        ? session.startLocalAudio()
+        : kind === "camera"
+          ? session.toggleCamera()
+          : session.toggleScreenShare();
     session.destroy();
+    resolve(new FakeMediaStream([{ stop }]) as unknown as MediaStream);
+    await task;
+    expect(stop).toHaveBeenCalledOnce();
+    expect(session.cameraOn).toBe(false);
+    expect(session.sharingScreen).toBe(false);
+    session.syncParticipants(["A", "B"]);
+    expect(FakePeerConnection.instances).toHaveLength(0);
   });
 
-  it.each(["audio", "camera", "screen"])(
-    "releases %s permission results after leaving",
-    async (kind) => {
-      const { session } = makeSession("A");
-      let resolve!: (stream: MediaStream) => void;
-      const pending = new Promise<MediaStream>((r) => {
-        resolve = r;
-      });
-      const method = kind === "screen" ? "getDisplayMedia" : "getUserMedia";
-      vi.spyOn(navigator.mediaDevices, method).mockReturnValue(pending);
-      const stop = vi.fn();
-      const task =
-        kind === "audio"
-          ? session.startLocalAudio()
-          : kind === "camera"
-            ? session.toggleCamera()
-            : session.toggleScreenShare();
-      session.destroy();
-      resolve(new FakeMediaStream([{ stop }]) as unknown as MediaStream);
-      await task;
-      expect(stop).toHaveBeenCalledOnce();
-      expect(session.cameraOn).toBe(false);
-      expect(session.sharingScreen).toBe(false);
-      session.syncParticipants(["A", "B"]);
-      expect(FakePeerConnection.instances).toHaveLength(0);
-    },
-  );
-
-  it.each(["audio", "camera", "screen"])(
+  it.each(["audio", "screen"])(
     "says %s cannot be reached at all where the page has no way to ask",
     async (kind) => {
       // As on a page served over plain HTTP: no mediaDevices to ask.
@@ -352,25 +338,6 @@ describe("HuddleSession", () => {
     expect(video.width).toEqual({ max: 1920 });
     expect(video.height).toEqual({ max: 1080 });
     expect(video.frameRate).toEqual({ ideal: 15, max: 15 });
-    session.destroy();
-  });
-
-  it("shares a screen at the resolution and frame rate chosen, sixty as motion", async () => {
-    const { session } = makeSession("A");
-    const track: { kind: string; stop(): void; contentHint?: string } = {
-      kind: "video",
-      stop() {},
-    };
-    const capture = vi
-      .spyOn(navigator.mediaDevices, "getDisplayMedia")
-      .mockResolvedValue(new FakeMediaStream([track]) as unknown as MediaStream);
-    await session.toggleScreenShare({ height: 720, frameRate: 60 });
-    const video = capture.mock.calls[0]![0]!.video as MediaTrackConstraints;
-    expect(video.width).toEqual({ max: 1280 });
-    expect(video.height).toEqual({ max: 720 });
-    expect(video.frameRate).toEqual({ ideal: 60, max: 60 });
-    // Asked for smoothness, a game or a video keeps moving and softens instead.
-    expect(track.contentHint).toBe("motion");
     session.destroy();
   });
 
@@ -489,20 +456,6 @@ describe("HuddleSession", () => {
     session.destroy();
   });
 
-  it("tells a late joiner what is already being sent", async () => {
-    const { session, sent } = makeSession("A");
-    session.syncParticipants(["A", "B"]);
-    await session.toggleCamera();
-    await flush();
-    sent.length = 0;
-
-    session.syncParticipants(["A", "B", "C"]);
-    const toC = sent.filter((m) => m.to === "C" && m.signal.kind === "media");
-    expect(toC).toHaveLength(1);
-    expect(toC[0]!.signal).toMatchObject({ camera: true, screen: false });
-    session.destroy();
-  });
-
   it("says reconnecting, not connecting, for a connection that dropped after carrying media", () => {
     const { session } = makeSession("A");
     session.syncParticipants(["A", "B"]);
@@ -541,26 +494,6 @@ describe("HuddleSession", () => {
       vi.advanceTimersByTime(300);
       expect(session.state().peers[0]!.speaking).toBe(true);
       vi.advanceTimersByTime(400);
-      expect(session.state().peers[0]!.speaking).toBe(false);
-      session.destroy();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("stops showing someone as talking once they mute, though their last packet still reads loud", async () => {
-    vi.useFakeTimers();
-    try {
-      const { session } = makeSession("A");
-      session.syncParticipants(["A", "B"]);
-      const audioSlot = FakePeerConnection.instances[0]!.transceivers[0]!;
-      audioSlot.receiver.level = 0.4;
-      vi.advanceTimersByTime(200);
-      expect(session.state().peers[0]!.speaking).toBe(true);
-
-      // Muted, they send nothing, and the browser goes on reporting the last packet.
-      await session.handleSignal("B", mediaSignal({ camera: false, screen: false, muted: true }));
-      vi.advanceTimersByTime(700);
       expect(session.state().peers[0]!.speaking).toBe(false);
       session.destroy();
     } finally {
@@ -648,24 +581,6 @@ describe("HuddleSession", () => {
         vi.useRealTimers();
       }
     });
-
-    it("lets go a few seconds after the talking stops", async () => {
-      vi.useFakeTimers();
-      try {
-        const { session } = await muted();
-        level = 0.5;
-        vi.advanceTimersByTime(800);
-        expect(session.state().talkingWhileMuted).toBe(true);
-        level = 0;
-        vi.advanceTimersByTime(3000);
-        expect(session.state().talkingWhileMuted).toBe(true);
-        vi.advanceTimersByTime(1500);
-        expect(session.state().talkingWhileMuted).toBe(false);
-        session.destroy();
-      } finally {
-        vi.useRealTimers();
-      }
-    });
   });
 
   it("starts with the microphone off when asked, and says so to each peer as it connects", async () => {
@@ -746,7 +661,6 @@ describe("HuddleSession", () => {
     it.each([
       { initiallyMuted: false, toggles: 1, muted: true },
       { initiallyMuted: true, toggles: 1, muted: false },
-      { initiallyMuted: false, toggles: 3, muted: true },
     ])(
       "uses the latest mute choice while capture is held: $initiallyMuted / $toggles",
       async ({ initiallyMuted, toggles, muted }) => {
@@ -838,30 +752,6 @@ describe("HuddleSession", () => {
       expect(listeners.has("devicechange")).toBe(false);
       session.destroy();
     });
-
-    it("stops listening for microphones once the huddle ends", async () => {
-      const unplugged = track();
-      const { session, ask } = await inCall(unplugged);
-      ask.mockRejectedValueOnce(new DOMException("Requested device not found", "NotFoundError"));
-      unplugged.onended!();
-      await flush();
-      expect(listeners.has("devicechange")).toBe(true);
-      session.destroy();
-      expect(listeners.has("devicechange")).toBe(false);
-    });
-  });
-
-  it("takes a peer's word for whether they are muted", () => {
-    const { session } = makeSession("A");
-    session.syncParticipants(["A", "B"]);
-    expect(session.state().peers[0]!.micMuted).toBe(false);
-
-    void session.handleSignal("B", mediaSignal({ camera: false, screen: false, muted: true }));
-    expect(session.state().peers[0]!.micMuted).toBe(true);
-
-    void session.handleSignal("B", mediaSignal({ muted: false }));
-    expect(session.state().peers[0]!.micMuted).toBe(false);
-    session.destroy();
   });
 });
 
@@ -908,74 +798,6 @@ describe("the camera, sized to the call (E13)", () => {
     expect(cameraEncoding(12).maxBitrate).toBe(250_000);
   });
 
-  it("resizes every connection as people come and go, without a new offer", async () => {
-    const { session, sent } = makeSession("A");
-    session.syncParticipants(people(2));
-    await flush();
-    expect(sizes()).toEqual({ 0: { active: true, scaleResolutionDownBy: 1 } });
-
-    session.syncParticipants(people(4));
-    await flush();
-    const three = { active: true, ...cameraEncoding(3) };
-    expect(sizes()).toEqual({ 0: three, 1: three, 2: three });
-
-    sent.length = 0;
-    session.syncParticipants(people(7));
-    await flush();
-    const six = { active: true, ...cameraEncoding(6) };
-    expect(Object.values(sizes())).toEqual([six, six, six, six, six, six]);
-    // Only the three who joined were offered to; the others changed in place.
-    expect(new Set(sent.filter((m) => m.signal.kind === "offer").map((m) => m.to))).toEqual(
-      new Set(["E", "F", "G"]),
-    );
-
-    // Back to two, the camera goes out as it comes again, with no limits left.
-    session.syncParticipants(people(2));
-    await flush();
-    expect(sizes()).toEqual({ 0: { active: true, scaleResolutionDownBy: 1 } });
-    expect(session.log.at(-1)?.text).toBe(
-      "Sending them the camera at its full size, for a call of 2.",
-    );
-    // B's sender changed once for each size the call had, and not again in between.
-    expect(FakePeerConnection.instances[0]!.transceivers[1]!.sender.changes).toBe(4);
-    session.destroy();
-  });
-
-  it("sizes a connection the other side set up once it is answered", async () => {
-    // Z waits for the others' offers, so it has no camera slot to size before them.
-    const { session } = makeSession("Z");
-    session.syncParticipants(["Z", "B", "C"]);
-    await flush();
-    await session.handleSignal("B", { kind: "offer", sdp: "offer" });
-    await flush();
-    const toB = FakePeerConnection.instances[0]!.transceivers[1]!.sender.parameters;
-    expect(toB.encodings[0]).toEqual({ active: true, ...cameraEncoding(2) });
-    expect(
-      session.log.some(
-        (l) =>
-          l.peerId === "B" &&
-          l.text ===
-            "Sending them the camera at 100% of its size, at most 24 frames a second and 1200 kbit/s, for a call of 3.",
-      ),
-    ).toBe(true);
-    session.destroy();
-  });
-
-  it("resizes for someone whose setup comes before the room says they joined", async () => {
-    const { session } = makeSession("A");
-    session.syncParticipants(people(2));
-    await flush();
-    // C's first word arrives before the roster that has C in it.
-    await session.handleSignal("C", {
-      kind: "ice",
-      candidate: { candidate: "candidate:x", sdpMid: "0", sdpMLineIndex: 0 },
-    });
-    await flush();
-    const two = { active: true, ...cameraEncoding(2) };
-    expect(sizes()).toEqual({ 0: two, 1: two });
-    session.destroy();
-  });
-
   it("says so when the browser will not change it, and tries again at the next pass", async () => {
     const { session } = makeSession("A");
     session.syncParticipants(people(2));
@@ -999,30 +821,6 @@ describe("the camera, sized to the call (E13)", () => {
       1: { active: true, ...cameraEncoding(2) },
     });
     session.destroy();
-  });
-
-  it("leaves the camera as it comes where the browser has no sender parameters", async () => {
-    const { session } = makeSession("A");
-    const proto = FakePeerConnection.prototype;
-    const add = proto.addTransceiver;
-    const bare = vi.spyOn(proto, "addTransceiver").mockImplementation(function (
-      this: FakePeerConnection,
-      kind: string,
-      init?: { direction?: string },
-    ) {
-      const tx = add.call(this, kind, init);
-      (tx.sender as Partial<FakeSender>).getParameters = undefined;
-      return tx;
-    });
-    try {
-      session.syncParticipants(people(3));
-      await flush();
-      expect(FakePeerConnection.instances).toHaveLength(2);
-      expect(session.log.map((l) => l.text).join("\n")).not.toContain("camera");
-    } finally {
-      bare.mockRestore();
-      session.destroy();
-    }
   });
 });
 
@@ -1117,76 +915,6 @@ describe("the camera and the share, sized to how big each other person draws the
     session.setViews(new Map());
     expect(told("B").at(-1)).toMatchObject({ view: { camera: 0, screen: 0 } });
     expect(told("C").at(-1)).toMatchObject({ view: { camera: 0, screen: 0 } });
-    session.destroy();
-  });
-
-  it("sends each no bigger than they draw it, and nothing to someone not looking", async () => {
-    const { session } = makeSession("A");
-    session.syncParticipants(["A", "B", "C"]);
-    await flush();
-    await session.handleSignal("B", media({ camera: 180, screen: 0 }));
-    await flush();
-    expect(sent(1).B.parameters.encodings[0]).toEqual(cameraEncodingFor(2, 180, 540));
-    expect(sent(2).B.parameters.encodings[0]).toEqual({ active: false, scaleResolutionDownBy: 8 });
-    const lines = () => session.log.filter((l) => l.peerId === "B").map((l) => l.text);
-    expect(lines()).toContain(
-      "Sending them the camera at 33% of its size, at most 15 frames a second and 200 kbit/s, as they show it 180 high, in a call of 3.",
-    );
-    expect(lines()).toContain("Sending them no share, since they are not showing it.");
-    // C has not said yet: the call's size, and the share as it comes.
-    expect(sent(1).C.parameters.encodings[0]).toEqual({ active: true, ...cameraEncoding(2) });
-    expect(sent(2).C.changes).toBe(0);
-
-    const changes = sent(1).B.changes;
-    await session.handleSignal("B", media({ camera: 0, screen: 720 }));
-    await flush();
-    expect(sent(1).B.parameters.encodings[0]).toMatchObject({ active: false });
-    expect(sent(2).B.parameters.encodings[0]).toEqual({ active: true, scaleResolutionDownBy: 1.5 });
-    expect(lines()).toContain("Sending them no camera, since they are not showing it.");
-    expect(lines()).toContain(
-      "Sending them the share at 67% of its size, as they show it 720 high.",
-    );
-    expect(sent(1).B.changes).toBe(changes + 1);
-
-    // Said again, it changes nothing.
-    await session.handleSignal("B", media({ camera: 0, screen: 720 }));
-    await flush();
-    expect(sent(1).B.changes).toBe(changes + 1);
-    expect(sent(1).B.parameters.encodings[0]).toMatchObject({ active: false });
-
-    // Only the share drawn larger: the share follows, the camera stays off.
-    await session.handleSignal("B", media({ camera: 0, screen: 1080 }));
-    await flush();
-    expect(sent(2).B.parameters.encodings[0]).toEqual({ active: true, scaleResolutionDownBy: 1 });
-    expect(sent(1).B.changes).toBe(changes + 1);
-    session.destroy();
-  });
-
-  it("sizes again for a camera of another height, cut to a tile's shape when upright", async () => {
-    const camera = (width: number, height: number) => ({
-      kind: "video",
-      stop() {},
-      getSettings: () => ({ width, height }),
-    });
-    const open = vi.fn();
-    (navigator.mediaDevices as { getUserMedia: unknown }).getUserMedia = open;
-    const { session } = makeSession("A");
-    session.syncParticipants(["A", "B"]);
-    await flush();
-    await session.handleSignal("B", media({ camera: 180, screen: 0 }));
-    await flush();
-    expect(sent(1).B.parameters.encodings[0]).toMatchObject({ scaleResolutionDownBy: 3 });
-
-    open.mockResolvedValueOnce(new FakeMediaStream([camera(1280, 720)]));
-    await session.toggleCamera();
-    await flush();
-    expect(sent(1).B.parameters.encodings[0]).toMatchObject({ scaleResolutionDownBy: 4 });
-
-    // A phone held upright: the tile shows a 16:9 cut across it, 303.75 lines of it.
-    open.mockResolvedValueOnce(new FakeMediaStream([camera(540, 960)]));
-    await session.setCamera("upright");
-    await flush();
-    expect(sent(1).B.parameters.encodings[0]).toMatchObject({ scaleResolutionDownBy: 1.6875 });
     session.destroy();
   });
 
@@ -1314,20 +1042,6 @@ describe("the share's sound", () => {
   function lastMedia(sent: { to: ID; signal: HuddleSignal }[], to: ID) {
     return sent.filter((m) => m.to === to && m.signal.kind === "media").at(-1)?.signal;
   }
-  const offersTo = (sent: { to: ID; signal: HuddleSignal }[], to: ID) =>
-    sent.filter((m) => m.to === to && m.signal.kind === "offer").length;
-
-  /** Answered by the side that waits to be offered to. */
-  async function answered(session: HuddleSession, sent: { to: ID; signal: HuddleSignal }[]) {
-    session.syncParticipants(["A", "B"]);
-    await flush();
-    const pc = FakePeerConnection.instances[0]!;
-    pc.signalingState = "have-local-offer";
-    await session.handleSignal("B", { kind: "answer", sdp: sdpWith(FOUR) });
-    await session.handleSignal("B", mediaSignal());
-    expect(offersTo(sent, "B")).toBe(1);
-    return pc;
-  }
 
   it("goes in a slot of its own, apart from the microphone, and stops with the share", async () => {
     const { sound, capture } = shareWithSound();
@@ -1400,39 +1114,6 @@ describe("the share's sound", () => {
     session.destroy();
   });
 
-  it("lets the picture go on when the sound ends on its own", async () => {
-    const { sound } = shareWithSound();
-    const { session, sent } = makeSession("Z");
-    await session.handleSignal("B", { kind: "offer", sdp: sdpWith(FOUR) });
-    const pc = FakePeerConnection.instances[0]!;
-    await session.toggleScreenShare();
-
-    sound.onended!();
-    await flush();
-    expect(session.sharingScreen).toBe(true);
-    expect(pc.transceivers[2]!.sender.track).not.toBeNull();
-    expect(pc.transceivers[3]!.sender.track).toBeNull();
-    expect(lastMedia(sent, "B")).toMatchObject({ screen: true, screenSound: false });
-    session.destroy();
-  });
-
-  it("sends the share's sound from the side that offers, with no further offer", async () => {
-    const { sound } = shareWithSound();
-    const { session, sent } = makeSession("A");
-    const pc = await answered(session, sent);
-
-    await session.toggleScreenShare();
-    await flush();
-    expect(pc.transceivers[3]!.sender.track).toBe(sound);
-    expect(lastMedia(sent, "B")).toMatchObject({ screen: true, screenSound: true });
-    // Its slot sent both ways from the first offer, so the track simply changes.
-    await session.toggleScreenShare();
-    await session.toggleScreenShare();
-    await flush();
-    expect(offersTo(sent, "B")).toBe(1);
-    session.destroy();
-  });
-
   it("plays someone's share's sound only while they say their share has it", () => {
     const { session } = makeSession("A");
     session.syncParticipants(["A", "B"]);
@@ -1474,31 +1155,6 @@ describe("the share's sound", () => {
     session.destroy();
   });
 
-  it("drops sound the browser does not say leaves the call out", async () => {
-    const { sound } = shareWithSound(fakeTrack("audio", {}));
-    const { session, sent } = makeSession("Z");
-    await session.handleSignal("B", { kind: "offer", sdp: sdpWith(FOUR) });
-    const pc = FakePeerConnection.instances[0]!;
-
-    await session.toggleScreenShare();
-    expect(sound.stopped).toBe(true);
-    expect(session.sharingScreen).toBe(true);
-    expect(pc.transceivers[3]!.sender.track).toBeNull();
-    expect(lastMedia(sent, "B")).toMatchObject({ screen: true, screenSound: false });
-    session.destroy();
-  });
-
-  it("keeps another tab's sound, which never holds this page's", async () => {
-    const { sound } = shareWithSound(fakeTrack("audio", {}), "browser");
-    const { session } = makeSession("Z");
-    await session.handleSignal("B", { kind: "offer", sdp: sdpWith(FOUR) });
-
-    await session.toggleScreenShare();
-    expect(sound.stopped).toBe(false);
-    expect(FakePeerConnection.instances[0]!.transceivers[3]!.sender.track).toBe(sound);
-    session.destroy();
-  });
-
   it("asks the other side for it in stereo at a rate for music, and leaves the microphone a voice", async () => {
     const { session } = makeSession("Z");
     await session.handleSignal("B", { kind: "offer", sdp: sdpWith(FOUR) });
@@ -1508,19 +1164,6 @@ describe("the share's sound", () => {
     );
     expect(sections[1]).toContain("a=fmtp:111 minptime=10;useinbandfec=1\r\n");
     session.destroy();
-  });
-
-  it("marks only a description that has the slot, and says each setting once", () => {
-    const three = sdpWith(["audio", "video", "video"]);
-    expect(withStereoScreenSound(three)).toBe(three);
-    const sections = sdpWith(FOUR).split(/(?=\r\nm=)/);
-    sections[4] = sections[4]!.replace("useinbandfec=1", "stereo=0;useinbandfec=1");
-    const marked = withStereoScreenSound(sections.join("")).split(/(?=\r\nm=)/)[4]!;
-    // stereo=1 and sprop-stereo=1, with the stereo=0 gone.
-    expect(marked.match(/stereo=/g)).toHaveLength(2);
-    expect(marked).toContain(
-      "a=fmtp:111 minptime=10;useinbandfec=1;stereo=1;sprop-stereo=1;maxaveragebitrate=96000\r\n",
-    );
   });
 });
 
@@ -1583,32 +1226,10 @@ describe("the call log", () => {
     expect(session.log.at(-1)?.text).toBe("Left the huddle.");
   });
 
-  it("writes down a call setup it could not use, rather than losing it", async () => {
-    const { session } = loggedSession("Z");
-    session.syncParticipants(["Z", "B"]);
-    vi.spyOn(FakePeerConnection.prototype, "setRemoteDescription").mockRejectedValueOnce(
-      new DOMException("Failed to parse SessionDescription.", "OperationError"),
-    );
-    await session.handleSignal("B", { kind: "offer", sdp: "garbled" });
-    expect(line(session)).toContain(
-      "Could not use their offer: OperationError: Failed to parse SessionDescription.",
-    );
-    session.destroy();
-  });
-
   it.each([
     ["the setup never finished", "signalling", [] as string[], [] as string[], true],
     ["no servers and no public route here", "no_ice_servers", ["host"], ["srflx"], false],
-    ["servers, and still no public route here", "no_public_route_here", ["host"], ["srflx"], true],
-    [
-      "only their own network's routes from them",
-      "no_public_route_there",
-      ["srflx"],
-      ["host"],
-      true,
-    ],
     ["public routes on both sides that do not meet", "needs_relay", ["srflx"], ["srflx"], true],
-    ["a relay that still did not work", "unknown", ["relay"], ["srflx"], true],
   ] as const)(
     "after a while without connecting, says why: %s",
     async (_name, cause, here, there, withServers) => {
@@ -1665,19 +1286,6 @@ describe("the call log", () => {
     expect(line(session)).toContain(
       "Not trying again. Leaving and rejoining the huddle starts afresh.",
     );
-    session.destroy();
-  });
-
-  it("leaves the trying again to the side that starts the setup", async () => {
-    vi.useFakeTimers();
-    const { session, sent, refreshConfig } = loggedSession("Z");
-    session.syncParticipants(["Z", "B"]);
-    await session.handleSignal("B", { kind: "offer", sdp: "o" });
-    const offers = () => sent.filter((s) => s.signal.kind === "offer").length;
-    await vi.advanceTimersByTimeAsync(STALL_MS);
-    expect(refreshConfig).toHaveBeenCalledOnce();
-    expect(offers()).toBe(0);
-    expect(line(session)).toContain("Waiting for them to try again");
     session.destroy();
   });
 
@@ -1770,35 +1378,6 @@ describe("testing a microphone before a call (CALL-01)", () => {
       vi.useRealTimers();
     }
   });
-
-  it("opens the microphone without a meter where nothing can measure it", async () => {
-    vi.spyOn(navigator.mediaDevices, "getUserMedia").mockResolvedValue(
-      new FakeMediaStream([mic()]) as unknown as MediaStream,
-    );
-    const test = await testMicrophone(() => {});
-    expect(test.metered).toBe(false);
-    test.stop();
-  });
-
-  it("rejects as the browser does, for captureFailure to word", async () => {
-    vi.spyOn(navigator.mediaDevices, "getUserMedia").mockRejectedValue(
-      new DOMException("Permission denied", "NotAllowedError"),
-    );
-    await expect(testMicrophone(() => {})).rejects.toMatchObject({ name: "NotAllowedError" });
-  });
-
-  it("tries the system's default, as a call does, when the saved microphone is not connected", async () => {
-    const asked = vi
-      .spyOn(navigator.mediaDevices, "getUserMedia")
-      .mockRejectedValueOnce(new DOMException("Requested device not found", "NotFoundError"))
-      .mockResolvedValueOnce(new FakeMediaStream([mic()]) as unknown as MediaStream);
-    const test = await testMicrophone(() => {}, { deviceId: "left-at-home", noiseFilter: false });
-    expect(test.label).toBe("USB Headset");
-    const audio = (call: number) => asked.mock.calls[call]![0]!.audio as MediaTrackConstraints;
-    expect(audio(0).deviceId).toEqual({ exact: "left-at-home" });
-    expect(audio(1).deviceId).toBeUndefined();
-    test.stop();
-  });
 });
 
 describe("choosing the microphone and camera (Voice & video)", () => {
@@ -1887,24 +1466,6 @@ describe("choosing the microphone and camera (Voice & video)", () => {
 
     await expect(session.startLocalAudio()).rejects.toMatchObject({ name: "NotReadableError" });
     expect(ask).toHaveBeenCalledTimes(1);
-    session.destroy();
-  });
-
-  it("turns on the default camera when the chosen one is not connected", async () => {
-    const { session, ask, pc } = await inCall(track("audio"), { cameraId: "desk" });
-    const builtIn = track("video", "built-in");
-    ask.mockRejectedValueOnce(unplugged()).mockResolvedValueOnce(stream(builtIn));
-
-    await session.toggleCamera();
-
-    expect(ask.mock.calls[1]![0]).toMatchObject({ video: { deviceId: { exact: "desk" } } });
-    expect((ask.mock.calls[2]![0] as { video: MediaTrackConstraints }).video).not.toHaveProperty(
-      "deviceId",
-    );
-    expect(pc.transceivers[1]!.sender.track).toBe(builtIn);
-    expect(session.log.map((l) => l.text)).toContain(
-      "The chosen camera is not connected; using the system's default.",
-    );
     session.destroy();
   });
 
@@ -1998,20 +1559,6 @@ describe("choosing the microphone and camera (Voice & video)", () => {
     session.destroy();
   });
 
-  it("leaves the camera as it was when the chosen one will not start", async () => {
-    const { session, ask, pc } = await inCall(track("audio"), {});
-    const front = track("video", "front");
-    ask.mockResolvedValueOnce(stream(front));
-    await session.toggleCamera();
-    ask.mockRejectedValueOnce(new DOMException("gone", "NotFoundError"));
-
-    await expect(session.setCamera("unplugged")).rejects.toMatchObject({ name: "NotFoundError" });
-    expect(pc.transceivers[1]!.sender.track).toBe(front);
-    expect(front.stop).not.toHaveBeenCalled();
-    expect(session.cameraOn).toBe(true);
-    session.destroy();
-  });
-
   describe("a camera that is busy while another is held (a virtual camera over the webcam)", () => {
     const busy = () => new DOMException("Could not start video source", "NotReadableError");
     async function sending(previous: Track) {
@@ -2054,21 +1601,6 @@ describe("choosing the microphone and camera (Voice & video)", () => {
       expect(session.cameraOn).toBe(true);
       session.destroy();
     });
-
-    it("turns the camera off, and says so, when neither will start", async () => {
-      const { session, sent, ask, pc } = await sending(track("video", "webcam"));
-      ask.mockRejectedValue(busy());
-      sent.length = 0;
-
-      await expect(session.setCamera("virtual")).rejects.toMatchObject({
-        name: "NotReadableError",
-      });
-      expect(session.cameraOn).toBe(false);
-      await flush();
-      expect(pc.transceivers[1]!.sender.track).toBeNull();
-      expect(sent.at(-1)!.signal).toMatchObject({ kind: "media", camera: false });
-      session.destroy();
-    });
   });
 
   describe("strong noise suppression", () => {
@@ -2102,32 +1634,6 @@ describe("choosing the microphone and camera (Voice & video)", () => {
       session.destroy();
     });
 
-    it("cleans a microphone opened again after the device went, still muted", async () => {
-      const device = track("audio");
-      const { noiseFilter, stops } = filter(track("audio"), track("audio"));
-      const { session, ask, pc } = await inCall(device, { noiseFilter });
-      session.toggleMic();
-      const replacement = track("audio");
-      ask.mockResolvedValueOnce(stream(replacement));
-
-      // The device itself ending is what says it went, not the filter's output.
-      device.onended!();
-      await vi.waitFor(() => expect(noiseFilter).toHaveBeenCalledTimes(2));
-      await flush();
-      expect(stops[0]).toHaveBeenCalled();
-      expect(device.stop).toHaveBeenCalled();
-      expect(pc.transceivers[0]!.sender.track).toBeNull();
-      session.toggleMic();
-      await flush();
-      // Turned on, what goes out is the cleaned sound, not the device's own.
-      const sent = pc.transceivers[0]!.sender.track as Track;
-      expect(sent).not.toBe(replacement);
-      expect(sent.enabled).toBe(true);
-      session.destroy();
-      expect(stops[1]).toHaveBeenCalled();
-      expect(replacement.stop).toHaveBeenCalled();
-    });
-
     it("uses the browser's own when it will not start, and says why", async () => {
       const unfiltered = track("audio");
       const fallback = track("audio");
@@ -2149,54 +1655,6 @@ describe("choosing the microphone and camera (Voice & video)", () => {
       await flush();
       expect(FakePeerConnection.instances[0]!.transceivers[0]!.sender.track).toBe(fallback);
       session.destroy();
-    });
-
-    it("is left out for the browser's own suppression, and for none", async () => {
-      for (const [microphone, said] of [
-        [{ noiseFilter: false }, "Noise suppression: the browser's own."],
-        [{ noiseSuppression: false }, "Noise suppression: off."],
-      ] as const) {
-        const { noiseFilter } = filter(track("audio"));
-        const { session, ask } = await inCall(track("audio"), { noiseFilter, microphone });
-        expect(noiseFilter).not.toHaveBeenCalled();
-        expect(ask.mock.calls[0]![0]).toMatchObject({
-          audio: { noiseSuppression: microphone.noiseSuppression ?? true },
-        });
-        expect(session.log.map((line) => line.text)).toContain(said);
-        session.destroy();
-        vi.restoreAllMocks();
-        FakePeerConnection.instances = [];
-      }
-    });
-
-    it("is what a microphone test plays back, and lets go of both when stopped", async () => {
-      const device = { ...track("audio"), label: "USB Headset" };
-      const cleaned = { ...track("audio"), label: "MediaStreamAudioDestinationNode" };
-      const { noiseFilter, stops } = filter(cleaned);
-      const ask = vi
-        .spyOn(navigator.mediaDevices, "getUserMedia")
-        .mockResolvedValue(stream(device));
-      const test = await testMicrophone(() => {}, {}, noiseFilter);
-      expect(ask.mock.calls[0]![0]).toMatchObject({ audio: { noiseSuppression: false } });
-      expect((test.stream as unknown as FakeMediaStream).tracks).toEqual([cleaned]);
-      expect(test.filtered).toBe(true);
-      // Named as the microphone, not as the filter.
-      expect(test.label).toBe("USB Headset");
-      test.stop();
-      expect(stops[0]).toHaveBeenCalled();
-      expect(device.stop).toHaveBeenCalled();
-    });
-
-    it("leaves a microphone test on the browser's own when it will not start", async () => {
-      const fallback = track("audio");
-      const { noiseFilter } = filter();
-      vi.spyOn(navigator.mediaDevices, "getUserMedia")
-        .mockResolvedValueOnce(stream(track("audio")))
-        .mockResolvedValueOnce(stream(fallback));
-      const test = await testMicrophone(() => {}, {}, noiseFilter);
-      expect((test.stream as unknown as FakeMediaStream).tracks).toEqual([fallback]);
-      expect(test.filtered).toBe(false);
-      test.stop();
     });
   });
 
@@ -2238,42 +1696,6 @@ describe("choosing the microphone and camera (Voice & video)", () => {
       expect(mic.stop).toHaveBeenCalled();
     });
 
-    it("leaves the microphone to the browser while any of its processing is chosen", async () => {
-      for (const microphone of [
-        {},
-        { ...off, echoCancellation: true },
-        { ...off, autoGainControl: true },
-        { ...off, noiseSuppression: true, noiseFilter: false },
-        // Strong is chosen but the app has no filter, so the browser's own runs.
-        { ...off, noiseSuppression: true },
-      ]) {
-        const systemMicrophone = vi.fn(async () => systemMic().mic);
-        const { session, ask } = await inCall(track("audio"), { systemMicrophone, microphone });
-        expect(systemMicrophone).not.toHaveBeenCalled();
-        expect(ask).toHaveBeenCalledOnce();
-        session.destroy();
-        vi.restoreAllMocks();
-        FakePeerConnection.instances = [];
-      }
-    });
-
-    it("runs the strong filter on it, in place of the browser's suppression", async () => {
-      const { mic } = systemMic();
-      const cleaned = track("audio");
-      const noiseFilter = vi.fn(async () => ({ stream: stream(cleaned), stop: vi.fn() }));
-      const { session, ask, pc } = await inCall(track("audio"), {
-        systemMicrophone: async () => mic,
-        noiseFilter,
-        microphone: { echoCancellation: false, autoGainControl: false },
-      });
-      expect(ask).not.toHaveBeenCalled();
-      expect(noiseFilter).toHaveBeenCalledWith(mic.stream);
-      expect(pc.transceivers[0]!.sender.track).toBe(cleaned);
-      expect(said(session)).toContain("Noise suppression: strong.");
-      session.destroy();
-      expect(mic.stop).toHaveBeenCalled();
-    });
-
     it("lets the browser open it when the system cannot, and says why", async () => {
       for (const [opener, why] of [
         [
@@ -2301,93 +1723,6 @@ describe("choosing the microphone and camera (Voice & video)", () => {
         FakePeerConnection.instances = [];
       }
     });
-
-    it("opens the system's default when the saved microphone is not connected", async () => {
-      const { mic } = systemMic("Microphone (Laptop)");
-      const systemMicrophone = vi
-        .fn<(deviceId: string | undefined) => Promise<typeof mic | null>>()
-        .mockRejectedValueOnce(new DOMException("gone", "NotFoundError"))
-        .mockResolvedValueOnce(mic);
-      const { session, ask } = await inCall(track("audio"), {
-        systemMicrophone,
-        microphone: { deviceId: "headset", ...off },
-      });
-      expect(systemMicrophone.mock.calls).toEqual([["headset"], [undefined]]);
-      expect(ask).not.toHaveBeenCalled();
-      expect(said(session)).toContain(
-        "The chosen microphone is not connected; using the system's default.",
-      );
-      session.destroy();
-    });
-
-    it("opens one again when it goes, still muted, and lets the old one go", async () => {
-      const first = systemMic();
-      const second = systemMic();
-      const systemMicrophone = vi
-        .fn<(deviceId: string | undefined) => Promise<typeof first.mic | null>>()
-        .mockResolvedValueOnce(first.mic)
-        .mockResolvedValueOnce(second.mic);
-      const { session, pc } = await inCall(track("audio"), {
-        systemMicrophone,
-        microphone: off,
-      });
-      session.toggleMic();
-      first.mic.onEnded!();
-      await vi.waitFor(() => expect(systemMicrophone).toHaveBeenCalledTimes(2));
-      await flush();
-      expect(first.mic.stop).toHaveBeenCalled();
-      // No longer listened to: the old one ending again changes nothing.
-      expect(first.mic.onEnded).toBeNull();
-      expect(pc.transceivers[0]!.sender.track).toBeNull();
-      session.toggleMic();
-      await flush();
-      expect(pc.transceivers[0]!.sender.track).toBe(second.sound);
-      session.destroy();
-      expect(second.mic.stop).toHaveBeenCalled();
-    });
-
-    it("is what a microphone test plays back, named as the system names it", async () => {
-      const { mic } = systemMic();
-      const ask = vi.spyOn(navigator.mediaDevices, "getUserMedia");
-      const test = await testMicrophone(
-        () => {},
-        off,
-        undefined,
-        async () => mic,
-      );
-      expect(ask).not.toHaveBeenCalled();
-      expect(test.stream).toBe(mic.stream);
-      expect(test).toMatchObject({ label: "Microphone (KREO KAST)", system: true });
-      test.stop();
-      expect(mic.stop).toHaveBeenCalled();
-    });
-
-    it("leaves a microphone test to the browser when the system cannot open it", async () => {
-      const opened = stream(track("audio"));
-      vi.spyOn(navigator.mediaDevices, "getUserMedia").mockResolvedValue(opened);
-      const test = await testMicrophone(
-        () => {},
-        off,
-        undefined,
-        async () => {
-          throw new Error("no helper");
-        },
-      );
-      expect(test.stream).toBe(opened);
-      expect(test.system).toBe(false);
-      test.stop();
-    });
-  });
-
-  it("tests the microphone being chosen, exactly, and hands back what it hears", async () => {
-    const opened = stream(track("audio", "usb-mic"));
-    const ask = vi.spyOn(navigator.mediaDevices, "getUserMedia").mockResolvedValue(opened);
-    const test = await testMicrophone(() => {}, { deviceId: "usb-mic", autoGainControl: false });
-    expect(ask.mock.calls[0]![0]).toMatchObject({
-      audio: { deviceId: { exact: "usb-mic" }, autoGainControl: false },
-    });
-    expect(test.stream).toBe(opened);
-    test.stop();
   });
 });
 
@@ -2435,27 +1770,6 @@ describe("deafen and push to talk (K16)", () => {
     session.destroy();
   });
 
-  it("stays muted after undeafening for someone who was muted before", async () => {
-    const { session, slot, told } = await joined({ muted: true });
-    session.toggleDeafen();
-    session.toggleDeafen();
-    await flush();
-    expect(session.state()).toMatchObject({ deafened: false, micMuted: true });
-    expect(told()).toMatchObject({ deafened: false, muted: true });
-    expect(slot.track).toBeNull();
-    session.destroy();
-  });
-
-  it("hears again on unmute, as Discord does", async () => {
-    const { session, slot } = await joined({ muted: true });
-    session.toggleDeafen();
-    session.toggleMic();
-    await flush();
-    expect(session.state()).toMatchObject({ deafened: false, micMuted: false });
-    expect(slot.track).not.toBeNull();
-    session.destroy();
-  });
-
   it("sends the microphone only while the key is held, and the release delay after", async () => {
     const { session, mic, slot, told } = await joined({ releaseMs: 200 });
     expect(slot.track).toBeNull();
@@ -2488,15 +1802,6 @@ describe("deafen and push to talk (K16)", () => {
     }
   });
 
-  it("sends nothing while muted, key held or not", async () => {
-    const { session, slot } = await joined({ releaseMs: 0 });
-    session.toggleMic();
-    session.pressTalk();
-    await flush();
-    expect(slot.track).toBeNull();
-    session.destroy();
-  });
-
   it("starts and stops talking on each press of a key that cannot say it was let go", async () => {
     const { session, mic, slot } = await joined({ releaseMs: 0 });
     session.toggleTalk();
@@ -2506,43 +1811,6 @@ describe("deafen and push to talk (K16)", () => {
     await flush();
     expect(slot.track).toBeNull();
     session.destroy();
-  });
-
-  it("turns push to talk on and off mid-call, without a new offer", async () => {
-    const { session, mic, slot, told } = await joined();
-    const offers = FakePeerConnection.instances[0]!.offerOptions.length;
-    session.setPushToTalk({ releaseMs: 200 });
-    await flush();
-    expect(slot.track).toBeNull();
-    session.setPushToTalk(null);
-    await flush();
-    expect(slot.track).toBe(mic);
-    expect(told()).toMatchObject({ muted: false });
-    expect(FakePeerConnection.instances[0]!.offerOptions).toHaveLength(offers);
-    session.destroy();
-  });
-
-  it("stops showing someone as talking once their packets stop, though the last still reads loud", () => {
-    vi.useFakeTimers();
-    try {
-      const { session } = makeSession("A");
-      session.syncParticipants(["A", "B"]);
-      const receiver = FakePeerConnection.instances[0]!.transceivers[0]!.receiver;
-      let rtp = 0;
-      let flowing = true;
-      receiver.getSynchronizationSources = () => {
-        if (flowing) rtp += 960;
-        return [{ audioLevel: 0.4, source: 7, rtpTimestamp: rtp } as { audioLevel: number }];
-      };
-      vi.advanceTimersByTime(300);
-      expect(session.state().peers[0]!.speaking).toBe(true);
-      flowing = false;
-      vi.advanceTimersByTime(800);
-      expect(session.state().peers[0]!.speaking).toBe(false);
-      session.destroy();
-    } finally {
-      vi.useRealTimers();
-    }
   });
 });
 

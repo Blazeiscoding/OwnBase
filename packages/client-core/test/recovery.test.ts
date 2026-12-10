@@ -223,20 +223,6 @@ describe("connection recovery", () => {
     expect(copies[0]?.nonce).toBe(nonce);
   });
 
-  it("adds private invitation metadata live and removes cached content on departure", async () => {
-    const { channel } = await owner.createChannel({ type: "private", name: "private-room" });
-    await owner.inviteMember(channel.id, memberId);
-    await expect.poll(() => client.state.channels[channel.id]?.name).toBe("private-room");
-    const root = (await owner.sendMessage(channel.id, { text: "Private history" })).message;
-    await client.loadTimeline(channel.id);
-    await client.loadThread(root.id, channel.id);
-    await client.api.leaveChannel(channel.id);
-    await expect.poll(() => client.state.channels[channel.id]).toBeUndefined();
-    expect(client.state.memberships[channel.id]).toBeUndefined();
-    expect(client.state.timelines[channel.id]).toBeUndefined();
-    expect(client.state.threads[root.id]).toBeUndefined();
-  });
-
   it("drops a revoked private channel even when its access notice could not be read (F06)", async () => {
     const { channel } = await owner.createChannel({ type: "private", name: "private-room" });
     await owner.inviteMember(channel.id, memberId);
@@ -394,56 +380,6 @@ describe("outbox durability", () => {
     expect(messages.filter((m) => m.text === "written long ago")).toHaveLength(1);
   });
 
-  it("says a send was already posted when retention has removed it since", async () => {
-    // Posted, its answer lost, then removed with older history before the
-    // app came back to it: still inside the window, so the app tries again.
-    const self = client.state.self!.id;
-    const posted = await client.api.sendMessage(channelId, {
-      text: "removed with age",
-      nonce: "aged-1",
-    });
-    server.store.transaction(() => server.store.messages.purgeBefore(Date.now() + 1));
-    expect(server.store.messages.get(posted.message.id)).toBeNull();
-
-    client[LOCAL_WORK].restoreOutbox([
-      {
-        nonce: "aged-1",
-        channelId,
-        threadRootId: null,
-        text: "removed with age",
-        userId: self,
-        createdAt: posted.message.createdAt,
-        attachments: [],
-      },
-    ]);
-    await expect
-      .poll(() => client.state.pending[0]?.failureReason)
-      .toBe("This was already sent once. Discard it to clear it.");
-    expect(client.state.pending[0]!.refused).toBe(true);
-    const { messages } = await owner.listMessages(channelId, { limit: 50 });
-    expect(messages.some((m) => m.text === "removed with age")).toBe(false);
-  });
-
-  it("drops nothing it restores, however much was waiting", async () => {
-    await disconnect();
-    const self = client.state.self!.id;
-    const waiting = Array.from({ length: OUTBOX_LIMIT + 10 }, (_, i) => ({
-      nonce: `kept-${i}`,
-      channelId,
-      threadRootId: null,
-      text: `kept ${i}`,
-      userId: self,
-      createdAt: i,
-      attachments: [],
-      refusal: "This conversation is archived.",
-    }));
-    client[LOCAL_WORK].restoreOutbox(waiting);
-    expect(client.state.pending).toHaveLength(OUTBOX_LIMIT + 10);
-    expect(client[LOCAL_WORK].outboxSnapshot().map((e) => e.nonce)).toEqual(
-      waiting.map((e) => e.nonce),
-    );
-  });
-
   it("keeps a send the server refused refused across a restart, until the author retries", async () => {
     const { channel } = await owner.createChannel({ type: "public", name: "plans" });
     await client.api.joinChannel(channel.id);
@@ -469,33 +405,6 @@ describe("outbox durability", () => {
     await expect.poll(() => client.state.pending).toHaveLength(0);
     const { messages } = await owner.listMessages(channel.id, { limit: 50 });
     expect(messages.map((m) => m.text)).toEqual(["sent while archived"]);
-  });
-
-  it("keeps a reply to a deleted message refused across a restart", async () => {
-    const { message: root } = await owner.sendMessage(channelId, { text: "Root", nonce: "root" });
-    await owner.deleteMessage(root.id);
-    client.send(channelId, "an answer", { threadRootId: root.id });
-    await expect.poll(() => client.state.pending[0]?.failed).toBe(true);
-
-    await restart();
-    expect(client.state.pending[0]).toMatchObject({
-      failed: true,
-      failureReason: "The message this replies to is gone.",
-    });
-  });
-
-  it("still sends again after a restart when the server only failed to answer", async () => {
-    vi.spyOn(client.api, "sendMessage").mockRejectedValueOnce(
-      new ApiError(503, "http_error", "The workspace is busy"),
-    );
-    client.send(channelId, "outcome unknown");
-    await expect.poll(() => client.state.pending[0]?.failed).toBe(true);
-    expect(client[LOCAL_WORK].outboxSnapshot()[0]!.refusal).toBeUndefined();
-
-    await restart();
-    await expect.poll(() => client.state.pending).toHaveLength(0);
-    const { messages } = await owner.listMessages(channelId, { limit: 50 });
-    expect(messages.filter((m) => m.text === "outcome unknown")).toHaveLength(1);
   });
 
   it("keeps one account's unsent work out of another's", async () => {

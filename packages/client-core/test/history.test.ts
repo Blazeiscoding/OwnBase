@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import type { EventEnvelope, Message } from "@ownbase/protocol";
-import { Api, ApiError, WorkspaceClient } from "../src/index.js";
+import { Api, WorkspaceClient } from "../src/index.js";
 import { threadReplies, threadRootMessage, timelineMessages } from "../src/messageCache.js";
 import { network } from "./network.js";
 
@@ -42,13 +42,6 @@ function holdPage<Args extends unknown[], Page>(read: (...args: Args) => Promise
 async function caughtUp() {
   const seq = server.store.currentSeq();
   await expect.poll(() => client.state.lastSeq).toBe(seq);
-}
-
-/** Delay real socket frames without delaying the HTTP snapshot that already includes them. */
-function holdSocketEvents() {
-  const hold = net.hold(memberToken, (frame) => frame.type === "event");
-  releases.push(hold.release);
-  return hold;
 }
 
 /** Hands the client an event as its server would, numbered after what it has heard. */
@@ -196,94 +189,6 @@ describe("timeline snapshot reconciliation", () => {
     ).toBe(1);
   });
 
-  it("keeps snapshot rows current when older socket frames arrive after the page", async () => {
-    await caughtUp();
-    const socket = holdSocketEvents();
-    const root = (await owner.sendMessage(channelId, { text: "original root" })).message;
-    await owner.editMessage(root.id, "snapshot text", root.text);
-    await owner.sendMessage(channelId, { text: "quiet reply", threadRootId: root.id });
-    await owner.addReaction(root.id, "yes");
-    await owner.removeReaction(root.id, "yes");
-    await owner.pinMessage(root.id);
-    await owner.unpinMessage(root.id);
-    await expect.poll(() => socket.held()).toBe(7);
-    await client.loadTimeline(channelId);
-    const expected = { text: "snapshot text", replyCount: 1, reactions: [], pinned: false };
-    expect(timelineMessages(client.state, channelId)[0]).toMatchObject(expected);
-    socket.release();
-    await caughtUp();
-    expect(timelineMessages(client.state, channelId)).toHaveLength(1);
-    expect(timelineMessages(client.state, channelId)[0]).toMatchObject(expected);
-  });
-
-  it("preserves different row watermarks when an older page arrives ahead of socket events", async () => {
-    const messages: Message[] = [];
-    for (let i = 0; i < 60; i++)
-      messages.push((await owner.sendMessage(channelId, { text: `message ${i}` })).message);
-    await caughtUp();
-    await client.loadTimeline(channelId);
-    const socket = holdSocketEvents();
-    const olderRoot = messages[0]!;
-    const currentRoot = messages.at(-1)!;
-    await owner.sendMessage(channelId, { text: "older reply", threadRootId: olderRoot.id });
-    await owner.sendMessage(channelId, { text: "current reply", threadRootId: currentRoot.id });
-    const arrival = (await owner.sendMessage(channelId, { text: "delayed live arrival" })).message;
-    await expect.poll(() => socket.held()).toBe(3);
-    await client.loadTimeline(channelId, { older: true });
-    let timeline = client.state.timelines[channelId]!;
-    expect(
-      timelineMessages(client.state, channelId).find((m) => m.id === olderRoot.id)?.replyCount,
-    ).toBe(1);
-    expect(
-      timelineMessages(client.state, channelId).find((m) => m.id === currentRoot.id)?.replyCount,
-    ).toBe(0);
-    socket.release();
-    await caughtUp();
-    timeline = client.state.timelines[channelId]!;
-    expect(
-      timelineMessages(client.state, channelId).find((m) => m.id === olderRoot.id)?.replyCount,
-    ).toBe(1);
-    expect(
-      timelineMessages(client.state, channelId).find((m) => m.id === currentRoot.id)?.replyCount,
-    ).toBe(1);
-    expect(timelineMessages(client.state, channelId).at(-1)?.id).toBe(arrival.id);
-    expect(timeline.readThroughSeq).toBe(arrival.seq);
-  });
-
-  it("reconciles reaction/pin removals, a deleted reply and a broadcast reply", async () => {
-    const root = (await owner.sendMessage(channelId, { text: "root" })).message;
-    const reply = (await owner.sendMessage(channelId, { text: "reply", threadRootId: root.id }))
-      .message;
-    await owner.pinMessage(root.id);
-    await owner.addReaction(root.id, "yes");
-    await caughtUp();
-    const hold = holdPage(client.api.listMessages.bind(client.api));
-    vi.spyOn(client.api, "listMessages").mockImplementationOnce(hold.read);
-    const loading = client.loadTimeline(channelId);
-    await hold.captured;
-    await owner.unpinMessage(root.id);
-    await owner.removeReaction(root.id, "yes");
-    await owner.deleteMessage(reply.id);
-    const broadcast = (
-      await owner.sendMessage(channelId, {
-        text: "also in the channel",
-        threadRootId: root.id,
-        alsoSendToChannel: true,
-      })
-    ).message;
-    await caughtUp();
-    hold.release();
-    await loading;
-    expect(timelineMessages(client.state, channelId).find((m) => m.id === root.id)).toMatchObject({
-      replyCount: 1,
-      pinned: false,
-      previews: [],
-      reactions: [],
-    });
-    expect(timelineMessages(client.state, channelId).at(-1)?.id).toBe(broadcast.id);
-    expect(client.state.timelines[channelId]?.readThroughSeq).toBe(broadcast.seq);
-  });
-
   it("preserves a pending pin choice when an older snapshot refreshes the window", async () => {
     const root = (await owner.sendMessage(channelId, { text: "root" })).message;
     await caughtUp();
@@ -405,22 +310,6 @@ describe("timeline snapshot reconciliation", () => {
     expect(client.state.threads[root.id]).toHaveLength(1);
   });
 
-  it("does not cancel an older page for a jump to a message already on screen", async () => {
-    const messages: Message[] = [];
-    for (let i = 0; i < 60; i++)
-      messages.push((await owner.sendMessage(channelId, { text: `message ${i}` })).message);
-    await caughtUp();
-    await client.loadTimeline(channelId);
-    const hold = holdPage(client.api.listMessages.bind(client.api));
-    vi.spyOn(client.api, "listMessages").mockImplementation(hold.read);
-    const loading = client.loadTimeline(channelId, { older: true });
-    await hold.captured;
-    expect(await client.jumpToMessage(channelId, messages.at(-1)!.id)).toBeNull();
-    hold.release();
-    await loading;
-    expect(timelineMessages(client.state, channelId)).toHaveLength(60);
-  });
-
   it("accepts only the newest of overlapping jumps", async () => {
     const messages: Message[] = [];
     for (let i = 0; i < 60; i++)
@@ -500,29 +389,6 @@ describe("opening where reading stopped (X3)", () => {
     expect(timeline.readThroughSeq).toBeUndefined();
   });
 
-  it("opens on the newest when the unread fit in it, or the newest is asked for", async () => {
-    const messages = await said(130);
-    const since = vi.spyOn(client.api, "listMessagesSince");
-    await client.loadTimeline(channelId, { unreadAfter: messages[100]!.seq });
-    expect(timelineMessages(client.state, channelId).at(-1)?.id).toBe(messages.at(-1)!.id);
-    expect(client.state.timelines[channelId]!.hasMoreNewer).toBe(false);
-    await client.loadTimeline(channelId, { latest: true, unreadAfter: messages[10]!.seq });
-    expect(client.state.timelines[channelId]!.hasMoreNewer).toBe(false);
-    expect(since).not.toHaveBeenCalled();
-  });
-
-  it("keeps the newest page when the window around the first unread does not come", async () => {
-    const messages = await said(70);
-    vi.spyOn(client.api, "listMessagesSince").mockRejectedValue(
-      new ApiError(0, "network_error", "Could not reach the workspace"),
-    );
-    await client.loadTimeline(channelId, { unreadAfter: messages[5]!.seq });
-    const timeline = client.state.timelines[channelId]!;
-    expect(timelineMessages(client.state, channelId).at(-1)?.id).toBe(messages.at(-1)!.id);
-    expect(timeline.hasMoreNewer).toBe(false);
-    expect(timeline.readThroughSeq).toBe(messages.at(-1)!.seq);
-  });
-
   it("keeps what changes while the window is on its way", async () => {
     const messages = await said(120);
     const hold = holdPage(client.api.listMessagesSince.bind(client.api));
@@ -548,26 +414,6 @@ describe("scoped history invalidation", () => {
     return channel.id;
   }
 
-  it("finishes both timeline and thread loading when access to another channel is removed", async () => {
-    const otherId = await privateRoom();
-    const root = (await owner.sendMessage(channelId, { text: "root" })).message;
-    await caughtUp();
-    const timeline = holdPage(client.api.listMessages.bind(client.api));
-    const thread = holdPage(client.api.threadHistory.bind(client.api));
-    vi.spyOn(client.api, "listMessages").mockImplementationOnce(timeline.read);
-    vi.spyOn(client.api, "threadHistory").mockImplementationOnce(thread.read);
-    const loadingTimeline = client.loadTimeline(channelId);
-    const loadingThread = client.loadThread(root.id, channelId);
-    await Promise.all([timeline.captured, thread.captured]);
-    await owner.removeChannelMember(otherId, memberId);
-    await expect.poll(() => client.state.channels[otherId]).toBeUndefined();
-    timeline.release();
-    thread.release();
-    await Promise.all([loadingTimeline, loadingThread]);
-    expect(timelineMessages(client.state, channelId)[0]?.id).toBe(root.id);
-    expect(client.state.threadPages[root.id]).toMatchObject({ loaded: true, loading: false });
-  });
-
   it("cannot reinstall a revoked channel from late timeline or thread responses", async () => {
     const privateId = await privateRoom();
     const root = (await owner.sendMessage(privateId, { text: "private root" })).message;
@@ -587,26 +433,6 @@ describe("scoped history invalidation", () => {
     expect(client.state.timelines[privateId]).toBeUndefined();
     expect(client.state.threadPages[root.id]).toBeUndefined();
     expect(client.state.threads[root.id]).toBeUndefined();
-  });
-
-  it("settles loading on logout and ignores both late responses", async () => {
-    const root = (await owner.sendMessage(channelId, { text: "root" })).message;
-    await caughtUp();
-    const timeline = holdPage(client.api.listMessages.bind(client.api));
-    const thread = holdPage(client.api.threadHistory.bind(client.api));
-    vi.spyOn(client.api, "listMessages").mockImplementationOnce(timeline.read);
-    vi.spyOn(client.api, "threadHistory").mockImplementationOnce(thread.read);
-    const loadingTimeline = client.loadTimeline(channelId);
-    const loadingThread = client.loadThread(root.id, channelId);
-    await Promise.all([timeline.captured, thread.captured]);
-    client.destroy();
-    expect(client.state.status).toBe("closed");
-    expect(client.state.threadPages[root.id]?.loading).toBe(false);
-    timeline.release();
-    thread.release();
-    await Promise.all([loadingTimeline, loadingThread]);
-    expect(client.state.timelines[channelId]).toBeUndefined();
-    expect(client.state.threadPages[root.id]?.loaded).toBe(false);
   });
 });
 

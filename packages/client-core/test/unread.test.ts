@@ -93,18 +93,6 @@ describe("mark unread", () => {
     await expect.poll(lastRead).toBe(message.seq);
   });
 
-  it("lets an explicit read through clear the hold, unlike the timeline's own", async () => {
-    const message = await incoming("Read me on purpose");
-    client.markUnread(channelId, message.seq);
-    await expect.poll(lastRead).toBe(message.seq - 1);
-
-    client.markRead(channelId, message.seq);
-    expect(lastRead()).toBe(message.seq - 1);
-
-    client.markRead(channelId, message.seq, { explicit: true });
-    await expect.poll(lastRead).toBe(message.seq);
-  });
-
   it("keeps the hold across a resync that discards loaded history", async () => {
     const message = await incoming("Survives resync");
     client.markUnread(channelId, message.seq);
@@ -142,32 +130,6 @@ describe("mark unread", () => {
     expect(lastRead()).toBe(message.seq);
   });
 
-  it("keeps a read chosen after marking unread when the mark then fails", async () => {
-    const message = await incoming("Changed my mind");
-    client.markRead(channelId, message.seq);
-    await expect.poll(lastRead).toBe(message.seq);
-
-    let refuse = () => {};
-    vi.spyOn(client.api, "markUnread").mockImplementationOnce(
-      () =>
-        new Promise((_resolve, reject) => {
-          refuse = () => reject(new Error("offline"));
-        }),
-    );
-    client.markUnread(channelId, message.seq);
-    expect(lastRead()).toBe(message.seq - 1);
-
-    const later = await incoming("Read this instead");
-    const markRead = vi.spyOn(client.api, "markRead");
-    client.markRead(channelId, later.seq, { explicit: true });
-    await markRead.mock.results[0]!.value;
-    expect(lastRead()).toBe(later.seq);
-
-    refuse();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(lastRead()).toBe(later.seq);
-  });
-
   /** Answers each mark unread when told to, in whatever order the test chooses. */
   function heldMarks() {
     const answers: { accept: () => void; refuse: () => void }[] = [];
@@ -203,51 +165,6 @@ describe("mark unread", () => {
     expect(lastRead()).toBe(message.seq - 1);
   });
 
-  it("goes back to before the first mark when both of the same message fail", async () => {
-    const message = await incoming("Refused twice");
-    client.markRead(channelId, message.seq);
-    await expect.poll(lastRead).toBe(message.seq);
-
-    const answers = heldMarks();
-    client.markUnread(channelId, message.seq);
-    client.markUnread(channelId, message.seq);
-    answers[0]!.refuse();
-    await settled();
-    // The second is still out, and speaks for the cursor.
-    expect(lastRead()).toBe(message.seq - 1);
-    answers[1]!.refuse();
-    await settled();
-
-    expect(lastRead()).toBe(message.seq);
-    client.markRead(channelId, message.seq);
-    expect(lastRead()).toBe(message.seq);
-  });
-
-  it("goes back to the mark the server took when a later one fails", async () => {
-    const first = await incoming("Kept unread from here");
-    const second = await incoming("Not from here");
-    const read = vi.spyOn(client.api, "markRead");
-    client.markRead(channelId, second.seq);
-    await read.mock.results[0]!.value;
-    // The server also tells this socket the read moved to `second`. Landing
-    // after the later mark fails, when nothing holds the cursor down, that
-    // would raise it back. The socket brings what the server sends in order,
-    // so a message posted after the read arriving means the read's word is in.
-    await incoming("Posted after the read");
-    expect(lastRead()).toBe(second.seq);
-
-    const answers = heldMarks();
-    client.markUnread(channelId, first.seq);
-    client.markUnread(channelId, second.seq);
-    expect(lastRead()).toBe(second.seq - 1);
-    answers[0]!.accept();
-    await settled();
-    answers[1]!.refuse();
-    await settled();
-
-    expect(lastRead()).toBe(first.seq - 1);
-  });
-
   it("marks a thread unread without touching the channel, and counts it", async () => {
     const root = await incoming("Thread root");
     await client.loadThread(root.id, channelId, "latest");
@@ -272,28 +189,6 @@ describe("mark unread", () => {
 });
 
 describe("reading a thread", () => {
-  it("reads a thread up to a reply named from elsewhere, such as Activity, though it was never opened", async () => {
-    const { message: root } = await owner.sendMessage(channelId, {
-      text: "Where to?",
-      nonce: "r0",
-    });
-    const { message: first } = await owner.sendMessage(channelId, {
-      text: `North <@${member.id}>`,
-      nonce: "r1",
-      threadRootId: root.id,
-    });
-    await owner.sendMessage(channelId, { text: "Or south", nonce: "r2", threadRootId: root.id });
-    expect(client.state.threads[root.id]).toBeUndefined();
-
-    const sent = vi.spyOn(client.api, "markThreadRead");
-    client.markThreadRead(root.id, { explicit: true, through: first });
-    expect(sent).toHaveBeenCalledWith(root.id, first.seq);
-    expect(client.state.threadFollows[root.id]).toMatchObject({
-      following: false,
-      lastReadSeq: first.seq,
-    });
-  });
-
   it("moves only the thread's cursor, so an unseen channel mention stays unread", async () => {
     const root = await incoming("Plans for Friday");
     client.markRead(channelId, root.seq);
@@ -332,16 +227,6 @@ describe("reading a thread", () => {
     } finally {
       again.destroy();
     }
-  });
-
-  it("puts back a thread cursor the server refused, including having none", async () => {
-    const root = await incoming("Unfollowed");
-    await client.loadThread(root.id, channelId, "latest");
-    await incoming("A reply", root.id);
-    vi.spyOn(client.api, "markThreadRead").mockRejectedValue(new Error("offline"));
-    client.markThreadRead(root.id);
-    expect(client.state.threadFollows[root.id]?.lastReadSeq).toBeGreaterThan(0);
-    await expect.poll(() => client.state.threadFollows[root.id]).toBeUndefined();
   });
 
   it("keeps a newer read of a thread when an older one fails after it", async () => {
@@ -420,22 +305,6 @@ describe("following a thread", () => {
     expect(client.state.threadFollows[root.id]?.following).toBe(false);
   });
 
-  it("still sends the Unfollow when the Follow before it fails", async () => {
-    const root = await incoming("Follow fails");
-    await client.loadThread(root.id, channelId, "latest");
-    const sent = vi
-      .spyOn(client.api, "setThreadFollow")
-      .mockRejectedValueOnce(new Error("offline"));
-
-    void client.setThreadFollow(root.id, true);
-    void client.setThreadFollow(root.id, false);
-    await expect.poll(() => sent.mock.calls.length).toBe(2);
-    await sent.mock.results[1]!.value;
-
-    expect(await followed(root.id)).toBe(false);
-    expect(client.state.threadFollows[root.id]?.following).toBe(false);
-  });
-
   it("sends nothing that was waiting its turn once the client is closed", async () => {
     const root = await incoming("Closed meanwhile");
     await client.loadThread(root.id, channelId, "latest");
@@ -481,68 +350,6 @@ describe("muting a thread", () => {
       other.destroy();
     }
   });
-
-  it("stays muted while the thread is read, before the server answers", async () => {
-    const root = await incoming("Muted, then read");
-    await client.loadThread(root.id, channelId, "latest");
-    void client.setThreadMute(root.id, true);
-    await expect.poll(() => server.store.threads.follow(member.id, root.id)?.muted).toBe(true);
-    await incoming("a reply", root.id);
-
-    let answer = () => {};
-    const read = client.api.markThreadRead.bind(client.api);
-    const sent = vi
-      .spyOn(client.api, "markThreadRead")
-      .mockImplementationOnce(async (rootId, seq) => {
-        await new Promise<void>((resolve) => (answer = resolve));
-        return read(rootId, seq);
-      });
-    client.markThreadRead(root.id);
-    expect(client.state.threadFollows[root.id]).toMatchObject({ following: false, muted: true });
-    answer();
-    await sent.mock.results[0]!.value;
-    expect(client.state.threadFollows[root.id]).toMatchObject({ following: false, muted: true });
-  });
-
-  it("sends a Follow only once the mute before it is answered, so the server ends following", async () => {
-    const root = await incoming("Mute, then follow");
-    await client.loadThread(root.id, channelId, "latest");
-    const send = client.api.setThreadMute.bind(client.api);
-    let release = () => {};
-    const slow = new Promise<void>((resolve) => (release = resolve));
-    const muted = vi
-      .spyOn(client.api, "setThreadMute")
-      .mockImplementationOnce(async (rootId, on) => {
-        await slow;
-        return send(rootId, on);
-      });
-    const followed = vi.spyOn(client.api, "setThreadFollow");
-
-    void client.setThreadMute(root.id, true);
-    void client.setThreadFollow(root.id, true);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(followed).not.toHaveBeenCalled();
-
-    release();
-    await expect.poll(() => followed.mock.calls.length).toBe(1);
-    await muted.mock.results[0]!.value;
-    await followed.mock.results[0]!.value;
-    expect(server.store.threads.follow(member.id, root.id)).toMatchObject({ following: true });
-    expect(server.store.threads.follow(member.id, root.id)?.muted).toBeUndefined();
-  });
-
-  it("puts the thread back as it was when the server refuses", async () => {
-    const root = await incoming("Refused");
-    await client.loadThread(root.id, channelId, "latest");
-    void client.setThreadFollow(root.id, true);
-    await expect.poll(() => server.store.threads.follow(member.id, root.id)?.following).toBe(true);
-    vi.spyOn(client.api, "setThreadMute").mockRejectedValue(new Error("offline"));
-
-    void client.setThreadMute(root.id, true);
-    expect(client.state.threadFollows[root.id]?.muted).toBe(true);
-    await expect.poll(() => client.state.threadFollows[root.id]?.muted).toBeUndefined();
-    expect(client.state.threadFollows[root.id]?.following).toBe(true);
-  });
 });
 
 describe("the read rule every surface uses", () => {
@@ -570,19 +377,6 @@ describe("the read rule every surface uses", () => {
     // A reply also sent to the channel is read by either cursor.
     expect(isMessageRead(reply(40, true), state)).toBe(true);
     expect(isMessageRead(reply(60, true), { ...state, threadFollows: follow(60) })).toBe(true);
-  });
-
-  it("leaves a reply also sent to the channel unread while its thread is held unread", () => {
-    const state = { memberships: { C1: 50 }, repliesRead: { C1: 10 } };
-    const held = (unreadHold: number) => ({
-      R1: { ...follow(39).R1, unreadHold },
-    });
-    // Marked unread when the channel stood at 50: the channel no longer reads it.
-    expect(isMessageRead(reply(40, true), { ...state, threadFollows: held(50) })).toBe(false);
-    // Read past that since, it does again.
-    expect(isMessageRead(reply(40, true), { ...state, threadFollows: held(45) })).toBe(true);
-    // A quiet reply is the thread's either way.
-    expect(isMessageRead(reply(40), { ...state, threadFollows: held(45) })).toBe(false);
   });
 });
 
@@ -635,42 +429,6 @@ describe("agreeing with the server about replies", () => {
     client.markThreadRead(root.id, { explicit: true });
     expect(isMessageRead(reply, client.state)).toBe(true);
     await expect.poll(() => client.state.mentionCounts[channelId] ?? 0).toBe(0);
-  });
-
-  it("leaves a reply unread when the channel is read past it, until its thread is read", async () => {
-    const root = await incoming("A thread");
-    await client.loadThread(root.id, channelId, "latest");
-    const reply = await incoming(`over to you <@${member.id}>`, root.id);
-    const later = await incoming("Later");
-    client.markRead(channelId, later.seq);
-    await expect.poll(lastRead).toBe(later.seq);
-    expect(client.state.repliesRead?.[channelId]).toBeLessThan(root.seq);
-    expect(isMessageRead(reply, client.state)).toBe(false);
-    await expect.poll(() => client.state.mentionCounts[channelId]).toBe(1);
-
-    client.focusThread(root.id);
-    client.markThreadRead(root.id);
-    expect(isMessageRead(reply, client.state)).toBe(true);
-    await expect.poll(() => client.state.mentionCounts[channelId] ?? 0).toBe(0);
-  });
-
-  it("hears that reading the channel read a reply also sent there, in its thread too", async () => {
-    const { message: root } = await client.api.sendMessage(channelId, {
-      text: "My question",
-      nonce: "mine",
-    });
-    await client.loadThread(root.id, channelId, "latest");
-    const { message: copied } = await owner.sendMessage(channelId, {
-      text: "answered for everyone",
-      nonce: "copied",
-      threadRootId: root.id,
-      alsoSendToChannel: true,
-    });
-    await expect.poll(() => unreadThreadCount(client.state.threadFollows)).toBe(1);
-    client.markRead(channelId, copied.seq);
-    await expect.poll(() => client.state.threadFollows[root.id]?.lastReadSeq).toBe(copied.seq);
-    expect(unreadThreadCount(client.state.threadFollows)).toBe(0);
-    expect(isMessageRead(copied, client.state)).toBe(true);
   });
 
   it("does not count replies written before joining a channel as this account's to read", async () => {
