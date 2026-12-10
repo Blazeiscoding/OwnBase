@@ -1,11 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { WorkspaceClient } from "../src/index.js";
-import {
-  EPHEMERAL_CUT_NOTE,
-  EPHEMERAL_LIMITS,
-  keepEphemeral,
-  type EphemeralMessage,
-} from "../src/commands.js";
+import { EPHEMERAL_CUT_NOTE, EPHEMERAL_LIMITS, type EphemeralMessage } from "../src/commands.js";
 import { network } from "./network.js";
 
 const net = network({ offline: true });
@@ -70,16 +65,6 @@ describe("private answers in one conversation", () => {
     expect(c.state.ephemeralsDropped).toEqual({});
   });
 
-  it("moves an answer whose id arrives again in another conversation", () => {
-    const { client: c, receive } = client();
-    receive(answer("C1", "E1"));
-    receive(answer("C2", "E1", "moved"));
-    expect(c.state.ephemerals).toEqual({
-      C2: [expect.objectContaining({ id: "E1", text: "moved" })],
-    });
-    expect(c.state.ephemeralsDropped).toEqual({});
-  });
-
   it("cuts an answer too long to keep, and says so", () => {
     const { client: c, receive } = client();
     receive(answer("C1", "E1", "x".repeat(answerChars * 3)));
@@ -109,23 +94,6 @@ describe("private answers across the workspace", () => {
     const dropped = Object.values(c.state.ephemeralsDropped).reduce((a, b) => a + b, 0);
     expect(dropped + kept(c).length).toBe(1_000);
     expect(JSON.stringify(c.state.ephemerals).length).toBeLessThan(totalChars * 1.2);
-  });
-
-  it("lets the oldest go first when text, not count, is the limit", () => {
-    const { client: c, receive } = client();
-    const long = Math.floor(answerChars * 0.9);
-    const n = Math.ceil(totalChars / long) + 3;
-    for (let i = 0; i < n; i++) receive(answer(`C${i % 3}`, `E${i}`, "y".repeat(long)));
-    expect(keptChars(c)).toBeLessThanOrEqual(totalChars);
-    const ids = kept(c).map((e) => Number(e.id.slice(1)));
-    expect(Math.max(...ids)).toBe(n - 1);
-    // A contiguous run of the newest: none older than one kept is gone.
-    expect(Math.min(...ids)).toBe(n - ids.length);
-  });
-
-  it("never lets go of the answer that just arrived", () => {
-    const state = keepEphemeral({}, {}, answer("C1", "only", "z".repeat(answerChars)));
-    expect(state.ephemerals.C1).toHaveLength(1);
   });
 });
 

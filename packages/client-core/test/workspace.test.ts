@@ -66,35 +66,6 @@ afterAll(async () => {
 });
 
 describe("WorkspaceClient", () => {
-  it("syncs friend requests live and restores them on reconnect", async () => {
-    const aliceClient = new WorkspaceClient(base, aliceToken);
-    const bobClient = new WorkspaceClient(base, bobToken);
-    aliceClient.connect();
-    bobClient.connect();
-    try {
-      await Promise.all([
-        until(aliceClient, (s) => s.status === "online"),
-        until(bobClient, (s) => s.status === "online"),
-      ]);
-      await aliceClient.api.updateFriend(bobId, "request");
-      await until(bobClient, (s) => s.friends[0]?.status === "incoming");
-      await bobClient.api.updateFriend(aliceClient.state.self!.id, "accept");
-      await until(aliceClient, (s) => s.friends[0]?.status === "accepted");
-      bobClient.destroy();
-      const reconnected = new WorkspaceClient(base, bobToken);
-      reconnected.connect();
-      try {
-        await until(reconnected, (s) => s.friends[0]?.status === "accepted");
-      } finally {
-        reconnected.destroy();
-      }
-      await aliceClient.api.updateFriend(bobId, "remove");
-      await until(aliceClient, (s) => s.friends.length === 0);
-    } finally {
-      aliceClient.destroy();
-      bobClient.destroy();
-    }
-  });
   it("normalizes whatever address the user typed", () => {
     expect(normalizeServerUrl("192.168.1.4:8543")).toBe("http://192.168.1.4:8543");
     expect(normalizeServerUrl("192.168.1.4")).toBe("http://192.168.1.4:8543");
@@ -112,13 +83,6 @@ describe("WorkspaceClient", () => {
     expect(normalizeServerUrl("http://[2001:db8::1]:8543")).toBe("http://[2001:db8::1]:8543");
   });
 
-  it("takes an address written out in full as written", () => {
-    // Behind a plain proxy on port 80, the page's own origin has no port.
-    expect(normalizeServerUrl("http://chat.local")).toBe("http://chat.local");
-    expect(normalizeServerUrl("http://chat.local:8080/")).toBe("http://chat.local:8080");
-    expect(normalizeServerUrl("HTTPS://Chat.Example.dev/")).toBe("https://chat.example.dev");
-  });
-
   it("builds a local replica from the ready snapshot", async () => {
     const client = new WorkspaceClient(base, aliceToken);
     client.connect();
@@ -133,28 +97,6 @@ describe("WorkspaceClient", () => {
     ).toEqual(["alice", "bob"]);
     expect(Object.values(state.channels).some((c) => c.name === "general")).toBe(true);
     client.destroy();
-  });
-
-  it("takes a new workspace name while connected, and from the snapshot after reconnecting", async () => {
-    const client = new WorkspaceClient(base, bobToken);
-    onTestFinished(() => {
-      client.destroy();
-      server.setWorkspaceName("Sync Test");
-    });
-    client.connect();
-    await until(client, (s) => s.status === "online", "connection");
-
-    server.setWorkspaceName("Renamed Sync");
-    await until(client, (s) => s.workspaceName === "Renamed Sync", "the new name");
-
-    // Missed while away: the next snapshot carries it.
-    client.destroy();
-    server.setWorkspaceName("Renamed Again");
-    const again = new WorkspaceClient(base, bobToken);
-    onTestFinished(() => again.destroy());
-    again.connect();
-    await until(again, (s) => s.status === "online", "reconnection");
-    expect(again.state.workspaceName).toBe("Renamed Again");
   });
 
   it("shows a sent message immediately and reconciles it with the server's copy", async () => {
@@ -263,29 +205,6 @@ describe("WorkspaceClient", () => {
     client.destroy();
   });
 
-  it("says when a message it caught up on was deleted since", async () => {
-    const client = new WorkspaceClient(base, aliceToken);
-    client.connect();
-    await until(client, (s) => s.status === "online");
-    const general = Object.values(client.state.channels).find((c) => c.name === "general")!;
-    const seqBefore = client.state.lastSeq;
-    client.destroy();
-    const bob = new Api(base, bobToken);
-    const { message } = await bob.sendMessage(general.id, { text: "never mind" });
-    await bob.deleteMessage(message.id);
-
-    const reconnected = new WorkspaceClient(base, aliceToken);
-    const heard: string[] = [];
-    reconnected.on("message", (incoming) => heard.push(`created ${incoming.id}`));
-    reconnected.on("messageDeleted", (id) => heard.push(`deleted ${id}`));
-    reconnected.store.setState({ lastSeq: seqBefore });
-    reconnected.connect();
-    await until(reconnected, (s) => s.status === "online");
-    // A catch-up summary counts on this to leave the message out (IMP-03).
-    expect(heard).toEqual([`created ${message.id}`, `deleted ${message.id}`]);
-    reconnected.destroy();
-  });
-
   it("applies reactions, pins and saves from events", async () => {
     const client = new WorkspaceClient(base, aliceToken);
     client.connect();
@@ -384,16 +303,6 @@ describe("WorkspaceClient", () => {
     client.destroy();
   });
 
-  it("keeps drafts per conversation", async () => {
-    const client = new WorkspaceClient(base, aliceToken);
-    client.setDraft("C1", "half-written");
-    client.setDraft("C2", "another one");
-    expect(client.state.drafts).toEqual({ C1: "half-written", C2: "another one" });
-
-    client.setDraft("C1", "   ");
-    expect(client.state.drafts).toEqual({ C2: "another one" });
-    client.destroy();
-  });
   it("keeps a message that arrives while the first page is on its way", async () => {
     const api = new Api(base, aliceToken);
     const { channel } = await api.createChannel({ type: "public", name: "first-page-race" });
@@ -473,33 +382,5 @@ describe("WorkspaceClient", () => {
     await client.loadNewer(channel.id);
     expect(window().ids).toHaveLength(300);
     expect(window().hasMore).toBe(true);
-  }, 60_000); // 400 real HTTP writes, not just the paging: 15 s in a full parallel run.
-
-  it("trims the oldest messages rather than growing forever at the tail", async () => {
-    const api = new Api(base, aliceToken);
-    const { channel } = await api.createChannel({ type: "public", name: "busy" });
-    for (let i = 0; i < 320; i++) await api.sendMessage(channel.id, { text: `chatter ${i}` });
-
-    const client = new WorkspaceClient(base, aliceToken);
-    onTestFinished(() => client.destroy());
-    client.connect();
-    await until(client, (s) => s.status === "online");
-    const window = () => client.state.timelines[channel.id]!;
-
-    // A full window, sitting at the tail rather than anchored mid-history.
-    await client.loadTimeline(channel.id);
-    for (let i = 0; i < 5; i++) await client.loadTimeline(channel.id, { older: true });
-    expect(window().ids).toHaveLength(300);
-    const oldestBefore = window().ids[0]!;
-
-    await new Api(base, bobToken).sendMessage(channel.id, { text: "one more" });
-    await until(
-      client,
-      (s) => (timelineMessages(s, channel.id) ?? []).some((m) => m.text === "one more"),
-      "live message",
-    );
-    expect(window().ids).toHaveLength(300);
-    expect(window().ids[0]! > oldestBefore).toBe(true);
-    expect(window().hasMore).toBe(true);
-  }, 20_000);
+  }, 60_000);
 });

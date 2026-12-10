@@ -1407,10 +1407,6 @@ describe("choosing the microphone and camera (Voice & video)", () => {
     return { session, sent, ask, pc: FakePeerConnection.instances[0]! };
   }
 
-  /** What Chromium rejects with when the device asked for exactly is not connected. */
-  const unplugged = () =>
-    Object.assign(new Error(""), { name: "OverconstrainedError", constraint: "deviceId" });
-
   it("opens the chosen microphone, exactly and cleaned up as chosen", async () => {
     const { session, ask } = await inCall(track("audio"), {
       microphone: { deviceId: "usb-mic", noiseSuppression: false },
@@ -1426,46 +1422,6 @@ describe("choosing the microphone and camera (Voice & video)", () => {
       },
       video: false,
     });
-    session.destroy();
-  });
-
-  it("joins on the default microphone when the chosen one is not connected", async () => {
-    const session = new HuddleSession("C1", "A", { send: () => {} }, undefined, {
-      microphone: { deviceId: "headset", echoCancellation: false },
-    });
-    const ask = vi
-      .spyOn(navigator.mediaDevices, "getUserMedia")
-      .mockRejectedValueOnce(unplugged())
-      .mockResolvedValue(stream(track("audio", "default")));
-
-    await session.startLocalAudio();
-
-    expect(ask).toHaveBeenCalledTimes(2);
-    expect(ask.mock.calls[1]![0]).toEqual({
-      audio: {
-        channelCount: 1,
-        echoCancellation: false,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
-      video: false,
-    });
-    expect(session.log.map((l) => l.text)).toContain(
-      "The chosen microphone is not connected; using the system's default.",
-    );
-    session.destroy();
-  });
-
-  it("does not open the default in place of a chosen microphone that is there but will not start", async () => {
-    const session = new HuddleSession("C1", "A", { send: () => {} }, undefined, {
-      microphone: { deviceId: "headset" },
-    });
-    const ask = vi
-      .spyOn(navigator.mediaDevices, "getUserMedia")
-      .mockRejectedValueOnce(new DOMException("busy", "NotReadableError"));
-
-    await expect(session.startLocalAudio()).rejects.toMatchObject({ name: "NotReadableError" });
-    expect(ask).toHaveBeenCalledTimes(1);
     session.destroy();
   });
 

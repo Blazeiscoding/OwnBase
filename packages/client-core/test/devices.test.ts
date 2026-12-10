@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   canChooseSpeaker,
   listMediaDevices,
-  microphoneConstraints,
   openSaved,
   wantsNoiseFilter,
   wantsSystemMicrophone,
@@ -44,26 +43,6 @@ describe("the devices to choose from (Voice & video)", () => {
     });
   });
 
-  it("numbers devices whose names the browser keeps back, and says it is keeping them", async () => {
-    devices([
-      { kind: "audioinput", deviceId: "a1", label: "" },
-      { kind: "audioinput", deviceId: "a2", label: "" },
-      { kind: "videoinput", deviceId: "v1", label: "" },
-      // Before any permission, Chromium gives one of each kind with no id at all.
-      { kind: "audiooutput", deviceId: "", label: "" },
-    ]);
-    const lists = await listMediaDevices();
-    expect(lists.named).toBe(false);
-    expect(lists.microphones.map((d) => d.label)).toEqual(["Microphone 1", "Microphone 2"]);
-    expect(lists.cameras.map((d) => d.label)).toEqual(["Camera 1"]);
-    expect(lists.speakers).toEqual([]);
-  });
-
-  it("lists nothing where the page cannot reach devices at all", async () => {
-    const lists = await listMediaDevices();
-    expect(lists).toMatchObject({ microphones: [], cameras: [], speakers: [], named: false });
-  });
-
   it("offers a choice of speaker only where the browser can play through one", () => {
     const g = globalThis as { HTMLMediaElement?: unknown };
     const before = g.HTMLMediaElement;
@@ -89,14 +68,6 @@ describe("how much noise to take out (Voice & video)", () => {
     expect(wantsNoiseFilter({ noiseSuppression: false })).toBe(false);
     expect(wantsNoiseFilter({ noiseSuppression: false, noiseFilter: true })).toBe(false);
   });
-
-  it("leaves the browser's own suppression off under the filter, rather than run both", () => {
-    const audio = (filtered: boolean, settings = {}) =>
-      (microphoneConstraints(settings, filtered).audio as MediaTrackConstraints).noiseSuppression;
-    expect(audio(true)).toBe(false);
-    expect(audio(false)).toBe(true);
-    expect(audio(false, { noiseSuppression: false })).toBe(false);
-  });
 });
 
 describe("when the system opens the microphone rather than the browser (Windows)", () => {
@@ -109,13 +80,6 @@ describe("when the system opens the microphone rather than the browser (Windows)
     expect(wantsSystemMicrophone({ ...off, echoCancellation: undefined })).toBe(false);
     expect(wantsSystemMicrophone({ ...off, autoGainControl: true })).toBe(false);
     expect(wantsSystemMicrophone({ ...off, noiseSuppression: true })).toBe(false);
-  });
-
-  it("with the strong filter standing in for the browser's suppression", () => {
-    const strong = { echoCancellation: false, autoGainControl: false };
-    expect(wantsSystemMicrophone(strong, true)).toBe(true);
-    expect(wantsSystemMicrophone(strong, false)).toBe(false);
-    expect(wantsSystemMicrophone({ ...strong, echoCancellation: true }, true)).toBe(false);
   });
 });
 

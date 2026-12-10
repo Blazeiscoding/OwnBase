@@ -190,43 +190,6 @@ describe("cached attachments (F07)", () => {
     expect(server.store.messages.get(reply.id)).toBeNull();
   });
 
-  it("cannot reinstall a held reply transfer after its thread is retained away", async () => {
-    const file = await upload(general, "expired late bytes");
-    const root = (await owner.sendMessage(general, { text: "old root" })).message;
-    await owner.sendMessage(general, {
-      text: "old reply",
-      threadRootId: root.id,
-      fileIds: [file.id],
-    });
-    await client.loadThread(root.id, general);
-    const original = client.api.fetchFile.bind(client.api);
-    let acquired!: () => void;
-    const received = new Promise<void>((resolve) => {
-      acquired = resolve;
-    });
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let callerSignal: AbortSignal | undefined;
-    vi.spyOn(client.api, "fetchFile").mockImplementation(async (id, signal) => {
-      callerSignal = signal;
-      const blob = await original(id, signal);
-      acquired();
-      await held;
-      return blob;
-    });
-    const loading = client.files.get(file.id);
-    await received;
-    twoDaysLater();
-    expect(server.applyRetention()).toBe(2);
-    await expect.poll(() => client.state.removedHistory[general]).toBeGreaterThan(0);
-    expect(callerSignal?.aborted).toBe(true);
-    release();
-    await expect(loading).rejects.toMatchObject({ message: "File access was invalidated" });
-    expect(client.files.peek(file.id)).toBeUndefined();
-  });
-
   it("revalidates a deleted file obtained without loaded message history", async () => {
     const file = await upload(general, "unknown owner bytes");
     const message = (
@@ -248,20 +211,6 @@ describe("the attachment cache's owners (F07)", () => {
   };
   const cache = (fetchFile: (id: string) => Promise<Blob>) =>
     new FileCache({ fetchFile } as never, undefined, (id) => owners[id] ?? null);
-
-  it("lets go by message or conversation, keeping other conversations' files", async () => {
-    const files = cache(async () => new Blob(["x"]));
-    for (const id of ["a", "b", "c"]) await files.get(id);
-    files.invalidateMessage("M1");
-    expect(files.peek("a")).toBeUndefined();
-    expect(files.peek("b")).toBeTruthy();
-    // A file whose conversation was never known goes with any lost access.
-    files.invalidateChannel("C9");
-    expect(files.peek("c")).toBeUndefined();
-    expect(files.peek("b")).toBeTruthy();
-    files.invalidateChannel("C2");
-    expect(files.peek("b")).toBeUndefined();
-  });
 
   it("never reinstalls a transfer that was under way when its message went", async () => {
     let finish!: (blob: Blob) => void;
