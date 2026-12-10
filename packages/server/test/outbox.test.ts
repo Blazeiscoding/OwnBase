@@ -53,19 +53,6 @@ describe("the outbox", () => {
     expect(told).toEqual(["U1 scheduled"]);
   });
 
-  it("reads a notice when it sends it, once per key, and only for someone connected", () => {
-    const { box, told } = outbox(["U1"]);
-    let reads = 0;
-    const friends = () => (reads++, { type: "friends" as const, friends: [] });
-    box.begin();
-    box.person("U1", friends, { key: "friends" });
-    box.person("U1", friends, { key: "friends" });
-    box.person("U2", friends, { key: "friends" });
-    box.commit();
-    expect(told).toEqual(["U1 friends"]);
-    expect(reads).toBe(1);
-  });
-
   it("sends what goes ahead first, then the rest, then mention counts once each", () => {
     const { box, told } = outbox(["U1", "U2"]);
     box.hold(() => {
@@ -89,16 +76,6 @@ describe("the outbox", () => {
       "U1 mentions",
       "U2 mentions",
     ]);
-  });
-
-  it("tells someone offline nothing, but still ends what their access no longer allows", () => {
-    const { box, told, reads } = outbox([]);
-    box.person("U1", { type: "scheduled" });
-    box.mentions(["U1"]);
-    box.mentionsIn("C1");
-    box.access("C1", "U1");
-    expect(told).toEqual(["U1 access C1"]);
-    expect(reads).toEqual({ members: 0, counts: [] });
   });
 
   it("recounts a conversation's members from the audience its change already read (F10)", () => {

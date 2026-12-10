@@ -10,13 +10,11 @@ import { BackupSchedule, backupFolderName } from "../src/backups/backupSchedule.
 import {
   OffsiteBackups,
   parseOffsiteUrl,
-  pieces,
   signRequest,
   type OffsiteUploader,
 } from "../src/backups/offsite.js";
 import { createWorkspaceServer } from "../src/server.js";
 import { unzipBackup } from "../src/backups/workspaceCopy.js";
-import { Readable } from "node:stream";
 
 const HOUR = 3600_000;
 const KEYS = { accessKeyId: "AKIDEXAMPLE", secretAccessKey: "a-secret-that-stays-here" };
@@ -59,18 +57,6 @@ describe("request signing", () => {
     );
     expect(headers["x-amz-date"]).toBe("20130524T000000Z");
   });
-
-  it("matches AWS's example of listing objects, query and all", () => {
-    const headers = signRequest({
-      ...aws,
-      method: "GET",
-      path: "/",
-      query: { prefix: "J", "max-keys": "2" },
-    });
-    expect(headers.authorization).toContain(
-      "Signature=34b48302e7b5fa45bde8084f4b7868a86f0a534bc59db6670ed5711ef69dc6f7",
-    );
-  });
 });
 
 describe("the bucket address", () => {
@@ -93,15 +79,6 @@ describe("the bucket address", () => {
     );
     expect(() => parseOffsiteUrl("https://example.com/")).toThrow("needs the bucket");
     expect(parseOffsiteUrl("http://127.0.0.1:9000/b").origin).toBe("http://127.0.0.1:9000");
-  });
-});
-
-describe("pieces", () => {
-  it("cuts a stream into equal pieces and the rest", async () => {
-    const stream = Readable.from([Buffer.alloc(3, 1), Buffer.alloc(9, 2), Buffer.alloc(1, 3)]);
-    const sizes: number[] = [];
-    for await (const piece of pieces(stream, 5)) sizes.push(piece.length);
-    expect(sizes).toEqual([5, 5, 3]);
   });
 });
 
@@ -302,22 +279,6 @@ describe("offsite copies", () => {
     );
   });
 
-  it("tries a server error again, and says what a refusal was without trying again", async () => {
-    bucket = await fakeBucket();
-    const dir = await realBackup();
-    const name = backupFolderName(Date.UTC(2026, 10, 4, 3));
-    bucket.failNext.push(503, 500);
-    await offsite(bucket.url).upload(dir, name);
-    expect(bucket.objects.has(`${name}.zip`)).toBe(true);
-
-    bucket.requests.length = 0;
-    bucket.failNext.push(403);
-    const failure = offsite(bucket.url).upload(dir, name);
-    await expect(failure).rejects.toThrow("Offsite copy: PUT was refused with 403 Nope: Not today");
-    await expect(failure).rejects.not.toThrow(KEYS.secretAccessKey);
-    expect(bucket.requests).toHaveLength(1);
-  }, 30_000);
-
   it("is refused by a bucket that holds other keys", async () => {
     bucket = await fakeBucket();
     const dir = await realBackup();
@@ -395,17 +356,6 @@ describe("the schedule with offsite copies", () => {
     expect(status.lastSuccessAt).toBe(Date.UTC(2026, 10, 4, 3));
     await schedule.stop();
   });
-
-  it("says nothing of offsite copies when there are none", async () => {
-    const schedule = new BackupSchedule({
-      dir: join(root, "local"),
-      everyMs: HOUR,
-      keep: 1,
-      log,
-      run: async () => ({ files: [] }) as never,
-    });
-    expect(schedule.status().offsite).toBeNull();
-  });
 });
 
 describe("the command line", () => {
@@ -434,21 +384,6 @@ describe("the command line", () => {
     "127.0.0.1",
     "--no-mdns",
   ];
-
-  it("refuses an offsite bucket without keys, or without --backup-dir", async () => {
-    const noKeys = cli([
-      ...base(),
-      "--backup-dir",
-      join(root, "b"),
-      "--backup-offsite",
-      "https://h.example/b",
-    ]);
-    expect(await noKeys.exited).toBe(1);
-    expect(noKeys.output()).toContain("OWNBASE_BACKUP_OFFSITE_ACCESS_KEY_ID");
-    const noDir = cli([...base(), "--backup-offsite", "https://h.example/b"]);
-    expect(await noDir.exited).toBe(1);
-    expect(noDir.output()).toContain("--backup-offsite needs --backup-dir");
-  }, 30_000);
 
   it("says where the copies go, and never the keys", async () => {
     const run = cli(

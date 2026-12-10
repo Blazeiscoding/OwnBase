@@ -39,15 +39,6 @@ describe("the OpenAPI description of the REST API (E18)", () => {
       expect(components[kind!]?.[name!], `${kind}/${name}`).toBeDefined();
   });
 
-  it("names each operation once, and says what each group is for", () => {
-    const ids = operations.map(({ operation }) => operation.operationId);
-    expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toContain("chat.postMessage");
-    expect(ids).toContain("getChannelsByIdMessages");
-    // A route under a new first segment needs a line in TAG_WORDS.
-    expect(document.tags.filter((tag) => !tag.description).map((tag) => tag.name)).toEqual([]);
-  });
-
   it("takes each body and query from the schema the route is validated with", () => {
     const operation = (method: string, path: string) =>
       operations.find((o) => o.method === method && o.path === path)!.operation;

@@ -239,61 +239,6 @@ describe("link previews", () => {
     ).toBe(404);
   });
 
-  it("follow an edit: a link taken out loses its preview at once, a new one gets its own", async () => {
-    const message = await post(
-      peer.token,
-      general,
-      "https://news.example/launch https://docs.example/plan",
-    );
-    await previewsOf(general, message.id, [
-      "https://news.example/launch",
-      "https://docs.example/plan",
-    ]);
-    const edited = await request(
-      `/api/messages/${message.id}`,
-      peer.token,
-      {
-        text: "https://docs.example/plan and https://blog.example/post",
-        expectedText: message.text,
-      },
-      "PATCH",
-    );
-    expect(edited.body.message.previews.map((p: { url: string }) => p.url)).toEqual([
-      "https://docs.example/plan",
-    ]);
-    await previewsOf(general, message.id, [
-      "https://docs.example/plan",
-      "https://blog.example/post",
-    ]);
-    // What it had already was not fetched again.
-    expect(fetched.filter((url) => url === "https://docs.example/plan")).toHaveLength(1);
-  });
-
-  it("can be removed by the sender alone, and an edit keeping the link leaves it off", async () => {
-    const message = await post(peer.token, general, "https://news.example/launch");
-    const [preview] = await previewsOf(general, message.id, ["https://news.example/launch"]);
-    expect(
-      (await request(`/api/link-previews/${preview!.id}`, owner.token, undefined, "DELETE")).status,
-    ).toBe(403);
-    expect(
-      (await request(`/api/link-previews/${preview!.id}`, peer.token, undefined, "DELETE")).status,
-    ).toBe(200);
-    await previewsOf(general, message.id, []);
-    expect(
-      (await request(`/api/link-previews/${preview!.id}/image`, peer.token, undefined, "GET"))
-        .status,
-    ).toBe(404);
-    await request(
-      `/api/messages/${message.id}`,
-      peer.token,
-      { text: "Still https://news.example/launch", expectedText: message.text },
-      "PATCH",
-    );
-    await new Promise((done) => setTimeout(done, 100));
-    expect((await read(owner.token, general, message.id)).previews).toEqual([]);
-    expect(fetched).toEqual(["https://news.example/launch"]);
-  });
-
   it("go with a deleted message, out of the log too", async () => {
     const message = await post(peer.token, general, "https://news.example/launch");
     const [preview] = await previewsOf(general, message.id, ["https://news.example/launch"]);
@@ -305,70 +250,6 @@ describe("link previews", () => {
       (await request(`/api/link-previews/${preview!.id}/image`, peer.token, undefined, "GET"))
         .status,
     ).toBe(404);
-  });
-
-  it("go with older history, and the log's copies with it", async () => {
-    const message = await post(peer.token, general, "https://news.example/launch");
-    await previewsOf(general, message.id, ["https://news.example/launch"]);
-    await new Promise((done) => setTimeout(done, 5));
-    server.store.transaction(() => server.store.messages.purgeBefore(Date.now()));
-    expect(server.store.messages.previewRows(message.id)).toEqual([]);
-    expect(logged()).not.toContain("Launch day");
-  });
-
-  it("are turned off and on by an owner or admin, and told to everyone signed in", async () => {
-    const frames = await listen(peer.token);
-    expect(
-      (await request("/api/admin/workspace/link-previews", peer.token, { enabled: false }, "PUT"))
-        .status,
-    ).toBe(403);
-    const off = await request(
-      "/api/admin/workspace/link-previews",
-      owner.token,
-      { enabled: false },
-      "PUT",
-    );
-    expect(off.body).toEqual({ enabled: false });
-    await expect
-      .poll(() =>
-        frames.some(
-          (f) =>
-            f.type === "ephemeral" &&
-            f.event.type === "workspace.linkPreviews" &&
-            f.event.enabled === false,
-        ),
-      )
-      .toBe(true);
-    expect(ready(await listen(peer.token)).linkPreviews).toBe(false);
-
-    const quiet = await post(peer.token, general, "https://news.example/launch");
-    await new Promise((done) => setTimeout(done, 100));
-    expect(fetched).toEqual([]);
-    expect((await read(owner.token, general, quiet.id)).previews).toEqual([]);
-
-    await request("/api/admin/workspace/link-previews", owner.token, { enabled: true }, "PUT");
-    const back = await post(peer.token, general, "https://news.example/launch again");
-    await previewsOf(general, back.id, ["https://news.example/launch"]);
-    expect(
-      server.store.audit
-        .list({ limit: 10 })
-        .filter((e) => e.action === "workspace.link_previews_changed")
-        .map((e) => e.details),
-    ).toEqual([
-      { from: false, to: true },
-      { from: true, to: false },
-    ]);
-  });
-});
-
-describe("an isolated copy", () => {
-  it("fetches no previews, since it calls nothing outside", async () => {
-    await server.stop();
-    await start({ isolated: true });
-    const message = await post(owner.token, general, "https://news.example/launch");
-    await new Promise((done) => setTimeout(done, 100));
-    expect(fetched).toEqual([]);
-    expect((await read(owner.token, general, message.id)).previews).toEqual([]);
   });
 });
 

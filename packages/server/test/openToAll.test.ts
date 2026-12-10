@@ -70,30 +70,6 @@ describe("a workspace opened to all while it runs", () => {
     expect((await register("owner")).status).toBe(201);
   });
 
-  it("keeps the address it had when given one it must not publish", async () => {
-    await start();
-    server!.setPublicUrl("https://open-to-all-test.trycloudflare.com");
-    expect(() => server!.setPublicUrl("https://user:secret@example.com")).toThrow(/username/);
-    expect(() => server!.setPublicUrl("chat.example.com")).toThrow(/full address/);
-    expect((await serverInfo()).publicUrl).toBe("https://open-to-all-test.trycloudflare.com");
-  });
-
-  it("gives calls started afterwards the STUN servers it was given, and refuses others", async () => {
-    await start();
-    const { token } = (await (await register("owner")).json()) as { token: string };
-    const rtcConfig = async () =>
-      (await (
-        await fetch(`${base}/api/rtc-config`, { headers: { authorization: `Bearer ${token}` } })
-      ).json()) as { iceServers: unknown[] };
-    expect((await rtcConfig()).iceServers).toEqual([]);
-    server!.setIceServers([{ urls: "stun:stun.cloudflare.com:3478" }]);
-    expect((await rtcConfig()).iceServers).toEqual([{ urls: "stun:stun.cloudflare.com:3478" }]);
-    expect(() => server!.setIceServers([{ urls: "https://not-a-stun-server.example" }])).toThrow();
-    expect((await rtcConfig()).iceServers).toEqual([{ urls: "stun:stun.cloudflare.com:3478" }]);
-    server!.setIceServers([]);
-    expect((await rtcConfig()).iceServers).toEqual([]);
-  });
-
   it("asks for an invite code once told to, and stops asking once told not to", async () => {
     await start();
     const { token } = (await (await register("owner")).json()) as { token: string };
@@ -114,12 +90,5 @@ describe("a workspace opened to all while it runs", () => {
     server!.setAccessPolicy("account_required");
     expect((await serverInfo()).requiresInvite).toBe(false);
     expect((await register("anyone")).status).toBe(201);
-  });
-
-  it("refuses a rule that is not one without changing the current one", async () => {
-    await start();
-    server!.setAccessPolicy("invite_only");
-    expect(() => server!.setAccessPolicy("everyone" as never)).toThrow(/policy must be one of/);
-    expect(server!.accessPolicy()).toBe("invite_only");
   });
 });

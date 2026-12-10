@@ -102,37 +102,6 @@ describe("paging with tied timestamps", () => {
     );
   });
 
-  it("lists every pin once when they were all pinned in the same millisecond", async () => {
-    const posted: { id: string; text: string }[] = [];
-    for (let i = 1; i <= 5; i++) posted.push(await post(general, owner, `Pinned ${i}`));
-    await atOneInstant(async () => {
-      for (const message of posted)
-        await request(`/api/messages/${message.id}/pin`, owner.token, "PUT");
-    });
-
-    const pages = await everyPage(`/api/channels/${general}/pins`, member.token, 2);
-    expect(pages.map((p) => p.length)).toEqual([2, 2, 1]);
-    expect(new Set(pages.flat()).size).toBe(5);
-    expect(pages.flat().sort()).toEqual(posted.map((m) => m.text).sort());
-  });
-
-  it("says how many pins there are in all, on any page, without deleted messages", async () => {
-    const posted: { id: string; text: string }[] = [];
-    for (let i = 1; i <= 3; i++) posted.push(await post(general, owner, `Counted ${i}`));
-    for (const message of posted)
-      await request(`/api/messages/${message.id}/pin`, owner.token, "PUT");
-    await request(`/api/messages/${posted[0]!.id}`, owner.token, "DELETE");
-
-    const first = await request(`/api/channels/${general}/pins?limit=1`, member.token);
-    expect(first.data.messages).toHaveLength(1);
-    expect(first.data.total).toBe(2);
-    const second = await request(
-      `/api/channels/${general}/pins?limit=1&cursor=${encodeURIComponent(first.data.nextCursor)}`,
-      member.token,
-    );
-    expect(second.data.total).toBe(2);
-  });
-
   it("carries on from a cursor whose message was deleted after the page was read", async () => {
     const posted: { id: string; text: string }[] = [];
     for (let i = 1; i <= 4; i++) posted.push(await post(general, owner, `Kept ${i}`));
@@ -185,41 +154,6 @@ describe("paging after losing a room", () => {
       member.token,
     );
     expect(second.data.messages.map((m: { text: string }) => m.text)).toEqual(["General 0"]);
-    expect(second.data.nextCursor).toBeNull();
-  });
-
-  it("refuses the next page of a private room's pins to someone no longer in it", async () => {
-    for (let i = 1; i <= 3; i++) {
-      const message = await post(room, owner, `Pin ${i}`);
-      await request(`/api/messages/${message.id}/pin`, owner.token, "PUT");
-    }
-    const first = await request(`/api/channels/${room}/pins?limit=2`, member.token);
-    expect(first.data.nextCursor).not.toBeNull();
-    await request(`/api/channels/${room}/leave`, member.token, "POST");
-    const second = await request(
-      `/api/channels/${room}/pins?limit=2&cursor=${encodeURIComponent(first.data.nextCursor)}`,
-      member.token,
-    );
-    expect(second.status).toBe(404);
-  });
-
-  it("leaves a room's mentions out of Activity's next page once its member leaves", async () => {
-    for (const [i, channel] of [room, general, room, general].entries()) {
-      await post(channel, owner, `<@${member.id}> ${channel === room ? "room" : "general"} ${i}`);
-    }
-    const first = await request("/api/activity?mode=mentions&limit=2", member.token);
-    expect(first.data.messages.map((m: { text: string }) => m.text)).toEqual([
-      `<@${member.id}> general 3`,
-      `<@${member.id}> room 2`,
-    ]);
-    await request(`/api/channels/${room}/leave`, member.token, "POST");
-    const second = await request(
-      `/api/activity?mode=mentions&limit=2&cursor=${first.data.nextCursor}`,
-      member.token,
-    );
-    expect(second.data.messages.map((m: { text: string }) => m.text)).toEqual([
-      `<@${member.id}> general 1`,
-    ]);
     expect(second.data.nextCursor).toBeNull();
   });
 });

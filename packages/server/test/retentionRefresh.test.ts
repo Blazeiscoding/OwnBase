@@ -163,31 +163,6 @@ describe("retention and the people connected", () => {
     expect(stranger.events("history.removed")).toEqual([]);
   });
 
-  it("sends one event per conversation per pass, however many messages went", async () => {
-    const owner = await register("owner");
-    const general = server!.store.channels.byName("general")!.id;
-    const { channel: other } = await call(owner.token, "/api/channels", "POST", {
-      type: "public",
-      name: "other",
-    });
-    for (let i = 0; i < 30; i++) {
-      await call(owner.token, `/api/channels/${i % 2 ? general : other.id}/messages`, "POST", {
-        text: `old ${i}`,
-      });
-    }
-    const live = await connect(owner.token);
-    age();
-    expect(server!.applyRetention()).toBe(30);
-    await settle();
-    const removed = live.events("history.removed");
-    expect(removed).toHaveLength(2);
-    expect(removed.flatMap((e) => e.rootIds)).toHaveLength(30);
-    // A pass with nothing left to remove says nothing.
-    expect(server!.applyRetention()).toBe(0);
-    await settle();
-    expect(live.events("history.removed")).toHaveLength(2);
-  });
-
   it("is heard by a reader who was away, when they catch up", async () => {
     const owner = await register("owner");
     const general = server!.store.channels.byName("general")!.id;

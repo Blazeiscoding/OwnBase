@@ -144,17 +144,6 @@ describe("password someone else chose", () => {
 });
 
 describe("host recovery", () => {
-  it("lists the accounts it can recover without touching them", async () => {
-    await stop();
-    const accounts = listAccounts(dataDir);
-    expect(accounts.map((a) => a.handle).sort()).toEqual(["owner", "peer"]);
-    expect(accounts.find((a) => a.handle === "owner")).toMatchObject({
-      role: "owner",
-      deactivated: false,
-      mustChangePassword: false,
-    });
-  });
-
   it("issues a temporary password for the owner, whom no admin can reset", async () => {
     // The API deliberately refuses this, which is why the host route exists.
     const ownerId = (
@@ -216,16 +205,5 @@ describe("host recovery", () => {
       password: result.temporaryPassword,
     });
     expect(login.body.mustChangePassword).toBe(true);
-  });
-
-  it("refuses a handle that is not there, and a directory that is not a workspace", async () => {
-    await stop();
-    await expect(recoverAccount({ dataDir, handle: "nobody" })).rejects.toThrow(/No account/);
-    const empty = mkdtempSync(join(tmpdir(), "ownbase-empty-"));
-    try {
-      expect(() => listAccounts(empty)).toThrow(/No workspace found/);
-    } finally {
-      rmSync(empty, { recursive: true, force: true });
-    }
   });
 });

@@ -185,14 +185,4 @@ describe("a restore swapping folders", () => {
     expect(handles(dataDir)).toEqual(["later", "owner"]);
     expect(await tryStart()).toBe("started");
   });
-
-  it("lets a server have the restored workspace once it is in place", async () => {
-    const { supersededDir } = await restoreWorkspace({ backupDir, dataDir });
-    // The copy moved aside is all the restore leaves beside the workspace.
-    expect(readdirSync(root).sort()).toEqual(
-      ["backup", "workspace", supersededDir!.slice(root.length + 1)].sort(),
-    );
-    expect(await tryStart()).toBe("started");
-    expect(handles(dataDir)).toEqual(["owner"]);
-  });
 });

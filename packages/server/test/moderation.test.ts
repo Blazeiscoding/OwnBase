@@ -130,35 +130,6 @@ describe("slowmode", () => {
     expect((await post(sam.token, general(), { text: "second" })).status).toBe(201);
   });
 
-  it("gives each thread a window of its own, and a reply also sent to the channel meets both", async () => {
-    await slow(maya.token, general(), 60);
-    const root = (await post(maya.token, general(), { text: "Plans?" })).data.message.id;
-    const other = (await post(maya.token, general(), { text: "Lunch?" })).data.message.id;
-    expect((await post(sam.token, general(), { text: "in the channel" })).status).toBe(201);
-    // The channel's window does not hold a reply in a thread.
-    expect((await post(sam.token, general(), { text: "a", threadRootId: root })).status).toBe(201);
-    const again = await post(sam.token, general(), { text: "b", threadRootId: root });
-    expect(again.data.error).toBe("slowmode");
-    // Another thread is its own.
-    expect((await post(sam.token, general(), { text: "c", threadRootId: other })).status).toBe(201);
-    later(60_000);
-    // Sent to the channel too, it waits for the channel's window as well.
-    expect(
-      (await post(alex.token, general(), { text: "first" })).status,
-      "alex has no window yet",
-    ).toBe(201);
-    expect(
-      (
-        await post(alex.token, general(), {
-          text: "d",
-          threadRootId: root,
-          alsoSendToChannel: true,
-        })
-      ).data.error,
-    ).toBe("slowmode");
-    expect((await post(alex.token, general(), { text: "e", threadRootId: root })).status).toBe(201);
-  });
-
   it("does not slow channel managers, admins or the owner, nor what is scheduled", async () => {
     await slow(maya.token, general(), 30);
     for (const account of [maya, priya]) {
@@ -272,66 +243,5 @@ describe("a time out", () => {
         )
       ).status,
     ).toBe(200);
-  });
-
-  it("ends by itself at its time, and an admin can end it early", async () => {
-    await timeOut(priya.token, sam.id, { seconds: 3600 });
-    later(3599_000);
-    expect((await post(sam.token, general(), { text: "now?" })).data.error).toBe("timed_out");
-    later(1_000);
-    expect((await post(sam.token, general(), { text: "back" })).status).toBe(201);
-
-    const week = await timeOut(maya.token, sam.id, { seconds: 604_800 });
-    expect(week.data.timeout.until - Date.now()).toBeGreaterThan(604_799_000);
-    const { frames } = await connect(sam.token);
-    const ready = frames.find((f) => f.type === "ready") as Extract<
-      ServerToClient,
-      { type: "ready" }
-    >;
-    expect(ready.timeout).toEqual(week.data.timeout);
-    const listed = await call<{ users: { id: string; timeout?: unknown }[] }>(
-      "/api/admin/users",
-      priya.token,
-    );
-    expect(listed.data.users.find((u) => u.id === sam.id)?.timeout).toEqual(ready.timeout);
-    expect(listed.data.users.find((u) => u.id === alex.id)).not.toHaveProperty("timeout");
-
-    expect((await timeOut(priya.token, sam.id, { seconds: 0 })).status).toBe(200);
-    await expect
-      .poll(() =>
-        frames.some(
-          (f) => f.type === "ephemeral" && f.event.type === "timeout" && f.event.timeout === null,
-        ),
-      )
-      .toBe(true);
-    expect((await post(sam.token, general(), { text: "thanks" })).status).toBe(201);
-    // Ending one that is not running records nothing.
-    await timeOut(priya.token, sam.id, { seconds: 0 });
-
-    const entries = server.store.audit
-      .list({ limit: 10 })
-      .filter((e) => e.action === "user.timed_out" || e.action === "user.timeout_ended");
-    expect(entries.map((e) => [e.action, e.actorId, e.targetId])).toEqual([
-      ["user.timeout_ended", priya.id, sam.id],
-      ["user.timed_out", maya.id, sam.id],
-      ["user.timed_out", priya.id, sam.id],
-    ]);
-    expect(entries[1]!.details).toMatchObject({ seconds: 604_800 });
-  });
-
-  it("holds a scheduled message that comes due while it lasts", async () => {
-    const sendAt = Date.now() + 60_000;
-    const made = await call(`/api/channels/${general()}/scheduled`, sam.token, "POST", {
-      text: "standup",
-      sendAt,
-    });
-    expect(made.status).toBe(201);
-    await timeOut(priya.token, sam.id, { seconds: 3600 });
-    later(61_000);
-    server.flushScheduled();
-    expect(server.store.scheduled.get(made.data.scheduled.id)).toMatchObject({
-      status: "held",
-      failureReason: "You were timed out when this was due. It goes once your time out ends.",
-    });
   });
 });

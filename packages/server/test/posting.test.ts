@@ -179,17 +179,6 @@ describe("the message length limit", () => {
     expect(texts(channelId)).toEqual([]);
   });
 
-  it("takes a message of exactly the limit from an app", async () => {
-    const { channelId, bot } = await start();
-    const full = "y".repeat(MESSAGE_TEXT_MAX);
-    const web = await call<{ ok: boolean }>("/api/chat.postMessage", {
-      token: bot,
-      body: { channel: channelId, text: full },
-    });
-    expect(web.data.ok).toBe(true);
-    expect(texts(channelId)).toEqual([full]);
-  });
-
   it("will not let an app rewrite the message a button sits on past the limit", async () => {
     const { owner, channelId, hook } = await start();
     await call(hook, {

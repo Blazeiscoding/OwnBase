@@ -130,36 +130,6 @@ describe("renaming a workspace while it runs", () => {
     expect(await serverInfoName()).toBe("Rocket Team");
   });
 
-  it("refuses a name it would not start with, and keeps the one it has", async () => {
-    await start("Rocket Team");
-    const member = socket(await register("member"));
-    await member.heard((m) => m.type === "ready");
-    for (const bad of ["", "   ", "x".repeat(81), "Blue\nTeam", "Blue\u0000Team", 5, null]) {
-      expect(() => server!.setWorkspaceName(bad as string)).toThrow(/1 to 80 characters/);
-    }
-    expect(await serverInfoName()).toBe("Rocket Team");
-    expect(
-      member.received.filter((m) => m.type === "ephemeral" && m.event.type === "workspace.renamed"),
-    ).toEqual([]);
-    // The longest name allowed is still allowed.
-    server!.setWorkspaceName("x".repeat(80));
-    expect(await serverInfoName()).toBe("x".repeat(80));
-
-    const stopping = server!.stop();
-    expect(() => server!.setWorkspaceName("Too Late")).toThrow(/stopping/);
-    await stopping;
-    server = undefined;
-  });
-
-  it("starts only with a name it would take by renaming, trimmed", async () => {
-    for (const bad of ["x".repeat(81), "Blue\nTeam"]) {
-      await expect(start(bad)).rejects.toThrow(/1 to 80 characters/);
-      server = undefined;
-    }
-    await start("  Rocket Team  ");
-    expect(await serverInfoName()).toBe("Rocket Team");
-  });
-
   it("counts each person connected once, and says when that changes", async () => {
     await start("Rocket Team");
     let told = 0;

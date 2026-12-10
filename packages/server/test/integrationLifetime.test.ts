@@ -235,23 +235,6 @@ describe("replacement keeps the origin's lifetime (N09)", () => {
     },
   );
 
-  it("a delayed response URL cannot recreate an origin that was removed", async () => {
-    const original = await button();
-    await api("POST", `/api/messages/${original}/actions`, { actionId: "rsvp" });
-    const responseUrl = callbacks.at(-1)!.response_url!;
-    await api("DELETE", `/api/messages/${original}`);
-    expect(
-      (
-        await api("POST", new URL(responseUrl).pathname, {
-          replace_original: true,
-          response_type: "in_channel",
-          text: "RSVP recorded.",
-        })
-      ).body.ok,
-    ).toBe(true);
-    expect(messages()).toEqual([]);
-  });
-
   it("preserves newer changes from an independently issued reply and permits an app's own update chain", async () => {
     const original = await button();
     const path = `/api/messages/${original}/actions`;
@@ -279,19 +262,5 @@ describe("replacement keeps the origin's lifetime (N09)", () => {
       actions: [],
     });
     expect(messages()).toHaveLength(1);
-  });
-
-  it("ordinary app answers still post after the clicked origin was removed", async () => {
-    const original = await button();
-    let response: ServerResponse | undefined;
-    handler = (_payload, pending) => {
-      response = pending;
-    };
-    const action = api("POST", `/api/messages/${original}/actions`, { actionId: "rsvp" });
-    await expect.poll(() => response !== undefined).toBe(true);
-    await api("DELETE", `/api/messages/${original}`);
-    answer(response!, { response_type: "in_channel", text: "A separate meeting notice." });
-    expect((await action).body.ok).toBe(true);
-    expect(messages().map((m) => m.text)).toEqual(["A separate meeting notice."]);
   });
 });

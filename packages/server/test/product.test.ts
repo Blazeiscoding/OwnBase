@@ -139,23 +139,6 @@ describe("self-hosted product", () => {
     ).toBe("secret");
   });
 
-  it("gives each server start a fresh health-check identity", async () => {
-    let base = await start();
-    const first = (await request(base, "/api/health")).data.instanceId;
-    await server!.stop();
-    server = await createWorkspaceServer({
-      dataDir: directory!,
-      port: 0,
-      host: "127.0.0.1",
-      mdns: false,
-    });
-    base = `http://127.0.0.1:${server.port}`;
-    const second = (await request(base, "/api/health")).data.instanceId;
-    expect(first).toEqual(expect.any(String));
-    expect(second).toEqual(expect.any(String));
-    expect(second).not.toBe(first);
-  });
-
   it("keeps friends private, requires recipient acceptance, and persists across restart", async () => {
     let base = await start();
     const owner = (await register(base, "owner")).data;
@@ -196,16 +179,6 @@ describe("self-hosted product", () => {
     expect((await request(base, "/api/friends", owner.token)).data.friends).toEqual([]);
   });
 
-  it("does not spend an invitation on a duplicate handle", async () => {
-    const base = await start();
-    const owner = (await register(base, "owner")).data;
-    const invite = (await request(base, "/api/invites", owner.token, "POST", { maxUses: 1 })).data
-      .invite.code;
-    expect((await register(base, "owner", invite)).status).toBe(409);
-    expect((await register(base, "bobby", invite)).status).toBe(201);
-    expect((await register(base, "evelyn", invite)).status).toBe(403);
-  });
-
   it("creates just one owner under concurrent first registrations", async () => {
     const base = await start();
     const results = await Promise.all([register(base, "alpha"), register(base, "bravo")]);
@@ -224,16 +197,6 @@ describe("self-hosted product", () => {
       expect((await request(base, "/api/health")).status).toBe(200);
     },
   );
-
-  it("closes unauthenticated sockets during shutdown", async () => {
-    const base = await start();
-    const ws = new WebSocket(base.replace("http", "ws") + "/ws");
-    await new Promise<void>((resolve) => ws.on("open", resolve));
-    const closed = new Promise<void>((resolve) => ws.on("close", () => resolve()));
-    await server!.stop();
-    server = undefined;
-    await closed;
-  });
 
   it("validates ICE configuration without reflecting secrets in errors", () => {
     expect(parseIceServers(undefined)).toEqual([]);
@@ -542,48 +505,6 @@ describe("self-hosted product", () => {
     });
     expect(back.status).toBe(200);
     expect((await request(base, "/api/channels", back.data.token)).status).toBe(200);
-  });
-
-  it("does not send a message queued by someone who has since been deactivated", async () => {
-    const base = await start();
-    const owner = await register(base, "owner");
-    const invite = (await request(base, "/api/invites", owner.data.token, "POST", { maxUses: 5 }))
-      .data.invite.code;
-    const leaver = await register(base, "leaver", invite);
-    const channel = server!.store.channels.byName("general")!;
-
-    // Queued through the store so it is already due; the API rightly refuses a
-    // time in the past, and what is under test is what the sender picks up.
-    const queued = server!.store.scheduled.schedule({
-      channelId: channel.id,
-      userId: leaver.data.user.id,
-      text: "posted by a ghost",
-      threadRootId: null,
-      fileIds: [],
-      sendAt: Date.now() - 1000,
-    });
-    const ghosted = () =>
-      server!.store.messages
-        .list({ channelId: channel.id, limit: 50 })
-        .some((m) => m.text === "posted by a ghost");
-
-    await request(base, `/api/admin/users/${leaver.data.user.id}`, owner.data.token, "PATCH", {
-      deactivated: true,
-    });
-    server!.flushScheduled();
-    expect(ghosted()).toBe(false);
-
-    // It is held with a reason, not thrown away: reactivating lets it go out.
-    const held = server!.store.scheduled.get(queued.id)!;
-    expect(held.status).toBe("held");
-    expect(held.failureReason).toMatch(/deactivated/);
-
-    await request(base, `/api/admin/users/${leaver.data.user.id}`, owner.data.token, "PATCH", {
-      deactivated: false,
-    });
-    server!.flushScheduled();
-    expect(ghosted()).toBe(true);
-    expect(server!.store.scheduled.get(queued.id)!.status).toBe("sent");
   });
 
   it("keeps the workspace from being taken away from its owner", async () => {

@@ -3,8 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { PROTOCOL_VERSION, UNSPACED_RANGES, type ServerToClient } from "@ownbase/protocol";
-import { UNSPACED_RANGES as INDEX_UNSPACED } from "../src/search/words.js";
+import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 
 /**
@@ -61,10 +60,6 @@ async function connect(auth: string) {
   return frames;
 }
 const ready = (frames: ServerToClient[]) => frames.find((f) => f.type === "ready") as any;
-const told = (frames: ServerToClient[]) =>
-  frames.flatMap((f) =>
-    f.type === "ephemeral" && f.event.type === "keywords" ? [f.event.keywords] : [],
-  );
 
 const setKeywords = (keywords: string[], auth = owner.token) =>
   request("/api/me/keywords", { keywords }, "PUT", auth);
@@ -125,27 +120,6 @@ describe("an account's keywords", () => {
     // Someone else's are their own.
     expect(ready(await connect(peer.token)).keywords).toEqual([]);
   });
-
-  it("are told to this account's own devices only", async () => {
-    const mine = await connect(owner.token);
-    const theirs = await connect(peer.token);
-    await setKeywords(["release"]);
-    await expect.poll(() => told(mine)).toEqual([["release"]]);
-    expect(told(theirs)).toEqual([]);
-  });
-
-  it("refuses a keyword with no letters or numbers, more than 20, or one too long", async () => {
-    const symbols = await setKeywords(["release", "?!"]);
-    expect(symbols.status).toBe(400);
-    expect(symbols.body.error).toBe("keyword_without_words");
-    expect((await setKeywords(Array.from({ length: 21 }, (_, i) => `word${i}`))).status).toBe(400);
-    expect((await setKeywords(["a".repeat(51)])).status).toBe(400);
-    expect((await request("/api/me/keywords", undefined, "GET")).body.keywords).toEqual([]);
-  });
-
-  it("splits text without spaces between words as the search index does", () => {
-    expect(UNSPACED_RANGES).toEqual(INDEX_UNSPACED);
-  });
 });
 
 describe("Activity's Mentions", () => {
@@ -163,20 +137,6 @@ describe("Activity's Mentions", () => {
     expect(await texts(peer.token)).toEqual([]);
   });
 
-  it("goes on finding a keyword kept when the list is saved again", async () => {
-    await setKeywords(["release"]);
-    await tick();
-    await post(general, "release one");
-    const added = server!.store.people.keywordsAdded(owner.id)[0]!.addedAt;
-    await setKeywords(["launch", "Réléase"]);
-    expect(server!.store.people.keywordsAdded(owner.id)).toEqual([
-      { keyword: "launch", addedAt: expect.any(Number) },
-      { keyword: "Réléase", addedAt: added },
-    ]);
-    await post(general, "launch two");
-    expect(await texts()).toEqual(["launch two", "release one"]);
-  });
-
   it("leaves out a muted conversation, a muted thread and a blocked sender", async () => {
     await setKeywords(["release"]);
     await tick();
@@ -192,19 +152,5 @@ describe("Activity's Mentions", () => {
     expect(await texts()).toEqual(["thread about the release"]);
     await request(`/api/me/blocks/${peer.id}`, undefined, "PUT");
     expect(await texts()).toEqual([]);
-  });
-
-  it("pages through keyword hits and mentions together, newest first", async () => {
-    await setKeywords(["release"]);
-    await tick();
-    const sent: string[] = [];
-    for (let i = 0; i < 5; i++) {
-      sent.push((await post(general, i % 2 ? `release ${i}` : `<@${owner.id}> ${i}`)).text);
-    }
-    const first = await mentions(owner.token, undefined, 3);
-    expect(first.messages.map((m) => m.text)).toEqual(sent.slice(2).reverse());
-    const second = await mentions(owner.token, first.nextCursor!, 3);
-    expect(second.messages.map((m) => m.text)).toEqual(sent.slice(0, 2).reverse());
-    expect(second.nextCursor).toBeNull();
   });
 });

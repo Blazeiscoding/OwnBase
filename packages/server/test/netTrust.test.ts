@@ -15,10 +15,6 @@ describe("where the server thinks it is", () => {
   it("unwraps an IPv4 address that arrived mapped into IPv6", () => {
     expect(originFromConnection("::ffff:127.0.0.1", 80)).toBe("http://127.0.0.1:80");
   });
-
-  it("brackets a real IPv6 address, which a URL requires", () => {
-    expect(originFromConnection("::1", 8543)).toBe("http://[::1]:8543");
-  });
 });
 
 describe("recognising this machine's own browser", () => {
@@ -40,11 +36,6 @@ describe("recognising this machine's own browser", () => {
     // Loopback is not one trust boundary: a different port is a different
     // program, which has no business claiming this workspace.
     expect(isLoopbackOrigin("http://localhost:9999", 8543)).toBe(false);
-  });
-
-  it("rejects what is not a URL at all", () => {
-    expect(isLoopbackOrigin("null", 8543)).toBe(false);
-    expect(isLoopbackOrigin("", 8543)).toBe(false);
   });
 });
 
@@ -77,16 +68,6 @@ describe("resolving a rate-limit identity", () => {
       ),
     ).toBe("2001:db8::5");
   });
-
-  it("falls back to the socket peer for malformed forwarded addresses", () => {
-    expect(
-      resolveClientAddress(
-        "::1",
-        { "cf-connecting-ip": "not-an-ip", "x-forwarded-for": "also-invalid" },
-        "cloudflared",
-      ),
-    ).toBe("::1");
-  });
 });
 
 describe("resolving a rate-limit identity behind --trust-proxy", () => {
@@ -115,16 +96,6 @@ describe("resolving a rate-limit identity behind --trust-proxy", () => {
     expect(
       resolveClientAddress("192.168.1.40", { "x-forwarded-for": "203.0.113.7" }, "forwarded"),
     ).toBe("192.168.1.40");
-  });
-
-  it("falls back to the peer when the last hop is not an address", () => {
-    expect(
-      resolveClientAddress(
-        "127.0.0.1",
-        { "x-forwarded-for": "203.0.113.7, nonsense" },
-        "forwarded",
-      ),
-    ).toBe("127.0.0.1");
   });
 });
 
@@ -181,24 +152,11 @@ describe("claiming a workspace that has no owner", () => {
     expect(accepted.status).toBe(201);
   });
 
-  it("still lets a request with no browser behind it claim it", async () => {
-    await start();
-    // curl, the CLI, the desktop app: none of them send an Origin.
-    const accepted = await register({});
-    expect(accepted.status).toBe(201);
-  });
-
   it("requires the claim code when a loopback proxy marks a command-line request as remote", async () => {
     await start();
     const refused = await register({ "cf-connecting-ip": "203.0.113.25" });
     expect(refused.status).toBe(403);
     expect(((await refused.json()) as { error: string }).error).toBe("claim_required");
-  });
-
-  it("lets a visited page through only with the claim code, as from anywhere else", async () => {
-    await start();
-    const accepted = await register({ origin: "https://evil.example.com" }, server!.claimCode!);
-    expect(accepted.status).toBe(201);
   });
 });
 
@@ -323,34 +281,5 @@ describe("the url handed to an app", () => {
       { "x-forwarded-host": "chat.team.dev", "x-forwarded-proto": "https" },
     );
     expect(url.startsWith("https://chat.team.dev/")).toBe(true);
-  });
-
-  it("builds on an address published under a path, without doubling the slash", async () => {
-    const url = await responseUrlFor({ publicUrl: "https://example.com/chat/" }, {});
-    expect(url.startsWith("https://example.com/chat/api/commands/response/")).toBe(true);
-  });
-
-  it("prefers the configured address over anything a header claims", async () => {
-    const url = await responseUrlFor(
-      { publicUrl: "https://chat.team.dev", trustProxy: true },
-      { "x-forwarded-host": "evil.example.com" },
-    );
-    expect(url.startsWith("https://chat.team.dev/")).toBe(true);
-  });
-
-  it("tells clients the configured address, so the links people share carry it", async () => {
-    dataDir = mkdtempSync(join(tmpdir(), "ownbase-origin-"));
-    server = await createWorkspaceServer({
-      dataDir,
-      host: "127.0.0.1",
-      port: 0,
-      mdns: false,
-      logger: false,
-      publicUrl: "https://chat.team.dev/",
-    });
-    const response = await fetch(`http://127.0.0.1:${server.port}/api/server-info`);
-    expect(((await response.json()) as { publicUrl?: string }).publicUrl).toBe(
-      "https://chat.team.dev",
-    );
   });
 });

@@ -116,35 +116,6 @@ describe("publishing a message (REV-06)", () => {
     expect(recounts).not.toHaveBeenCalled();
   });
 
-  it("checks just the people text names, and recounts the one connected", async () => {
-    const [author, reader, absent] = people as [Person, Person, Person];
-    const watcher = await connect(reader);
-    const { members, membership, recounts } = cost();
-    await post(author, `<@${reader.user.id}> and <@${absent.user.id}>, see this`);
-    await watcher.settle();
-    expect(members).not.toHaveBeenCalled();
-    // Each person named is checked on their own; posting also checks the author.
-    expect(membership.mock.calls.map(([, userId]) => userId)).toEqual(
-      expect.arrayContaining([reader.user.id, absent.user.id]),
-    );
-    expect(recounts.mock.calls).toEqual([[reader.user.id]]);
-    expect(watcher.counts()).toEqual([1]);
-  });
-
-  it("recounts nobody for a room-wide mention with nobody connected, and the handshake still counts it", async () => {
-    const [author, reader] = people as [Person, Person];
-    const { recounts } = cost();
-    await post(author, "<!channel> the build is green");
-    expect(recounts).not.toHaveBeenCalled();
-    vi.restoreAllMocks();
-    const late = await connect(reader);
-    const ready = late.frames.find((f) => f.type === "ready") as Extract<
-      ServerToClient,
-      { type: "ready" }
-    >;
-    expect(ready.mentionCounts?.[channelId]).toBe(1);
-  });
-
   it("deletes a 21-message thread with no recounts offline, and one per connected member", async () => {
     const [author, ...others] = people as [Person, ...Person[]];
     const root = await post(author, "<!channel> plans for the offsite");

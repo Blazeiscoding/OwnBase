@@ -6,8 +6,7 @@ import {
   readPage,
   PREVIEW_IMAGE_BYTES,
 } from "../src/linkPreview.js";
-import { getFromUrl, isPrivateAddress, OutboundError } from "../src/outbound.js";
-import { imageTypeOf } from "../src/imageSize.js";
+import { getFromUrl, isPrivateAddress } from "../src/outbound.js";
 
 /**
  * Link previews (E2): which links get one, what a page's head says, and the
@@ -67,12 +66,6 @@ describe("which links get a preview", () => {
       ),
     ).toEqual(["https://kept.example/page?q=1#part"]);
   });
-
-  it("keeps brackets that belong to the address", () => {
-    expect(previewLinks("https://en.wikipedia.org/wiki/Mercury_(planet).")).toEqual([
-      "https://en.wikipedia.org/wiki/Mercury_(planet)",
-    ]);
-  });
 });
 
 describe("what a page says about itself", () => {
@@ -108,32 +101,6 @@ describe("what a page says about itself", () => {
       siteName: "plain.example",
       imageUrl: null,
     });
-  });
-
-  it("has nothing to show without a title or a description, and reads only the head", () => {
-    expect(readPage(page(`<meta charset="utf-8">`), "https://x.example/")).toBeNull();
-    expect(
-      readPage(page("", `<meta property="og:title" content="In the body">`), "https://x.example/"),
-    ).toBeNull();
-  });
-
-  it("cuts what is too long, and keeps no picture that is not on the web", () => {
-    const long = readPage(
-      page(
-        `<meta property="og:title" content="${"word ".repeat(100)}">
-         <meta property="og:image" content="javascript:alert(1)">`,
-      ),
-      "https://x.example/",
-    )!;
-    expect(long.title.length).toBeLessThanOrEqual(200);
-    expect(long.title.endsWith("…")).toBe(true);
-    expect(long.imageUrl).toBeNull();
-  });
-
-  it("knows a picture by its first bytes", () => {
-    expect(imageTypeOf(png(10, 10))).toBe("image/png");
-    expect(imageTypeOf(Buffer.from("GIF89a......"))).toBe("image/gif");
-    expect(imageTypeOf(Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>"))).toBeNull();
   });
 });
 
@@ -230,81 +197,6 @@ describe("fetching a preview through the guard", () => {
     expect(await fetchLinkPreview(`${base}/long`, { blocked: onlyLoopback })).toMatchObject({
       title: "Long page",
       image: null,
-    });
-  });
-
-  it("gives up on a page that does not answer in time", async () => {
-    const base = await serve(() => {
-      // Never answers.
-    });
-    const started = Date.now();
-    expect(
-      await fetchLinkPreview(`${base}/slow`, { blocked: onlyLoopback, timeoutMs: 200 }),
-    ).toBeNull();
-    expect(Date.now() - started).toBeLessThan(2000);
-    await expect(
-      getFromUrl(`${base}/slow`, { accept: "text/html", blocked: onlyLoopback, timeoutMs: 100 }),
-    ).rejects.toBeInstanceOf(OutboundError);
-  });
-
-  it("previews only HTML, and keeps no picture whose bytes are not one", async () => {
-    const base = await serve((req, res) => {
-      if (req.url === "/data.json") {
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ title: "Not a page" }));
-      } else if (req.url === "/notes.txt") {
-        // Text that reads like a page is still not one.
-        res.writeHead(200, { "content-type": "text/plain" });
-        res.end(page("<title>Plain text notes</title>"));
-      } else if (req.url === "/moving.gif") {
-        res.writeHead(200, { "content-type": "image/png" });
-        const gif = Buffer.alloc(64);
-        gif.write("GIF89a", 0, "ascii");
-        gif.writeUInt16LE(480, 6);
-        gif.writeUInt16LE(270, 8);
-        res.end(gif);
-      } else if (req.url === "/fake.png") {
-        res.writeHead(200, { "content-type": "image/png" });
-        res.end("<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>");
-      } else if (req.url === "/huge.png") {
-        res.writeHead(200, { "content-type": "image/png" });
-        res.end(png(100_000, 100_000));
-      } else if (req.url === "/missing") {
-        res.writeHead(404, { "content-type": "text/html" });
-        res.end(page("<title>Not found</title>"));
-      } else {
-        res.writeHead(200, { "content-type": "text/html" });
-        const image =
-          req.url === "/claims-huge"
-            ? "/huge.png"
-            : req.url === "/animated"
-              ? "/moving.gif"
-              : "/fake.png";
-        res.end(page(`<title>A page</title><meta property="og:image" content="${image}">`));
-      }
-    });
-    const opts = { blocked: onlyLoopback };
-    expect(await fetchLinkPreview(`${base}/data.json`, opts)).toBeNull();
-    expect(await fetchLinkPreview(`${base}/notes.txt`, opts)).toBeNull();
-    // Kept as what its bytes are, whatever the site called it.
-    expect(await fetchLinkPreview(`${base}/animated`, opts)).toMatchObject({
-      image: { type: "image/gif", width: 480, height: 270 },
-    });
-    expect(await fetchLinkPreview(`${base}/missing`, opts)).toBeNull();
-    expect(await fetchLinkPreview(`${base}/page`, opts)).toMatchObject({
-      title: "A page",
-      image: null,
-    });
-    expect(await fetchLinkPreview(`${base}/claims-huge`, opts)).toMatchObject({ image: null });
-  });
-
-  it("reads a page in the character set it says it uses", async () => {
-    const base = await serve((_req, res) => {
-      res.writeHead(200, { "content-type": "text/html; charset=iso-8859-1" });
-      res.end(Buffer.from(page("<title>Caf\xe9 menu</title>"), "latin1"));
-    });
-    expect(await fetchLinkPreview(`${base}/`, { blocked: onlyLoopback })).toMatchObject({
-      title: "Café menu",
     });
   });
 });

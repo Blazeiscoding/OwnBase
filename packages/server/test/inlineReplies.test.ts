@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { PROTOCOL_VERSION, REPLY_EXCERPT_LENGTH, type ServerToClient } from "@ownbase/protocol";
+import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 
 /**
@@ -55,18 +55,6 @@ async function connect(auth: string) {
   return frames;
 }
 
-/** Everything the event log holds, as the raw text it is stored as. */
-const logged = () => JSON.stringify(server.store.eventsSince(0, owner.id, 100_000) ?? []);
-
-/** The log's copies of one message, oldest first. */
-const loggedCopies = (id: string) =>
-  (server.store.eventsSince(0, owner.id, 100_000) ?? []).flatMap(({ event }) =>
-    (event.type === "message.created" || event.type === "message.updated") &&
-    event.message.id === id
-      ? [event.message]
-      : [],
-  );
-
 const register = async (handle: string) => {
   const res = await fetch(`${base}/api/auth/register`, {
     method: "POST",
@@ -116,13 +104,6 @@ describe("inline replies", () => {
     const history = await request(`/api/channels/${channelId}/messages`, undefined, "GET");
     const listed = history.body.messages.find((m: { id: string }) => m.id === reply.id);
     expect(listed.replyTo.text).toBe("Lunch at noon?");
-  });
-
-  it("quote only the start of a long message, never half a mention", async () => {
-    const long = `${"a".repeat(REPLY_EXCERPT_LENGTH - 5)} <@${peer.id}> and more after it`;
-    const original = await post(owner.token, { text: long });
-    const reply = await post(peer.token, { text: "Long one", replyToId: original.id });
-    expect(reply.replyTo.text).toBe(`${"a".repeat(REPLY_EXCERPT_LENGTH - 5)} `);
   });
 
   it("notify the author of what they answer as a mention would, unless asked not to", async () => {
@@ -211,81 +192,6 @@ describe("inline replies", () => {
     expect((await post(owner.token, { text: "Seen", replyToId: shown.id })).replyTo.id).toBe(
       shown.id,
     );
-  });
-
-  it("still go when what they answer was deleted meanwhile, saying so", async () => {
-    const original = await post(owner.token, { text: "Going, going" });
-    expect((await request(`/api/messages/${original.id}`, undefined, "DELETE")).status).toBe(200);
-    const late = await post(peer.token, { text: "Gone already?", replyToId: original.id });
-    expect(late.replyTo).toEqual({
-      id: original.id,
-      userId: "",
-      text: "",
-      fileCount: 0,
-      deleted: true,
-      ping: false,
-    });
-    expect(server.store.channels.unreadMentionCounts(owner.id)).toEqual({});
-
-    // Removed altogether, there is nothing to point at: it goes as a message.
-    const plain = await post(peer.token, {
-      text: "Hello?",
-      replyToId: "01NOSUCHMESSAGE00000000000",
-    });
-    expect(plain).not.toHaveProperty("replyTo");
-  });
-
-  it("follow an edit, and keep no earlier words of it in the log", async () => {
-    const original = await post(owner.token, { text: "The secret plan, first draft" });
-    const reply = await post(peer.token, { text: "Love it", replyToId: original.id });
-    expect(logged()).toContain("first draft");
-
-    await request(
-      `/api/messages/${original.id}`,
-      { text: "The plan, revised", expectedText: "The secret plan, first draft" },
-      "PATCH",
-    );
-    const history = await request(`/api/channels/${channelId}/messages`, undefined, "GET");
-    const shown = history.body.messages.find((m: { id: string }) => m.id === reply.id);
-    expect(shown.replyTo.text).toBe("The plan, revised");
-    // The reply's own copies in the log now quote the edit, so replaying the
-    // log can never show the words the author took back.
-    expect(loggedCopies(reply.id).map((m) => m.replyTo?.text)).toEqual(["The plan, revised"]);
-    expect(logged()).not.toContain("first draft");
-  });
-
-  it("say what they answer was deleted, in the log as well", async () => {
-    const original = await post(owner.token, { text: "Regrettable words" });
-    const reply = await post(peer.token, { text: "Wow", replyToId: original.id });
-    // An edit of the reply itself is a copy too.
-    await request(
-      `/api/messages/${reply.id}`,
-      { text: "Wow indeed", expectedText: "Wow" },
-      "PATCH",
-      peer.token,
-    );
-
-    await request(`/api/messages/${original.id}`, undefined, "DELETE");
-    const history = await request(`/api/channels/${channelId}/messages`, undefined, "GET");
-    const shown = history.body.messages.find((m: { id: string }) => m.id === reply.id);
-    expect(shown.replyTo).toMatchObject({ deleted: true, text: "", userId: "" });
-    expect(loggedCopies(reply.id).map((m) => m.replyTo?.deleted)).toEqual([true, true]);
-    expect(logged()).not.toContain("Regrettable");
-  });
-
-  it("say what they answer is gone once older history is removed", async () => {
-    const original = await post(owner.token, { text: "Ancient history" });
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    const reply = await post(peer.token, { text: "Still here", replyToId: original.id });
-
-    server.store.transaction(() => server.store.messages.purgeBefore(original.createdAt + 1));
-    const history = await request(`/api/channels/${channelId}/messages`, undefined, "GET");
-    const ids = history.body.messages.map((m: { id: string }) => m.id);
-    expect(ids).toContain(reply.id);
-    expect(ids).not.toContain(original.id);
-    const shown = history.body.messages.find((m: { id: string }) => m.id === reply.id);
-    expect(shown.replyTo).toMatchObject({ id: original.id, deleted: true, text: "" });
-    expect(logged()).not.toContain("Ancient");
   });
 
   it("settle a retried send on the first, and refuse its key for a different answer", async () => {

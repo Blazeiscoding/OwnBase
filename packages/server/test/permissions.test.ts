@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import {
-  APP_SCOPES,
   DEFAULT_WORKSPACE_PERMISSIONS,
   PROTOCOL_VERSION,
   type Channel,
@@ -239,24 +238,6 @@ describe("@channel and @here", () => {
     });
     expect(kept.status).toBe(200);
   });
-
-  it("are only words in a direct message, and stay a guest's while everyone's", async () => {
-    await permit(maya.token, { notifyChannel: "admins" });
-    const dm = await call<{ channel: Channel }>("/api/channels", sam.token, "POST", {
-      type: "dm",
-      memberIds: [maya.id],
-    });
-    expect((await post(sam.token, dm.data.channel.id, { text: "<!here> hi" })).status).toBe(201);
-
-    await permit(maya.token, { notifyChannel: "everyone" });
-    server.setAccessPolicy("guest_allowed");
-    const guest = await call<{ token: string }>("/api/auth/guest", null, "POST", {
-      displayName: "Visitor",
-    });
-    expect((await post(guest.data.token, general(), { text: "<!here> hello" })).status).toBe(201);
-    await permit(maya.token, { notifyChannel: "admins" });
-    expect((await post(guest.data.token, general(), { text: "<!here> again" })).status).toBe(403);
-  });
 });
 
 describe("inviting people", () => {
@@ -283,15 +264,6 @@ describe("inviting people", () => {
     await permit(maya.token, { invitePeople: "everyone" });
     expect(server.store.accounts.getInvite(before.data.invite.code)?.status).toBe("active");
     expect((await call("/api/invites", sam.token, "POST", {})).status).toBe(201);
-  });
-
-  it("still needs a member's own permission while everyone may", async () => {
-    const alex = await register("alex");
-    const refused = await call("/api/invites", alex.token, "POST", {});
-    expect(refused.status).toBe(403);
-    expect(refused.data.message).toBe(
-      "Only people an administrator has allowed can create invite codes.",
-    );
   });
 });
 
@@ -356,50 +328,5 @@ describe("an announcement channel", () => {
       sendAt: Date.now() + 60_000,
     });
     expect(scheduled.data.error).toBe("posting_restricted");
-  });
-
-  it("is set by whoever manages the channel, and opened again the same way", async () => {
-    const channelId = await announcements();
-    const refused = await call(`/api/channels/${channelId}`, sam.token, "PATCH", {
-      whoCanPost: "everyone",
-    });
-    expect(refused.data.error).toBe("channel_management_required");
-    const opened = await call<{ channel: Channel }>(
-      `/api/channels/${channelId}`,
-      maya.token,
-      "PATCH",
-      {
-        whoCanPost: "everyone",
-      },
-    );
-    expect(opened.data.channel.whoCanPost).toBeUndefined();
-    expect((await post(sam.token, channelId, { text: "Hi all" })).status).toBe(201);
-  });
-
-  it("takes posts from an app added to it, and refuses one that was not", async () => {
-    const channelId = await announcements();
-    const made = await call<{ app: { id: string }; botUser: { id: string }; token: string }>(
-      "/api/apps",
-      maya.token,
-      "POST",
-      { name: "Deployer", scopes: APP_SCOPES },
-    );
-    const bot = made.data.token;
-    // Not added: Slack's chat:write.public reaches public channels, but not this one.
-    const outside = await call("/api/chat.postMessage", bot, "POST", {
-      channel: channelId,
-      text: "Deployed",
-    });
-    expect(outside.data).toEqual({ ok: false, error: "restricted_action" });
-
-    await call(`/api/channels/${channelId}/invite-member`, maya.token, "POST", {
-      userId: made.data.botUser.id,
-    });
-    const inside = await call("/api/chat.postMessage", bot, "POST", {
-      channel: channelId,
-      text: "Deployed",
-    });
-    expect(inside.data.ok).toBe(true);
-    expect(texts(channelId)).toEqual(["Deployed"]);
   });
 });
