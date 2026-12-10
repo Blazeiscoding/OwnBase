@@ -90,6 +90,8 @@ import { action, runAction, useActionContext, useGlobalKeys } from "../lib/actio
 import { startNotifications } from "../lib/notifications.js";
 import { OpenDialog, SidePanel } from "./workspaceViews.js";
 import { preloadAll } from "../lib/preloadable.js";
+// Declares __OWNBASE_SURFACE__ for the apps that type-check this file.
+import "../lib/surface.js";
 import { UnreadOutside } from "../components/UnreadOutside.js";
 
 // What stands in for the composer in a conversation with someone blocked or
@@ -918,8 +920,9 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
       </main>
 
       <SidePanel />
-      {/* On a phone: the bottom bar, the swipe that opens the drawer, and room for the keyboard. */}
-      {platform.kind === "web" && <PhoneNavigation />}
+      {/* On a phone: the bottom bar, the swipe that opens the drawer, and room for the keyboard.
+          The desktop build drops it (lib/surface.ts): its window is never a phone. */}
+      {__OWNBASE_SURFACE__ === "web" && platform.kind === "web" && <PhoneNavigation />}
       <OpenDialog />
       {/* Not one of the workspace's own dialogs: an app asked for this one, so
           it shows itself whenever one arrives. */}

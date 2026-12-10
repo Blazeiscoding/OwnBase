@@ -18,7 +18,11 @@ const stampBuild: Plugin = {
 };
 
 export default defineConfig({
-  define: { __OWNBASE_BUILD__: JSON.stringify(identity) },
+  define: {
+    __OWNBASE_BUILD__: JSON.stringify(identity),
+    // Which app packages/ui is built into (packages/ui/src/lib/surface.ts).
+    __OWNBASE_SURFACE__: JSON.stringify("web"),
+  },
   // The call noise filter's model is bundled into its chunk as a data URL
   // (`?inline`), which Vite does for assets it knows; WebAssembly is not one.
   assetsInclude: ["**/*.wasm"],
