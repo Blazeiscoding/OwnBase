@@ -99,6 +99,18 @@ export const FLAGS = {
       ],
     },
   },
+  "min-free-disk-mb": {
+    type: "string",
+    env: "MIN_FREE_DISK_MB",
+    help: {
+      usage: "--min-free-disk-mb <n>",
+      lines: [
+        "Free space in MiB that uploads never take, so messages",
+        "can still be saved (default 1024, or 2% of a larger disk).",
+        "0 turns it off. Also settable with OWNBASE_MIN_FREE_DISK_MB.",
+      ],
+    },
+  },
   "abandoned-upload-hours": {
     type: "string",
     env: "ABANDONED_UPLOAD_HOURS",

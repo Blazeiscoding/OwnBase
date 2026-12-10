@@ -61,7 +61,18 @@ export async function createHttp(opts: HttpOptions): Promise<Http> {
     // How long to wait after "too much at once", for clients on another origin.
     exposedHeaders: ["retry-after"],
   });
-  await app.register(multipart, { limits: { fileSize: opts.maxFileSize, files: 1 } });
+  // An upload is one file and at most the `voice` field (under 400 bytes).
+  // Fields sent before the file are all held in memory, and the defaults
+  // allow 1,000 of 1 MiB each per request, so they are kept to that.
+  await app.register(multipart, {
+    limits: {
+      fileSize: opts.maxFileSize,
+      files: 1,
+      fields: 1,
+      fieldSize: 8 * 1024,
+      parts: 2,
+    },
+  });
 
   // On every response rather than only on the client's HTML. An API reply is
   // not a page, but it can be navigated to directly, and a header that is

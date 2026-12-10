@@ -174,6 +174,89 @@ describe("app events waiting to be delivered", () => {
   });
 });
 
+describe("deleting messages", () => {
+  /**
+   * Every column that points at messages(id), with the index SQLite can read
+   * it through when a message is deleted: one whose first column it is, and
+   * not partial. Without one, each deleted message scans the whole table
+   * (sqlite.org/foreignkeys.html), and a retention pass holds the event loop
+   * for seconds. scripts/measure-stall.mts times it.
+   */
+  it("finds the rows that point at a message through an index, in every table", () => {
+    const tables = (
+      db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]
+    ).map((row) => row.name);
+    const unindexed: string[] = [];
+    for (const table of tables) {
+      const keys = db.prepare(`PRAGMA foreign_key_list("${table}")`).all() as {
+        table: string;
+        from: string;
+        seq: number;
+      }[];
+      for (const key of keys.filter((k) => k.table === "messages" && k.seq === 0)) {
+        const indexes = db.prepare(`PRAGMA index_list("${table}")`).all() as {
+          name: string;
+          partial: number;
+        }[];
+        const covered = indexes.some((index) => {
+          if (index.partial) return false;
+          const first = db.prepare(`PRAGMA index_info("${index.name}")`).get() as
+            { name: string } | undefined;
+          return first?.name === key.from;
+        });
+        if (!covered) unindexed.push(`${table}.${key.from}`);
+      }
+    }
+    expect(unindexed).toEqual([]);
+  });
+
+  it("looks pins up by message when it shows a page", () => {
+    expect(plan("SELECT message_id FROM pins WHERE message_id IN (?, ?)", "M1", "M2")).toContain(
+      "idx_pins_message",
+    );
+  });
+});
+
+describe("reading by event seq", () => {
+  // The planner picks an index by its shape, not by row counts (there is no
+  // ANALYZE): before (channel_id, seq) these walked every message in the channel.
+  it("reads only the messages between two seqs when a read passes thread copies", () => {
+    const copies = plan(
+      `SELECT thread_root_id AS id FROM messages
+       WHERE channel_id = ? AND broadcast = 1 AND thread_root_id IS NOT NULL
+         AND deleted_at IS NULL AND seq > ? AND seq <= ?`,
+      "C1",
+      100,
+      150,
+    );
+    expect(copies).toContain("idx_messages_channel_seq (channel_id=? AND seq>? AND seq<?)");
+  });
+
+  it("finds the first unread through seq, keeping id order for shared channels", () => {
+    const first = plan(
+      `SELECT id FROM messages
+       WHERE channel_id = ? AND (thread_root_id IS NULL OR broadcast = 1) AND deleted_at IS NULL
+         AND seq > ? AND user_id != ?
+       ORDER BY id ASC LIMIT 1`,
+      "C1",
+      100,
+      "U2",
+    );
+    expect(first).toContain("idx_messages_channel_seq (channel_id=? AND seq>?)");
+  });
+
+  it("finds the message marked unread by its seq", () => {
+    expect(
+      plan(
+        `SELECT 1 FROM messages WHERE channel_id = ? AND seq = ? AND seq > 0
+         AND (thread_root_id IS NULL OR broadcast = 1) AND deleted_at IS NULL LIMIT 1`,
+        "C1",
+        120,
+      ),
+    ).toContain("idx_messages_channel_seq (channel_id=? AND seq=?)");
+  });
+});
+
 describe("Activity's reactions", () => {
   it("walks one account's reactions newest first through its index, not every reaction", () => {
     const window = plan(

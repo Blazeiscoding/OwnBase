@@ -120,13 +120,17 @@ try {
         const channelId = channels[i % channels.length]!;
         const here = roots.get(channelId)!;
         const reply = i % 10 === 9 && here.length > 0;
+        // Clients send every message with a nonce, so each one leaves a
+        // message_requests row that deleting the message has to find.
+        const nonce = `seed-${i}`;
         const messageId = store.messages.create({
           channelId,
           userId: owner.user.id,
           text: sentence(i),
           threadRootId: reply ? here[(i * 31) % here.length]! : null,
-          nonce: null,
+          nonce,
         });
+        store.messages.recordRequest(owner.user.id, nonce, messageId, "seed");
         // Posting stamps each message with its place in the event log, and a
         // reply moves its channel's newest seq only when shown there.
         store.messages.stampSeq(messageId, channelId, 1_000_000 + i, !reply);
@@ -146,11 +150,17 @@ try {
       `SELECT COUNT(*) AS messages,
          SUM(CASE WHEN thread_root_id IS NOT NULL THEN 1 ELSE 0 END) AS replies,
          (SELECT COUNT(*) FROM messages r JOIN messages root ON root.id = r.thread_root_id
-          WHERE r.channel_id != root.channel_id OR root.thread_root_id IS NOT NULL) AS misplaced
+          WHERE r.channel_id != root.channel_id OR root.thread_root_id IS NOT NULL) AS misplaced,
+         (SELECT COUNT(*) FROM message_requests) AS requests
        FROM messages`,
     )
-    .get() as { messages: number; replies: number; misplaced: number };
-  if (fixture.messages !== count || fixture.misplaced !== 0 || fixture.replies < count / 11)
+    .get() as { messages: number; replies: number; misplaced: number; requests: number };
+  if (
+    fixture.messages !== count ||
+    fixture.misplaced !== 0 ||
+    fixture.replies < count / 11 ||
+    fixture.requests !== count
+  )
     throw new Error(`The seeded workspace is not as described: ${JSON.stringify(fixture)}`);
   const bytes = statSync(join(dataDir, "workspace.db")).size;
   console.log(
@@ -193,9 +203,11 @@ try {
   if ((unread as { messages: unknown[] }).messages.length === 0)
     throw new Error("The reader should have unread messages to list.");
   const get = (path: string) => asReader(path);
-  await measure("Searching for a word in every message", () => get("/api/search?q=release"));
-  await measure("Searching for a word in one in a thousand", () => get("/api/search?q=zeppelin"));
-  await measure("Searching for a phrase", () => get('/api/search?q="design%20review"'));
+  await measure("Searching for a word in every message", () => get("/api/search?tz=UTC&q=release"));
+  await measure("Searching for a word in one in a thousand", () =>
+    get("/api/search?tz=UTC&q=zeppelin"),
+  );
+  await measure("Searching for a phrase", () => get('/api/search?tz=UTC&q="design%20review"'));
   await measure("Opening a channel's newest page", () =>
     get(`/api/channels/${channels[1]}/messages`),
   );
@@ -204,7 +216,7 @@ try {
     Promise.all(
       Array.from({ length: 20 }, (_, k) =>
         k % 3 === 0
-          ? get("/api/search?q=release")
+          ? get("/api/search?tz=UTC&q=release")
           : k % 3 === 1
             ? get(`/api/channels/${channels[k % channels.length]}/messages`)
             : get("/api/activity?mode=unread"),

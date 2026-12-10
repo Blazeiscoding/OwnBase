@@ -1506,6 +1506,15 @@ once the cleanup worker runs.
 Members can see usage under Account settings, including how much is left and the
 per-file maximum. `0` means unlimited, which is the default.
 
+Whatever the cap, uploads never take the last of the disk. Attachments share it
+with the database, and a full disk stops every write, messages included. So an
+upload that would leave less than 1 GiB free, or 2% of a disk larger than 50 GiB,
+is refused with the same `507`, while messages keep working. Set the floor in MiB
+with `--min-free-disk-mb` or `OWNBASE_MIN_FREE_DISK_MB`; `0` turns it off. The
+desktop app keeps the default floor when it hosts a workspace. If the database
+still finds the disk full, requests answer `507` with `disk_full` rather than a
+bare `500`, and the server's log says so.
+
 An attachment chosen and then thought better of would otherwise hold its bytes
 forever. Uploads never attached to a message are freed after 24 hours, tunable
 with `--abandoned-upload-hours` or `OWNBASE_ABANDONED_UPLOAD_HOURS`.
@@ -2228,6 +2237,14 @@ keyed on the account rather than the address: an office reaches this server from
 a single NAT address, and everyone in it must not be sharing one person's
 allowance. Only the two limits that have no account yet — sign-in attempts and
 opening a socket — are keyed on the address, and both are deliberately loose.
+
+Behind a reverse proxy on the same machine, every request arrives from
+`127.0.0.1`. With `--trust-proxy`, the address is instead the last entry of
+`X-Forwarded-For`, the one the proxy wrote itself; Caddy and nginx both write it
+with their usual settings. Entries before it, which the caller may have sent, do
+not count, and neither does `CF-Connecting-IP`, which Caddy passes on as the
+caller sent it. Forwarded headers from any peer other than this machine are
+ignored.
 
 Sign-in is rationed per handle as well, and tightly, because that is the limit an
 attacker actually meets. Only wrong guesses count: a correct password clears what

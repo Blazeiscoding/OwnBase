@@ -19,7 +19,10 @@ afterEach(async () => {
   dataDir = undefined;
 });
 
-async function start(rateLimits?: Parameters<typeof createWorkspaceServer>[0]["rateLimits"]) {
+async function start(
+  rateLimits?: Parameters<typeof createWorkspaceServer>[0]["rateLimits"],
+  extra: { trustProxy?: boolean } = {},
+) {
   dataDir = mkdtempSync(join(tmpdir(), "ownbase-limits-"));
   server = await createWorkspaceServer({
     dataDir,
@@ -28,6 +31,7 @@ async function start(rateLimits?: Parameters<typeof createWorkspaceServer>[0]["r
     mdns: false,
     logger: false,
     rateLimits,
+    ...extra,
     // The stand-in app below listens on loopback.
     allowPrivateHooks: true,
   });
@@ -272,6 +276,48 @@ describe("authentication limits", () => {
         })
       ).status,
     ).toBe(429);
+  });
+
+  describe("behind a proxy on this machine (--trust-proxy)", () => {
+    const login = (handle: string, headers: Record<string, string>) =>
+      call("/api/auth/login", { headers, body: { handle, password: "wrong" } });
+
+    it("gives each caller the proxy names its own budget, not one for all of 127.0.0.1", async () => {
+      await start(
+        { authByAddress: { burst: 1, perMinute: 1 }, authByHandle: { burst: 100, perMinute: 100 } },
+        { trustProxy: true },
+      );
+      expect((await login("one", { "x-forwarded-for": "203.0.113.30" })).status).toBe(401);
+      expect((await login("two", { "x-forwarded-for": "203.0.113.31" })).status).toBe(401);
+      expect((await login("three", { "x-forwarded-for": "203.0.113.31" })).status).toBe(429);
+      // Only the hop the proxy wrote counts: what the caller put before it does not.
+      expect(
+        (await login("four", { "x-forwarded-for": "198.51.100.1, 203.0.113.31" })).status,
+      ).toBe(429);
+    });
+
+    it("never believes cf-connecting-ip, which such a proxy passes through as sent", async () => {
+      await start(
+        { authByAddress: { burst: 1, perMinute: 1 }, authByHandle: { burst: 100, perMinute: 100 } },
+        { trustProxy: true },
+      );
+      const from = (forged: string) => ({
+        "x-forwarded-for": "203.0.113.40",
+        "cf-connecting-ip": forged,
+      });
+      expect((await login("one", from("198.51.100.1"))).status).toBe(401);
+      expect((await login("two", from("198.51.100.2"))).status).toBe(429);
+      expect((await login("three", from("198.51.100.3"))).status).toBe(429);
+    });
+
+    it("keeps one budget for loopback when no proxy is declared", async () => {
+      await start({
+        authByAddress: { burst: 1, perMinute: 1 },
+        authByHandle: { burst: 100, perMinute: 100 },
+      });
+      expect((await login("one", { "x-forwarded-for": "203.0.113.50" })).status).toBe(401);
+      expect((await login("two", { "x-forwarded-for": "203.0.113.51" })).status).toBe(429);
+    });
   });
 });
 

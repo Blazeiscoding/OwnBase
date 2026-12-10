@@ -43,9 +43,14 @@ export class Network {
     this.trustLoopbackProxy = enabled;
   }
 
-  /** The address a request came from, as the limiter keys on it. */
+  /**
+   * The address a request came from, as the limiter keys on it. The desktop's
+   * cloudflared path keeps its own rules; `--trust-proxy` believes only the
+   * end of X-Forwarded-For, which the proxy writes.
+   */
   callerAddress(req: Pick<FastifyRequest, "socket" | "headers">): string {
-    return resolveClientAddress(req.socket.remoteAddress, req.headers, this.trustLoopbackProxy);
+    const proxy = this.trustLoopbackProxy ? "cloudflared" : this.trustProxy ? "forwarded" : "none";
+    return resolveClientAddress(req.socket.remoteAddress, req.headers, proxy);
   }
 
   /** Whatever the client called itself. Shown back to its owner, never trusted. */

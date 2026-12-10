@@ -133,6 +133,7 @@ export const ERROR_CODES = [
   "word_not_allowed",
 
   // Files, pictures and storage
+  "disk_full",
   "file_not_found",
   "file_too_large",
   "icon_too_large",
@@ -143,6 +144,7 @@ export const ERROR_CODES = [
   "no_icon",
   "not_enough_space",
   "storage_quota_exceeded",
+  "too_many_parts",
   "unsupported_icon_type",
   "uploads_disabled",
 
