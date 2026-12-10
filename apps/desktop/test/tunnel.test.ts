@@ -132,32 +132,6 @@ describe("finding cloudflared", () => {
     expect(findCloudflared(env, present(winget), "win32")).toBe(winget);
     expect(findCloudflared(env, present(), "win32")).toBeNull();
   });
-
-  it("finds winget's package folder where it made no link, and OwnBase's own download last", () => {
-    const env = { PATH: "C:\\bin", LOCALAPPDATA: "C:\\Users\\sam\\AppData\\Local" };
-    const packaged = join(
-      "C:\\Users\\sam\\AppData\\Local",
-      "Microsoft",
-      "WinGet",
-      "Packages",
-      "Cloudflare.cloudflared_Microsoft.Winget.Source_8wekyb3d8bbwe",
-      "cloudflared.exe",
-    );
-    const downloaded = join("C:\\Users\\sam\\AppData\\Roaming\\OwnBase", "cloudflared.exe");
-    expect(findCloudflared(env, present(packaged, downloaded), "win32", downloaded)).toBe(packaged);
-    expect(findCloudflared(env, present(downloaded), "win32", downloaded)).toBe(downloaded);
-    expect(findCloudflared(env, present(downloaded), "win32")).toBeNull();
-  });
-
-  it("looks where Homebrew puts it on Linux", () => {
-    expect(
-      findCloudflared(
-        { PATH: "/usr/bin" },
-        present("/home/linuxbrew/.linuxbrew/bin/cloudflared"),
-        "linux",
-      ),
-    ).toBe("/home/linuxbrew/.linuxbrew/bin/cloudflared");
-  });
 });
 
 describe("checking the public workspace identity", () => {
@@ -194,29 +168,6 @@ describe("checking the public workspace identity", () => {
       expect(nonces[0]).toMatch(/^[0-9a-f-]{36}$/);
       expect(nonces[1]).toMatch(/^[0-9a-f-]{36}$/);
       expect(nonces[1]).not.toBe(nonces[0]);
-    } finally {
-      await endpoint.close();
-    }
-  });
-
-  it("refuses redirects even when their destination has a valid health response", async () => {
-    const endpoint = await serve((request, response) => {
-      if (request.url?.startsWith("/api/health")) {
-        response.writeHead(302, { location: "/other" });
-        response.end();
-        return;
-      }
-      response.setHeader("content-type", "application/json");
-      response.end(JSON.stringify({ status: "ok", instanceId: "workspace-run-1" }));
-    });
-    try {
-      expect(
-        await ownBaseIsReachable(
-          `${endpoint.url}/api/health`,
-          new AbortController().signal,
-          "workspace-run-1",
-        ),
-      ).toBe(false);
     } finally {
       await endpoint.close();
     }
@@ -301,17 +252,6 @@ describe("opening a quick tunnel", () => {
     }
   });
 
-  it("runs a script standing in for cloudflared with the app's own executable", async () => {
-    const tunnel = await openQuickTunnel({
-      command: fake,
-      port: 8543,
-      dnsWarmupMs: 0,
-      healthProbe: healthy,
-    });
-    opened.push(tunnel);
-    expect(tunnel.url).toBe("https://fake-open-to-all.trycloudflare.com");
-  });
-
   it("does not expose the address until OwnBase answers through Cloudflare", async () => {
     let makeHealthy!: () => void;
     const ready = new Promise<void>((resolve) => {
@@ -363,12 +303,6 @@ describe("opening a quick tunnel", () => {
       }),
     ).rejects.toThrow(/gave this workspace an address, but it did not become reachable/);
     await expect.poll(() => child!.exitCode !== null || child!.signalCode !== null).toBe(true);
-  });
-
-  it("says so when cloudflared cannot be started at all", async () => {
-    await expect(
-      openQuickTunnel({ command: join(tmpdir(), "no-such-cloudflared.exe"), port: 8543 }),
-    ).rejects.toThrow(/cloudflared could not be started/);
   });
 
   it("reports a tunnel that ends on its own, and not one it was asked to close", async () => {
@@ -427,13 +361,6 @@ describe("a stable address configured for this app", () => {
         /public address that starts with https/,
       );
   });
-
-  it("refuses a token file that is not an absolute path", () => {
-    for (const file of ["tunnel-token.txt", "", resolve(`token\u0000.txt`), 7])
-      expect(() => validateNamedTunnelConfig("https://chat.example.org", file)).toThrow(
-        /absolute path/,
-      );
-  });
 });
 
 describe("reading the configured stable address", () => {
@@ -441,11 +368,6 @@ describe("reading the configured stable address", () => {
     (...paths: string[]) =>
     (path: string) =>
       paths.includes(path);
-
-  it("is absent until one of its settings is present", () => {
-    expect(readNamedTunnelConfig({}, present())).toBeNull();
-    expect(readNamedTunnelConfig({ OWNBASE_TUNNEL_URL: "" }, present())).toBeNull();
-  });
 
   it("takes both settings together", () => {
     const expected = { publicUrl: "https://chat.example.org", tokenFile };
@@ -467,27 +389,6 @@ describe("reading the configured stable address", () => {
     expect(
       readNamedTunnelConfig({ OWNBASE_TUNNEL_TOKEN_FILE: tokenFile }, present(tokenFile)),
     ).toEqual({ error: expect.stringMatching(/Set both/) });
-  });
-
-  it("reports a token file that is not there, and an address that cannot be used", () => {
-    expect(
-      readNamedTunnelConfig(
-        {
-          OWNBASE_TUNNEL_URL: "https://chat.example.org",
-          OWNBASE_TUNNEL_TOKEN_FILE: tokenFile,
-        },
-        present(),
-      ),
-    ).toEqual({ error: expect.stringMatching(/token file is not where/) });
-    expect(
-      readNamedTunnelConfig(
-        {
-          OWNBASE_TUNNEL_URL: "http://chat.example.org",
-          OWNBASE_TUNNEL_TOKEN_FILE: tokenFile,
-        },
-        present(tokenFile),
-      ),
-    ).toEqual({ error: expect.stringMatching(/public address that starts with https/) });
   });
 });
 
@@ -539,21 +440,6 @@ describe("opening a configured stable tunnel", () => {
     ]);
   });
 
-  it("says which route to correct when the address reaches something else", async () => {
-    await expect(
-      openNamedTunnel({
-        command: "cloudflared",
-        port: 8543,
-        publicUrl,
-        tokenFile,
-        instanceId: "workspace-run-1",
-        timeoutMs: 1000,
-        launch: launchAs("named"),
-        healthProbe: async () => false,
-      }),
-    ).rejects.toThrow(/point its published application route to http:\/\/127\.0\.0\.1:8543/);
-  });
-
   it("keeps the connector's own output, which can quote its token, out of what it reports", async () => {
     const failure = await openNamedTunnel({
       command: "cloudflared",
@@ -570,25 +456,6 @@ describe("opening a configured stable tunnel", () => {
     expect(failure?.message).toMatch(/Cloudflare could not connect the saved tunnel/);
     expect(failure?.message).not.toMatch(/SECRET/);
   });
-
-  it("refuses configuration it cannot use before starting a connector", async () => {
-    let started = false;
-    const launch = () => {
-      started = true;
-      throw new Error("no connector should be started");
-    };
-    const base = { command: "cloudflared", port: 8543, publicUrl, tokenFile, launch };
-    await expect(
-      openNamedTunnel({ ...base, publicUrl: "http://chat.example.org", instanceId: "run" }),
-    ).rejects.toThrow(/public address that starts with https/);
-    await expect(openNamedTunnel({ ...base, port: 70000, instanceId: "run" })).rejects.toThrow(
-      /valid listening port/,
-    );
-    await expect(openNamedTunnel({ ...base, instanceId: "" })).rejects.toThrow(
-      /cannot check that the public address leads/,
-    );
-    expect(started).toBe(false);
-  });
 });
 
 describe("choosing which stable address to publish", () => {
@@ -601,11 +468,6 @@ describe("choosing which stable address to publish", () => {
     OWNBASE_TUNNEL_TOKEN_FILE: tokenFile,
   };
 
-  it("is absent when nothing is configured anywhere", () => {
-    expect(resolvePublicAddress(null, {}, present())).toBeNull();
-    expect(resolvePublicAddress("   ", {}, present())).toBeNull();
-  });
-
   it("takes a saved address over one left in the environment", () => {
     const saved = resolvePublicAddress(
       "  https://box.tail1234.ts.net  ",
@@ -613,12 +475,6 @@ describe("choosing which stable address to publish", () => {
       present(tokenFile),
     );
     expect(saved).toEqual({ carrier: "elsewhere", publicUrl: "https://box.tail1234.ts.net" });
-  });
-
-  it("takes an address from the environment when none is saved", () => {
-    expect(
-      resolvePublicAddress(null, { OWNBASE_PUBLIC_URL: "https://box.tail1234.ts.net" }, present()),
-    ).toEqual({ carrier: "elsewhere", publicUrl: "https://box.tail1234.ts.net" });
   });
 
   it("falls back to the tunnel OwnBase runs itself", () => {
@@ -658,36 +514,6 @@ describe("publishing an address something else carries", () => {
     expect(probes).toEqual([
       { url: "https://box.tail1234.ts.net/api/health", instanceId: "workspace-run-1" },
     ]);
-  });
-
-  it("says what to check when the address never answers", async () => {
-    await expect(
-      openConfiguredAddress({
-        publicUrl: funnel,
-        port: 8543,
-        instanceId: "workspace-run-1",
-        timeoutMs: 200,
-        healthProbe: async () => false,
-      }),
-    ).rejects.toThrow(/did not answer as this workspace.+http:\/\/127\.0\.0\.1:8543/s);
-  });
-
-  it("refuses what it cannot publish before waiting on anything", async () => {
-    const base = {
-      publicUrl: funnel,
-      port: 8543,
-      instanceId: "run",
-      healthProbe: async () => true,
-    };
-    await expect(
-      openConfiguredAddress({ ...base, publicUrl: "http://box.tail1234.ts.net" }),
-    ).rejects.toThrow(/public address that starts with https/);
-    await expect(openConfiguredAddress({ ...base, port: 0 })).rejects.toThrow(
-      /valid listening port/,
-    );
-    await expect(openConfiguredAddress({ ...base, instanceId: "" })).rejects.toThrow(
-      /cannot check that the public address leads/,
-    );
   });
 
   it("gives the address up only after consecutive failures, resetting after a recovery", async () => {

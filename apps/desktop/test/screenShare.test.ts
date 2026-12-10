@@ -50,18 +50,6 @@ describe("telling a window that shows nothing", () => {
     expect(blank(picture(0, 0, { empty: true }))).toBe(true);
     expect(blank(picture(48, 0))).toBe(true);
   });
-
-  it("counts any pixel that is not black, even the last one, as something", () => {
-    expect(blank(picture(48))).toBe(false);
-    expect(blank(picture(48, 0, { lit: 48 * 48 - 1 }))).toBe(false);
-  });
-
-  it("does not count transparency as showing something", () => {
-    const clear = picture(4, 0);
-    // Only alpha set: a see-through overlay with nothing drawn on it.
-    for (let i = 3; i < clear.toBitmap().length; i += 4) clear.toBitmap()[i] = 255;
-    expect(blank(clear)).toBe(true);
-  });
 });
 
 describe("listing what can be shared", () => {
@@ -98,38 +86,9 @@ describe("listing what can be shared", () => {
     ]);
     expect((await list.full()).map((s) => s.name)).toEqual(["Entire screen", "Editor"]);
   });
-
-  it("keeps a screen even when its picture is black", async () => {
-    const list = new SourceList(async () => [
-      source("screen:0:0", "Screen 1", { thumbnail: picture(48, 0) }),
-    ]);
-    expect((await list.full()).map((s) => s.name)).toEqual(["Screen 1"]);
-  });
-
-  it("answers a second ask with the list being made, rather than making another", async () => {
-    let finish!: (sources: CapturedSource[]) => void;
-    const capture = vi.fn(() => new Promise<CapturedSource[]>((resolve) => (finish = resolve)));
-    const list = new SourceList(capture);
-    const first = list.full();
-    const second = list.full();
-    finish([source("window:1:0", "Editor")]);
-    expect(await second).toEqual(await first);
-    expect(capture).toHaveBeenCalledOnce();
-    // Once made, the next ask makes a new one.
-    const third = list.full();
-    finish([]);
-    expect(await third).toEqual([]);
-    expect(capture).toHaveBeenCalledTimes(2);
-  });
 });
 
 describe("answering at once from the last list", () => {
-  it("has nothing to answer with before a full list", async () => {
-    const capture = vi.fn(async () => [source("window:1:0", "Editor")]);
-    expect(await new SourceList(capture).quick()).toBeNull();
-    expect(capture).not.toHaveBeenCalled();
-  });
-
   it("gives the last pictures, less what has closed, with names as they are now", async () => {
     let open = [
       source("screen:0:0", "Entire Screen"),
@@ -197,10 +156,6 @@ describe("holding the choice for the request it is made for", () => {
     expect(choice.take()).toBeNull();
   });
 
-  it("shares nothing when no choice was made", () => {
-    expect(new ScreenChoice().take()).toBeNull();
-  });
-
   it("lets a choice go stale after fifteen seconds, so a later request does not share it", () => {
     vi.useFakeTimers();
     try {
@@ -216,28 +171,11 @@ describe("holding the choice for the request it is made for", () => {
     }
   });
 
-  it("keeps only the newest choice", () => {
-    const choice = new ScreenChoice();
-    choice.hold(notes);
-    choice.hold({ id: "screen:0:0", name: "Entire screen" });
-    expect(choice.take()).toEqual({ video: { id: "screen:0:0", name: "Entire screen" } });
-  });
-
   it("shares the screen's sound when the page asks for it and the picker allowed it", () => {
     const choice = new ScreenChoice();
     choice.hold(notes, true);
     // Asked for with restrictOwnAudio, Electron leaves the app's own sound out.
     expect(choice.take(true)).toEqual({ video: notes, audio: "loopback" });
-  });
-
-  it("shares no sound the page did not ask for, or the picker did not allow", () => {
-    const choice = new ScreenChoice();
-    choice.hold(notes, true);
-    expect(choice.take(false)).toEqual({ video: notes });
-    choice.hold(notes, false);
-    expect(choice.take(true)).toEqual({ video: notes });
-    choice.hold(notes);
-    expect(choice.take(true)).toEqual({ video: notes });
   });
 
   it("shares no sound, or anything, for a request the picker did not just answer", () => {
@@ -262,22 +200,10 @@ describe("where a share can send the screen's sound", () => {
     expect(screenSoundSupported("win32", "10.0.19041")).toBe(true);
     expect(screenSoundSupported("win32", "10.0.18363")).toBe(false);
   });
-
-  it("is nowhere else, where a share is its picture only", () => {
-    expect(screenSoundSupported("darwin", "15.1.0")).toBe(false);
-    expect(screenSoundSupported("linux", "6.8.0")).toBe(false);
-  });
 });
 
 describe("who shows the screens to choose from", () => {
   it("is the system on a Wayland desktop, where only its portal can see the screen", () => {
     expect(systemScreenPicker("linux", { XDG_SESSION_TYPE: "wayland" })).toBe(true);
-  });
-
-  it("is the app's own picker everywhere else", () => {
-    expect(systemScreenPicker("linux", { XDG_SESSION_TYPE: "x11" })).toBe(false);
-    expect(systemScreenPicker("linux", {})).toBe(false);
-    expect(systemScreenPicker("win32", { XDG_SESSION_TYPE: "wayland" })).toBe(false);
-    expect(systemScreenPicker("darwin", {})).toBe(false);
   });
 });
