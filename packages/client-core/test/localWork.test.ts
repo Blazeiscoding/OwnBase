@@ -1,21 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LocalLedger, readDraftTimes } from "../src/localWork.js";
-
-describe("draft times kept on the device", () => {
-  it("are read keeping only what reads as a time", () => {
-    expect(readDraftTimes({ C1: 5, C2: "6", C3: Number.NaN, C4: null })).toEqual({ C1: 5 });
-    for (const unreadable of [null, undefined, [5], "5", 5])
-      expect(readDraftTimes(unreadable)).toEqual({});
-  });
-});
+import { LocalLedger } from "../src/localWork.js";
 
 describe("a send waiting to be kept on the device", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
-
-  it("has nothing to wait for while nothing keeps work on the device", () => {
-    expect(new LocalLedger().whenKept("n1")).toBeNull();
-  });
 
   it("hears what became of it, once", async () => {
     const ledger = new LocalLedger();

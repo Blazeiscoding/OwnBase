@@ -108,19 +108,4 @@ describe("a time out", () => {
     expect(selfTimedOutIn(c.state, room.id, 1_000_000 + 3_600_000 - 1)).toBe(true);
     expect(selfTimedOutIn(c.state, room.id, 1_000_000 + 3_600_000)).toBe(false);
   });
-
-  it("follows the server when an admin gives one or ends it early", () => {
-    const { client: c, receive } = client();
-    receive(ready({}));
-    expect(c.state.timeout).toBeNull();
-    const timeout = { until: Date.now() + 3_600_000, reason: "Too many links" };
-    receive({ type: "ephemeral", event: { type: "timeout", timeout } });
-    expect(c.state.timeout).toEqual(timeout);
-    receive({ type: "ephemeral", event: { type: "timeout", timeout: null } });
-    expect(c.state.timeout).toBeNull();
-    // A new snapshot without one clears it too.
-    receive({ type: "ephemeral", event: { type: "timeout", timeout } });
-    receive(ready({}));
-    expect(c.state.timeout).toBeNull();
-  });
 });

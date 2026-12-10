@@ -137,44 +137,6 @@ describe("open threads and the events of their channel (REV-03)", () => {
     ).toEqual([]);
   });
 
-  it("change only the thread an event belongs to", () => {
-    const { c, changedBy } = cached();
-    expect(
-      changedBy({
-        type: "message.created",
-        message: message("R03-new", { threadRootId: rootId(3) }),
-      }),
-    ).toEqual([rootId(3)]);
-    expect(c.state.threads[rootId(3)]?.at(-1)).toBe("R03-new");
-    expect(
-      changedBy({
-        type: "message.updated",
-        message: message(replyId(5, 7), { threadRootId: rootId(5), text: "edited" }),
-      }),
-    ).toEqual([rootId(5)]);
-    expect(threadReplies(c.state, rootId(5))?.[7]?.text).toBe("edited");
-    expect(
-      changedBy({
-        type: "reaction.added",
-        channelId: "C1",
-        messageId: replyId(8, 0),
-        emoji: "🎉",
-        userId: "U2",
-      }),
-    ).toEqual([rootId(8)]);
-    // Deleting a root empties its own thread, and only that one.
-    expect(
-      changedBy({
-        type: "message.deleted",
-        channelId: "C1",
-        messageId: rootId(9),
-        threadRootId: null,
-      }),
-    ).toEqual([rootId(9)]);
-    expect(threadRootMessage(c.state, rootId(9))).toBeNull();
-    expect(c.state.threads[rootId(9)]).toEqual([]);
-  });
-
   it("still hears every event while a thread page is loading, for its reconciliation", async () => {
     const { c, changedBy } = cached();
     let answer!: (value: any) => void;

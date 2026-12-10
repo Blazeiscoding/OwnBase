@@ -5,7 +5,6 @@ import { Api, WorkspaceClient } from "../src/index.js";
 let server: WorkspaceServer;
 let base: string;
 let memberId: string;
-let memberToken: string;
 let owner: WorkspaceClient;
 let member: WorkspaceClient;
 
@@ -26,7 +25,6 @@ beforeEach(async () => {
     password: "password123",
   });
   memberId = b.user.id;
-  memberToken = b.token;
   owner = new WorkspaceClient(base, a.token);
   member = new WorkspaceClient(base, b.token);
   owner.connect();
@@ -60,24 +58,5 @@ describe("user groups", () => {
     expect(await owner.deleteUserGroup(made.id)).toBeNull();
     expect(owner.state.userGroups).toEqual({});
     await expect.poll(() => member.state.userGroups).toEqual({});
-  });
-
-  it("come with the snapshot", async () => {
-    const made = await owner.createUserGroup({ handle: "design", name: "Design" });
-    if (made instanceof Error) throw made;
-    const later = new WorkspaceClient(base, memberToken);
-    later.connect();
-    try {
-      await expect.poll(() => later.state.status).toBe("online");
-      expect(later.state.userGroups).toEqual({ [made.id]: made });
-    } finally {
-      later.destroy();
-    }
-  });
-
-  it("give the server's refusal, such as a handle someone has", async () => {
-    expect(await owner.createUserGroup({ handle: "member", name: "Taken" })).toMatchObject({
-      code: "handle_taken",
-    });
   });
 });

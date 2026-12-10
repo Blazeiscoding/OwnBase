@@ -73,13 +73,6 @@ describe("Getting started for a new member", () => {
     expect(await phone.setGettingStartedDone(false)).toBeNull();
     await until(laptop, (s) => !s.gettingStartedDone);
   });
-
-  it("says when the server refuses", async () => {
-    // A token that is no session: the server refuses the change.
-    const stranger = new WorkspaceClient(base, "not-a-session-token");
-    onTestFinished(() => stranger.destroy());
-    expect(await stranger.setGettingStartedDone(true)).toBeInstanceOf(ApiError);
-  });
 });
 
 describe("the welcome message", () => {

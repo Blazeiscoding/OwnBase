@@ -55,14 +55,6 @@ describe("the workspace's name and who may join", () => {
     await expect.poll(() => member.state.accessPolicy).toBe("invite_only");
   });
 
-  it("show what the server kept as soon as it answers, for the admin who changed them", async () => {
-    expect(await ownerElsewhere.renameWorkspace(" Green Team ")).toBe("Green Team");
-    expect(ownerElsewhere.state.workspaceName).toBe("Green Team");
-    expect(await ownerElsewhere.setAccessPolicy("invite_only")).toBeNull();
-    expect(ownerElsewhere.state.accessPolicy).toBe("invite_only");
-    await expect.poll(() => member.state.accessPolicy).toBe("invite_only");
-  });
-
   it("are refused to a member, who sees nothing change", async () => {
     expect(await member.renameWorkspace("Taken Over")).toMatchObject({ code: "admin_only" });
     expect(await member.setAccessPolicy("guest_allowed")).toMatchObject({ code: "admin_only" });

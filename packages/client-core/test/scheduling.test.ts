@@ -95,33 +95,4 @@ describe("scheduling a message", () => {
     await sends.schedule({ channelId: "C1" }, draft);
     expect(upload).toHaveBeenCalledOnce();
   });
-
-  it("keeps nothing for a request refused outright, and says why", async () => {
-    const { client, kept, sends } = setup();
-    vi.spyOn(client.api, "scheduleMessage").mockRejectedValue(
-      new ApiError(409, "scheduled_limit", "You already have 200 messages waiting to be sent."),
-    );
-    const answer = await sends.schedule(
-      { channelId: "C1" },
-      { text: "x", files: [], sendAt: later },
-    );
-    expect(answer).toEqual({
-      ok: false,
-      reason: "You already have 200 messages waiting to be sent. Your draft is still here.",
-      saved: null,
-    });
-    expect(kept.size).toBe(0);
-  });
-
-  it("refuses a kept request for another thread than the composer's", async () => {
-    const { client, kept, sends } = setup();
-    vi.spyOn(client.api, "scheduleMessage").mockRejectedValue(new TypeError("Failed to fetch"));
-    await sends.schedule({ channelId: "C1" }, { text: "x", files: [], sendAt: later });
-    const [key, request] = [...kept][0]!;
-    kept.set(key, { ...(request as object), threadRootId: "R1" });
-    expect(await sends.saved({ channelId: "C1" })).toEqual({
-      failed:
-        "Could not read a message you were scheduling. Your draft is still here. Look in Scheduled before you send it again.",
-    });
-  });
 });

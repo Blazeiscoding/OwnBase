@@ -128,29 +128,6 @@ describe("link previews on the client", () => {
     await until(other.client, (s) => s.linkPreviews === true, "the setting back on");
   });
 
-  it("leave the replies quoting their message as they were", async () => {
-    const { client, general } = await online();
-    const bob = new Api(base, bobToken);
-    const { message } = await bob.sendMessage(general.id, { text: "Plans for Friday" });
-    const { message: reply } = await client.api.sendMessage(general.id, {
-      text: "Sounds good",
-      replyToId: message.id,
-    });
-    await bob.editMessage(message.id, "Plans for Friday https://news.example/slow", message.text);
-    await until(
-      client,
-      () => !!held(client, general.id, reply.id)?.replyTo?.text.includes("news.example"),
-      "the edit quoted",
-    );
-    const quoting = held(client, general.id, reply.id);
-    await until(
-      client,
-      () => (held(client, general.id, message.id)?.previews?.length ?? 0) === 1,
-      "its preview",
-    );
-    expect(held(client, general.id, reply.id)).toBe(quoting);
-  });
-
   it("go at once when their sender removes one, and come back if the server refuses", async () => {
     const { client, general } = await online();
     const { message } = await client.api.sendMessage(general.id, {

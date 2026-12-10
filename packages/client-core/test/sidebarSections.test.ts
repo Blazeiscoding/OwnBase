@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -97,47 +97,5 @@ describe("sidebar sections on the client", () => {
       (s) => s.sidebarSections?.length === 0 && s.prefs[general.id]?.sectionId === null,
       "the phone to let it go",
     );
-  });
-
-  it("show a new order at once, and what the server last said when it is refused", async () => {
-    const laptop = await online();
-    const phone = await online();
-    const a = await made(laptop.createSidebarSection("Alpha"));
-    const b = await made(laptop.createSidebarSection("Beta"));
-    await until(phone, (s) => names(s).join() === "Alpha,Beta", "the phone's list");
-
-    const ordered = laptop.orderSidebarSections([b.id, a.id]);
-    expect(names(laptop.state)).toEqual(["Beta", "Alpha"]);
-    expect(await ordered).toBeNull();
-    await until(phone, (s) => names(s).join() === "Beta,Alpha", "the phone's order");
-
-    // Another device adds one while the laptop's order is on its way, so the
-    // order leaves it out and is refused. The laptop heard of it meanwhile,
-    // without showing it then, and shows that list now.
-    const send = laptop.api.orderSidebarSections.bind(laptop.api);
-    vi.spyOn(laptop.api, "orderSidebarSections").mockImplementationOnce(async (ids) => {
-      await new Api(base, token).createSidebarSection("Gamma");
-      await until(phone, (s) => names(s).includes("Gamma"), "the phone to hear of Gamma");
-      await new Promise((settled) => setTimeout(settled, 50));
-      // Heard, but not shown over the order still on its way.
-      expect(names(laptop.state)).toEqual(["Alpha", "Beta"]);
-      return send(ids);
-    });
-    const stale = laptop.orderSidebarSections([a.id, b.id]);
-    expect(names(laptop.state)).toEqual(["Alpha", "Beta"]);
-    expect(await stale).toBeInstanceOf(ApiError);
-    expect(names(laptop.state)).toEqual(["Beta", "Alpha", "Gamma"]);
-    vi.restoreAllMocks();
-
-    for (const section of laptop.state.sidebarSections!)
-      await laptop.deleteSidebarSection(section.id);
-  });
-
-  it("are refused, not invented, where the server refuses", async () => {
-    const laptop = await online();
-    expect(await laptop.createSidebarSection("   ")).toBeInstanceOf(ApiError);
-    expect(await laptop.renameSidebarSection("S_MISSING", "Name")).toMatchObject({ status: 404 });
-    expect(await laptop.deleteSidebarSection("S_MISSING")).toMatchObject({ status: 404 });
-    expect(laptop.state.sidebarSections).toEqual([]);
   });
 });

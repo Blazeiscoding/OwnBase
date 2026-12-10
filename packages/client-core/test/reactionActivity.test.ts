@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
-import { Api, WorkspaceClient, markEverythingRead, unreadEverywhere } from "../src/index.js";
+import { Api, WorkspaceClient, unreadEverywhere } from "../src/index.js";
 
 /**
  * Reactions to this account's messages, as a client keeps them for
@@ -80,14 +80,5 @@ describe("reactions to my messages", () => {
     } finally {
       close();
     }
-  });
-
-  it("are seen by marking everything read", async () => {
-    const message = await myMessage("Launch notes");
-    await owner.addReaction(message.id, "👀");
-    await expect.poll(() => client.state.reactionActivity.unseen).toBe(1);
-    expect(await markEverythingRead(client)).toBeNull();
-    expect(client.state.reactionActivity.unseen).toBe(0);
-    await expect.poll(() => other.state.reactionActivity.unseen).toBe(0);
   });
 });

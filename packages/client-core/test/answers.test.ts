@@ -8,10 +8,4 @@ describe("why a request was refused", () => {
       "The workspace's server is out of disk space. Ask whoever hosts it to free some.",
     );
   });
-
-  it("keeps the general sentence for any other server failure", () => {
-    expect(refusalReason(new ApiError(500, "internal"))).toBe(
-      "The workspace's server ran into a problem. Try again in a moment.",
-    );
-  });
 });

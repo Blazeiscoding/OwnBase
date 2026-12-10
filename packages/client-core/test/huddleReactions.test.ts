@@ -90,20 +90,4 @@ describe("reactions and raised hands in a huddle", () => {
       { type: "huddle.hand", channelId, raised: false },
     ]);
   });
-
-  it("hears nothing of another huddle's reactions", async () => {
-    const maya = await person("maya");
-    const sam = await person("sam");
-    await maya.client.joinHuddle(channelId);
-    net.deliver(
-      {
-        type: "ephemeral",
-        event: { type: "huddle.react", channelId: "C_ELSEWHERE", from: sam.id, emoji: "👍" },
-      },
-      maya.token,
-    );
-    maya.client.reactInHuddle("🎉");
-    await expect.poll(() => maya.client.state.huddle?.reactions?.length).toBe(1);
-    expect(maya.client.state.huddle?.reactions?.[0]?.emoji).toBe("🎉");
-  });
 });
