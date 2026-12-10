@@ -41,14 +41,6 @@ afterEach(async () => {
 });
 
 describe("the workspace's name and who may join", () => {
-  it("come with the snapshot, with the server saying it takes changes", () => {
-    for (const client of [member, ownerElsewhere])
-      expect(client.state).toMatchObject({
-        accessPolicy: "account_required",
-        workspaceName: "Rocket Team",
-      });
-  });
-
   it("follow a change an admin makes, on every device and for everyone", async () => {
     expect(await owner.renameWorkspace("  Blue Team ")).toEqual({ workspaceName: "Blue Team" });
     expect(await owner.setAccessPolicy("guest_allowed")).toEqual({

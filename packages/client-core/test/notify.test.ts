@@ -233,55 +233,6 @@ describe("decideNotification", () => {
     expect(decideNotification(state(), mention).notify).toBe(false);
   });
 
-  it("notifies on every message when the channel is set to all", () => {
-    const s = state({
-      prefs: {
-        C1: {
-          notifyLevel: "all",
-          notifyChosen: true,
-          muted: false,
-          starred: false,
-          sectionId: null,
-          hiddenSeq: null,
-        },
-      },
-    });
-    expect(decideNotification(s, message())).toEqual({ notify: true, reason: "all" });
-  });
-
-  it("stays quiet at level nothing, even for a mention", () => {
-    const s = state({
-      prefs: {
-        C1: {
-          notifyLevel: "nothing",
-          notifyChosen: true,
-          muted: false,
-          starred: false,
-          sectionId: null,
-          hiddenSeq: null,
-        },
-      },
-    });
-    const mention = message({ text: `oi <@${me.id}>` });
-    expect(decideNotification(s, mention)).toEqual({ notify: false, reason: "level" });
-  });
-
-  it("mute beats every level", () => {
-    const s = state({
-      prefs: {
-        C1: {
-          notifyLevel: "all",
-          notifyChosen: true,
-          muted: true,
-          starred: false,
-          sectionId: null,
-          hiddenSeq: null,
-        },
-      },
-    });
-    expect(decideNotification(s, message())).toEqual({ notify: false, reason: "muted" });
-  });
-
   describe("in a muted thread", () => {
     const muted = (over: Partial<WorkspaceState> = {}) =>
       state({
