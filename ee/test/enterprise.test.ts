@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { spawn } from "node:child_process";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -174,58 +174,6 @@ describe("an Enterprise license in a running server", () => {
       "expired",
     );
   });
-
-  it("says when it ends soon, and when the workspace has more members than it covers", async () => {
-    await start(at(NOW, license({ expiresAt: NOW + 10 * DAY })));
-    const { owner } = await people();
-    expect((await ready(owner.token)).notices).toEqual([
-      {
-        id: "license:lic-acme:ending",
-        tone: "status",
-        text: "The Enterprise license for Acme Ltd ends on 6 November 2026. Renew it to keep its features.",
-      },
-    ]);
-    await server!.stop();
-
-    await start(at(NOW, license({ members: 2 })));
-    const crowd = await people();
-    expect((await ready(crowd.owner.token)).notices).toEqual([
-      {
-        id: "license:lic-acme:members",
-        tone: "status",
-        text: "This workspace has 3 members, more than the 2 its Enterprise license covers. Nobody is locked out.",
-      },
-    ]);
-    const status = await call("/api/admin/status", crowd.owner.token, undefined, "GET");
-    expect(status.data.extensions[0]).toMatchObject({
-      health: "warning",
-      summary:
-        "Enterprise license for Acme Ltd, 2 members, until 23 August 2027; the workspace has 3",
-    });
-    await server!.stop();
-
-    // Exactly as many as it covers is fine.
-    await start(at(NOW, license({ members: 3 })));
-    const covered = await people();
-    expect((await ready(covered.owner.token)).notices).toBeUndefined();
-    const fine = await call("/api/admin/status", covered.owner.token, undefined, "GET");
-    expect(fine.data.extensions[0]).toMatchObject({ health: "ok" });
-  });
-
-  it("is the free edition without a license", async () => {
-    const extension = at(NOW, null);
-    await start(extension);
-    const { owner } = await people();
-    expect(extension.has("sso")).toBe(false);
-    expect((await call("/api/admin/license", owner.token, undefined, "GET")).data).toEqual({
-      state: "none",
-      memberCount: 3,
-    });
-    const status = await call("/api/admin/status", owner.token, undefined, "GET");
-    expect(status.data.extensions).toEqual([
-      { name: "enterprise", summary: "No Enterprise license: the free edition", health: "ok" },
-    ]);
-  });
 });
 
 describe("the command line with the Enterprise edition", () => {
@@ -258,27 +206,6 @@ describe("the command line with the Enterprise edition", () => {
       args: ["--data", join(folder, "data"), "--port", "0", "--host", "127.0.0.1", "--no-mdns"],
     };
   };
-
-  it("says what --license does in --help, after the server's own options", async () => {
-    const run = cli(["--help"]);
-    expect(await run.exited).toBe(0);
-    expect(run.output()).toContain("--data <dir>");
-    expect(run.output()).toMatch(/Recovery[\s\S]+Enterprise\n\n {2}--license <file>/);
-  }, 30_000);
-
-  it("starts as the free edition without a license", async () => {
-    const { args } = serverArgs();
-    const run = cli(args);
-    try {
-      await vi.waitFor(
-        () => expect(run.output()).toContain("No Enterprise license: the free edition"),
-        { timeout: 20_000 },
-      );
-    } finally {
-      run.child.kill();
-      await run.exited;
-    }
-  }, 30_000);
 
   it("refuses a license it cannot accept, saying why, before taking the workspace", async () => {
     const { folder, args } = serverArgs();

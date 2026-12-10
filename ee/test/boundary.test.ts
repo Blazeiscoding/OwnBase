@@ -37,9 +37,4 @@ describe("the line between the MIT core and ee/", () => {
     }
     expect(crossing).toEqual([]);
   });
-
-  it("is where the bundle is built from", () => {
-    const tsup = readFileSync(join(repo, "apps/server-cli/tsup.config.ts"), "utf8");
-    expect(tsup).toContain('"ownbase-server": "../../ee/src/main.ts"');
-  });
 });

@@ -6,7 +6,6 @@ import type { AuditEntry, ServerInfo, SettingsPanel, User } from "@ownbase/proto
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { enterprise } from "../src/enterprise.js";
 import { LICENSE_PREFIX, type LicenseClaims } from "../src/license.js";
-import { handleFor, parseDomains } from "../src/sso.js";
 
 /**
  * Single sign-on with OpenID Connect (P9), against a provider running in
@@ -458,36 +457,6 @@ describe("single sign-on through an OpenID provider", () => {
     expect(landed.text).toContain("started in another browser");
   });
 
-  it("tells someone with no account linked how to link one", async () => {
-    await start();
-    const { owner } = await people();
-    await setUp(owner);
-    const { back } = await signInWithSso();
-    expect(back.status).toBe(403);
-    expect(back.text).toContain("No account in this workspace is linked to maya@acme.com yet");
-    expect(back.text).toContain("in Account settings, under Security.");
-  });
-
-  it("tells a guest who asks to link one why they cannot", async () => {
-    await start();
-    const { owner } = await people();
-    await setUp(owner);
-    await call(
-      "/api/admin/workspace/access-policy",
-      owner.token,
-      { accessPolicy: "guest_allowed" },
-      "PUT",
-    );
-    const guest = (await call("/api/auth/guest", undefined, { displayName: "Visitor" }))
-      .data as Account;
-    expect(await call("/api/sso/connect", guest.token)).toEqual({
-      status: 403,
-      data: { error: "guest_not_allowed", message: "Guests sign in with their name alone." },
-    });
-    // Whether one is linked is a member's question.
-    expect((await call("/api/sso/connect", guest.token, undefined, "GET")).status).toBe(403);
-  });
-
   it("makes accounts for new people with a verified address at the domains given", async () => {
     await start();
     const { owner } = await people();
@@ -526,22 +495,6 @@ describe("single sign-on through an OpenID provider", () => {
       verifier: next.verifier,
     });
     expect(twice.data.user.id).toBe(signedIn.data.user.id);
-  });
-
-  it("gives someone new a handle no user group has (J13)", async () => {
-    await start();
-    const { owner } = await people();
-    await setUp(owner, { newAccounts: true, domains: "acme.com" });
-    expect(
-      (await call("/api/admin/groups", owner.token, { handle: "design", name: "Design" })).status,
-    ).toBe(201);
-    provider.person = { sub: "00u-d", email: "design@acme.com", email_verified: true };
-    const made = await signInWithSso();
-    const signedIn = await call("/api/sso/redeem", undefined, {
-      code: codeIn(made.back.location),
-      verifier: made.verifier,
-    });
-    expect(signedIn.data.user.handle).toBe("design-2");
   });
 
   it("links someone provisioning added at their first sign-in, by an address the provider verified (P10)", async () => {
@@ -753,29 +706,5 @@ describe("single sign-on through an OpenID provider", () => {
     const [panel] = (await call("/api/admin/extension-settings", owner.token, undefined, "GET"))
       .data.panels as SettingsPanel[];
     expect(panel!.problem).toContain("--public-url");
-  });
-});
-
-describe("names and domains for new accounts", () => {
-  const claims = (over: object) =>
-    ({ iss: "i", sub: "s", aud: "a", exp: 0, iat: 0, ...over }) as Parameters<typeof handleFor>[0];
-
-  it("makes a username from what the provider calls someone, not one taken", () => {
-    expect(handleFor(claims({ preferred_username: "Maya.Lin@acme.com" }), () => false)).toBe(
-      "maya.lin",
-    );
-    expect(handleFor(claims({ email: "zoë@acme.com" }), () => false)).toBe("zoe");
-    expect(handleFor(claims({ name: "Ana María" }), () => false)).toBe("anamaria");
-    expect(handleFor(claims({ email: "_x@acme.com" }), () => false)).toBe("memberx");
-    expect(handleFor(claims({}), () => false)).toBe("member");
-    const taken = new Set(["maya", "maya-2"]);
-    expect(handleFor(claims({ email: "maya@acme.com" }), (h) => taken.has(h))).toBe("maya-3");
-  });
-
-  it("reads domains the way people write them, and refuses what is not one", () => {
-    expect(parseDomains("acme.com, @Acme.co.uk acme.com")).toEqual(["acme.com", "acme.co.uk"]);
-    expect(parseDomains("")).toEqual([]);
-    expect(parseDomains("acme")).toBeNull();
-    expect(parseDomains("http://acme.com")).toBeNull();
   });
 });

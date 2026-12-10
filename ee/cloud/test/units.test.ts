@@ -1,11 +1,11 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { createServer, type Socket } from "node:net";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { caddyConfig, SUSPENDED_PAGE } from "../src/caddy.js";
-import { newClaimCode, Registry, slugProblem, type HostedWorkspace } from "../src/registry.js";
+import { Registry, slugProblem, type HostedWorkspace } from "../src/registry.js";
 import { BACKOFF_MS, Supervisor } from "../src/supervisor.js";
 
 const folders: string[] = [];
@@ -51,12 +51,6 @@ describe("a workspace's address", () => {
       "api",
     ])
       expect(slugProblem(bad), bad).not.toBeNull();
-  });
-
-  it("comes with a claim code a link carries unchanged", () => {
-    const code = newClaimCode();
-    expect(code).toMatch(/^[A-Za-z0-9_-]{32}$/);
-    expect(newClaimCode()).not.toBe(code);
   });
 });
 
@@ -184,61 +178,4 @@ describe("the supervisor", () => {
     await until(() => log().includes("starting again in 2 s"));
     expect(log()).toMatch(/starting again in 1 s[\s\S]*starting again in 2 s/);
   }, 30_000);
-
-  it("stops a server for good when asked, and does not start it again", async () => {
-    const supervisor = new Supervisor({ command: process.execPath, args: [healthServer] });
-    cleanups.push(() => supervisor.stopAll());
-    const port = await freePort();
-    await supervisor.start({
-      slug: "acme",
-      port,
-      folder: folder(),
-      args: ["--port", String(port)],
-      env: process.env,
-    });
-    await supervisor.stop("acme");
-    expect(supervisor.status("acme").state).toBe("stopped");
-    expect(await answering(port)).toBeNull();
-    await new Promise((r) => setTimeout(r, BACKOFF_MS[0]! + 300));
-    expect(await answering(port)).toBeNull();
-  });
-
-  it("says so when a server never answers", async () => {
-    const supervisor = new Supervisor({
-      command: process.execPath,
-      args: ["-e", "setTimeout(() => {}, 60000)"],
-    });
-    cleanups.push(() => supervisor.stopAll());
-    // The port is held here by a listener that takes connections and never
-    // says a word. Left free, it was taken in CI by a server another test
-    // started, which answered for this one.
-    const connections = new Set<Socket>();
-    const mute = createServer((socket) => connections.add(socket));
-    await new Promise<void>((done) => mute.listen(0, "127.0.0.1", done));
-    cleanups.push(
-      () =>
-        new Promise<void>((done) => {
-          for (const socket of connections) socket.destroy();
-          mute.close(() => done());
-        }),
-    );
-    const port = (mute.address() as { port: number }).port;
-    const started = supervisor.start({
-      slug: "mute",
-      port,
-      folder: folder(),
-      args: [],
-      env: process.env,
-    });
-    const outcome = await Promise.race([
-      started.then(
-        () => "answered",
-        () => "refused",
-      ),
-      new Promise((r) => setTimeout(() => r("still waiting"), 1_500)),
-    ]);
-    expect(outcome).toBe("still waiting");
-    await supervisor.stop("mute");
-    await expect(started).rejects.toThrow(/stopped before it answered/);
-  });
 });

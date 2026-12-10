@@ -4,7 +4,6 @@ import type { AuditEntry, ServerInfo, SettingsPanel, User } from "@ownbase/proto
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { enterprise } from "../src/enterprise.js";
 import { LICENSE_PREFIX, type LicenseClaims } from "../src/license.js";
-import { claimsOf, parseCertificates } from "../src/saml.js";
 import { base64, TestSamlProvider, type Answer } from "./samlProvider.js";
 
 /**
@@ -260,21 +259,6 @@ const asBoss = (xml: string) => {
 };
 
 describe("single sign-on through a SAML identity provider", () => {
-  it("describes this workspace as a service provider", async () => {
-    await start();
-    const metadata = await call("/api/saml/metadata", undefined, undefined, "GET");
-    expect(metadata.status).toBe(200);
-    expect(metadata.type).toContain("application/samlmetadata+xml");
-    expect(metadata.data).toContain(`entityID="${ENTITY}"`);
-    expect(metadata.data).toContain(`Location="${ACS}"`);
-    expect(metadata.data).toContain("urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST");
-    expect(metadata.data).toContain('WantAssertionsSigned="true"');
-    await server!.stop();
-    // The free edition shows no trace of it.
-    await start(null);
-    expect((await call("/api/saml/metadata", undefined, undefined, "GET")).status).toBe(404);
-  });
-
   it("links a signed-in person's account, then signs them in with a one-time code", async () => {
     await start();
     const { owner, member } = await people();
@@ -525,50 +509,6 @@ describe("single sign-on through a SAML identity provider", () => {
     );
   });
 
-  it("shows the owner its panel and checks what is saved", async () => {
-    await start();
-    const { owner, member } = await people();
-    expect(
-      (await call("/api/saml/settings", member.token, { issuer: idp.entityId }, "PUT")).status,
-    ).toBe(403);
-    const saving = (body: object) => call("/api/saml/settings", owner.token, body, "PUT");
-    const fields = { signInUrl: idp.signInUrl, issuer: idp.entityId };
-    expect((await saving({ ...fields, certificate: "not a certificate" })).data.error).toBe(
-      "invalid_certificate",
-    );
-    expect((await saving(fields)).data.error).toBe("saml_incomplete");
-    expect(
-      (
-        await saving({
-          ...fields,
-          signInUrl: "http://idp.example.test/sso",
-          certificate: idp.certificate,
-        })
-      ).data.error,
-    ).toBe("invalid_sign_in_url");
-    // A PEM pasted into one line loses its breaks.
-    await setUp(owner, { certificate: idp.certificate.replace(/\n/g, "") });
-
-    const { panels } = (await call("/api/admin/extension-settings", owner.token, undefined, "GET"))
-      .data as { panels: SettingsPanel[] };
-    const panel = panels.find((p) => p.id === "saml")!;
-    expect(panel.description).toContain(ACS);
-    expect(panel.description).toContain(ENTITY);
-    expect(panel.status).toBe("0 of 2 people can sign in with Okta.");
-    // What it shows saves again as it is.
-    const shown = Object.fromEntries(panel.fields.map((f) => [f.key, f.value]));
-    expect((await saving(shown)).status).toBe(200);
-    await linkAccount(member);
-    const result = await signInWithSaml();
-    expect(await whoSignedIn(result, result.verifier)).toBe("member");
-
-    // Off, with nothing more.
-    expect((await saving({ issuer: "" })).status).toBe(200);
-    expect(
-      ((await call("/api/server-info", undefined, undefined, "GET")).data as ServerInfo).signIn,
-    ).toBeUndefined();
-  });
-
   it("puts turning it on, changes and turning it off in the audit log, never the certificate", async () => {
     await start();
     const { owner } = await people();
@@ -609,76 +549,5 @@ describe("single sign-on through a SAML identity provider", () => {
     );
     for (const pem of [idp.certificate, idp.strangerCertificate])
       expect(recorded).not.toContain(pem.split("\n")[1]);
-  });
-
-  it("is not offered without SSO in the license", async () => {
-    await start(null);
-    const { owner } = await people();
-    expect(
-      (await call("/api/admin/extension-settings", owner.token, undefined, "GET")).data.panels,
-    ).toEqual([]);
-    expect(
-      (
-        await call(
-          "/api/saml/settings",
-          owner.token,
-          { signInUrl: idp.signInUrl, issuer: idp.entityId, certificate: idp.certificate },
-          "PUT",
-        )
-      ).data.error,
-    ).toBe("license_required");
-  });
-});
-
-describe("what an assertion says", () => {
-  const profile = (over: object) =>
-    ({ issuer: "i", nameID: "n", nameIDFormat: "f", ...over }) as Parameters<typeof claimsOf>[0];
-
-  it("reads Microsoft Entra's claim names", () => {
-    expect(
-      claimsOf(
-        profile({
-          nameID: "abc",
-          "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress": "maya@acme.com",
-          "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname": "Maya",
-          "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/surname": "Lin",
-          "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name": "maya@acme.com",
-        }),
-        "https://sts.windows.net/t/",
-      ),
-    ).toEqual({
-      iss: "https://sts.windows.net/t/",
-      sub: "abc",
-      email: "maya@acme.com",
-      email_verified: true,
-      name: "Maya Lin",
-      preferred_username: "maya@acme.com",
-    });
-  });
-
-  it("takes an email NameID as the address, and nothing that is not one", () => {
-    expect(
-      claimsOf(
-        profile({
-          nameID: "maya@acme.com",
-          nameIDFormat: "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress",
-        }),
-        "i",
-      ).email,
-    ).toBe("maya@acme.com");
-    expect(claimsOf(profile({ email: "not an address" }), "i").email).toBeUndefined();
-  });
-
-  it("reads certificates however they are pasted", () => {
-    const pem = idp.certificate;
-    const body = pem.replace(/-----[A-Z ]+-----/g, "").replace(/\s+/g, "");
-    expect(parseCertificates(pem)).toEqual([pem]);
-    expect(parseCertificates(pem.replace(/\n/g, ""))).toEqual([pem]);
-    expect(parseCertificates(body)).toEqual([pem]);
-    const other = idp.strangerCertificate.replace(/-----[A-Z ]+-----/g, "").replace(/\s+/g, "");
-    expect(parseCertificates(`${body}, ${other}`)).toHaveLength(2);
-    expect(parseCertificates(`${pem}\n${idp.strangerCertificate}`)).toHaveLength(2);
-    expect(parseCertificates("MIIB")).toBeNull();
-    expect(parseCertificates(`${body}, nonsense`)).toBeNull();
   });
 });

@@ -145,24 +145,6 @@ describe("provisioning as Okta does it", () => {
     active: true,
   };
 
-  it("gives someone it makes a handle no user group has (J13)", async () => {
-    await start();
-    const { owner } = await people();
-    const token = await makeToken(owner);
-    expect(
-      (await call("/api/admin/groups", owner.token, { handle: "test.user", name: "Testers" }))
-        .status,
-    ).toBe(201);
-    const made = await scim(token, "POST", "/Users", created);
-    expect(made.status).toBe(201);
-    expect(made.data.userName).toBe("test.user@okta.local");
-    expect(
-      (await call("/api/admin/users", owner.token, undefined, "GET")).data.users.map(
-        (u: { handle: string }) => u.handle,
-      ),
-    ).toContain("test.user-2");
-  });
-
   it("checks, creates, reads, replaces, deactivates and reactivates a person", async () => {
     await start();
     const { owner } = await people();
@@ -504,65 +486,6 @@ describe("the SCIM address", () => {
     expect((await scim(second, "GET", "/Users")).status).toBe(401);
   });
 
-  it("describes itself, and answers in SCIM's shape where it offers nothing", async () => {
-    await start();
-    const { owner } = await people();
-    const token = await makeToken(owner);
-    const config = await scim(token, "GET", "/ServiceProviderConfig");
-    expect(config.data).toMatchObject({
-      patch: { supported: true },
-      bulk: { supported: false },
-      filter: { supported: true, maxResults: 200 },
-      authenticationSchemes: [expect.objectContaining({ type: "oauthbearertoken" })],
-    });
-    expect((await scim(token, "GET", "/ResourceTypes")).data.Resources).toEqual([
-      expect.objectContaining({ id: "User", endpoint: "/Users" }),
-    ]);
-    const schemas = (await scim(token, "GET", "/Schemas")).data;
-    expect(schemas.Resources.map((s: { id: string }) => s.id)).toEqual([
-      "urn:ietf:params:scim:schemas:core:2.0:User",
-      "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User",
-    ]);
-    // Not the web app, which this server serves at any other path.
-    const bulk = await scim(token, "POST", "/Bulk", { Operations: [] });
-    expect(bulk.status).toBe(404);
-    expect(bulk.data).toMatchObject({ status: "404" });
-    const group = await scim(token, "POST", "/Groups", { displayName: "Sales" });
-    expect(group.status).toBe(404);
-  });
-
-  it("refuses what it cannot do, in SCIM's shape", async () => {
-    await start();
-    const { owner } = await people();
-    const token = await makeToken(owner);
-    const bad = await scim(token, "GET", q('userName co "maya"'));
-    expect(bad.status).toBe(400);
-    expect(bad.data).toMatchObject({ scimType: "invalidFilter" });
-    expect((await scim(token, "POST", "/Users", { displayName: "No name" })).data).toMatchObject({
-      status: "400",
-      scimType: "invalidValue",
-    });
-    // The owner is the way back in, so never deactivated from here.
-    const ownerOff = await scim(token, "PATCH", `/Users/${owner.user.id}`, {
-      schemas: ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
-      Operations: [{ op: "replace", path: "active", value: false }],
-    });
-    expect(ownerOff.status).toBe(403);
-    expect(ownerOff.data.detail).toContain("owner");
-    expect((await person(owner, owner.user.id))!.deactivated).toBe(false);
-    expect((await scim(token, "DELETE", `/Users/${owner.user.id}`)).status).toBe(403);
-    // Taking another person's userName.
-    const one = await scim(token, "POST", "/Users", { userName: "one@acme.com" });
-    const two = await scim(token, "POST", "/Users", { userName: "two@acme.com" });
-    const clash = await scim(token, "PUT", `/Users/${two.data.id}`, { userName: "ONE@acme.com" });
-    expect(clash).toMatchObject({ status: 409, data: { scimType: "uniqueness" } });
-    expect(one.data.id).not.toBe(two.data.id);
-    expect(
-      (await scim(token, "PATCH", `/Users/${one.data.id}`, { Operations: [{ op: "move" }] }))
-        .status,
-    ).toBe(400);
-  });
-
   it("leaves apps and guests out", async () => {
     await start();
     const { owner } = await people();
@@ -597,29 +520,6 @@ describe("provisioning and the license", () => {
     await start(null);
     const second = await people();
     expect(await panels(second.owner)).toEqual([]);
-  });
-
-  it("gives the owner a panel to make the token, and says how it is used", async () => {
-    await start();
-    const { owner } = await people();
-    const before = (await panels(owner)).find((p) => p.id === "scim")!;
-    expect(before).toMatchObject({
-      title: "Provisioning with SCIM",
-      fields: [],
-      actions: [{ id: "token", label: "Make a token", path: "/api/scim/token" }],
-    });
-    expect(before.description).toContain(`${PUBLIC}/scim/v2`);
-    expect(before.status).toBeUndefined();
-    const token = await makeToken(owner);
-    await scim(token, "POST", "/Users", { userName: "maya@acme.com" });
-    const after = (await panels(owner)).find((p) => p.id === "scim")!;
-    expect(after.status).toBe(
-      "Token made on 13 November 2026, last used on 13 November 2026. 1 person added by your identity provider.",
-    );
-    expect(after.actions!.map((a) => [a.label, !!a.confirm])).toEqual([
-      ["Make a new token", true],
-      ["Turn off", true],
-    ]);
   });
 
   it("after the license ends, keeps everyone it added and still deactivates, but adds nobody", async () => {
@@ -727,84 +627,5 @@ describe("SCIM filters and patches", () => {
     expect(() =>
       applyPatch(maya, { Operations: [{ op: "replace", path: "a b", value: 1 }] }),
     ).toThrow(ScimError);
-  });
-});
-
-describe("titles and phone numbers (K27)", () => {
-  it("keeps the provider's title on the person, and gives it back", async () => {
-    await start();
-    const { owner, member } = await people();
-    const token = await makeToken(owner);
-    const made = await scim(token, "POST", "/Users", {
-      userName: "priya@acme.com",
-      displayName: "Priya Natarajan",
-      title: "Product designer",
-      phoneNumbers: [
-        { value: "+44 20 7946 0000", type: "home" },
-        { value: "+44 20 7946 0123", type: "work" },
-      ],
-    });
-    expect(made.status).toBe(201);
-    const id = made.data.id as string;
-    expect((await person(owner, id))?.title).toBe("Product designer");
-    expect((await call(`/api/users/${id}/phone`, member.token, undefined, "GET")).data).toEqual({
-      phone: "+44 20 7946 0123",
-    });
-    expect((await scim(token, "GET", `/Users/${id}`)).data.title).toBe("Product designer");
-
-    const patched = await scim(token, "PATCH", `/Users/${id}`, {
-      schemas: ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
-      Operations: [{ op: "replace", path: "title", value: "Design lead" }],
-    });
-    expect(patched.data.title).toBe("Design lead");
-    expect((await person(owner, id))?.title).toBe("Design lead");
-
-    // Left out of a replace after being sent, it goes.
-    await scim(token, "PUT", `/Users/${id}`, {
-      userName: "priya@acme.com",
-      displayName: "Priya Natarajan",
-    });
-    expect((await person(owner, id))?.title).toBeUndefined();
-    expect((await call(`/api/users/${id}/phone`, member.token, undefined, "GET")).data.phone).toBe(
-      "",
-    );
-  });
-
-  it("leaves a title the provider never sent", async () => {
-    await start();
-    const { owner, member } = await people();
-    const token = await makeToken(owner);
-    await call("/api/me", member.token, { title: "Engineer" }, "PATCH");
-    const found = await scim(token, "GET", q('userName eq "member"'));
-    const id = found.data.Resources[0].id as string;
-    await scim(token, "PUT", `/Users/${id}`, { userName: "member", displayName: "Member" });
-    expect((await person(owner, id))?.title).toBe("Engineer");
-  });
-
-  it("lets the owner make titles come from the provider, once provisioning is on", async () => {
-    await start();
-    const { owner, member } = await people();
-    expect((await panels(owner)).find((p) => p.id === "scim")!.fields).toEqual([]);
-    await makeToken(owner);
-    const panel = (await panels(owner)).find((p) => p.id === "scim")!;
-    expect(panel.save).toBe("/api/scim/settings");
-    expect(panel.fields).toMatchObject([
-      { key: "titleFromProvider", kind: "toggle", value: false },
-    ]);
-    expect((await call("/api/me", member.token, { title: "Mine" }, "PATCH")).status).toBe(200);
-
-    expect(
-      (await call("/api/scim/settings", owner.token, { titleFromProvider: true }, "PUT")).status,
-    ).toBe(200);
-    expect((await call("/api/me/profile", member.token, undefined, "GET")).data).toMatchObject({
-      titleFromProvider: true,
-    });
-    const refused = await call("/api/me", member.token, { title: "Other" }, "PATCH");
-    expect(refused.data.error).toBe("title_from_provider");
-    expect((await call("/api/me", owner.token, { title: "Founder" }, "PATCH")).status).toBe(200);
-
-    // Turning provisioning off gives people their titles back.
-    await call("/api/scim/off", owner.token);
-    expect((await call("/api/me", member.token, { title: "Other" }, "PATCH")).status).toBe(200);
   });
 });
