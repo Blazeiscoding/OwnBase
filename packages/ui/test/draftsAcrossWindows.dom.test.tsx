@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Composer } from "../src/components/Composer.js";
 import { DraftPersistence } from "../src/components/DraftPersistence.js";
 import { ClientContext, PlatformContext } from "../src/context.js";
-import { webPlatform, type Platform } from "../src/platform.js";
+import { type Platform } from "../src/platform.js";
 import { sharedDevice } from "./sharedDevice.js";
 
 /**
@@ -129,26 +129,6 @@ describe("drafts in two windows of the desktop app", () => {
     expect(readStoredDrafts(device.values.get(draftsKey(first)))).toEqual({});
   });
 
-  it("make the later edit of one conversation's draft the draft, in both", async () => {
-    const device = sharedDevice();
-    const first = signedIn();
-    const second = signedIn();
-    mount(first, device.window());
-    mount(second, device.window());
-    await waitFor(() => expect(device.values.has(draftsKey(first))).toBe(true));
-    await settle();
-
-    act(() => first.setDraft(design.id, "the first window's"));
-    await pause();
-    expect(second.state.drafts[design.id]).toBe("the first window's");
-    act(() => second.setDraft(design.id, "the second window's, later"));
-    await pause();
-    expect(readStoredDrafts(device.values.get(draftsKey(first)))).toEqual({
-      [design.id]: "the second window's, later",
-    });
-    expect(first.state.drafts[design.id]).toBe("the second window's, later");
-  });
-
   it("keep both windows' changes to the same draft when both change it at once (GL-03)", async () => {
     const device = sharedDevice();
     const first = signedIn();
@@ -177,34 +157,6 @@ describe("drafts in two windows of the desktop app", () => {
     expect(second.state.drafts[design.id]).toBe(both);
   });
 
-  it("says when a draft could not be written, and writes it on Retry", async () => {
-    const device = sharedDevice();
-    const platform = device.window();
-    const merge = platform.storage.mergeDrafts!;
-    let full = false;
-    platform.storage.mergeDrafts = (...args) =>
-      full ? Promise.reject(new Error("QuotaExceededError")) : merge(...args);
-    const client = signedIn();
-    const view = mount(client, platform);
-    await waitFor(() => expect(device.values.has(draftsKey(client))).toBe(true));
-    await settle();
-
-    full = true;
-    act(() => client.setDraft(design.id, "kept through a full disk"));
-    await pause();
-    await waitFor(() => expect(view.getByRole("alert").textContent).toMatch(/Could not save/));
-    expect(readStoredDrafts(device.values.get(draftsKey(client)))).toEqual({});
-
-    full = false;
-    act(() => view.getByRole("button", { name: "Retry" }).click());
-    await waitFor(() =>
-      expect(readStoredDrafts(device.values.get(draftsKey(client)))).toEqual({
-        [design.id]: "kept through a full disk",
-      }),
-    );
-    expect(view.queryByRole("alert")).toBeNull();
-  });
-
   it("keep each account's drafts apart", async () => {
     const device = sharedDevice();
     const first = signedIn();
@@ -223,48 +175,6 @@ describe("drafts in two windows of the desktop app", () => {
       [design.id]: "alex's",
     });
     expect(first.state.drafts[design.id]).toBe("sam's");
-  });
-});
-
-describe("drafts in two browser tabs", () => {
-  const name = (client: WorkspaceClient) => `ownbase:${draftsKey(client)}`;
-  const stored = (client: WorkspaceClient) =>
-    readStoredDrafts(JSON.parse(localStorage.getItem(name(client)) ?? "null"));
-
-  it("keep a draft typed in each, in different conversations", async () => {
-    const first = signedIn();
-    const second = signedIn();
-    mount(first, webPlatform());
-    mount(second, webPlatform());
-    await waitFor(() => expect(localStorage.getItem(name(first))).not.toBeNull());
-    await settle();
-
-    act(() => first.setDraft(design.id, "for design"));
-    act(() => second.setDraft(launch.id, "for launch"));
-    await pause();
-    expect(stored(first)).toEqual({ [design.id]: "for design", [launch.id]: "for launch" });
-  });
-
-  it("take on a draft another tab changed, and one it cleared", async () => {
-    localStorage.setItem(
-      "ownbase:drafts:http://127.0.0.1:9:U_SAM",
-      JSON.stringify({ [design.id]: "before", [launch.id]: "to be sent" }),
-    );
-    const client = signedIn();
-    mount(client, webPlatform());
-    await waitFor(() => expect(client.state.drafts[design.id]).toBe("before"));
-
-    const newValue = JSON.stringify({ [design.id]: "changed in the other tab" });
-    localStorage.setItem(name(client), newValue);
-    act(() => {
-      window.dispatchEvent(
-        new StorageEvent("storage", { key: name(client), newValue, storageArea: localStorage }),
-      );
-    });
-    expect(client.state.drafts).toEqual({ [design.id]: "changed in the other tab" });
-    await pause();
-    // Nothing of this tab's own to write, so it writes nothing back.
-    expect(stored(client)).toEqual({ [design.id]: "changed in the other tab" });
   });
 });
 

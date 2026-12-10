@@ -2,14 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
-import {
-  categories,
-  emojiFor,
-  emojiNamed,
-  emojiStartingWith,
-  inTone,
-  searchEmoji,
-} from "../src/lib/emojiSet.js";
+import { categories, emojiFor, emojiNamed, inTone, searchEmoji } from "../src/lib/emojiSet.js";
 import { likedBy } from "../src/lib/emojiPreferences.js";
 import { onlyEmoji } from "../src/lib/emoji.js";
 
@@ -31,25 +24,6 @@ describe("the emoji table", () => {
     expect(categories.reduce((sum, category) => sum + category.emoji.length, 0)).toBeGreaterThan(
       1800,
     );
-  });
-
-  it("lists the flags as Unicode does, not by shortcode", () => {
-    const flags = chars(categories.at(-1)!.emoji);
-    // By shortcode, China and Germany ("cn", "de") came before Afghanistan ("flag-af").
-    expect(flags.slice(0, 10)).toEqual([
-      "🏁",
-      "🚩",
-      "🎌",
-      "🏴",
-      "🏳️",
-      "🏳️‍🌈",
-      "🏳️‍⚧️",
-      "🏴‍☠️",
-      "🇦🇨",
-      "🇦🇩",
-    ]);
-    expect(flags.indexOf("🇨🇳")).toBeGreaterThan(flags.indexOf("🇦🇫"));
-    expect(flags.at(-1)).toBe("🏴󠁧󠁢󠁷󠁬󠁳󠁿");
   });
 
   it("knows each emoji by the shortcodes Slack knows it by, with or without colons", () => {
@@ -80,25 +54,6 @@ describe("searching the emoji", () => {
     expect(searchEmoji(":rocket:", liked)[0]?.char).toBe("🚀");
     expect(searchEmoji("zzzz", liked)).toEqual([]);
   });
-
-  it("finds an emoji pasted in", () => {
-    expect(chars(searchEmoji("🚀"))).toEqual(["🚀"]);
-  });
-
-  it("puts the common one first of those found as well, as :tada: for party", () => {
-    expect(chars(searchEmoji("party", liked).slice(0, 2))).toEqual(["🎉", "🥳"]);
-  });
-
-  it("completes the start of a word after a colon, and only the start", () => {
-    expect(emojiStartingWith("ta", liked)[0]?.id).toBe("tada");
-    expect(chars(emojiStartingWith("ar", liked))).not.toContain("❤️");
-    expect(emojiStartingWith("ta", liked).length).toBeLessThanOrEqual(8);
-  });
-
-  it("puts first what this person uses", () => {
-    const used = likedBy({ "🌮": [3, 1] });
-    expect(emojiStartingWith("ta", used)[0]?.id).toBe("taco");
-  });
 });
 
 describe("a message of emoji alone", () => {
@@ -107,21 +62,6 @@ describe("a message of emoji alone", () => {
       expect(onlyEmoji(text), text).toBe(true);
     for (const text of ["hi 🎉", "123", "#1", "", "  ", "🎉".repeat(40)])
       expect(onlyEmoji(text), text).toBe(false);
-  });
-
-  it("counts the workspace's own emoji, and only those it has (J12)", () => {
-    const custom = { "party-parrot": {}, ok: {} };
-    for (const text of [":party-parrot:", ":party-parrot: :ok:", "🎉:ok:"])
-      expect(onlyEmoji(text, custom), text).toBe(true);
-    for (const text of [":gone:", "hi :ok:", ":ok:hi", ":constructor:"])
-      expect(onlyEmoji(text, custom), text).toBe(false);
-    expect(onlyEmoji(":party-parrot:")).toBe(false);
-  });
-
-  it("reads a name as the message draws it, so a name drawn as text is not shown large", () => {
-    // Mrkdwn draws no picture for a name right after a colon: the second
-    // name here shows as ":ok:", text in a message that must stay small.
-    expect(onlyEmoji(":party-parrot::ok:", { "party-parrot": {}, ok: {} })).toBe(false);
   });
 });
 

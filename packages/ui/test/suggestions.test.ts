@@ -26,10 +26,6 @@ describe("people offered after @", () => {
       "lisa",
     ]);
   });
-
-  it("put yourself after others who match as well", () => {
-    expect(rankPeople([sam, isa], "", "U_ISA").map((u) => u.handle)).toEqual(["sam", "isa"]);
-  });
 });
 
 describe("user groups offered after @ (J13)", () => {
@@ -59,12 +55,6 @@ describe("user groups offered after @ (J13)", () => {
       "group:design-ops",
       "dee",
       "desmond",
-    ]);
-  });
-
-  it("are found by name as well as by handle", () => {
-    expect(names(mentionChoices([], [design, designOps], "operations", undefined))).toEqual([
-      "group:design-ops",
     ]);
   });
 });

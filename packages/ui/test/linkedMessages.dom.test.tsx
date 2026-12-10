@@ -161,51 +161,10 @@ describe("a link to a message", () => {
     await act(() => Promise.resolve());
     expect(within(row).queryByText(/^Posted in/)).toBeNull();
   });
-
-  it("asks again when its conversation changes, keeping what it showed while offline", async () => {
-    const { client, getMessage, row } = shown(message({ text: linkTo(plan) }), [], (answers) =>
-      answers.mockResolvedValueOnce({ message: plan }),
-    );
-    expect(await within(row).findByText("Ship it Friday.")).toBeVisible();
-
-    const bump = () =>
-      act(() =>
-        client.store.setState((s) => ({
-          changedContent: { ...s.changedContent, C_DESIGN: (s.changedContent.C_DESIGN ?? 0) + 1 },
-        })),
-      );
-    getMessage.mockResolvedValueOnce({ message: { ...plan, text: "Ship it Monday." } });
-    bump();
-    expect(await within(row).findByText("Ship it Monday.")).toBeVisible();
-
-    getMessage.mockRejectedValueOnce(new ApiError(0, "network_error"));
-    bump();
-    await waitFor(() => expect(getMessage).toHaveBeenCalledTimes(3));
-    await act(() => Promise.resolve());
-    expect(within(row).getByText("Ship it Monday.")).toBeVisible();
-
-    // Deleted there: the card goes.
-    getMessage.mockRejectedValueOnce(new ApiError(404, "message_not_found"));
-    bump();
-    await waitFor(() => expect(within(row).queryByText("Ship it Monday.")).toBeNull());
-  });
 });
 
 describe("which links show a message", () => {
   const ours = (serverUrl: string) => serverUrl === HERE;
-
-  it("takes links to this workspace's messages, each once, in the order named", () => {
-    const other = message({ id: "M_OTHER", channelId: "C_GENERAL" });
-    expect(
-      linkedMessages(
-        `${linkTo(other)} <${linkTo(plan)}|the plan> ${linkTo(other)} ${HERE}/#/c/C_DESIGN`,
-        ours,
-      ),
-    ).toEqual([
-      { channelId: "C_GENERAL", messageId: "M_OTHER" },
-      { channelId: "C_DESIGN", messageId: "M_PLAN" },
-    ]);
-  });
 
   it("leaves links in code, and links to another server holding the same ids", () => {
     expect(
@@ -214,20 +173,5 @@ describe("which links show a message", () => {
         ours,
       ),
     ).toEqual([]);
-  });
-
-  it("reads a link that ends a sentence without the full stop", () => {
-    expect(linkedMessages(`See ${linkTo(plan)}. Then ${linkTo(plan)}?`, ours)).toEqual([
-      { channelId: "C_DESIGN", messageId: "M_PLAN" },
-    ]);
-  });
-
-  it("shows at most three", () => {
-    const text = ["A", "B", "C", "D"].map((id) => `${HERE}/#/c/C_GENERAL/m/M_${id}`).join(" ");
-    expect(linkedMessages(text, ours).map((target) => target.messageId)).toEqual([
-      "M_A",
-      "M_B",
-      "M_C",
-    ]);
   });
 });

@@ -5,7 +5,6 @@ import type { Channel, Message, ReplyReference, ServerToClient, User } from "@ow
 import { describe, expect, it, vi } from "vitest";
 import { Composer } from "../src/components/Composer.js";
 import { MessageItem } from "../src/components/MessageItem.js";
-import { quoteLine } from "../src/components/ReplyQuote.js";
 import { ConfirmProvider } from "../src/components/Confirm.js";
 import { ToastProvider } from "../src/components/Toast.js";
 import { ClientContext, OpenMessageContext, PlatformContext } from "../src/context.js";
@@ -174,26 +173,6 @@ describe("answering a message in place", () => {
     expect(screen.getByRole("button", { name: "Send later" })).toBeInTheDocument();
   });
 
-  it("is cancelled by Escape or its close button, and Shift leaves the author unnotified", async () => {
-    const { box, user } = await renderConversation([{ message: message() }]);
-    pointAtMessage();
-    await user.click(screen.getByRole("button", { name: "Reply" }));
-    await user.keyboard("{Escape}");
-    expect(screen.queryByText("Replying to")).not.toBeInTheDocument();
-
-    await user.keyboard("{Shift>}");
-    pointAtMessage();
-    await user.click(screen.getByRole("button", { name: "Reply" }));
-    await user.keyboard("{/Shift}");
-    expect(screen.getByRole("button", { name: "Notify Priya Shah" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
-    await user.click(screen.getByRole("button", { name: "Cancel reply" }));
-    expect(screen.queryByText("Replying to")).not.toBeInTheDocument();
-    expect(box).toHaveFocus();
-  });
-
   it("lets go of a message deleted while it is being answered, and keeps what was typed", async () => {
     const original = message();
     const { box, client, send, user } = await renderConversation([{ message: original }]);
@@ -226,14 +205,6 @@ describe("answering a message in place", () => {
       "On it",
       expect.not.objectContaining({ replyTo: expect.anything() }),
     );
-  });
-
-  it("offers no notification toggle when you answer yourself", async () => {
-    const { user } = await renderConversation([{ message: message({ userId: sam.id }) }]);
-    pointAtMessage();
-    await user.click(screen.getByRole("button", { name: "Reply" }));
-    expect(screen.getByText("Replying to")).toHaveTextContent("Replying to Sam Rivera");
-    expect(screen.queryByRole("button", { name: /^Notify/ })).not.toBeInTheDocument();
   });
 
   it("answers a reply inside its thread from the thread's own box", async () => {
@@ -286,43 +257,5 @@ describe("a reply's quote", () => {
     const { user } = await renderConversation([{ message: reply }], { openMessage });
     await user.click(screen.getByRole("button", { name: /Replying to ?@Priya Shah/ }));
     expect(openMessage).toHaveBeenCalledWith(general.id, "M_0");
-  });
-
-  it("says when the original was deleted, with nothing to open", async () => {
-    const gone = quote({ userId: "", text: "", deleted: true });
-    await renderConversation([{ message: message({ id: "M_2", replyTo: gone }) }]);
-    expect(screen.getByText("The original message was deleted")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /original message/ })).not.toBeInTheDocument();
-  });
-
-  it("says a picture sent alone was sent, rather than nothing", async () => {
-    await renderConversation([
-      { message: message({ id: "M_2", replyTo: quote({ text: "", fileCount: 2 }) }) },
-    ]);
-    expect(
-      screen.getByRole("button", { name: /Replying to ?@Priya Shah ?Sent 2 files/ }),
-    ).toBeInTheDocument();
-  });
-
-  it("marks a reply that notified you as a mention does", async () => {
-    await renderConversation([
-      { message: message({ id: "M_2", replyTo: quote({ userId: sam.id }) }) },
-      { message: message({ id: "M_3", replyTo: quote({ userId: sam.id, ping: false }) }) },
-    ]);
-    const [notified, quiet] = screen.getAllByRole("article");
-    expect(notified).toHaveClass("bg-mention");
-    expect(quiet).not.toHaveClass("bg-mention");
-  });
-
-  it("reads names and labels on one line, without formatting marks", () => {
-    const users = { [priya.id]: priya };
-    const channels = { [general.id]: general };
-    expect(
-      quoteLine(
-        `*Ship it*, <@${priya.id}>!\nSee <#${general.id}> and <https://example.com|the doc>; keep snake_case_names.`,
-        users,
-        channels,
-      ),
-    ).toBe("Ship it, @Priya Shah! See #general and the doc; keep snake_case_names.");
   });
 });

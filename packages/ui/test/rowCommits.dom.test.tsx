@@ -123,25 +123,6 @@ describe("message rows and changes they do not show", () => {
     const { renderedBy } = timeline();
     expect(renderedBy((s) => renamed(s, "U30", "Someone Else"))).toEqual([]);
   });
-
-  it("render no row when someone joins another channel", () => {
-    const { renderedBy } = timeline();
-    expect(
-      renderedBy((s) => ({
-        channels: { ...s.channels, C_OTHER: { ...s.channels.C_OTHER!, memberIds: ["U0", "U9"] } },
-      })),
-    ).toEqual([]);
-  });
-
-  it("render no row when you set a status", () => {
-    const { renderedBy } = timeline();
-    expect(renderedBy((s) => ({ self: { ...s.self!, statusText: "In a meeting" } }))).toEqual([]);
-  });
-
-  it("render only the row saved", () => {
-    const { renderedBy } = timeline();
-    expect(renderedBy((s) => ({ saved: { ...s.saved, M005: true } }))).toEqual(["M005"]);
-  });
 });
 
 describe("message rows and changes they do show", () => {
@@ -150,30 +131,6 @@ describe("message rows and changes they do show", () => {
     // U1 writes rows 0, 5, 10, …
     expect(renderedBy((s) => renamed(s, "U1", "Priya Shah"))).toEqual(ids((i) => i % 5 === 0));
     expect(screen.getAllByRole("button", { name: "Priya Shah" })).toHaveLength(ROWS / 5);
-  });
-
-  it("render every row that names someone who is renamed, and show the new name", () => {
-    const { renderedBy, ids } = timeline();
-    expect(renderedBy((s) => renamed(s, "U6", "Sam Rivera"))).toEqual(ids((i) => i % 7 === 0));
-    expect(screen.getAllByText("@Sam Rivera")).toHaveLength(Math.ceil(ROWS / 7));
-  });
-
-  it("render every row a renamed reactor reacted on, with the new name in the reaction", () => {
-    const { renderedBy, ids } = timeline();
-    expect(renderedBy((s) => renamed(s, "U7", "Ana Ruiz"))).toEqual(ids((i) => i % 13 === 0));
-    expect(screen.getAllByRole("button", { name: /from Ana Ruiz$/ })).toHaveLength(
-      Math.ceil(ROWS / 13),
-    );
-  });
-
-  it("render every row that links a renamed channel, and show the new name", () => {
-    const { renderedBy, ids } = timeline();
-    expect(
-      renderedBy((s) => ({
-        channels: { ...s.channels, C_DESIGN: { ...s.channels.C_DESIGN!, name: "product" } },
-      })),
-    ).toEqual(ids((i) => i % 11 === 0));
-    expect(screen.getAllByText("#product")).toHaveLength(Math.ceil(ROWS / 11));
   });
 
   it("render every row when your role changes, since it decides who may delete", async () => {

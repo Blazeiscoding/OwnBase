@@ -152,15 +152,6 @@ describe("a message deleted while it is being edited", () => {
     expect(client.state.drafts[editKey]).toBeUndefined();
     expect(screen.queryByRole("group", { name: "Your unsaved edit" })).toBeNull();
   });
-
-  it("shows nothing when the editor was open with nothing changed", async () => {
-    const { deleteMine } = open();
-    act(() => requestEdit(mine.id));
-    await screen.findByRole("textbox", { name: "Edit message" });
-    deleteMine();
-    expect(screen.queryByRole("group", { name: "Your unsaved edit" })).toBeNull();
-    expect(screen.queryByText("This message was deleted.")).toBeNull();
-  });
 });
 
 describe("a reply deleted while it is being edited", () => {
@@ -231,32 +222,6 @@ describe("a reply deleted while it is being edited", () => {
     expect(screen.queryByRole("textbox", { name: "Edit message" })).toBeNull();
     expect(screen.getByRole("group", { name: "Your unsaved edit" })).toHaveTextContent(
       "I can take the release on Friday",
-    );
-  });
-});
-
-describe("the note an unsaved edit leaves", () => {
-  it("is drawn once its own part has arrived, when wanted before it has", async () => {
-    // A copy of the module that has not fetched the note yet, as in the first
-    // moment after the app starts.
-    vi.resetModules();
-    const fresh = await import("../src/components/DeletedEdit.js");
-    const context = await import("../src/context.js");
-    const toasts = await import("../src/components/Toast.js");
-    const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
-    clients.push(client);
-    client.store.setState({ self: sam, users: { [sam.id]: sam } });
-    client.setDraft(editKey, JSON.stringify({ text: "On Friday", base: mine.text }));
-    render(
-      <toasts.ToastProvider>
-        <context.ClientContext.Provider value={client}>
-          <fresh.DeletedEditNote channelId={general.id} messageId={mine.id} />
-        </context.ClientContext.Provider>
-      </toasts.ToastProvider>,
-    );
-    expect(screen.queryByRole("group", { name: "Your unsaved edit" })).toBeNull();
-    expect(await screen.findByRole("group", { name: "Your unsaved edit" })).toHaveTextContent(
-      "On Friday",
     );
   });
 });

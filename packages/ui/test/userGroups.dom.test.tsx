@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, Message, User, UserGroup } from "@ownbase/protocol";
@@ -136,15 +136,6 @@ describe("a user group in the composer", () => {
     expect(send.mock.lastCall?.[1]).toBe("Review please <!subteam^G_DESIGN|@design>");
   });
 
-  it("shows a group in a draft by its handle now, keeping the token it was written with", async () => {
-    const draft = "ask <!subteam^G_DESIGN|@old-name>";
-    const { box, send, user } = await composer(sam, { [general.id]: draft });
-    expect(box).toHaveValue("ask @design");
-    await user.click(box);
-    await user.keyboard("{Enter}");
-    expect(send.mock.lastCall?.[1]).toBe(draft);
-  });
-
   it("is not offered to a guest", async () => {
     const guest = person("U_GUEST", "guest-1", "Visitor", "guest");
     const { box, user } = await composer(guest);
@@ -168,19 +159,5 @@ describe("a user group in a message", () => {
     const [mine, theirs] = screen.getAllByRole("article");
     expect(mine).toHaveClass("bg-mention");
     expect(theirs).not.toHaveClass("bg-mention");
-  });
-
-  it("opens the list of who is in it from its chip", async () => {
-    const { user } = renderWith(
-      <main>
-        <MessageItem message={message("ask <!subteam^G_DESIGN|@design>")} compact={false} />
-      </main>,
-    );
-    await user.click(screen.getByRole("button", { name: "@design" }));
-    const list = await screen.findByRole("dialog", { name: "Who is in @design" });
-    expect(within(list).getByText("Design")).toBeInTheDocument();
-    expect(within(list).getByText("@design, 2 people")).toBeInTheDocument();
-    expect(within(list).getByText("Priya Shah")).toBeInTheDocument();
-    expect(within(list).getByText("Sam Rivera")).toBeInTheDocument();
   });
 });

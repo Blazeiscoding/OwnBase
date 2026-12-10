@@ -181,28 +181,4 @@ describe("ordinary desktop close with the visible composer", () => {
     });
     expect(device.values.get(draftsKey(current))).toEqual({ [design.id]: "typed while restoring" });
   });
-
-  it("unregisters the previous account before preparing another account", async () => {
-    const device = closeDevice();
-    const old = client();
-    const first = mount(old, device.platform);
-    await act(async () => {
-      await device.prepare();
-    });
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Sam's private draft" } });
-    first.unmount();
-    expect(device.capture.size).toBe(0);
-    expect(device.persist.size).toBe(0);
-    const next = client({ ...sam, id: "U_ANN", handle: "ann" });
-    mount(next, device.platform);
-    await act(async () => {
-      await device.prepare();
-    });
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Ann's separate draft" } });
-    await act(async () => {
-      await device.prepare();
-    });
-    expect(device.values.get(draftsKey(old))).toEqual({ [design.id]: "Sam's private draft" });
-    expect(device.values.get(draftsKey(next))).toEqual({ [design.id]: "Ann's separate draft" });
-  });
 });

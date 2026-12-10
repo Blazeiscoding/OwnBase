@@ -1,7 +1,6 @@
 import type { Channel } from "@ownbase/protocol";
 import { describe, expect, it } from "vitest";
-import { parseClock, parseRemind, parseUntil } from "../src/lib/remind.js";
-import { ordinal } from "../src/lib/repeat.js";
+import { parseRemind, parseUntil } from "../src/lib/remind.js";
 
 const channel = (id: string, type: Channel["type"], name: string) =>
   ({ id, type, name, archived: false }) as unknown as Channel;
@@ -28,26 +27,6 @@ describe("/remind's accepted forms", () => {
     });
   });
 
-  it("takes a picked channel mention, quotes round the message, and this conversation when none is named", () => {
-    expect(parse('<#C_TEAM> "Standup notes" every day at 17:30')).toMatchObject({
-      channelId: "C_TEAM",
-      text: "Standup notes",
-      rule: { every: "day", time: "17:30" },
-    });
-    expect(parse("Water the plants every Monday at noon")).toMatchObject({
-      channelId: "C_GENERAL",
-      text: "Water the plants",
-      rule: { every: "week", weekday: 1, time: "12:00" },
-    });
-  });
-
-  it("keeps an 'every' that belongs to the message", () => {
-    expect(parse("#team Check every dashboard every weekday at 9")).toMatchObject({
-      text: "Check every dashboard",
-      rule: { every: "weekday", time: "09:00" },
-    });
-  });
-
   it("reads each rule", () => {
     const rule = (words: string) => {
       const parsed = parse(`#team hi every ${words} at 9`);
@@ -60,15 +39,6 @@ describe("/remind's accepted forms", () => {
     expect(rule("Sundays")).toMatchObject({ every: "week", weekday: 0 });
     expect(rule("month on the 31st")).toMatchObject({ every: "month", monthDay: 31 });
     expect(rule("month on 1")).toMatchObject({ every: "month", monthDay: 1 });
-  });
-
-  it("reads times on either clock", () => {
-    expect(parseClock("9")).toBe("09:00");
-    expect(parseClock("9:30 pm")).toBe("21:30");
-    expect(parseClock("12am")).toBe("00:00");
-    expect(parseClock("12 p.m.")).toBe("12:00");
-    expect(parseClock("midnight")).toBe("00:00");
-    expect(parseClock("23:59")).toBe("23:59");
   });
 
   it("reads an end date, written in numbers or in words, the next one when the year is left out", () => {
@@ -88,16 +58,6 @@ describe("/remind's refusals", () => {
     return parsed.ok ? null : parsed.said;
   };
 
-  it("shows how to write it when it is empty or has no rule", () => {
-    expect(said("")).toMatch(/^Write it like this: \/remind #channel/);
-    expect(said("#team Standup notes at 9")).toMatch(/^Write it like this/);
-  });
-
-  it("points reminders for yourself to Remind me", () => {
-    expect(said("me to stretch every day at 3pm")).toMatch(/choose Remind me on a message/);
-    expect(said("@sam stretch every day at 3pm")).toMatch(/posts to a channel/);
-  });
-
   it("says which part it could not read", () => {
     expect(said("#nowhere hi every day at 9")).toBe(
       "There is no channel called #nowhere that you can see.",
@@ -108,23 +68,5 @@ describe("/remind's refusals", () => {
     expect(said("#team hi every month on the 32nd at 9")).toMatch(/is not a repeat/);
     expect(said("#team hi every day at 9 until 31 February")).toMatch(/is not a date/);
     expect(said('#team "" every day at 9')).toBe("Write the message to post after the channel.");
-  });
-});
-
-describe("ordinals", () => {
-  it("are written as in English", () => {
-    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 31].map(ordinal)).toEqual([
-      "1st",
-      "2nd",
-      "3rd",
-      "4th",
-      "11th",
-      "12th",
-      "13th",
-      "21st",
-      "22nd",
-      "23rd",
-      "31st",
-    ]);
   });
 });

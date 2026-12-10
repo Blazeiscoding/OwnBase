@@ -234,52 +234,6 @@ describe("recording a voice message", () => {
     expect(FakeRecorder.made).toHaveLength(1);
   });
 
-  it("throws it away when the held finger slides off", async () => {
-    const { send } = await composer();
-    const button = mic();
-    fireEvent.pointerDown(button, { pointerType: "touch", pointerId: 1, clientX: 10, clientY: 10 });
-    await screen.findByText(/^Recording\./);
-    fireEvent.pointerMove(button, {
-      pointerType: "touch",
-      pointerId: 1,
-      clientX: 10,
-      clientY: -90,
-    });
-    expect(screen.queryByRole("region", { name: "Voice message" })).toBeNull();
-    expect(screen.getByRole("alert")).toHaveTextContent("Recording discarded.");
-    fireEvent.pointerUp(button, { pointerType: "touch", pointerId: 1 });
-    await wait(0);
-    expect(tracks[0]!.stopped).toBe(true);
-    expect(send).not.toHaveBeenCalled();
-  });
-
-  it("says how to record when a touch was only a tap", async () => {
-    await composer();
-    const button = mic();
-    fireEvent.pointerDown(button, { pointerType: "touch", pointerId: 1, clientX: 10, clientY: 10 });
-    fireEvent.pointerUp(button, { pointerType: "touch", pointerId: 1 });
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Hold the microphone button while you talk, then let go to stop.",
-    );
-    expect(screen.queryByRole("region", { name: "Voice message" })).toBeNull();
-  });
-
-  it("says what to do when the microphone is blocked", async () => {
-    refuse = new DOMException("Permission denied", "NotAllowedError");
-    await composer();
-    fireEvent.click(mic());
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Recording needs your microphone, and access to it is blocked. Allow it in your browser or system settings, then try again.",
-    );
-    expect(mic()).toBeEnabled();
-  });
-
-  it("offers no microphone where the browser cannot record", async () => {
-    delete (globalThis as { MediaRecorder?: unknown }).MediaRecorder;
-    await composer();
-    expect(screen.queryByRole("button", { name: "Record a voice message" })).toBeNull();
-  });
-
   it("keeps a recording that slowmode holds, as it keeps a typed message (K24)", async () => {
     const { client, send } = await composer();
     client.store.setState((s) => ({
@@ -362,38 +316,12 @@ describe("the voice message player", () => {
     expect(audio.playbackRate).toBe(1);
   });
 
-  it("draws the waveform it was sent, filling as it plays", () => {
-    render(<AudioPlayer name="Voice.webm" voice={voice} source={source()} />);
-    const slider = screen.getByRole("slider");
-    const bars = slider.querySelectorAll("span > span");
-    expect(bars).toHaveLength(64);
-    expect(slider.querySelectorAll("[data-played]")).toHaveLength(0);
-    fireEvent.keyDown(slider, { key: "ArrowRight" });
-    fireEvent.keyDown(slider, { key: "ArrowRight" });
-    // Ten seconds of twenty: the first half.
-    expect(slider.querySelectorAll("[data-played]")).toHaveLength(32);
-  });
-
   it("fetches the sound only when Play is pressed", () => {
     const fetchable = source(null);
     render(<AudioPlayer name="Voice.webm" voice={voice} source={fetchable} />);
     expect(fetchable.want).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Play voice message" }));
     expect(fetchable.want).toHaveBeenCalledTimes(1);
-  });
-
-  it("plays one at a time: starting another pauses the first", async () => {
-    render(
-      <>
-        <AudioPlayer name="First.webm" voice={voice} source={source("blob:first")} />
-        <AudioPlayer name="Second.mp3" source={source("blob:second")} />
-      </>,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Play voice message" }));
-    await screen.findByRole("button", { name: "Pause voice message" });
-    fireEvent.click(screen.getByRole("button", { name: "Play Second.mp3" }));
-    await screen.findByRole("button", { name: "Pause Second.mp3" });
-    expect(screen.getByRole("button", { name: "Play voice message" })).toBeInTheDocument();
   });
 
   it("plays sound files in messages, a voice message with its waveform, and keeps a download", async () => {

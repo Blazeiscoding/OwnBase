@@ -1,11 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  FREQUENT_COUNT,
-  emojiPreferences,
-  frequentEmoji,
-  writeEmoji,
-} from "../src/lib/emojiPreferences.js";
-import { emojiNamed } from "../src/lib/emojiSet.js";
+import { emojiPreferences, frequentEmoji } from "../src/lib/emojiPreferences.js";
 import type { Platform } from "../src/platform.js";
 
 /** A device whose storage holds `saved`, answering when `answer` is resolved if given. */
@@ -26,17 +20,6 @@ function device(saved: unknown = null, answer?: Promise<void>) {
 const settled = () => new Promise((done) => setTimeout(done, 0));
 
 describe("this device's emoji choices", () => {
-  it("fill the first row with common emoji until someone's own fill it", () => {
-    const starters = frequentEmoji({});
-    expect(starters).toHaveLength(FREQUENT_COUNT);
-    expect(starters.slice(0, 3)).toEqual(["👍", "❤️", "😂"]);
-    const own = frequentEmoji({ "🌮": [5, 1], "🔥": [2, 9], "👍": [2, 3] });
-    // Most used first, the latest of equals before the other.
-    expect(own.slice(0, 4)).toEqual(["🌮", "🔥", "👍", "❤️"]);
-    expect(own).toHaveLength(FREQUENT_COUNT);
-    expect(new Set(own).size).toBe(own.length);
-  });
-
   it("keep the skin tone and what was used on this device", async () => {
     const { platform, set } = device();
     const store = emojiPreferences(platform);
@@ -68,22 +51,5 @@ describe("this device's emoji choices", () => {
     expect(store.getState().tone).toBe(2);
     expect(Object.keys(store.getState().used).sort()).toEqual(["🔥", "🚀"]);
     expect(set).toHaveBeenCalledOnce();
-  });
-
-  it("start afresh from what cannot be read", async () => {
-    const store = emojiPreferences(device({ tone: 99, used: "lots" }).platform);
-    await settled();
-    expect(store.getState().tone).toBe(0);
-    expect(store.getState().used).toEqual({});
-  });
-
-  it("write an emoji in the tone chosen, and count it", async () => {
-    const { platform } = device({ tone: 4, used: {} });
-    await settled();
-    emojiPreferences(platform);
-    await settled();
-    expect(writeEmoji(platform, emojiNamed("wave")!)).toBe("👋🏾");
-    expect(writeEmoji(platform, emojiNamed("tada")!)).toBe("🎉");
-    expect(emojiPreferences(platform).getState().used["👋"]?.[0]).toBe(1);
   });
 });

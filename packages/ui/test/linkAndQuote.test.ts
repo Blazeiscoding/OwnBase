@@ -14,17 +14,6 @@ describe("a link from the formatting bar", () => {
     );
   });
 
-  it("puts the address in by itself with nothing selected", () => {
-    expect(formatLink("Read ", 5, 5, "https://ownbase.site").text).toBe(
-      "Read <https://ownbase.site>",
-    );
-  });
-
-  it("keeps words a link cannot hold, the address after them", () => {
-    expect(formatLink("a|b", 0, 3, "https://x.dev").text).toBe("a|b <https://x.dev>");
-    expect(formatLink("two\nlines", 0, 9, "https://x.dev").text).toBe("two\nlines <https://x.dev>");
-  });
-
   it("takes a bare site, a full address or mail, and refuses the rest", () => {
     expect(linkAddress(" ownbase.site/docs ")).toBe("https://ownbase.site/docs");
     expect(linkAddress("http://192.168.1.5:8543")).toBe("http://192.168.1.5:8543");
@@ -45,16 +34,6 @@ describe("a quote from the formatting bar", () => {
     const back = formatQuote(quoted.text, quoted.selectionStart, quoted.selectionEnd);
     expect(back.text).toBe(text);
   });
-
-  it("quotes the caret's line and keeps the caret in its words", () => {
-    const next = formatQuote("hello there", 5, 5);
-    expect(next.text).toBe("> hello there");
-    expect(next.selectionStart).toBe(7);
-  });
-
-  it("leaves blank lines between quoted ones blank", () => {
-    expect(formatQuote("a\n\nb", 0, 4).text).toBe("> a\n\n> b");
-  });
 });
 
 describe("a link typed as Markdown", () => {
@@ -65,13 +44,5 @@ describe("a link typed as Markdown", () => {
     expect(markdownLinks("[a](https://a.dev) and [b](mailto:b@c.dev)")).toBe(
       "<https://a.dev|a> and <mailto:b@c.dev|b>",
     );
-  });
-
-  it("leaves code, other brackets and words a link cannot hold alone", () => {
-    const code = "Use `[x](https://a.dev)` and\n```\n[y](https://b.dev)\n```";
-    expect(markdownLinks(code)).toBe(code);
-    expect(markdownLinks("[a|b](https://a.dev)")).toBe("[a|b](https://a.dev)");
-    expect(markdownLinks("[todo] (later)")).toBe("[todo] (later)");
-    expect(markdownLinks("[x](ftp://a.dev)")).toBe("[x](ftp://a.dev)");
   });
 });

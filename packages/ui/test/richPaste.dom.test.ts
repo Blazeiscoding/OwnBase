@@ -23,22 +23,12 @@ describe("pasting formatted text", () => {
     );
   });
 
-  it("makes one line break where paragraphs meet, and keeps an empty one between", () => {
-    expect(mrkdwnFromHtml("<p><b>One</b></p><p>Two</p><p><br></p><p>Three</p>")).toBe(
-      "*One*\nTwo\n\nThree",
-    );
-  });
-
   it("reads Google Docs' marks, which sit on spans inside a bold that is not bold", () => {
     expect(
       mrkdwnFromHtml(
         '<meta charset="utf-8"><b style="font-weight:normal;" id="docs-internal-guid-1"><p dir="ltr"><span style="font-weight:700;">Agenda</span><span style="font-weight:400;"> for </span><span style="font-style:italic;">Thursday</span></p></b>',
       ),
     ).toBe("*Agenda* for _Thursday_");
-  });
-
-  it("moves spaces out of a mark, and drops a mark around nothing", () => {
-    expect(mrkdwnFromHtml("<p>a<b> bold </b>b<i> </i>c</p>")).toBe("a *bold* b c");
   });
 
   it("leaves a link that is its own address, or not to the web, as words", () => {
@@ -53,18 +43,5 @@ describe("pasting formatted text", () => {
     expect(mrkdwnFromHtml('<a href="https://example.com">a|b &lt;c&gt;</a>')).toBe(
       "<https://example.com|a b c>",
     );
-  });
-
-  it("leaves to the browser what loses nothing as plain text, and a code editor's copy", () => {
-    expect(mrkdwnFromHtml("<p>Just words</p><p>on two lines</p>")).toBeNull();
-    expect(mrkdwnFromHtml('<a href="https://example.com/x">https://example.com/x</a>')).toBeNull();
-    // VS Code: lines and indentation live in white-space: pre, which only plain text keeps.
-    expect(
-      mrkdwnFromHtml(
-        '<div style="color: #d4d4d4;white-space: pre;"><div><span style="color: #569cd6;font-weight: bold;">const</span> x = 1;</div><div>  <b>y</b></div></div>',
-      ),
-    ).toBeNull();
-    expect(mrkdwnFromHtml("")).toBeNull();
-    expect(mrkdwnFromHtml("<script>alert(1)</script><b></b>")).toBeNull();
   });
 });

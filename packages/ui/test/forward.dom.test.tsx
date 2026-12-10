@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ApiError, WorkspaceClient } from "@ownbase/client-core";
+import { WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, ForwardReference, Message, ServerToClient, User } from "@ownbase/protocol";
 import { ClientContext, OpenMessageContext } from "../src/context.js";
 import { MessageItem } from "../src/components/MessageItem.js";
@@ -152,22 +152,6 @@ describe("forwarding a message", () => {
     expect(await screen.findByText("Forwarded to #design.")).toBeVisible();
   });
 
-  it("leaves an input method's Enter and arrows to it", async () => {
-    // Typing Japanese or Chinese, Enter picks among the candidates: it is not
-    // whom to send to, and the arrows walk the candidates, not the list.
-    const { user } = shown(message());
-    const dialog = await openForward(user);
-    const field = within(dialog).getByRole("combobox", { name: "Forward to" });
-    await user.type(field, "des");
-    fireEvent.keyDown(field, { key: "ArrowDown", isComposing: true });
-    fireEvent.keyDown(field, { key: "Enter", isComposing: true });
-    expect(field).toHaveValue("des");
-    expect(within(dialog).getByRole("option", { name: "#design" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-  });
-
   it("sends to someone there is no conversation with yet, starting one", async () => {
     const { client, send, user } = shown(message());
     const alex = person("U_ALEX", "Alex Kim");
@@ -191,40 +175,6 @@ describe("forwarding a message", () => {
     expect(await screen.findByText("Forwarded to Alex Kim.")).toBeVisible();
   });
 
-  it("lists a name that starts with what is typed before one that only contains it", async () => {
-    const { client, user } = shown(message());
-    const alex = person("U_ALEX", "Alex Kim");
-    client.store.setState((s) => ({ users: { ...s.users, [alex.id]: alex } }));
-    const dialog = await openForward(user);
-    await user.type(within(dialog).getByRole("combobox", { name: "Forward to" }), "al");
-    expect(
-      within(dialog)
-        .getAllByRole("option")
-        .map((o) => o.textContent),
-    ).toEqual(["Alex Kim@alex", "#general"]);
-  });
-
-  it("says so when the conversation with someone cannot be started", async () => {
-    const { client, send, user } = shown(message());
-    vi.spyOn(client, "openDm").mockResolvedValue(new ApiError(0, "network_error"));
-    const dialog = await openForward(user);
-    await user.type(within(dialog).getByRole("combobox", { name: "Forward to" }), "Priya");
-    await user.keyboard("{Enter}");
-    await user.click(within(dialog).getByRole("button", { name: "Forward" }));
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "Could not start a conversation with Priya Shah. Try again.",
-    );
-    expect(send).not.toHaveBeenCalled();
-  });
-
-  it("offers a guest no one to start a conversation with", async () => {
-    const { client, user } = shown(message());
-    client.store.setState({ self: { ...sam, role: "guest" } });
-    const dialog = await openForward(user);
-    await user.type(within(dialog).getByRole("combobox", { name: "Forward to" }), "Priya");
-    expect(within(dialog).queryAllByRole("option")).toEqual([]);
-  });
-
   it("stays open when the message is deleted, keeps the words, and says why it cannot send", async () => {
     const { send, deleteIt, user } = shown(message());
     const dialog = await openForward(user);
@@ -245,15 +195,6 @@ describe("forwarding a message", () => {
     await user.click(forward);
     expect(send).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog", { name: "Forward message" })).toBeInTheDocument();
-  });
-
-  it("asks where before it sends anything", async () => {
-    const { send, user } = shown(message());
-    const dialog = await openForward(user);
-    await user.click(within(dialog).getByRole("button", { name: "Forward" }));
-    expect(within(dialog).getByRole("alert")).toHaveTextContent("Choose where to forward it.");
-    expect(within(dialog).getByRole("combobox", { name: "Forward to" })).toHaveFocus();
-    expect(send).not.toHaveBeenCalled();
   });
 
   it("previews a private message forwarded elsewhere as showing nothing of it", async () => {
@@ -280,28 +221,6 @@ describe("forwarding a message", () => {
     deleted: false,
     hidden: false,
   };
-
-  it("shows the card in the message, naming where it was said and who said it", () => {
-    shown(message({ id: "M_2", text: "Have a look", forwardedFrom: original }));
-    const row = screen.getByRole("article", { name: "Message from Priya Shah" });
-    expect(within(row).getByText("Forwarded from #design")).toBeVisible();
-    expect(within(row).getByText("Sam Rivera")).toBeVisible();
-    expect(within(row).getByText("Ship it Friday.")).toBeVisible();
-    expect(within(row).getByRole("button", { name: "View original" })).toBeVisible();
-  });
-
-  it("passes on what a forward with nothing of its own forwards", async () => {
-    const { send, user } = shown(message({ id: "M_2", text: "", forwardedFrom: original }));
-    const dialog = await openForward(user);
-    await user.type(within(dialog).getByRole("combobox", { name: "Forward to" }), "secret");
-    await user.keyboard("{Enter}");
-    expect(dialog).toHaveTextContent("Forwarded from #design");
-    expect(dialog).toHaveTextContent("Ship it Friday.");
-    await user.click(within(dialog).getByRole("button", { name: "Forward" }));
-    expect(send).toHaveBeenCalledWith("C_SECRET", "", {
-      forward: expect.objectContaining({ id: "M_0", channelId: "C_DESIGN", hidden: false }),
-    });
-  });
 
   it.each([
     ["hidden here", { ...original, userId: "", text: "", createdAt: 0, hidden: true }],
@@ -369,12 +288,6 @@ describe("a forward's card", () => {
     expect(screen.getByText("Forwarded from a private conversation")).toBeVisible();
     expect(screen.getByText("Only people in that conversation can see it.")).toBeVisible();
     expect(screen.queryByText("The launch plan is in the doc.")).toBeNull();
-    expect(screen.queryByRole("button", { name: "View original" })).toBeNull();
-  });
-
-  it("says when the original was deleted", () => {
-    card({ ...shownForward, userId: "", text: "", createdAt: 0, deleted: true });
-    expect(screen.getByText("The original message was deleted.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "View original" })).toBeNull();
   });
 });

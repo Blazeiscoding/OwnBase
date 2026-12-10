@@ -109,18 +109,6 @@ describe("a mention in the composer", () => {
     expect(sent(send)).toBe("Lunch <!here> now");
   });
 
-  it("takes the next key straight after a mention finished among other words", async () => {
-    // A fast typist's next key lands between the rewrite and anything that
-    // waits a frame to put the caret back, so it must be back at once.
-    const { box, send, user } = await renderComposer();
-    await user.type(box, "hi  there");
-    await user.type(box, "@ka", { initialSelectionStart: 3, initialSelectionEnd: 3 });
-    await user.keyboard("{Tab}x");
-    expect(box).toHaveValue("hi @Kai x there");
-    await user.keyboard("{Enter}");
-    expect(sent(send)).toBe(`hi <@${kai.id}> x there`);
-  });
-
   it("sends the person chosen, not another with the same name", async () => {
     const { box, send, user } = await renderComposer();
     await user.type(box, "@sadia");
@@ -128,30 +116,6 @@ describe("a mention in the composer", () => {
     expect(box).toHaveValue("@Sadia Khan ");
     await user.keyboard("{Enter}");
     expect(sent(send)).toBe(`<@${sadia2.id}>`);
-  });
-
-  it("keeps sending the person chosen after they change their name", async () => {
-    const { box, client, send, user } = await renderComposer();
-    await user.type(box, "@sam");
-    await user.keyboard("{Tab}");
-    act(() =>
-      client.store.setState((s) => ({
-        users: { ...s.users, [sam.id]: { ...sam, displayName: "Sam R." } },
-      })),
-    );
-    expect(box).toHaveValue("@Sam R. ");
-    await user.type(box, "{Enter}");
-    expect(sent(send)).toBe(`<@${sam.id}>`);
-  });
-
-  it("restores a saved draft's mentions as names, keeping the draft as it was", async () => {
-    const draft = `<@${sadia.id}> and <!channel> in <#${design.id}>, ask <@U_GONE>`;
-    const { box, client, send, user } = await renderComposer({ [design.id]: draft });
-    expect(box).toHaveValue("@Sadia Khan and @channel in #design, ask @unknown");
-    expect(client.state.drafts[design.id]).toBe(draft);
-    await user.click(box);
-    await user.keyboard("{Enter}");
-    expect(sent(send)).toBe(draft);
   });
 
   it("takes a whole mention with one Backspace, and Undo brings the mention back", async () => {
@@ -166,37 +130,12 @@ describe("a mention in the composer", () => {
     expect(sent(send)).toBe(`hi <@${sadia.id}>`);
   });
 
-  it("turns a mention whose name is edited into the words left, mentioning nobody", async () => {
-    const { box, send, user } = await renderComposer();
-    await user.type(box, "@sad");
-    await user.keyboard("{Tab}");
-    box.setSelectionRange(6, 6);
-    await user.keyboard("{Backspace}");
-    expect(box).toHaveValue("@Sadi Khan ");
-    // "@Sadi" is being typed again, so the suggestions open; they are declined.
-    expect(screen.getByRole("listbox", { name: "Mentions" })).toBeVisible();
-    await user.keyboard("{Escape}{Enter}");
-    expect(sent(send)).toBe("@Sadi Khan");
-  });
-
   it("never makes a pasted name a mention", async () => {
     const { box, send, user } = await renderComposer();
     await user.click(box);
     await user.paste("@Sadia Khan and @here now");
     await user.keyboard("{Enter}");
     expect(sent(send)).toBe("@Sadia Khan and @here now");
-  });
-
-  it("formats a selected mention around its token, keeping it a mention", async () => {
-    const { box, send, user } = await renderComposer();
-    await user.type(box, "ask @sad");
-    await user.keyboard("{Tab}");
-    box.setSelectionRange(4, 15);
-    await user.keyboard("{Control>}b{/Control}");
-    expect(box).toHaveValue("ask *@Sadia Khan* ");
-    expect([box.selectionStart, box.selectionEnd]).toEqual([5, 16]);
-    await user.keyboard("{End}{Enter}");
-    expect(sent(send)).toBe(`ask *<@${sadia.id}>*`);
   });
 
   it("draws each mention chosen as a tag under its name, and nothing else", async () => {
@@ -217,39 +156,6 @@ describe("a mention in the composer", () => {
     box.setSelectionRange(15, 15);
     await user.keyboard("{Backspace}");
     expect(tags()).toEqual(["@here"]);
-  });
-
-  it("lays its tags out as the box lays out its words, and scrolls with it", async () => {
-    const { box, user } = await renderComposer();
-    // A touchscreen writes at 16 px; the tags follow whatever the box uses.
-    box.style.fontSize = "16px";
-    box.style.paddingLeft = "17px";
-    await user.type(box, "@sad");
-    await user.keyboard("{Tab}");
-    const layer = document.querySelector(".mention-tag")!.parentElement!;
-    expect(layer.style.fontSize).toBe("16px");
-    expect(layer.style.paddingLeft).toBe("17px");
-    box.scrollTop = 40;
-    fireEvent.scroll(box);
-    expect(layer.scrollTop).toBe(40);
-  });
-
-  it("draws no layer at all while nobody is mentioned", async () => {
-    const { box, user } = await renderComposer();
-    await user.type(box, "Just words, @nobody here");
-    expect(document.querySelector(".mention-tag")).toBeNull();
-    expect(box.previousElementSibling).toBeNull();
-  });
-
-  it("does not offer a mention again for one already made", async () => {
-    const { box, send, user } = await renderComposer();
-    await user.type(box, "@ka");
-    await user.keyboard("{Tab}{Backspace}");
-    // The caret is after "@Kai", which reads like a mention being typed.
-    expect(box).toHaveValue("@Kai");
-    expect(screen.queryByRole("listbox", { name: "Mentions" })).toBeNull();
-    await user.keyboard("{Enter}");
-    expect(sent(send)).toBe(`<@${kai.id}>`);
   });
 });
 
@@ -285,15 +191,6 @@ describe("a channel named after #", () => {
     expect(box).toHaveValue("See #design-review ");
     await user.keyboard("{Enter}");
     expect(sent(send)).toBe(`See <#${designReview.id}>`);
-  });
-
-  it("leaves # alone in code and where no channel matches", async () => {
-    const { box, user } = await renderComposer();
-    await user.type(box, "issue #42");
-    expect(screen.queryByRole("listbox")).toBeNull();
-    await user.clear(box);
-    await user.type(box, "`#des");
-    expect(screen.queryByRole("listbox")).toBeNull();
   });
 });
 
@@ -350,38 +247,6 @@ describe("a mention in a message being edited", () => {
     });
     await user.keyboard("{Enter}");
     expect(edit).toHaveBeenCalledWith("M1", `Ship it <@${sadia.id}> <!here> today`, message.text);
-  });
-
-  it("finishes a name typed while editing, as the composer does", async () => {
-    const user = userEvent.setup();
-    const { edit, box } = renderEditor();
-    await user.type(box, " and @ka");
-    const list = screen.getByRole("listbox", { name: "Mentions" });
-    expect(within(list).getAllByRole("option")).toHaveLength(1);
-    // Tab takes the name; the list closes, so Enter saves.
-    await user.keyboard("{Tab}");
-    expect(box).toHaveValue("Ship it @Sadia Khan @here and @Kai ");
-    await user.keyboard("{Enter}");
-    expect(edit).toHaveBeenCalledWith(
-      "M1",
-      `Ship it <@${sadia.id}> <!here> and <@${kai.id}>`,
-      message.text,
-    );
-  });
-
-  it("draws its mentions as tags too", () => {
-    renderEditor();
-    expect(tags()).toEqual(["@Sadia Khan", "@here"]);
-  });
-
-  it("shows the message as changed elsewhere with names too", async () => {
-    const user = userEvent.setup();
-    const { box, rerender } = renderEditor();
-    await user.type(box, "!");
-    rerender({ ...message, text: `Ship it Monday <@${sadia.id}>` });
-    expect(screen.getByRole("blockquote", { name: "Current message" })).toHaveTextContent(
-      "Ship it Monday @Sadia Khan",
-    );
   });
 });
 

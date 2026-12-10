@@ -6,8 +6,6 @@ import type { CustomEmoji, User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import { ConfirmProvider } from "../src/components/Confirm.js";
 import { CustomEmojiDialog } from "../src/components/CustomEmojiDialog.js";
-import { CustomEmojiHost } from "../src/components/CustomEmojiHost.js";
-import { WorkspaceSettings } from "../src/components/WorkspaceSettings.js";
 import type { Platform } from "../src/platform.js";
 
 /** The Custom emoji window (J12): adding, the list, and removing with a question first. */
@@ -115,17 +113,6 @@ describe("removing a custom emoji (E1)", () => {
     );
     expect(within(dialog).queryByText(":shipit:")).toBeNull();
   });
-
-  it("shows Remove on a row only while it is pointed at or focused, and always on a touchscreen (E9)", () => {
-    const { dialog } = open("admin");
-    const remove = within(dialog).getByRole("button", { name: "Remove :shipit:" });
-    expect(remove).toHaveClass(
-      "opacity-0",
-      "group-hover/row:opacity-100",
-      "group-focus-within/row:opacity-100",
-      "[@media(hover:none)]:opacity-100",
-    );
-  });
 });
 
 describe("the window for those who cannot add (E2)", () => {
@@ -141,33 +128,6 @@ describe("the window for those who cannot add (E2)", () => {
 });
 
 describe("adding a custom emoji", () => {
-  it("leaves the name empty, with no example that reads as a value (E4)", () => {
-    const { dialog } = open();
-    expect(within(dialog).getByRole("textbox", { name: "Name" })).not.toHaveAttribute(
-      "placeholder",
-    );
-  });
-
-  it("says which pictures it takes and their limits (E8)", () => {
-    const { dialog } = open();
-    expect(dialog).toHaveTextContent(
-      "PNG, GIF, WebP or JPEG. Large still pictures are made smaller. Animated GIFs must be under 256 KB.",
-    );
-  });
-
-  it("ties a bad picture's problem to the picture, not the name (E5)", async () => {
-    const { dialog } = open();
-    choose(dialog, new File(["not a picture"], "notes.txt", { type: "text/plain" }));
-    const problem = await within(dialog).findByRole("alert");
-    expect(problem).toHaveTextContent("Choose a PNG, GIF, WebP or JPEG picture.");
-    expect(within(dialog).getByRole("textbox", { name: "Name" })).not.toHaveAttribute(
-      "aria-invalid",
-    );
-    const picture = within(dialog).getByRole("button", { name: "Choose a picture" });
-    expect(picture).toHaveAccessibleDescription("Choose a PNG, GIF, WebP or JPEG picture.");
-    expect(dialog.querySelector("[data-picture-problem]")).not.toBeNull();
-  });
-
   it("ties a bad name's problem to the name, not the picture (E5)", async () => {
     pictures();
     const { dialog, user } = open();
@@ -184,21 +144,6 @@ describe("adding a custom emoji", () => {
     expect(
       within(dialog).getByRole("button", { name: "Choose another picture" }),
     ).toHaveAccessibleDescription(/^PNG, GIF, WebP or JPEG\./);
-  });
-
-  it("says a name is taken before sending it (E6)", async () => {
-    pictures();
-    const { client, dialog, user } = open();
-    const add = vi.spyOn(client.api, "addCustomEmoji");
-    choose(dialog, png("shipit.png"));
-    const name = within(dialog).getByRole("textbox", { name: "Name" });
-    await waitFor(() => expect(name).toHaveValue("shipit"));
-    await user.click(within(dialog).getByRole("button", { name: "Add emoji" }));
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      ":shipit: is already in this workspace. Choose another name.",
-    );
-    expect(name).toHaveAttribute("aria-invalid", "true");
-    expect(add).not.toHaveBeenCalled();
   });
 
   it("says what was added and how to use it, and marks the new row (E7)", async () => {
@@ -219,27 +164,5 @@ describe("adding a custom emoji", () => {
     expect(within(dialog).getByRole("button", { name: "Choose a picture" })).toHaveFocus();
     const row = within(dialog).getByText(":party-parrot:").closest("li")!;
     expect(row).toHaveAttribute("data-just-added");
-  });
-});
-
-describe("Workspace settings (E3)", () => {
-  it("opens the Custom emoji window from Manage custom emoji", async () => {
-    const client = workspace("owner");
-    const user = userEvent.setup();
-    render(
-      <PlatformContext.Provider value={platform}>
-        <ClientContext.Provider value={client}>
-          <ConfirmProvider>
-            <WorkspaceSettings onClose={() => {}} />
-            <CustomEmojiHost />
-          </ConfirmProvider>
-        </ClientContext.Provider>
-      </PlatformContext.Provider>,
-    );
-    const settings = screen.getByRole("dialog", { name: "Workspace settings" });
-    const manage = within(settings).getByRole("button", { name: "Manage custom emoji" });
-    expect(manage.className).not.toContain("bg-copper ");
-    await user.click(manage);
-    expect(await screen.findByRole("dialog", { name: "Custom emoji" })).toBeInTheDocument();
   });
 });

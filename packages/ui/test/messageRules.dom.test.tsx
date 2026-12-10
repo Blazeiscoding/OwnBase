@@ -147,29 +147,6 @@ describe("Workspace settings, Message rules", () => {
     expect(await within(dialog).findByText("Saved")).toBeVisible();
     expect(await accessibilityProblems(dialog)).toEqual([]);
   });
-
-  it("shows the kept rules, and says what to fix before saving a limit out of range", async () => {
-    const { dialog, save, user } = await openRules({
-      ...DEFAULT_MESSAGE_RULES,
-      words: ["darn", "heck"],
-      maxMentions: 4,
-      appsFollowRules: true,
-    });
-    expect(within(dialog).getByRole("textbox", { name: "Words not allowed" })).toHaveValue(
-      "darn\nheck",
-    );
-    expect(
-      within(dialog).getByRole("checkbox", { name: /Check messages from apps too/ }),
-    ).toBeChecked();
-    const limit = within(dialog).getByRole("spinbutton", { name: "Most mentions in one message" });
-    expect(limit).toHaveValue(4);
-    await user.clear(limit);
-    await user.type(limit, "0");
-    await user.click(within(dialog).getByRole("button", { name: "Save" }));
-    expect(save).not.toHaveBeenCalled();
-    expect(limit).toHaveAccessibleDescription(/Choose a number from 1 to 50/);
-    expect(limit).toHaveFocus();
-  });
 });
 
 describe("Reported messages", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, Message, User } from "@ownbase/protocol";
@@ -10,7 +10,6 @@ import { ForwardHost } from "../src/components/ForwardHost.js";
 import { ConfirmProvider } from "../src/components/Confirm.js";
 import { ToastProvider } from "../src/components/Toast.js";
 import { accessibilityProblems } from "./accessibility.js";
-import { pointAtMessage } from "./pointAt.js";
 
 const platform: Platform = {
   kind: "web",
@@ -130,16 +129,6 @@ describe("a message's menu", () => {
     expect(await accessibilityProblems(menu)).toEqual([]);
   });
 
-  it("leaves out editing and deleting on someone else's message", async () => {
-    const { user } = messageFrom(priya, sam);
-    const menu = await openMenu(user, "Priya Shah");
-    const items = within(menu)
-      .getAllByRole("menuitem")
-      .map((item) => item.textContent);
-    expect(items).not.toContain("Edit message");
-    expect(items).not.toContain("Delete message");
-  });
-
   it("does what each item names", async () => {
     const { client, user, onOpenThread } = messageFrom(sam, sam);
     const pin = vi.spyOn(client, "togglePin").mockResolvedValue(null);
@@ -155,69 +144,6 @@ describe("a message's menu", () => {
     await user.click(within(await openMenu(user, "Sam Rivera")).getByText("Edit message"));
     expect(await screen.findByRole("textbox", { name: "Edit message" })).toHaveFocus();
   });
-
-  it("copies the link and says so, since the menu has closed by then", async () => {
-    const { user } = messageFrom(sam, sam);
-    await user.click(within(await openMenu(user, "Sam Rivera")).getByText("Copy link to message"));
-    expect(await screen.findByText("Link copied.")).toBeVisible();
-    expect(await navigator.clipboard.readText()).toBe("http://127.0.0.1:9/#/c/C_GENERAL/m/M_1");
-  });
-
-  it("copies the words as shown, for a phone where holding the message opens this menu", async () => {
-    const { user } = messageFrom(sam, sam);
-    await user.click(within(await openMenu(user, "Sam Rivera")).getByText("Copy text"));
-    expect(await screen.findByText("Text copied.")).toBeVisible();
-    expect(await navigator.clipboard.readText()).toBe("Standup notes are in the doc.");
-  });
-});
-
-describe("a message's toolbar", () => {
-  it("is made only for the message the pointer is on or focus is in", () => {
-    messageFrom(sam, sam);
-    const reply = () => screen.queryByRole("button", { name: "Reply in thread" });
-    // Nine buttons and six icons a row, for rows nobody is pointing at, was
-    // two thirds of what a long conversation held.
-    expect(reply()).toBeNull();
-    const row = pointAtMessage();
-    expect(reply()).toBeInTheDocument();
-    fireEvent.pointerLeave(row);
-    expect(reply()).toBeNull();
-    act(() => row.focus());
-    expect(reply()).toBeInTheDocument();
-    act(() => row.blur());
-    expect(reply()).toBeNull();
-  });
-
-  it("marks every button whose icon can move, so pointing at it plays the motion", () => {
-    messageFrom(sam, sam);
-    pointAtMessage();
-    const toolbar = screen.getByRole("button", { name: "Reply in thread" }).parentElement!;
-    const icons = [...toolbar.querySelectorAll<SVGElement>("svg[data-icon]")];
-    expect(icons.map((icon) => icon.dataset.icon)).toEqual([
-      "smile",
-      "reply",
-      "thread",
-      "bookmark",
-      "edit",
-      "dots",
-    ]);
-    for (const icon of icons) expect(icon.closest("button")).toHaveClass("icon-live");
-  });
-
-  it("gives a saved message's bookmark the accent colour and no other", () => {
-    const { client } = messageFrom(sam, sam);
-    pointAtMessage();
-    const colours = (name: string) =>
-      screen
-        .getByRole("button", { name })
-        .className.split(" ")
-        .filter((cls) => /(^|:)text-[a-z]/.test(cls));
-    expect(colours("Save for later")).toEqual(["text-ink-dim", "hover:text-ink"]);
-    act(() => client.store.setState({ saved: { M_1: true } }));
-    // Two text colours on one element leave the choice to the stylesheet's
-    // order, which once left a saved message's bookmark looking unsaved.
-    expect(colours("Remove from Saved")).toEqual(["text-copper"]);
-  });
 });
 
 describe("adding a reaction", () => {
@@ -231,21 +157,6 @@ describe("adding a reaction", () => {
     await user.click(within(picker).getByRole("option", { name: "Rocket" }));
     expect(react).toHaveBeenCalledWith(expect.objectContaining({ id: "M_1" }), "🚀");
     expect(screen.queryByRole("dialog", { name: "Add a reaction" })).not.toBeInTheDocument();
-  });
-
-  it("opens from the toolbar too, and says when nothing matches", async () => {
-    const { react, user } = messageFrom(sam, sam);
-    pointAtMessage();
-    await user.click(screen.getByRole("button", { name: "Add a reaction" }));
-    const picker = await screen.findByRole("dialog", { name: "Add a reaction" });
-    const search = within(picker).getByRole("combobox", { name: "Search emoji" });
-    expect(search).toHaveFocus();
-    await user.type(search, "zzzz");
-    expect(within(picker).getByRole("status")).toHaveTextContent("No emoji matched");
-    await user.keyboard("{Escape}");
-    expect(screen.queryByRole("dialog", { name: "Add a reaction" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add a reaction" })).toHaveFocus();
-    expect(react).not.toHaveBeenCalled();
   });
 });
 

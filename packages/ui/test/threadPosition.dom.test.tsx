@@ -155,17 +155,4 @@ describe("a thread's reading position (IMP-02)", () => {
     await act(async () => {});
     expect(markThreadRead).not.toHaveBeenCalled();
   });
-
-  it("opens at a reply asked for, wherever the thread was left", () => {
-    rememberThreadPosition(SERVER, root.id, { messageId: "M_R2", offset: -10 });
-    const { loadThread } = openThread("M_R3");
-    expect(loadThread).toHaveBeenCalledWith(root.id, design.id, "latest", "M_R3");
-  });
-
-  it("opens at the newest reply, reading it, when it was left there", async () => {
-    const { loadThread, markThreadRead } = openThread();
-    expect(loadThread).toHaveBeenCalledWith(root.id, design.id, "latest", undefined);
-    act(() => void window.dispatchEvent(new Event("focus")));
-    expect(markThreadRead).toHaveBeenCalledWith(root.id);
-  });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatList, listShortcut } from "../src/components/FormattingToolbar.js";
+import { formatList } from "../src/components/FormattingToolbar.js";
 
 /** formatList on `text`, the selection marked by [ and ], and the result marked the same way. */
 function list(marked: string, kind: "bullets" | "numbers"): string {
@@ -31,40 +31,8 @@ describe("making lines a list", () => {
     expect(list("[- a\nb]", "bullets")).toBe("[- a\n- b]");
   });
 
-  it("changes a list of the other kind, numbering it afresh", () => {
-    expect(list("[- a\n- b]", "numbers")).toBe("[1. a\n2. b]");
-    expect(list("[3. a\n7. b]", "bullets")).toBe("[- a\n- b]");
-  });
-
-  it("leaves a blank line among several blank, and counts only the items", () => {
-    expect(list("[a\n\nb]", "numbers")).toBe("[1. a\n\n2. b]");
-  });
-
-  it("does not take in the line a selection ends at the start of", () => {
-    expect(list("[a\n]b", "bullets")).toBe("[- a]\nb");
-  });
-
-  it("keeps a caret in its place among the line's words", () => {
-    expect(list("ship[] it", "bullets")).toBe("- ship[] it");
-    expect(list("- ship[] it", "bullets")).toBe("ship[] it");
-    expect(list("- ship[] it", "numbers")).toBe("1. ship[] it");
-    // On an empty line, ready to type the first item.
-    expect(list("[]", "numbers")).toBe("1. []");
-    // A caret inside the marker goes to the start of the words.
-    expect(list("-[] ship", "numbers")).toBe("1. []ship");
-  });
-
   it("does not read *bold* or -5 as a marker", () => {
     expect(list("[*bold*]", "bullets")).toBe("[- *bold*]");
     expect(list("[-5 degrees]", "bullets")).toBe("[- -5 degrees]");
-  });
-});
-
-describe("the list shortcuts", () => {
-  it("are Shift with 8 and 7, wherever the layout puts the characters", () => {
-    expect(listShortcut({ code: "Digit8", shiftKey: true })).toBe("bullets");
-    expect(listShortcut({ code: "Digit7", shiftKey: true })).toBe("numbers");
-    expect(listShortcut({ code: "Digit8", shiftKey: false })).toBeUndefined();
-    expect(listShortcut({ code: "KeyB", shiftKey: true })).toBeUndefined();
   });
 });

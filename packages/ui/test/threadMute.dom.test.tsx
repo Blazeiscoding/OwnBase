@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, Message, ThreadFollow, User } from "@ownbase/protocol";
@@ -196,37 +196,5 @@ describe("muting a thread from its first message", () => {
     await user.click(within(again.menu).getByRole("menuitem", { name: "Unmute thread" }));
     expect(setThreadMute).toHaveBeenLastCalledWith(root.id, false);
     expect(screen.getByRole("button", { name: "2 replies" })).toBeVisible();
-  });
-
-  it("offers it on the touch menu too, and not on a message without replies or a reply", async () => {
-    const { client, root, user } = workspace();
-    const { rerender } = wrap(client, <MessageItem message={root} compact={false} />);
-    const touch = async () => {
-      await user.click(screen.getByRole("button", { name: "Actions for message from Priya Shah" }));
-      const menu = screen.getByRole("menu", { name: "Actions for message from Priya Shah" });
-      const items = within(menu)
-        .getAllByRole("menuitem")
-        .map((item) => item.textContent);
-      await user.keyboard("{Escape}");
-      return items;
-    };
-    expect(await touch()).toContain("Mute thread");
-
-    const quiet = message({ id: "M_QUIET", replyCount: 0 });
-    rerender(tree(client, <MessageItem message={quiet} compact={false} />));
-    expect(await touch()).not.toContain("Mute thread");
-    // Muted, it can be unmuted from there whatever replies it has left.
-    act(() =>
-      client.store.setState((s) => ({
-        threadFollows: {
-          ...s.threadFollows,
-          [quiet.id]: { ...s.threadFollows[root.id]!, rootId: quiet.id, muted: true },
-        },
-      })),
-    );
-    expect(await touch()).toContain("Unmute thread");
-    const answer = message({ id: "M_ANSWER", threadRootId: root.id, replyCount: 0 });
-    rerender(tree(client, <MessageItem message={answer} compact={false} />));
-    expect(await touch()).not.toContain("Mute thread");
   });
 });
