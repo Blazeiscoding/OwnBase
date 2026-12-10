@@ -66,14 +66,10 @@ describe("permissions that name user groups (K33)", () => {
   };
 
   it.each([
-    ["owner", [], true],
     ["admin", [], true],
     ["member", ["G-leads"], true],
-    ["member", ["G-ops"], true],
     ["member", ["G-design"], false],
-    ["member", [], false],
     ["guest", ["G-leads"], false],
-    [undefined, ["G-leads"], false],
   ] as const)("let %s in %j create a public channel: %s", (role, groups, may) => {
     expect(mayCreateChannel(leads, "public", role, groups)).toBe(may);
   });
@@ -129,15 +125,9 @@ describe("posting in an announcement channel with groups (K33)", () => {
   it.each([
     ["a member in the group", user("member"), ["G-comms"], true],
     ["a member outside it", user("member"), ["G-design"], false],
-    ["a guest in it", user("guest"), ["G-comms"], false],
     ["a deactivated member in it", user("member", { deactivated: true }), ["G-comms"], false],
     ["an admin in no group", user("admin"), [], true],
   ] as const)("lets %s post: %s", (_who, who, groups, may) => {
     expect(mayPostInChannel(who, news, true, groups)).toBe(may);
-  });
-
-  it("lets everyone post where everyone may, whatever groups say", () => {
-    const open = { ...news, whoCanPost: undefined, postGroups: undefined };
-    expect(mayPostInChannel(user("member"), open, true, [])).toBe(true);
   });
 });

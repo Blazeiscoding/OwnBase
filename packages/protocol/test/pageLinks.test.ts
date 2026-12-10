@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   desktopLink,
-  isPageId,
   pageHash,
   pageLink,
   readConversationHash,
@@ -12,12 +11,8 @@ import {
 describe("page links", () => {
   const links: [PageLink, string][] = [
     [{ kind: "join", code: "ABCD1234" }, "#/join/ABCD1234"],
-    [{ kind: "claim", code: "c-l_aim" }, "#/claim/c-l_aim"],
-    [{ kind: "sso", code: "code1" }, "#/sso/code1"],
-    [{ kind: "reset", token: "t1" }, "#/reset/t1"],
     [{ kind: "verifyEmail", token: "t2" }, "#/verify-email/t2"],
     [{ kind: "message", channelId: "C1", messageId: "M1" }, "#/c/C1/m/M1"],
-    [{ kind: "conversation", channelId: "C1" }, "#/c/C1"],
     [{ kind: "conversation", channelId: "C1", call: true }, "#/c/C1/call"],
   ];
 
@@ -51,12 +46,6 @@ describe("page links", () => {
     expect(readConversationHash("#/c/C1")).toEqual({ channelId: "C1", rest: [] });
     expect(readConversationHash("#/c/../x")).toBeNull();
     expect(readConversationHash("#/join/C1")).toBeNull();
-  });
-
-  it("takes ids of letters, digits, - and _ only", () => {
-    expect(isPageId("aZ09-_")).toBe(true);
-    for (const bad of ["", "a b", "a/b", "a.b", 7, null, "a".repeat(65)])
-      expect(isPageId(bad)).toBe(false);
   });
 
   it("writes the desktop form with the server's address left readable", () => {

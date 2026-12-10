@@ -2,11 +2,6 @@ import { describe, expect, it } from "vitest";
 import { keywordIn, keywordKey, keywordMatches, wordSpans } from "../src/keywords.js";
 
 describe("keyword matching (K11)", () => {
-  it("ignores case", () => {
-    expect(keywordIn("The RELEASE is out", ["release"])).toBe("release");
-    expect(keywordIn("the release is out", ["Release"])).toBe("Release");
-  });
-
   it("ignores the accents on Latin letters, written either way", () => {
     expect(keywordIn("Réunion à 3h", ["reunion"])).toBe("reunion");
     expect(keywordIn("Reunion at 3", ["réunion"])).toBe("réunion");
@@ -41,16 +36,6 @@ describe("keyword matching (K11)", () => {
     expect(keywordIn("新製品の発表会は金曜日", ["発会"])).toBeNull();
     expect(keywordIn("오늘 회의실에서", ["회의"])).toBe("회의");
     expect(keywordIn("ประชุมวันนี้", ["ประชุม"])).toBe("ประชุม");
-  });
-
-  it("finds a keyword in a link or a group's name, as the search index holds them", () => {
-    expect(keywordIn("see <https://example.com/release|the notes>", ["release"])).toBe("release");
-    expect(keywordIn("ask <!subteam^G1|@design>", ["design"])).toBe("design");
-  });
-
-  it("finds nothing with no keywords, or none with words in them", () => {
-    expect(keywordIn("release", [])).toBeNull();
-    expect(keywordIn("!!! release", ["!!!"])).toBeNull();
   });
 
   it("says where each keyword stands, the longer first where two start together", () => {

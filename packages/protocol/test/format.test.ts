@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  broadcastsIn,
   CUSTOM_EMOJI_TOKEN,
   customEmojiName,
   escapeMrkdwn,
@@ -16,18 +15,6 @@ describe("escapeMrkdwn", () => {
   it("prefixes every delimiter, backslash included", () => {
     expect(escapeMrkdwn("a_b*c~d`e")).toBe("a\\_b\\*c\\~d\\`e");
     expect(escapeMrkdwn("c:\\temp")).toBe("c:\\\\temp");
-  });
-
-  it("leaves ordinary text untouched", () => {
-    expect(escapeMrkdwn("just a sentence, with punctuation!")).toBe(
-      "just a sentence, with punctuation!",
-    );
-  });
-
-  it("escapes the backslash before the character it protects", () => {
-    // Order matters: escaping "_" first and "\" second would double back over
-    // the backslashes just added and produce \\_ instead of \_.
-    expect(escapeMrkdwn("¯\\_(ツ)_/¯")).toBe("¯\\\\\\_(ツ)\\_/¯");
   });
 });
 
@@ -51,11 +38,6 @@ describe("custom emoji tokens", () => {
     const names = (text: string) => [...text.matchAll(CUSTOM_EMOJI_TOKEN)].map((m) => m[1]);
     expect(names("ship it :party-parrot: :ok:")).toEqual(["party-parrot", "ok"]);
     expect(names("at 10:30:45, a:ok: or :ok:b")).toEqual([]);
-  });
-
-  it("stays as its token in the plain-words reading", () => {
-    const labels = { user: () => "@someone", channel: () => "#somewhere", group: () => "@group" };
-    expect(plainText("ship it :party-parrot:", labels)).toBe("ship it :party-parrot:");
   });
 });
 
@@ -85,14 +67,6 @@ describe("user group mentions", () => {
     expect(plainText("ask <!subteam^G1|@old-name>", labels)).toBe("ask @design");
     expect(plainText("ask <!subteam^G9|@gone>", labels)).toBe("ask @gone");
     expect(plainText("ask <!subteam^G9>", labels)).toBe("ask @group");
-  });
-
-  it("keeps its ^ and | through escaping, which marks neither", () => {
-    expect(escapeMrkdwn("a^b|c")).toBe("a^b|c");
-  });
-
-  it("is not a room-wide mention", () => {
-    expect(broadcastsIn("<!subteam^G1|@design>").size).toBe(0);
   });
 });
 

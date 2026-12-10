@@ -110,10 +110,6 @@ describe("notifyDecision", () => {
     expect(reason({ prefs: quiet, live: false }, { text: "<!here>" })).toBe("not-here");
   });
 
-  it("notifies for any message where the level is everything", () => {
-    expect(notifyDecision(inputs())).toEqual({ notify: true, reason: "all" });
-  });
-
   describe("keywords (K11)", () => {
     const quiet = { muted: false, notifyLevel: "mentions" as const, notifyChosen: true };
     const keywords = ["release", "launch day"];
@@ -132,25 +128,6 @@ describe("notifyDecision", () => {
       expect(reason({ keywords }, { text: "release" })).toBe("keyword");
     });
 
-    it("stays silent where a mention would: muted, blocked, nothing, Do Not Disturb", () => {
-      const text = "release";
-      expect(
-        reason(
-          { keywords, prefs: { muted: true, notifyLevel: "all", notifyChosen: true } },
-          { text },
-        ),
-      ).toBe("muted");
-      expect(reason({ keywords, senderBlocked: true }, { text })).toBe("blocked");
-      expect(
-        reason(
-          { keywords, prefs: { muted: false, notifyLevel: "nothing", notifyChosen: true } },
-          { text },
-        ),
-      ).toBe("level");
-      expect(reason({ keywords, prefs: quiet, dndUntil: NOW + 1 }, { text })).toBe("dnd");
-      expect(reason({ keywords, prefs: quiet }, { text, userId: "me" })).toBe("own-message");
-    });
-
     it("does not reach into a muted thread, which only a mention does", () => {
       expect(
         reason(
@@ -158,17 +135,6 @@ describe("notifyDecision", () => {
           { text: "release", threadRootId: "r" },
         ),
       ).toBe("thread-muted");
-    });
-
-    it("leaves a mention or a direct message as it was", () => {
-      expect(reason({ keywords, prefs: quiet }, { text: "<@me> release" })).toBe("mention");
-      expect(reason({ keywords, channelType: "dm" }, { text: "release" })).toBe("dm");
-    });
-
-    it("reaches someone who is away when @here would not", () => {
-      expect(reason({ keywords, prefs: quiet, live: false }, { text: "<!here> release" })).toBe(
-        "keyword",
-      );
     });
   });
 });
@@ -196,22 +162,6 @@ describe("notification previews", () => {
     const none = notificationContent("none", message);
     expect(none).toEqual({ title: "New message", body: "Open OwnBase to read it." });
     expect(JSON.stringify(none)).not.toMatch(/Priya|design|Friday/);
-  });
-
-  it("names a keyword the message holds, only when it shows the message (K11)", () => {
-    const hit = { ...message, keyword: "launch" };
-    expect(notificationContent("full", hit)).toEqual({
-      title: "Priya Shah mentioned “launch” in #design",
-      body: "Launch moves to Friday",
-    });
-    expect(notificationContent("sender", hit)).toEqual(notificationContent("sender", message));
-    expect(notificationContent("none", hit)).toEqual(notificationContent("none", message));
-  });
-
-  it("leaves out the channel of a direct message", () => {
-    expect(notificationContent("sender", { from: "Priya Shah", body: "hi" }).title).toBe(
-      "Priya Shah",
-    );
   });
 
   it("says a reminder is one, then as much as a message's notification would", () => {

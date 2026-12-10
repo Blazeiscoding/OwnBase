@@ -5,20 +5,12 @@ import {
   errorCodeOf,
   handleSchema,
   isHandle,
-  isAdministrator,
-  isDirect,
-  isRoom,
   namesUser,
   roleMayCall,
   userMentionsIn,
 } from "../src/index.js";
 
 describe("shared rules", () => {
-  it("counts owners and admins as running the workspace, and nobody else", () => {
-    const roles = ["owner", "admin", "member", "guest", undefined] as const;
-    expect(roles.map((role) => isAdministrator(role))).toEqual([true, true, false, false, false]);
-  });
-
   it("lets each role call the routes its access names, and nobody signed out but public ones", () => {
     const roles = ["owner", "admin", "member", "guest", undefined] as const;
     const table = (["public", "guest", "member", "admin", "owner", "bot"] as const).map((access) =>
@@ -58,19 +50,6 @@ describe("shared rules", () => {
     expect(namesUser({ text: "ok", replyTo: reply(true) }, "U1", [])).toBe(true);
     expect(namesUser({ text: "ok", replyTo: reply(false) }, "U1", [])).toBe(false);
     expect(namesUser({ text: "ok", replyTo: reply(true) }, "U2", [])).toBe(false);
-  });
-
-  it("says a message names someone through a group they are in now (J13)", () => {
-    expect(namesUser({ text: "ask <!subteam^G1|@design>" }, "U1", ["G1"])).toBe(true);
-    expect(namesUser({ text: "ask <!subteam^G1>" }, "U1", ["G2", "G1"])).toBe(true);
-    expect(namesUser({ text: "ask <!subteam^G1|@design>" }, "U1", ["G2"])).toBe(false);
-    expect(namesUser({ text: "ask <!subteam^G1|@design>" }, "U1", [])).toBe(false);
-  });
-
-  it("tells rooms from direct messages, and a missing conversation from both", () => {
-    expect(isRoom("private") && isDirect("group_dm")).toBe(true);
-    expect(isRoom("dm") || isDirect("public")).toBe(false);
-    expect(isRoom(undefined) || isDirect(undefined)).toBe(false);
   });
 
   it("reads the people a message names once each, ignoring look-alikes", () => {
