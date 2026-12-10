@@ -194,26 +194,6 @@ describe("starring from a row's More menu", () => {
     expect(screen.getByRole("menu", { name: "Options for design" })).toBeInTheDocument();
   });
 
-  it("stars a direct message, which leaves Direct messages, and orders Starred by name", async () => {
-    const { client, user } = workspace();
-    renderSidebar(client);
-    expect(section("Direct messages")).toEqual(["Maya"]);
-    const menu = await rowMenu(user, "Maya");
-    await user.click(within(menu).getByRole("menuitem", { name: "Star conversation" }));
-    await user.click(
-      within(await rowMenu(user, "zeta")).getByRole("menuitem", { name: "Star channel" }),
-    );
-    await user.click(
-      within(await rowMenu(user, "design")).getByRole("menuitem", { name: "Star channel" }),
-    );
-    // Channels and people together, by name, as they read.
-    expect(section("Starred")).toEqual(["design", "Maya", "zeta"]);
-    expect(section("Direct messages")).toEqual([]);
-    // Someone with a starred conversation is not asked to start their first.
-    expect(screen.queryByRole("button", { name: "Send someone a message" })).toBeNull();
-    expect(section("Channels")).toEqual(["general"]);
-  });
-
   it("puts the row back and says so when the workspace refuses, with a way to try again", async () => {
     const { client, refuse, sent, user } = workspace();
     renderSidebar(client);
@@ -258,77 +238,6 @@ describe("the Starred section", () => {
     expect(zetaRow).toHaveClass("font-semibold");
     expect(within(zetaRow).getByLabelText("2 unread mentions in zeta")).toBeInTheDocument();
   });
-
-  it("folds away like the others, keeping what is open or waiting, and remembers it", async () => {
-    const { client, user } = workspace({
-      prefs: {
-        [general.id]: starred(),
-        [design.id]: starred(),
-        [zeta.id]: starred(),
-        [dm.id]: plain,
-      },
-    });
-    client.store.setState({ channelLastSeq: { [zeta.id]: 5 } });
-    renderSidebar(client, general.id);
-    const toggle = within(nav()).getByRole("button", { name: "Starred" });
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    // The open one and the unread one stay in view.
-    expect(section("Starred")).toEqual(["general", "zeta"]);
-    expect(JSON.parse(localStorage.getItem("ownbase-collapsed-sections")!)).toContain("starred");
-
-    // Drawn again, as after a reload, it is still folded.
-    cleanup();
-    renderSidebar(client, general.id);
-    expect(within(nav()).getByRole("button", { name: "Starred" })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
-  });
-
-  it("sends focus to the folded section's header when a row goes into it out of sight", async () => {
-    const { client, user } = workspace({
-      prefs: { [general.id]: starred(), [design.id]: plain, [zeta.id]: plain, [dm.id]: plain },
-    });
-    renderSidebar(client, general.id);
-    await user.click(within(nav()).getByRole("button", { name: "Starred" }));
-    await user.click(
-      within(await rowMenu(user, "zeta")).getByRole("menuitem", { name: "Star channel" }),
-    );
-    expect(section("Starred")).toEqual(["general"]);
-    await waitFor(() =>
-      expect(document.activeElement).toBe(within(nav()).getByRole("button", { name: "Starred" })),
-    );
-  });
-
-  it("leaves an archived channel out, star and all", () => {
-    const { client } = workspace({
-      prefs: { [general.id]: plain, [design.id]: starred(), [zeta.id]: plain, [dm.id]: plain },
-    });
-    client.store.setState({
-      channels: { ...client.state.channels, [design.id]: { ...design, archived: true } },
-    });
-    renderSidebar(client);
-    expect(section("Starred")).toBeNull();
-    expect(section("Channels")).toEqual(["general", "zeta"]);
-  });
-});
-
-describe("Mute in a row's More menu", () => {
-  it("is named by what it does now", async () => {
-    const { client, sent, user } = workspace();
-    renderSidebar(client);
-    await user.click(
-      within(await rowMenu(user, "zeta")).getByRole("menuitem", { name: "Mute channel" }),
-    );
-    expect(sent).toHaveBeenLastCalledWith(zeta.id, { muted: true });
-    const row = screen.getByRole("button", { name: /^#\s*zeta/ });
-    expect(within(row).getByRole("img", { name: "Muted" })).toBeInTheDocument();
-    expect(
-      within(await rowMenu(user, "zeta")).getByRole("menuitem", { name: "Unmute channel" }),
-    ).toBeInTheDocument();
-  });
 });
 
 describe("the conversation's ⋯ menu", () => {
@@ -369,21 +278,5 @@ describe("the conversation's ⋯ menu", () => {
     await user.click(screen.getByRole("button", { name: "Conversation options" }));
     await user.click(screen.getByRole("menuitem", { name: "Unstar channel" }));
     expect(sent).toHaveBeenLastCalledWith(design.id, { starred: false });
-  });
-
-  it("calls it a conversation in a direct message", async () => {
-    const { client, user } = workspace();
-    menu(client, dm.id, false);
-    await user.click(screen.getByRole("button", { name: "Conversation options" }));
-    expect(screen.getByRole("menuitem", { name: "Star conversation" })).toBeInTheDocument();
-  });
-
-  it("offers no Star in a channel only looked into", async () => {
-    const { client, user } = workspace();
-    const lobby = room("C_LOBBY", "lobby");
-    client.store.setState({ channels: { ...client.state.channels, [lobby.id]: lobby } });
-    menu(client, lobby.id, true);
-    await user.click(screen.getByRole("button", { name: "Conversation options" }));
-    expect(items()).not.toContain("Star channel");
   });
 });

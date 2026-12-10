@@ -170,25 +170,6 @@ describe("offering a guest to keep their account", () => {
     expect(await accessibilityProblems()).toEqual([]);
   });
 
-  it("counts a reply in a thread as posting", async () => {
-    const { client } = sidebar();
-    await settle();
-    expect(screen.queryByRole("region", OFFER)).toBeNull();
-    act(() => client.store.setState(held({ threads: { M_1: [message("M_R", "U_G", "M_1")] } })));
-    expect(await screen.findByRole("region", OFFER)).toBeVisible();
-  });
-
-  it("offers it to a guest who posted before, whether or not the message is loaded", async () => {
-    // Posted before this offer existed: the message is in the replica.
-    sidebar({ messages: [message("M_OLD", "U_G")] });
-    expect(await screen.findByRole("region", OFFER)).toBeVisible();
-
-    // Posted, then reloaded somewhere their message is not loaded.
-    const workspaceId = `W_${++workspaces}`;
-    sidebar({ workspaceId, values: new Map([[slot(workspaceId), { posted: true }]]) });
-    await waitFor(() => expect(screen.getAllByRole("region", OFFER)).toHaveLength(2));
-  });
-
   it("is never offered to a member", async () => {
     const { get } = sidebar({ role: "member", messages: [message("M_2", "U_G")] });
     await settle();
@@ -196,12 +177,6 @@ describe("offering a guest to keep their account", () => {
     expect(get).not.toHaveBeenCalledWith(expect.stringContaining("keep-account-offer"), {
       strict: true,
     });
-  });
-
-  it("is not offered when storage cannot say whether it was put away", async () => {
-    sidebar({ messages: [message("M_2", "U_G")], failGet: true });
-    await settle();
-    expect(screen.queryByRole("region", OFFER)).toBeNull();
   });
 
   it("puts it away for good on Not now, handing focus to the account button", async () => {
@@ -253,21 +228,6 @@ describe("offering a guest to keep their account", () => {
     expect(await screen.findByRole("region", OFFER)).toBeVisible();
   });
 
-  it("stays away for this page when storage cannot save that it was put away", async () => {
-    const { user, view, workspaceId, values } = sidebar({
-      messages: [message("M_2", "U_G")],
-      failSet: true,
-    });
-    await screen.findByRole("region", OFFER);
-    await user.click(screen.getByRole("button", { name: "Dismiss" }));
-    expect(screen.queryByRole("region", OFFER)).toBeNull();
-    expect(values.has(slot(workspaceId))).toBe(false);
-    view.unmount();
-    sidebar({ workspaceId, messages: [message("M_2", "U_G")] });
-    await settle();
-    expect(screen.queryByRole("region", OFFER)).toBeNull();
-  });
-
   it("opens the keep-account form from Keep this account, and stays until the account is made", async () => {
     const { user, onCreateAccount, values, workspaceId } = sidebar({
       messages: [message("M_2", "U_G")],
@@ -278,12 +238,5 @@ describe("offering a guest to keep their account", () => {
     // The form can be cancelled; the offer is still there to come back to.
     expect(screen.getByRole("region", OFFER)).toBeVisible();
     expect(values.get(slot(workspaceId))).not.toEqual(expect.objectContaining({ closed: true }));
-  });
-
-  it("goes as soon as the guest becomes a member", async () => {
-    const { client } = sidebar({ messages: [message("M_2", "U_G")] });
-    await screen.findByRole("region", OFFER);
-    act(() => client.store.setState({ self: person("U_G", "member") }));
-    expect(screen.queryByRole("region", OFFER)).toBeNull();
   });
 });

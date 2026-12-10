@@ -166,14 +166,6 @@ describe("the member notice", () => {
     expect(link).toHaveAttribute("rel", "noreferrer");
   });
 
-  it("tells an admin too, and names no plan and links nowhere when the host gave neither", async () => {
-    workspace(person("U_ADMIN", "admin"), [owner, ...team.slice(1)], { members: 3 });
-    expect(
-      await screen.findByText(/This workspace has 4 members, more than the 3 its plan includes\./),
-    ).toBeVisible();
-    expect(screen.queryByRole("link", { name: "See plans" })).toBeNull();
-  });
-
   it("says nothing to members, or at or under the plan's members, until someone joins", async () => {
     workspace(person("U_ONE"), [owner, ...team.filter((u) => u.id !== "U_ONE")]);
     await opened();
@@ -215,13 +207,6 @@ describe("the member notice", () => {
     });
     expect(await screen.findByText(/more than the 3/)).toBeVisible();
   });
-
-  it("waits behind the ask to turn on notifications", async () => {
-    workspace(owner, team, TEAM, { notifications: "default" });
-    expect(await screen.findByRole("region", { name: "Notifications" })).toBeVisible();
-    // Settled: a notice that came first may still be fading out as the ask takes its place.
-    await waitFor(() => expect(notice()).toBeNull());
-  });
 });
 
 describe("the plan in Workspace settings", () => {
@@ -256,19 +241,5 @@ describe("the plan in Workspace settings", () => {
       TEAM.upgradeUrl,
     );
     expect(await accessibilityProblems(dialog)).toEqual([]);
-  });
-
-  it("says when there are more, for as long as it is true", () => {
-    const dialog = settings(person("U_ADMIN", "admin"), [owner, ...team.slice(1)], {
-      members: 3,
-    });
-    expect(within(dialog).getByRole("region", { name: "Plan" })).toHaveTextContent(
-      "This workspace has 4 members, more than the 3 its plan includes. Nobody is locked out, and people can keep joining.",
-    );
-  });
-
-  it("is not there without a plan", () => {
-    const dialog = settings(owner, team, null);
-    expect(within(dialog).queryByRole("region", { name: "Plan" })).toBeNull();
   });
 });

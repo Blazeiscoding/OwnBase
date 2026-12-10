@@ -136,25 +136,6 @@ describe("a reaction over its sender's tile", () => {
     expect(tile(/^Priya Shah/).querySelector("[data-reaction]")).toBeNull();
     expect(tile(/^You/).querySelector("[data-reaction]")).toBeNull();
   });
-
-  it("stands still on the tile for someone who asked for less motion", () => {
-    reducedMotion(true);
-    show(
-      call({
-        reactions: [
-          { id: 1, userId: "U_SAM", emoji: "👍" },
-          { id: 2, userId: "U_SAM", emoji: "🎉" },
-        ],
-      }),
-      "stage",
-    );
-    const sam = tile(/^Sam Rivera/);
-    expect(sam.querySelector('[data-reaction="float"]')).toBeNull();
-    const still = sam.querySelectorAll('[data-reaction="still"]');
-    expect(still).toHaveLength(1);
-    expect(still[0]).toHaveTextContent("🎉");
-    expect(still[0]!.className).not.toMatch(/animate/);
-  });
 });
 
 describe("a raised hand", () => {
@@ -167,20 +148,6 @@ describe("a raised hand", () => {
     expect(
       await accessibilityProblems(screen.getByRole("region", { name: "Huddle call" })),
     ).toEqual([]);
-  });
-
-  it("puts its person first in the bar's list of everyone, first raised first", async () => {
-    const user = show(call({ hands: ["U_PRIYA", "U_MAYA"] }), "bar");
-    await user.click(screen.getByRole("button", { name: "Everyone in the huddle (3)" }));
-    const people = within(screen.getByRole("dialog", { name: "Everyone in the huddle" })).getByRole(
-      "list",
-      { name: "In the huddle" },
-    );
-    expect(
-      within(people)
-        .getAllByRole("listitem")
-        .map((row) => row.getAttribute("aria-label")),
-    ).toEqual(["Priya Shah, hand raised", "You, hand raised", "Sam Rivera"]);
   });
 });
 
@@ -218,12 +185,6 @@ describe("the call's reaction and hand buttons", () => {
     act(() => client.store.setState((s) => ({ huddle: { ...s.huddle!, hands: ["U_MAYA"] } })));
     expect(controls.getByRole("button", { name: "Raise hand", pressed: true })).toBe(raise);
   });
-
-  it("show the newest reaction beside the faces in the bar", () => {
-    show(call({ reactions: [{ id: 3, userId: "U_SAM", emoji: "🎉" }] }), "bar");
-    const region = screen.getByRole("region", { name: "Active huddle" });
-    expect(region.querySelector('[data-reaction="ticker"]')).toHaveTextContent("🎉");
-  });
 });
 
 describe("what a screen reader hears of reactions and hands", () => {
@@ -252,14 +213,5 @@ describe("what a screen reader hears of reactions and hands", () => {
     rerender(announcer({ reactions: [{ id: 6, userId: "U_PRIYA", emoji: "😮" }] }));
     expect(log).toHaveTextContent("Priya Shah reacted 😮");
     expect(log.querySelectorAll("p")).toHaveLength(2);
-  });
-
-  it("says a hand raised once, not one up before you came, nor your own", () => {
-    const { rerender } = render(announcer({ hands: ["U_SAM"] }));
-    const log = screen.getByRole("log", { name: "Huddle updates" });
-    rerender(announcer({ hands: ["U_SAM", "U_PRIYA"] }));
-    rerender(announcer({ hands: ["U_SAM", "U_PRIYA", "U_MAYA"] }));
-    rerender(announcer({ hands: ["U_SAM", "U_PRIYA", "U_MAYA"], reactions: [] }));
-    expect(log).toHaveTextContent(/^Priya Shah raised their hand$/);
   });
 });

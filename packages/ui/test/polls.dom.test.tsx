@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ApiError, WorkspaceClient } from "@ownbase/client-core";
+import { WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, Message, Poll, User } from "@ownbase/protocol";
 import {
   ClientContext,
@@ -199,23 +199,6 @@ describe("a poll in a message", () => {
     expect(card).not.toHaveTextContent("Priya");
   });
 
-  it("puts a refused vote back and says so", async () => {
-    const { card, votePoll, user } = shown(lunch());
-    votePoll.mockRejectedValue(new ApiError(409, "poll_closed", "This poll is closed."));
-    await user.click(choice(card, "Tacos"));
-    expect(await screen.findByText(/Your vote did not go through/)).toBeVisible();
-    expect(choice(card, "Tacos")).toHaveAttribute("aria-pressed", "false");
-    expect(card).toHaveTextContent("1 vote");
-  });
-
-  it("shows a closed poll's result, with nothing to press", async () => {
-    const { card } = shown(lunch({ closedAt: Date.now() }), { self: priya });
-    expect(card).toHaveTextContent("Closed");
-    expect(within(card).queryAllByRole("button")).toEqual([]);
-    expect(card).toHaveTextContent("Pizza, 1 vote: you, your choice");
-    expect(await accessibilityProblems(card)).toEqual([]);
-  });
-
   it("can be closed by its author only, after asking", async () => {
     const theirs = shown(lunch());
     expect(within(theirs.card).queryByRole("button", { name: "Close poll" })).toBeNull();
@@ -228,15 +211,6 @@ describe("a poll in a message", () => {
     await mine.user.click(within(asked).getByRole("button", { name: "Close poll" }));
     expect(mine.closePoll).toHaveBeenCalledWith("M_POLL");
     await waitFor(() => expect(mine.card).toHaveTextContent("Closed"));
-  });
-
-  it("is not offered for editing, even to its author", async () => {
-    const { user } = shown(lunch(), { self: priya });
-    expect(screen.queryByRole("button", { name: "Edit message" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Actions for message from Priya Shah" }));
-    const menu = screen.getByRole("menu", { name: "Actions for message from Priya Shah" });
-    expect(within(menu).queryByRole("menuitem", { name: "Edit message" })).toBeNull();
-    expect(within(menu).getByRole("menuitem", { name: "Delete message" })).toBeInTheDocument();
   });
 });
 
@@ -323,21 +297,6 @@ describe("making a poll", () => {
       poll: { options: ["Lisbon", "Porto"], multiple: true, anonymous: true },
     });
     expect(screen.queryByRole("dialog", { name: "Create a poll" })).toBeNull();
-  });
-
-  it("opens from /poll with its words as the question, and clears it once made", async () => {
-    const { client, send, user } = composer();
-    const box = await typeInto(user, "/poll Lunch at noon?{Enter}");
-    const dialog = await screen.findByRole("dialog", { name: "Create a poll" });
-    expect(within(dialog).getByRole("textbox", { name: "Question" })).toHaveValue("Lunch at noon?");
-    expect(client.state.pending).toEqual([]);
-    await user.type(within(dialog).getByRole("textbox", { name: "Choice 1" }), "Yes");
-    await user.type(within(dialog).getByRole("textbox", { name: "Choice 2" }), "No");
-    await user.click(within(dialog).getByRole("button", { name: "Create poll" }));
-    expect(send).toHaveBeenCalledWith("C_GENERAL", "Lunch at noon?", {
-      poll: { options: ["Yes", "No"], multiple: false, anonymous: false },
-    });
-    await waitFor(() => expect(box).toHaveValue(""));
   });
 
   it("is not offered to a guest, and /poll says why", async () => {

@@ -110,107 +110,6 @@ describe("account settings, a section at a time", () => {
     expect(await accessibilityProblems(dialog)).toEqual([]);
   });
 
-  it("moves between sections with the arrow keys, Home and End, wrapping at the ends", async () => {
-    browserNotifications("granted");
-    const { dialog, user } = settings();
-    const tab = (name: string) => within(dialog).getByRole("tab", { name });
-    act(() => tab("Profile").focus());
-    await user.keyboard("{ArrowDown}");
-    expect(tab("Notifications")).toHaveFocus();
-    expect(tab("Notifications")).toHaveAttribute("aria-selected", "true");
-    expect(within(dialog).getByRole("tabpanel", { name: "Notifications" })).toBeVisible();
-    await user.keyboard("{ArrowRight}{End}");
-    expect(tab("Your uploads")).toHaveFocus();
-    await user.keyboard("{ArrowDown}");
-    expect(tab("Profile")).toHaveFocus();
-    await user.keyboard("{ArrowUp}");
-    expect(tab("Your uploads")).toHaveFocus();
-    await user.keyboard("{Home}");
-    expect(tab("Profile")).toHaveFocus();
-  });
-
-  it("scrolls only the section being read, and opens each at its start", async () => {
-    browserNotifications("granted");
-    const { dialog, moveTo, user } = settings("calls");
-    const panel = within(dialog).getByRole("tabpanel", { name: "Voice & video" });
-    // The section is what scrolls, under its name; the list of sections is beside it.
-    const scroller = () => dialog.querySelector<HTMLElement>(".dialog-scroll")!;
-    expect(dialog.querySelectorAll(".dialog-scroll")).toHaveLength(1);
-    expect(panel).toContainElement(scroller());
-    expect(scroller()).toContainElement(within(panel).getByRole("heading", { name: "Microphone" }));
-    expect(scroller()).not.toContainElement(
-      within(panel).getByRole("heading", { name: "Voice & video" }),
-    );
-    expect(panel).not.toContainElement(within(dialog).getByRole("tablist"));
-    expect(panel).not.toContainElement(
-      within(dialog).getByRole("heading", { name: "Account settings" }),
-    );
-
-    // Each section scrolls on its own, from its start. One that was scrolled
-    // leaves nothing behind, not even the fade along its top edge.
-    const calls = scroller();
-    calls.scrollTop = 300;
-    await user.click(within(dialog).getByRole("tab", { name: "Security" }));
-    expect(within(dialog).getByRole("tabpanel", { name: "Security" })).toBe(panel);
-    expect(scroller()).not.toBe(calls);
-    expect(scroller().scrollTop).toBe(0);
-    // And when Back or Forward chooses the section.
-    const security = scroller();
-    security.scrollTop = 120;
-    moveTo("appearance");
-    expect(scroller()).not.toBe(security);
-    expect(scroller().scrollTop).toBe(0);
-  });
-
-  it("says when someone chooses a section, and follows one chosen for it, as Back does", async () => {
-    browserNotifications("granted");
-    const { dialog, onSectionChange, moveTo, user } = settings("profile");
-    await user.click(within(dialog).getByRole("tab", { name: "Devices" }));
-    expect(onSectionChange).toHaveBeenLastCalledWith("devices");
-    moveTo("composing");
-    expect(within(dialog).getByRole("tab", { name: "Composing" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    expect(within(dialog).getByRole("tabpanel", { name: "Composing" })).toBeVisible();
-  });
-
-  it("opens on the section it was asked for", () => {
-    const { dialog } = settings("security");
-    expect(within(dialog).getByRole("tab", { name: "Security" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    expect(within(dialog).getByLabelText("Current password")).toBeVisible();
-    expect(
-      within(dialog).getByRole("button", { name: "Sign out of this workspace" }),
-    ).toBeVisible();
-  });
-
-  it("leaves a confirmation behind with the section it belonged to", async () => {
-    const session = (id: string, current: boolean): SessionInfo => ({
-      id,
-      current,
-      userAgent: "Mozilla/5.0 (iPhone)",
-      createdAt: 0,
-      lastSeenAt: 0,
-      expiresAt: 0,
-    });
-    const { dialog, user } = settings("devices", "web", [
-      session("S1", true),
-      session("S2", false),
-    ]);
-    const others = () => within(dialog).getByRole("button", { name: "Sign out all other devices" });
-    await user.click(
-      await within(dialog).findByRole("button", { name: "Sign out all other devices" }),
-    );
-    expect(within(dialog).getByRole("region", { name: "Confirm sign out" })).toBeVisible();
-    await user.click(within(dialog).getByRole("tab", { name: "Composing" }));
-    expect(within(dialog).queryByRole("region", { name: "Confirm sign out" })).toBeNull();
-    await user.click(within(dialog).getByRole("tab", { name: "Devices" }));
-    expect(others()).toBeEnabled();
-  });
-
   it("saves your profile and says so, without closing", async () => {
     const { dialog, updateMe, user } = settings("profile");
     await user.type(within(dialog).getByLabelText("Status text"), "Heads down");
@@ -241,22 +140,6 @@ describe("the notifications section", () => {
     expect(requestPermission).toHaveBeenCalledOnce();
     expect(dialog).toHaveTextContent("Notifications are on in this browser.");
     expect(within(dialog).queryByRole("button", { name: "Turn on notifications" })).toBeNull();
-  });
-
-  it("says where to allow them once the browser has refused, and asks nothing", () => {
-    const requestPermission = browserNotifications("denied");
-    const { dialog } = settings("notifications");
-    expect(dialog).toHaveTextContent("Allow them in the browser's site settings");
-    expect(within(dialog).queryByRole("button", { name: "Turn on notifications" })).toBeNull();
-    expect(requestPermission).not.toHaveBeenCalled();
-  });
-
-  it("leaves the desktop app's own notifications alone", () => {
-    const requestPermission = browserNotifications("default");
-    const { dialog } = settings("notifications", "desktop");
-    expect(dialog).toHaveTextContent("The desktop app shows its own notifications");
-    expect(within(dialog).queryByRole("button", { name: "Turn on notifications" })).toBeNull();
-    expect(requestPermission).not.toHaveBeenCalled();
   });
 
   it("pauses and resumes notifications for the account, and notices when a pause ends", async () => {

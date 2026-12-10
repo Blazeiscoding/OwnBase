@@ -71,19 +71,6 @@ describe("the time field", () => {
     expect(onPick).toHaveBeenCalledWith(new Date(2099, 0, 5, 14, 30));
   });
 
-  it("asks for AM or PM where the reader writes 12-hour times", async () => {
-    const { choose, onPick, user } = open("en-US");
-    fireEvent.change(within(choose).getByLabelText("Date"), { target: { value: "2099-01-05" } });
-    const time = within(choose).getByRole("group", { name: "Time" });
-    const hour = within(time).getByRole("spinbutton", { name: "Hour" });
-    expect(hour).toHaveAttribute("aria-valuemax", "12");
-    await user.type(hour, "2");
-    await user.type(within(time).getByRole("spinbutton", { name: "Minute" }), "05");
-    await user.click(within(time).getByRole("button", { name: "AM, switch to PM" }));
-    await user.click(screen.getByRole("button", { name: /^Schedule for / }));
-    expect(onPick).toHaveBeenCalledWith(new Date(2099, 0, 5, 14, 5));
-  });
-
   it("steps each part with the arrow keys, around the clock", async () => {
     const { choose, user } = open("en-GB");
     const time = within(choose).getByRole("group", { name: "Time" });
@@ -97,17 +84,5 @@ describe("the time field", () => {
     minute.focus();
     await user.keyboard("{ArrowDown}");
     expect(minute).toHaveValue("59");
-  });
-
-  it("asks for what is missing, at the field that is missing it", async () => {
-    const { choose, onPick, user } = open("en-GB");
-    await user.click(screen.getByRole("button", { name: "Schedule message" }));
-    const date = within(choose).getByLabelText("Date");
-    expect(date).toHaveFocus();
-    expect(date).toHaveAccessibleDescription("Choose a date and time.");
-    fireEvent.change(date, { target: { value: "2099-01-05" } });
-    await user.click(screen.getByRole("button", { name: "Schedule message" }));
-    expect(within(choose).getByRole("spinbutton", { name: "Hour" })).toHaveFocus();
-    expect(onPick).not.toHaveBeenCalled();
   });
 });

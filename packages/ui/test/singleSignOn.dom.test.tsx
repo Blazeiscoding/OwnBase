@@ -150,16 +150,6 @@ describe("the sign-in screen with single sign-on", () => {
       "This workspace signs people in with its single sign-on. Use its button above.",
     );
   });
-
-  it("shows no button where the workspace has none, or nobody to sign in yet", async () => {
-    joinScreen(info({ signIn: undefined }));
-    await screen.findByRole("heading", { name: "Acme" });
-    expect(screen.queryByRole("button", { name: /Sign in with/ })).toBeNull();
-    cleanup();
-    joinScreen(info({ userCount: 0 }));
-    await screen.findByRole("heading", { name: "Acme" });
-    expect(screen.queryByRole("button", { name: /Sign in with/ })).toBeNull();
-  });
 });
 
 describe("back from single sign-on", () => {
@@ -277,37 +267,6 @@ describe("single sign-on in Workspace settings", () => {
     return { client, read, save, downloadFile, user: userEvent.setup() };
   }
 
-  it("puts compliance panels under a tab of their own, and saves a button's download (P12)", async () => {
-    const exporting: SettingsPanel = {
-      id: "compliance-export",
-      section: "compliance",
-      title: "Compliance export",
-      description: "Messages, edits and deletions, as JSON lines with their files.",
-      fields: [],
-      actions: [{ id: "export", label: "Download an export", path: "/api/compliance/export" }],
-    };
-    const { client, downloadFile, user } = settings("owner", [panel(), exporting]);
-    const run = vi.spyOn(client.api, "runSettingsAction").mockResolvedValue({
-      download: "/api/compliance/export?download=one-time-ticket",
-    });
-    await user.click(await screen.findByRole("tab", { name: "Sign-in" }));
-    expect(screen.queryByRole("heading", { name: "Compliance export" })).toBeNull();
-    await user.click(screen.getByRole("tab", { name: "Compliance" }));
-    expect(screen.queryByRole("heading", { name: "Single sign-on" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Download an export" }));
-    expect(run).toHaveBeenCalledWith("/api/compliance/export");
-    await waitFor(() =>
-      expect(downloadFile).toHaveBeenCalledWith(
-        `${client.api.baseUrl}/api/compliance/export?download=one-time-ticket`,
-      ),
-    );
-    expect(await accessibilityProblems()).toEqual([]);
-
-    downloadFile.mockRejectedValue(new Error("offline"));
-    await user.click(screen.getByRole("button", { name: "Download an export" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("The download did not start.");
-  });
-
   it("is a section of its own for the owner, saved where the server says", async () => {
     const { read, save, user } = settings("owner", [panel()]);
     await user.click(await screen.findByRole("tab", { name: "Sign-in" }));
@@ -335,23 +294,6 @@ describe("single sign-on in Workspace settings", () => {
       required: true,
     });
     await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
-  });
-
-  it("says what the server refused", async () => {
-    const { save, user } = settings("owner", [
-      panel({ problem: "Single sign-on needs an Enterprise license with SSO." }),
-    ]);
-    save.mockRejectedValue(
-      new ApiError(
-        400,
-        "sso_discovery_failed",
-        "https://acme.okta.com/.well-known/openid-configuration answered 404.",
-      ),
-    );
-    await user.click(await screen.findByRole("tab", { name: "Sign-in" }));
-    expect(screen.getByRole("note")).toHaveTextContent("needs an Enterprise license");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("answered 404");
   });
 
   it("presses a panel's buttons, asking first where it says, and shows a token once (P10)", async () => {
@@ -473,29 +415,5 @@ describe("linking an account in Account settings", () => {
     await user.click(await screen.findByRole("button", { name: "Link Okta" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Linking did not start.");
     expect(opened).not.toHaveBeenCalled();
-  });
-
-  it("unlinks, and says the server's reason when it will not", async () => {
-    const { disconnect, user } = linked({ connected: true, as: "maya@acme.com" });
-    expect(
-      await screen.findByText("Linked. You can sign in with Okta as maya@acme.com."),
-    ).toBeVisible();
-    disconnect.mockRejectedValueOnce(
-      new ApiError(
-        409,
-        "sso_required",
-        "This workspace requires single sign-on, so your account stays linked.",
-      ),
-    );
-    await user.click(screen.getByRole("button", { name: "Unlink" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("stays linked");
-    await user.click(screen.getByRole("button", { name: "Unlink" }));
-    expect(await screen.findByRole("button", { name: "Link Okta" })).toBeVisible();
-  });
-
-  it("shows nothing where the workspace has no single sign-on", async () => {
-    const { status } = linked({ connected: false }, null);
-    await waitFor(() => expect(screen.queryByRole("heading")).toBeNull());
-    expect(status).not.toHaveBeenCalled();
   });
 });

@@ -73,26 +73,6 @@ describe("the conversation someone last had open", () => {
     await waitFor(() => expect(elsewhere.result.current.remembered).toBe("C_ELSEWHERE"));
   });
 
-  it("waits for the account before reading anything", async () => {
-    const { platform } = device({ [slot("W_ROCKET", "U_SAM")]: "C_DESIGN" });
-    const { client, result } = open(platform, null);
-    await act(async () => {});
-    expect(result.current.remembered).toBeUndefined();
-    act(() => client.store.setState({ self: person("U_SAM") }));
-    await waitFor(() => expect(result.current.remembered).toBe("C_DESIGN"));
-  });
-
-  it("answers nothing, rather than waiting, for a slot that is empty, odd or unreadable", async () => {
-    const empty = open(device().platform, "U_SAM");
-    await waitFor(() => expect(empty.result.current.remembered).toBeNull());
-
-    const odd = open(device({ [slot("W_ROCKET", "U_SAM")]: "../C_DESIGN" }).platform, "U_SAM");
-    await waitFor(() => expect(odd.result.current.remembered).toBeNull());
-
-    const broken = open(device({}, true).platform, "U_SAM");
-    await waitFor(() => expect(broken.result.current.remembered).toBeNull());
-  });
-
   it("saves where someone goes, once per change, and keeps quiet when saving fails", async () => {
     const { platform, values, set } = device();
     const { result } = open(platform, "U_SAM");

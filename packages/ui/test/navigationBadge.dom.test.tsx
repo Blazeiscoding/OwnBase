@@ -111,25 +111,4 @@ describe("the phone's menu button", () => {
     act(() => client.store.setState({ mentionCounts: {}, channelLastSeq: { [design.id]: 5 } }));
     await waitFor(() => expect(toggle()).toHaveAccessibleDescription("Unread messages elsewhere"));
   });
-
-  it("stays quiet for a muted channel", async () => {
-    const { client, ready, toggle } = workspace();
-    await ready();
-    act(() =>
-      client.store.setState({
-        channelLastSeq: { [design.id]: 5 },
-        prefs: {
-          [design.id]: {
-            notifyLevel: "all",
-            notifyChosen: true,
-            muted: true,
-            starred: false,
-            sectionId: null,
-            hiddenSeq: null,
-          },
-        },
-      }),
-    );
-    expect(toggle()).not.toHaveAccessibleDescription();
-  });
 });

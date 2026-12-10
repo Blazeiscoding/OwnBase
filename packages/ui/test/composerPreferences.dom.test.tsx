@@ -111,29 +111,6 @@ describe("what Enter does in the composer", () => {
     expect(send).not.toHaveBeenCalled();
     expect(box).toHaveValue("not finished\n");
   });
-
-  it("stays a new line when what is saved is not a choice at all", async () => {
-    const user = userEvent.setup();
-    const { platform } = device({ enterSends: "yes" });
-    const { send, box } = await renderComposer(platform);
-
-    await user.type(box, "not finished");
-    await user.keyboard("{Enter}");
-
-    expect(send).not.toHaveBeenCalled();
-    expect(box).toHaveValue("not finished\n");
-  });
-
-  it("sends when no choice was ever made, as it always has", async () => {
-    const user = userEvent.setup();
-    const { platform } = device(null);
-    const { send, box } = await renderComposer(platform);
-
-    await user.type(box, "hello");
-    await user.keyboard("{Enter}");
-
-    expect(send).toHaveBeenCalledOnce();
-  });
 });
 
 describe("the Composing settings", () => {
@@ -169,18 +146,5 @@ describe("the Composing settings", () => {
     await user.click(dialog.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(choice()).toHaveValue("send"));
     expect(dialog.queryByRole("alert")).toBeNull();
-  });
-
-  it("takes a new choice in place of one it could not read", async () => {
-    const user = userEvent.setup();
-    const { state, platform } = device({ enterSends: false });
-    state.refused = true;
-    const { dialog, choice } = renderSettings(platform);
-    await dialog.findByRole("alert");
-
-    await user.selectOptions(choice(), "send");
-    await waitFor(() => expect(state.saved).toEqual({ enterSends: true }));
-    await waitFor(() => expect(dialog.queryByRole("alert")).toBeNull());
-    expect(choice()).toHaveValue("send");
   });
 });

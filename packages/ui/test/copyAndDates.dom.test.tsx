@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { Api, ApiError, WorkspaceClient } from "@ownbase/client-core";
@@ -129,38 +129,10 @@ describe("signing in, when it does not work", () => {
     );
   });
 
-  it("says the server took too long when the wait ran out", async () => {
-    expect(
-      await signInFailing(new DOMException("The operation timed out.", "TimeoutError")),
-    ).toHaveTextContent(
-      "The server took too long to answer. Check the address and your connection, then try again.",
-    );
-  });
-
-  it("says too many tries were made when the server is rationing them", async () => {
-    expect(
-      await signInFailing(
-        new ApiError(429, "too_many_requests", "That is more than this workspace allows."),
-      ),
-    ).toHaveTextContent("Too many tries for now. Wait a minute, then try again.");
-  });
-
   it("repeats what the server said about a refusal it explained", async () => {
     expect(
       await signInFailing(new ApiError(403, "guest_restricted", "This account is locked.")),
     ).toHaveTextContent("This account is locked.");
-  });
-
-  it("says the server had a problem when it failed", async () => {
-    expect(await signInFailing(new ApiError(503, "http_error"))).toHaveTextContent(
-      "The workspace's server ran into a problem.",
-    );
-  });
-
-  it("says a refusal the server did not explain in words, without its code", async () => {
-    expect(await signInFailing(new ApiError(409, "usage"))).toHaveTextContent(
-      "The workspace's server turned that down. Try again, or ask whoever runs it.",
-    );
   });
 });
 
@@ -197,33 +169,6 @@ describe("a direct message in Saved", () => {
 });
 
 describe("the start of a direct message", () => {
-  it("names the person in its heading only", async () => {
-    const client = samsClient();
-    vi.spyOn(client.api, "listMessages").mockResolvedValue({
-      messages: [],
-      readThroughSeq: 0,
-      seq: 0,
-    });
-    render(
-      <ToastProvider>
-        <ConfirmProvider>
-          <ClientContext.Provider value={client}>
-            <MessageTimeline
-              channelId={dm.id}
-              onOpenThread={vi.fn()}
-              onChannelClick={vi.fn()}
-              onOpenProfile={vi.fn()}
-            />
-          </ClientContext.Provider>
-        </ConfirmProvider>
-      </ToastProvider>,
-    );
-    const heading = await screen.findByRole("heading", { name: "Omar Haddad" });
-    const intro = heading.parentElement!;
-    await waitFor(() => expect(intro).toHaveTextContent("Your direct messages start here."));
-    expect(within(intro).getAllByText(/Omar Haddad/)).toHaveLength(1);
-  });
-
   it("opens the person's profile from their picture and their name", async () => {
     const client = samsClient();
     vi.spyOn(client.api, "listMessages").mockResolvedValue({

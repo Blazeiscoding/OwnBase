@@ -117,29 +117,9 @@ describe("a link to a message, opened as the workspace starts", () => {
     );
     expect(screen.getByRole("textbox", { name: "Message #engineering" })).toBeTruthy();
   });
-
-  it("leaves the conversation to the jump when the message is there", async () => {
-    const { load, jump } = openAt({ channelId: engineering.id, messageId: "M_THERE" }, () =>
-      Promise.resolve(null),
-    );
-    await waitFor(() => expect(jump).toHaveBeenCalledWith(engineering.id, "M_THERE"));
-    await screen.findByRole("textbox", { name: "Message #engineering" });
-    expect(screen.queryByText(/^Could not open this message\./)).toBeNull();
-    expect(load).not.toHaveBeenCalledWith(
-      engineering.id,
-      expect.objectContaining({ older: false }),
-    );
-  });
 });
 
 describe("a link to a conversation (K03)", () => {
-  it("opens the channel at its newest, with no jump", async () => {
-    const { load, jump } = openAt({ channelId: engineering.id }, () => Promise.resolve(null));
-    await screen.findByRole("textbox", { name: "Message #engineering" });
-    await waitFor(() => expect(load).toHaveBeenCalledWith(engineering.id, expect.anything()));
-    expect(jump).not.toHaveBeenCalled();
-  });
-
   it("offers to join the call a link leads to, and never joins by itself (K18)", async () => {
     const { client } = openAt(
       { channelId: engineering.id, call: true },

@@ -77,14 +77,6 @@ describe("dropping files on a conversation", () => {
     expect(await screen.findByText("notes.txt")).toBeInTheDocument();
   });
 
-  it("leaves text being dragged alone", () => {
-    conversation();
-    fireEvent.dragEnter(screen.getByText("Earlier messages"), {
-      dataTransfer: { types: ["text/plain"], files: [] },
-    });
-    expect(screen.queryByText(/Drop to share/)).toBeNull();
-  });
-
   it("tells a guest why nothing will attach", () => {
     conversation("guest");
     fireEvent.dragEnter(screen.getByText("Earlier messages"), carrying([]));

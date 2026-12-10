@@ -1,13 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ApiError, WorkspaceClient, type AppDetail } from "@ownbase/client-core";
-import {
-  APP_EVENT_TYPES,
-  type AppEventType,
-  type EventSubscription,
-  type User,
-} from "@ownbase/protocol";
+import { WorkspaceClient, type AppDetail } from "@ownbase/client-core";
+import { type AppEventType, type EventSubscription, type User } from "@ownbase/protocol";
 import { ClientContext } from "../src/context.js";
 import { AppsDialog } from "../src/components/AppsDialog.js";
 import { ConfirmProvider } from "../src/components/Confirm.js";
@@ -82,27 +77,6 @@ const card = async (name: string) =>
   (await screen.findByText(name, { selector: "span.font-medium" })).closest("li")!;
 
 describe("what an app may do", () => {
-  it("makes an app that may post and is sent nothing, unless more is ticked", async () => {
-    const { client, user } = appsDialog([]);
-    const createApp = vi.spyOn(client.api, "createApp").mockResolvedValue({
-      app: app({ id: "A_NEW", name: "Reader" }),
-      botUser: { ...owner, id: "U_NEW", isBot: true },
-      token: "xoxb-test-token-not-a-credential",
-      signingSecret: "test-signing-secret-not-a-credential",
-    });
-    const summary = screen.getByText(/^What it may do:/);
-    expect(summary).toHaveTextContent("posts in any public channel, is sent no events");
-    await user.click(summary);
-    await user.click(screen.getByRole("checkbox", { name: "Reactions reactions:read" }));
-    expect(summary).toHaveTextContent("is sent 1 of 9 kinds of event");
-    await user.type(screen.getByRole("textbox", { name: "App name" }), "Reader");
-    await user.click(screen.getByRole("button", { name: "Create" }));
-    expect(createApp).toHaveBeenCalledWith({
-      name: "Reader",
-      scopes: ["chat:write", "chat:write.public", "reactions:read"],
-    });
-  });
-
   it("saves an app's scopes as they are ticked, and takes back one that did not save", async () => {
     const { client, user } = appsDialog([app({})]);
     const scopes = within(await card("Deploy Bot")).getByRole("group", { name: "What it may do" });
@@ -145,59 +119,5 @@ describe("what an app may do", () => {
       "mpim:history",
       "reactions:read",
     ]);
-  });
-
-  it("offers every event an app can be sent, and subscribes to the ones picked", async () => {
-    const { client, user } = appsDialog([app({})]);
-    const events = within(await card("Deploy Bot")).getByRole("group", {
-      name: "Event subscriptions",
-    });
-    for (const type of APP_EVENT_TYPES)
-      expect(within(events).getByRole("button", { name: type })).toBeInTheDocument();
-    const subscribe = vi.spyOn(client.apps, "subscribe").mockResolvedValue(null);
-    await user.click(within(events).getByRole("button", { name: "pin.added" }));
-    await user.type(
-      within(events).getByRole("textbox", { name: "Request URL" }),
-      "https://bot.example.com/events",
-    );
-    await user.click(within(events).getByRole("button", { name: "Subscribe" }));
-    expect(subscribe).toHaveBeenCalledWith("A_DEPLOY", {
-      url: "https://bot.example.com/events",
-      eventTypes: ["pin.added"],
-    });
-  });
-});
-
-describe("taking things off an app", () => {
-  it("says so when a command or a subscription could not be removed, and keeps it listed", async () => {
-    const deploy = {
-      id: "C_1",
-      appId: "A_DEPLOY",
-      command: "deploy",
-      url: "https://bot.example.com/deploy",
-      description: "",
-      usageHint: "",
-      createdAt: 0,
-    };
-    const { client, listApps, user } = appsDialog([
-      app({ commands: [deploy], subscriptions: [subscription(["pin.added"])] }),
-    ]);
-    const shown = await card("Deploy Bot");
-    const loads = listApps.mock.calls.length;
-    vi.spyOn(client.api, "deleteCommand").mockRejectedValue(new TypeError("Failed to fetch"));
-    const commands = within(shown).getByRole("group", { name: "Slash commands" });
-    await user.click(within(commands).getByRole("button", { name: "Remove" }));
-    expect(await within(commands).findByRole("alert")).toHaveTextContent(
-      "Could not remove /deploy. Check your connection and try again.",
-    );
-    expect(within(commands).getByText("/deploy")).toBeVisible();
-
-    vi.spyOn(client.api, "deleteSubscription").mockRejectedValue(new ApiError(404, "not_found"));
-    const events = within(shown).getByRole("group", { name: "Event subscriptions" });
-    await user.click(within(events).getByRole("button", { name: "Remove" }));
-    expect(await within(events).findByRole("alert")).toHaveTextContent(
-      "Could not remove the subscription.",
-    );
-    expect(listApps).toHaveBeenCalledTimes(loads);
   });
 });

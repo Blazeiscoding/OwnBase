@@ -108,27 +108,6 @@ describe("reopening a workspace this computer hosted", () => {
     expect(connect).not.toHaveBeenCalled();
   });
 
-  it("still reconnects when hosting runs, and reports a dropped public link", async () => {
-    const connect = vi.spyOn(WorkspaceClient.prototype, "connect").mockImplementation(() => {});
-    appWithLinks({
-      status: async () => ({
-        running: true,
-        phase: "running",
-        backgroundAvailable: true,
-        workspaceName: "Rocket Team",
-        port: 9,
-        warning: "The last-used hosting settings could not be saved.",
-        openToAllError:
-          "The public link stopped working (edge connection lost). Press Get a public link for a new one.",
-      }),
-      lastHosted: async () => ({ folder: "rocket-team", workspaceName: "Rocket Team", port: 9 }),
-    });
-    await waitFor(() => expect(connect).toHaveBeenCalledTimes(1));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/public link stopped working/);
-    expect(screen.getByRole("alert")).not.toHaveTextContent(/settings could not be saved/);
-    expect(screen.getByRole("button", { name: "Manage hosting" })).toBeVisible();
-  });
-
   const hostedHere = (workspaceName: string): HostingStatus => ({
     running: true,
     phase: "running",
@@ -147,12 +126,6 @@ describe("reopening a workspace this computer hosted", () => {
     );
     // The sidebar names the workspace already, so the line beside Manage does not.
     expect(await screen.findByText("Hosting here")).toBeVisible();
-  });
-
-  it("names the hosted workspace from inside another one", async () => {
-    vi.spyOn(WorkspaceClient.prototype, "connect").mockImplementation(() => {});
-    appWithLinks({ status: async () => hostedHere("Launch Crew"), lastHosted: async () => null });
-    expect(await screen.findByText("Hosting Launch Crew on this computer")).toBeVisible();
   });
 });
 

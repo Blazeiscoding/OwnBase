@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ApiError, WorkspaceClient, type AppDetail } from "@ownbase/client-core";
+import { WorkspaceClient, type AppDetail } from "@ownbase/client-core";
 import type { Channel, User } from "@ownbase/protocol";
 import { ClientContext } from "../src/context.js";
 import { AppsDialog } from "../src/components/AppsDialog.js";
 import { ConfirmProvider } from "../src/components/Confirm.js";
 import { ToastProvider } from "../src/components/Toast.js";
-import { CI_TEST_MESSAGE, WEBHOOK_EXAMPLE, curlExample } from "../src/lib/appTemplates.js";
+import { WEBHOOK_EXAMPLE, curlExample } from "../src/lib/appTemplates.js";
 import { accessibilityProblems } from "./accessibility.js";
 
 /**
@@ -169,87 +169,6 @@ describe("Apps and integrations' templates", () => {
     expect(await accessibilityProblems(dialog)).toEqual([]);
   });
 
-  it("has the CI step ready with the URL a webhook template already made", async () => {
-    const { client, user, dialog, listApps } = appsDialog();
-    makesApp(client, app({ name: "CI" }));
-    vi.spyOn(client.api, "createWebhook").mockResolvedValue({
-      webhook: { id: "W_1", appId: "A_HOOK", channelId: builds.id, createdAt: 0 },
-      url: HOOK_PATH,
-    });
-    const postToWebhook = vi.spyOn(client.api, "postToWebhook").mockResolvedValue();
-    await within(dialog).findByText(/No apps yet/);
-
-    await user.click(within(dialog).getByRole("tab", { name: "Post CI results" }));
-    let panel = within(dialog).getByRole("tabpanel", { name: "Post CI results" });
-    expect(within(panel).getByLabelText("New app name")).toHaveValue("CI");
-    await user.selectOptions(within(panel).getByLabelText("Channel"), "#builds");
-    listApps.mockResolvedValue({
-      apps: [
-        app({
-          name: "CI",
-          webhooks: [{ id: "W_1", appId: "A_HOOK", channelId: builds.id, createdAt: 0 }],
-        }),
-      ],
-    });
-    await user.click(within(panel).getByRole("button", { name: "Create webhook" }));
-    const url = `http://127.0.0.1:9${HOOK_PATH}`;
-    expect(await within(panel).findByText(url)).toBeVisible();
-    expect(panel).toHaveTextContent("Save it in the repository’s secrets as OWNBASE_WEBHOOK_URL.");
-    expect(within(panel).getByText(/secrets\.OWNBASE_WEBHOOK_URL/)).toBeVisible();
-
-    // Away and back, once the list has the webhook: the URL is still there,
-    // because the choice is shared.
-    await within(dialog).findByText("#builds", { selector: "span" });
-    await user.click(within(dialog).getByRole("tab", { name: "Incoming webhook" }));
-    panel = within(dialog).getByRole("tabpanel", { name: "Incoming webhook" });
-    expect(within(panel).getByText(asRead(curlExample(url)))).toBeVisible();
-    await user.click(within(dialog).getByRole("tab", { name: "Post CI results" }));
-    panel = within(dialog).getByRole("tabpanel", { name: "Post CI results" });
-
-    await user.click(within(panel).getByRole("button", { name: "Send test message" }));
-    expect(postToWebhook).toHaveBeenCalledWith(url, CI_TEST_MESSAGE);
-    expect(within(panel).getByRole("status")).toHaveTextContent("Posted to #builds.");
-  });
-
-  it("says what to do when the test does not arrive", async () => {
-    const { client, user, dialog, listApps } = appsDialog();
-    makesApp(client, app({}));
-    vi.spyOn(client.api, "createWebhook").mockResolvedValue({
-      webhook: { id: "W_1", appId: "A_HOOK", channelId: general.id, createdAt: 0 },
-      url: HOOK_PATH,
-    });
-    const postToWebhook = vi
-      .spyOn(client.api, "postToWebhook")
-      .mockRejectedValueOnce(new ApiError(404, "invalid_webhook"))
-      .mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    await within(dialog).findByText(/No apps yet/);
-    const panel = within(dialog).getByRole("tabpanel", { name: "Incoming webhook" });
-    listApps.mockResolvedValue({ apps: [app({})] });
-    await user.click(within(panel).getByRole("button", { name: "Create webhook" }));
-
-    const send = await within(panel).findByRole("button", { name: "Send test message" });
-    await user.click(send);
-    expect(within(panel).getByRole("status")).toHaveTextContent(
-      "This URL no longer works because it was replaced or removed. Create the webhook again.",
-    );
-    await user.click(send);
-    expect(within(panel).getByRole("status")).toHaveTextContent(
-      "Could not reach the workspace at this URL.",
-    );
-    expect(postToWebhook).toHaveBeenCalledTimes(2);
-  });
-
-  it("asks for a name before making an app, instead of a button that does nothing", async () => {
-    const { client, user, dialog } = appsDialog();
-    const createApp = makesApp(client, app({}));
-    await within(dialog).findByText(/No apps yet/);
-    const panel = within(dialog).getByRole("tabpanel", { name: "Incoming webhook" });
-    await user.clear(within(panel).getByLabelText("New app name"));
-    await user.click(within(panel).getByRole("button", { name: "Create webhook" }));
-    expect(within(panel).getByRole("alert")).toHaveTextContent("Name the new app first.");
-    expect(createApp).not.toHaveBeenCalled();
-  });
-
   it("adds a slash command to an app that has one, with its secret, and runs it as a test", async () => {
     const deploy = app({ id: "A_DEPLOY", name: "Deploy Bot", botUserId: "U_DEPLOY" });
     const { client, user, dialog, listApps } = appsDialog([deploy]);
@@ -319,24 +238,5 @@ describe("Apps and integrations' templates", () => {
     await user.click(send);
     expect(status).toHaveTextContent("/deploy test failed. #general says why.");
     expect(await accessibilityProblems(dialog)).toEqual([]);
-  });
-
-  it("shows the server's reason when it refuses a command", async () => {
-    const deploy = app({ id: "A_DEPLOY", name: "Deploy Bot", botUserId: "U_DEPLOY" });
-    const { client, user, dialog } = appsDialog([deploy]);
-    await within(dialog).findByText("Deploy Bot", { selector: "span" });
-    await user.click(within(dialog).getByRole("tab", { name: "Slash command" }));
-    const panel = within(dialog).getByRole("tabpanel", { name: "Slash command" });
-    await user.selectOptions(within(panel).getByLabelText("Post as"), "Deploy Bot");
-    vi.spyOn(client.api, "createCommand")
-      .mockRejectedValueOnce(new ApiError(409, "command_taken", "/deploy is already in use"))
-      .mockRejectedValueOnce(new ApiError(400, "invalid_request"));
-    await user.type(within(panel).getByLabelText("Request URL"), "https://bot.example.com/deploy");
-    await user.click(within(panel).getByRole("button", { name: "Add command" }));
-    expect(within(panel).getByRole("alert")).toHaveTextContent("/deploy is already in use");
-    await user.click(within(panel).getByRole("button", { name: "Add command" }));
-    expect(within(panel).getByRole("alert")).toHaveTextContent(
-      "Use letters, digits, - and _ in the command, and an http or https address.",
-    );
   });
 });

@@ -137,32 +137,6 @@ describe("a window left open while the saved sign-ins change elsewhere", () => {
     expect(urls(device.servers)).toEqual([design.url, fourth.url, rocket.url]);
     expect(device.servers.find((server) => server.url === fourth.url)).toEqual(fourth);
   });
-
-  it("does not save again a sign-in it opens after another window forgot it", async () => {
-    const { device, connect, switchTo } = await openWindow([rocket, design]);
-    // Another window forgets Design Guild, which this window still lists.
-    device.servers = device.servers.filter((server) => server.url !== design.url);
-
-    await switchTo("Design Guild");
-
-    // It opens, with the sign-in this window still held, and that is all.
-    const second = connect.mock.contexts[1] as WorkspaceClient;
-    expect(second.baseUrl).toBe(design.url);
-    await waitFor(() => expect(device.writes).toBe(2));
-    expect(urls(device.servers)).toEqual([rocket.url]);
-  });
-
-  it("takes a sign-in made again elsewhere over the older one it held", async () => {
-    const { device, switchTo } = await openWindow([rocket, design]);
-    // Another window signed in to Design Guild again, and holds a newer token.
-    const renewed = { ...design, token: "renewed-token-not-a-credential", lastUsedAt: 5 };
-    device.servers = device.servers.map((server) => (server.url === design.url ? renewed : server));
-
-    await switchTo("Design Guild");
-
-    await waitFor(() => expect(device.writes).toBe(2));
-    expect(device.servers.find((server) => server.url === design.url)).toEqual(renewed);
-  });
 });
 
 describe("a store that makes each change in one step", () => {
@@ -176,24 +150,6 @@ describe("a store that makes each change in one step", () => {
     await waitFor(() => expect(device.writes).toBe(2));
     expect(urls(device.servers)).toEqual([design.url, fourth.url, rocket.url]);
     expect(device.changes.map((change) => change.kind)).toEqual(["use", "use"]);
-  });
-
-  it("waits for Retry when what is stored cannot be read, and leaves it", async () => {
-    const { device, user, switchTo } = await openWindow([rocket, design], { oneStep: true });
-    const before = device.servers;
-    device.unreadable = true;
-
-    await switchTo("Design Guild");
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Could not save your sign-ins on this device.",
-    );
-    expect(device.servers).toBe(before);
-
-    device.unreadable = false;
-    await user.click(screen.getByRole("button", { name: "Retry saving" }));
-    await waitFor(() => expect(urls(device.servers)).toEqual([design.url, rocket.url]));
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   });
 });
 

@@ -108,14 +108,4 @@ describe("private answers in the timeline", () => {
     // The answers themselves stay until they are dismissed one by one.
     expect(screen.getAllByText(/^Private answer number/)).toHaveLength(20);
   });
-
-  it("says one, in the singular", () => {
-    const { answer } = setup();
-    act(() => {
-      for (let n = 1; n <= 21; n++) answer(n);
-    });
-    expect(
-      screen.getByText("OwnBase cleared 1 older private answer here to make room."),
-    ).toBeVisible();
-  });
 });

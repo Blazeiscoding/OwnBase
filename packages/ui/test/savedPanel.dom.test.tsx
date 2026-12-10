@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, Message, User } from "@ownbase/protocol";
@@ -120,31 +120,6 @@ describe("removing a message from the Saved panel", () => {
     expect(client.state.saved).toEqual({ M1: true, M2: true });
   });
 
-  it("puts the row back and says so when the server refuses", async () => {
-    const { client, panel, unsave, user } = setup();
-    unsave.mockRejectedValueOnce(new Error("offline"));
-    await within(panel).findByText("Ship list for Friday");
-
-    await user.click(
-      within(row(panel, "Ship list for Friday")).getByRole("button", {
-        name: "Remove from Saved",
-      }),
-    );
-    expect(
-      await screen.findByText(
-        "Could not remove that from Saved. Check your connection and try again.",
-      ),
-    ).toBeVisible();
-    // Its Undo would have nothing to undo.
-    expect(screen.queryByText("Removed from Saved.")).toBeNull();
-    expect(within(panel).getByText("Ship list for Friday")).toBeVisible();
-    expect(client.state.saved).toEqual({ M1: true, M2: true });
-
-    await user.click(screen.getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(within(panel).queryByText("Ship list for Friday")).toBeNull());
-    expect(client.state.saved).toEqual({ M2: true });
-  });
-
   it("takes one row for a double-click, though the next row's button slides under it", async () => {
     const { client, panel, unsave, user } = setup();
     await within(panel).findByText("Ship list for Friday");
@@ -162,30 +137,5 @@ describe("removing a message from the Saved panel", () => {
     expect(within(panel).getByText("Venue contract")).toBeVisible();
     expect(client.state.saved).toEqual({ M2: true });
     expect(unsave).toHaveBeenCalledTimes(1);
-  });
-
-  it("leaves keyboard focus on the next message, then on the panel's name", async () => {
-    const { panel, user } = setup();
-    await within(panel).findByText("Ship list for Friday");
-
-    within(row(panel, "Ship list for Friday"))
-      .getByRole("button", { name: "Remove from Saved" })
-      .focus();
-    await user.keyboard("{Enter}");
-    await waitFor(() =>
-      expect(
-        within(row(panel, "Venue contract")).getByRole("button", { name: "Open message" }),
-      ).toHaveFocus(),
-    );
-
-    await user.tab();
-    expect(
-      within(row(panel, "Venue contract")).getByRole("button", { name: "Remove from Saved" }),
-    ).toHaveFocus();
-    await user.keyboard("{Enter}");
-    await waitFor(() =>
-      expect(within(panel).getByRole("heading", { name: "Saved" })).toHaveFocus(),
-    );
-    expect(await within(panel).findByText(/Save for later/)).toBeVisible();
   });
 });

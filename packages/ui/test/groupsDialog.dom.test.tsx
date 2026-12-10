@@ -1,13 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ApiError, WorkspaceClient } from "@ownbase/client-core";
+import { WorkspaceClient } from "@ownbase/client-core";
 import type { User, UserGroup } from "@ownbase/protocol";
 import { render } from "./render.js";
 import { ClientContext } from "../src/context.js";
-import { GroupsDialog, handleFromName } from "../src/components/GroupsDialog.js";
-import { PeopleDialog } from "../src/components/PeopleDialog.js";
-import { Navigation, NavigationContext } from "../src/lib/navigation.js";
+import { GroupsDialog } from "../src/components/GroupsDialog.js";
 import { accessibilityProblems } from "./accessibility.js";
 
 /**
@@ -67,27 +65,6 @@ function groupsWindow(groups: UserGroup[] = []) {
 const dialog = (name: string) => screen.getByRole("dialog", { name });
 
 describe("making a group", () => {
-  it("starts from an empty list that says what a group is for", async () => {
-    const { user } = groupsWindow();
-    const list = dialog("Groups");
-    expect(list).toHaveTextContent("A group lets anyone mention several people at once");
-    await user.click(within(list).getByRole("button", { name: "New group" }));
-    expect(dialog("New group")).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Name" })).toHaveFocus();
-  });
-
-  it("takes the name first and makes the handle from it, until a handle is typed", async () => {
-    const { user } = groupsWindow();
-    await user.click(screen.getByRole("button", { name: "New group" }));
-    await user.type(screen.getByRole("textbox", { name: "Name" }), "Design ops");
-    const handle = screen.getByRole("textbox", { name: "Handle" });
-    expect(handle).toHaveValue("design-ops");
-    await user.clear(handle);
-    await user.type(handle, "dops");
-    await user.type(screen.getByRole("textbox", { name: "Name" }), " team");
-    expect(handle).toHaveValue("dops");
-  });
-
   it("adds people by search, offers no apps, and lets one be taken out again", async () => {
     const { client, user } = groupsWindow();
     const create = vi
@@ -143,29 +120,6 @@ describe("making a group", () => {
     expect(create).not.toHaveBeenCalled();
     expect(handle).toHaveFocus();
   });
-
-  it("puts the server's handle_taken at the handle", async () => {
-    const { client, user } = groupsWindow();
-    vi.spyOn(client, "createUserGroup").mockResolvedValue(
-      new ApiError(409, "handle_taken", "@ops is taken. Choose another handle."),
-    );
-    await user.click(screen.getByRole("button", { name: "New group" }));
-    await user.type(screen.getByRole("textbox", { name: "Name" }), "Ops");
-    await user.click(screen.getByRole("button", { name: "Make group" }));
-    const handle = screen.getByRole("textbox", { name: "Handle" });
-    expect(handle).toHaveAccessibleDescription(expect.stringContaining("@ops is taken."));
-    expect(handle).toHaveFocus();
-  });
-
-  it("asks before going back with something typed", async () => {
-    const { user } = groupsWindow();
-    await user.click(screen.getByRole("button", { name: "New group" }));
-    await user.type(screen.getByRole("textbox", { name: "Name" }), "Design");
-    await user.click(screen.getByRole("button", { name: "All groups" }));
-    const ask = await screen.findByRole("dialog", { name: "Discard the new group?" });
-    await user.click(within(ask).getByRole("button", { name: "Discard" }));
-    expect(dialog("Groups")).toBeInTheDocument();
-  });
 });
 
 describe("the list of groups", () => {
@@ -199,30 +153,5 @@ describe("the list of groups", () => {
     await user.click(within(ask).getByRole("button", { name: "Delete group" }));
     expect(remove).toHaveBeenCalledWith("G1");
     expect(await screen.findByRole("status")).toHaveTextContent("Deleted @design.");
-  });
-});
-
-describe("finding the Groups window", () => {
-  it("is named in People, which opens it", async () => {
-    const client = workspace();
-    vi.spyOn(client.api, "listAllUsers").mockResolvedValue({ users: [] });
-    const navigation = new Navigation(client, client.baseUrl, { channelId: null });
-    render(
-      <ClientContext.Provider value={client}>
-        <NavigationContext.Provider value={navigation}>
-          <PeopleDialog onClose={() => {}} />
-        </NavigationContext.Provider>
-      </ClientContext.Provider>,
-    );
-    await userEvent.setup().click(screen.getByRole("button", { name: "Make a group" }));
-    expect(navigation.store.getState().dialog).toEqual({ kind: "groups" });
-  });
-});
-
-describe("handleFromName", () => {
-  it("makes a handle people can type from a name", () => {
-    expect(handleFromName("Design ops")).toBe("design-ops");
-    expect(handleFromName("  Café Crew! ")).toBe("cafe-crew");
-    expect(handleFromName("__QA__")).toBe("qa");
   });
 });

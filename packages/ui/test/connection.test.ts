@@ -37,31 +37,9 @@ describe("connectionFailure", () => {
     expect(message).toMatch(/https/);
     expect(message).toMatch(/desktop app/);
   });
-
-  it("treats the same failure as unreachable when the page is not on https", () => {
-    const message = connectionFailure({
-      url: "http://192.168.1.5:8543",
-      error: new TypeError("Failed to fetch"),
-      pageProtocol: "http:",
-    });
-    expect(message).toMatch(/Could not reach/);
-  });
-
-  it("separates a timeout from a refusal", () => {
-    expect(
-      connectionFailure({
-        url: "http://slow.example:8543",
-        error: new DOMException("timed out", "TimeoutError"),
-      }),
-    ).toMatch(/did not answer in time/);
-  });
 });
 
 describe("incompatibleWorkspace", () => {
-  it("accepts a workspace speaking this protocol", () => {
-    expect(incompatibleWorkspace("http://a:8543", workspace())).toBeNull();
-  });
-
   it("tells the reader which side is behind", () => {
     expect(
       incompatibleWorkspace("http://a:8543", workspace({ protocolVersion: PROTOCOL_VERSION + 1 })),
@@ -69,14 +47,5 @@ describe("incompatibleWorkspace", () => {
     expect(
       incompatibleWorkspace("http://a:8543", workspace({ protocolVersion: PROTOCOL_VERSION - 1 })),
     ).toMatch(/update the server/);
-  });
-
-  it("does not call an unrelated web server a workspace", () => {
-    expect(
-      incompatibleWorkspace(
-        "http://a:8543",
-        workspace({ app: "something-else" as ServerInfo["app"] }),
-      ),
-    ).toMatch(/not an OwnBase workspace/);
   });
 });

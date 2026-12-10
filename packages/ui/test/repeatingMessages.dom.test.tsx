@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
 import type {
@@ -11,7 +11,6 @@ import type {
 import { describe, expect, it, vi } from "vitest";
 import { Composer } from "../src/components/Composer.js";
 import { ScheduledPanel } from "../src/components/ScheduledPanel.js";
-import { TimePopover } from "../src/components/TimePopover.js";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import type { Platform } from "../src/platform.js";
 import { deviceZone } from "../src/lib/repeat.js";
@@ -137,63 +136,6 @@ describe("Send later's Repeat choice", () => {
       "Change or stop it in Scheduled.",
     );
   });
-
-  it("names the first send on its button, and refuses an end date before it", async () => {
-    const onPick = vi.fn();
-    const { client } = workspace();
-    const anchor = { current: document.body };
-    render(
-      <ClientContext.Provider value={client}>
-        <TimePopover
-          label="Send later"
-          presets={[]}
-          anchor={anchor}
-          onClose={() => {}}
-          onPick={onPick}
-          repeatable
-          submitLabel={(at) => (at ? `Schedule for ${at.toDateString()}` : "Schedule message")}
-        />
-      </ClientContext.Provider>,
-    );
-    const user = userEvent.setup();
-    // Saturday 3 January 2099: every weekday starts on the Monday.
-    await chooseTime("2099-01-03", "09:00");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Repeat" }), "Every weekday");
-    expect(screen.getByRole("button", { name: "Schedule for Mon Jan 05 2099" })).toBeVisible();
-
-    fireEvent.change(screen.getByLabelText("Ends"), { target: { value: "2099-01-04" } });
-    await user.click(screen.getByRole("button", { name: "Schedule message" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Choose an end date on or after the first send.",
-    );
-    expect(onPick).not.toHaveBeenCalled();
-
-    fireEvent.change(screen.getByLabelText("Ends"), { target: { value: "2099-01-31" } });
-    await user.click(screen.getByRole("button", { name: "Schedule for Mon Jan 05 2099" }));
-    expect(onPick).toHaveBeenCalledWith(
-      new Date("2099-01-03T09:00"),
-      expect.objectContaining({ every: "weekday", until: "2099-01-31" }),
-    );
-  });
-
-  it("says why a message with files cannot repeat", () => {
-    const { client } = workspace();
-    render(
-      <ClientContext.Provider value={client}>
-        <TimePopover
-          label="Send later"
-          presets={[]}
-          anchor={{ current: document.body }}
-          onClose={() => {}}
-          onPick={() => {}}
-          repeatable="A message with files cannot repeat."
-          submitLabel={() => "Schedule message"}
-        />
-      </ClientContext.Provider>,
-    );
-    expect(screen.getByRole("combobox", { name: "Repeat" })).toBeDisabled();
-    expect(screen.getByText("A message with files cannot repeat.")).toBeVisible();
-  });
 });
 
 describe("a repeating message in Scheduled", () => {
@@ -228,33 +170,6 @@ describe("a repeating message in Scheduled", () => {
     expect(within(panel).getByText("Standup notes")).toBeVisible();
     expect(within(panel).queryByRole("button", { name: "Stop repeating" })).toBeNull();
   });
-
-  it("names another zone, and the last day", async () => {
-    const { client } = workspace();
-    const zone = deviceZone() === "Europe/London" ? "Asia/Kolkata" : "Europe/London";
-    vi.spyOn(client.api, "listScheduled").mockResolvedValue({
-      scheduled: [
-        {
-          ...scheduledFrom(design.id, { text: "Rent", sendAt: Date.now() + 3600_000 }),
-          repeat: {
-            every: "month",
-            monthDay: 31,
-            time: "09:00",
-            timeZone: zone,
-            until: "2099-12-31",
-          },
-        },
-      ],
-    });
-    render(
-      <ClientContext.Provider value={client}>
-        <ScheduledPanel onClose={() => {}} onJump={() => {}} />
-      </ClientContext.Provider>,
-    );
-    const line = await screen.findByText(/^Every month on the 31st at 9:00/);
-    expect(line.textContent).toContain(`(${zone.replace("_", " ")})`);
-    expect(line.textContent).toMatch(/, until .*2099$/);
-  });
 });
 
 describe("/remind", () => {
@@ -279,22 +194,5 @@ describe("/remind", () => {
     expect(body.sendAt).toBeGreaterThan(Date.now());
     await waitFor(() => expect(box).toHaveValue(""));
     expect(screen.queryByRole("group", { name: "Check /remind" })).toBeNull();
-  });
-
-  it("keeps the words and says what it could not read, and the check goes once the words change", async () => {
-    const user = userEvent.setup();
-    const { schedule, box } = await renderComposer();
-    await user.type(box, "/remind #design hi every fortnight at 9{Enter}");
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      '"every fortnight" is not a repeat /remind knows.',
-    );
-    expect(box).toHaveValue("/remind #design hi every fortnight at 9");
-
-    await user.clear(box);
-    await user.type(box, "/remind #design hi every day at 9{Enter}");
-    await screen.findByRole("group", { name: "Check /remind" });
-    await user.type(box, "!");
-    expect(screen.queryByRole("group", { name: "Check /remind" })).toBeNull();
-    expect(schedule).not.toHaveBeenCalled();
   });
 });

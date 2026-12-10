@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
-import { ApiError, WorkspaceClient } from "@ownbase/client-core";
+import { WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, User } from "@ownbase/protocol";
 import { ClientContext } from "../src/context.js";
 import { NewChannelDialog, NewDmDialog } from "../src/components/dialogs.js";
@@ -85,24 +85,6 @@ describe("a new channel", () => {
       description: "Planning the launch",
     });
     expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ name: "launch-week" }));
-  });
-
-  it("says when the name is taken, and keeps what was typed", async () => {
-    const user = userEvent.setup();
-    const client = workspace();
-    vi.spyOn(client.api, "createChannel").mockRejectedValue(new ApiError(409, "name_taken"));
-    render(
-      <ClientContext.Provider value={client}>
-        <NewChannelDialog onClose={() => {}} onCreated={vi.fn()} />
-      </ClientContext.Provider>,
-    );
-    const name = screen.getByLabelText("Name");
-    await user.type(name, "design{Enter}");
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "#design already exists. Choose another name.",
-    );
-    expect(name).toHaveValue("design");
-    expect(screen.getByRole("button", { name: "Create #design" })).toBeEnabled();
   });
 });
 

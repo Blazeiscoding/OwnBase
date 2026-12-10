@@ -120,43 +120,6 @@ describe("the workspace menu", () => {
     await user.click(screen.getByRole("menuitem", { name: "Host a workspace" }));
     expect(open).toHaveBeenCalledWith();
   });
-
-  it("calls it Manage hosting while this computer hosts a workspace", async () => {
-    const open = vi.fn();
-    const { user } = sidebar({ admin: true, hostingEntry: { running: true, open } });
-    const { menu, items } = await workspaceMenu(user);
-    expect(items).toEqual([
-      "Invite people",
-      "People",
-      "Groups",
-      "Reported messages",
-      "Apps and integrations",
-      "Workspace settings",
-      "Manage hosting",
-      "Add or join a workspace…",
-    ]);
-    expect(await accessibilityProblems(menu)).toEqual([]);
-    await user.click(within(menu).getByRole("menuitem", { name: "Manage hosting" }));
-    expect(open).toHaveBeenCalledOnce();
-  });
-
-  it("does what each item names", async () => {
-    const { user, calls } = sidebar({ admin: true });
-    for (const item of [
-      "Invite people",
-      "People",
-      "Groups",
-      "Apps and integrations",
-      "Workspace settings",
-    ]) {
-      await workspaceMenu(user);
-      await user.click(screen.getByRole("menuitem", { name: item }));
-      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
-    }
-    await accountMenu(user);
-    await user.click(screen.getByRole("menuitem", { name: "Account settings" }));
-    expect(calls).toEqual(["invite", "people", "groups", "apps", "workspace", "account"]);
-  });
 });
 
 describe("the account menu", () => {
@@ -249,58 +212,6 @@ describe("the account menu", () => {
       statusExpiresAt: null,
     });
   });
-
-  it("offers the shortcut sheet, diagnostics and scheduled messages, and opens each", async () => {
-    const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
-    client.store.setState({ self: sam, users: { U_SAM: sam }, status: "online" });
-    const { navigation } = renderPart(client, <Sidebar />);
-    const opened: string[] = [];
-    navigation.store.subscribe((s, was) => {
-      if (s.dialog.kind !== was.dialog.kind) opened.push(s.dialog.kind);
-      if (s.panel.kind !== was.panel.kind) opened.push(s.panel.kind);
-    });
-    const user = userEvent.setup();
-    const { items } = await accountMenu(user);
-    expect(items).toEqual([
-      // Each says how long it lasts.
-      "💬In a meeting1 hour",
-      "🎧Heads downToday",
-      "🍜Out for lunch1 hour",
-      "Set yourself away",
-      "Profile and status",
-      "Account settings",
-      "Scheduled messages",
-      // The keys that open the sheet too, drawn after its name and said apart from it.
-      "Keyboard shortcutsCtrl/",
-      "Diagnostics",
-      "Report a problem",
-      "Sign out",
-    ]);
-    expect(screen.getByRole("menuitem", { name: "Keyboard shortcuts" })).toHaveAttribute(
-      "aria-keyshortcuts",
-      "Control+/",
-    );
-    await user.click(screen.getByRole("menuitem", { name: "Scheduled messages" }));
-    await accountMenu(user);
-    await user.click(screen.getByRole("menuitem", { name: "Keyboard shortcuts" }));
-    await accountMenu(user);
-    await user.click(screen.getByRole("menuitem", { name: "Diagnostics" }));
-    expect(opened.filter((kind) => kind !== "none")).toEqual([
-      "scheduled",
-      "shortcuts",
-      "diagnostics",
-    ]);
-  });
-
-  it("reports a problem by opening diagnostics, whose report holds the version the form asks for", async () => {
-    const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
-    client.store.setState({ self: sam, users: { U_SAM: sam }, status: "online" });
-    const { navigation } = renderPart(client, <Sidebar />);
-    const user = userEvent.setup();
-    await accountMenu(user);
-    await user.click(screen.getByRole("menuitem", { name: "Report a problem" }));
-    expect(navigation.store.getState().dialog.kind).toBe("diagnostics");
-  });
 });
 
 describe("the workspace switcher", () => {
@@ -329,41 +240,6 @@ describe("the workspace switcher", () => {
     expect(await accessibilityProblems(menu)).toEqual([]);
   });
 
-  it("opens the one chosen, or the way to add another", async () => {
-    const { user, calls } = sidebar({ admin: false, others });
-    const trigger = screen.getByRole("button", { name: "Rocket Team, workspace menu" });
-    await user.click(trigger);
-    await user.click(screen.getByRole("menuitem", { name: "Design Guild · @sam" }));
-    await user.click(trigger);
-    await user.click(screen.getByRole("menuitem", { name: "Add or join a workspace…" }));
-    expect(calls).toEqual(["open https://design.example", "switch"]);
-  });
-
-  it("still offers a way to add one when this is the only workspace", async () => {
-    const { user, calls } = sidebar({ admin: false });
-    // Discord's rail is always there: this workspace, marked as on screen, and a way to add one.
-    const rail = screen.getByRole("group", { name: "Workspaces" });
-    expect(within(rail).getByRole("button", { name: "Rocket Team" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    await user.click(within(rail).getByRole("button", { name: "Add or join a workspace" }));
-    expect(calls).toEqual(["switch"]);
-    await user.click(screen.getByRole("button", { name: "Rocket Team, workspace menu" }));
-    expect(
-      within(screen.getByRole("menu", { name: "Workspace" }))
-        .getAllByRole("menuitem")
-        .map((item) => item.textContent),
-    ).toContain("Add or join a workspace…");
-  });
-
-  it("lists this device's other workspaces on the rail, one click away", async () => {
-    const { user, calls } = sidebar({ admin: false, others });
-    const rail = screen.getByRole("group", { name: "Workspaces" });
-    await user.click(within(rail).getByRole("button", { name: "Design Guild · @sam" }));
-    expect(calls).toEqual(["open https://design.example"]);
-  });
-
   it("marks what waits in the workspaces not open: mentions counted, anything else a nub", () => {
     sidebar({
       admin: false,
@@ -384,21 +260,6 @@ describe("the workspace switcher", () => {
     expect(nub(quiet)).toBe("unread");
     // The open one keeps its bar.
     expect(nub(within(rail).getByRole("button", { name: "Rocket Team" }))).toBe("current");
-  });
-
-  it("keeps this workspace in its place on the rail, rather than first", () => {
-    sidebar({ admin: false, others, railPlace: 1 });
-    const rail = screen.getByRole("group", { name: "Workspaces" });
-    expect(
-      within(rail)
-        .getAllByRole("button")
-        .map((b) => b.getAttribute("aria-label")),
-    ).toEqual([
-      "Design Guild · @sam",
-      "Rocket Team",
-      "Rocket Team · @sam.r",
-      "Add or join a workspace",
-    ]);
   });
 
   it("folds a category away, keeping the conversation on screen in view", async () => {

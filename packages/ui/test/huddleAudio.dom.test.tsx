@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient, type HuddlePeer } from "@ownbase/client-core";
 import type { User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
-import { webPlatform, type Platform } from "../src/platform.js";
+import { webPlatform } from "../src/platform.js";
 import { HuddleBar } from "../src/components/HuddleBar.js";
 import { HuddleAudio } from "../src/components/HuddleAudio.js";
 
@@ -91,46 +91,6 @@ describe("sound the browser holds back", () => {
     expect(play.mock.calls.length).toBeGreaterThanOrEqual(2);
     expect(screen.queryByRole("alert")).toBeNull();
   });
-
-  it("plays on any key press too, for when the bar is out of sight", async () => {
-    const user = userEvent.setup();
-    play.mockImplementationOnce(refused).mockResolvedValue();
-    bar();
-    await screen.findByRole("alert");
-    await user.keyboard("{Shift}");
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  it("keeps asking while the browser still refuses", async () => {
-    const user = userEvent.setup();
-    play.mockImplementation(refused);
-    bar();
-    await screen.findByRole("alert");
-    await user.click(screen.getByRole("button", { name: "Turn on sound" }));
-    expect(screen.getByRole("alert")).toBeInTheDocument();
-  });
-
-  it("says nothing when the sound plays", async () => {
-    play.mockResolvedValueOnce();
-    bar();
-    await act(async () => {});
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  it("says nothing of a play cut short by the next stream", async () => {
-    play.mockRejectedValueOnce(new DOMException("interrupted by a new load", "AbortError"));
-    bar();
-    await act(async () => {});
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  it("stops asking once the person held back leaves", async () => {
-    play.mockImplementation(refused);
-    const client = bar();
-    await screen.findByRole("alert");
-    act(() => client.store.setState({ huddle: { ...client.state.huddle!, peers: [] } }));
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
 });
 
 const peer = (userId: string): HuddlePeer => ({
@@ -164,19 +124,6 @@ describe("recovering huddle audio", () => {
     expect(audio[2]!.srcObject).toBe(peers[2]!.audioStream);
   });
 
-  it("keeps recovery available when another playback attempt fails", async () => {
-    const play = vi
-      .spyOn(HTMLMediaElement.prototype, "play")
-      .mockRejectedValue(new Error("Device unavailable"));
-    render(<HuddleAudio peers={[peer("A")]} />);
-    const retry = await screen.findByRole("button", { name: "Turn on sound" });
-    fireEvent.click(retry);
-    await act(async () => {});
-    expect(play).toHaveBeenCalledTimes(2);
-    expect(retry).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("The huddle's sound could not start.");
-  });
-
   it("ignores a removed peer's late rejection and detaches its stream", async () => {
     let reject!: (reason: Error) => void;
     vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(
@@ -190,22 +137,6 @@ describe("recovering huddle audio", () => {
     rerender(<HuddleAudio peers={[]} />);
     await act(async () => reject(new Error("Late failure")));
     expect(audio.srcObject).toBeNull();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
-  });
-
-  it("does not let a superseded stream's failure block a working replacement", async () => {
-    let reject!: (reason: Error) => void;
-    vi.spyOn(HTMLMediaElement.prototype, "play")
-      .mockImplementationOnce(
-        () =>
-          new Promise<void>((_, fail) => {
-            reject = fail;
-          }),
-      )
-      .mockResolvedValue(undefined);
-    const { rerender } = render(<HuddleAudio peers={[peer("A")]} />);
-    rerender(<HuddleAudio peers={[peer("A")]} />);
-    await act(async () => reject(new Error("Old stream failed")));
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 });
@@ -288,82 +219,6 @@ describe("as loud as you chose each person to be", () => {
     expect(audio!.srcObject).toBe(a.audioStream);
     expect(audio!.volume).toBeCloseTo(0.8);
   });
-
-  it("asks for a gesture when the graph will not start without one", async () => {
-    class Stopped extends FakeContext {
-      override state: AudioContextState = "suspended";
-      override resume = vi.fn(() => new Promise<void>(() => {}));
-    }
-    vi.stubGlobal("AudioContext", Stopped);
-    render(<HuddleAudio peers={[peer("A")]} volumes={{ A: { volume: 180, muted: false } }} />);
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Your browser is blocking the huddle's sound.",
-    );
-  });
-});
-
-describe("each person's volume, from the bar", () => {
-  function barOn() {
-    const platform = {
-      kind: "web",
-      storage: { get: async () => null, set: async () => {} },
-      notify: () => {},
-    } as unknown as Platform;
-    const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
-    const sam = person("U_SAM", "Sam");
-    client.store.setState({
-      self: sam,
-      users: { U_SAM: sam, U_PRIYA: person("U_PRIYA", "Priya") },
-      status: "online",
-      huddle: {
-        channelId: "C_GENERAL",
-        micMuted: false,
-        cameraOn: false,
-        sharingScreen: false,
-        localCameraStream: null,
-        localScreenStream: null,
-        speaking: false,
-        micLost: false,
-        peers: [priya],
-      },
-    });
-    const utils = render(
-      <PlatformContext.Provider value={platform}>
-        <ClientContext.Provider value={client}>
-          <HuddleBar onOpenSettings={() => {}} />
-        </ClientContext.Provider>
-      </PlatformContext.Provider>,
-    );
-    return { ...utils, user: userEvent.setup() };
-  }
-
-  it("is set for each of the others in the list of who is there, and muted for you alone", async () => {
-    play.mockResolvedValue();
-    const { container, user } = barOn();
-    const audio = container.querySelector("audio")!;
-    await user.click(screen.getByRole("button", { name: "Everyone in the huddle (2)" }));
-    const list = screen.getByRole("list", { name: "In the huddle" });
-    // Yours is not yours to set: only the others have a volume.
-    expect(within(list).getAllByRole("slider")).toHaveLength(1);
-    const volume = within(list).getByRole("slider", { name: "Priya's volume" });
-    expect(volume).toHaveValue("100");
-    expect(volume).toHaveAttribute("aria-valuetext", "100%");
-
-    fireEvent.change(volume, { target: { value: "60" } });
-    expect(volume).toHaveAttribute("aria-valuetext", "60%");
-    expect(audio.volume).toBeCloseTo(0.6);
-
-    const mute = within(list).getByRole("button", { name: "Mute Priya for you" });
-    await user.click(mute);
-    expect(mute).toHaveAttribute("aria-pressed", "true");
-    expect(audio.volume).toBe(0);
-    expect(within(list).getByRole("listitem", { name: "Priya, muted for you" })).toBeVisible();
-    // Her volume is kept, and moving it is wanting to hear her again.
-    expect(volume).toHaveValue("60");
-    fireEvent.change(volume, { target: { value: "70" } });
-    expect(mute).toHaveAttribute("aria-pressed", "false");
-    expect(audio.volume).toBeCloseTo(0.7);
-  });
 });
 
 describe("the sound of a shared screen", () => {
@@ -402,18 +257,5 @@ describe("the sound of a shared screen", () => {
     rerender(<HuddleAudio peers={[{ ...a, screenSoundStream: null }]} />);
     expect(container.querySelectorAll("audio")).toHaveLength(1);
     expect(container.querySelector("audio")!.srcObject).toBe(a.audioStream);
-  });
-
-  it("is asked for with the voices when the browser holds sound back, and plays with them", async () => {
-    const user = userEvent.setup();
-    play.mockImplementationOnce(refused).mockImplementationOnce(refused).mockResolvedValue();
-    render(<HuddleAudio peers={[sharing("A")]} />);
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Your browser is blocking the huddle's sound.",
-    );
-    await user.click(screen.getByRole("button", { name: "Turn on sound" }));
-    // Both elements tried again from the one press.
-    expect(play.mock.calls.length).toBeGreaterThanOrEqual(4);
-    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

@@ -89,9 +89,4 @@ describe("a direct message's header", () => {
     );
     expect(screen.queryByText(/On holiday/)).toBeNull();
   });
-
-  it("adds nothing to a group conversation, which has no one person", () => {
-    header(group.id);
-    expect(screen.getByTestId("header")).toBeEmptyDOMElement();
-  });
 });

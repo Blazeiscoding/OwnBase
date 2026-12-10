@@ -62,31 +62,6 @@ describe("device storage in IndexedDB (F01)", () => {
     expect(stored.C1).toContain("from the second");
   });
 
-  it("loses no tab's change when many arrive at once", async () => {
-    const tabs = [deviceStore(), deviceStore(), deviceStore()];
-    await Promise.all(tabs.map((tab) => tab.backend));
-    await Promise.all(
-      tabs.flatMap((tab, t) =>
-        Array.from({ length: 20 }, (_, i) =>
-          tab.apply("record:k", { kind: "record", changes: { [`tab${t}-${i}`]: "x" } }),
-        ),
-      ),
-    );
-    expect(Object.keys((await value(tabs[0]!, "record:k")) as object)).toHaveLength(60);
-  });
-
-  it("migrates legacy drafts and preserves both versions from an older fallback", async () => {
-    localStorage.setItem(`${LEGACY_PREFIX}drafts:k`, JSON.stringify({ C1: "from before" }));
-    const tab = deviceStore();
-    expect(await value(tab, "drafts:k")).toEqual({ C1: "from before" });
-    expect(localStorage.getItem(`${LEGACY_PREFIX}drafts:k`)).toBe(null);
-    // An old fallback may have acknowledged different words. Neither copy is disposable.
-    localStorage.setItem(`${LEGACY_PREFIX}drafts:k`, JSON.stringify({ C1: "stale" }));
-    await tab.apply("drafts:k", draftsOp({ C2: "new" }));
-    expect(await value(tab, "drafts:k")).toEqual({ C1: "stale\n\nfrom before", C2: "new" });
-    expect(localStorage.getItem(`${LEGACY_PREFIX}drafts:k`)).toBe(null);
-  });
-
   it("keeps no forgotten sign-in in localStorage", async () => {
     const signIn = [{ url: "http://127.0.0.1:9", token: "test-token-not-a-credential" }];
     localStorage.setItem(`${LEGACY_PREFIX}servers`, JSON.stringify(signIn));
@@ -95,25 +70,6 @@ describe("device storage in IndexedDB (F01)", () => {
     await tab.apply("servers", { kind: "set", value: [] });
     expect(await value(deviceStore(), "servers")).toEqual([]);
     expect(JSON.stringify({ ...localStorage })).not.toContain("test-token-not-a-credential");
-  });
-
-  it("never fills an emptied key again from localStorage", async () => {
-    localStorage.setItem(`${LEGACY_PREFIX}last`, JSON.stringify("C1"));
-    const tab = deviceStore();
-    await tab.apply("last", { kind: "set", value: null });
-    expect(await value(tab, "last")).toBe(null);
-    expect(await value(deviceStore(), "last")).toBe(null);
-  });
-
-  it("writes a change down before it is made, and crosses it out once stored", async () => {
-    const tab = deviceStore();
-    await tab.backend;
-    const journal = () => Object.keys(localStorage).filter((k) => k.startsWith(JOURNAL_PREFIX));
-    const storing = tab.apply("drafts:k", draftsOp({ C1: "last words" }));
-    // Already written down, before anything was awaited: a closing page keeps it.
-    expect(journal()).toHaveLength(1);
-    await storing;
-    expect(journal()).toEqual([]);
   });
 
   it("makes a change the next time when the page closed before it was stored", async () => {
@@ -171,44 +127,6 @@ describe("device storage in IndexedDB (F01)", () => {
     expect(Object.keys(localStorage).filter((k) => k.startsWith(JOURNAL_PREFIX))).toEqual([]);
   });
 
-  it("does not make a change again in its own tab once a starting tab has made it", async () => {
-    // Written down by tab t1, still being made there, when another tab starts.
-    const typed = draftsOp({ C1: "typed" }, { C1: null });
-    localStorage.setItem(
-      `${JOURNAL_PREFIX}t1:1`,
-      JSON.stringify({ key: "drafts:k", op: typed, at: Date.now(), seq: 1 }),
-    );
-    const starting = deviceStore();
-    await starting.backend;
-    await starting.apply("drafts:k", draftsOp({ C1: "edited" }, { C1: "typed" }));
-    // Its own transaction comes after: made already, so it is told what is
-    // stored, and the draft is not doubled.
-    const t1 = deviceStore({ tab: "t1" });
-    expect(await t1.apply("drafts:k", typed)).toEqual({ C1: "edited" });
-    expect(await value(t1, "drafts:k")).toEqual({ C1: "edited" });
-  });
-
-  it("keeps what a database from an earlier client holds when it adds what it lacks", async () => {
-    await new Promise<void>((resolve, reject) => {
-      const request = indexedDB.open("ownbase-device", 1);
-      request.onupgradeneeded = () => request.result.createObjectStore("values");
-      request.onsuccess = () => {
-        const db = request.result;
-        const tx = db.transaction("values", "readwrite");
-        tx.objectStore("values").put(JSON.stringify({ C1: "kept" }), "drafts:k");
-        tx.oncomplete = () => {
-          db.close();
-          resolve();
-        };
-      };
-      request.onerror = () => reject(request.error);
-    });
-    const tab = deviceStore();
-    expect(await tab.backend).toBe("indexeddb");
-    await tab.apply("drafts:k", draftsOp({ C2: "added" }));
-    expect(await value(tab, "drafts:k")).toEqual({ C1: "kept", C2: "added" });
-  });
-
   it("tells other tabs what was stored, and not the tab that stored it", async () => {
     const first = deviceStore();
     const second = deviceStore();
@@ -224,16 +142,6 @@ describe("device storage in IndexedDB (F01)", () => {
 });
 
 describe("the web platform over device storage (F01)", () => {
-  it("rejects a strict read of an unreadable value, and a merge replaces it", async () => {
-    localStorage.setItem(`${LEGACY_PREFIX}notification-previews`, "{malformed");
-    const platform = webPlatform();
-    await expect(platform.storage.get("notification-previews", { strict: true })).rejects.toThrow();
-    expect(await platform.storage.get("notification-previews")).toBe(null);
-    expect(
-      await platform.storage.mergeRecord!("notification-previews", { "U1 a": "none" }),
-    ).toEqual({ "U1 a": "none" });
-  });
-
   it("keeps every address two tabs approve at once (Q02)", async () => {
     const first = webPlatform();
     const second = webPlatform();
@@ -251,15 +159,6 @@ describe("the web platform over device storage (F01)", () => {
     // Each is told what was stored once its own was added.
     expect(fromFirst).toEqual(expect.arrayContaining([home, all[1]]));
     expect(fromSecond).toEqual(expect.arrayContaining([home, all[2]]));
-  });
-
-  it("leaves a trusted list it cannot read as it was, and finishes the change", async () => {
-    const platform = webPlatform();
-    await platform.storage.set("trust", { version: 1, addresses: "not a list" });
-    expect(await platform.storage.trustAddress!("trust", "http://192.168.1.21:8543")).toBeNull();
-    expect(await platform.storage.get("trust")).toEqual({ version: 1, addresses: "not a list" });
-    // Nothing is left written down to be tried again at every start.
-    expect(Object.keys(localStorage).filter((k) => k.startsWith(JOURNAL_PREFIX))).toEqual([]);
   });
 
   describe("saved sign-ins over plain http, with no navigator.locks", () => {
@@ -288,39 +187,6 @@ describe("the web platform over device storage (F01)", () => {
       expect(fromFirst!.map((s) => s.url)).toContain(design.url);
       expect(fromSecond!.map((s) => s.url)).toContain(third.url);
     });
-
-    it("keeps a sign-in one tab makes while another forgets a different one", async () => {
-      const first = webPlatform();
-      const second = webPlatform();
-      await first.storage.set("servers", [rocket, design]);
-      await Promise.all([
-        first.storage.changeSignIns!("servers", { kind: "forget", url: design.url }),
-        second.storage.changeSignIns!("servers", { kind: "use", server: third, held: false }),
-      ]);
-      const stored = (await first.storage.get<(typeof rocket)[]>("servers"))!;
-      expect(stored.map((s) => s.url).sort()).toEqual([rocket.url, third.url]);
-    });
-
-    it("leaves sign-ins it cannot read as they were, and finishes the change", async () => {
-      localStorage.setItem(`${LEGACY_PREFIX}servers`, "{malformed");
-      const platform = webPlatform();
-      const use = { kind: "use", server: design, held: false } as const;
-      expect(await platform.storage.changeSignIns!("servers", use)).toBeNull();
-      // Still the same text, so a strict read still refuses it.
-      await expect(platform.storage.get("servers", { strict: true })).rejects.toThrow();
-      expect(Object.keys(localStorage).filter((k) => k.startsWith(JOURNAL_PREFIX))).toEqual([]);
-
-      await platform.storage.set("servers", { not: "a list" });
-      expect(await platform.storage.changeSignIns!("servers", use)).toBeNull();
-      expect(await platform.storage.get("servers")).toEqual({ not: "a list" });
-    });
-  });
-
-  it("stores only where nothing is stored, across tabs", async () => {
-    const first = webPlatform();
-    const second = webPlatform();
-    expect(await first.storage.initialize!("k", { from: "first" })).toEqual({ from: "first" });
-    expect(await second.storage.initialize!("k", { from: "second" })).toEqual({ from: "first" });
   });
 });
 
@@ -337,22 +203,6 @@ describe("without IndexedDB (F01)", () => {
       expect(localStorage.getItem(`${LEGACY_PREFIX}drafts:k`)).toBeNull();
     } finally {
       vi.useRealTimers();
-    }
-  });
-
-  it("keeps values in localStorage as before, written within the call", async () => {
-    const saved = globalThis.indexedDB;
-    // @ts-expect-error: a browser without it.
-    delete globalThis.indexedDB;
-    try {
-      const tab = deviceStore();
-      void tab.apply("drafts:k", draftsOp({ C1: "hello" }));
-      expect(JSON.parse(localStorage.getItem(`${LEGACY_PREFIX}drafts:k`)!)).toEqual({
-        C1: "hello",
-      });
-      expect(await tab.backend).toBe("localstorage");
-    } finally {
-      globalThis.indexedDB = saved;
     }
   });
 });

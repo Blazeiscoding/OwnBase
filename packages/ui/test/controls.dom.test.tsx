@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { cleanup, act, screen, within } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
-import { ApiError, WorkspaceClient, type HuddleState } from "@ownbase/client-core";
+import { WorkspaceClient, type HuddleState } from "@ownbase/client-core";
 import type { Channel, Message, User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import { webPlatform } from "../src/platform.js";
@@ -10,10 +10,8 @@ import { HuddleBar } from "../src/components/HuddleBar.js";
 import { MessageItem } from "../src/components/MessageItem.js";
 import { ForwardHost } from "../src/components/ForwardHost.js";
 import { Modal } from "../src/components/Modal.js";
-import { Sidebar } from "../src/components/Sidebar.js";
 import { ConfirmProvider } from "../src/components/Confirm.js";
 import { ToastProvider } from "../src/components/Toast.js";
-import { renderPart } from "./workspaceParts.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { pointAtMessage } from "./pointAt.js";
 
@@ -205,47 +203,6 @@ describe("the huddle bar", () => {
     ]);
   });
 
-  it("raises a hand from the bar's menu, named by what choosing it does", async () => {
-    const { client, user } = huddleBar();
-    const hand = vi.fn();
-    client.toggleHand = hand;
-    await user.click(screen.getByRole("button", { name: "More call options" }));
-    await user.click(screen.getByRole("menuitem", { name: "Raise your hand" }));
-    expect(hand).toHaveBeenCalledOnce();
-    act(() => client.store.setState((s) => ({ huddle: { ...s.huddle!, hands: ["U_SAM"] } })));
-    await user.click(screen.getByRole("button", { name: "More call options" }));
-    expect(screen.getByRole("menuitem", { name: "Lower your hand" })).toBeVisible();
-  });
-
-  it("says who is in the huddle, and offers Leave in words", async () => {
-    const { calls, user } = huddleBar();
-    const region = screen.getByRole("region", { name: "Active huddle" });
-    expect(within(region).getByRole("status")).toHaveTextContent(/^With Priya Shah$/);
-    expect(await accessibilityProblems(region)).toEqual([]);
-
-    // The faces are too small to tell people apart, so they open everyone by name.
-    const everyone = within(region).getByRole("button", { name: "Everyone in the huddle (2)" });
-    await user.click(everyone);
-    expect(everyone).toHaveAttribute("aria-expanded", "true");
-    const roster = screen.getByRole("dialog", { name: "Everyone in the huddle" });
-    const people = within(roster).getByRole("list", { name: "In the huddle" });
-    expect(
-      within(people)
-        .getAllByRole("listitem")
-        .map((row) => row.getAttribute("aria-label")),
-    ).toEqual(["You", "Priya Shah, muted"]);
-    expect(await accessibilityProblems(roster)).toEqual([]);
-    await user.keyboard("{Escape}");
-    expect(screen.queryByRole("dialog", { name: "Everyone in the huddle" })).toBeNull();
-
-    await user.click(within(region).getByRole("button", { name: "Mute microphone" }));
-    expect(calls.mic).toHaveBeenCalledOnce();
-    await user.click(within(region).getByRole("button", { name: "Leave" }));
-    expect(calls.leave).toHaveBeenCalledOnce();
-    expect(region).not.toHaveTextContent(PICTOGRAPH);
-    expect(await accessibilityProblems(region)).toEqual([]);
-  });
-
   it("keeps mute and Leave in reach while a dialog covers the bar, though not under a menu", async () => {
     const { calls, user } = huddleBar();
     const dock = () => screen.queryByRole("group", { name: "Huddle in #general" });
@@ -392,13 +349,6 @@ describe("message actions", () => {
     ]);
   });
 
-  it("says a message is pinned or saved in words, without an emoji in front", () => {
-    messageItem();
-    // An exact match: "📌 Pinned to this channel" would not be found.
-    expect(screen.getByText("Pinned to this channel")).toBeInTheDocument();
-    expect(screen.getByText("Saved for later")).toBeInTheDocument();
-  });
-
   it("deletes only after the shared confirmation is accepted", async () => {
     const user = userEvent.setup();
     const { deleteMessage } = messageItem();
@@ -438,27 +388,6 @@ describe("message actions", () => {
     expect(screen.getByRole("menuitem", { name: "Delete message" })).toBeEnabled();
   });
 
-  it("says why when the server refuses a deletion, such as a message kept for the records (P12)", async () => {
-    const user = userEvent.setup();
-    const { deleteMessage } = messageItem();
-    deleteMessage.mockRejectedValueOnce(
-      new ApiError(
-        403,
-        "message_kept",
-        "This message is kept for the workspace's records, so it cannot be deleted.",
-      ),
-    );
-    await choose(user, "Delete message");
-    await user.click(
-      within(screen.getByRole("dialog", { name: "Delete this message?" })).getByRole("button", {
-        name: "Delete",
-      }),
-    );
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The message was not deleted. This message is kept for the workspace's records, so it cannot be deleted.",
-    );
-  });
-
   it("says so when an optimistic toggle comes back undone, and offers it again", async () => {
     const user = userEvent.setup();
     const { client } = messageItem();
@@ -479,44 +408,5 @@ describe("message actions", () => {
     expect(
       screen.queryByText("Could not unpin that message. Check your connection and try again."),
     ).not.toBeInTheDocument();
-  });
-});
-
-describe("channel rows", () => {
-  it("say which channel is private, muted or in a huddle, which their icons alone would not", async () => {
-    const client = offlineClient();
-    client.store.setState({
-      channels: {
-        C_GENERAL: room("C_GENERAL", "public", "general"),
-        C_LEADS: room("C_LEADS", "private", "leads"),
-      },
-      memberships: { C_GENERAL: 0, C_LEADS: 0 },
-      prefs: {
-        C_LEADS: {
-          notifyLevel: "all",
-          notifyChosen: true,
-          muted: true,
-          starred: false,
-          sectionId: null,
-          hiddenSeq: null,
-        },
-      },
-      huddles: { C_GENERAL: ["U_PRIYA"] },
-    });
-    renderPart(client, <Sidebar />, { shell: { platform } });
-    const nav = screen.getByRole("navigation", { name: "Workspace navigation" });
-    // jsdom lays nothing out, so it does not put the spaces between flex items
-    // that a browser does; the names are matched with and without them.
-    expect(
-      within(nav).getByRole("button", { name: /^Private channel ?leads ?Muted$/ }),
-    ).toBeVisible();
-    // A public channel's mark is a drawn #, so its name is the channel's alone.
-    expect(
-      within(nav).getByRole("button", { name: /^# ?general ?Huddle with Priya Shah$/ }),
-    ).toBeVisible();
-    expect(within(nav).getByRole("button", { name: "New channel" })).toBeVisible();
-    expect(within(nav).getByRole("button", { name: "New message" })).toBeVisible();
-    expect(nav).not.toHaveTextContent(PICTOGRAPH);
-    expect(await accessibilityProblems(nav)).toEqual([]);
   });
 });

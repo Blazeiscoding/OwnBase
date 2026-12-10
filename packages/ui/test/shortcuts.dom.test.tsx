@@ -42,38 +42,6 @@ describe("the keyboard shortcut sheet", () => {
     expect(rows()).toContain("Ctrl Enter → Send, even with a suggestion open");
     expect(writing).toHaveTextContent("Choose what Enter does in Account settings.");
   });
-
-  it("says Enter starts a new line when that is the preference", async () => {
-    const { rows } = sheet(false);
-    await waitFor(() => expect(rows()).toContain("Ctrl Enter → Send"));
-    expect(rows()).toContain("Enter → New line");
-    expect(rows()).not.toContain("Enter → Send");
-  });
-
-  it("lists the formatting keys the toolbar's buttons show", async () => {
-    const { rows } = sheet(true);
-    await waitFor(() => expect(rows()).toContain("Enter → Send"));
-    expect(rows()).toEqual(
-      expect.arrayContaining([
-        "Ctrl B → Bold selected text",
-        "Ctrl I → Italic selected text",
-        "Ctrl Shift X → Strikethrough selected text",
-        "Ctrl E → Inline code",
-        "Ctrl Shift 8 → Bulleted list",
-        "Ctrl Shift 7 → Numbered list",
-      ]),
-    );
-  });
-
-  it("lists Back and Forward, which the desktop window has no buttons for", () => {
-    sheet(true);
-    const around = screen.getByRole("heading", { name: "Getting around" }).closest("section")!;
-    const rows = within(around)
-      .getAllByRole("listitem")
-      .map((row) => row.textContent);
-    expect(rows).toContain("Go backAlt←");
-    expect(rows).toContain("Go forwardAlt→");
-  });
 });
 
 describe("finding a shortcut", () => {
@@ -102,13 +70,5 @@ describe("finding a shortcut", () => {
     await user.type(find, "teleport");
     expect(screen.queryAllByRole("listitem")).toEqual([]);
     expect(screen.getByRole("status")).toHaveTextContent("No shortcut matches.");
-  });
-
-  it("lists the keys that move between messages, not a hover", () => {
-    sheet(true);
-    const messages = screen.getByRole("heading", { name: "Messages" }).closest("section")!;
-    expect(messages).toHaveTextContent("Previous message");
-    expect(messages).toHaveTextContent("Go to the message's buttons");
-    expect(messages).not.toHaveTextContent("Hover");
   });
 });

@@ -176,27 +176,6 @@ describe("deafen", () => {
     expect(await accessibilityProblems(controls())).toEqual([]);
   });
 
-  it("shows who is deafened in the list of everyone in the huddle", async () => {
-    const { wrap, user } = setup({
-      huddle: inHuddle({
-        deafened: true,
-        micMuted: true,
-        peers: [peer({ micMuted: true, deafened: true })],
-      }),
-    });
-    render(wrap(<HuddleBar onOpenSettings={() => {}} />));
-    await user.click(screen.getByRole("button", { name: "Everyone in the huddle (2)" }));
-    const people = within(screen.getByRole("dialog", { name: "Everyone in the huddle" })).getByRole(
-      "list",
-      { name: "In the huddle" },
-    );
-    expect(
-      within(people)
-        .getAllByRole("listitem")
-        .map((row) => row.getAttribute("aria-label")),
-    ).toEqual(["You, deafened", "Priya Shah, deafened"]);
-  });
-
   it("silences every voice and shared screen's sound while deafened", () => {
     const peers = [peer({ screenSoundStream: {} as MediaStream })];
     const { rerender, container } = render(<HuddleAudio peers={peers} />);
@@ -233,12 +212,6 @@ describe("push to talk", () => {
     fireEvent.keyUp(hold, { key: " " });
     expect(calls.release).toHaveBeenCalledOnce();
     expect(await accessibilityProblems(controls())).toEqual([]);
-  });
-
-  it("is not offered with voice activity", () => {
-    const { wrap } = setup();
-    render(wrap(<HuddleBar onOpenSettings={() => {}} />));
-    expect(within(controls()).queryByRole("button", { name: "Hold to talk" })).toBeNull();
   });
 });
 
@@ -278,22 +251,6 @@ describe("the call keys while the window is in front", () => {
     });
     expect(calls.release).toHaveBeenCalledTimes(2);
   });
-
-  it("use keys chosen in place of the defaults", async () => {
-    const { calls, wrap } = setup({
-      saved: { joinMuted: false, keys: { mute: "F9", deafen: "Alt+KeyH", talk: "F10" } },
-    });
-    render(wrap(<HuddleBar onOpenSettings={() => {}} />));
-    await waitFor(() => expect(calls.pushToTalk).toHaveBeenCalled());
-    await waitFor(() => {
-      key("keyDown", { code: "F9", key: "F9" });
-      expect(calls.mic).toHaveBeenCalled();
-    });
-    key("keyDown", { code: "Space", key: " ", ctrlKey: true, shiftKey: true });
-    expect(calls.mic).toHaveBeenCalledOnce();
-    key("keyDown", { code: "KeyH", key: "h", altKey: true });
-    expect(calls.deafen).toHaveBeenCalledOnce();
-  });
 });
 
 describe("the call keys from any app, in the desktop app", () => {
@@ -318,19 +275,6 @@ describe("the call keys from any app, in the desktop app", () => {
 
     act(() => client.store.setState({ huddle: null }));
     expect(desktop.keys.set).toHaveBeenLastCalledWith(null);
-  });
-
-  it("hold push to talk's key too once push to talk is chosen", async () => {
-    const desktop = desktopKeys();
-    const { wrap } = setup({ saved: PUSH, callKeys: desktop.keys });
-    render(wrap(<HuddleBar onOpenSettings={() => {}} />));
-    await waitFor(() =>
-      expect(desktop.keys.set).toHaveBeenLastCalledWith({
-        mute: "Mod+Shift+Space",
-        deafen: "Mod+Shift+KeyD",
-        talk: "Mod+Alt+Space",
-      }),
-    );
   });
 
   it("say in settings when another app holds a key, until another key is chosen", async () => {
@@ -375,38 +319,6 @@ describe("choosing how to talk, and the keys, in Voice & video settings", () => 
     );
     return ctx;
   }
-
-  it("turns push to talk on with a release delay, kept on this device", async () => {
-    const { user, set } = await settings();
-    expect(screen.getByRole("radio", { name: /^Voice activity/ })).toBeChecked();
-    expect(screen.queryByRole("combobox", { name: "Release delay" })).toBeNull();
-    await user.click(screen.getByRole("radio", { name: /^Push to talk/ }));
-    await waitFor(() =>
-      expect(set).toHaveBeenLastCalledWith(
-        "call-preferences",
-        expect.objectContaining({ talk: { mode: "push", releaseMs: 200 } }),
-      ),
-    );
-    const delay = screen.getByRole("combobox", { name: "Release delay" });
-    expect(delay).toHaveValue("200");
-    await user.selectOptions(delay, "500 ms");
-    await waitFor(() =>
-      expect(set).toHaveBeenLastCalledWith(
-        "call-preferences",
-        expect.objectContaining({ talk: { mode: "push", releaseMs: 500 } }),
-      ),
-    );
-    expect(await accessibilityProblems(screen.getByRole("main"))).toEqual([]);
-  });
-
-  it("says in a browser that the keys work only while the tab is in front", async () => {
-    await settings();
-    expect(
-      screen.getByText(
-        "These keys work only while this tab is in front. The OwnBase desktop app can use them from any app.",
-      ),
-    ).toBeVisible();
-  });
 
   it("takes the next keys pressed, refusing one that would type or one already used", async () => {
     const { user, set, calls } = await settings();

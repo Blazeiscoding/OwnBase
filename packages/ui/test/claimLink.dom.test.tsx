@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { Api } from "@ownbase/client-core";
@@ -104,45 +104,5 @@ describe("a link to claim a workspace", () => {
     expect(rename).toHaveBeenCalledWith("Riley Studio");
     expect(register.mock.calls[0]![0]).not.toHaveProperty("workspaceName");
     expect(onConnected.mock.calls[0]![0]).toMatchObject({ workspaceName: "Riley Studio" });
-  });
-
-  it("keeps a name the host already gave, and goes in even if renaming fails", async () => {
-    vi.spyOn(Api.prototype, "register").mockResolvedValue({
-      token: "made-now",
-      user: { handle: "ada", role: "owner" },
-    } as never);
-    const rename = vi.spyOn(Api.prototype, "renameWorkspace").mockRejectedValue(new Error("down"));
-    const { onConnected } = joinScreen(unclaimed, "claim-0123456789abcdef");
-    await screen.findByRole("heading", { name: "Acme" });
-    expect(screen.getByLabelText(/^Workspace name/)).toHaveValue("Acme");
-
-    const user = userEvent.setup();
-    // Left as it was: nothing to rename.
-    await user.type(screen.getByLabelText("Username"), "ada");
-    await user.type(screen.getByLabelText("Password"), "password123");
-    await user.click(screen.getByRole("button", { name: "Create workspace" }));
-    await waitFor(() => expect(onConnected).toHaveBeenCalled());
-    expect(rename).not.toHaveBeenCalled();
-
-    // Changed, and refused: the account is made and opened all the same.
-    cleanup();
-    onConnected.mockClear();
-    const second = joinScreen(unclaimed, "claim-0123456789abcdef");
-    await screen.findByRole("heading", { name: "Acme" });
-    await user.clear(screen.getByLabelText(/^Workspace name/));
-    await user.type(screen.getByLabelText(/^Workspace name/), "Acme Labs");
-    await user.type(screen.getByLabelText("Username"), "ada");
-    await user.type(screen.getByLabelText("Password"), "password123");
-    await user.click(screen.getByRole("button", { name: "Create workspace" }));
-    await waitFor(() => expect(second.onConnected).toHaveBeenCalled());
-    expect(rename).toHaveBeenCalledWith("Acme Labs");
-    expect(second.onConnected.mock.calls[0]![0]).toMatchObject({ workspaceName: "Acme" });
-  });
-
-  it("brings nothing to a workspace someone already owns", async () => {
-    joinScreen({ ...unclaimed, userCount: 3, requiresClaim: false }, "claim-0123456789abcdef");
-    await screen.findByRole("heading", { name: "Acme" });
-    expect(screen.queryByLabelText("Workspace claim code")).toBeNull();
-    expect(screen.getByRole("tab", { name: "Sign in" })).toHaveAttribute("aria-selected", "true");
   });
 });

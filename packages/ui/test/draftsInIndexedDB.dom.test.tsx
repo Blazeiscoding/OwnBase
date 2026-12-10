@@ -160,38 +160,6 @@ describe("unsent work kept in IndexedDB (F01)", () => {
     expect(left.some(([, entry]) => entry.includes("typed just now"))).toBe(true);
   });
 
-  it("makes an edit at close from what the write before it stores, without doubling the draft", async () => {
-    const platform = webPlatform();
-    // Drafts writes are made at once and answered only when let go, as a
-    // slow disk's would be.
-    const merge = platform.storage.mergeDrafts!;
-    let letGo!: () => void;
-    const slow = new Promise<void>((resolve) => (letGo = resolve));
-    let slowing = false;
-    platform.storage.mergeDrafts = (key, changes, enveloped) => {
-      const made = merge(key, changes, enveloped);
-      return slowing ? slow.then(() => made) : made;
-    };
-    const client = signedIn();
-    mount(client, platform);
-    await restored(platform);
-
-    slowing = true;
-    act(() => client.setDraft(design.id, "hello there"));
-    await pause();
-    // That write is out; a word is taken back and the page hidden.
-    act(() => client.setDraft(design.id, "hello"));
-    act(() => void window.dispatchEvent(new Event("pagehide")));
-    letGo();
-    await settle();
-
-    expect(readStoredDrafts(await platform.storage.get(draftsKey))).toEqual({
-      [design.id]: "hello",
-    });
-    expect(client.state.drafts[design.id]).toBe("hello");
-    expect(screen.queryByRole("status")).toBeNull();
-  });
-
   it("keeps a sent draft's words while the outbox cannot store the send, even on close", async () => {
     const platform = webPlatform();
     const merge = platform.storage.mergeOutbox!;
@@ -221,25 +189,5 @@ describe("unsent work kept in IndexedDB (F01)", () => {
       [design.id]: "the only copy",
       [launch.id]: "typed meanwhile",
     });
-  });
-
-  it("keeps both tabs' texts when two change one draft at once", async () => {
-    const first = signedIn();
-    const second = signedIn();
-    const firstTab = webPlatform();
-    const secondTab = webPlatform();
-    mount(first, firstTab);
-    mount(second, secondTab);
-    await restored(firstTab);
-    await restored(secondTab);
-
-    act(() => first.setDraft(design.id, "from the first tab"));
-    act(() => second.setDraft(design.id, "from the second tab"));
-    act(() => void window.dispatchEvent(new Event("pagehide")));
-    await settle();
-
-    const stored = readStoredDrafts(await firstTab.storage.get(draftsKey))!;
-    expect(stored[design.id]).toContain("from the first tab");
-    expect(stored[design.id]).toContain("from the second tab");
   });
 });

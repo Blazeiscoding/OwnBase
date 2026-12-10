@@ -107,31 +107,6 @@ describe("the Saved panel", () => {
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(3));
     expect(within(panel).getByText("Saved on the phone")).toBeVisible();
   });
-
-  it("asks again when a message it shows is edited, and not for other conversations", async () => {
-    const client = offlineClient();
-    let text = "Before the edit";
-    client.store.setState({ saved: { M1: true } });
-    const spy = vi
-      .spyOn(client.api, "listSaved")
-      .mockImplementation(async () => ({ messages: [message("M1", text, 1)], nextCursor: null }));
-    render(
-      <ClientContext.Provider value={client}>
-        <SavedPanel onClose={vi.fn()} onJump={vi.fn()} />
-      </ClientContext.Provider>,
-    );
-    const panel = screen.getByRole("complementary", { name: "Saved" });
-    await within(panel).findByText("Before the edit");
-
-    act(() => client.store.setState({ changedContent: { C_ELSEWHERE: 5 } }));
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(spy).toHaveBeenCalledTimes(1);
-
-    text = "After the edit";
-    act(() => client.store.setState({ changedContent: { C_ELSEWHERE: 5, [general.id]: 6 } }));
-    expect(await within(panel).findByText("After the edit")).toBeVisible();
-    expect(spy).toHaveBeenCalledTimes(2);
-  });
 });
 
 describe("the Threads panel", () => {

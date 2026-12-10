@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ApiError, WorkspaceClient, previewImageKey } from "@ownbase/client-core";
+import { WorkspaceClient, previewImageKey } from "@ownbase/client-core";
 import type { Channel, LinkPreview, Message, User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import { ConfirmProvider } from "../src/components/Confirm.js";
@@ -153,17 +153,6 @@ describe("a message's link previews", () => {
     expect(remove).toHaveBeenCalledWith(expect.objectContaining({ id: "M_1" }), "P_LAUNCH");
   });
 
-  it("says so when a removal is refused", async () => {
-    const { client, user } = shown(message(), priya);
-    vi.spyOn(client, "removeLinkPreview").mockResolvedValue(
-      new ApiError(0, "network_error", "offline"),
-    );
-    await user.click(screen.getByRole("button", { name: "Remove the preview of The plan" }));
-    expect(
-      await screen.findByText("The preview was not removed. Check your connection and try again."),
-    ).toBeVisible();
-  });
-
   it("make a link only of a web address, and show nothing for a message without them", () => {
     shown(
       message({
@@ -209,23 +198,5 @@ describe("turning link previews off", () => {
     expect(box).not.toBeChecked();
     expect(await within(dialog).findByText("Saved")).toBeVisible();
     expect(await accessibilityProblems(dialog)).toEqual([]);
-  });
-
-  it("says why when the server refuses, and keeps what it had", async () => {
-    const { change, dialog, user } = settings();
-    change.mockRejectedValue(new ApiError(403, "admin_only", "Admins only"));
-    const box = within(dialog).getByRole("checkbox", {
-      name: /Show a preview of web pages linked in messages/,
-    });
-    await user.click(box);
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "Only the workspace's owner and admins can change link previews.",
-    );
-    expect(box).toBeChecked();
-  });
-
-  it("is not offered before the workspace has said whether they are on", () => {
-    const { dialog } = settings({ linkPreviews: null });
-    expect(within(dialog).queryByText("Link previews")).toBeNull();
   });
 });

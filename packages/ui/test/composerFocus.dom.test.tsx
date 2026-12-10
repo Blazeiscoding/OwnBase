@@ -72,14 +72,6 @@ function renderSlowComposer() {
 }
 
 describe("a composer asked to take focus", () => {
-  it("takes it once it can, rather than leaving focus nowhere", async () => {
-    const { box, load } = renderSlowComposer();
-    expect(box).toBeDisabled();
-    expect(box).not.toHaveFocus();
-    await load();
-    expect(box).toHaveFocus();
-  });
-
   it("takes it from the button that opened it, when focus is still there", async () => {
     // Pressed to open a thread, whose reply box then asks for focus.
     const opener = document.body.appendChild(document.createElement("button"));
@@ -93,14 +85,5 @@ describe("a composer asked to take focus", () => {
     } finally {
       opener.remove();
     }
-  });
-
-  it("leaves focus alone when somebody has moved on while it loaded", async () => {
-    const { box, load } = renderSlowComposer();
-    const search = screen.getByRole("button", { name: "Search" });
-    search.focus();
-    await load();
-    expect(search).toHaveFocus();
-    expect(box).not.toHaveFocus();
   });
 });

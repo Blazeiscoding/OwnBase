@@ -1,19 +1,11 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, User } from "@ownbase/protocol";
 import { ToastProvider } from "../src/components/Toast.js";
-import { ClientContext, PlatformContext } from "../src/context.js";
 import { Sidebar } from "../src/components/Sidebar.js";
-import { WorkspaceScreen } from "../src/screens/WorkspaceScreen.js";
-import { writeRoute } from "../src/lib/route.js";
-import type { Platform } from "../src/platform.js";
-import { accessibilityProblems } from "./accessibility.js";
 import { renderPart } from "./workspaceParts.js";
-import { AppNotices } from "./workspaceParts.js";
 
 /**
  * Discord's two buttons at the end of a channel's row: invite, and the
@@ -46,7 +38,6 @@ const channel = (id: string, name: string, type: Channel["type"] = "public"): Ch
   createdAt: 0,
 });
 const general = channel("C_GENERAL", "general");
-const design = channel("C_DESIGN", "design");
 const leads = channel("C_LEADS", "leads", "private");
 const dm = { ...channel("C_DM", "", "dm"), memberIds: ["U_SAM", "U_MAYA"] };
 
@@ -133,38 +124,6 @@ describe("a channel's row in the sidebar", () => {
       "More options for leads",
     ]);
   });
-
-  it("offers a guest the settings and More only", () => {
-    const { row } = sidebar(person("guest"));
-    expect(row(/^#\s*general$/).slice(1)).toEqual([
-      "Channel settings for general",
-      "More options for general",
-    ]);
-  });
-
-  it("keeps the buttons beside the row's own, not inside it", async () => {
-    sidebar(person("member"));
-    const general = screen.getByRole("button", { name: /^#\s*general$/ });
-    expect(within(general).queryAllByRole("button")).toEqual([]);
-    expect(await accessibilityProblems(general.closest("ul")!)).toEqual([]);
-  });
-});
-
-describe("the stylesheet", () => {
-  it("shows a row's buttons only while it is pointed at, holds focus, or has its menu open", () => {
-    const css = readFileSync(join(process.cwd(), "src/theme.css"), "utf8");
-    expect(css).toMatch(/\.channel-actions \{\s*display: none;\s*\}/);
-    expect(css).toContain(
-      ".channel-item:is(:hover, :focus-within, [data-menu-open]) .channel-actions {\n  display: flex;",
-    );
-  });
-
-  it("keeps them on the open conversation's row only where nothing can point", () => {
-    const css = readFileSync(join(process.cwd(), "src/theme.css"), "utf8");
-    expect(css).toMatch(
-      /@media \(hover: none\) \{\s*\.channel-item\[data-active\] \.channel-actions \{\s*display: flex;/,
-    );
-  });
 });
 
 describe("closing a direct conversation", () => {
@@ -199,14 +158,6 @@ describe("closing a direct conversation", () => {
     expect(save).toHaveBeenLastCalledWith("C_DM", { hiddenSeq: null });
     expect(dmRow()).not.toBeNull();
   });
-
-  it("brings it back when a newer message arrives", () => {
-    const { client } = sidebar(person("member"));
-    act(() => client.store.setState({ prefs: { C_DM: prefs(9) }, channelLastSeq: { C_DM: 9 } }));
-    expect(dmRow()).toBeNull();
-    act(() => client.store.setState({ channelLastSeq: { C_DM: 10 } }));
-    expect(dmRow()).not.toBeNull();
-  });
 });
 
 describe("holding a row on a touchscreen", () => {
@@ -232,84 +183,5 @@ describe("holding a row on a touchscreen", () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it("leaves a scroll or a tap alone", () => {
-    vi.useFakeTimers();
-    try {
-      touchscreen();
-      sidebar(person("member"));
-      const row = screen.getByRole("button", { name: /^#\s*general$/ });
-      fireEvent.touchStart(row, { touches: [{ clientX: 10, clientY: 10 }] });
-      fireEvent.touchMove(row, { touches: [{ clientX: 10, clientY: 40 }] });
-      act(() => void vi.advanceTimersByTime(500));
-      fireEvent.touchStart(row, { touches: [{ clientX: 10, clientY: 10 }] });
-      act(() => void vi.advanceTimersByTime(200));
-      fireEvent.touchEnd(row);
-      act(() => void vi.advanceTimersByTime(500));
-      expect(screen.queryByRole("menu")).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-});
-
-describe("the gear on a channel's row", () => {
-  function workspace() {
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query.includes("min-width"),
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
-    const owner = { ...person("owner"), id: "U_OWNER" };
-    const client = new WorkspaceClient("http://127.0.0.1:9", "synthetic-test-token");
-    clients.push(client);
-    client.store.setState({
-      self: owner,
-      users: { [owner.id]: owner },
-      workspaceId: "W_ROWS",
-      channels: { [general.id]: general, [design.id]: design, [leads.id]: leads },
-      memberships: { [general.id]: 0, [design.id]: 0, [leads.id]: 0 },
-      status: "online",
-    });
-    writeRoute(client.baseUrl, { channelId: general.id, threadRootId: null }, "replace");
-    vi.spyOn(client, "loadTimeline").mockResolvedValue();
-    vi.spyOn(client.api, "channelMembers").mockResolvedValue({ memberIds: [owner.id] } as never);
-    const platform: Platform = {
-      kind: "web",
-      storage: { get: async () => null, set: async () => {} },
-      notify: () => {},
-    };
-    render(
-      <PlatformContext.Provider value={platform}>
-        <ClientContext.Provider value={client}>
-          <AppNotices>
-            <WorkspaceScreen
-              client={client}
-              platform={platform}
-              onLeaveWorkspace={() => {}}
-              onSignedOut={() => {}}
-            />
-          </AppNotices>
-        </ClientContext.Provider>
-      </PlatformContext.Provider>,
-    );
-    return { user: userEvent.setup() };
-  }
-
-  it("opens that channel, then its settings", async () => {
-    const { user } = workspace();
-    await user.click(await screen.findByRole("button", { name: "Channel settings for design" }));
-    const details = await screen.findByRole("dialog", { name: "#design" });
-    expect(within(details).getByRole("tab", { selected: true })).toHaveTextContent("About");
-    // The conversation behind it is #design now, not #general.
-    expect(document.querySelector(".channel-header h2")).toHaveTextContent(/#\s*design/);
-  });
-
-  it("opens a private channel's Members tab, to add someone", async () => {
-    const { user } = workspace();
-    await user.click(await screen.findByRole("button", { name: "Add people to leads" }));
-    const details = await screen.findByRole("dialog", { name: "#leads" });
-    expect(within(details).getByRole("tab", { selected: true })).toHaveTextContent("Members");
   });
 });

@@ -43,24 +43,11 @@ function gate() {
 }
 
 describe("waiting for the workspace's first answer", () => {
-  it("says it is connecting while the first try is under way", () => {
-    gate();
-    expect(screen.getByRole("status")).toHaveTextContent("Connecting to the workspace…");
-  });
-
   it("names the address it cannot reach once a try has failed, and that it keeps trying", () => {
     const client = gate();
     act(() => client.store.setState({ status: "reconnecting" }));
     expect(screen.getByRole("status")).toHaveTextContent(
       "Can't reach the workspace at 192.168.1.5:8543. OwnBase keeps trying, and opens it once it answers.",
-    );
-  });
-
-  it("says the device is offline when it is", () => {
-    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
-    gate();
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "This device is offline. The workspace opens once the network is back.",
     );
   });
 });

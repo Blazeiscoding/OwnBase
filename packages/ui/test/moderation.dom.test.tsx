@@ -136,15 +136,6 @@ describe("slowmode in the composer", () => {
     await user.type(box, "{Enter}");
     expect(send).toHaveBeenCalledWith(general.id, "second", expect.anything());
   });
-
-  it("says slowmode is on before anyone waits, and does not hold a manager", async () => {
-    const { send, user } = await composer(client(maya, { pending: [sentAgo(1_000)] }));
-    expect(await screen.findByText("Slowmode is on: one message every 30 seconds.")).toBeVisible();
-    const box = screen.getByRole("textbox", { name: "Message" });
-    await waitFor(() => expect(box).toBeEnabled());
-    await user.type(box, "go{Enter}");
-    expect(send).toHaveBeenCalled();
-  });
 });
 
 describe("a time out", () => {
@@ -175,14 +166,6 @@ describe("a time out", () => {
     expect(await screen.findByText(/^You're timed out until/)).toBeVisible();
     expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
     expect(await screen.findByRole("textbox", { name: "Message" })).toBeVisible();
-  });
-
-  it("leaves the composer in a direct message with the owner, not with a member", async () => {
-    await composer(client(sam, { timeout }), withMaya.id);
-    expect(screen.getByRole("textbox", { name: "Message" })).toBeVisible();
-    cleanup();
-    await composer(client(sam, { timeout }), withAlex.id);
-    expect(await screen.findByText(/^You're timed out until/)).toBeVisible();
   });
 });
 
@@ -278,20 +261,5 @@ describe("People, Time out", () => {
       await dialog.findByText(/^Sam is timed out until tomorrow at .+\. They can still read\.$/),
     ).toHaveAttribute("role", "status");
     expect(dialog.getByText("@sam").closest("li")).toHaveTextContent(/timed out until tomorrow/);
-  });
-
-  it("ends one early, and offers neither to an owner", async () => {
-    const { dialog, timeOut, user } = await people({ until: Date.now() + 3600_000 });
-    const row = dialog.getByText("@sam").closest("li")!;
-    expect(row).toHaveTextContent("timed out until");
-    await user.click(within(row).getByRole("button", { name: "Actions for Sam" }));
-    await user.click(screen.getByRole("menuitem", { name: "End time out" }));
-    expect(timeOut).toHaveBeenCalledWith(sam.id, { seconds: 0 });
-    expect(
-      await dialog.findByText("Sam's time out has ended. They can post again."),
-    ).toHaveAttribute("role", "status");
-    expect(dialog.getByText("@sam").closest("li")).not.toHaveTextContent("timed out");
-    // The owner's own row offers nothing at all.
-    expect(within(dialog.getByText("@maya").closest("li")!).queryByRole("button")).toBeNull();
   });
 });

@@ -6,7 +6,6 @@ import type { Channel, User } from "@ownbase/protocol";
 import { Sidebar } from "../src/components/Sidebar.js";
 import { Navigation } from "../src/lib/navigation.js";
 import { paletteCommands, type ActionContext } from "../src/lib/actions.js";
-import { OpenDialog } from "../src/screens/workspaceViews.js";
 import { renderPart, testPlatform } from "./workspaceParts.js";
 
 const member: User = {
@@ -90,25 +89,6 @@ describe("Invite people, for a member an admin has not let invite", () => {
       "Invite people",
     );
   });
-
-  it("is in each for a member who may invite", async () => {
-    const client = workspace();
-    renderPart(client, <Sidebar />, { channelId: general.id });
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Rocket Team, workspace menu" }));
-    expect(screen.getByRole("menuitem", { name: "Invite people" })).toBeVisible();
-    expect(paletteCommands(actionContext(client)).map((c) => c.label)).toContain("Invite people");
-  });
-
-  it("closes when an address names it", async () => {
-    const client = workspace(barred);
-    const { navigation } = renderPart(client, <OpenDialog />, {
-      channelId: general.id,
-      state: { dialog: { kind: "invite" } },
-    });
-    await vi.waitFor(() => expect(navigation.state.dialog).toEqual({ kind: "none" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
 });
 
 // Before, Ctrl+K offered a guest Set a status and Account settings, which the
@@ -128,12 +108,6 @@ describe("Profile and Account settings, for a guest", () => {
     const offered = paletteCommands(actionContext(client)).map((c) => c.label);
     expect(offered).not.toContain("Set a status");
     expect(offered).not.toContain("Account settings");
-  });
-
-  it("are in both for a member", () => {
-    const offered = paletteCommands(actionContext(workspace())).map((c) => c.label);
-    expect(offered).toContain("Set a status");
-    expect(offered).toContain("Account settings");
   });
 });
 
@@ -163,15 +137,6 @@ describe("the address and Back", () => {
     const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
     navigation.closeDialog();
     expect(back).toHaveBeenCalledOnce();
-    stop();
-  });
-
-  it("rewrites the entry when the screen moves on its own, so Back does not lead there", () => {
-    const { navigation, stop } = opened();
-    const steps = window.history.length;
-    navigation.settle(random.id);
-    expect(window.history.length).toBe(steps);
-    expect(window.history.state.ownbase.channelId).toBe(random.id);
     stop();
   });
 

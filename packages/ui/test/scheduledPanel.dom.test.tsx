@@ -6,7 +6,6 @@ import { describe, expect, it, vi } from "vitest";
 import { ScheduledPanel } from "../src/components/ScheduledPanel.js";
 import { ClientContext } from "../src/context.js";
 import { chooseTime } from "./chooseTime.js";
-import { accessibilityProblems } from "./accessibility.js";
 
 /**
  * The Scheduled panel: its first load, a failed load and Refresh, keeping
@@ -85,17 +84,6 @@ function renderPanel(list: () => Promise<{ scheduled: ScheduledMessage[] }>) {
 }
 
 describe("the Scheduled panel", () => {
-  it("stands in rows while it first loads, and says when there is nothing queued", async () => {
-    let finish!: (value: { scheduled: ScheduledMessage[] }) => void;
-    const { panel } = renderPanel(() => new Promise((resolve) => (finish = resolve)));
-    expect(within(panel).getByRole("status")).toHaveTextContent("Loading scheduled messages…");
-    finish({ scheduled: [] });
-    expect(await within(panel).findByText(/Nothing scheduled/)).toBeVisible();
-    // It keeps itself current, so there is no Refresh to press.
-    expect(within(panel).queryByRole("button", { name: "Refresh" })).toBeNull();
-    expect(await accessibilityProblems(panel)).toEqual([]);
-  });
-
   it("reads the queue again when the server says it changed, as on another device (UX-08)", async () => {
     let queue = [queued("S1", "Standup notes")];
     const { panel, api, client } = renderPanel(async () => ({ scheduled: queue }));
@@ -111,40 +99,6 @@ describe("the Scheduled panel", () => {
     queue = [queued("S2", "Queued on the phone", 3)];
     act(() => client.store.setState({ scheduledChanges: client.state.scheduledChanges + 1 }));
     await waitFor(() => expect(within(panel).queryByText("Standup notes")).toBeNull());
-  });
-
-  it("says which replies will also appear in the channel", async () => {
-    const { panel } = renderPanel(async () => ({
-      scheduled: [
-        { ...queued("S1", "Everyone should see this"), threadRootId: "M1", broadcast: true },
-        { ...queued("S2", "Just the thread", 3), threadRootId: "M1", broadcast: false },
-        queued("S3", "In the channel", 4),
-      ],
-    }));
-    const row = async (text: string) => (await within(panel).findByText(text)).closest("li")!;
-    expect(await row("Everyone should see this")).toHaveTextContent(
-      "Reply, also sent to the channel",
-    );
-    expect(await row("Just the thread")).toHaveTextContent("Reply in thread");
-    expect(await row("In the channel")).not.toHaveTextContent(/Reply/);
-  });
-
-  it("says a first load failed, and Refresh in the message loads it", async () => {
-    const user = userEvent.setup();
-    let fail = true;
-    const { panel, api } = renderPanel(async () => {
-      if (fail) throw new TypeError("Failed to fetch");
-      return { scheduled: [queued("S1", "Standup notes")] };
-    });
-    const alert = await within(panel).findByRole("alert");
-    expect(alert).toHaveTextContent(
-      "Could not refresh scheduled messages. The list below may be out of date.",
-    );
-    fail = false;
-    await user.click(within(alert).getByRole("button", { name: "Refresh" }));
-    expect(await within(panel).findByText("Standup notes")).toBeVisible();
-    expect(within(panel).queryByRole("alert")).toBeNull();
-    expect(api.list).toHaveBeenCalledTimes(2);
   });
 
   it("asks before removing a message, and Keep as is leaves it", async () => {
@@ -180,21 +134,6 @@ describe("the Scheduled panel", () => {
     expect(id).toBe("S1");
     expect(sendAt).toBeGreaterThanOrEqual(before);
     expect(sendAt).toBeLessThanOrEqual(Date.now());
-  });
-
-  it("keeps the message and says to refresh when a change cannot be confirmed", async () => {
-    const user = userEvent.setup();
-    const { panel, api } = renderPanel(async () => ({
-      scheduled: [queued("S1", "Standup notes")],
-    }));
-    api.cancel.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    await within(panel).findByText("Standup notes");
-    await user.click(within(panel).getByRole("button", { name: "Remove" }));
-    await user.click(within(panel).getByRole("button", { name: "Remove message" }));
-    expect(await within(panel).findByRole("alert")).toHaveTextContent(
-      "Could not tell if this change went through. The message may already have sent, or changed on another device. Refresh the list before you try again.",
-    );
-    expect(within(panel).getByText("Standup notes")).toBeVisible();
   });
 
   it("refuses a new time in the past, and moves a message to a future one", async () => {

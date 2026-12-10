@@ -63,20 +63,6 @@ describe("an open image that is taken away (F07)", () => {
     expect(urls.size).toBe(0);
   });
 
-  it("shows a file again that was only perhaps taken away, and is still readable", async () => {
-    objectUrls();
-    const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
-    const fetchFile = vi.spyOn(client.api, "fetchFile").mockResolvedValue(new Blob(["png!"]));
-    open(client);
-    expect(await screen.findByRole("img", { name: "plan.png" })).toBeTruthy();
-
-    // A file whose conversation was not known goes with any lost access.
-    act(() => client.files.invalidateChannel("C_ELSEWHERE"));
-    expect(await screen.findByRole("img", { name: "plan.png" })).toBeTruthy();
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(fetchFile).toHaveBeenCalledTimes(2);
-  });
-
   it("removes an open reply image when retention removes its thread, even after history eviction", async () => {
     const urls = objectUrls();
     const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");

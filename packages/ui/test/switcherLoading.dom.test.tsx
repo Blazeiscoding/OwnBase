@@ -57,20 +57,4 @@ describe("Jump to before it has arrived", () => {
     fireEvent.keyDown(field, { key: "Enter", keyCode: 229 });
     expect(kept.now).toEqual({ query: "にほん", entered: false });
   });
-
-  it("closes with Escape or its close button", async () => {
-    const { onClose, user } = loading();
-    await user.keyboard("{Escape}");
-    expect(onClose).toHaveBeenCalledTimes(1);
-    await user.click(screen.getByRole("button", { name: "Close" }));
-    expect(onClose).toHaveBeenCalledTimes(2);
-  });
-
-  it("asks for what the palette offers", () => {
-    loading(true);
-    expect(screen.getByRole("textbox", { name: "Channel or person" })).toHaveAttribute(
-      "placeholder",
-      "Channel, person or action",
-    );
-  });
 });

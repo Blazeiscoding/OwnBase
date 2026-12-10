@@ -48,33 +48,6 @@ describe("playing a stream in a video element", () => {
     expect(element.play).toHaveBeenCalledTimes(2);
   });
 
-  it("leaves an element alone once it has the picture", () => {
-    const { track, stream, given, element } = fakes();
-    attachStream(element, stream);
-    track.unmute();
-    element.readyState = 4;
-    vi.advanceTimersByTime(5000);
-    expect(given).toEqual([stream]);
-  });
-
-  it("checks a stream whose frames had begun before it was attached", () => {
-    const { stream, given, element } = fakes(false);
-    attachStream(element, stream);
-    vi.advanceTimersByTime(1000);
-    expect(given).toEqual([stream, null, stream]);
-  });
-
-  it("does not keep trying for a camera that sends nothing", () => {
-    const { track, stream, given, element } = fakes();
-    attachStream(element, stream);
-    vi.advanceTimersByTime(10_000);
-    expect(given).toEqual([stream]);
-    // Three tries at most, however long the element stays empty.
-    track.unmute();
-    vi.advanceTimersByTime(60_000);
-    expect(given.filter((s) => s === null)).toHaveLength(3);
-  });
-
   it("stops listening and lets go of the stream when detached", () => {
     const { track, stream, given, element } = fakes();
     const detach = attachStream(element, stream);

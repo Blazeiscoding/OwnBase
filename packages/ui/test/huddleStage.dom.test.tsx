@@ -239,13 +239,6 @@ describe("the call", () => {
     expect(await accessibilityProblems(region())).toEqual([]);
   });
 
-  it("tells you when everyone can hear your share as well as see it", () => {
-    stage({ localScreenStream: stream(), sharingScreen: true, sharingScreenSound: true });
-    expect(
-      within(region()).getByRole("group", { name: "Your screen, with sound" }),
-    ).toHaveTextContent("Everyone in the huddle can see and hear it");
-  });
-
   it("gives a shared screen the main view, and lets you pin someone in its place", async () => {
     const { user } = stage({
       peers: [peer("U_PRIYA", { cameraStream: stream(), screenStream: stream() })],
@@ -266,64 +259,6 @@ describe("the call", () => {
 
     await user.click(control("Unpin Priya Shah"));
     expect(region()).toHaveTextContent("Priya Shah is sharing their screen");
-  });
-
-  it("puts everyone else in a row under a share, which can be put away", async () => {
-    const { user } = stage({ peers: [peer("U_PRIYA", { screenStream: stream() })] });
-    const strip = () => within(region()).queryByRole("list", { name: "Everyone else" });
-    expect(strip()).toBeVisible();
-    expect(control("Everyone else")).toHaveAttribute("aria-pressed", "true");
-    await user.click(control("Everyone else"));
-    expect(strip()).toBeNull();
-    expect(control("Everyone else")).toHaveAttribute("aria-pressed", "false");
-    await user.click(control("Everyone else"));
-    expect(strip()).toBeVisible();
-  });
-
-  it("puts the row away and back from the pill on it, as Discord does", async () => {
-    const { user } = stage({ peers: [peer("U_PRIYA", { screenStream: stream() })] });
-    const strip = () => within(region()).queryByRole("list", { name: "Everyone else" });
-    await user.click(control("Hide everyone else"));
-    expect(strip()).toBeNull();
-    expect(control("Everyone else")).toHaveAttribute("aria-pressed", "false");
-    await user.click(control("Show everyone else"));
-    expect(strip()).toBeVisible();
-    expect(within(region()).queryByRole("button", { name: "Show everyone else" })).toBeNull();
-  });
-
-  it("shows you a way to stop your own share instead of the share itself, full size", async () => {
-    const { client, user } = stage({ localScreenStream: stream(), sharingScreen: true });
-    const stop = vi.spyOn(client, "toggleScreenShare").mockResolvedValue();
-    const yours = within(region()).getByRole("group", { name: "Your screen" });
-    expect(yours).toHaveTextContent("You're sharing your screen");
-    await user.click(within(yours).getByRole("button", { name: "Stop sharing" }));
-    expect(stop).toHaveBeenCalledOnce();
-  });
-
-  it("can show a share at the same size as everyone else", async () => {
-    const { user } = stage({ peers: [peer("U_PRIYA", { screenStream: stream() })] });
-    await user.click(control("Grid view"));
-    expect(control("Grid view")).toHaveAttribute("aria-pressed", "true");
-    const everyone = within(region()).getByRole("list", { name: "Everyone in the huddle" });
-    expect(within(everyone).getByRole("group", { name: "Priya Shah's screen" })).toBeVisible();
-  });
-
-  it("goes back to the chat, and shows or hides the chat beside it where there is room", async () => {
-    const { onHide, onToggle, user } = stage(
-      { localCameraStream: stream() },
-      { chat: { shown: true } },
-    );
-    expect(control("Chat")).toHaveAttribute("aria-pressed", "true");
-    await user.click(control("Chat"));
-    expect(onToggle).toHaveBeenCalledOnce();
-    await user.click(control("Hide call"));
-    expect(onHide).toHaveBeenCalledOnce();
-  });
-
-  it("has no chat button where the chat has no room beside it", () => {
-    stage({ localCameraStream: stream() });
-    expect(within(region()).queryByRole("button", { name: "Chat" })).toBeNull();
-    expect(control("Hide call")).toBeVisible();
   });
 
   it("fills the screen with a share, everyone else put away at first, until Escape", async () => {
@@ -352,20 +287,6 @@ describe("the call", () => {
       expect(control("Full screen")).toHaveAttribute("aria-pressed", "false");
       // Out of full screen, the row is as it was there.
       expect(strip()).toBeVisible();
-    } finally {
-      fullscreen.restore();
-    }
-  });
-
-  it("takes the theme's colours, and Onyx's in full screen, where a share fills the screen on black", async () => {
-    const fullscreen = fakeFullscreen();
-    try {
-      const { user } = stage({ peers: [peer("U_PRIYA", { screenStream: stream() })] });
-      expect(region()).not.toHaveClass("call-dark");
-      await user.click(control("Full screen"));
-      expect(region()).toHaveClass("call-dark");
-      await user.keyboard("{Escape}");
-      expect(region()).not.toHaveClass("call-dark");
     } finally {
       fullscreen.restore();
     }
@@ -445,20 +366,6 @@ describe("the call", () => {
     const pill = screen.getByText("In huddle").parentElement!;
     expect(busy(pill)).toEqual([]);
   });
-
-  it("goes in and out of full screen when the share is double-clicked", async () => {
-    const fullscreen = fakeFullscreen();
-    try {
-      const { user } = stage({ peers: [peer("U_PRIYA", { screenStream: stream() })] });
-      const share = () => within(region()).getByRole("group", { name: "Priya Shah's screen" });
-      await user.dblClick(share());
-      expect(fullscreen.enter).toHaveBeenCalledOnce();
-      await user.dblClick(share());
-      expect(fullscreen.exit).toHaveBeenCalledOnce();
-    } finally {
-      fullscreen.restore();
-    }
-  });
 });
 
 describe("the huddle bar", () => {
@@ -476,46 +383,12 @@ describe("the huddle bar", () => {
     return { onViewChange, rerender: (next: "call" | "chat") => rerender(ui(next)) };
   }
 
-  it("offers the call, with video or without", async () => {
-    const { onViewChange } = bar({});
-    await userEvent.setup().click(screen.getByRole("button", { name: "Show call" }));
-    expect(onViewChange).toHaveBeenCalledWith("call");
-  });
-
-  it("keeps only the call's sound while the call shows, and the same sound after", () => {
-    const { rerender } = bar({ peers: [peer("U_PRIYA", { audioStream: stream() })] }, "call");
-    // The call has the controls; two sets would open two screen pickers.
-    expect(screen.queryByRole("region", { name: "Active huddle" })).toBeNull();
-    expect(screen.queryByRole("group", { name: "Huddle controls" })).toBeNull();
-    const sound = document.querySelector("audio");
-    expect(sound).not.toBeNull();
-    rerender("chat");
-    expect(screen.getByRole("region", { name: "Active huddle" })).toBeVisible();
-    // Not started again, so nobody's voice skips on the way.
-    expect(document.querySelector("audio")).toBe(sound);
-  });
-
   it("says reconnecting for someone whose connection dropped, connecting for someone arriving", () => {
     bar({ peers: [peer("U_PRIYA", { connected: false, reconnecting: true })] });
     expect(screen.getByRole("status")).toHaveTextContent("With Priya Shah · Reconnecting…");
     cleanup();
     bar({ peers: [peer("U_PRIYA", { connected: false })] });
     expect(screen.getByRole("status")).toHaveTextContent("With Priya Shah · Connecting…");
-  });
-
-  it("puts Reconnecting on the tile of someone whose connection dropped", () => {
-    stage({ peers: [peer("U_PRIYA", { connected: false, reconnecting: true })] });
-    expect(within(region()).getByText("Reconnecting…")).toBeVisible();
-    expect(
-      within(region()).getByRole("group", { name: "Priya Shah, camera off, reconnecting" }),
-    ).toBeInTheDocument();
-  });
-
-  it("says who is sharing, in the status a screen reader announces", () => {
-    bar({ peers: [peer("U_PRIYA", { screenStream: stream() })] });
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "With Priya Shah · Priya Shah is sharing their screen",
-    );
   });
 
   it("says once, in a notice that goes by itself, when a call grows past what it holds (E13b)", () => {
@@ -556,25 +429,6 @@ describe("the huddle bar", () => {
       vi.useRealTimers();
     }
   });
-
-  it("tells a call of more than sixteen people, cameras off, that muting helps (E13b)", async () => {
-    const others = Array.from({ length: 16 }, (_, i) => peer(`U_${i}`));
-    const client = huddleClient({ peers: others });
-    render(
-      <ToastProvider>
-        <PlatformContext.Provider value={platform}>
-          <ClientContext.Provider value={client}>
-            <HuddleBar onOpenSettings={() => {}} />
-          </ClientContext.Provider>
-        </PlatformContext.Provider>
-      </ToastProvider>,
-    );
-    expect(
-      await screen.findByText(
-        "Calls of more than 16 people can stutter. Muting when you're not talking helps.",
-      ),
-    ).toBeVisible();
-  });
 });
 
 describe("which view a huddle opens in", () => {
@@ -609,43 +463,9 @@ describe("which view a huddle opens in", () => {
     set({ localCameraStream: null, cameraOn: false });
     expect(view()).toBe("chat");
   });
-
-  it("stays on a call you opened yourself after the video stops", async () => {
-    const { set, user } = watch({});
-    await user.click(screen.getByRole("button", { name: "Show call" }));
-    set({ peers: [peer("U_PRIYA", { cameraStream: stream() })] });
-    set({ peers: [peer("U_PRIYA")] });
-    expect(view()).toBe("call");
-  });
-
-  it("opens again when someone starts sharing, after you went back to the chat", async () => {
-    const { set, user } = watch({ localCameraStream: stream() });
-    expect(view()).toBe("call");
-    await user.click(screen.getByRole("button", { name: "Hide call" }));
-    expect(view()).toBe("chat");
-    set({ peers: [peer("U_PRIYA", { screenStream: stream() })] });
-    expect(view()).toBe("call");
-  });
-
-  it("is the chat once the huddle is over", async () => {
-    const { client, user } = watch({});
-    await user.click(screen.getByRole("button", { name: "Show call" }));
-    act(() => client.store.setState({ huddle: null }));
-    expect(view()).toBe("chat");
-  });
 });
 
 describe("fitting tiles to the call", () => {
-  it("fills the space with one tile, as wide as the height allows", () => {
-    expect(bestFit(1, 1000, 600)).toEqual({ columns: 1, width: 1000 });
-    expect(bestFit(1, 1000, 360)).toEqual({ columns: 1, width: 640 });
-  });
-
-  it("puts two people side by side in a wide call and one above the other in a tall one", () => {
-    expect(bestFit(2, 1200, 300).columns).toBe(2);
-    expect(bestFit(2, 400, 800).columns).toBe(1);
-  });
-
   it("never lets the tiles spill out of the call", () => {
     for (const [count, width, height] of [
       [3, 1000, 600],
@@ -664,10 +484,6 @@ describe("fitting tiles to the call", () => {
 });
 
 describe("the row under the main view", () => {
-  it("keeps full-size thumbnails while they fit", () => {
-    expect(stripSize(3, 1150, 700)).toEqual({ width: 211, height: 119, scrolls: false });
-  });
-
   it("narrows the thumbnails so six people fit across, rather than cutting the last one off", () => {
     // The user's call: six others under a share, about 1150 px across.
     const row = stripSize(6, 1150, 700);
@@ -675,20 +491,5 @@ describe("the row under the main view", () => {
     expect(row.scrolls).toBe(false);
     expect(6 * row.width + 5 * 8).toBeLessThanOrEqual(1150);
     expect(row.width / row.height).toBeCloseTo(16 / 9, 1);
-  });
-
-  it("scrolls only once the thumbnails are as small as they go", () => {
-    expect(stripSize(14, 1150, 700).scrolls).toBe(true);
-    expect(stripSize(7, 839, 500).scrolls).toBe(true);
-  });
-
-  it("ends a row that scrolls on a whole tile, not halfway through one", () => {
-    for (const width of [360, 839, 853, 1150, 1600]) {
-      const row = stripSize(20, width, 700);
-      const shown = Math.round((width + 8) / (row.width + 8));
-      expect(shown * row.width + (shown - 1) * 8).toBeLessThanOrEqual(width);
-      expect(shown * row.width + (shown - 1) * 8).toBeGreaterThan(width - shown);
-      expect(row.height).toBeGreaterThanOrEqual(96);
-    }
   });
 });

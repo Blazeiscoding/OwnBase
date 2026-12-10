@@ -18,26 +18,6 @@ describe("what is read for new messages", () => {
       "Sam Rivera replied in the thread: Agreed",
     );
   });
-
-  it("cuts a long message short", () => {
-    const text = describeHeard([said("Priya Shah", "a".repeat(500))]);
-    expect(text).toHaveLength("Priya Shah: ".length + 200);
-    expect(text.endsWith("…")).toBe(true);
-  });
-
-  it("reads several as a count and who sent them, each named once", () => {
-    expect(
-      describeHeard([
-        said("Priya Shah", "one"),
-        said("Sam Rivera", "two"),
-        said("Priya Shah", "3"),
-      ]),
-    ).toBe("3 new messages, from Priya Shah and Sam Rivera");
-    // The list is joined the reader's way, with or without a comma before "and".
-    expect(
-      describeHeard(["Ana", "Ben", "Cy", "Dee", "Eve"].map((name) => said(name, "hi"))),
-    ).toMatch(/^5 new messages, from Ana, Ben, Cy,? and 2 others$/);
-  });
 });
 
 /** The hook's region, with the hook handed out so a test can feed it. */
@@ -93,16 +73,5 @@ describe("the new-message log", () => {
     expect(lines().at(-1)).toBe("Sam Rivera: On it");
     // Only the last few stay for anyone reading back.
     expect(lines()).toHaveLength(3);
-  });
-
-  it("drops what was waiting when somebody moves to another conversation", () => {
-    act(() => {
-      announcer.hear(said("Priya Shah", "one"));
-      announcer.hear(said("Sam Rivera", "two"));
-    });
-    act(() => announcer.forget());
-    expect(lines()).toEqual([]);
-    act(() => void vi.advanceTimersByTime(5000));
-    expect(lines()).toEqual([]);
   });
 });

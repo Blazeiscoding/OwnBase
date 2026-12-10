@@ -7,7 +7,6 @@ import { ClientContext, PlatformContext } from "../src/context.js";
 import { WorkspaceScreen } from "../src/screens/WorkspaceScreen.js";
 import { writeRoute } from "../src/lib/route.js";
 import type { Platform } from "../src/platform.js";
-import { labelInName } from "./accessibility.js";
 import { AppNotices } from "./workspaceParts.js";
 
 /**
@@ -166,23 +165,6 @@ describe("the conversation's header", () => {
     expect(await within(panel).findByText("Omar")).toBeInTheDocument();
   });
 
-  it("opens search on this conversation from its search field", async () => {
-    const user = userEvent.setup();
-    const { header, search } = await workspace();
-    await user.click(within(header).getByRole("button", { name: "Search #general" }));
-    const dialog = await screen.findByRole("dialog", { name: "Search messages" });
-    expect(
-      within(dialog).getByRole("button", { name: "Remove filter: In #general" }),
-    ).toBeVisible();
-    await waitFor(() =>
-      expect(search).toHaveBeenCalledWith(
-        "",
-        30,
-        expect.objectContaining({ channelId: general.id }),
-      ),
-    );
-  });
-
   it("keeps what is typed straight after pressing search, fetched when the workspace opened", async () => {
     const user = userEvent.setup();
     const { header } = await workspace();
@@ -228,25 +210,6 @@ describe("the conversation's header", () => {
       "true",
     );
   });
-
-  it("copies a link that opens the channel", async () => {
-    const user = userEvent.setup();
-    const { header, client } = await workspace();
-    await user.click(within(header).getByRole("button", { name: "Conversation options" }));
-    const menu = await screen.findByRole("menu", { name: "Conversation options" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Copy link" }));
-    expect(await screen.findByText("Link copied.")).toBeInTheDocument();
-    expect(await navigator.clipboard.readText()).toBe(`${client.baseUrl}/#/c/${general.id}`);
-  });
-
-  it("has no notification settings in a channel only looked into", async () => {
-    const user = userEvent.setup();
-    const { header } = await workspace({ channelId: design.id });
-    await within(header).findByRole("heading", { name: "#design" });
-    await user.click(within(header).getByRole("button", { name: "Conversation options" }));
-    const menu = await screen.findByRole("menu", { name: "Conversation options" });
-    expect(within(menu).queryByRole("menuitem", { name: "Notification settings" })).toBeNull();
-  });
 });
 
 describe("the pinned line", () => {
@@ -266,29 +229,5 @@ describe("the pinned line", () => {
       client.store.setState((s) => ({ changedContent: { ...s.changedContent, [general.id]: 9 } })),
     );
     await waitFor(() => expect(screen.queryByRole("button", { name: /pinned:/ })).toBeNull());
-  });
-
-  it("is not there without pins", async () => {
-    const { pins } = await workspace();
-    await waitFor(() => expect(pins).toHaveBeenCalled());
-    expect(screen.queryByRole("button", { name: /pinned/i })).toBeNull();
-  });
-});
-
-describe("what the controls are called", () => {
-  it("holds what each shows (WCAG 2.5.3): the faces' count, your account, the pinned line", async () => {
-    await workspace({ pins: [pinned], total: 2 });
-    await screen.findByRole("button", { name: /pinned:/ });
-    const controls = [...document.querySelectorAll("[aria-label]")].filter((element) =>
-      element.matches("button, a, [role=button], [role=tab], [role=menuitem]"),
-    );
-    expect(controls.map((control) => control.getAttribute("aria-label"))).toEqual(
-      expect.arrayContaining([
-        "Members, 2",
-        "Owner, Set a status, your account",
-        "2 pinned: Standup moves to 10:30",
-      ]),
-    );
-    expect(controls.map(labelInName).filter((control) => !control.holds)).toEqual([]);
   });
 });

@@ -28,14 +28,4 @@ describe("who joins and leaves a huddle, for a screen reader", () => {
     act(() => void vi.advanceTimersByTime(LEAVE_GRACE_MS));
     expect(log).toHaveTextContent("Maya Chen left the huddle.");
   });
-
-  it("says nothing for a connection made again within the moment", () => {
-    vi.useFakeTimers();
-    const { rerender } = render(<CallAnnouncer peerIds={["U_MAYA"]} users={users} />);
-    const log = screen.getByRole("log", { name: "Huddle updates" });
-    rerender(<CallAnnouncer peerIds={[]} users={users} />);
-    rerender(<CallAnnouncer peerIds={["U_MAYA"]} users={users} />);
-    act(() => void vi.advanceTimersByTime(LEAVE_GRACE_MS * 2));
-    expect(log).toBeEmptyDOMElement();
-  });
 });

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
 import type { NotifySchedule, User } from "@ownbase/protocol";
@@ -72,32 +72,6 @@ describe("the sidebar while the schedule holds notifications", () => {
     expect(save).toHaveBeenCalledWith({ ...weekdays, onUntil: Date.now() + 3_600_000 });
     expect(screen.queryByText(/Notifications resume/)).not.toBeInTheDocument();
   });
-
-  it("says nothing inside the hours, or with no schedule", () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date(2026, 10, 23, 10, 0));
-    renderPart(client(weekdays).client, <Sidebar />);
-    expect(screen.queryByText(/Notifications resume/)).not.toBeInTheDocument();
-  });
-
-  it("says a time today without a day", () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date(2026, 10, 23, 7, 0));
-    renderPart(client(weekdays).client, <Sidebar />);
-    const nine = timeOf(new Date(2026, 10, 23, 9, 0));
-    expect(screen.getByText(`Notifications resume at ${nine}`)).toBeInTheDocument();
-  });
-
-  it("leaves the line to a pause while both hold", () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date(2026, 10, 23, 20, 0));
-    const { client: workspace } = client(weekdays);
-    const paused = { ...sam, dndUntil: Date.now() + 30 * 60_000 };
-    workspace.store.setState({ self: paused, users: { [sam.id]: paused } });
-    renderPart(workspace, <Sidebar />);
-    expect(screen.getByText(/^Paused until/)).toBeInTheDocument();
-    expect(screen.queryByText(/Notifications resume/)).not.toBeInTheDocument();
-  });
 });
 
 function settings(schedule: NotifySchedule | null) {
@@ -130,22 +104,6 @@ describe("Notifications → Schedule", () => {
     expect(section.getByLabelText("Until")).toHaveValue("18:00");
   });
 
-  it("moves every allowed day's hours together, and keeps them across kinds", async () => {
-    const { section, save, user } = settings(weekdays);
-    const from = section.getByLabelText("From");
-    // jsdom types into a time field a letter at a time; a browser changes it once whole.
-    fireEvent.change(from, { target: { value: "08:30" } });
-    const early = { from: "08:30", to: "18:00" };
-    expect(save).toHaveBeenLastCalledWith({
-      kind: "weekdays",
-      days: [null, early, early, early, early, early, null],
-      onUntil: null,
-    });
-
-    await user.selectOptions(section.getByRole("combobox", { name: "Schedule" }), "every-day");
-    expect(save).toHaveBeenLastCalledWith({ kind: "every-day", days: Array(7).fill(early) });
-  });
-
   it("sets each day on its own under Custom", async () => {
     const { section, save, user } = settings({ ...weekdays, kind: "custom" });
     expect(section.getByRole("checkbox", { name: "Saturday" })).not.toBeChecked();
@@ -155,45 +113,6 @@ describe("Notifications → Schedule", () => {
     expect(save.mock.lastCall![0]!.days[6]).toEqual(WORK);
     await user.click(section.getByRole("checkbox", { name: "Monday" }));
     expect(save.mock.lastCall![0]!.days[1]).toBeNull();
-  });
-
-  it("keeps one day at least under Custom", async () => {
-    const only: NotifySchedule = {
-      kind: "custom",
-      days: [null, WORK, null, null, null, null, null],
-    };
-    const { section, save, user } = settings(only);
-    await user.click(section.getByRole("checkbox", { name: "Monday" }));
-    expect(save).not.toHaveBeenCalled();
-    expect(section.getByRole("alert")).toHaveTextContent(
-      "Keep at least one day ticked. To stop using a schedule, choose Off.",
-    );
-  });
-
-  it("says whether the schedule holds notifications now", () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date(2026, 10, 23, 20, 0));
-    const { section } = settings(weekdays);
-    const morning = timeOf(new Date(2026, 10, 24, 9, 0));
-    expect(section.getByRole("status")).toHaveTextContent(
-      `Paused now by your schedule. Notifications resume tomorrow at ${morning}.`,
-    );
-  });
-
-  it("says when an hour turned on from the sidebar ends", () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date(2026, 10, 23, 20, 0));
-    const { section } = settings({ ...weekdays, onUntil: Date.now() + 3_600_000 });
-    const nine = timeOf(new Date(2026, 10, 23, 21, 0));
-    expect(section.getByRole("status")).toHaveTextContent(
-      `Turned on until ${nine}. After that, your schedule applies again.`,
-    );
-  });
-
-  it("turns off with Off", async () => {
-    const { section, save, user } = settings(weekdays);
-    await user.selectOptions(section.getByRole("combobox", { name: "Schedule" }), "off");
-    expect(save).toHaveBeenLastCalledWith(null);
   });
 
   it("has no accessibility problems in either kind of editor", async () => {

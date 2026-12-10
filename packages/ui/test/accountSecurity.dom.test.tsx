@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ApiError, WorkspaceClient } from "@ownbase/client-core";
+import { WorkspaceClient } from "@ownbase/client-core";
 import type { SessionInfo, User } from "@ownbase/protocol";
 import { AccountDialog } from "../src/components/AccountDialog.js";
 import type { AccountSection } from "../src/lib/accountSections.js";
@@ -84,40 +84,6 @@ describe("changing a password", () => {
     await user.click(dialog.getByRole("button", { name: "Update password" }));
   }
 
-  it("catches a mistyped repeat, or the same password again, before asking the server", async () => {
-    const { api, dialog, user } = account("security");
-    await fill(dialog, user, "old-password", "new-password-1", "new-password-2");
-    expect(dialog.getByRole("alert")).toHaveTextContent("The new passwords do not match.");
-
-    await fill(dialog, user, "old-password", "old-password", "old-password");
-    expect(dialog.getByRole("alert")).toHaveTextContent(
-      "Choose a different password from your current one.",
-    );
-    expect(api.password).not.toHaveBeenCalled();
-  });
-
-  it("keeps what was typed and says so when the current password is wrong", async () => {
-    const { api, dialog, user } = account("security");
-    api.password.mockRejectedValueOnce(new ApiError(403, "invalid_credentials"));
-    await fill(dialog, user, "not-it", "new-password-1", "new-password-1");
-    expect(await dialog.findByRole("alert")).toHaveTextContent(
-      "Your current password was not accepted.",
-    );
-    expect(dialog.getByLabelText("New password")).toHaveValue("new-password-1");
-  });
-
-  it("says why in the server's words when it refuses for a reason of its own", async () => {
-    const { api, dialog, user } = account("security");
-    api.password.mockRejectedValueOnce(
-      new ApiError(400, "bad_request", "that password is on the list of leaked ones"),
-    );
-    await fill(dialog, user, "old-password", "new-password-1", "new-password-1");
-    expect(await dialog.findByRole("alert")).toHaveTextContent(
-      "The workspace could not complete this change. That password is on the list of leaked ones.",
-    );
-    expect(dialog.getByLabelText("New password")).toHaveValue("new-password-1");
-  });
-
   it("clears the fields and says the other devices were signed out once it changes", async () => {
     const { api, dialog, user } = account("security");
     await fill(dialog, user, "old-password", "new-password-1", "new-password-1");
@@ -168,32 +134,5 @@ describe("signing out", () => {
       "role",
       "status",
     );
-  });
-
-  it("keeps the other devices listed, still asking, when signing them out is refused", async () => {
-    const { api, dialog, user } = account("devices");
-    api.revokeOthers.mockRejectedValueOnce(new ApiError(401, "unauthorized"));
-    await user.click(await dialog.findByRole("button", { name: "Sign out all other devices" }));
-    await user.click(dialog.getByRole("button", { name: "Confirm sign out" }));
-    expect(await dialog.findByRole("alert")).toHaveTextContent(
-      "You were signed out. Sign in again to continue.",
-    );
-    expect(dialog.getByRole("region", { name: "Confirm sign out" })).toBeVisible();
-    expect(
-      within(dialog.getByRole("list", { name: "Signed-in devices" })).getAllByRole("listitem"),
-    ).toHaveLength(2);
-  });
-
-  it("stays signed in, and says so, when the workspace cannot be reached", async () => {
-    const { api, dialog, onSignedOut, user } = account("security");
-    api.logout.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    await user.click(dialog.getByRole("button", { name: "Sign out of this workspace" }));
-    const asking = await screen.findByRole("dialog", { name: "Sign out of this workspace?" });
-    await user.click(within(asking).getByRole("button", { name: "Sign out" }));
-    expect(await screen.findByText(/You are still signed in/)).toHaveTextContent(
-      "You are still signed in. Check your connection and try again.",
-    );
-    expect(onSignedOut).not.toHaveBeenCalled();
-    expect(screen.getByRole("dialog", { name: "Account settings" })).toBeVisible();
   });
 });

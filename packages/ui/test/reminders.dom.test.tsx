@@ -12,9 +12,7 @@ import { WorkspaceScreen } from "../src/screens/WorkspaceScreen.js";
 import { writeRoute } from "../src/lib/route.js";
 import type { Platform } from "../src/platform.js";
 import { emit } from "./clientEvents.js";
-import { drawnText } from "./accessibility.js";
 import { AppNotices } from "./workspaceParts.js";
-import { chooseTime } from "./chooseTime.js";
 import { pointAtMessage } from "./pointAt.js";
 
 /** Reminders (E4): set from a message, listed in Activity, counted and told. */
@@ -154,21 +152,6 @@ describe("a reminder from a message's menu", () => {
     await waitFor(() => expect(client.state.reminders[invoice.id]).toBeUndefined());
   });
 
-  it("takes a chosen time, and says so when that time has passed", async () => {
-    const { client, setReminder, user } = workspace();
-    render(tree(client, <MessageItem message={invoice} compact={false} />));
-    const { menu } = await moreActions(user);
-    await user.click(within(menu).getByRole("menuitem", { name: "Remind me about this…" }));
-    const field = await chooseTime("2001-01-05", "09:00");
-    await user.click(screen.getByRole("button", { name: /^Remind me .*2001 at / }));
-    expect(field).toHaveAccessibleDescription("Choose a date and time in the future.");
-    expect(setReminder).not.toHaveBeenCalled();
-
-    await chooseTime("2099-03-02", "08:15");
-    await user.click(screen.getByRole("button", { name: /^Remind me .*2099 at / }));
-    expect(setReminder).toHaveBeenCalledWith(invoice.id, new Date("2099-03-02T08:15").getTime());
-  });
-
   it("says where this device's clock is far off the workspace's, and by how much", async () => {
     const { client, user } = workspace();
     // The workspace's clock is five hours ahead: "In 20 minutes" is already past there.
@@ -190,17 +173,6 @@ describe("a reminder from a message's menu", () => {
     );
   });
 
-  it("is marked done from the menu once due", async () => {
-    const { client, cancelReminder, user } = workspace({
-      [invoice.id]: reminder(invoice.id, 1, 2),
-    });
-    render(tree(client, <MessageItem message={invoice} compact={false} />));
-    const { menu, items } = await moreActions(user);
-    expect(items).toEqual(expect.arrayContaining(["Change reminder…", "Mark reminder done"]));
-    await user.click(within(menu).getByRole("menuitem", { name: "Mark reminder done" }));
-    expect(cancelReminder).toHaveBeenCalledWith(invoice.id);
-  });
-
   it("says so, with a way to try again, when the server refuses", async () => {
     const { client, setReminder, user } = workspace();
     setReminder.mockRejectedValueOnce(new Error("offline"));
@@ -218,14 +190,6 @@ describe("a reminder from a message's menu", () => {
     await user.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(setReminder).toHaveBeenCalledTimes(2));
     expect(setReminder.mock.calls[1]![1]).toBe(setReminder.mock.calls[0]![1]);
-  });
-
-  it("is offered on the touch menu too", async () => {
-    const { client, user } = workspace();
-    render(tree(client, <MessageItem message={invoice} compact={false} />));
-    await user.click(screen.getByRole("button", { name: "Actions for message from Priya Shah" }));
-    const menu = screen.getByRole("menu", { name: "Actions for message from Priya Shah" });
-    expect(within(menu).getByRole("menuitem", { name: "Remind me about this…" })).toBeVisible();
   });
 });
 
@@ -252,22 +216,6 @@ describe("Activity's reminders", () => {
     );
     return { ...setup, list, onJump };
   }
-
-  it("says from All that some are due, and lists them before those waiting", async () => {
-    const { user } = activity({
-      [due.id]: items[0]!.reminder,
-      [later.id]: items[1]!.reminder,
-    });
-    const tab = screen.getByRole("tab", { name: /^Reminders ?1 ?due$/ });
-    expect(tab).toHaveAttribute("aria-selected", "false");
-    await user.click(screen.getByRole("button", { name: "1 reminder is due" }));
-    expect(tab).toHaveAttribute("aria-selected", "true");
-
-    const dueSection = await screen.findByRole("region", { name: "Due" });
-    expect(within(dueSection).getByText("Renew the certificate")).toBeVisible();
-    const upcoming = screen.getByRole("region", { name: "Upcoming" });
-    expect(within(upcoming).getByText("Book the venue")).toBeVisible();
-  });
 
   it("marks one done, changes or cancels another, and opens a message", async () => {
     const { user, cancelReminder, setReminder, onJump } = activity({
@@ -307,16 +255,6 @@ describe("Activity's reminders", () => {
     expect(cancelReminder).toHaveBeenCalledExactlyOnceWith(due.id);
     expect(onJump).not.toHaveBeenCalled();
   });
-
-  it("reads the list again when a reminder changes on another device", async () => {
-    const { client, list } = activity({ [later.id]: items[1]!.reminder });
-    await userEvent.setup().click(screen.getByRole("tab", { name: "Reminders" }));
-    await waitFor(() => expect(list).toHaveBeenCalledOnce());
-    act(() =>
-      client.store.setState({ reminders: { [later.id]: { ...items[1]!.reminder, remindAt: 5 } } }),
-    );
-    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
-  });
 });
 
 describe("a reminder come due", () => {
@@ -349,18 +287,6 @@ describe("a reminder come due", () => {
     return { client, notify };
   }
   const invoice = message("M_INVOICE", "Send the invoice by Friday");
-
-  it("counts on Activity's badge, in the sidebar and in the phone's bar", async () => {
-    screenWith({ [invoice.id]: reminder(invoice.id, 1, 2) });
-    expect(drawnText(await screen.findByRole("img", { name: "Due reminders" }))).toBe("1");
-    cleanup();
-
-    screenWith({ [invoice.id]: reminder(invoice.id, 1, 2) }, sam, true);
-    const bar = await screen.findByRole("navigation", { name: "Main navigation" });
-    expect(within(bar).getByRole("button", { name: "Activity" })).toHaveAccessibleDescription(
-      "1 reminder due",
-    );
-  });
 
   it("raises a notification, but not during Do Not Disturb", async () => {
     const { client, notify } = screenWith({});

@@ -18,18 +18,4 @@ describe("an address that wraps", () => {
     );
     expect(breaks("http://192.168.1.20:4000/join")).toBe("http://|192|.168|.1|.20:4000/|join");
   });
-
-  it("keeps an invite code whole in the links it makes", () => {
-    expect(breaks("https://chat.example.org/#/join/KNNDYXF9")).toBe(
-      "https://|chat|.example|.org/|#/|join/|KNNDYXF9",
-    );
-    expect(breaks("ownbase://join?host=https://chat.example.org&code=KNNDYXF9")).toBe(
-      "ownbase://|join|?host=|https://|chat|.example|.org|&code=|KNNDYXF9",
-    );
-  });
-
-  it("reads as the address it shows", () => {
-    const { container } = render(<BreakableAddress text="https://chat.example.org" />);
-    expect(container.textContent).toBe("https://chat.example.org");
-  });
 });

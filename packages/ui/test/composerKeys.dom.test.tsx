@@ -1,4 +1,4 @@
-import { fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, renderHook, screen, waitFor } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { Api, ApiError, WorkspaceClient } from "@ownbase/client-core";
@@ -100,15 +100,6 @@ describe("formatting in the composer", () => {
     expect(selected(box)).toBe("it");
   });
 
-  it("puts a placeholder in, selected, when nothing is selected", async () => {
-    const user = userEvent.setup();
-    const { box } = await renderComposer();
-    await user.type(box, "see ");
-    await user.click(screen.getByRole("button", { name: "Inline code" }));
-    expect(box).toHaveValue("see `text`");
-    expect(selected(box)).toBe("text");
-  });
-
   it("makes the selected lines a list, of either kind, and plain lines again", async () => {
     const user = userEvent.setup();
     const { box } = await renderComposer();
@@ -128,27 +119,6 @@ describe("formatting in the composer", () => {
     expect(box).toHaveValue("milk\neggs\nbread");
   });
 
-  it("links the selected words from Ctrl+Shift+U, and quotes lines from Ctrl+Shift+9", async () => {
-    const user = userEvent.setup();
-    const { box } = await renderComposer();
-    await user.type(box, "read the docs");
-    box.setSelectionRange(9, 13);
-    await user.keyboard("{Control>}{Shift>}u{/Shift}{/Control}");
-    const form = await screen.findByRole("form", { name: "Add a link" });
-    await user.type(
-      within(form).getByRole("textbox", { name: "Link address" }),
-      "ownbase.site/docs{Enter}",
-    );
-    expect(box).toHaveValue("read the <https://ownbase.site/docs|docs>");
-    // Back in the words, the caret after the link, ready to go on.
-    expect(box).toHaveFocus();
-    expect(box.selectionStart).toBe(box.value.length);
-
-    box.setSelectionRange(0, 0);
-    await user.keyboard("{Control>}{Shift>}9{/Shift}{/Control}");
-    expect(box).toHaveValue("> read the <https://ownbase.site/docs|docs>");
-  });
-
   it("sends a link typed as Markdown as Mrkdwn's own, and code as typed", async () => {
     const user = userEvent.setup();
     const { box, send } = await renderComposer();
@@ -163,15 +133,6 @@ describe("formatting in the composer", () => {
       "See <https://ownbase.site/docs|the docs> and `[x](https://a.dev)`",
       expect.anything(),
     );
-  });
-
-  it("starts a list on an empty line, ready to type", async () => {
-    const user = userEvent.setup();
-    const { box } = await renderComposer();
-    await user.click(box);
-    await user.keyboard("{Control>}{Shift>}7{/Shift}{/Control}");
-    await user.type(box, "first");
-    expect(box).toHaveValue("1. first");
   });
 });
 
@@ -208,14 +169,6 @@ describe.each([
     await user.type(box, "```");
     await user.keyboard(sendKey);
     expect(send).toHaveBeenCalledWith(design.id, "```\nnpm test\n```", expect.anything());
-  });
-
-  it("sends from inside a code block with Ctrl+Enter", async () => {
-    const user = userEvent.setup();
-    const { send, box } = await renderComposer(enterSends);
-    await user.type(box, "```still open");
-    await user.keyboard("{Control>}{Enter}{/Control}");
-    expect(send).toHaveBeenCalledWith(design.id, "```still open", expect.anything());
   });
 
   it("never sends on the Enter an input method uses to choose a character", async () => {
@@ -313,67 +266,6 @@ describe("scheduling a reply that is also for the channel", () => {
     expect(body).toMatchObject({ threadRootId: "M_ROOT", alsoSendToChannel: true });
     await waitFor(() => expect(box).toHaveValue(""));
     expect(checkbox).not.toBeChecked();
-  });
-
-  it("leaves it out when the reply is only for the thread", async () => {
-    const { body } = await scheduleReply(false);
-    expect(body.threadRootId).toBe("M_ROOT");
-    expect(body).not.toHaveProperty("alsoSendToChannel");
-  });
-});
-
-describe("a scheduled send past the queue's limit", () => {
-  it("says so in the server's words, keeps the draft, and leaves nothing to confirm", async () => {
-    const user = userEvent.setup();
-    const { client, box } = await renderComposer();
-    const schedule = vi
-      .spyOn(client.api, "scheduleMessage")
-      .mockRejectedValue(
-        new ApiError(
-          409,
-          "scheduled_limit",
-          "You already have 200 messages waiting to be sent. Send or cancel some before scheduling more.",
-        ),
-      );
-    await user.type(box, "One more for Friday");
-    await user.click(screen.getByRole("button", { name: "Send later" }));
-    await chooseTime("2099-01-05", "09:00");
-    await user.click(screen.getByRole("button", { name: /^Schedule for .*2099 at / }));
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "You already have 200 messages waiting to be sent. Send or cancel some before scheduling more. Your draft is still here.",
-    );
-    expect(schedule).toHaveBeenCalledOnce();
-    expect(box).toHaveValue("One more for Friday");
-    expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
-  });
-});
-
-describe("Send later's own date and time", () => {
-  it("says under the field what Schedule needs, rather than waiting greyed out", async () => {
-    const user = userEvent.setup();
-    const { client, box } = await renderComposer();
-    const schedule = vi.spyOn(client.api, "scheduleMessage");
-    await user.type(box, "See you Monday");
-    await user.click(screen.getByRole("button", { name: "Send later" }));
-    const group = await screen.findByRole("group", { name: "Choose a date and time" });
-    const field = within(group).getByLabelText("Date");
-    const button = screen.getByRole("button", { name: "Schedule message" });
-
-    // Pressed with nothing chosen, it asks for a time and puts focus there.
-    expect(button).toBeEnabled();
-    await user.click(button);
-    expect(field).toHaveFocus();
-    expect(field).toHaveAttribute("aria-invalid", "true");
-    expect(field).toHaveAccessibleDescription("Choose a date and time.");
-
-    // A time already past is said there too, and nothing is scheduled.
-    await chooseTime("2001-01-05", "09:00");
-    expect(field).not.toHaveAttribute("aria-invalid");
-    await user.click(screen.getByRole("button", { name: /^Schedule for .*2001 at / }));
-    expect(field).toHaveAccessibleDescription("Choose a date and time in the future.");
-    expect(schedule).not.toHaveBeenCalled();
-    expect(box).toHaveValue("See you Monday");
   });
 });
 

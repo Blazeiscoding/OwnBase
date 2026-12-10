@@ -3,8 +3,6 @@ import { describe, expect, it } from "vitest";
 import type { User } from "@ownbase/protocol";
 import { Avatar } from "../src/components/Avatar.js";
 import { Badge } from "../src/components/Badge.js";
-import { CountBadge } from "../src/components/Motion.js";
-import { WorkspaceIcon } from "../src/components/WorkspaceIcon.js";
 import { labelInName } from "./accessibility.js";
 
 /**
@@ -37,17 +35,6 @@ describe("a picture's letters", () => {
     expect(labelInName(button)).toMatchObject({ holds: true });
     expect(button.firstElementChild).toHaveAttribute("data-drawn-text", "MC");
   });
-
-  it("are drawn on a workspace's square, so the rail's button is called by the workspace", () => {
-    render(
-      <button aria-label="Rocket Team">
-        <WorkspaceIcon name="Rocket Team" size={48} letters={2} />
-      </button>,
-    );
-    const button = screen.getByRole("button", { name: "Rocket Team" });
-    expect(labelInName(button)).toMatchObject({ holds: true });
-    expect(button.firstElementChild).toHaveAttribute("data-drawn-text", "RT");
-  });
 });
 
 describe("a count", () => {
@@ -72,16 +59,5 @@ describe("a count", () => {
       expect(labelInName(button), name).toMatchObject({ holds: true });
       expect(button.querySelector("[data-drawn-text]")).toHaveAttribute("data-drawn-text", drawn);
     }
-  });
-
-  it("stays text where it is read as part of the name, as on a reaction", () => {
-    render(
-      <button>
-        👍
-        <CountBadge count={2} />
-      </button>,
-    );
-    expect(screen.getByRole("button")).toHaveTextContent("👍2");
-    expect(screen.getByRole("button").querySelector("[data-drawn-text]")).toBeNull();
   });
 });

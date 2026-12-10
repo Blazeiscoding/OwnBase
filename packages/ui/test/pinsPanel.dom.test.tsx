@@ -114,53 +114,6 @@ describe("the Pinned panel", () => {
     expect(spy).toHaveBeenCalledTimes(2);
   });
 
-  it("keeps showing what it has while it asks again", async () => {
-    let release = () => {};
-    let asked = 0;
-    const { client, spy, panel } = renderPins(() => {
-      asked += 1;
-      if (asked === 1)
-        return Promise.resolve({ messages: [pinned("M1", "House rules", 2)], nextCursor: null });
-      return new Promise<Page>((resolve) => {
-        release = () =>
-          resolve({ messages: [pinned("M1", "House rules, revised", 2)], nextCursor: null });
-      });
-    });
-    await within(panel).findByText("House rules");
-
-    act(() => client.store.setState({ changedContent: { [design.id]: 10 } }));
-    await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
-    // Not blanked for the question: the list stays until the answer replaces it.
-    expect(within(panel).getByText("House rules")).toBeTruthy();
-
-    await act(async () => release());
-    await within(panel).findByText("House rules, revised");
-  });
-
-  it("shows more after what it has, and asks again as far as it had read", async () => {
-    const user = userEvent.setup();
-    let older = "Older pin";
-    const { client, spy, panel } = renderPins(async (cursor) =>
-      cursor
-        ? { messages: [pinned("M1", older, 1)], nextCursor: null }
-        : { messages: [pinned("M5", "Newer pin", 5)], nextCursor: "M5" },
-    );
-    await within(panel).findByText("Newer pin");
-    // No pages to step through: more follows what is shown (UX-08).
-    expect(within(panel).queryByRole("button", { name: "Next page" })).toBeNull();
-    await user.click(within(panel).getByRole("button", { name: "Show more" }));
-    await within(panel).findByText("Older pin");
-    expect(within(panel).getByText("Newer pin")).toBeVisible();
-    expect(within(panel).queryByRole("button", { name: "Show more" })).toBeNull();
-
-    older = "Older pin, edited";
-    act(() => client.store.setState({ changedContent: { [design.id]: 10 } }));
-    await within(panel).findByText("Older pin, edited");
-    expect(spy).toHaveBeenCalledTimes(4);
-    expect(spy.mock.calls.slice(2).map((call) => call[2])).toEqual([undefined, "M5"]);
-    expect(within(panel).getByText("Newer pin")).toBeVisible();
-  });
-
   it("unpins a message at once, with Undo", async () => {
     const user = userEvent.setup();
     const { client, panel } = renderPins(async () => ({

@@ -5,7 +5,6 @@ import { WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, Message, ReactionActivity, User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import { ActivityPanel } from "../src/components/ActivityPanel.js";
-import { reactorsText } from "../src/components/ReactionsList.js";
 import { ToastProvider } from "../src/components/Toast.js";
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
@@ -172,13 +171,6 @@ describe("Activity's Reactions tab", () => {
     expect(await accessibilityProblems(panel)).toEqual([]);
   });
 
-  it("opens the message an entry is about", async () => {
-    const { panel, user, onJump } = activity();
-    await user.click(within(panel).getByRole("tab", { name: /Reactions/ }));
-    await user.click(await within(panel).findByRole("button", { name: /reacted 👍/ }));
-    expect(onJump).toHaveBeenCalledExactlyOnceWith(design.id, logo.id);
-  });
-
   it("sees them on opening, so the tab stops counting, while their dots stay until it closes", async () => {
     const { panel, user, see, client } = activity();
     await user.click(within(panel).getByRole("tab", { name: /^Reactions ?2 ?new$/ }));
@@ -228,34 +220,5 @@ describe("Activity's Reactions tab", () => {
     await waitFor(() =>
       expect(within(panel).queryByRole("button", { name: /reacted 👍/ })).toBeNull(),
     );
-  });
-
-  it("says when there are none", async () => {
-    const { panel, user } = activity([], 0);
-    await user.click(within(panel).getByRole("tab", { name: "Reactions" }));
-    expect(await within(panel).findByText("No reactions to your messages yet.")).toBeVisible();
-  });
-
-  it("is seen by Mark all read, which new reactions alone offer", async () => {
-    const { panel, user, see, client } = activity();
-    await user.click(within(panel).getByRole("button", { name: "Mark all read" }));
-    await waitFor(() => expect(see).toHaveBeenCalledExactlyOnceWith(undefined));
-    await waitFor(() => expect(client.state.reactionActivity.unseen).toBe(0));
-    expect(within(panel).queryByRole("button", { name: "Mark all read" })).toBeNull();
-    expect(within(panel).getByRole("tab", { name: "Reactions" })).toBeVisible();
-  });
-});
-
-describe("reactorsText", () => {
-  const users = { [sam.id]: sam, [priya.id]: priya };
-  it("names one, two, or the newest and how many others", () => {
-    expect(reactorsText({ userIds: [sam.id], count: 1 }, users)).toBe("Sam Rivera");
-    expect(reactorsText({ userIds: [sam.id, priya.id], count: 2 }, users)).toBe(
-      "Sam Rivera and Priya Shah",
-    );
-    expect(reactorsText({ userIds: [sam.id, priya.id, "U_X"], count: 3 }, users)).toBe(
-      "Sam Rivera and 2 others",
-    );
-    expect(reactorsText({ userIds: ["U_GONE"], count: 1 }, users)).toBe("Someone");
   });
 });

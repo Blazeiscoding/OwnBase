@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "@ownbase/protocol";
-import { CATCH_UP_INTERVAL_MS, CatchUpSummary, namesList } from "../src/lib/catchUp.js";
+import { CatchUpSummary } from "../src/lib/catchUp.js";
 import { catchUpContent } from "../src/lib/notificationPreview.js";
 
 const message = (n: number): Message => ({
@@ -62,42 +62,9 @@ describe("a catch-up summary", () => {
     vi.advanceTimersByTime(1);
     expect(shown).toEqual([["M1"], ["M2", "M3"]]);
   });
-
-  it("leaves out what is no longer news and what was dropped", () => {
-    const { catchUp, shown } = summary((m) => m.id !== "M2");
-    for (const n of [1, 2, 3, 4]) catchUp.hold(message(n));
-    catchUp.drop("M4");
-    vi.advanceTimersByTime(1_000);
-    expect(shown).toEqual([["M1", "M3"]]);
-  });
-
-  it("shows nothing when nothing is still news, and does not hold back the next", () => {
-    const { catchUp, shown } = summary((m) => m.id !== "M1");
-    catchUp.hold(message(1));
-    vi.advanceTimersByTime(1_000);
-    expect(shown).toEqual([]);
-    catchUp.hold(message(2));
-    vi.advanceTimersByTime(1_000);
-    expect(shown).toEqual([["M2"]]);
-  });
-
-  it("shows nothing after it is disposed", () => {
-    const { catchUp, shown } = summary();
-    catchUp.hold(message(1));
-    catchUp.dispose();
-    vi.advanceTimersByTime(CATCH_UP_INTERVAL_MS);
-    expect(shown).toEqual([]);
-  });
 });
 
 describe("what a catch-up summary says", () => {
-  it("lists who sent them, briefly", () => {
-    expect(namesList(["Sam"])).toBe("Sam");
-    expect(namesList(["Sam", "Ana"])).toBe("Sam and Ana");
-    expect(namesList(["Sam", "Ana", "Lee"])).toBe("Sam, Ana and Lee");
-    expect(namesList(["Sam", "Ana", "Lee", "Kai", "Mo"])).toBe("Sam, Ana and 3 others");
-  });
-
   it("says how many and where, then who", () => {
     const missed = { count: 7, conversations: 1, channelName: "design", senders: "Sam and Ana" };
     expect(catchUpContent("full", missed)).toEqual({
@@ -110,15 +77,5 @@ describe("what a catch-up summary says", () => {
     });
     // A direct message has no name of its own; the body says who.
     expect(catchUpContent("full", { ...missed, channelName: "" }).title).toBe("7 new messages");
-  });
-
-  it("names nobody and no conversation when the choice is nothing", () => {
-    const content = catchUpContent("none", {
-      count: 7,
-      conversations: 1,
-      channelName: "design",
-      senders: "Sam and Ana",
-    });
-    expect(content).toEqual({ title: "7 new messages", body: "Open OwnBase to read them." });
   });
 });

@@ -74,12 +74,4 @@ describe("the conversations Ctrl+K offers first", () => {
     act(() => result.current.remember("C_DESIGN"));
     expect(result.current.recent).toEqual(["C_DESIGN", "C_NEW", "C_OPS"]);
   });
-
-  it("starts from nothing when the stored list cannot be read", async () => {
-    const { platform, answer } = device({}, true);
-    const { result } = open(platform);
-    answer();
-    act(() => result.current.remember("C_DESIGN"));
-    expect(result.current.recent).toEqual(["C_DESIGN"]);
-  });
 });

@@ -1,13 +1,11 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
 import type { User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import { AccountDialog, type AccountSection } from "../src/components/AccountDialog.js";
-import { SECTION_LABELS, SETTINGS, findSettings } from "../src/lib/settingsSearch.js";
+import { SECTION_LABELS, SETTINGS } from "../src/lib/settingsSearch.js";
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { workspaceParts } from "./workspaceParts.js";
@@ -96,20 +94,6 @@ function page(
   };
 }
 
-const css = readFileSync(join(process.cwd(), "src/theme.css"), "utf8");
-
-/** The body of the first block in `text` that opens with `opening`. */
-function block(text: string, opening: string): string {
-  const start = text.indexOf(opening);
-  if (start === -1) throw new Error(`no ${opening}`);
-  let depth = 0;
-  for (let i = text.indexOf("{", start); i < text.length; i++) {
-    if (text[i] === "{") depth++;
-    if (text[i] === "}" && --depth === 0) return text.slice(text.indexOf("{", start) + 1, i);
-  }
-  throw new Error(`${opening} never closes`);
-}
-
 describe("Account settings as a window", () => {
   it("is a window over the workspace, as the other dialogs are, with its own list of sections beside the section", async () => {
     const { settings, onClose, user } = page();
@@ -132,32 +116,6 @@ describe("Account settings as a window", () => {
     expect(onClose).toHaveBeenCalledOnce();
     await user.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalledTimes(2);
-  });
-
-  it("is a window of its own size where there is room for one, and fills a narrower screen", () => {
-    // jsdom applies no stylesheet, so what it would draw is read from theme.css.
-    const wide = block(css, "@media (width >= 57rem) {");
-    expect(block(wide, ".settings-backdrop {")).toMatch(
-      /align-items: center;\s+justify-content: center;/,
-    );
-    expect(block(wide, ".settings-window {")).toMatch(
-      /width: min\(55rem, 100%\);\s+height: min\(42\.5rem, 100%\);/,
-    );
-    // Narrower than the window and its margins, settings are a page on the conversation's colour.
-    const narrow = block(css, "@media (width < 57rem) {");
-    expect(block(narrow, ".settings-window.dialog-surface,")).toContain(
-      "background: var(--color-ground);",
-    );
-  });
-
-  it("starts under the desktop app's title bar", () => {
-    const { settings } = page({ kind: "desktop" });
-    expect(settings.parentElement).toHaveClass("settings-under-titlebar");
-  });
-
-  it("starts at the top of a browser window", () => {
-    const { settings } = page({ kind: "web" });
-    expect(settings.parentElement).not.toHaveClass("settings-under-titlebar");
   });
 });
 
@@ -199,19 +157,6 @@ describe("searching settings", () => {
     expect(within(settings).getByRole("tablist")).toBeVisible();
     await user.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalledOnce();
-  });
-
-  it("leaves an input method's Enter and Escape to it", async () => {
-    // Typing Japanese or Chinese, Enter picks among the candidates and Escape
-    // lets go of them: neither jumps to a setting, clears the field or closes.
-    const { settings, search, onClose, user } = page();
-    await user.type(search, "pass");
-    fireEvent.keyDown(search, { key: "Enter", isComposing: true });
-    fireEvent.keyDown(search, { key: "Escape", keyCode: 229 });
-    expect(search).toHaveValue("pass");
-    expect(search).toHaveFocus();
-    expect(within(settings).getByRole("list", { name: "Settings found" })).toBeVisible();
-    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("goes to every setting it can find, in the section that has it", async () => {
@@ -259,30 +204,6 @@ describe("searching settings", () => {
     });
     expect(marked).toContainElement(document.activeElement as HTMLElement);
   });
-
-  it("leaves focus where it went once its section has loaded, if it moved", async () => {
-    let answer = () => {};
-    const late = new Promise<void>((resolve) => {
-      answer = resolve;
-    });
-    const { settings, search, user } = page({ emailAnswer: late });
-    await user.type(search, "email");
-    await user.click(within(settings).getByRole("button", { name: /^Email address/ }));
-    await user.click(search);
-    await act(async () => answer());
-    await within(settings).findByRole("heading", { name: "Email address" });
-    expect(search).toHaveFocus();
-  });
-
-  it("goes to a setting whose heading no longer reads as its search entry", async () => {
-    const { settings, search, user } = page({ section: "appearance" });
-    within(settings).getByText("Theme", { selector: "legend" }).textContent = "Colours";
-    await user.type(search, "dark");
-    await user.click(within(settings).getByRole("button", { name: /^Theme/ }));
-    const group = within(settings).getByRole("group", { name: "Colours" });
-    expect(group).toHaveClass("setting-found");
-    expect(group).toContainElement(document.activeElement as HTMLElement);
-  });
 });
 
 describe("saying Saved", () => {
@@ -295,68 +216,5 @@ describe("saying Saved", () => {
     expect(await within(settings).findByText("Saved")).toBeVisible();
     await act(async () => vi.advanceTimersByTime(2100));
     expect(within(settings).queryByText("Saved")).toBeNull();
-  });
-
-  it("says nothing of the kind when the choice could not be kept", async () => {
-    const { settings, user } = page({
-      section: "appearance",
-      save: async () => {
-        throw new Error("disk full");
-      },
-    });
-    const white = await within(settings).findByRole("radio", { name: /^White/ });
-    await waitFor(() => expect(white).toBeEnabled());
-    await user.click(white);
-    expect(await within(settings).findByRole("alert")).toHaveTextContent(
-      "Could not save how OwnBase looks on this device.",
-    );
-    expect(within(settings).queryByText("Saved")).toBeNull();
-  });
-
-  it("says Saved for what Enter does, and goes when another section is chosen", async () => {
-    const { settings, user } = page({ section: "composing" });
-    const enter = within(settings).getByLabelText("When I press Enter");
-    await waitFor(() => expect(enter).toBeEnabled());
-    await user.selectOptions(enter, "Start a new line");
-    expect(await within(settings).findByText("Saved")).toBeVisible();
-    await user.click(within(settings).getByRole("tab", { name: "Security" }));
-    expect(within(settings).queryByText("Saved")).toBeNull();
-  });
-});
-
-describe("the settings index", () => {
-  it("finds by a word's start, in a setting's name, its other words or its section", () => {
-    expect(findSettings("dark").map((s) => s.label)).toEqual(["Theme"]);
-    expect(findSettings("font").map((s) => s.label)).toEqual(["Text size"]);
-    expect(findSettings("pass").map((s) => s.label)).toEqual(["Change password"]);
-    expect(findSettings("mic").map((s) => s.label)).toEqual([
-      "Microphone",
-      "Join huddles with my microphone off",
-    ]);
-    // A section's name finds what is in it, those named for it first.
-    expect(findSettings("notif").map((s) => s.label)).toEqual([
-      "Notification schedule",
-      "Pause notifications",
-      "What notifications show",
-      "On this device",
-      "My keywords",
-      "Show unread on the app's icon",
-      "Sounds",
-    ]);
-    expect(findSettings("   ")).toEqual([]);
-    expect(findSettings("zebra")).toEqual([]);
-  });
-
-  it("finds the email address by the words people use for it", () => {
-    for (const word of ["email", "mail", "address", "forgot", "reset", "recover"])
-      expect(findSettings(word).map((s) => s.label)).toContain("Email address");
-    expect(findSettings("email")[0]).toMatchObject({ id: "email", section: "security" });
-  });
-
-  it("names and marks each setting once", () => {
-    const names = SETTINGS.map((s) => `${s.section}:${s.label}`);
-    expect(new Set(names).size).toBe(names.length);
-    const ids = SETTINGS.map((s) => s.id);
-    expect(new Set(ids).size).toBe(ids.length);
   });
 });

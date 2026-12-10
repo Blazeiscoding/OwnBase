@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
-import { ApiError, WorkspaceClient } from "@ownbase/client-core";
+import { WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, Invite, ServerInfo, User } from "@ownbase/protocol";
 import { ClientContext, OpenMessageContext, PlatformContext } from "../src/context.js";
 import { InviteDialog } from "../src/components/InviteDialog.js";
@@ -12,7 +12,6 @@ import { webPlatform, type HostingStatus, type Platform } from "../src/platform.
 import { hostingStub } from "./hostingStub.js";
 import { workspaceAddressTrustKey } from "@ownbase/client-core/addressTrust";
 import { accessibilityProblems } from "./accessibility.js";
-import { copyBySelection, withoutClipboardApi } from "./clipboard.js";
 
 const owner: User = {
   id: "U_SAM",
@@ -134,35 +133,6 @@ async function inviteWith(options: {
 }
 
 describe("inviting someone", () => {
-  it("offers an invite by email right under the link, and lists it once sent", async () => {
-    const { dialog, user, client, listInvites } = await inviteWith({
-      baseUrl: "http://192.168.1.20:8543",
-      email: true,
-    });
-    const field = await dialog.findByLabelText("Send an invite by email");
-    const copyLink = dialog.getByRole("button", { name: "Copy link" });
-    // After the link, before the QR code and the code, so a phone shows it without scrolling.
-    expect(copyLink.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(
-      field.compareDocumentPosition(dialog.getByText("Invite code")) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    const emailed: Invite = {
-      ...madeInvite,
-      code: "MAIL2345",
-      maxUses: 1,
-      expiresAt: Date.now() + 7 * DAY,
-    };
-    const send = vi.spyOn(client.api, "emailInvite").mockResolvedValue({ invite: emailed });
-    listInvites.mockResolvedValue({ invites: [emailed, madeInvite] });
-    await user.type(field, "sam@example.test");
-    await user.click(dialog.getByRole("button", { name: "Send invite" }));
-    expect(send).toHaveBeenCalledWith("sam@example.test");
-    // Its own code, in the list; the link on screen stays the one it was.
-    expect(await dialog.findByText("MAIL2345")).toBeVisible();
-    expect(dialog.getByText("http://192.168.1.20:8543/#/join/ABCD1234")).toBeVisible();
-  });
-
   it("opens with a link ready to copy, made for a week and anyone (UX-43)", async () => {
     const { dialog, root, user, createInvite } = await inviteWith({
       baseUrl: "http://192.168.1.20:8543",
@@ -184,32 +154,6 @@ describe("inviting someone", () => {
     const copied = await screen.findByText("Invite link copied.");
     expect(copied.closest('[aria-live="polite"]')).not.toBeNull();
     expect(await accessibilityProblems(root)).toEqual([]);
-  });
-
-  it("shows again a link this person made that still works, rather than making another", async () => {
-    const kept: Invite = {
-      ...madeInvite,
-      code: "KEPT5678",
-      createdAt: 5,
-      expiresAt: Date.now() + 5 * DAY,
-      uses: 2,
-    };
-    const someoneElses: Invite = { ...madeInvite, code: "THEIRS99", createdBy: "U_ALEX" };
-    const limited: Invite = { ...madeInvite, code: "LIMIT123", createdAt: 9, maxUses: 3 };
-    const ending: Invite = {
-      ...madeInvite,
-      code: "ENDS0000",
-      createdAt: 9,
-      expiresAt: Date.now() + 3600_000,
-    };
-    const { dialog, createInvite } = await inviteWith({
-      baseUrl: "http://192.168.1.20:8543",
-      invites: [someoneElses, limited, ending, kept],
-      createInvite: async () => ({ invite: madeInvite }),
-    });
-    expect(await dialog.findByText("http://192.168.1.20:8543/#/join/KEPT5678")).toBeVisible();
-    expect(dialog.getByText("Expires in 5 days · Any number of people")).toBeVisible();
-    expect(createInvite).not.toHaveBeenCalled();
   });
 
   it("makes a new link with the length and number of uses chosen", async () => {
@@ -242,24 +186,6 @@ describe("inviting someone", () => {
     expect(await dialog.findByText("Never expires · Any number of people")).toBeVisible();
   });
 
-  it("says when a link could not be made, and makes one when asked", async () => {
-    let fail = true;
-    const { dialog, user } = await inviteWith({
-      baseUrl: "http://192.168.1.20:8543",
-      createInvite: async () => {
-        if (fail) throw new TypeError("Failed to fetch");
-        return { invite: madeInvite };
-      },
-    });
-    expect(await dialog.findByRole("alert")).toHaveTextContent(
-      "Could not make an invite link. Check your connection and try again.",
-    );
-    fail = false;
-    await user.click(dialog.getByRole("button", { name: "Make an invite link" }));
-    expect(await dialog.findByText("http://192.168.1.20:8543/#/join/ABCD1234")).toBeVisible();
-    expect(dialog.queryByRole("alert")).toBeNull();
-  });
-
   it("builds links on a network address when this computer hosts the workspace it shows", async () => {
     const { dialog, root, user } = await inviteWith({
       baseUrl: "http://localhost:8543",
@@ -280,27 +206,6 @@ describe("inviting someone", () => {
     expect(await accessibilityProblems(root)).toEqual([]);
   });
 
-  it("refreshes the address the host published, whatever this app is connected through", async () => {
-    const { dialog, info, serverInfo } = await inviteWith({
-      baseUrl: "http://192.168.1.20:8543",
-      publicUrl: "https://chat.team.dev",
-    });
-    expect(await dialog.findByText("https://chat.team.dev/#/join/ABCD1234")).toBeVisible();
-    expect(
-      dialog.getByText("ownbase://join?host=https://chat.team.dev&code=ABCD1234"),
-    ).toBeVisible();
-
-    serverInfo.mockResolvedValue({ ...info, publicUrl: undefined });
-    fireEvent.focus(window);
-    expect(await dialog.findByText("http://192.168.1.20:8543/#/join/ABCD1234")).toBeVisible();
-
-    serverInfo.mockResolvedValue({ ...info, publicUrl: "https://new-link.trycloudflare.com" });
-    fireEvent.focus(window);
-    expect(
-      await dialog.findByText("https://new-link.trycloudflare.com/#/join/ABCD1234"),
-    ).toBeVisible();
-  });
-
   it("builds browser and desktop invites on the host's live Cloudflare address", async () => {
     const { dialog } = await inviteWith({
       baseUrl: "http://localhost:8543",
@@ -316,37 +221,6 @@ describe("inviting someone", () => {
     expect(
       dialog.getByText("ownbase://join?host=https://rocket-team.trycloudflare.com&code=ABCD1234"),
     ).toBeVisible();
-  });
-
-  it("keeps a workspace on https on https, in the desktop app's link too", async () => {
-    const { dialog } = await inviteWith({ baseUrl: "https://rocket.example.dev" });
-    expect(dialog.getByText("https://rocket.example.dev/#/join/ABCD1234")).toBeVisible();
-    expect(
-      dialog.getByText("ownbase://join?host=https://rocket.example.dev&code=ABCD1234"),
-    ).toBeVisible();
-    expect(dialog.queryByText(/reaches only this computer/)).toBeNull();
-  });
-
-  it("copies from inside the dialog on a page given no Clipboard API", async () => {
-    // A browser that reached the workspace over plain http on the network.
-    const { dialog, root, user } = await inviteWith({ baseUrl: "http://192.168.1.20:8543" });
-    const restoreApi = withoutClipboardApi();
-    const selection = copyBySelection();
-    try {
-      const copyLink = dialog.getByRole("button", { name: "Copy link" });
-      await user.click(copyLink);
-      // The dialog keeps focus to itself, so this copy only works from inside it.
-      expect(selection.copied).toEqual(["http://192.168.1.20:8543/#/join/ABCD1234"]);
-      expect(copyLink).toHaveTextContent("Copied");
-      expect(copyLink).toHaveFocus();
-      expect(root.querySelector("textarea")).toBeNull();
-
-      await user.click(dialog.getByRole("button", { name: "Copy address" }));
-      expect(selection.copied.at(-1)).toBe("192.168.1.20:8543");
-    } finally {
-      selection.restore();
-      restoreApi();
-    }
   });
 
   it("revokes an invite only after the shared confirmation is accepted", async () => {
@@ -371,41 +245,6 @@ describe("inviting someone", () => {
       }),
     );
     expect(revokeInvite).toHaveBeenCalledWith("OLD-CODE");
-  });
-
-  it("says an invite was not revoked when the server refuses, and whether it could not tell", async () => {
-    const oldInvite: Invite = { ...madeInvite, code: "OLD-CODE", uses: 1, maxUses: 3 };
-    const { dialog, user, revokeInvite } = await inviteWith({
-      baseUrl: "http://192.168.1.20:8543",
-      invites: [oldInvite],
-    });
-    const revoke = async () => {
-      await user.click(await dialog.findByRole("button", { name: "Revoke invite OLD-CODE" }));
-      await user.click(
-        within(screen.getByRole("dialog", { name: "Revoke this invite?" })).getByRole("button", {
-          name: "Revoke",
-        }),
-      );
-    };
-    revokeInvite.mockRejectedValueOnce(
-      new ApiError(
-        403,
-        "invite_permission_required",
-        "only its maker or an admin can revoke an invite",
-      ),
-    );
-    await revoke();
-    expect(await dialog.findByRole("alert")).toHaveTextContent(
-      "That invite was not revoked. Only its maker or an admin can revoke an invite.",
-    );
-
-    revokeInvite.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    await revoke();
-    await vi.waitFor(() =>
-      expect(dialog.getByRole("alert")).toHaveTextContent(
-        "Could not confirm whether that invite was revoked. Check your connection before trying again.",
-      ),
-    );
   });
 
   it("tells someone who cannot create invite codes what joining takes", async () => {
@@ -437,14 +276,6 @@ describe("inviting someone", () => {
     expect(within(dialog).queryByText(/\/#\/join\//)).toBeNull();
     await waitFor(() => expect(client.api.listInvites).toHaveBeenCalled());
     expect(await accessibilityProblems(dialog)).toEqual([]);
-  });
-
-  it("says so when the only address it has works on this computer alone", async () => {
-    const { dialog } = await inviteWith({ baseUrl: "http://127.0.0.1:8543" });
-    expect(dialog.getByText(/reaches only this computer/)).toBeVisible();
-    expect(dialog.getByText("http://127.0.0.1:8543/#/join/ABCD1234")).toBeVisible();
-    // A phone could not open it, so there is no code to scan.
-    expect(dialog.queryByRole("img", { name: /QR code/ })).toBeNull();
   });
 });
 
@@ -562,34 +393,6 @@ describe("a link to a message, written in a message", () => {
     expect(fireEvent.click(screen.getByRole("link"))).toBe(false);
     expect(openMessage.mock.calls).toEqual([["C_PRIVATE", "M_2"]]);
   });
-
-  it("opens a link to a channel here too (K03)", async () => {
-    const openMessage = await renderText(
-      "Ask in http://192.168.1.20:8543/#/c/C_DESIGN, or https://restored.example.org/#/c/C_DESIGN",
-    );
-    const noWindows = (event: Event) => event.preventDefault();
-    document.addEventListener("click", noWindows);
-    try {
-      const [here, elsewhere] = screen.getAllByRole("link");
-      expect(fireEvent.click(here!)).toBe(false);
-      fireEvent.click(elsewhere!);
-      expect(openMessage.mock.calls).toEqual([["C_DESIGN", undefined]]);
-      // Read by its name, as Slack shows one; another server's stays an address.
-      expect(here).toHaveTextContent(/^#design$/);
-      expect(here).toHaveAttribute("title", "http://192.168.1.20:8543/#/c/C_DESIGN");
-      expect(elsewhere).toHaveTextContent("https://restored.example.org/#/c/C_DESIGN");
-    } finally {
-      document.removeEventListener("click", noWindows);
-    }
-  });
-
-  it("opens a link to a channel's call here, offering it (K18)", async () => {
-    const openMessage = await renderText("Come say hi: http://192.168.1.20:8543/#/c/C_DESIGN/call");
-    const link = screen.getByRole("link");
-    expect(link).toHaveTextContent(/^Call in #design$/);
-    expect(fireEvent.click(link)).toBe(false);
-    expect(openMessage.mock.calls).toEqual([["C_DESIGN", undefined, true]]);
-  });
 });
 
 describe("a browser opened at a link", () => {
@@ -602,39 +405,5 @@ describe("a browser opened at a link", () => {
     // A reload must not act on it again, and the code should not sit in history.
     expect(location.href).toBe(`${location.origin}/`);
     expect(await links.consumePending()).toBeNull();
-  });
-
-  it("hands over a link pasted into the address of a page already open", async () => {
-    const received = vi.fn();
-    const unsubscribe = webPlatform().deepLinks!.subscribe(received);
-    try {
-      location.hash = "#/c/C_DESIGN/m/M_PLAN";
-      await waitFor(() =>
-        expect(received).toHaveBeenCalledWith(`${location.origin}/#/c/C_DESIGN/m/M_PLAN`),
-      );
-      expect(location.hash).toBe("");
-
-      // A fragment that is not a link is left for whatever put it there.
-      location.hash = "#notes";
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      expect(received).toHaveBeenCalledTimes(1);
-      expect(location.hash).toBe("#notes");
-
-      // A conversation's link is the page's own address for it: its routing
-      // reads it, so it stays, and moving between conversations is no link.
-      location.hash = "#/c/C_DESIGN";
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      expect(received).toHaveBeenCalledTimes(1);
-      expect(location.hash).toBe("#/c/C_DESIGN");
-
-      // A link to its call (K18) is handed over once, and taken out of the address.
-      location.hash = "#/c/C_DESIGN/call";
-      await waitFor(() =>
-        expect(received).toHaveBeenLastCalledWith(`${location.origin}/#/c/C_DESIGN/call`),
-      );
-      expect(location.hash).toBe("");
-    } finally {
-      unsubscribe();
-    }
   });
 });

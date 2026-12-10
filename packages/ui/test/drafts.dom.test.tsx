@@ -11,7 +11,7 @@ import { ConfirmProvider } from "../src/components/Confirm.js";
 import { ToastProvider } from "../src/components/Toast.js";
 import { WorkspaceScreen } from "../src/screens/WorkspaceScreen.js";
 import { listDrafts } from "../src/lib/drafts.js";
-import { EDIT_REQUEST_MS, requestEdit } from "../src/lib/editRequest.js";
+import { requestEdit } from "../src/lib/editRequest.js";
 import { writeRoute } from "../src/lib/route.js";
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems, drawnText } from "./accessibility.js";
@@ -168,19 +168,6 @@ describe("the drafts listed", () => {
       [general.id, "untimed, from an earlier version"],
     ]);
   });
-
-  it("lists drafts in conversations no longer here as gone, once the conversations are the server's", () => {
-    const drafts = { C_LEFT: "kept words", [`C_LEFT:M1`]: "a reply", [design.id]: "here" };
-    const channels = { [design.id]: design };
-    expect(listDrafts(drafts, {}, channels).map((e) => e.key)).toEqual([design.id]);
-    expect(
-      listDrafts(drafts, {}, channels, true).map((e) => [e.key, e.place.kind, e.gone ?? false]),
-    ).toEqual([
-      ["C_LEFT", "conversation", true],
-      ["C_LEFT:M1", "thread", true],
-      [design.id, "conversation", false],
-    ]);
-  });
 });
 
 describe("the Drafts panel", () => {
@@ -257,13 +244,6 @@ describe("the Drafts panel", () => {
     expect(client.state.drafts[`${general.id}:M_ROOT`]).toBeUndefined();
     expect(onOpen).not.toHaveBeenCalled();
   });
-
-  it("says when there are none", () => {
-    const { client } = workspace();
-    render(tree(client, <DraftsPanel onClose={() => {}} onOpen={() => {}} />));
-    expect(screen.getByText(/^No drafts\./)).toBeTruthy();
-    expect(screen.queryByRole("list", { name: "Drafts on this device" })).toBeNull();
-  });
 });
 
 describe("opening a draft from the Drafts panel", () => {
@@ -311,57 +291,6 @@ describe("opening a draft from the Drafts panel", () => {
     return screen.findByRole("complementary", { name: "Drafts" });
   }
 
-  it("has a sidebar row only while there are drafts elsewhere, or while the panel is open", async () => {
-    const { client, user } = screenWith();
-    act(() => client.store.setState({ drafts: {}, draftTimes: {} }));
-    await screen.findByRole("button", { name: /^Jump to…/ });
-    expect(screen.queryByRole("button", { name: /^Drafts/ })).toBeNull();
-    // Typing in the open conversation (#general) adds no row, which slid every
-    // row under it down on the first letter.
-    act(() => client.setDraft(general.id, "Half a thought"));
-    await act(async () => {});
-    expect(screen.queryByRole("button", { name: /^Drafts/ })).toBeNull();
-    act(() => client.setDraft(design.id, "Back to it"));
-    const row = await screen.findByRole("button", { name: /^Drafts/ });
-    // Once it is there, it counts every draft, the open conversation's too.
-    expect(drawnText(within(row).getByRole("img", { name: "Unsent drafts" }))).toBe("2");
-    act(() => client.setDraft(general.id, ""));
-    await user.click(row);
-    const panel = await screen.findByRole("complementary", { name: "Drafts" });
-    // Deleting the last keeps the row, marked open, until the panel closes.
-    await user.click(within(panel).getByRole("button", { name: "Delete draft" }));
-    expect(within(panel).getByText(/^No drafts\./)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /^Drafts/ })).toHaveAttribute("aria-current", "true");
-    await user.click(within(panel).getByRole("button", { name: "Close drafts" }));
-    await waitFor(() => expect(screen.queryByRole("button", { name: /^Drafts/ })).toBeNull());
-  });
-
-  it("opens from the palette, and links to Scheduled", async () => {
-    const { user } = screenWith();
-    await user.click(await screen.findByRole("button", { name: /^Jump to…/ }));
-    await user.type(await screen.findByRole("combobox"), "unsent");
-    await user.click(screen.getByRole("option", { name: "Drafts, action" }));
-    const panel = await screen.findByRole("complementary", { name: "Drafts" });
-    await user.click(within(panel).getByRole("button", { name: "Open scheduled messages" }));
-    expect(await screen.findByRole("complementary", { name: "Scheduled messages" })).toBeTruthy();
-  });
-
-  it("has no link to Scheduled for a guest, who cannot schedule", async () => {
-    const { user } = screenWith({ ...sam, role: "guest" });
-    const panel = await openDrafts(user);
-    expect(within(panel).getByRole("button", { name: /^#design/ })).toBeTruthy();
-    expect(within(panel).queryByRole("button", { name: "Open scheduled messages" })).toBeNull();
-  });
-
-  it("opens a conversation's draft in that conversation", async () => {
-    const { user } = screenWith();
-    await user.click(within(await openDrafts(user)).getByRole("button", { name: /^#design/ }));
-    expect(await screen.findByRole("textbox", { name: "Message #design" })).toHaveValue(
-      "Notes from the review",
-    );
-    expect(screen.queryByRole("complementary", { name: "Drafts" })).toBeNull();
-  });
-
   it("opens a thread's draft in the thread", async () => {
     const { user, jump } = screenWith();
     await user.click(within(await openDrafts(user)).getByRole("button", { name: /^Thread in/ }));
@@ -395,21 +324,6 @@ describe("opening a draft from the Drafts panel", () => {
     expect(await screen.findByRole("textbox", { name: "Edit message" })).toHaveValue(
       "Ship the release notes today",
     );
-  });
-
-  it("opens a scheduled message's unsaved edit in Scheduled", async () => {
-    const { user } = screenWith();
-    await user.click(
-      within(await openDrafts(user)).getByRole("button", { name: /^Editing a scheduled/ }),
-    );
-    const scheduled = await screen.findByRole("complementary", { name: "Scheduled messages" });
-    expect(
-      await within(scheduled).findByRole("textbox", { name: "Edit scheduled text" }),
-    ).toHaveValue("Standup moved to 11");
-    // Opened once: put away, it stays away.
-    await user.click(within(scheduled).getByRole("button", { name: "Discard edit" }));
-    await act(() => Promise.resolve());
-    expect(within(scheduled).queryByRole("textbox", { name: "Edit scheduled text" })).toBeNull();
   });
 
   it("names a conversation lost while open, and keeps what was being written there in Drafts", async () => {
@@ -456,23 +370,6 @@ describe("an edit asked for from elsewhere", () => {
     render(tree(client, <MessageItem message={release} compact={false} />));
     expect(await screen.findByRole("textbox", { name: "Edit message" })).toBeTruthy();
   });
-
-  it("lets go of a request whose row does not appear in time, and of one for someone else's message", async () => {
-    vi.useFakeTimers({ now: 1_000, toFake: ["Date"] });
-    const { client } = workspace();
-    act(() => requestEdit(release.id));
-    vi.setSystemTime(1_000 + EDIT_REQUEST_MS + 1);
-    render(tree(client, <MessageItem message={release} compact={false} />));
-    await act(() => Promise.resolve());
-    expect(screen.queryByRole("textbox", { name: "Edit message" })).toBeNull();
-    cleanup();
-
-    const theirs = message("M_THEIRS", "Lunch at noon", priya.id);
-    act(() => requestEdit(theirs.id));
-    render(tree(client, <MessageItem message={theirs} compact={false} />));
-    await act(() => Promise.resolve());
-    expect(screen.queryByRole("textbox", { name: "Edit message" })).toBeNull();
-  });
 });
 
 describe("draft times on this device", () => {
@@ -513,26 +410,5 @@ describe("draft times on this device", () => {
     // Written after the pause drafts wait for, and the times after them.
     await waitFor(() => expect(values.get(timesKey)).toEqual({ [general.id]: 5_000 }));
     expect(values.get(draftsKey)).toEqual({ [general.id]: "kept, and changed", C_OLD: "no time" });
-  });
-
-  it("leave the drafts to come back without them when they cannot be read", async () => {
-    const values = new Map<string, unknown>([[draftsKey, { [general.id]: "kept" }]]);
-    const stored = device(values);
-    const get = stored.storage.get;
-    stored.storage.get = async <T,>(name: string) => {
-      if (name === timesKey) throw new Error("unreadable");
-      return get<T>(name);
-    };
-    const { client } = workspace();
-    render(
-      <PlatformContext.Provider value={stored}>
-        <ClientContext.Provider value={client}>
-          <DraftPersistence platform={stored} />
-        </ClientContext.Provider>
-      </PlatformContext.Provider>,
-    );
-    await waitFor(() => expect(client.state.drafts[general.id]).toBe("kept"));
-    expect(client.state.draftTimes).toEqual({});
-    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

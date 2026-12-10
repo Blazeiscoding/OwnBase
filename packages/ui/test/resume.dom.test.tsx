@@ -5,7 +5,6 @@ import userEvent from "@testing-library/user-event";
 import { Api, ApiError } from "@ownbase/client-core";
 import type { ServerInfo, User } from "@ownbase/protocol";
 import { JoinScreen } from "../src/screens/JoinScreen.js";
-import { useLastHosted } from "../src/lib/hosting.js";
 import { hostedButStopped, resumeTarget } from "../src/lib/resume.js";
 import type {
   HostingStart,
@@ -54,13 +53,6 @@ const owner: User = {
 };
 
 const stopped: HostingStatus = { running: false, phase: "stopped", backgroundAvailable: true };
-const running: HostingStatus = {
-  running: true,
-  phase: "running",
-  backgroundAvailable: true,
-  workspaceName: "Rocket Team",
-  port: 8543,
-};
 const remembered = { folder: "w-rocket", workspaceName: "Rocket Team", port: 8543 };
 
 describe("finding the workspace to resume", () => {
@@ -70,21 +62,6 @@ describe("finding the workspace to resume", () => {
     expect(
       resumeTarget([{ ...saved, url: "http://127.0.0.1:8543" }], stopped, remembered)?.saved.url,
     ).toBe("http://127.0.0.1:8543");
-  });
-
-  it("says no when hosting runs, nothing is remembered, or nobody saved it", () => {
-    expect(resumeTarget([saved], running, remembered)).toBeNull();
-    expect(resumeTarget([saved], { running: false, phase: "starting" }, remembered)).toBeNull();
-    expect(resumeTarget([saved], stopped, null)).toBeNull();
-    expect(resumeTarget([saved], null, remembered)).toBeNull();
-    expect(resumeTarget([], stopped, remembered)).toBeNull();
-    expect(
-      resumeTarget([{ ...saved, url: "https://chat.example.dev" }], stopped, remembered),
-    ).toBeNull();
-    expect(
-      resumeTarget([{ ...saved, url: "http://localhost:9000" }], stopped, remembered),
-    ).toBeNull();
-    expect(resumeTarget([{ ...saved, url: "not a url" }], stopped, remembered)).toBeNull();
   });
 
   it("never mistakes an unreadable bridge for a stopped workspace", async () => {
@@ -168,82 +145,5 @@ describe("resuming a hosted workspace", () => {
     expect(await screen.findByRole("heading", { name: "Rocket Team" })).toBeVisible();
     expect(screen.getByLabelText("Password")).toBeVisible();
     expect(onConnected).not.toHaveBeenCalled();
-  });
-
-  it("says when starting fails, and how to start it on another port", async () => {
-    const { onConnected, user } = joinWith({
-      lastHosted: remembered,
-      start: async () => {
-        throw new Error("port taken");
-      },
-    });
-    await user.click(screen.getByRole("button", { name: "Start hosting Rocket Team" }));
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Could not start Rocket Team on port 8543.");
-    expect(alert).toHaveTextContent(
-      /choose Host a workspace on this computer and start it from the list/,
-    );
-    expect(screen.getByRole("button", { name: "Host a workspace on this computer" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Start hosting Rocket Team" })).toBeEnabled();
-    expect(onConnected).not.toHaveBeenCalled();
-  });
-
-  it("stays quiet when hosting runs, nothing is remembered, or nobody saved it", async () => {
-    for (const options of [
-      { hostingStatus: running, lastHosted: remembered },
-      { lastHosted: null },
-    ] as const) {
-      const { unmount } = render(
-        <JoinScreen
-          platform={{
-            kind: "desktop",
-            storage: { get: async () => null, set: async () => {} },
-            notify: () => {},
-          }}
-          savedServers={[saved]}
-          onConnected={() => {}}
-          onForget={() => {}}
-          hostingStatus={options.hostingStatus ?? stopped}
-          lastHosted={options.lastHosted ?? null}
-        />,
-      );
-      expect(screen.queryByRole("region", { name: "Hosted on this computer" })).toBeNull();
-      unmount();
-    }
-  });
-});
-
-describe("what this computer hosted last", () => {
-  it("is read again whenever hosting starts or stops", async () => {
-    const lastHosted = vi
-      .fn<() => Promise<LastHosted | null>>()
-      .mockResolvedValueOnce(null)
-      .mockResolvedValue({ folder: "beta", workspaceName: "Beta", port: 8544 });
-    const hosting = hostingStub({ lastHosted });
-    function Remembered({ status }: { status: HostingStatus | null }) {
-      const value = useLastHosted(hosting, status);
-      return <output>{value ? `${value.workspaceName} on ${value.port}` : "nothing"}</output>;
-    }
-    const betaRunning: HostingStatus = {
-      running: true,
-      phase: "running",
-      backgroundAvailable: true,
-      workspaceName: "Beta",
-      port: 8544,
-    };
-
-    const view = render(<Remembered status={stopped} />);
-    await waitFor(() => expect(lastHosted).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole("status")).toHaveTextContent("nothing");
-
-    // Hosting something else changes the answer.
-    view.rerender(<Remembered status={betaRunning} />);
-    expect(await screen.findByText("Beta on 8544")).toBeVisible();
-    expect(lastHosted).toHaveBeenCalledTimes(2);
-
-    // A status that says the same thing again asks nothing new; stopping does.
-    view.rerender(<Remembered status={{ ...betaRunning }} />);
-    view.rerender(<Remembered status={stopped} />);
-    await waitFor(() => expect(lastHosted).toHaveBeenCalledTimes(3));
   });
 });

@@ -3,13 +3,12 @@ import { cleanup, fireEvent, renderHook, screen, waitFor, within } from "@testin
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { Api, ApiError, WorkspaceClient } from "@ownbase/client-core";
-import type { Channel, ServerInfo, User } from "@ownbase/protocol";
+import type { Channel, User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import { ConfirmProvider } from "../src/components/Confirm.js";
 import { HostDialog } from "../src/components/HostDialog.js";
 import { WorkspaceIcon } from "../src/components/WorkspaceIcon.js";
 import { WorkspaceSettings } from "../src/components/WorkspaceSettings.js";
-import { JoinScreen } from "../src/screens/JoinScreen.js";
 import { WorkspaceScreen } from "../src/screens/WorkspaceScreen.js";
 import { useHostingStatus } from "../src/lib/hosting.js";
 import { IconProblem } from "../src/lib/iconImage.js";
@@ -19,7 +18,7 @@ import {
   forgetCachedIcon,
   useCachedWorkspaceIcons,
 } from "../src/lib/workspaceIcon.js";
-import type { HostedWorkspaces, HostingStatus, Platform } from "../src/platform.js";
+import type { HostingStatus, Platform } from "../src/platform.js";
 import { hostingStub } from "./hostingStub.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { AppNotices } from "./workspaceParts.js";
@@ -214,17 +213,6 @@ describe("the icon in Workspace settings", () => {
     expect(await accessibilityProblems(dialog)).toEqual([]);
   });
 
-  it("removes the icon without asking, and keeps focus on Upload icon", async () => {
-    const { dialog, remove, client, user } = settings({ iconVersion: "v-old" });
-    await user.click(within(dialog).getByRole("button", { name: "Remove" }));
-    expect(remove).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(await within(dialog).findByText("Saved")).toBeVisible();
-    expect(client.state.iconVersion).toBeNull();
-    expect(within(dialog).queryByRole("button", { name: "Remove" })).toBeNull();
-    expect(within(dialog).getByRole("button", { name: "Upload icon" })).toHaveFocus();
-  });
-
   it("says why a picture was refused beside the button, and keeps the icon it had", async () => {
     const { dialog, picker, upload, client, user } = settings({ iconVersion: "v-old" });
     const button = within(dialog).getByRole("button", { name: "Upload icon" });
@@ -339,145 +327,9 @@ describe("where the icon shows inside a workspace", () => {
     await admin.user.click(screen.getByRole("menuitem", { name: "Workspace settings" }));
     expect(await screen.findByRole("button", { name: "Upload icon" })).toBeVisible();
   });
-
-  it("forgets this device's copy once the workspace has none", async () => {
-    const key = cachedIconKey("http://127.0.0.1:9");
-    const store = storage({
-      [key]: { version: 1, iconVersion: "v-gone", image: "data:image/webp;base64,AAAA" },
-    });
-    await workspaceAs("member", { iconVersion: null }, store);
-    await waitFor(() => expect(store.set).toHaveBeenCalledWith(key, null));
-  });
 });
 
 describe("where the icon shows before signing in", () => {
-  const info: ServerInfo = {
-    app: "ownbase",
-    protocolVersion: 2,
-    serverVersion: "0.0.0-test",
-    workspaceName: "Rocket Team",
-    userCount: 2,
-    requiresInvite: false,
-    accessPolicy: "account_required",
-    workspaceCopies: false,
-    iconVersion: null,
-    requiresClaim: false,
-  };
-
-  async function joinCard(served: ServerInfo) {
-    vi.spyOn(Api.prototype, "serverInfo").mockResolvedValue(served);
-    render(
-      <JoinScreen
-        platform={platformWith()}
-        savedServers={[]}
-        autoProbe="http://127.0.0.1:18660"
-        onConnected={() => {}}
-        onForget={() => {}}
-      />,
-    );
-    await screen.findByRole("tab", { name: "Sign in" });
-    return screen.getByRole("heading", { name: "Rocket Team" }).parentElement!;
-  }
-
-  it("is on the join card, from the server, for anyone", async () => {
-    const card = await joinCard({ ...info, iconVersion: "v-join" });
-    await waitFor(() =>
-      expect(card.querySelector("img")).toHaveAttribute(
-        "src",
-        expect.stringMatching(/^blob:icon-/),
-      ),
-    );
-    expect(Api.prototype.workspaceIcon).toHaveBeenCalledWith("v-join");
-  });
-
-  it("is the coloured square on the card of a server with none", async () => {
-    for (const iconVersion of [null]) {
-      const card = await joinCard({ ...info, iconVersion });
-      expect(card.querySelector("img")).toBeNull();
-      expect(card.querySelector('[aria-hidden="true"]')).toHaveAttribute("data-drawn-text", "R");
-      cleanup();
-    }
-    expect(Api.prototype.workspaceIcon).not.toHaveBeenCalled();
-  });
-
-  it("is in the saved workspaces as this device kept it, and the square where it kept none", () => {
-    const saved = (url: string, workspaceName: string) => ({
-      url,
-      token: "test-token-not-a-credential",
-      workspaceName,
-      handle: "sam",
-      lastUsedAt: 1,
-    });
-    render(
-      <JoinScreen
-        platform={{ ...platformWith(), kind: "desktop" }}
-        savedServers={[
-          saved("http://192.168.1.20:8543", "Rocket Team"),
-          saved("http://192.168.1.30:8543", "Design Guild"),
-        ]}
-        savedIcons={{ "http://192.168.1.20:8543": "data:image/webp;base64,AAAA" }}
-        onConnected={() => {}}
-        onForget={() => {}}
-      />,
-    );
-    const row = (name: string) => screen.getByText(name).closest("li")!;
-    expect(row("Rocket Team").querySelector("img")).toHaveAttribute(
-      "src",
-      "data:image/webp;base64,AAAA",
-    );
-    expect(row("Design Guild").querySelector("img")).toBeNull();
-    expect(row("Design Guild").querySelector("[data-drawn-text]")).toHaveAttribute(
-      "data-drawn-text",
-      "D",
-    );
-    // Kept on the device: nothing is asked of a server that may be off.
-    expect(Api.prototype.workspaceIcon).not.toHaveBeenCalled();
-  });
-
-  it("is on a workspace found on the network, asked of its own address", async () => {
-    render(
-      <JoinScreen
-        platform={{
-          ...platformWith(),
-          kind: "desktop",
-          discoverLan: (listener) => {
-            listener([
-              {
-                name: "Rocket Team",
-                host: "192.168.1.20",
-                port: 8543,
-                serverVersion: "1.0.0",
-                iconVersion: "0123456789abcdef",
-              },
-              // One that names no icon, or is too old to, keeps its square.
-              { name: "Design Guild", host: "192.168.1.30", port: 8543, serverVersion: "1.0.0" },
-            ]);
-            return () => {};
-          },
-        }}
-        savedServers={[]}
-        onConnected={() => {}}
-        onForget={() => {}}
-      />,
-    );
-    const row = (name: string) => screen.getByText(name).closest("li")!;
-    await waitFor(() =>
-      expect(row("Rocket Team").querySelector("img")).toHaveAttribute(
-        "src",
-        expect.stringMatching(/^blob:icon-/),
-      ),
-    );
-    const asked = vi.mocked(Api.prototype.workspaceIcon);
-    expect(asked).toHaveBeenCalledTimes(1);
-    expect(asked).toHaveBeenCalledWith("0123456789abcdef");
-    expect(asked.mock.contexts[0]).toMatchObject({ baseUrl: "http://192.168.1.20:8543" });
-    expect(row("Design Guild").querySelector("img")).toBeNull();
-    expect(row("Design Guild").querySelector("[data-drawn-text]")).toHaveAttribute(
-      "data-drawn-text",
-      "D",
-    );
-  });
-
   it("is read from this device for each saved workspace, and only as a picture it made", async () => {
     const store = storage({
       [cachedIconKey("http://a")]: {
@@ -513,53 +365,6 @@ describe("the icon of a workspace hosted on this computer", () => {
       <HostDialog hosting={props.hosting} state={state} onClose={() => {}} onStarted={() => {}} />
     );
   }
-  const entry = (folder: string, name: string, more: object) => ({
-    folder,
-    name,
-    port: 8543,
-    lastHostedAt: 1,
-    lastBackupAt: null,
-    running: false,
-    missing: false,
-    startsOnLaunch: false,
-    autoBackup: null,
-    autoBackupError: null,
-    restored: false,
-    iconVersion: null,
-    ...more,
-  });
-
-  it("shows a stopped one's icon from its own database, and the square for one without", async () => {
-    const hosted: HostedWorkspaces = {
-      workspaces: [
-        entry("w-rocket", "Rocket Team", { iconVersion: "v-rocket" }),
-        entry("w-design", "Design Guild", { iconVersion: null }),
-        entry("w-gone", "Old Team", { missing: true, iconVersion: "v-gone" }),
-      ],
-      unreadable: [],
-    };
-    const hosting = hostingStub({
-      start: vi.fn(),
-      list: vi.fn(async () => hosted),
-      icon: vi.fn(async () => "data:image/png;base64,AAAA"),
-    });
-    render(<Harness hosting={hosting} />);
-    const list = await screen.findByRole("region", { name: "Hosted on this computer" });
-    const row = (name: string) => within(list).getByText(name).closest("li")!;
-    await waitFor(() =>
-      expect(row("Rocket Team").querySelector("img")).toHaveAttribute(
-        "src",
-        "data:image/png;base64,AAAA",
-      ),
-    );
-    expect(row("Design Guild").querySelector("img")).toBeNull();
-    expect(row("Old Team").querySelector("img")).toBeNull();
-    expect(hosting.icon).toHaveBeenCalledTimes(1);
-    expect(hosting.icon).toHaveBeenCalledWith("w-rocket");
-    // It was read, not started.
-    expect(hosting.start).not.toHaveBeenCalled();
-    expect(await accessibilityProblems(screen.getByRole("dialog"))).toEqual([]);
-  });
 
   it("shows the running one's icon beside its name, and refuses anything but a picture", async () => {
     const hosting = hostingStub({

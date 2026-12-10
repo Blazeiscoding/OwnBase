@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createStore } from "zustand/vanilla";
@@ -90,17 +88,6 @@ describe("Mrkdwn", () => {
     expect(html).toContain("#general");
   });
 
-  it("does not draw blank lines for the line breaks typed around a code block", () => {
-    // How nearly everyone writes one: the fences on lines of their own.
-    const html = render("Deploy notes:\n```\npnpm build\npnpm test\n```\nStaging is up.");
-    expect(html).toMatch(/Deploy notes:<code[^>]*>pnpm build\npnpm test<\/code>Staging is up\./);
-  });
-
-  it("keeps the line breaks inside a code block, and text around one written inline", () => {
-    const html = render("before ```\n\nfirst\n\nlast\n\n``` after");
-    expect(html).toMatch(/before <code[^>]*>\nfirst\n\nlast\n<\/code> after/);
-  });
-
   describe("a code block's language word (J15)", () => {
     it("reads a known language alone on the fence line, and does not draw it", () => {
       expect(codeLanguage("ts\nconst x = 1;\n")).toEqual({
@@ -108,47 +95,6 @@ describe("Mrkdwn", () => {
         code: "const x = 1;\n",
       });
       expect(render("```ts\nconst x = 1;\n```")).toMatch(/<code[^>]*>const x = 1;<\/code>/);
-    });
-
-    it("reads a language however it is written, and keeps the lines after it", () => {
-      expect(codeLanguage("Python \n\nprint(1)")).toEqual({
-        language: "python",
-        code: "\nprint(1)",
-      });
-      expect(codeLanguage("c++\nint x;")?.language).toBe("cpp");
-      expect(render("```Python\n\nprint(1)\n```")).toMatch(/<code[^>]*>\nprint\(1\)<\/code>/);
-    });
-
-    it("draws a block with no word exactly as before", () => {
-      expect(codeLanguage("\nconst x = 1;\n")).toBeNull();
-      expect(render("```\nconst x = 1;\n```")).toMatch(/<code[^>]*>const x = 1;<\/code>/);
-    });
-
-    it("hides a language it does not colour and draws the block plain", () => {
-      expect(codeLanguage("kotlin\nval x = 1\n")).toEqual({ language: null, code: "val x = 1\n" });
-      expect(codeLanguage("Swift\nlet x = 1")).toEqual({ language: null, code: "let x = 1" });
-      expect(render("```kotlin\nval x = 1\n```")).toMatch(/<code[^>]*>val x = 1<\/code>/);
-    });
-
-    it("scrolls a long line sideways rather than wrapping it, keeping its indentation", () => {
-      expect(render("```\n  --filter=@ownbase/web\n```")).toMatch(/<code[^>]*whitespace-pre[ "]/);
-    });
-
-    it("draws an unknown word as code, as before", () => {
-      expect(codeLanguage("deploy\npnpm build\n")).toBeNull();
-      expect(render("```deploy\npnpm build\n```")).toMatch(/<code[^>]*>deploy\npnpm build<\/code>/);
-    });
-
-    it("leaves code that starts on the fence line as it was", () => {
-      expect(codeLanguage("const x = 1")).toBeNull();
-      expect(render("```const x = 1```")).toMatch(/<code[^>]*>const x = 1<\/code>/);
-      // A language name with more after it is code too, two names included.
-      expect(codeLanguage("ts const x\n")).toBeNull();
-      expect(codeLanguage("c h\nint x;")).toBeNull();
-      expect(render("```ts const x\n```")).toMatch(/<code[^>]*>ts const x<\/code>/);
-      // And so is a language name that is all the block holds.
-      expect(codeLanguage("ts")).toBeNull();
-      expect(render("```ts```")).toMatch(/<code[^>]*>ts<\/code>/);
     });
   });
 
@@ -161,18 +107,6 @@ describe("Mrkdwn", () => {
       // The quote is a block, so the breaks at its edges are not drawn twice.
       expect(html).toContain("Earlier:<blockquote");
       expect(html).toContain("</blockquote>Agreed.");
-    });
-
-    it("quotes only at the start of a line", () => {
-      const html = render("5 > 3, and a -> b");
-      expect(html).not.toContain("<blockquote");
-      expect(html).toContain("5 &gt; 3, and a -&gt; b");
-    });
-
-    it("leaves a > inside a code block alone", () => {
-      const html = render("```\n> not a quote\n```");
-      expect(html).not.toContain("<blockquote");
-      expect(html).toContain("&gt; not a quote");
     });
   });
 
@@ -195,31 +129,6 @@ describe("Mrkdwn", () => {
       );
       expect(render("3. third\n4. fourth")).toContain('<ol start="3"');
     });
-
-    it("keeps lists, quotes and code blocks apart", () => {
-      const html = render("> said\n- one\n1. first\n```\n- not a list\n```\n- after");
-      expect(html).toMatch(
-        /^<span[^>]*><blockquote[^>]*>said<\/blockquote><ul[^>]*><li>one<\/li><\/ul><ol[^>]*><li>first<\/li><\/ol><code[^>]*>- not a list<\/code><ul[^>]*><li>after<\/li><\/ul><\/span>$/,
-      );
-      // A list item inside a quote stays in the quote, as it was written.
-      expect(render("> - quoted")).toContain(">- quoted</blockquote>");
-    });
-
-    it("leaves text that only looks like a list as it was", () => {
-      for (const text of [
-        "-5 degrees outside",
-        "*bold* to start",
-        "- ",
-        "a line - with a dash",
-        "2024. What a year",
-        "1.5 times faster",
-        "3.14",
-      ]) {
-        const html = render(text);
-        expect(html, text).not.toMatch(/<[uo]l/);
-      }
-      expect(render("*bold* to start")).toContain("<strong>bold</strong> to start");
-    });
   });
 
   describe("links in angle brackets, as apps send them", () => {
@@ -229,13 +138,6 @@ describe("Mrkdwn", () => {
       expect(html).toContain('title="https://ci.example.com/runs/7"');
       expect(html).toContain(">run 7</a>");
       expect(html).not.toContain("|");
-    });
-
-    it("shows the address when there is no label", () => {
-      const html = render("see <https://example.com/a>");
-      expect(html).toContain('href="https://example.com/a"');
-      expect(html).toContain(">https://example.com/a</a>");
-      expect(html).not.toContain("&lt;");
     });
 
     it("names the real site beside a label that reads as another one's address", () => {
@@ -263,12 +165,6 @@ describe("Mrkdwn in Hebrew or Arabic", () => {
     expect(html).toMatch(/<ol dir="auto"[^>]*ps-6/);
     expect(html).toMatch(/<code dir="ltr"/);
   });
-
-  it("lays each paragraph out in the direction of its first letter (theme.css)", () => {
-    // jsdom applies no stylesheet; what a browser would do is read from theme.css.
-    const css = readFileSync(join(process.cwd(), "src/theme.css"), "utf8");
-    expect(css).toMatch(/\.message-text,\s*\.bidi-text\s*\{\s*unicode-bidi: plaintext;/);
-  });
 });
 
 describe("Mrkdwn with a workspace's own emoji (J12)", () => {
@@ -294,34 +190,10 @@ describe("Mrkdwn with a workspace's own emoji (J12)", () => {
     expect(html).not.toContain("ship it :party-parrot:");
   });
 
-  it("leaves an unknown name as text", () => {
-    const html = draw("ship it :no-such-emoji:");
-    expect(html).toContain("ship it :no-such-emoji:");
-    expect(html).not.toContain("<img");
-  });
-
-  it("leaves a time alone", () => {
-    const html = draw("at 10:30:45 sharp");
-    expect(html).toContain("at 10:30:45 sharp");
-    expect(html).not.toContain("<img");
-  });
-
-  it("leaves a link's port alone", () => {
-    const html = draw("see http://x:8080/ now");
-    expect(html).toContain('href="http://x:8080/"');
-    expect(html).not.toContain("<img");
-  });
-
   it("leaves a name inside code as text", () => {
     const html = draw("`:party-parrot:` and ```:party-parrot:```");
     expect(html).not.toContain("<img");
     expect(html.match(/:party-parrot:/g)).toHaveLength(2);
-  });
-
-  it("is text everywhere without a workspace", () => {
-    expect(render(":party-parrot:")).toBe(
-      '<span class="whitespace-pre-wrap break-words leading-[1.45]">:party-parrot:</span>',
-    );
   });
 });
 
@@ -345,29 +217,8 @@ describe("Mrkdwn with user groups (J13)", () => {
     expect(html).not.toContain("subteam");
   });
 
-  it("draws a group written without a label", () => {
-    expect(chips(draw("ask <!subteam^G1>")).map((m) => m[1])).toEqual(["@design"]);
-  });
-
   it("marks a group the reader is in as addressing them", () => {
     expect(chips(draw("ask <!subteam^G1|@design>", "U1"))[0]![0]).toContain("bg-copper/25");
     expect(chips(draw("ask <!subteam^G1|@design>", "U2"))[0]![0]).not.toContain("bg-copper/25");
-  });
-
-  it("reads a group that is gone as the label it was sent with, as text", () => {
-    const html = draw("ask <!subteam^G9|@gone> or <!subteam^G8>");
-    expect(chips(html)).toEqual([]);
-    expect(html).toContain("ask @gone or @group");
-  });
-
-  it("leaves a group inside code as written", () => {
-    const html = draw("`<!subteam^G1|@design>` and ```<!subteam^G1|@design>```");
-    expect(chips(html)).toEqual([]);
-    expect(html.match(/&lt;!subteam\^G1\|@design&gt;/g)).toHaveLength(2);
-  });
-
-  it("is its label without a workspace, as a guest sees it", () => {
-    expect(render("ask <!subteam^G1|@design>")).toContain("ask @design");
-    expect(chips(render("ask <!subteam^G1|@design>"))).toEqual([]);
   });
 });

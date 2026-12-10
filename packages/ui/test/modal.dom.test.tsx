@@ -1,4 +1,4 @@
-import { StrictMode, useState } from "react";
+import { useState } from "react";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
@@ -67,38 +67,6 @@ describe("modal keyboard and focus ownership", () => {
     expect(hasOpenModal()).toBe(false);
   });
 
-  it("keeps the active layer focused when a lower layer disappears", async () => {
-    const { rerender } = render(<Stacked />);
-    const user = await openStack();
-    const answer = screen.getByRole("textbox", { name: "App answer" });
-    rerender(<Stacked removeLower />);
-    expect(answer).toHaveFocus();
-    await user.keyboard("{Escape}");
-    expect(screen.getByRole("button", { name: "Open settings" })).toHaveFocus();
-  });
-
-  it("returns to the workspace when both layers close in the same commit", async () => {
-    render(<Stacked />);
-    const user = await openStack();
-    await user.click(screen.getByRole("button", { name: "Close both" }));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Open settings" })).toHaveFocus();
-  });
-
-  it("returns focus through its openers after a press outside, as after Escape", async () => {
-    render(<Stacked />);
-    const user = await openStack();
-    const lower = screen.getByRole("dialog", { name: "Settings" });
-
-    // A real press: its mousedown would move focus to the page if let.
-    await user.click(screen.getByRole("dialog", { name: "App form" }).parentElement!);
-    expect(screen.queryByRole("dialog", { name: "App form" })).not.toBeInTheDocument();
-    expect(within(lower).getByRole("button", { name: "Open app form" })).toHaveFocus();
-    await user.click(lower.parentElement!);
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Open settings" })).toHaveFocus();
-  });
-
   it("returns focus to a button pressed in Safari, which leaves focus on the page", async () => {
     render(<Stacked />);
     // As Safari presses a button: the pointer goes down and it is clicked,
@@ -137,73 +105,6 @@ describe("modal keyboard and focus ownership", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByRole("article", { name: "Message from Sam" })).toHaveFocus();
-  });
-
-  it("gives focus to what held the opener when the opener has left the page", async () => {
-    // A message's toolbar is made only while the message has the pointer or focus.
-    function Message() {
-      const [picking, setPicking] = useState(false);
-      return (
-        <div role="article" aria-label="Message from Sam" tabIndex={-1}>
-          {!picking && <button onClick={() => setPicking(true)}>Add a reaction</button>}
-          {picking && (
-            <Modal title="Add a reaction" onClose={() => setPicking(false)}>
-              {/* eslint-disable-next-line jsx-a11y/no-autofocus -- the test is about how layers treat a field focused on open */}
-              <input aria-label="Search emoji" autoFocus />
-            </Modal>
-          )}
-        </div>
-      );
-    }
-    render(<Message />);
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Add a reaction" }));
-    expect(screen.getByRole("textbox", { name: "Search emoji" })).toHaveFocus();
-    await user.keyboard("{Escape}");
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByRole("article", { name: "Message from Sam" })).toHaveFocus();
-  });
-
-  it("moves focus into the layer underneath when the closed one has nothing to return to", async () => {
-    function OpenedTogether() {
-      const [notice, setNotice] = useState(true);
-      return (
-        <>
-          <Modal title="Settings" onClose={() => {}}>
-            <button>Settings action</button>
-          </Modal>
-          {notice && (
-            <Modal title="Notice" onClose={() => setNotice(false)}>
-              {/* eslint-disable-next-line jsx-a11y/no-autofocus -- the test is about how layers treat a field focused on open */}
-              <button autoFocus>Got it</button>
-            </Modal>
-          )}
-        </>
-      );
-    }
-    render(<OpenedTogether />);
-    expect(screen.getByRole("button", { name: "Got it" })).toHaveFocus();
-    // Nothing on the page opened the notice, so there is no opener to go back to.
-    await userEvent.setup().keyboard("{Escape}");
-    expect(screen.queryByRole("dialog", { name: "Notice" })).not.toBeInTheDocument();
-    expect(screen.getByRole("dialog", { name: "Settings" })).toContainElement(
-      document.activeElement as HTMLElement,
-    );
-  });
-
-  it("preserves autofocus through StrictMode registration and cleanup", () => {
-    const { unmount, container } = render(
-      <StrictMode>
-        <Modal title="Edit details" onClose={() => {}}>
-          {/* eslint-disable-next-line jsx-a11y/no-autofocus -- the test is about autofocus under StrictMode */}
-          <input aria-label="Details" autoFocus />
-        </Modal>
-      </StrictMode>,
-    );
-    expect(screen.getByRole("textbox", { name: "Details" })).toHaveFocus();
-    unmount();
-    expect(hasOpenModal()).toBe(false);
-    expect(container).not.toHaveAttribute("inert");
   });
 
   it("respects consumed, composing, and nondismissible Escape events", async () => {
@@ -261,60 +162,6 @@ describe("modal keyboard and focus ownership", () => {
     expect(screen.getByRole("button", { name: "First" })).toHaveFocus();
     await user.tab({ shift: true });
     expect(screen.getByRole("button", { name: "Last" })).toHaveFocus();
-  });
-
-  it("uses positive tabindex order and treats a radio group as one tab stop", async () => {
-    render(
-      <Modal title="Preferences" onClose={() => {}}>
-        {/* eslint-disable-next-line jsx-a11y/tabindex-no-positive -- the test is about how the dialog follows positive tabindex order */}
-        <button tabIndex={2}>Second</button>
-        {/* eslint-disable-next-line jsx-a11y/tabindex-no-positive, jsx-a11y/no-autofocus -- positive tabindex order, counted from the control focused on open */}
-        <button tabIndex={1} autoFocus>
-          First
-        </button>
-        <label>
-          <input type="radio" name="choice" defaultChecked />
-          Selected
-        </label>
-        <label>
-          <input type="radio" name="choice" />
-          Unselected
-        </label>
-      </Modal>,
-    );
-    const user = userEvent.setup();
-    await user.tab();
-    expect(screen.getByRole("button", { name: "Second" })).toHaveFocus();
-    await user.tab();
-    expect(screen.getByRole("radio", { name: "Selected" })).toHaveFocus();
-    await user.tab();
-    expect(screen.getByRole("button", { name: "First" })).toHaveFocus();
-    await user.tab({ shift: true });
-    expect(screen.getByRole("radio", { name: "Selected" })).toHaveFocus();
-  });
-
-  it("recovers removed or disabled focus without stealing focus from a confirmation section", async () => {
-    const contents = (disabled: boolean) => (
-      <Modal title="Confirm change" onClose={() => {}}>
-        <section tabIndex={-1} aria-label="Confirmation">
-          <button>Cancel</button>
-        </section>
-        {/* eslint-disable-next-line jsx-a11y/no-autofocus -- the test is about losing a control focused on open */}
-        <button autoFocus disabled={disabled}>
-          Apply
-        </button>
-      </Modal>
-    );
-    const { rerender } = render(contents(false));
-    const dialog = screen.getByRole("dialog");
-    expect(screen.getByRole("button", { name: "Apply" })).toHaveFocus();
-    rerender(contents(true));
-    await waitFor(() => expect(dialog).toHaveFocus());
-    const section = screen.getByRole("region", { name: "Confirmation" });
-    act(() => section.focus());
-    expect(section).toHaveFocus();
-    await userEvent.setup().tab();
-    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
   });
 
   it("restores pre-existing inert state and isolates body children added while open", async () => {

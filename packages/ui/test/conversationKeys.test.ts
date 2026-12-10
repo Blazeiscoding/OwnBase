@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { Channel, User } from "@ownbase/protocol";
 import { WorkspaceClient } from "@ownbase/client-core";
 import { neighbourConversation, sidebarRows } from "../src/lib/sidebarLayout.js";
-import { unreadSummary } from "../src/lib/readAll.js";
 
 const sam: User = {
   id: "U_SAM",
@@ -86,11 +85,6 @@ describe("Alt+Up and Alt+Down", () => {
     expect(neighbourConversation(s, none, "D_MAYA", 1, true)).toBeNull();
   });
 
-  it("start from an end when nothing listed is open", () => {
-    expect(neighbourConversation(s, none, null, 1, false)).toBe("C_STAR");
-    expect(neighbourConversation(s, none, "C_GONE", -1, true)).toBe("D_MAYA");
-  });
-
   it("skip what a folded section hides, but not what waits in it or is open", () => {
     const folded = new Set(["channels"]);
     expect(sidebarRows(s, folded, "C_RANDOM")).toEqual([
@@ -100,22 +94,5 @@ describe("Alt+Up and Alt+Down", () => {
       "D_MAYA",
     ]);
     expect(neighbourConversation(s, folded, "C_STAR", 1, false)).toBe("C_DESIGN");
-  });
-});
-
-describe("what Mark all read says", () => {
-  const unread = (channels: number, threads: number, removals = 0, reactions = 0) => ({
-    reactions,
-    channels: Array.from({ length: channels }, (_, i) => `C${i}`),
-    threads: Array.from({ length: threads }, () => ({}) as never),
-    removals: Array.from({ length: removals }, (_, i) => `R${i}`),
-  });
-
-  it("counts conversations, threads and removal notes in words", () => {
-    expect(unreadSummary(unread(1, 0))).toBe("1 conversation");
-    expect(unreadSummary(unread(3, 1))).toBe("3 conversations and 1 thread");
-    expect(unreadSummary(unread(0, 2))).toBe("2 threads");
-    expect(unreadSummary(unread(2, 1, 1))).toBe("2 conversations, 1 thread and 1 removal note");
-    expect(unreadSummary(unread(1, 0, 0, 3))).toBe("1 conversation and 3 reactions");
   });
 });

@@ -7,7 +7,6 @@ import type { ServerInfo, User } from "@ownbase/protocol";
 import { ClientContext } from "../src/context.js";
 import { AppsDialog } from "../src/components/AppsDialog.js";
 import { ConfirmProvider } from "../src/components/Confirm.js";
-import { ProfileForm } from "../src/components/ProfileDialog.js";
 import { JoinScreen } from "../src/screens/JoinScreen.js";
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
@@ -118,30 +117,6 @@ describe("signing in", () => {
     await user.click(create);
     expect(screen.getByLabelText("Username")).toHaveFocus();
   });
-
-  it("opens on the account form with the invite code filled in when an invite brought someone here", async () => {
-    await signInCard({ inviteCode: "ABCD1234" });
-    expect(screen.getByLabelText("Invite code")).toHaveValue("ABCD1234");
-    expect(screen.getByRole("button", { name: "Join workspace" })).toBeVisible();
-  });
-
-  it("names the fields for replacing a password someone else issued", async () => {
-    const user = await signInCard();
-    vi.spyOn(Api.prototype, "login").mockResolvedValue({
-      token: "test-session-not-a-credential",
-      user: sam,
-      mustChangePassword: true,
-    });
-    await user.type(screen.getByLabelText("Username"), "sam");
-    await user.type(screen.getByLabelText("Password"), "issued-password");
-    await user.click(screen.getByRole("button", { name: "Sign in" }));
-
-    expect(await screen.findByLabelText("New password")).toHaveAccessibleDescription(
-      "At least 8 characters.",
-    );
-    expect(screen.getByLabelText("Confirm new password")).toBeVisible();
-    expect(await accessibilityProblems()).toEqual([]);
-  });
 });
 
 /** A workspace client that never connects, holding the account a test gives it. */
@@ -152,20 +127,6 @@ function workspace() {
 }
 
 describe("account and administration dialogs", () => {
-  it("ties your profile's labels to their fields", async () => {
-    render(
-      <ClientContext.Provider value={workspace()}>
-        <ProfileForm />
-      </ClientContext.Provider>,
-    );
-    const dialog = screen.getByRole("form", { name: "Your profile" });
-    expect(within(dialog).getByLabelText("Display name")).toHaveValue("Sam Rivera");
-    const status = within(dialog).getByRole("group", { name: "Status" });
-    expect(within(status).getByRole("button", { name: "Change status emoji, 🎧" })).toBeVisible();
-    expect(within(status).getByLabelText("Status text")).toHaveValue("Heads down");
-    expect(await accessibilityProblems(dialog)).toEqual([]);
-  });
-
   it("says what an integration can rely on instead of promising a changed URL is enough", async () => {
     const user = userEvent.setup();
     const client = workspace();

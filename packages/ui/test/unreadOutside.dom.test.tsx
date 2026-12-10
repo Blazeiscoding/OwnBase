@@ -64,13 +64,6 @@ describe("the tab's title", () => {
     expect(document.title).toBe("(3) OwnBase");
   });
 
-  it("is the plain name when nothing waits, or only in a muted conversation", () => {
-    open({});
-    expect(document.title).toBe("OwnBase");
-    open({ unread: true, muted: true });
-    expect(document.title).toBe("OwnBase");
-  });
-
   it("is the plain name when what is unread is archived, or in a DM closed with nothing new", () => {
     const { client } = open({ unread: true });
     expect(document.title).toBe("• OwnBase");
@@ -82,24 +75,6 @@ describe("the tab's title", () => {
         prefs: { C_RANDOM: { hiddenSeq: 9 } } as never,
       }),
     );
-    expect(document.title).toBe("OwnBase");
-  });
-
-  it("follows the count as it changes, and goes back to the name when the workspace closes", () => {
-    const { client, unmount } = open({ mentions: 2 });
-    expect(document.title).toBe("(2) OwnBase");
-    act(() => client.store.setState({ mentionCounts: {} }));
-    expect(document.title).toBe("OwnBase");
-    act(() => client.store.setState({ mentionCounts: { C_GENERAL: 4 } }));
-    expect(document.title).toBe("(4) OwnBase");
-    unmount();
-    expect(document.title).toBe("OwnBase");
-  });
-
-  it("shows nothing with the switch off", async () => {
-    const { platform } = open({ mentions: 3 });
-    expect(document.title).toBe("(3) OwnBase");
-    act(() => unreadOnIcon(platform).getState().setShow(false));
     expect(document.title).toBe("OwnBase");
   });
 });

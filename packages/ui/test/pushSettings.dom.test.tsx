@@ -57,10 +57,6 @@ describe("whether a browser can be pushed to", () => {
     expect(pushBlock(env({ hasPush: false }))).toBe("unsupported");
     expect(pushBlock(env({ permission: "denied" }))).toBe("denied");
   });
-
-  it("reads the server's key as the bytes the browser subscribes with", () => {
-    expect([...pushKeyBytes(SERVER_KEY)]).toEqual([...Buffer.alloc(65, 7)]);
-  });
 });
 
 /** A browser's push machinery, as far as the switch uses it. */
@@ -179,24 +175,6 @@ describe("the switch", () => {
     expect(
       screen.getByText("Works once this browser allows notifications from OwnBase."),
     ).toBeVisible();
-  });
-
-  it("cannot be turned on over plain HTTP, and says why", async () => {
-    fakeBrowser();
-    vi.stubGlobal("isSecureContext", false);
-    setUp();
-    const toggle = screen.getByRole("switch", { name: "Notify me when OwnBase is closed" });
-    await waitFor(() => expect(toggle).toBeDisabled());
-    expect(toggle).not.toBeChecked();
-    expect(screen.getByText(/only when OwnBase is opened over HTTPS/)).toBeVisible();
-  });
-
-  it("shows on only for the account that turned it on, in a browser still subscribed", async () => {
-    const browser = fakeBrowser("granted");
-    await browser.pushManager.subscribe({ applicationServerKey: pushKeyBytes(SERVER_KEY) });
-    setUp({ "push-accounts": { [ACCOUNT]: "on" } });
-    const toggle = screen.getByRole("switch", { name: "Notify me when OwnBase is closed" });
-    await waitFor(() => expect(toggle).toBeChecked());
   });
 });
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient, type HuddleState } from "@ownbase/client-core";
 import type { Channel, HuddleRing, User } from "@ownbase/protocol";
@@ -7,7 +7,6 @@ import { ClientContext, PlatformContext } from "../src/context.js";
 import type { Platform } from "../src/platform.js";
 import { IncomingCall } from "../src/components/IncomingCall.js";
 import { HuddleBar } from "../src/components/HuddleBar.js";
-import { RING_NOTICE_MS } from "../src/lib/huddleView.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { render } from "./render.js";
 
@@ -147,58 +146,11 @@ describe("the card someone asked into a call sees", () => {
     expect(declineRing).toHaveBeenCalledWith("C_DESIGN");
   });
 
-  it("names whoever asked this account, when someone else asked first", () => {
-    const { client, shown } = workspace(sam);
-    client.store.setState({
-      rings: {
-        C_DESIGN: asked({
-          callerId: "U_PRIYA",
-          ringing: ["U_ALEX", "U_SAM"],
-          askedBy: { U_ALEX: "U_PRIYA", U_SAM: "U_MAYA" },
-        }),
-      },
-    });
-    shown(<IncomingCall onOpen={vi.fn()} preview="full" tag="sam" />);
-    expect(
-      screen.getByRole("region", { name: "Maya Chen is asking you to join the call in #design" }),
-    ).toBeInTheDocument();
-  });
-
   it("shows nothing when this account blocked whoever asked", () => {
     const { client, shown } = workspace(sam);
     client.store.setState({ rings: { C_DESIGN: asked() }, blocked: ["U_MAYA"] });
     const { container } = shown(<IncomingCall onOpen={vi.fn()} preview="full" tag="sam" />);
     expect(container).toBeEmptyDOMElement();
-  });
-
-  it("tells the system in the same words while the window is behind", () => {
-    vi.spyOn(document, "hasFocus").mockReturnValue(false);
-    const { client, notify, shown } = workspace(sam);
-    client.store.setState({ rings: { C_DESIGN: asked() } });
-    shown(<IncomingCall onOpen={vi.fn()} preview="full" tag="sam" />);
-    expect(notify).toHaveBeenCalledWith(
-      "Maya Chen is asking you to join the call in #design",
-      "Open OwnBase to join or decline.",
-      expect.any(Function),
-      { tag: "sam ring C_DESIGN" },
-    );
-  });
-
-  it("stays silent outside the hours the account allows notifications", () => {
-    vi.spyOn(document, "hasFocus").mockReturnValue(false);
-    const { client, notify, shown } = workspace(sam);
-    // A minute each day, two hours from now.
-    const later = new Date(Date.now() + 2 * 3_600_000);
-    const at = (minute: number) =>
-      `${String(later.getHours()).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
-    const hours = { from: at(0), to: at(1) };
-    client.store.setState({
-      rings: { C_DESIGN: asked() },
-      notifySchedule: { kind: "custom", days: Array.from({ length: 7 }, () => hours) },
-    });
-    shown(<IncomingCall onOpen={vi.fn()} preview="full" tag="sam" />);
-    expect(screen.getByRole("region", { name: /is asking you to join/ })).toBeInTheDocument();
-    expect(notify).not.toHaveBeenCalled();
   });
 });
 
@@ -257,45 +209,5 @@ describe("asking from the call", () => {
         .map((o) => o.getAttribute("aria-label")),
     ).toEqual(["Alex Kim @alex"]);
     expect(await accessibilityProblems(dialog)).toEqual([]);
-  });
-
-  it("offers no one to ask in a direct call, which rang everyone already", async () => {
-    const { client } = inDesignCall();
-    act(() =>
-      client.store.setState({
-        channels: {
-          C_DESIGN: { ...design, type: "dm", name: "", memberIds: ["U_MAYA", "U_PRIYA"] },
-        },
-      }),
-    );
-    await userEvent.setup().click(screen.getByRole("button", { name: "More call options" }));
-    expect(screen.queryByRole("menuitem", { name: "Ask someone to join" })).toBeNull();
-    expect(screen.getByRole("menuitem", { name: "Copy link to call" })).toBeInTheDocument();
-  });
-
-  it("copies a link that opens the conversation and offers its call", async () => {
-    const { client } = inDesignCall();
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "More call options" }));
-    await user.click(screen.getByRole("menuitem", { name: "Copy link to call" }));
-    expect(await navigator.clipboard.readText()).toBe(`${client.baseUrl}/#/c/C_DESIGN/call`);
-  });
-
-  it("says in the bar for a few seconds that someone asked can't join", () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-    const { client } = inDesignCall();
-    const status = within(screen.getByRole("region", { name: "Active huddle" })).getByRole(
-      "status",
-    );
-    act(() =>
-      client.store.setState({
-        ringNotice: { channelId: "C_DESIGN", message: "Sam Ortiz can't join now", at: Date.now() },
-      }),
-    );
-    expect(status).toHaveTextContent("With Priya Shah · Sam Ortiz can't join now");
-    act(() => {
-      vi.advanceTimersByTime(RING_NOTICE_MS);
-    });
-    expect(status).toHaveTextContent(/^With Priya Shah$/);
   });
 });

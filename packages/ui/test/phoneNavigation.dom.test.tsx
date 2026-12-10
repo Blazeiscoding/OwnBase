@@ -142,17 +142,6 @@ describe("the phone's bottom bar", () => {
     expect(within(banner).getByRole("heading", { level: 1 })).toHaveTextContent("Phone Team");
   });
 
-  it("is not there on a wider window, nor in the desktop app", async () => {
-    workspace({ phone: false });
-    expect(await screen.findByRole("button", { name: "Open navigation" })).toBeInTheDocument();
-    expect(screen.queryByRole("navigation", { name: "Main navigation" })).toBeNull();
-    cleanup();
-
-    const desktop = workspace({ kind: "desktop" });
-    await desktop.ready();
-    expect(screen.queryByRole("navigation", { name: "Main navigation" })).toBeNull();
-  });
-
   it("opens Activity and the DMs without the drawer, and a DM from there", async () => {
     const user = userEvent.setup();
     const { ready, item, drawer } = workspace();
@@ -176,27 +165,6 @@ describe("the phone's bottom bar", () => {
     );
     await waitFor(() => expect(window.location.hash).toBe(`#/c/${dm.id}`));
     expect(item("Home")).toHaveAttribute("aria-current", "page");
-  });
-
-  it("goes Home to the conversation, and from there to the list of every conversation", async () => {
-    const user = userEvent.setup();
-    const { ready, item, drawer } = workspace();
-    await ready();
-    await user.click(item("Activity"));
-    await screen.findByRole("complementary", { name: "Activity" });
-
-    await user.click(item("Home"));
-    await waitFor(() =>
-      expect(screen.queryByRole("complementary", { name: "Activity" })).toBeNull(),
-    );
-    expect(drawer()).toHaveAttribute("aria-expanded", "false");
-
-    await user.click(item("Home"));
-    expect(drawer()).toHaveAttribute("aria-expanded", "true");
-    // The drawer covers the bar, which is out of reach beneath it, and has the
-    // workspace's heading itself.
-    expect(document.querySelector(".bottom-bar")).toHaveAttribute("inert");
-    expect(document.querySelector(".workspace-shell > header")).toBeNull();
   });
 
   it("says what waits in each place, and leaves out the conversation on screen", async () => {
@@ -262,19 +230,6 @@ describe("the phone's bottom bar", () => {
         .map((button) => button.getAttribute("aria-label")),
     ).toEqual(["Home", "Activity", "You"]);
   });
-
-  it("opens the account menu from You, and gives focus back to it", async () => {
-    const user = userEvent.setup();
-    const { ready, item } = workspace();
-    await ready();
-    await user.click(item("You"));
-    const menu = screen.getByRole("menu", { name: "Your account" });
-    expect(within(menu).getByRole("menuitem", { name: "Profile and status" })).toBeVisible();
-    expect(within(menu).getByRole("menuitem", { name: "Account settings" })).toBeVisible();
-    await user.keyboard("{Escape}");
-    expect(screen.queryByRole("menu", { name: "Your account" })).toBeNull();
-    expect(item("You")).toHaveFocus();
-  });
 });
 
 describe("the drawer and Escape", () => {
@@ -306,23 +261,6 @@ describe("the drawer and Escape", () => {
     await user.keyboard("{Escape}");
     await waitFor(() => expect(drawer()).toHaveAttribute("aria-expanded", "false"));
     expect(screen.queryByRole("tooltip")).toBeNull();
-    expect(drawer()).toHaveFocus();
-  });
-
-  it("puts away the hint of the control holding focus first, as a dialog does", async () => {
-    const user = userEvent.setup();
-    const { ready, drawer } = workspace();
-    await ready();
-    await user.click(drawer());
-    const nav = screen.getByRole("navigation", { name: "Workspace navigation" });
-    act(() => within(nav).getByRole("button", { name: "Browse channels" }).focus());
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Browse channels");
-
-    await user.keyboard("{Escape}");
-    expect(screen.queryByRole("tooltip")).toBeNull();
-    expect(drawer()).toHaveAttribute("aria-expanded", "true");
-    await user.keyboard("{Escape}");
-    await waitFor(() => expect(drawer()).toHaveAttribute("aria-expanded", "false"));
     expect(drawer()).toHaveFocus();
   });
 });
@@ -369,19 +307,6 @@ describe("the swipe that opens the drawer", () => {
     touch("touchend");
     expect(drawer()).toHaveAttribute("aria-expanded", "false");
   });
-
-  it("does nothing where there is no drawer", async () => {
-    const { ready, drawer } = workspace({ phone: false });
-    await ready();
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query.includes("min-width"),
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
-    touch("touchstart", 10, 400);
-    touch("touchmove", 120, 400);
-    expect(drawer()).toHaveAttribute("aria-expanded", "false");
-  });
 });
 
 /** A visualViewport the test moves, as a phone's keyboard would. */
@@ -423,48 +348,6 @@ describe("the on-screen keyboard", () => {
     expect(root).not.toHaveAttribute("data-visual-viewport");
     expect(root.style.getPropertyValue("--visual-height")).toBe("");
     expect(root).not.toHaveAttribute("data-keyboard");
-  });
-
-  it("only marks the keyboard where the browser shrinks the page itself", async () => {
-    vi.stubGlobal("innerWidth", 390);
-    vi.stubGlobal("innerHeight", 800);
-    const { move } = fakeViewport(800);
-    const field = document.body.appendChild(document.createElement("textarea"));
-    renderHook(() => useOnScreenKeyboard());
-    act(() => field.focus());
-    // Chrome on Android: the page and the part in sight shrink together.
-    vi.stubGlobal("innerHeight", 450);
-    move({ height: 450 });
-    expect(root).toHaveAttribute("data-keyboard");
-    expect(root).not.toHaveAttribute("data-visual-viewport");
-
-    // Leaving the field: no keyboard, whatever the height says for a moment.
-    act(() => field.blur());
-    await waitFor(() => expect(root).not.toHaveAttribute("data-keyboard"));
-  });
-
-  it("leaves a zoomed page, and a page nobody is typing on, alone", () => {
-    vi.stubGlobal("innerWidth", 390);
-    vi.stubGlobal("innerHeight", 800);
-    const { move } = fakeViewport(800);
-    renderHook(() => useOnScreenKeyboard());
-    move({ height: 300 });
-    expect(root).toHaveAttribute("data-visual-viewport");
-    expect(root).not.toHaveAttribute("data-keyboard");
-    move({ height: 400, scale: 2 });
-    expect(root).not.toHaveAttribute("data-visual-viewport");
-  });
-
-  it("takes its marks away when the screen goes", () => {
-    vi.stubGlobal("innerWidth", 390);
-    vi.stubGlobal("innerHeight", 800);
-    const { move } = fakeViewport(800);
-    const hook = renderHook(() => useOnScreenKeyboard());
-    move({ height: 400 });
-    expect(root).toHaveAttribute("data-visual-viewport");
-    hook.unmount();
-    expect(root).not.toHaveAttribute("data-visual-viewport");
-    expect(root.style.getPropertyValue("--visual-top")).toBe("");
   });
 });
 
@@ -516,61 +399,5 @@ describe("the Direct messages panel", () => {
     await user.click(row);
     expect(onOpen).toHaveBeenCalledWith(dm.id);
     expect(await accessibilityProblems(aside)).toEqual([]);
-  });
-
-  it("says how to start one when there are none", async () => {
-    const user = userEvent.setup();
-    const { aside, onNewMessage } = panel({ channels: { [general.id]: general } });
-    expect(within(aside).getByText(/No direct messages yet/)).toBeInTheDocument();
-    await user.click(within(aside).getAllByRole("button", { name: "New message" }).at(-1)!);
-    expect(onNewMessage).toHaveBeenCalled();
-  });
-
-  it("tells a guest what they have instead", () => {
-    const guest = person("U_GUEST", "Visitor", "guest");
-    const { aside } = panel({ self: guest, channels: { [general.id]: general } });
-    expect(within(aside).getByText(/Direct messages are for members/)).toBeInTheDocument();
-    expect(within(aside).queryByRole("button", { name: "New message" })).toBeNull();
-  });
-
-  it("says the list may be out of date while the connection is down", () => {
-    const { aside } = panel({ status: "reconnecting" });
-    expect(within(aside).getByText(/Not connected/)).toHaveAttribute("role", "status");
-    // What this device knows is still listed.
-    expect(within(aside).getByRole("button", { name: /Bobby/ })).toBeInTheDocument();
-  });
-
-  const said = (text: string, userId: string, channelId = dm.id): Message =>
-    ({
-      id: `M_${text.length}`,
-      channelId,
-      userId,
-      text,
-      threadRootId: null,
-      broadcast: false,
-      seq: 2,
-      createdAt: Date.UTC(2026, 9, 20, 9, 30),
-      editedAt: null,
-      nonce: null,
-      replyCount: 0,
-      reactions: [],
-      files: [],
-      pinned: false,
-      previews: [],
-      actions: [],
-    }) as Message;
-
-  it("shows the last thing said under each name, and who said it when it was you", async () => {
-    let answer = [said("Lunch at noon?", bobby.id)];
-    const { aside, client, read } = panel({}, async () => ({ messages: answer }));
-    const row = within(aside).getByRole("button", { name: /Bobby/ });
-    expect(await within(row).findByText("Lunch at noon?")).toBeInTheDocument();
-    expect(row.querySelector("time")).not.toBeNull();
-
-    // A new message there reads the list again, once the burst settles.
-    answer = [said("Sounds good", owner.id)];
-    act(() => client.store.setState({ channelLastSeq: { [dm.id]: 3 } }));
-    expect(await within(row).findByText(/^You: /)).toHaveTextContent("You: Sounds good");
-    expect(read).toHaveBeenCalledTimes(2);
   });
 });

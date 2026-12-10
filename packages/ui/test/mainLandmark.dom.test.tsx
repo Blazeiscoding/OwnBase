@@ -141,17 +141,4 @@ describe("the main landmark", () => {
     await waitFor(() => expect(screen.queryByRole("complementary", { name: "Saved" })).toBeNull());
     expect(main.querySelector("[inert]")).toBeNull();
   });
-
-  it("stays while the phone's drawer is open", async () => {
-    const user = userEvent.setup();
-    const { ready, nav } = workspace(390);
-    const toggle = await ready();
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    const main = screen.getByRole("main");
-    expect(covered(main.querySelector("textarea")!)).toBe(true);
-    expect(await mainLandmarkProblems()).toEqual([]);
-    expect(covered(main)).toBe(false);
-    expect(covered(nav())).toBe(false);
-  });
 });

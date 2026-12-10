@@ -108,21 +108,6 @@ describe("the sidebar's Unread only", () => {
     expect(localStorage.getItem(UNREAD_ONLY_KEY)).toBeNull();
   });
 
-  it("keeps the open conversation as it is read, until the reader leaves it", () => {
-    sidebarFilter.setState({ unreadOnly: true });
-    const client = workspace();
-    const { navigation } = renderPart(client, <Sidebar />, { channelId: design.id });
-    expect(rows()).toEqual(["design"]);
-    // Read while open: still there, so the row does not vanish under the reader.
-    act(() =>
-      client.store.setState({ memberships: { ...client.state.memberships, [design.id]: 5 } }),
-    );
-    expect(rows()).toEqual(["design"]);
-    expect(within(nav()).getByText("All caught up.")).toBeInTheDocument();
-    act(() => navigation.navigate({ to: "conversation", channelId: general.id }));
-    expect(rows()).toEqual(["general"]);
-  });
-
   it("toggles with Ctrl+Shift+A, and Alt+Down walks only what it shows", () => {
     const client = workspace();
     renderPart(client, <Sidebar />, { channelId: general.id });

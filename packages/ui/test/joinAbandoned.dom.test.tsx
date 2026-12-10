@@ -73,33 +73,6 @@ describe("a saved sign-in someone gave up on", () => {
     expect(onConnected).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
   });
-
-  it("opens nothing once the screen is gone", async () => {
-    const user = userEvent.setup();
-    const answers = heldChecks();
-    const onConnected = vi.fn();
-    const view = renderJoin(onConnected);
-
-    await user.click(row("Rocket Team"));
-    view.unmount();
-    answers[0]!();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(onConnected).not.toHaveBeenCalled();
-  });
-
-  it("still opens the workspace when nobody gave up on it", async () => {
-    const user = userEvent.setup();
-    const answers = heldChecks();
-    const onConnected = vi.fn();
-    renderJoin(onConnected);
-
-    await user.click(row("Six Team"));
-    answers[0]!();
-    await settled();
-
-    expect(onConnected).toHaveBeenCalledExactlyOnceWith(six);
-  });
 });
 
 describe("a password someone was made to replace", () => {

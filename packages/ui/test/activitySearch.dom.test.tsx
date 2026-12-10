@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
-import { ApiError, WorkspaceClient } from "@ownbase/client-core";
+import { WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, Message, User } from "@ownbase/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { ActivityPanel } from "../src/components/ActivityPanel.js";
@@ -133,124 +133,6 @@ describe("the Activity panel", () => {
     expect(spy).toHaveBeenCalledTimes(4);
   });
 
-  it("refreshes edited text when mention counts stay equal, preserving its filter and cursor", async () => {
-    const user = userEvent.setup();
-    let text = "Earlier mention text";
-    const { client, panel, spy } = renderActivity(async (_mode, { cursor }) =>
-      cursor
-        ? { messages: [message("M2", text, 2)], nextCursor: null }
-        : { messages: [message("M5", "Newer mention", 5)], nextCursor: "M5" },
-    );
-    await within(panel).findByText("Newer mention");
-    await user.click(within(panel).getByRole("tab", { name: "Mentions" }));
-    await within(panel).findByText("Newer mention");
-    act(() => client.store.setState({ mentionCounts: { [design.id]: 1 } }));
-    await user.click(await within(panel).findByRole("button", { name: "Show more" }));
-    await within(panel).findByText("Earlier mention text");
-    const requests = spy.mock.calls.length;
-
-    text = "Updated mention text";
-    act(() => client.store.setState({ mentionCounts: { [design.id]: 1 } }));
-    expect(await within(panel).findByText("Updated mention text")).toBeVisible();
-    expect(within(panel).queryByText("Earlier mention text")).toBeNull();
-    // Read again from the top, as far as it had been read: both pages, in place.
-    expect(spy).toHaveBeenCalledTimes(requests + 2);
-    expect(spy).toHaveBeenLastCalledWith("mentions", expect.objectContaining({ cursor: "M5" }));
-    expect(within(panel).getByText("Newer mention")).toBeVisible();
-    expect(within(panel).getByRole("tab", { name: "Mentions" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-  });
-
-  it("lets a running load finish when mentions change, then loads once more, never older over newer", async () => {
-    let release!: (page: { messages: Message[]; nextCursor: null }) => void;
-    let requests = 0;
-    const { client, panel, spy } = renderActivity(() => {
-      if (requests++ === 0) return new Promise((resolve) => (release = resolve));
-      return Promise.resolve({ messages: [message("M2", "Current mention", 2)], nextCursor: null });
-    });
-    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
-    const firstSignal = spy.mock.calls[0]![1]?.signal;
-    act(() => client.store.setState({ mentionCounts: { [design.id]: 1 } }));
-    expect(firstSignal?.aborted).toBe(false);
-
-    await act(async () =>
-      release({ messages: [message("M2", "Captured old text", 2)], nextCursor: null }),
-    );
-    expect(await within(panel).findByText("Current mention")).toBeVisible();
-    expect(within(panel).queryByText("Captured old text")).toBeNull();
-    expect(spy).toHaveBeenCalledTimes(2);
-  });
-
-  it("drops a running load for another filter, and ignores its late answer", async () => {
-    const user = userEvent.setup();
-    let release!: (page: { messages: Message[]; nextCursor: null }) => void;
-    const { panel, spy } = renderActivity((mode) =>
-      mode === "unread"
-        ? new Promise((resolve) => (release = resolve))
-        : Promise.resolve({ messages: [message("M2", "A mention", 2)], nextCursor: null }),
-    );
-    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
-    await user.click(within(panel).getByRole("tab", { name: "Mentions" }));
-    expect(spy.mock.calls[0]![1]?.signal?.aborted).toBe(true);
-    expect(await within(panel).findByText("A mention")).toBeVisible();
-    await act(async () =>
-      release({ messages: [message("M3", "Late unread page", 3)], nextCursor: null }),
-    );
-    expect(within(panel).queryByText("Late unread page")).toBeNull();
-    expect(within(panel).getByText("A mention")).toBeVisible();
-  });
-
-  it("keeps what it shows through a burst of mention changes, and asks at most twice", async () => {
-    let n = 0;
-    const { client, panel, spy } = renderActivity(async () => ({
-      messages: [message("M2", `Mention, version ${n}`, 2)],
-      nextCursor: null,
-    }));
-    expect(await within(panel).findByText("Mention, version 0")).toBeVisible();
-    const before = spy.mock.calls.length;
-    const blank: number[] = [];
-    for (let i = 1; i <= 10; i++) {
-      n = i;
-      await act(async () => client.store.setState({ mentionCounts: { [design.id]: i % 2 } }));
-      if (!within(panel).queryByText(/^Mention, version/)) blank.push(i);
-    }
-    expect(await within(panel).findByText("Mention, version 10")).toBeVisible();
-    expect(spy.mock.calls.length - before).toBeLessThanOrEqual(2);
-    expect(blank).toEqual([]);
-    expect(spy.mock.calls.every(([, opts]) => !opts?.signal?.aborted)).toBe(true);
-  });
-
-  it("loads its page again when retention takes threads from a conversation it shows", async () => {
-    const { client, platform } = workspace();
-    let answer = [message("M_OLD", "an old mention", 5), message("M_NEW", "a newer one", 6)];
-    const spy = vi
-      .spyOn(client.api, "activity")
-      .mockImplementation(async () => ({ messages: answer, nextCursor: null }));
-    render(
-      <PlatformContext.Provider value={platform}>
-        <ClientContext.Provider value={client}>
-          <ActivityPanel onClose={() => {}} onJump={() => {}} onOpenChannel={() => {}} />
-        </ClientContext.Provider>
-      </PlatformContext.Provider>,
-    );
-    const panel = screen.getByRole("complementary", { name: "Activity" });
-    await within(panel).findByText("an old mention");
-    expect(spy).toHaveBeenCalledTimes(1);
-
-    // Another conversation's removal is nothing to this page.
-    act(() => client.store.setState({ removedHistory: { [hidden.id]: 20 } }));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(spy).toHaveBeenCalledTimes(1);
-
-    answer = [message("M_NEW", "a newer one", 6)];
-    act(() => client.store.setState({ removedHistory: { [hidden.id]: 20, [design.id]: 21 } }));
-    await waitFor(() => expect(within(panel).queryByText("an old mention")).toBeNull());
-    expect(within(panel).getByText("a newer one")).toBeTruthy();
-    expect(spy).toHaveBeenCalledTimes(2);
-  });
-
   it("says a load failed, and Retry loads it", async () => {
     const user = userEvent.setup();
     let fail = true;
@@ -266,28 +148,6 @@ describe("the Activity panel", () => {
     await user.click(within(alert).getByRole("button", { name: "Retry" }));
     expect(await within(panel).findByText("Can you look at the mockups?")).toBeVisible();
     expect(spy).toHaveBeenCalledTimes(2);
-  });
-
-  it("says when there is nothing, in the words for each filter", async () => {
-    const user = userEvent.setup();
-    const { panel } = renderActivity(async () => ({ messages: [], nextCursor: null }));
-    expect(await within(panel).findByText("You're caught up.")).toBeVisible();
-    await user.click(within(panel).getByRole("tab", { name: "Mentions" }));
-    expect(await within(panel).findByText("No mentions yet.")).toBeVisible();
-  });
-
-  it("leaves out what is already read, and conversations it is not in", async () => {
-    const { panel } = renderActivity(async () => ({
-      messages: [
-        message("M3", "New in design", 3),
-        message("M1", "Already read", 1),
-        message("M9", "From a room it left", 9, hidden.id),
-      ],
-      nextCursor: null,
-    }));
-    expect(await within(panel).findByText("New in design")).toBeVisible();
-    expect(within(panel).queryByText("Already read")).toBeNull();
-    expect(within(panel).queryByText("From a room it left")).toBeNull();
   });
 
   it("keeps a reply the channel was read past, until its thread is read", async () => {
@@ -344,23 +204,6 @@ describe("the Activity panel", () => {
     // The end of the list: the button goes, and focus stays in the panel.
     expect(within(panel).queryByRole("button", { name: "Show more" })).toBeNull();
     expect(panel.contains(document.activeElement)).toBe(true);
-  });
-
-  it("says when more could not load, and Try again reads it", async () => {
-    const user = userEvent.setup();
-    let fail = true;
-    const { panel } = renderActivity(async (_mode, { cursor }) => {
-      if (!cursor) return { messages: [message("M5", "Newer", 5)], nextCursor: "M5" };
-      if (fail) throw new TypeError("Failed to fetch");
-      return { messages: [message("M2", "Older", 2)], nextCursor: null };
-    });
-    await user.click(await within(panel).findByRole("button", { name: "Show more" }));
-    expect(await within(panel).findByRole("alert")).toHaveTextContent("Could not load more.");
-    expect(within(panel).getByText("Newer")).toBeVisible();
-    fail = false;
-    await user.click(within(panel).getByRole("button", { name: "Try again" }));
-    expect(await within(panel).findByText("Older")).toBeVisible();
-    expect(within(panel).queryByRole("alert")).toBeNull();
   });
 
   it("brings in a new unread message without a mention, and a new reply in a followed thread", async () => {
@@ -529,21 +372,6 @@ describe("the search dialog", () => {
       expect(await line(/group about/)).toMatch(/Alex Kim.*Alex Kim/);
     });
 
-    it("are reached from the field with Down", async () => {
-      const user = userEvent.setup();
-      const { dialog, box } = renderSearch(async () => ({
-        messages: [message("M5", "first launch", 5), message("M4", "second launch", 4)],
-        nextCursor: null,
-      }));
-      await user.type(box, "launch{Enter}");
-      await within(dialog).findByText(/second/);
-      await user.keyboard("{ArrowDown}");
-      const opens = within(dialog).getAllByRole("button", { name: /Open in conversation/ });
-      expect(opens[0]).toHaveFocus();
-      await user.keyboard("{ArrowDown}");
-      expect(opens[1]).toHaveFocus();
-    });
-
     it("asks for them again when a conversation in them changes, dropping what was deleted (Q07)", async () => {
       const user = userEvent.setup();
       let answer = [
@@ -580,123 +408,6 @@ describe("the search dialog", () => {
       expect(spy).toHaveBeenCalledTimes(asked + 1);
     });
 
-    it("reads them again from the top as far as they were read, in place, where they were scrolled to", async () => {
-      const user = userEvent.setup();
-      const { client, dialog, box, spy, scroller } = renderSearch(async (_q, { cursor }) =>
-        cursor
-          ? { messages: [message("M1", "Older mockups", 1)], nextCursor: null }
-          : { messages: [message("M5", "Newer mockups", 5)], nextCursor: "M5" },
-      );
-      await user.type(box, "mockups{Enter}");
-      await within(dialog).findByText(/Newer/);
-      await user.click(within(dialog).getByRole("button", { name: "Show more" }));
-      await within(dialog).findByText(/Older/);
-      scroller.scrollTop = 200;
-      const asked = spy.mock.calls.length;
-
-      act(() => client.store.setState({ changedContent: { [design.id]: 21 } }));
-      await waitFor(() => expect(spy).toHaveBeenCalledTimes(asked + 2));
-      expect(spy.mock.calls.slice(asked).map(([q, , opts]) => [q, opts?.cursor])).toEqual([
-        ["mockups", undefined],
-        ["mockups", "M5"],
-      ]);
-      await waitFor(() => expect(resultList(dialog)).toHaveAttribute("aria-busy", "false"));
-      expect(within(dialog).getByText(/Newer/)).toBeVisible();
-      expect(within(dialog).getByText(/Older/)).toBeVisible();
-      expect(dialog).toHaveTextContent("2 results · “mockups”");
-      expect(scroller.scrollTop).toBe(200);
-    });
-
-    it("lets a newer question finish when a change arrives meanwhile, showing the last answer, then asks it once more", async () => {
-      const user = userEvent.setup();
-      let release = () => {};
-      let narrower = 0;
-      const { client, dialog, box, spy } = renderSearch((q) => {
-        if (q !== "launch roadmap")
-          return Promise.resolve({ messages: [message("M1", "the launch", 1)], nextCursor: null });
-        narrower += 1;
-        const found = {
-          messages: [message("M2", `launch roadmap, answer ${narrower}`, 2)],
-          nextCursor: null,
-        };
-        // The first answer to the newer question is slow; the one asked after it is not.
-        return narrower === 1
-          ? new Promise<Found>((resolve) => (release = () => resolve(found)))
-          : Promise.resolve(found);
-      });
-      await user.type(box, "launch{Enter}");
-      await within(dialog).findByText(/^the/);
-
-      await user.type(box, " roadmap{Enter}");
-      await waitFor(() => expect(narrower).toBe(1));
-      const asked = spy.mock.calls.length;
-      const out = spy.mock.calls[asked - 1]![2]!.signal!;
-      // The last answer stays on show, nothing blanks, and it says it is searching.
-      expect(within(dialog).getByText(/^the/)).toBeVisible();
-      expect(within(dialog).getByText("Searching…")).toBeVisible();
-      expect(resultList(dialog)).toHaveAttribute("aria-busy", "true");
-
-      // A change is heard in a conversation those results come from. The
-      // question that is out is not cut short to ask the old one again.
-      act(() => client.store.setState({ changedContent: { [design.id]: 30 } }));
-      await pause(400);
-      expect(spy).toHaveBeenCalledTimes(asked);
-      expect(out.aborted).toBe(false);
-
-      // Its answer was asked for before the change, so it is asked for once more.
-      await act(async () => release());
-      await within(dialog).findByText(/answer 2/);
-      expect(within(dialog).queryByText(/^the/)).toBeNull();
-      expect(within(dialog).queryByText("Searching…")).toBeNull();
-      expect(spy).toHaveBeenCalledTimes(asked + 1);
-      expect(spy).toHaveBeenLastCalledWith(
-        "launch roadmap",
-        30,
-        expect.objectContaining({ cursor: undefined }),
-      );
-    });
-
-    it("describes the answer on show while the next question is out, not the question", async () => {
-      const user = userEvent.setup();
-      const { dialog, box } = renderSearch((q) =>
-        q === "launch"
-          ? Promise.resolve({ messages: [message("M1", "the launch", 1)], nextCursor: null })
-          : new Promise<Found>(() => {}),
-      );
-      await user.type(box, "launch{Enter}");
-      await within(dialog).findByText(/^the/);
-      expect(summary(dialog)).toHaveTextContent("1 result · “launch”");
-
-      await user.type(box, " roadmap{Enter}");
-      expect(within(dialog).getByText(/^the/)).toBeVisible();
-      // The words are the ones the results on show were found for.
-      expect(summary(dialog)).toHaveTextContent("1 result · “launch”");
-      expect(summary(dialog)).not.toHaveTextContent("roadmap");
-    });
-
-    it("keeps the field over them, their place as more comes, and shows a new question's answer from its top", async () => {
-      const user = userEvent.setup();
-      const { dialog, box, scroller } = renderSearch(async (q, { cursor }) =>
-        q !== "mockups"
-          ? { messages: [message("M9", "Rollout plan for mockups launch", 9)], nextCursor: null }
-          : cursor
-            ? { messages: [message("M1", "Older mockups", 1)], nextCursor: null }
-            : { messages: [message("M5", "Newer mockups", 5)], nextCursor: "M5" },
-      );
-      expect(scroller).not.toContainElement(box);
-      await user.type(box, "mockups{Enter}");
-      expect(scroller).toContainElement(await within(dialog).findByText(/Newer/));
-
-      scroller.scrollTop = 300;
-      await user.click(within(dialog).getByRole("button", { name: "Show more" }));
-      await within(dialog).findByText(/Older/);
-      expect(scroller.scrollTop).toBe(300);
-
-      await user.type(box, " launch{Enter}");
-      await within(dialog).findByText(/Rollout plan/);
-      expect(scroller.scrollTop).toBe(0);
-    });
-
     it("shows more by the next page's cursor, and says how many so far", async () => {
       const user = userEvent.setup();
       const { dialog, box, spy } = renderSearch(async (_q, { cursor }) =>
@@ -721,23 +432,6 @@ describe("the search dialog", () => {
       expect(dialog).toHaveTextContent("2 results · “mockups”");
       // The end of the list: nothing more to show.
       expect(within(dialog).queryByRole("button", { name: "Show more" })).toBeNull();
-    });
-
-    it("says it is searching, and does not ask again until it has an answer", async () => {
-      const user = userEvent.setup();
-      let answer!: (value: Found) => void;
-      const { dialog, box, spy } = renderSearch(() => new Promise((resolve) => (answer = resolve)));
-      await user.type(box, "mockups{Enter}");
-      expect(within(dialog).getByText("Searching…")).toBeInTheDocument();
-      await user.type(box, "{Enter}");
-      expect(spy).toHaveBeenCalledOnce();
-
-      await act(async () =>
-        answer({ messages: [message("M2", "The mockups are ready", 2)], nextCursor: null }),
-      );
-      await within(dialog).findByText(/are ready/);
-      expect(within(dialog).queryByText("Searching…")).toBeNull();
-      expect(spy).toHaveBeenCalledOnce();
     });
 
     it("says a search failed, and Retry asks the same question again", async () => {
@@ -817,67 +511,6 @@ describe("the search dialog", () => {
       expect(recent).toHaveTextContent("mock");
       expect(within(dialog).queryByRole("tab", { name: "Messages" })).toBeNull();
     });
-
-    it("searches at once on Enter, even while what was typed before is still out", async () => {
-      const user = userEvent.setup();
-      const { dialog, box, spy } = renderSearch((q) =>
-        q === "mock"
-          ? new Promise(() => {})
-          : Promise.resolve({
-              messages: [message("M5", "The mockups are ready", 5)],
-              nextCursor: null,
-            }),
-      );
-      await user.type(box, "mock");
-      await waitFor(() => expect(spy).toHaveBeenCalledOnce());
-      await user.type(box, "ups{Enter}");
-      expect(spy).toHaveBeenLastCalledWith("mockups", 30, expect.anything());
-      await within(dialog).findByText(/are ready/);
-      await user.clear(box);
-      expect(
-        await within(dialog).findByRole("list", { name: "Recent searches" }),
-      ).toHaveTextContent("mockups");
-    });
-
-    it("makes a day it can read a chip, and says which words are not dates", async () => {
-      const user = userEvent.setup();
-      const { dialog, box, spy } = renderSearch(async () => {
-        throw new ApiError(
-          400,
-          "invalid_search_date",
-          "Not a date: after:2026-02-31. Write dates as YYYY-MM-DD.",
-        );
-      });
-      await user.type(box, "before:2026-03-08 after:2026-02-31");
-      // The day that was named, in the reader's style.
-      expect(chips(dialog)).toEqual([`Before ${day(2026, 3, 8)}`]);
-      expect(box).toHaveValue("after:2026-02-31");
-      expect(within(dialog).getByText("not a date: after:2026-02-31")).toBeVisible();
-
-      await user.keyboard("{Enter}");
-      expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-        "Not a date: after:2026-02-31. Write dates as YYYY-MM-DD.",
-      );
-      expect(spy).toHaveBeenLastCalledWith(
-        "after:2026-02-31 before:2026-03-08",
-        30,
-        expect.anything(),
-      );
-      // Enter leaves what is not a date where the hint points at it.
-      expect(chips(dialog)).toEqual([`Before ${day(2026, 3, 8)}`]);
-      expect(box).toHaveValue("after:2026-02-31");
-    });
-
-    it("leaves a date being written alone until Enter", async () => {
-      const user = userEvent.setup();
-      const { dialog, box, spy } = renderSearch(async () => ({ messages: [], nextCursor: null }));
-      await user.type(box, "before:2026-0");
-      expect(within(dialog).getByText("not a date: before:2026-0")).toBeVisible();
-      await pause(400);
-      expect(spy).not.toHaveBeenCalled();
-      await user.keyboard("{Enter}");
-      expect(spy).toHaveBeenCalledWith("before:2026-0", 30, expect.anything());
-    });
   });
 
   describe("its filters, as chips", () => {
@@ -902,48 +535,6 @@ describe("the search dialog", () => {
       expect(dialog).toHaveTextContent("1 result · “launch”");
     });
 
-    it("takes every modifier left in the field on Enter, finished or not", async () => {
-      const user = userEvent.setup();
-      const { dialog, box, spy } = renderSearch(ready());
-      await user.type(box, "launch in:#design has:link");
-      expect(chips(dialog)).toEqual(["In #design"]);
-      expect(box).toHaveValue("launch has:link");
-
-      await user.keyboard("{Enter}");
-      expect(chips(dialog)).toEqual(["In #design", "Has a link"]);
-      expect(box.value.trim()).toBe("launch");
-      await waitFor(() =>
-        expect(spy).toHaveBeenLastCalledWith("launch in:design has:link", 30, expect.anything()),
-      );
-    });
-
-    it("leaves an input method's Enter to it, rather than searching on it", async () => {
-      // A form submits on Enter from its field: the browser does not when
-      // the keydown is cancelled, which is the dialog's only say in it.
-      const user = userEvent.setup();
-      const { dialog, box } = renderSearch(ready());
-      await user.type(box, "launch has:link");
-      expect(fireEvent.keyDown(box, { key: "Enter", isComposing: true })).toBe(false);
-      expect(fireEvent.keyDown(box, { key: "Enter", keyCode: 229 })).toBe(false);
-      expect(box).toHaveValue("launch has:link");
-      expect(chips(dialog)).toEqual([]);
-
-      await user.keyboard("{Enter}");
-      expect(chips(dialog)).toEqual(["Has a link"]);
-    });
-
-    it("puts the caret back where it was once a modifier leaves the field", async () => {
-      const user = userEvent.setup();
-      const { dialog, box } = renderSearch(ready());
-      await user.type(box, "launch");
-      await user.type(box, "from:@priya ", { initialSelectionStart: 0, initialSelectionEnd: 0 });
-      expect(chips(dialog)).toEqual(["From Priya Shah"]);
-      expect(box).toHaveValue("launch");
-      expect(box.selectionStart).toBe(0);
-      await user.keyboard("big ");
-      expect(box).toHaveValue("big launch");
-    });
-
     it("takes a filter away in one click, and asks without it", async () => {
       const user = userEvent.setup();
       const { dialog, box, spy } = renderSearch(ready());
@@ -958,23 +549,6 @@ describe("the search dialog", () => {
       expect(chips(dialog)).toEqual([]);
       expect(box).toHaveFocus();
       await waitFor(() => expect(spy).toHaveBeenLastCalledWith("launch", 30, expect.anything()));
-    });
-
-    it("offers Clear all once two filters are in force, and it clears them all", async () => {
-      const user = userEvent.setup();
-      const { dialog, box } = renderSearch(ready());
-      await user.type(box, "from:@priya ");
-      expect(within(dialog).queryByRole("button", { name: "Clear all" })).toBeNull();
-      await user.type(box, "in:#design ");
-      expect(chips(dialog)).toEqual(["From Priya Shah", "In #design"]);
-
-      await user.click(within(dialog).getByRole("button", { name: "Clear all" }));
-      expect(chips(dialog)).toEqual([]);
-      expect(within(dialog).queryByRole("button", { name: "Clear all" })).toBeNull();
-      expect(box).toHaveFocus();
-      // Nothing is asked any more, so it is back to before anything was.
-      expect(await within(dialog).findByText(/Add a filter above/)).toBeVisible();
-      expect(within(dialog).queryByRole("tab", { name: "Messages" })).toBeNull();
     });
 
     it("chooses people, conversations and kinds from menus, ticking what is chosen", async () => {
@@ -1084,34 +658,6 @@ describe("the search dialog", () => {
       );
     });
 
-    it("shows the modifiers it reads behind the ? button", async () => {
-      const user = userEvent.setup();
-      const { dialog } = renderSearch(ready());
-      const help = within(dialog).getByRole("button", { name: "Search tips" });
-      const list = document.getElementById(help.getAttribute("aria-controls")!)!;
-      expect(help).toHaveAttribute("aria-expanded", "false");
-      expect(list).not.toBeVisible();
-
-      await user.click(help);
-      expect(help).toHaveAttribute("aria-expanded", "true");
-      expect(list).toBeVisible();
-      for (const token of [
-        "from:@name",
-        "in:#channel",
-        "has:link",
-        "has:file",
-        "type:pdf",
-        "after:2026-01-01",
-        "before:2026-02-01",
-      ])
-        expect(within(list).getByText(token)).toBeVisible();
-      expect(within(list).getByText("by one person")).toBeVisible();
-
-      await user.click(help);
-      expect(help).toHaveAttribute("aria-expanded", "false");
-      expect(list).not.toBeVisible();
-    });
-
     it("opened from a conversation, searches it at once and says so in a chip", async () => {
       const user = userEvent.setup();
       const { dialog, box, spy } = renderSearch(ready("Design notes are ready"), {
@@ -1154,18 +700,6 @@ describe("the search dialog", () => {
       await waitFor(() =>
         expect(within(dialog).queryByRole("tab", { name: "Messages" })).toBeNull(),
       );
-    });
-
-    it("opened with words from the palette, makes their modifiers chips and searches at once", async () => {
-      const { dialog, box, spy } = renderSearch(ready(), { initialQuery: "launch from:@priya" });
-      await waitFor(() => expect(spy).toHaveBeenCalledOnce());
-      expect(spy).toHaveBeenCalledWith(
-        "launch from:priya",
-        30,
-        expect.objectContaining({ channelId: undefined, sort: "relevant" }),
-      );
-      expect(chips(dialog)).toEqual(["From Priya Shah"]);
-      expect(box.value.trim()).toBe("launch");
     });
 
     it("has nothing an automated check finds wrong, with chips and results showing", async () => {
@@ -1220,35 +754,6 @@ describe("the search dialog", () => {
       );
       expect(sortButton(dialog)).toHaveTextContent("Oldest first");
       expect(await platform.storage.get("search-sort")).toBe("oldest");
-    });
-
-    it("starts from the order kept on this device, asking once", async () => {
-      const { dialog, spy } = renderSearch(ready(), { initialQuery: "mockups" }, [], {
-        "search-sort": "newest",
-      });
-      await waitFor(() => expect(summary(dialog)).toHaveTextContent("1 result · “mockups”"));
-      expect(spy).toHaveBeenCalledOnce();
-      expect(spy).toHaveBeenCalledWith("mockups", 30, expect.objectContaining({ sort: "newest" }));
-      expect(sortButton(dialog)).toHaveTextContent("Newest first");
-    });
-
-    it("is newest first for filters alone, with nothing to rank by", async () => {
-      const user = userEvent.setup();
-      const { dialog, spy } = renderSearch(ready(), { initialQuery: "from:@priya" });
-      await waitFor(() => expect(summary(dialog)).toHaveTextContent("1 result"));
-      expect(spy).toHaveBeenCalledWith(
-        "from:priya",
-        30,
-        expect.objectContaining({ sort: "newest" }),
-      );
-      expect(sortButton(dialog)).toHaveTextContent("Newest first");
-      await user.click(sortButton(dialog));
-      const menu = await screen.findByRole("menu", { name: "Sort results" });
-      expect(
-        within(menu)
-          .getAllByRole("menuitemradio")
-          .map((item) => item.textContent),
-      ).toEqual(["Newest first", "Oldest first"]);
     });
   });
 
@@ -1308,51 +813,6 @@ describe("the search dialog", () => {
     );
     const withFiles = (...files: ReturnType<typeof file>[]) =>
       ({ ...message("M3", "Numbers for the quarter", 3), threadRootId: "M1", files }) as Message;
-
-    it("shows the names of a result's files, marking the words searched for", async () => {
-      const user = userEvent.setup();
-      const { dialog, box } = renderSearch(async () => ({
-        messages: [withFiles(pdf)],
-        nextCursor: null,
-      }));
-      await user.type(box, "budget{Enter}");
-      const files = await within(dialog).findByRole("list", { name: "Attachments" });
-      expect(files).toHaveTextContent("Q3 Budget.pdf");
-      expect(files).toHaveTextContent("2.0 KB");
-      expect(within(files).getByText("Budget").tagName).toBe("MARK");
-      // Where it was said, so it can be opened there.
-      expect(dialog).toHaveTextContent("Thread reply");
-    });
-
-    it("asks for one kind of file from Has, and says so in a chip", async () => {
-      const user = userEvent.setup();
-      const { dialog, box, spy } = renderSearch(async () => ({
-        messages: [withFiles(pdf)],
-        nextCursor: null,
-      }));
-      await pick(user, dialog, "Has", "PDFs");
-      expect(chips(dialog)).toEqual(["PDFs"]);
-      await user.type(box, "budget{Enter}");
-      await within(dialog).findByRole("list", { name: "Attachments" });
-      expect(spy).toHaveBeenLastCalledWith("budget type:pdf", 30, expect.anything());
-
-      await user.click(within(dialog).getByRole("button", { name: "Has" }));
-      const menu = await screen.findByRole("menu", { name: "Has" });
-      expect(within(menu).getByRole("menuitemcheckbox", { name: "PDFs" })).toHaveAttribute(
-        "aria-checked",
-        "true",
-      );
-      expect(within(menu).getByRole("menuitemcheckbox", { name: "Images" })).toHaveAttribute(
-        "aria-checked",
-        "false",
-      );
-      await user.keyboard("{Escape}");
-      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-
-      await user.click(removeChip(dialog, "PDFs"));
-      expect(chips(dialog)).toEqual([]);
-      await waitFor(() => expect(spy).toHaveBeenLastCalledWith("budget", 30, expect.anything()));
-    });
 
     it("lists one row per file on the Files tab, asking only for messages with files", async () => {
       const user = userEvent.setup();

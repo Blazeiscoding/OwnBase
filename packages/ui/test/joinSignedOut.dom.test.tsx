@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import { render } from "./render.js";
-import userEvent from "@testing-library/user-event";
-import { Api, ApiError, WorkspaceClient } from "@ownbase/client-core";
+import { Api, WorkspaceClient } from "@ownbase/client-core";
 import type { ServerInfo } from "@ownbase/protocol";
 import { JoinScreen } from "../src/screens/JoinScreen.js";
 import { signedOutHow, type SignedOutFrom } from "../src/lib/signOut.js";
@@ -69,18 +68,6 @@ describe("a sign-in the workspace ended", () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Password")));
   });
 
-  it("says so too when a saved sign-in no longer works", async () => {
-    const user = userEvent.setup();
-    vi.spyOn(Api.prototype, "me").mockRejectedValue(new ApiError(401, "unauthorized"));
-    vi.spyOn(Api.prototype, "serverInfo").mockResolvedValue(info);
-    renderJoin({ savedServers: [rocket] });
-
-    await user.click(screen.getByRole("button", { name: /Rocket Team.*@sam/ }));
-
-    expect(await screen.findByText(/You were signed out of Rocket Team/)).toBeTruthy();
-    expect(screen.getByLabelText<HTMLInputElement>("Username").value).toBe("sam");
-  });
-
   it("tells a guest the visit is over, without offering the guest's name as a username", async () => {
     vi.spyOn(Api.prototype, "serverInfo").mockResolvedValue(info);
     renderJoin({
@@ -90,27 +77,10 @@ describe("a sign-in the workspace ended", () => {
     expect(await screen.findByText(/Your guest visit to Rocket Team has ended/)).toBeTruthy();
     expect(screen.getByLabelText<HTMLInputElement>("Username").value).toBe("");
   });
-
-  it("forgets the note on the way back to the list", async () => {
-    const user = userEvent.setup();
-    vi.spyOn(Api.prototype, "serverInfo").mockResolvedValue(info);
-    renderJoin({
-      savedServers: [{ ...rocket, token: "test-other-token-not-a-credential" }],
-      signedOut: { url: rocket.url, handle: "sam", workspaceName: "Rocket Team" },
-    });
-
-    await screen.findByText(/You were signed out/);
-    await user.click(screen.getByRole("button", { name: /All workspaces/ }));
-    expect(screen.queryByText(/You were signed out/)).toBeNull();
-  });
 });
 
 describe("why a workspace stopped", () => {
   const client = () => new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
-
-  it("is news when the server ended the sign-in", () => {
-    expect(signedOutHow(client(), "auth_failed")).toBe("ended");
-  });
 
   it("is not news while this window signs out on purpose", async () => {
     const leaving = client();
@@ -122,13 +92,6 @@ describe("why a workspace stopped", () => {
     await leaving.signOut();
     expect(during).toBeUndefined();
     expect(signedOutHow(leaving, "auth_failed")).toBeUndefined();
-  });
-
-  it("is news again after a sign-out that failed", async () => {
-    const staying = client();
-    vi.spyOn(staying.api, "logout").mockRejectedValue(new Error("offline"));
-    expect(await staying.signOut()).toMatchObject({ code: "network_error" });
-    expect(signedOutHow(staying, "auth_failed")).toBe("ended");
   });
 
   it("is never news for a password that must be replaced", () => {

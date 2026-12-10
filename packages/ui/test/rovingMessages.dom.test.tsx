@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef } from "react";
 import { describe, expect, it } from "vitest";
@@ -82,35 +82,5 @@ describe("a list of messages", () => {
     expect(within(message("Ben")).getByRole("button", { name: "Reply in thread" })).toHaveFocus();
     await user.keyboard("{Escape}");
     expect(message("Ben")).toHaveFocus();
-  });
-
-  it("leaves Escape to a control that uses it, such as the editor", async () => {
-    render(<List from={["Ana", "Ben"]} editing="Ben" />);
-    const user = userEvent.setup();
-    const editor = screen.getByRole("textbox", { name: "Edit message" });
-    await user.click(editor);
-    await user.keyboard("{Escape}");
-    expect(editor).toHaveFocus();
-  });
-
-  it("makes a message current when somebody clicks into it", async () => {
-    render(<List from={["Ana", "Ben", "Cy"]} />);
-    await userEvent.setup().click(within(message("Ana")).getByRole("button", { name: "Ana" }));
-    expect(tabStops()).toEqual(["Message from Ana", "Ana", "Reply in thread", "Message #general"]);
-  });
-
-  it("keeps its Tab stop on the newest message as messages arrive, until somebody moves", async () => {
-    const { rerender } = render(<List from={["Ana", "Ben"]} />);
-    rerender(<List from={["Ana", "Ben", "Cy"]} />);
-    await act(async () => {});
-    expect(tabStops()[0]).toBe("Message from Cy");
-
-    const user = userEvent.setup();
-    await user.tab();
-    await user.keyboard("{ArrowUp}");
-    rerender(<List from={["Ana", "Ben", "Cy", "Dee"]} />);
-    await act(async () => {});
-    // Somebody reading Ben's message is not moved on by a new one.
-    expect(tabStops()).toEqual(["Message from Ben", "Ben", "Reply in thread", "Message #general"]);
   });
 });

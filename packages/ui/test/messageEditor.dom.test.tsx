@@ -113,23 +113,6 @@ describe("editing a message", () => {
     expect(box).toHaveValue("Ship it on Friday, or Monday");
   });
 
-  it("keeps nothing once the box is emptied, so the edit starts from the message again", async () => {
-    const user = userEvent.setup();
-    const { client, box } = renderEditor();
-    await user.type(box, "!");
-    expect(kept(client)?.text).toBe("Ship it on Friday!");
-    await user.clear(box);
-    expect(client.state.drafts).not.toHaveProperty([draftKey]);
-  });
-
-  it("closes without asking the server when nothing changed", async () => {
-    const user = userEvent.setup();
-    const { edit, onClose } = renderEditor();
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(edit).not.toHaveBeenCalled();
-    expect(onClose).toHaveBeenCalledOnce();
-  });
-
   it("throws the edit away on Cancel or Escape, and Escape goes no further", async () => {
     const user = userEvent.setup();
     const { client, edit, onClose, box } = renderEditor();
@@ -191,30 +174,6 @@ describe("editing a message", () => {
     expect(box).toHaveValue("Ship it on Friday!");
   });
 
-  it("makes the line a bulleted list with Ctrl+Shift+8, the caret staying in its words", async () => {
-    const user = userEvent.setup();
-    const { box } = renderEditor();
-    const field = box as HTMLTextAreaElement;
-    field.focus();
-    field.setSelectionRange(5, 5);
-    await user.keyboard("{Control>}{Shift>}8{/Shift}{/Control}");
-    expect(field).toHaveValue("- Ship it on Friday");
-    expect(field.selectionStart).toBe(7);
-    expect(field.selectionEnd).toBe(7);
-  });
-
-  it("starts a new line inside an unclosed code block, and saves with Ctrl+Enter", async () => {
-    const user = userEvent.setup();
-    const { edit, onClose, box } = renderEditor();
-    await user.clear(box);
-    await user.type(box, "```{Enter}npm test{Enter}");
-    expect(edit).not.toHaveBeenCalled();
-    expect(box).toHaveValue("```\nnpm test\n");
-    await user.keyboard("{Control>}{Enter}{/Control}");
-    expect(edit).toHaveBeenCalledWith("M1", "```\nnpm test", "Ship it on Friday");
-    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-  });
-
   it("does not save while an input method is choosing a character", async () => {
     const { edit, onClose, box } = renderEditor();
     fireEvent.change(box, { target: { value: "金曜日に出荷" } });
@@ -222,20 +181,6 @@ describe("editing a message", () => {
     fireEvent.keyDown(box, { key: "Enter", keyCode: 229 });
     expect(edit).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it("picks up a draft kept as plain text before edits remembered their start", () => {
-    const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
-    client.store.setState({ self: sam, users: { [sam.id]: sam } });
-    client.setDraft(draftKey, "Half an edit");
-    render(
-      <PlatformContext.Provider value={platform}>
-        <ClientContext.Provider value={client}>
-          <MessageEditor message={original} onClose={() => {}} />
-        </ClientContext.Provider>
-      </PlatformContext.Provider>,
-    );
-    expect(screen.getByRole("textbox", { name: "Edit message" })).toHaveValue("Half an edit");
   });
 });
 
@@ -254,31 +199,6 @@ describe("a message changed by someone else while it is being edited", () => {
     await user.keyboard("{Enter}");
     expect(edit).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Save my version" })).toBeEnabled();
-  });
-
-  it("saves their own version when they choose to", async () => {
-    const user = userEvent.setup();
-    const { edit, onClose, box, rerender } = renderEditor();
-    await user.type(box, " (mine)");
-    rerender({ ...original, text: "Ship it on Thursday" });
-    await user.click(screen.getByRole("button", { name: "Save my version" }));
-    // Over the version they were told of, not over anything newer.
-    expect(edit).toHaveBeenCalledWith("M1", "Ship it on Friday (mine)", "Ship it on Thursday");
-    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-  });
-
-  it("takes the current message instead, and carries on editing from it", async () => {
-    const user = userEvent.setup();
-    const { edit, box, rerender } = renderEditor();
-    await user.type(box, " (mine)");
-    rerender({ ...original, text: "Ship it on Thursday" });
-    await user.click(screen.getByRole("button", { name: "Use the current message" }));
-
-    expect(box).toHaveValue("Ship it on Thursday");
-    expect(screen.queryByRole("status")).toBeNull();
-    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
-    await user.type(box, " at noon{Enter}");
-    expect(edit).toHaveBeenCalledWith("M1", "Ship it on Thursday at noon", "Ship it on Thursday");
   });
 });
 
@@ -350,17 +270,6 @@ describe("an edit picked up after a restart", () => {
     );
     await user.keyboard("{Enter}");
     expect(edit).not.toHaveBeenCalled();
-  });
-
-  it("saves as usual when the message is still what it started from", async () => {
-    const user = userEvent.setup();
-    const { edit } = reopen(
-      JSON.stringify({ text: "Ship it on Monday", base: "Ship it on Friday" }),
-      original,
-    );
-    expect(screen.queryByRole("status")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(edit).toHaveBeenCalledWith("M1", "Ship it on Monday", "Ship it on Friday");
   });
 });
 

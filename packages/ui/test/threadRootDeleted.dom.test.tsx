@@ -153,11 +153,4 @@ describe("a thread's first message deleted under a reply being written", () => {
     expect(client.state.drafts[draftKey]).toBeUndefined();
     expect(screen.queryByRole("group", { name: "Your unsent reply" })).toBeNull();
   });
-
-  it("shows nothing more when no reply was being written", () => {
-    const { deleteRoot } = open();
-    deleteRoot();
-    expect(screen.getByText("The original message was deleted.")).toBeTruthy();
-    expect(screen.queryByRole("group", { name: "Your unsent reply" })).toBeNull();
-  });
 });

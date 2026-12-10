@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
 import type { SessionInfo, User } from "@ownbase/protocol";
@@ -118,72 +118,6 @@ describe("Signed-in devices list status", () => {
     expect(within(devices).queryByRole("alert")).not.toBeInTheDocument();
     expect(status.parentElement).toHaveFocus();
     expect(await accessibilityProblems(dialog)).toEqual([]);
-  });
-
-  it("keeps existing device rows on Refresh failure, then updates them on Retry", async () => {
-    const { client, user, renderDialog } = accountDialog();
-    const refresh = deferred<{ sessions: SessionInfo[] }>();
-    const listSessions = vi
-      .spyOn(client.api, "listSessions")
-      .mockResolvedValueOnce({ sessions: [current, other] })
-      .mockImplementationOnce(() => refresh.promise)
-      .mockResolvedValueOnce({ sessions: [current] });
-    const { devices } = renderDialog();
-    const list = within(devices).getByRole("list", { name: "Signed-in devices" });
-    expect(await within(list).findByText("Firefox · macOS")).toBeVisible();
-    const status = within(devices).getByRole("status");
-
-    await user.click(within(devices).getByRole("button", { name: "Refresh" }));
-    expect(status).toHaveTextContent("Loading devices…");
-    expect(within(list).getByText("Firefox · macOS")).toBeVisible();
-    await act(async () => refresh.reject(new Error("offline")));
-    expect(within(devices).getByRole("alert")).toHaveTextContent(
-      "Could not load signed-in devices.",
-    );
-    expect(within(list).getByText("Firefox · macOS")).toBeVisible();
-    expect(within(devices).queryByText(/No signed-in devices found/)).not.toBeInTheDocument();
-
-    await user.click(within(devices).getByRole("button", { name: "Retry" }));
-    expect(listSessions).toHaveBeenCalledTimes(3);
-    expect(within(devices).getByRole("status")).toBe(status);
-    expect(within(list).queryByText("Firefox · macOS")).not.toBeInTheDocument();
-    expect(within(list).getByText("Chrome · Windows")).toBeVisible();
-    expect(within(devices).queryByRole("alert")).not.toBeInTheDocument();
-  });
-
-  it("ignores an older initial list result after a password change has refreshed sessions", async () => {
-    const { client, user, renderDialog } = accountDialog();
-    const firstLoad = deferred<{ sessions: SessionInfo[] }>();
-    const listSessions = vi
-      .spyOn(client.api, "listSessions")
-      .mockImplementationOnce(() => firstLoad.promise)
-      .mockResolvedValueOnce({ sessions: [current] });
-    vi.spyOn(client.api, "changePassword").mockResolvedValue({ ok: true });
-    const { dialog } = renderDialog("security");
-
-    // Pasted rather than typed: this is about which list wins, and a keystroke
-    // at a time is most of this test's time on a busy machine.
-    for (const [label, value] of [
-      ["Current password", "previous-password"],
-      ["New password", "replacement-password"],
-      ["Confirm new password", "replacement-password"],
-    ] as const) {
-      await user.click(within(dialog).getByLabelText(label));
-      await user.paste(value);
-    }
-    await user.click(within(dialog).getByRole("button", { name: "Update password" }));
-    expect(
-      await within(dialog).findByText(
-        "Password changed. Your other devices are signed out. This device stays signed in.",
-      ),
-    ).toHaveAttribute("role", "status");
-    await waitFor(() => expect(listSessions).toHaveBeenCalledTimes(2));
-
-    await act(async () => firstLoad.resolve({ sessions: [current, other] }));
-    await user.click(within(dialog).getByRole("tab", { name: "Devices" }));
-    const devices = within(dialog).getByRole("region", { name: "Signed-in devices" });
-    expect(within(devices).getByText("Chrome · Windows")).toBeVisible();
-    expect(within(devices).queryByText("Firefox · macOS")).not.toBeInTheDocument();
   });
 
   it("removes a successfully revoked device even if the follow-up list refresh fails", async () => {

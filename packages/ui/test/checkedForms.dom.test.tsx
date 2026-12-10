@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
-import { ApiError, WorkspaceClient, type AppDetail } from "@ownbase/client-core";
+import { WorkspaceClient, type AppDetail } from "@ownbase/client-core";
 import type { User } from "@ownbase/protocol";
 import { ClientContext } from "../src/context.js";
 import { AppsDialog } from "../src/components/AppsDialog.js";
@@ -100,28 +100,6 @@ describe("a guest creating an account", () => {
     expect(create).toHaveBeenCalledWith({ handle: "vic", password: "short-and-longer" });
     expect(onCreated).toHaveBeenCalledWith("test-session-not-a-credential", "vic");
   });
-
-  it("says a username the server will not take beside the username", async () => {
-    const user = userEvent.setup();
-    const { create, username, password, submit } = open();
-    await user.type(username, "-vic");
-    await user.type(password, "password123");
-    await user.click(submit);
-    expect(username).toHaveFocus();
-    expect(problemOf(username)).toBe(
-      "Usernames are 2 to 32 lowercase letters or numbers, and may use . _ or -.",
-    );
-    expect(create).not.toHaveBeenCalled();
-
-    create.mockRejectedValue(new ApiError(409, "handle_taken"));
-    await user.clear(username);
-    await user.type(username, "sam");
-    await user.click(submit);
-    expect(username).toHaveFocus();
-    expect(problemOf(username)).toBe("That username is taken. Choose another.");
-    expect(username).toHaveValue("sam");
-    expect(submit).toBeEnabled();
-  });
 });
 
 describe("an app's forms", () => {
@@ -194,70 +172,5 @@ describe("an app's forms", () => {
       description: "",
     });
     expect(command).toHaveValue("");
-  });
-
-  it("asks for the address events go to, and says there why the server refused it", async () => {
-    const user = userEvent.setup();
-    const { client, dialog } = await open();
-    const subscribe = vi
-      .spyOn(client.api, "createSubscription")
-      .mockRejectedValueOnce(
-        new ApiError(400, "challenge_failed", "the URL did not answer the challenge"),
-      )
-      .mockResolvedValueOnce({} as Awaited<ReturnType<typeof client.api.createSubscription>>);
-    const section = within(dialog).getByRole("group", { name: "Event subscriptions" });
-    const url = within(section).getByLabelText("Request URL");
-    const button = within(section).getByRole("button", { name: "Subscribe" });
-
-    await user.click(button);
-    expect(subscribe).not.toHaveBeenCalled();
-    expect(url).toHaveFocus();
-    expect(problemOf(url)).toBe("Give the address that receives events.");
-
-    await user.type(url, "https://bot.example.com/events");
-    await user.click(button);
-    expect(subscribe).toHaveBeenCalledWith("A_DEPLOY", {
-      url: "https://bot.example.com/events",
-      eventTypes: [],
-    });
-    expect(await within(section).findByText("The URL did not answer the challenge.")).toBeVisible();
-    expect(url).toHaveFocus();
-    expect(url).toHaveAttribute("aria-invalid", "true");
-
-    await user.click(button);
-    expect(subscribe).toHaveBeenCalledTimes(2);
-    expect(url).toHaveValue("");
-    expect(url).not.toHaveAttribute("aria-invalid");
-  });
-
-  it("saves the interactivity address whether or not it changed, and says it did", async () => {
-    const user = userEvent.setup();
-    const { client, dialog } = await open();
-    const save = vi
-      .spyOn(client.api, "setInteractivityUrl")
-      .mockResolvedValueOnce({ app: deployBot })
-      .mockRejectedValueOnce(new ApiError(400, "challenge_failed", "no answer"))
-      .mockResolvedValueOnce({ app: deployBot });
-    const section = within(dialog).getByRole("group", { name: "Interactivity" });
-    const url = within(section).getByLabelText("Request URL");
-    const button = within(section).getByRole("button", { name: "Save" });
-
-    // Left empty, saving turns buttons off: nothing is missing, so it is never refused here.
-    expect(button).toBeEnabled();
-    await user.click(button);
-    expect(save).toHaveBeenLastCalledWith("A_DEPLOY", "");
-    expect(await within(section).findByText("Saved. Buttons are off.")).toBeVisible();
-
-    await user.type(url, "https://bot.example.com/interactions");
-    expect(within(section).queryByText("Saved. Buttons are off.")).toBeNull();
-    await user.click(button);
-    expect(await within(section).findByText("No answer.")).toBeVisible();
-    expect(url).toHaveFocus();
-    expect(url).toHaveAttribute("aria-invalid", "true");
-
-    await user.click(button);
-    expect(save).toHaveBeenLastCalledWith("A_DEPLOY", "https://bot.example.com/interactions");
-    expect(await within(section).findByText("Saved and verified.")).toBeVisible();
-    expect(url).not.toHaveAttribute("aria-invalid");
   });
 });

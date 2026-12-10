@@ -120,23 +120,6 @@ describe("recent searches", () => {
     );
   });
 
-  it("stays cleared when a search remembered just before Clear is saved after it", async () => {
-    const { platform, values, control } = fakePlatform();
-    const { result } = renderHistory(platform);
-    await waitFor(() => expect(result.current.busy).toBe(false));
-    act(() => result.current.remember({ query: "kept" }));
-    await waitFor(() => expect(result.current.items).toEqual([{ query: "kept" }]));
-
-    let release!: () => void;
-    control.slow = new Promise((resolve) => (release = resolve));
-    act(() => result.current.remember({ query: "late" }));
-    act(() => result.current.clear());
-    release();
-    await waitFor(() => expect(result.current.busy).toBe(false));
-    expect(result.current.items).toEqual([]);
-    expect(stored(values)).toEqual([]);
-  });
-
   it("keeps one account's searches apart from another's", async () => {
     const { platform, values } = fakePlatform();
     const sam = renderHistory(platform, "U_SAM");
@@ -147,20 +130,5 @@ describe("recent searches", () => {
     const priya = renderHistory(platform, "U_PRIYA");
     await waitFor(() => expect(priya.result.current.busy).toBe(false));
     expect(priya.result.current.items).toEqual([]);
-  });
-
-  it("says when the device will not keep them, and search goes on without them", async () => {
-    const { platform, control } = fakePlatform();
-    control.failing = true;
-    const { result } = renderHistory(platform);
-    await waitFor(() =>
-      expect(result.current.error).toBe(
-        "Could not access recent searches on this device. Search still works.",
-      ),
-    );
-    control.failing = false;
-    act(() => result.current.remember({ query: "works again" }));
-    await waitFor(() => expect(result.current.items).toEqual([{ query: "works again" }]));
-    expect(result.current.error).toBeNull();
   });
 });

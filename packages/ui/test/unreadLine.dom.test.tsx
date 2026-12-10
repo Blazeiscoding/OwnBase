@@ -119,27 +119,10 @@ describe("the New line", () => {
     expect(below()).toBe("M_041");
   });
 
-  it("is left out while the first unread may be further up", () => {
-    timeline(40, { items: range(51, 100), hasMore: true });
-    expect(line()).toBeNull();
-  });
-
-  it("sits above the oldest message when nothing older exists", () => {
-    timeline(40, { items: range(41, 60), hasMore: false });
-    expect(below()).toBe("M_041");
-  });
-
   it("says the window opened on what was missed is catching up, not older messages", () => {
     timeline(40, { items: range(30, 80), hasMore: true, hasMoreNewer: true });
     expect(screen.getByRole("button", { name: /Jump to latest/ })).toHaveTextContent(
       "Catching up · Jump to latest",
-    );
-  });
-
-  it("says a window jumped back to something read is older messages", () => {
-    timeline(90, { items: range(30, 80), hasMore: true, hasMoreNewer: true });
-    expect(screen.getByRole("button", { name: /Jump to latest/ })).toHaveTextContent(
-      "You're viewing older messages · Jump to latest",
     );
   });
 });

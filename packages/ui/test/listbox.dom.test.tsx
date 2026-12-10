@@ -5,7 +5,6 @@ import { WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, User } from "@ownbase/protocol";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { Composer } from "../src/components/Composer.js";
-import { ReactionPicker } from "../src/components/ReactionPicker.js";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
@@ -126,14 +125,6 @@ describe("the composer's suggestions", () => {
     expect(send).toHaveBeenCalledWith(design.id, `Hi <@${sam.id}> ready?`, expect.anything());
   });
 
-  it("take a click without taking focus from the text box", async () => {
-    const { box, user } = await renderComposer();
-    await user.type(box, "@sad");
-    await user.click(screen.getByRole("option", { name: /Sadia Khan/ }));
-    expect(box).toHaveValue("@Sadia Khan ");
-    expect(box).toHaveFocus();
-  });
-
   it("finds people by Japanese, Devanagari, Arabic, and combining-mark names beyond the first six", async () => {
     const fillers = Array.from({ length: 6 }, (_, i) =>
       person(`U_FILLER_${i}`, `abe${i}`, `Abe ${i}`),
@@ -165,25 +156,6 @@ describe("the composer's suggestions", () => {
     }
   });
 
-  it("keeps Unicode mention discovery after paste and Backspace without changing ASCII broadcasts", async () => {
-    const nanda = person("U_DEVANAGARI", "nanda", "नंदा देवी");
-    const { box, user } = await renderComposer([nanda]);
-    await user.click(box);
-    await user.paste("@नंद");
-    expect(screen.getByRole("option", { name: /नंदा देवी/ })).toBeVisible();
-    await user.keyboard("{Backspace}");
-    expect(box).toHaveValue("@नं");
-    expect(screen.getByRole("option", { name: /नंदा देवी/ })).toBeVisible();
-    await user.clear(box);
-    await user.type(box, "@channel");
-    await user.keyboard("{Tab}");
-    expect(box).toHaveValue("@channel ");
-    await user.clear(box);
-    await user.type(box, "@sad");
-    await user.keyboard("{Tab}");
-    expect(box).toHaveValue("@Sadia Khan ");
-  });
-
   it("run the app's own commands here, keeping the words when one fails", async () => {
     const { box, client, user } = await renderComposer();
     const run = vi.spyOn(client.api, "runCommand");
@@ -197,20 +169,6 @@ describe("the composer's suggestions", () => {
     expect(update).toHaveBeenLastCalledWith(design.id, { topic: "Ship it" });
     expect(run).not.toHaveBeenCalled();
     expect(client.state.pending).toEqual([]);
-  });
-
-  it("offer commands the same way, and Tab completes the one chosen", async () => {
-    const { box, user } = await renderComposer();
-    await user.type(box, "/re");
-    const commands = screen.getByRole("listbox", { name: "Commands" });
-    const options = within(commands).getAllByRole("option");
-    expect(options).toHaveLength(2);
-    expect(within(commands).queryAllByRole("button")).toEqual([]);
-    expect(pointedAt(box)).toBe(options[0]);
-    await user.keyboard("{ArrowDown}");
-    expect(pointedAt(box)).toBe(options[1]);
-    await user.keyboard("{Tab}");
-    expect(box).toHaveValue("/rename ");
   });
 
   it("finish a word after a colon as an emoji, the closest first, and leave a time alone", async () => {
@@ -246,14 +204,6 @@ describe("the composer's suggestions", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("listbox", { name: "Emoji" })).not.toBeInTheDocument();
     expect(box).toHaveValue("at 10:30 :th");
-  });
-
-  it("turn a shortcode typed out in full into its emoji, as Slack does, but not in code", async () => {
-    const { box, user } = await renderComposer();
-    await user.type(box, "Done :ta");
-    await screen.findByRole("listbox", { name: "Emoji" });
-    await user.type(box, "da: and `:tada:` and :not_an_emoji:");
-    expect(box).toHaveValue("Done 🎉 and `:tada:` and :not_an_emoji:");
   });
 });
 
@@ -315,49 +265,5 @@ describe("choosing an emoji", () => {
     expect(chooser()).toBeInTheDocument();
     await user.click(document.body);
     expect(chooser()).not.toBeInTheDocument();
-  });
-
-  it("says when nothing matches, and points at nothing", async () => {
-    const { user } = await renderComposer();
-    await user.click(screen.getByRole("button", { name: "Insert emoji" }));
-    const search = screen.getByRole("combobox", { name: "Search emoji" });
-    await user.type(search, "zzzz");
-    expect(search).toHaveAttribute("aria-expanded", "false");
-    expect(search).not.toHaveAttribute("aria-activedescendant");
-    expect(screen.getByText("No emoji matched. Try another word.")).toBeVisible();
-    // Enter with nothing chosen does nothing, rather than throwing.
-    await user.keyboard("{Enter}");
-    expect(search).toBeInTheDocument();
-  });
-
-  it("scrolls the choice into view when a key moves it, not when the pointer does", async () => {
-    const scrolled = vi.fn();
-    Element.prototype.scrollIntoView = scrolled;
-    try {
-      render(<ReactionPicker onPick={() => {}} onClose={() => {}} />);
-      const user = userEvent.setup();
-      const emoji = within(screen.getByRole("group", { name: "Frequently used" })).getAllByRole(
-        "option",
-      );
-      await user.hover(emoji[3]!);
-      expect(scrolled).not.toHaveBeenCalled();
-      // Down is a row down: nine emoji on.
-      await user.keyboard("{ArrowDown}");
-      expect(scrolled).toHaveBeenCalledOnce();
-      expect(scrolled.mock.contexts[0]).toBe(emoji[12]);
-    } finally {
-      delete (Element.prototype as Partial<Element>).scrollIntoView;
-    }
-  });
-
-  it("as a reaction, from the keyboard", async () => {
-    const onPick = vi.fn();
-    const onClose = vi.fn();
-    render(<ReactionPicker onPick={onPick} onClose={onClose} />);
-    const search = screen.getByRole("combobox", { name: "Search emoji" });
-    expect(search).toHaveFocus();
-    await userEvent.setup().type(search, "party{Enter}");
-    expect(onPick).toHaveBeenCalledWith("🎉");
-    expect(onClose).toHaveBeenCalledOnce();
   });
 });

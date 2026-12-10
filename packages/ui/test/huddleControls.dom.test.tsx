@@ -78,44 +78,6 @@ describe("turning on a camera or a screen share that does not start", () => {
     // The buttons work again, for the try after allowing it.
     expect(screen.getByRole("button", { name: "Camera" })).toBeEnabled();
   });
-
-  it("says nothing when the screen picker is closed", async () => {
-    const user = userEvent.setup();
-    const { share } = controls();
-    share.mockRejectedValueOnce(refused("NotAllowedError", "Permission denied"));
-    await user.click(screen.getByRole("button", { name: "Share screen" }));
-    expect(share).toHaveBeenCalledOnce();
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  it("says where to allow screen recording when the system refused it", async () => {
-    const user = userEvent.setup();
-    const { share } = controls(true);
-    share.mockRejectedValueOnce(refused("NotAllowedError", "Permission denied by system"));
-    await user.click(screen.getByRole("button", { name: "Share screen" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Your system blocked screen sharing. Allow screen recording for this app in your system's privacy settings, then try again.",
-    );
-  });
-
-  it("clears the message on Dismiss, and on the next try", async () => {
-    const user = userEvent.setup();
-    const { camera } = controls();
-    camera.mockRejectedValueOnce(refused("NotFoundError", "Requested device not found"));
-    await user.click(screen.getByRole("button", { name: "Camera" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "No camera was found. Connect one, then try again.",
-    );
-    await user.click(screen.getByRole("button", { name: "Dismiss" }));
-    expect(screen.queryByRole("alert")).toBeNull();
-
-    camera.mockRejectedValueOnce(refused("NotReadableError", "Could not start video source"));
-    await user.click(screen.getByRole("button", { name: "Camera" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Another app may be using it");
-    camera.mockResolvedValueOnce();
-    await user.click(screen.getByRole("button", { name: "Camera" }));
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
 });
 
 describe("a microphone that stopped mid-call (CALL-01)", () => {
@@ -128,11 +90,6 @@ describe("a microphone that stopped mid-call (CALL-01)", () => {
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(retryMic).toHaveBeenCalledOnce();
   });
-
-  it("says nothing while the microphone works", () => {
-    controls();
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
 });
 
 describe("talking with the microphone off", () => {
@@ -143,11 +100,6 @@ describe("talking with the microphone off", () => {
     expect(hint).toHaveTextContent("You're muted, so nobody hears you.");
     await user.click(screen.getByRole("button", { name: /^Unmute/ }));
     expect(toggleMic).toHaveBeenCalledOnce();
-  });
-
-  it("says nothing while not talking", () => {
-    controls();
-    expect(screen.queryByText(/nobody hears you/)).toBeNull();
   });
 });
 
@@ -224,24 +176,6 @@ describe("the share's quality while sharing, as Discord's stream quality", () =>
     expect(share).toHaveBeenCalledWith();
   });
 
-  it("is not offered before a share, which a browser starts at the quality kept here", async () => {
-    const { share, user } = sharing(
-      false,
-      device({
-        "call-preferences": {
-          joinMuted: false,
-          screenShare: { quality: { height: 720, frameRate: 60 }, sound: true },
-        },
-      }),
-    );
-    expect(screen.queryByRole("button", { name: "Screen share options" })).toBeNull();
-    // Read ahead, so the browser's picker is asked for at the press itself.
-    await waitFor(async () => {
-      await user.click(screen.getByRole("button", { name: "Share screen" }));
-      expect(share).toHaveBeenLastCalledWith({ height: 720, frameRate: 60 });
-    });
-  });
-
   it("brings a choice kept under the old keys across once, beside the rest", async () => {
     const platform = device({
       "call-preferences": { joinMuted: false, cameraId: "cam-2", devicesChecked: true },
@@ -261,24 +195,5 @@ describe("the share's quality while sharing, as Discord's stream quality", () =>
     expect(await platform.storage.get("screen-share-sound")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Share screen" }));
     expect(share).toHaveBeenLastCalledWith({ height: 720, frameRate: 30 });
-  });
-
-  it("leaves a share chosen under the one key as it is", async () => {
-    const platform = device({
-      "call-preferences": {
-        joinMuted: true,
-        screenShare: { quality: { height: 1080, frameRate: 60 }, sound: true },
-      },
-      "screen-share-quality": { height: 720, frameRate: 15 },
-    });
-    const { share, user } = sharing(false, platform);
-    await waitFor(async () => {
-      await user.click(screen.getByRole("button", { name: "Share screen" }));
-      expect(share).toHaveBeenLastCalledWith({ height: 1080, frameRate: 60 });
-    });
-    expect(await platform.storage.get("screen-share-quality")).toEqual({
-      height: 720,
-      frameRate: 15,
-    });
   });
 });

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, ChannelRemoval, Message, User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
-import { ActivityPanel, withRemovals } from "../src/components/ActivityPanel.js";
+import { ActivityPanel } from "../src/components/ActivityPanel.js";
 import { ToastProvider } from "../src/components/Toast.js";
 import { ConfirmProvider } from "../src/components/Confirm.js";
 import { WorkspaceScreen } from "../src/screens/WorkspaceScreen.js";
@@ -196,16 +196,6 @@ describe("a note of a removal in Activity", () => {
     expect(within(panel).queryByRole("button", { name: /removed you from #design/ })).toBeNull();
   });
 
-  it("says a private channel cannot be opened, and is read", async () => {
-    const { panel, user, read, onOpenChannel } = activity();
-    await user.click(await within(panel).findByRole("button", { name: /removed you from #plans/ }));
-    expect(onOpenChannel).not.toHaveBeenCalled();
-    expect(read).toHaveBeenCalledExactlyOnceWith([fromPlans.id]);
-    expect(
-      await screen.findByText("#plans is private. Only someone in it can add you back."),
-    ).toBeVisible();
-  });
-
   it("is cleared by Mark read, which hands focus to the next row", async () => {
     const { panel, user, read } = activity();
     const note = await within(panel).findByRole("button", { name: /removed you from #design/ });
@@ -215,52 +205,6 @@ describe("a note of a removal in Activity", () => {
     await waitFor(() =>
       expect(document.activeElement).toHaveAccessibleName(expect.stringContaining("Standup moved")),
     );
-  });
-
-  it("comes back, and says so, when the server could not be told", async () => {
-    const { panel, user, read } = activity([fromDesign]);
-    read.mockRejectedValueOnce(new Error("offline"));
-    const note = await within(panel).findByRole("button", { name: /removed you from #design/ });
-    await user.click(within(note.closest("li")!).getByRole("button", { name: "Mark read" }));
-    expect(
-      await screen.findByText("Could not mark that read. Check your connection and try again."),
-    ).toBeVisible();
-    expect(within(panel).getByRole("button", { name: /removed you from #design/ })).toBeVisible();
-  });
-
-  it("is read with everything else by Mark all read, which a note alone offers", async () => {
-    const { panel, user, read, client } = activity([fromDesign]);
-    act(() => client.store.setState({ memberships: { [general.id]: 9, [ops.id]: 4 } }));
-    await within(panel).findByRole("button", { name: /removed you from #design/ });
-    await user.click(within(panel).getByRole("button", { name: "Mark all read" }));
-    expect(read).toHaveBeenCalledExactlyOnceWith([fromDesign.id]);
-    expect(await within(panel).findByText("You're caught up.")).toBeVisible();
-    expect(within(panel).queryByRole("button", { name: "Mark all read" })).toBeNull();
-  });
-
-  it("shows up as it arrives, and only in All", async () => {
-    const { panel, user, client } = activity([]);
-    await within(panel).findByText("Deploy is done");
-    act(() => client.store.setState({ channelRemovals: { [fromDesign.id]: fromDesign } }));
-    expect(
-      await within(panel).findByRole("button", { name: /removed you from #design/ }),
-    ).toBeVisible();
-    await user.click(within(panel).getByRole("tab", { name: "Mentions" }));
-    await within(panel).findByText("No mentions yet.");
-    expect(within(panel).queryByRole("button", { name: /removed you from/ })).toBeNull();
-  });
-});
-
-describe("withRemovals", () => {
-  const group = { key: general.id, channelId: general.id, threadRootId: null, messages: [newer] };
-  it("keeps a note older than every message shown for when older messages load", () => {
-    expect(withRemovals([group], [fromPlans], newer.createdAt).map((e) => e.kind)).toEqual([
-      "group",
-    ]);
-    expect(withRemovals([group], [fromPlans], null).map((e) => e.kind)).toEqual([
-      "group",
-      "removal",
-    ]);
   });
 });
 

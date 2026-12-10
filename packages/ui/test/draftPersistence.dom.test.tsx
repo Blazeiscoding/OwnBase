@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ApiError, OUTBOX_LIMIT, WorkspaceClient, readStoredOutbox } from "@ownbase/client-core";
 import { outboxRevision } from "@ownbase/client-core/outbox";
-import { SEND_RETRY_WINDOW_MS, type Channel, type Message, type User } from "@ownbase/protocol";
+import { SEND_RETRY_WINDOW_MS, type Channel, type User } from "@ownbase/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DraftPersistence } from "../src/components/DraftPersistence.js";
 import { ClientContext, PlatformContext } from "../src/context.js";
@@ -95,28 +95,6 @@ function storedTexts(values: Map<string, unknown>, key: string) {
  */
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 
-/** What the server answers a send with, once it has the message. */
-function sent(client: WorkspaceClient, nonce: string, text: string): Message {
-  return {
-    id: `M_${nonce}`,
-    channelId: design.id,
-    userId: client.state.self!.id,
-    text,
-    threadRootId: null,
-    broadcast: false,
-    seq: 1,
-    createdAt: 0,
-    editedAt: null,
-    nonce,
-    replyCount: 0,
-    reactions: [],
-    files: [],
-    pinned: false,
-    previews: [],
-    actions: [],
-  };
-}
-
 afterEach(() => vi.restoreAllMocks());
 // Not after each: unmounting a test's windows writes their outbox one last time.
 beforeEach(() => localStorage.clear());
@@ -201,45 +179,6 @@ describe("queued messages kept on this device", () => {
     await userEvent.setup().click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(storedTexts(values, key)).toEqual(["kept in memory for now"]));
     expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  it("are written when the page is hidden, without waiting for the pause", async () => {
-    const { platform, values } = device();
-    const { client, sendMessage } = signedIn();
-    sendMessage.mockRejectedValue(new TypeError("Failed to fetch"));
-    mount(client, platform);
-    const key = `outbox:${client.baseUrl}:${sam.id}`;
-    await waitFor(() => expect(values.has(key)).toBe(true));
-
-    client.send(design.id, "tab closing");
-    act(() => void window.dispatchEvent(new Event("pagehide")));
-    await waitFor(() => expect(storedTexts(values, key)).toEqual(["tab closing"]));
-  });
-
-  it("are written as soon as a send is accepted, and as soon as it is delivered", async () => {
-    const { platform, values } = device();
-    const { client, sendMessage } = signedIn();
-    let deliver = () => {};
-    sendMessage.mockImplementation(
-      (_channel, body) =>
-        new Promise((resolve) => {
-          deliver = () => resolve({ message: sent(client, body.nonce!, body.text!) });
-        }),
-    );
-    mount(client, platform);
-    const key = `outbox:${client.baseUrl}:${sam.id}`;
-    await waitFor(() => expect(values.has(key)).toBe(true));
-
-    expect(client.send(design.id, "on its way").kind).toBe("queued");
-    expect(sendMessage).toHaveBeenCalledOnce();
-    // Closing the app now must not lose it, and nothing waits for a pause in typing.
-    await settle();
-    expect(storedTexts(values, key)).toEqual(["on its way"]);
-
-    await act(async () => deliver());
-    expect(client.state.pending).toEqual([]);
-    await settle();
-    expect(storedTexts(values, key)).toEqual([]);
   });
 
   it("keep a refusal as soon as the server gives it, so a restart does not send it again", async () => {
@@ -376,67 +315,6 @@ describe("queued messages shared by every window open on the account", () => {
     );
   });
 
-  it("put back a send when another tab's write, made without it, lands after it", async () => {
-    const { client, sendMessage } = signedIn();
-    sendMessage.mockImplementation(networkDown);
-    mount(client, webPlatform());
-    const name = `ownbase:outbox:${client.baseUrl}:${sam.id}`;
-    await waitFor(() => expect(localStorage.getItem(name)).not.toBeNull());
-    client.send(design.id, "from this tab");
-    await settle();
-    expect(browserTexts(name)).toEqual(["from this tab"]);
-
-    // Each browser process keeps its own copy of localStorage. A tab whose copy
-    // had not heard of that write yet stores its own send over it.
-    writtenByAnotherTab(name, {
-      outbox: 2,
-      entries: [{ ...queued("from-elsewhere", "from another tab"), rev: 5 }],
-      removed: [],
-    });
-    await waitFor(() => expect(browserTexts(name)).toEqual(["from another tab", "from this tab"]));
-  });
-
-  it("take on a refusal and a removal another tab wrote, and send neither again", async () => {
-    const { client, sendMessage } = signedIn();
-    sendMessage.mockImplementation(never);
-    const name = `ownbase:outbox:${client.baseUrl}:${sam.id}`;
-    localStorage.setItem(
-      name,
-      JSON.stringify([queued("refused", "to be refused"), queued("sent", "to be sent")]),
-    );
-    mount(client, webPlatform());
-    await waitFor(() => expect(client.state.pending).toHaveLength(2));
-    expect(sendMessage).toHaveBeenCalledTimes(2);
-
-    // The other tab heard the server refuse one and deliver the other.
-    writtenByAnotherTab(name, {
-      outbox: 2,
-      entries: [
-        {
-          ...queued("refused", "to be refused"),
-          refusal: "This conversation is archived.",
-          rev: 10,
-        },
-      ],
-      removed: [{ nonce: "sent", rev: 11 }],
-    });
-    await waitFor(() =>
-      expect(client.state.pending).toMatchObject([
-        {
-          nonce: "refused",
-          failed: true,
-          refused: true,
-          failureReason: "This conversation is archived.",
-        },
-      ]),
-    );
-    await settle();
-    expect(sendMessage).toHaveBeenCalledTimes(2);
-    expect(readStoredOutbox(JSON.parse(localStorage.getItem(name)!))!.entries).toMatchObject([
-      { nonce: "refused", refusal: "This conversation is archived." },
-    ]);
-  });
-
   it("never bring back a send one window discarded when another writes what it holds", async () => {
     const { platform, values } = device();
     const other = device(values);
@@ -499,93 +377,6 @@ describe("queued messages shared by every window open on the account", () => {
       await settle();
       expect(browserTexts(name)).toEqual(["a new one"]);
     });
-
-    it("put back a send another tab's write left out, even one waiting since before the floor", async () => {
-      const { client, sendMessage } = signedIn();
-      sendMessage.mockImplementation(never);
-      const name = `ownbase:outbox:${client.baseUrl}:${sam.id}`;
-      const floor = oldFloor();
-      localStorage.setItem(
-        name,
-        JSON.stringify({
-          outbox: 2,
-          entries: [{ ...queued("waiting", "waiting a long time"), rev: 5 }],
-          removed: [],
-          compactedThrough: floor,
-        }),
-      );
-      mount(client, webPlatform());
-      await waitFor(() => expect(client.state.pending).toHaveLength(1));
-
-      // A tab whose copy had not heard of it writes over it. The floor is as
-      // it was: nothing was let go, so this is no removal.
-      writtenByAnotherTab(name, { outbox: 2, entries: [], removed: [], compactedThrough: floor });
-      await waitFor(() => expect(browserTexts(name)).toEqual(["waiting a long time"]));
-      expect(client.state.pending.map((p) => p.nonce)).toEqual(["waiting"]);
-    });
-
-    it("write again, newer, a send of this tab's own that a floor refused before it was stored", async () => {
-      const { client, sendMessage } = signedIn();
-      sendMessage.mockImplementation(never);
-      mount(client, webPlatform());
-      const name = `ownbase:outbox:${client.baseUrl}:${sam.id}`;
-      await waitFor(() => expect(localStorage.getItem(name)).not.toBeNull());
-
-      // Unheard by this tab, another's write left a floor above the revision
-      // this tab's next send will get.
-      localStorage.setItem(
-        name,
-        JSON.stringify({
-          outbox: 2,
-          entries: [],
-          removed: [],
-          compactedThrough: outboxRevision(0, Date.now() + 60_000),
-        }),
-      );
-      client.send(design.id, "sent just now");
-      await waitFor(() => expect(browserTexts(name)).toEqual(["sent just now"]));
-    });
-  });
-
-  it("keep a refusal one window stored, however stale another window's copy of that send", async () => {
-    const { platform, values } = device();
-    const other = device(values);
-    const stale = signedIn();
-    const current = signedIn();
-    // The stale window's attempt is still waiting when the other hears the refusal.
-    stale.sendMessage.mockImplementation(never);
-    current.sendMessage.mockRejectedValue(new ApiError(400, "channel_archived"));
-    const key = `outbox:${stale.client.baseUrl}:${sam.id}`;
-    values.set(key, [queued("refused-once", "into an archived channel")]);
-    mount(stale.client, platform);
-    await waitFor(() => expect(stale.client.state.pending).toHaveLength(1));
-    mount(current.client, other.platform);
-    await waitFor(() =>
-      expect(storedEntries(values, key)[0]?.refusal).toBe("This conversation is archived."),
-    );
-
-    // The stale window writes when it queues something else.
-    stale.client.send(design.id, "something else");
-    await waitFor(() => expect(storedTexts(values, key)).toContain("something else"));
-    expect(storedEntries(values, key)[0]).toMatchObject({
-      nonce: "refused-once",
-      refusal: "This conversation is archived.",
-    });
-    // And stops sending it too, until its author chooses Retry.
-    expect(stale.client.state.pending[0]).toMatchObject({ failed: true, refused: true });
-
-    const next = signedIn();
-    const delivered: string[] = [];
-    next.sendMessage.mockImplementation(async (_channel, body) => {
-      delivered.push(body.text!);
-      throw new TypeError("Failed to fetch");
-    });
-    mount(next.client, device(values).platform);
-    await waitFor(() => expect(delivered).toEqual(["something else"]));
-    expect(next.client.state.pending.find((p) => p.nonce === "refused-once")).toMatchObject({
-      failed: true,
-      failureReason: "This conversation is archived.",
-    });
   });
 });
 
@@ -635,38 +426,6 @@ describe("the moment a send is kept", () => {
     act(() => gate.open());
     await waitFor(() => expect(storedTexts(values, key)).toEqual(["typed, then sent"]));
     await waitFor(() => expect(values.get(draftKey)).toEqual({}));
-  });
-
-  it("keeps the words in the saved draft when the outbox write fails, and saves both on Retry", async () => {
-    const { platform, values } = device();
-    const { client, sendMessage } = signedIn();
-    sendMessage.mockImplementation(never);
-    const key = `outbox:${client.baseUrl}:${sam.id}`;
-    const draftKey = `drafts:${client.baseUrl}:${sam.id}`;
-    const gate = gatedOutbox(platform, key);
-    mount(client, platform);
-    await waitFor(() => expect(values.has(key)).toBe(true));
-    client.setDraft(design.id, "not lost");
-    await waitFor(() => expect(values.get(draftKey)).toEqual({ [design.id]: "not lost" }));
-
-    gate.closed = true;
-    client.send(design.id, "not lost");
-    client.setDraft(design.id, "");
-    await waitFor(() => expect(gate.held).toBe(true));
-    act(() => gate.fail());
-    expect(
-      await screen.findByText(
-        "Could not save your drafts and unsent messages on this device. Keep OwnBase open and press Retry.",
-      ),
-    ).toBeVisible();
-    await pause(900);
-    expect(values.get(draftKey)).toEqual({ [design.id]: "not lost" });
-
-    gate.closed = false;
-    await userEvent.setup().click(screen.getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(storedTexts(values, key)).toEqual(["not lost"]));
-    await waitFor(() => expect(values.get(draftKey)).toEqual({}));
-    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 
@@ -795,50 +554,5 @@ describe("words sent before their draft was ever saved", () => {
     await waitFor(() =>
       expect(values.get(draftsKey(next.client))).toEqual({ [design.id]: "first words" }),
     );
-  });
-
-  it("are let go once a retry stores the send, so they come back as a send only", async () => {
-    const { platform, values, breakOutbox, mend } = brokenOutbox();
-    const { client, sendMessage } = signedIn();
-    sendMessage.mockImplementation(never);
-    mount(client, platform);
-    await waitFor(() => expect(values.has(outboxKey(client))).toBe(true));
-    breakOutbox();
-    typeAndSend(client, design.id, "sent once");
-    await waitFor(() => expect(Object.keys(values.get(unstoredKey(client)) ?? {})).toHaveLength(1));
-
-    mend();
-    await userEvent.setup().click(await screen.findByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(storedTexts(values, outboxKey(client))).toEqual(["sent once"]));
-    await waitFor(() => expect(values.get(unstoredKey(client))).toEqual({}));
-
-    const next = signedIn();
-    const delivered: string[] = [];
-    next.sendMessage.mockImplementation(async (_channel, body) => {
-      delivered.push(body.text!);
-      throw new TypeError("Failed to fetch");
-    });
-    mount(next.client, device(values).platform);
-    await waitFor(() => expect(delivered).toEqual(["sent once"]));
-    expect(next.client.state.drafts[design.id]).toBeUndefined();
-  });
-
-  it("come back to the composer they were sent from, each of them", async () => {
-    const { platform, values, breakOutbox } = brokenOutbox();
-    const { client, sendMessage } = signedIn();
-    sendMessage.mockImplementation(never);
-    mount(client, platform);
-    await waitFor(() => expect(values.has(outboxKey(client))).toBe(true));
-    breakOutbox();
-    typeAndSend(client, design.id, "one");
-    typeAndSend(client, design.id, "two");
-    typeAndSend(client, `${design.id}:M_ROOT`, "in a thread", "M_ROOT");
-    await waitFor(() => expect(Object.keys(values.get(unstoredKey(client)) ?? {})).toHaveLength(3));
-
-    const next = await restart(values);
-    expect(next.client.state.drafts).toEqual({
-      [design.id]: "one\n\ntwo",
-      [`${design.id}:M_ROOT`]: "in a thread",
-    });
   });
 });

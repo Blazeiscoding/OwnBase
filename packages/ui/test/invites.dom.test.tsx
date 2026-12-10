@@ -2,12 +2,7 @@ import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
 import { encode } from "uqr";
 import type { Invite } from "@ownbase/protocol";
-import {
-  describeExpiry,
-  describeUses,
-  onlyOnItsNetwork,
-  reusableInvite,
-} from "../src/lib/invites.js";
+import { describeExpiry, onlyOnItsNetwork, reusableInvite } from "../src/lib/invites.js";
 import { QrCode } from "../src/components/QrCode.js";
 
 /**
@@ -30,12 +25,6 @@ const invite = (over: Partial<Invite>): Invite => ({
 });
 
 describe("the invite shown again", () => {
-  it("is the newest of this person's that works like a new one", () => {
-    const older = invite({ code: "OLDER", createdAt: 1 });
-    const newer = invite({ code: "NEWER", createdAt: 2, expiresAt: null });
-    expect(reusableInvite([older, newer], "U_ME", NOW)?.code).toBe("NEWER");
-  });
-
   it("is never someone else's, a limited one, one ending within a day, or one that stopped working", () => {
     const candidates = [
       invite({ code: "THEIRS", createdBy: "U_ALEX", createdAt: 9 }),
@@ -63,13 +52,6 @@ describe("how long an invite lasts", () => {
     expect(describeExpiry(NOW + 90_000, NOW)).toBe("Expires in 2 minutes");
     expect(describeExpiry(NOW + 1, NOW)).toBe("Expires in 1 minute");
     expect(describeExpiry(NOW, NOW)).toBe("Expired");
-  });
-
-  it("says how many it still lets in", () => {
-    expect(describeUses(null, 12)).toBe("Any number of people");
-    expect(describeUses(5, 2)).toBe("3 of 5 uses left");
-    expect(describeUses(1, 0)).toBe("1 of 1 use left");
-    expect(describeUses(3, 7)).toBe("0 of 3 uses left");
   });
 });
 

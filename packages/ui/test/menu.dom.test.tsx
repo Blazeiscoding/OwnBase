@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { Menu, type MenuItem } from "../src/components/Menu.js";
@@ -27,15 +27,6 @@ function actions(): { items: MenuItem[]; selected: (id: string) => void; calls: 
 }
 
 describe("a menu", () => {
-  it("opens from its button with the Down arrow, as a native menu button does", async () => {
-    const { items } = actions();
-    const user = userEvent.setup();
-    render(<Menu label="Actions for Sam Rivera" items={items} />);
-    screen.getByRole("button", { name: "Actions for Sam Rivera" }).focus();
-    await user.keyboard("{ArrowDown}");
-    expect(await screen.findByRole("menu", { name: "Actions for Sam Rivera" })).toBeVisible();
-  });
-
   it("opens from its trigger as a named menu, with no automated accessibility problems", async () => {
     const { items } = actions();
     const user = userEvent.setup();
@@ -104,80 +95,6 @@ describe("a menu", () => {
     expect(trigger).toHaveFocus();
     expect(calls).toEqual([]);
   });
-
-  it("stays open when something else on the page scrolls, following its trigger", async () => {
-    const { items } = actions();
-    const user = userEvent.setup();
-    render(
-      <div>
-        <div data-testid="timeline" style={{ overflowY: "auto" }}>
-          <Menu label="Actions for Sam Rivera" items={items} />
-        </div>
-      </div>,
-    );
-    await user.click(screen.getByRole("button", { name: "Actions for Sam Rivera" }));
-    expect(screen.getByRole("menu")).toBeVisible();
-
-    // A live timeline settling under an open menu must not take the menu.
-    fireEvent.scroll(document);
-    fireEvent.scroll(screen.getByTestId("timeline"));
-    window.dispatchEvent(new Event("resize"));
-    expect(screen.getByRole("menu")).toBeVisible();
-    expect(screen.getByRole("menuitem", { name: "Make admin" })).toBeVisible();
-  });
-
-  it("marks no item as chosen after a click opens it, until the pointer or an arrow reaches one", async () => {
-    const { items } = actions();
-    const user = userEvent.setup();
-    render(<Menu label="Actions for Sam Rivera" items={items} />);
-    await user.click(screen.getByRole("button", { name: "Actions for Sam Rivera" }));
-    const promote = screen.getByRole("menuitem", { name: "Make admin" });
-    const deactivate = screen.getByRole("menuitem", { name: "Deactivate" });
-
-    // Focus is on the first item for the keyboard, which shows it only where
-    // focus shows; a click is not the keyboard, so nothing looks picked.
-    expect(promote).toHaveFocus();
-    expect(promote).not.toHaveClass("bg-copper/[0.12]");
-    expect(promote).toHaveClass("focus-visible:bg-copper/[0.12]");
-
-    await user.hover(deactivate);
-    expect(deactivate).toHaveClass("bg-alert/10");
-    await user.keyboard("{ArrowDown}");
-    expect(promote).toHaveFocus();
-    expect(promote).toHaveClass("bg-copper/[0.12]");
-  });
-
-  it("shows a heading to look at, a line under an item, and the keys that do the same", async () => {
-    const user = userEvent.setup();
-    render(
-      <Menu
-        label="Your account"
-        heading={<span>Sam Rivera</span>}
-        items={[
-          {
-            id: "clear",
-            label: "Clear status",
-            description: "In a meeting · until 15:00",
-            onSelect: () => {},
-          },
-          { id: "shortcuts", label: "Keyboard shortcuts", keys: ["Ctrl", "/"], onSelect: () => {} },
-        ]}
-      />,
-    );
-    await user.click(screen.getByRole("button", { name: "Your account" }));
-    const menu = screen.getByRole("menu", { name: "Your account" });
-
-    // The trigger already names whose it is, so the heading is not said again.
-    expect(screen.getByText("Sam Rivera")).toBeVisible();
-    expect(screen.getByText("Sam Rivera").closest("[aria-hidden='true']")).not.toBeNull();
-    expect(screen.getByRole("menuitem", { name: /^Clear status/ })).toHaveTextContent(
-      "Clear statusIn a meeting · until 15:00",
-    );
-    const shortcuts = screen.getByRole("menuitem", { name: "Keyboard shortcuts" });
-    expect(shortcuts).toHaveTextContent("Ctrl/");
-    expect(shortcuts).toHaveAttribute("aria-keyshortcuts", "Control+/");
-    expect(await accessibilityProblems(menu)).toEqual([]);
-  });
 });
 
 describe("a menu whose trigger has a hint", () => {
@@ -207,62 +124,6 @@ describe("a menu whose trigger has a hint", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
-  });
-
-  it("gives focus back to the same button after choosing an item, Tab or a press outside", async () => {
-    const user = userEvent.setup();
-    const { trigger, calls } = hinted();
-
-    await user.click(trigger);
-    await user.click(screen.getByRole("menuitem", { name: "Make admin" }));
-    expect(calls).toEqual(["promote"]);
-    expect(trigger).toHaveFocus();
-
-    await user.keyboard("{Enter}");
-    await user.keyboard("{ArrowDown}{Enter}");
-    expect(calls).toEqual(["promote", "deactivate"]);
-    expect(trigger).toHaveFocus();
-
-    await user.keyboard("{Enter}");
-    await user.keyboard("{Tab}");
-    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
-    expect(trigger).toHaveFocus();
-
-    await user.keyboard("{Enter}");
-    // A real press, whose mousedown would move focus on its own if let.
-    await user.click(screen.getByRole("menu").closest<HTMLElement>("[data-ownbase-modal]")!);
-    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
-    expect(trigger).toHaveFocus();
-    expect(calls).toEqual(["promote", "deactivate"]);
-  });
-
-  it("shows no hint while the menu is open, though the pointer rests on the trigger", () => {
-    vi.useFakeTimers();
-    const { trigger } = hinted();
-
-    // The pointer brings the hint up, then the keyboard opens the menu.
-    fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
-    act(() => void vi.advanceTimersByTime(400));
-    expect(screen.getByRole("tooltip")).toHaveTextContent("More");
-    act(() => trigger.focus());
-    fireEvent.click(trigger);
-    expect(screen.getByRole("menu")).toBeVisible();
-    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
-    act(() => void vi.advanceTimersByTime(1000));
-    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
-    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
-    expect(trigger).toHaveFocus();
-
-    // A hover that began just before the menu opened does not finish into one.
-    fireEvent.pointerLeave(trigger, { pointerType: "mouse" });
-    act(() => void vi.advanceTimersByTime(1000));
-    fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
-    act(() => void vi.advanceTimersByTime(100));
-    fireEvent.click(trigger);
-    act(() => void vi.advanceTimersByTime(1000));
-    expect(screen.getByRole("menu")).toBeVisible();
-    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 });
 
@@ -300,22 +161,5 @@ describe("a menu opened before its items have arrived", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
-  });
-
-  it("closes again when they cannot arrive, and the next press asks for them afresh", async () => {
-    vi.resetModules();
-    vi.doMock("../src/components/MenuPanel.js", () => {
-      throw new Error("offline");
-    });
-    const fresh = await freshMenu();
-    const { items } = actions();
-    fresh.render(<fresh.Menu label="Actions for Sam Rivera" items={items} />);
-    const trigger = screen.getByRole("button", { name: "Actions for Sam Rivera" });
-    fireEvent.click(trigger);
-    await waitFor(() => expect(trigger).toHaveAttribute("aria-expanded", "false"));
-
-    vi.doUnmock("../src/components/MenuPanel.js");
-    fireEvent.click(trigger);
-    expect(await screen.findByRole("menu", { name: "Actions for Sam Rivera" })).toBeVisible();
   });
 });

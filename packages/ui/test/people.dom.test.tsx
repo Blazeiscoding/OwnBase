@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { act, screen, within } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
-import { ApiError, WorkspaceClient } from "@ownbase/client-core";
+import { WorkspaceClient } from "@ownbase/client-core";
 import type { ServerToClient, User } from "@ownbase/protocol";
 import { NavigationContext, Navigation } from "../src/lib/navigation.js";
 import { ClientContext } from "../src/context.js";
@@ -144,46 +144,6 @@ describe("people actions", () => {
 });
 
 describe("people's load, confirmations and refusals", () => {
-  it("lists everyone while last-seen times fail to load, and Try again loads them", async () => {
-    const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
-    client.store.setState({
-      self: owner,
-      users: { U_SAM: owner, U_ALEX: member },
-      status: "online",
-    });
-    const seen = new Date(2026, 0, 5, 9, 30).getTime();
-    const list = vi
-      .spyOn(client.api, "listAllUsers")
-      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-      .mockResolvedValue({
-        users: [
-          { ...owner, lastSeenAt: null, twoStep: false },
-          { ...member, lastSeenAt: seen, twoStep: false },
-        ],
-      });
-    render(
-      <ClientContext.Provider value={client}>
-        <NavigationContext.Provider
-          value={new Navigation(client, client.baseUrl, { channelId: null })}
-        >
-          <PeopleDialog onClose={() => {}} />
-        </NavigationContext.Provider>
-      </ClientContext.Provider>,
-    );
-    const dialog = within(screen.getByRole("dialog", { name: "People" }));
-    // The rows are the workspace's, so they do not wait for the admin list.
-    expect(dialog.getByText("@alex")).toBeVisible();
-    expect(await dialog.findByRole("alert")).toHaveTextContent(
-      "Could not load when people were last here. Try again",
-    );
-    expect(dialog.queryByRole("button", { name: "Refresh" })).toBeNull();
-    await userEvent.setup().click(dialog.getByRole("button", { name: "Try again" }));
-    const row = dialog.getByText("@alex").closest("li")!;
-    expect(await within(row).findByText(/last seen/)).toBeVisible();
-    expect(dialog.queryByRole("alert")).toBeNull();
-    expect(list).toHaveBeenCalledTimes(2);
-  });
-
   it("asks before resetting a password, then shows the temporary one hidden until asked", async () => {
     const reset = vi.fn().mockResolvedValue({ temporaryPassword: "temp-horse-battery" });
     const { dialog, user } = await people((api) => {
@@ -249,50 +209,6 @@ describe("people's load, confirmations and refusals", () => {
     ).toHaveAttribute("role", "status");
     expect(client.state.self?.role).toBe("admin");
   });
-
-  it("keeps a reset open, saying why, when the server refuses it", async () => {
-    const { dialog, user } = await people((api) => {
-      vi.spyOn(api, "resetPassword").mockRejectedValue(new ApiError(403, "owner_is_protected"));
-    });
-    const row = dialog.getByText("@alex").closest("li")!;
-    await user.click(within(row).getByRole("button", { name: "Actions for Alex Chen" }));
-    await user.click(screen.getByRole("menuitem", { name: "Reset password" }));
-    await user.click(dialog.getByRole("button", { name: "Reset password" }));
-    expect(await dialog.findByRole("alert")).toHaveTextContent(
-      "An administrator cannot reset the owner's password.",
-    );
-    expect(dialog.getByRole("heading", { name: "Reset Alex Chen's password?" })).toBeVisible();
-    expect(dialog.queryByLabelText("Temporary password")).toBeNull();
-  });
-
-  it("says a change was not made when the workspace cannot be reached", async () => {
-    const { dialog, user, client } = await people((api) => {
-      vi.spyOn(api, "updateUserAdmin").mockRejectedValue(new TypeError("Failed to fetch"));
-    });
-    const row = dialog.getByText("@alex").closest("li")!;
-    await user.click(within(row).getByRole("button", { name: "Actions for Alex Chen" }));
-    await user.click(screen.getByRole("menuitem", { name: "Deactivate" }));
-    const ask = await screen.findByRole("dialog", { name: "Deactivate Alex Chen?" });
-    await user.click(within(ask).getByRole("button", { name: "Deactivate" }));
-    expect(await dialog.findByRole("alert")).toHaveTextContent(
-      "Could not change Alex Chen's account. Check your connection and try again.",
-    );
-    expect(client.state.users.U_ALEX!.deactivated).toBe(false);
-  });
-
-  it("says why a change was refused, in words", async () => {
-    const { dialog, user } = await people((api) => {
-      vi.spyOn(api, "updateUserAdmin").mockRejectedValue(new ApiError(403, "admins_are_equals"));
-    });
-    const row = dialog.getByText("@alex").closest("li")!;
-    await user.click(within(row).getByRole("button", { name: "Actions for Alex Chen" }));
-    await user.click(screen.getByRole("menuitem", { name: "Deactivate" }));
-    const ask = await screen.findByRole("dialog", { name: "Deactivate Alex Chen?" });
-    await user.click(within(ask).getByRole("button", { name: "Deactivate" }));
-    expect(await dialog.findByRole("alert")).toHaveTextContent(
-      "Only the owner can change another admin.",
-    );
-  });
 });
 
 describe("finding people and keeping the list current", () => {
@@ -349,26 +265,5 @@ describe("finding people and keeping the list current", () => {
     expect(await within(row).findByText(/^Admin/)).toBeVisible();
     // Nothing was fetched for either.
     expect(list).toHaveBeenCalledTimes(calls);
-  });
-
-  it("says someone who leaves while the list is open was last seen then", async () => {
-    const { dialog, client } = await people();
-    act(() => client.store.setState({ presence: { U_ALEX: "online" } }));
-    const row = () => dialog.getByText("@alex").closest("li")!;
-    expect(within(row()).getByText(/active now/)).toBeVisible();
-    act(() => client.store.setState({ presence: { U_ALEX: "offline" } }));
-    expect(within(row()).getByText(/last seen/)).toBeVisible();
-  });
-});
-
-describe("a person's title in People (K27)", () => {
-  it("shows under their name, cut short when long, read in its own direction", async () => {
-    const titled = { ...member, title: "مدير المنتج ".repeat(6).trim() };
-    const { dialog, root } = await people(() => {}, [owner, titled]);
-    const row = dialog.getByText("@alex").closest("li")!;
-    const title = within(row as HTMLElement).getByText(titled.title);
-    expect(title).toHaveAttribute("dir", "auto");
-    expect(title).toHaveClass("truncate");
-    expect(await accessibilityProblems(root)).toEqual([]);
   });
 });

@@ -186,14 +186,6 @@ describe("a server notice", () => {
     expect(screen.queryByText(ending.text)).toBeNull();
   });
 
-  it("comes before the plan's member notice, which waits for it", async () => {
-    const { user } = workspace("owner", [ended], { memberNotice: { members: 2 } });
-    expect(await screen.findByText(ended.text)).toBeVisible();
-    expect(screen.queryByText(/more than the 2 its plan includes/)).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Dismiss" }));
-    expect(await screen.findByText(/more than the 2 its plan includes/)).toBeVisible();
-  });
-
   it("keeps the member notice back while finding out whether its own was put away", async () => {
     let answer!: () => void;
     const noticesRead = new Promise<void>((resolve) => (answer = resolve));

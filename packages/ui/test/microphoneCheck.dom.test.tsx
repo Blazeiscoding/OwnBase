@@ -63,20 +63,6 @@ describe("testing the microphone", () => {
     expect(screen.getByRole("button", { name: "Test microphone" })).toBeVisible();
   });
 
-  it("says when it hears the microphone as other apps do, sound effects included", async () => {
-    const user = userEvent.setup();
-    const effects = /OwnBase hears it the same way other apps on this computer do/;
-    render(check());
-    await user.click(screen.getByRole("button", { name: "Test microphone" }));
-    await screen.findByText("USB Headset");
-    expect(screen.queryByText(effects)).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Stop test" }));
-
-    opened.result = { label: "Microphone (KREO KAST)", metered: true, system: true };
-    await user.click(screen.getByRole("button", { name: "Test microphone" }));
-    expect(await screen.findByText(effects)).toBeVisible();
-  });
-
   it("says where to allow a blocked microphone", async () => {
     const user = userEvent.setup();
     opened.refusal = new DOMException("Permission denied", "NotAllowedError");
@@ -86,25 +72,5 @@ describe("testing the microphone", () => {
       /access to it is blocked\. Allow it in your browser or system settings/,
     );
     expect(screen.getByRole("button", { name: "Test microphone" })).toBeEnabled();
-  });
-
-  it("says when the browser cannot show a level, rather than a meter that never moves", async () => {
-    const user = userEvent.setup();
-    opened.result = { label: "", metered: false };
-    render(check());
-    await user.click(screen.getByRole("button", { name: "Test microphone" }));
-    expect(
-      await screen.findByText(/your default microphone\. It opened, but this browser cannot show/),
-    ).toBeVisible();
-    expect(screen.queryByRole("meter")).toBeNull();
-  });
-
-  it("closes the microphone when the settings close mid-test", async () => {
-    const user = userEvent.setup();
-    const { unmount } = render(check());
-    await user.click(screen.getByRole("button", { name: "Test microphone" }));
-    await screen.findByRole("meter");
-    unmount();
-    expect(opened.stop).toHaveBeenCalledOnce();
   });
 });

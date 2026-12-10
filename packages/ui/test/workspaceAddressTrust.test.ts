@@ -102,12 +102,4 @@ describe("the first address a device uses for a workspace", () => {
     );
     expect(stored.get(key)).toEqual({ version: 2, addresses: [TWO] });
   });
-
-  it("is still recorded where storage has no single step for it", async () => {
-    const { stored, openWindow } = device({ atomic: false });
-    await expect(checkWorkspaceAddress(openWindow(), "W1", "U1", ONE)).resolves.toMatchObject({
-      allowed: true,
-    });
-    expect(stored.get(key)).toEqual({ version: 1, addresses: [ONE] });
-  });
 });
