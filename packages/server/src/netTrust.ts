@@ -81,30 +81,44 @@ function isLoopbackAddress(address: string): boolean {
 }
 
 /**
+ * What sits in front of this server, as far as the address of a caller goes.
+ * - "none": nothing; only the socket peer is believed.
+ * - "cloudflared": the desktop's cloudflared connector, over loopback.
+ * - "forwarded": a reverse proxy on this machine (`--trust-proxy`, such as
+ *   Caddy), which writes the caller's address at the end of X-Forwarded-For.
+ */
+export type ClientProxy = "none" | "cloudflared" | "forwarded";
+
+/**
  * The address used for unauthenticated rate limits.
  *
- * Normally only the socket peer is believed. The desktop's cloudflared
- * connector is the one exception: it reaches the embedded server over
- * loopback, so every visitor would otherwise share 127.0.0.1's allowance.
- * Even in that mode, forwarded headers from a LAN peer remain untrusted.
+ * Normally only the socket peer is believed. Behind a proxy on this machine
+ * every caller would then share 127.0.0.1's allowance, so a loopback peer's
+ * forwarded address is believed instead, as `proxy` says. A LAN peer's
+ * forwarded headers stay untrusted in every mode.
  */
 export function resolveClientAddress(
   remoteAddress: string | undefined,
   headers: ClientAddressHeaders,
-  trustLoopbackProxy = false,
+  proxy: ClientProxy = "none",
 ): string {
   const peer = normalizedIp(remoteAddress) ?? "unknown";
-  if (!trustLoopbackProxy || !isLoopbackAddress(peer)) return peer;
+  if (proxy === "none" || !isLoopbackAddress(peer)) return peer;
 
   // Cloudflare owns this header at its edge, so prefer it to the conventional
   // forwarding chain. Duplicate/comma-separated values are ambiguous and are
   // deliberately rejected rather than becoming attacker-selected bucket keys.
-  const cloudflareRaw = headers["cf-connecting-ip"];
-  const cloudflare =
-    typeof cloudflareRaw === "string" && !cloudflareRaw.includes(",")
-      ? normalizedIp(cloudflareRaw)
-      : null;
-  if (cloudflare) return cloudflare;
+  // Only cloudflared's own path: a proxy such as Caddy passes the header
+  // through as the caller sent it, so believing it there would let anyone
+  // pick a fresh allowance on every request.
+  if (proxy === "cloudflared") {
+    const cloudflareRaw = headers["cf-connecting-ip"];
+    const cloudflare =
+      typeof cloudflareRaw === "string" && !cloudflareRaw.includes(",")
+        ? normalizedIp(cloudflareRaw)
+        : null;
+    if (cloudflare) return cloudflare;
+  }
 
   // The trusted proxy is the rightmost hop in X-Forwarded-For. Choosing that
   // value keeps an earlier, client-supplied entry from deciding the identity.

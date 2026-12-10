@@ -54,7 +54,7 @@ describe("resolving a rate-limit identity", () => {
       "cf-connecting-ip": "203.0.113.7",
       "x-forwarded-for": "198.51.100.4",
     };
-    expect(resolveClientAddress("::ffff:127.0.0.1", headers, true)).toBe("203.0.113.7");
+    expect(resolveClientAddress("::ffff:127.0.0.1", headers, "cloudflared")).toBe("203.0.113.7");
     expect(resolveClientAddress("::ffff:127.0.0.1", headers)).toBe("127.0.0.1");
   });
 
@@ -63,14 +63,18 @@ describe("resolving a rate-limit identity", () => {
       resolveClientAddress(
         "192.168.1.40",
         { "cf-connecting-ip": "203.0.113.7", "x-forwarded-for": "198.51.100.4" },
-        true,
+        "cloudflared",
       ),
     ).toBe("192.168.1.40");
   });
 
   it("falls back to the proxy-added end of X-Forwarded-For", () => {
     expect(
-      resolveClientAddress("127.0.0.2", { "x-forwarded-for": "spoofed, 2001:db8::5" }, true),
+      resolveClientAddress(
+        "127.0.0.2",
+        { "x-forwarded-for": "spoofed, 2001:db8::5" },
+        "cloudflared",
+      ),
     ).toBe("2001:db8::5");
   });
 
@@ -79,9 +83,48 @@ describe("resolving a rate-limit identity", () => {
       resolveClientAddress(
         "::1",
         { "cf-connecting-ip": "not-an-ip", "x-forwarded-for": "also-invalid" },
-        true,
+        "cloudflared",
       ),
     ).toBe("::1");
+  });
+});
+
+describe("resolving a rate-limit identity behind --trust-proxy", () => {
+  it("uses the hop the proxy wrote at the end of X-Forwarded-For", () => {
+    expect(
+      resolveClientAddress("127.0.0.1", { "x-forwarded-for": "203.0.113.7" }, "forwarded"),
+    ).toBe("203.0.113.7");
+    expect(
+      resolveClientAddress(
+        "::ffff:127.0.0.1",
+        { "x-forwarded-for": "198.51.100.1, 2001:DB8::5" },
+        "forwarded",
+      ),
+    ).toBe("2001:db8::5");
+  });
+
+  it("never believes cf-connecting-ip, which the proxy passes through as the caller sent it", () => {
+    const headers = { "cf-connecting-ip": "198.51.100.9", "x-forwarded-for": "203.0.113.7" };
+    expect(resolveClientAddress("127.0.0.1", headers, "forwarded")).toBe("203.0.113.7");
+    expect(
+      resolveClientAddress("127.0.0.1", { "cf-connecting-ip": "198.51.100.9" }, "forwarded"),
+    ).toBe("127.0.0.1");
+  });
+
+  it("ignores forwarded headers from a peer that is not this machine", () => {
+    expect(
+      resolveClientAddress("192.168.1.40", { "x-forwarded-for": "203.0.113.7" }, "forwarded"),
+    ).toBe("192.168.1.40");
+  });
+
+  it("falls back to the peer when the last hop is not an address", () => {
+    expect(
+      resolveClientAddress(
+        "127.0.0.1",
+        { "x-forwarded-for": "203.0.113.7, nonsense" },
+        "forwarded",
+      ),
+    ).toBe("127.0.0.1");
   });
 });
 

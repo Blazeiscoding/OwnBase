@@ -2229,6 +2229,14 @@ a single NAT address, and everyone in it must not be sharing one person's
 allowance. Only the two limits that have no account yet — sign-in attempts and
 opening a socket — are keyed on the address, and both are deliberately loose.
 
+Behind a reverse proxy on the same machine, every request arrives from
+`127.0.0.1`. With `--trust-proxy`, the address is instead the last entry of
+`X-Forwarded-For`, the one the proxy wrote itself; Caddy and nginx both write it
+with their usual settings. Entries before it, which the caller may have sent, do
+not count, and neither does `CF-Connecting-IP`, which Caddy passes on as the
+caller sent it. Forwarded headers from any peer other than this machine are
+ignored.
+
 Sign-in is rationed per handle as well, and tightly, because that is the limit an
 attacker actually meets. Only wrong guesses count: a correct password clears what
 the handle has spent, so someone who knows their own password never meets this
