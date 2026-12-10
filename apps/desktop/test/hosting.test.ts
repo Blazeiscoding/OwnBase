@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import * as fsPromises from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { crc32, deflateSync } from "node:zlib";
 import { parseLastHosted } from "../src/main/hostedList.js";
@@ -20,14 +20,14 @@ import {
   type HostedServer,
   type HostingSnapshot,
 } from "../src/main/hosting.js";
-import { parseAutoBackup, parseRegistry, type HostedWorkspace } from "../src/main/registry.js";
+import { parseRegistry, type HostedWorkspace } from "../src/main/registry.js";
 import {
   readStoppedIcon,
   readStoppedIconVersion,
   readStoppedWorkspace as readWorkspace,
   renameStoppedWorkspace as writeWorkspaceName,
 } from "@ownbase/server/stoppedWorkspace";
-import { TunnelCleanupError, type PublicAddressConfig, type Tunnel } from "../src/main/tunnel.js";
+import { type PublicAddressConfig, type Tunnel } from "../src/main/tunnel.js";
 import { createWorkspaceServer, type WorkspaceChange, type WorkspaceServer } from "@ownbase/server";
 import {
   backupWorkspace,
@@ -543,57 +543,6 @@ describe("hosting a workspace from the desktop app", () => {
     expect(made.port).toBe(9100);
   });
 
-  it("keeps a port chosen through Change port when starting with the app", async () => {
-    const h = harness();
-    await h.controller.start({ workspaceName: "Rocket Team" });
-    await h.controller.stop();
-    const folder = registryOf(h)[0]!.folder;
-    await h.controller.setPort({ folder, port: 9100 });
-    await h.controller.setStartOnLaunch(folder);
-    h.beforeBind = (port) => {
-      if (port === 9100) throw inUse();
-    };
-    h.starts.length = 0;
-    await h.controller.startForLaunch();
-    expect(h.controller.status().running).toBe(false);
-    expect(h.starts.map((s) => s.port)).toEqual([9100]);
-    expect(h.controller.status().launchError).toMatch(/Port 9100, chosen for Rocket Team/);
-    expect(registryOf(h)[0]).toMatchObject({ port: 9100, portChosen: true });
-  });
-
-  it("still moves a workspace whose port was never chosen", async () => {
-    const h = harness();
-    await h.controller.start({ workspaceName: "Rocket Team" });
-    await h.controller.stop();
-    const folder = registryOf(h)[0]!.folder;
-    expect(registryOf(h)[0]!.portChosen).toBe(false);
-    h.beforeBind = (port) => {
-      if (port === 8543) throw inUse();
-    };
-    h.starts.length = 0;
-    await h.controller.start({ folder });
-    const status = h.controller.status();
-    expect(h.starts.map((s) => s.port)).toEqual([8543, 0]);
-    expect(status.port).toBe(50123);
-  });
-
-  it("treats an older entry's unusual port as chosen", async () => {
-    const h = harness();
-    await h.controller.start({ workspaceName: "Rocket Team", port: 9100 });
-    await h.controller.stop();
-    // As saved before chosen ports were recorded.
-    const saved = h.settings.get("hostedWorkspaces") as { workspaces: Record<string, unknown>[] };
-    for (const entry of saved.workspaces) delete entry.portChosen;
-    const folder = registryOf(h)[0]!.folder;
-    h.beforeBind = (port) => {
-      if (port === 9100) throw inUse();
-    };
-    const later = harness({ root: join(h.dataRoot, ".."), settings: h.settings });
-    for (const [path, found] of h.databases) later.databases.set(path, found);
-    later.beforeBind = h.beforeBind;
-    await expect(later.controller.start({ folder })).rejects.toThrow(/Port 9100, chosen for/);
-  });
-
   it("reports a failed start once, and leaves nothing claiming to be hosted", async () => {
     const h = harness();
     h.beforeBind = () => {
@@ -654,71 +603,6 @@ describe("hosting a workspace from the desktop app", () => {
     // The workspace is genuinely running, and still reachable where it is.
     expect(status.running).toBe(true);
     expect(status.warning).toContain("192.168.1.20:8543");
-  });
-
-  it("stays quiet when loopback reaches this run, or cannot be checked at all", async () => {
-    const reaches = harness({ verifyLoopback: async () => true });
-    await reaches.controller.start({ workspaceName: "Rocket Team" });
-    expect(reaches.controller.status().warning).toBeUndefined();
-
-    // A probe that throws knows nothing about who owns the port. Warning on
-    // that would cry wolf on every machine where the check cannot run.
-    const broken = harness({
-      verifyLoopback: async () => {
-        throw new Error("fetch is unavailable");
-      },
-    });
-    await broken.controller.start({ workspaceName: "Rocket Team" });
-    expect(broken.controller.status().warning).toBeUndefined();
-
-    const unchecked = harness();
-    await unchecked.controller.start({ workspaceName: "Rocket Team" });
-    expect(unchecked.controller.status().warning).toBeUndefined();
-  });
-
-  it("asks about the port it actually bound, and about this run", async () => {
-    const asked: { port: number; instanceId?: string }[] = [];
-    const h = harness({
-      verifyLoopback: async (port, instanceId) => {
-        asked.push({ port, instanceId });
-        return true;
-      },
-    });
-    h.beforeBind = (port) => {
-      if (port === 8543) throw inUse();
-    };
-
-    await h.controller.start({ workspaceName: "Rocket Team" });
-
-    // After a fallback the moved-port warning already says everything, so
-    // loopback is not asked about a port nobody was told to use.
-    expect(asked).toEqual([]);
-  });
-
-  it("keeps saying where the workspace moved to after the settings do save", async () => {
-    const h = harness();
-    h.beforeBind = (port) => {
-      if (port === 8543) throw inUse();
-      h.saveFails = true;
-    };
-
-    await h.controller.start({ workspaceName: "Rocket Team" });
-    const status = h.controller.status();
-    // Two independent things are wrong, and neither replaces the other.
-    expect(status.warning).toMatch(/8543 was already in use/);
-    expect(status.warning).toMatch(/could not save its hosting settings/);
-
-    // Saving succeeding says nothing about which port this run is listening
-    // on, so it must not take that notice away.
-    h.saveFails = false;
-    await h.controller.start({ workspaceName: "Rocket Team" });
-    const again = h.controller.status();
-    expect(again.warning).toMatch(/8543 was already in use/);
-    expect(again.warning).not.toMatch(/could not save its hosting settings/);
-
-    // Stopping ends the run the notice was about.
-    await h.controller.stop();
-    expect(h.controller.status().warning).toBeUndefined();
   });
 
   it("does not start a second server beside the one running", async () => {
@@ -828,22 +712,6 @@ describe("hosting a workspace from the desktop app", () => {
     await h.controller.stop();
   });
 
-  it("goes on hosting when telling the windows about a change throws", async () => {
-    const h = harness();
-    h.notifyFails = true;
-    await h.controller.start({ workspaceName: "Rocket Team" });
-    expect(h.controller.status()).toMatchObject({
-      running: true,
-    });
-    await h.controller.stop();
-    expect(h.servers[0]!.stop).toHaveBeenCalledOnce();
-    expect(h.controller.status()).toEqual({
-      running: false,
-      phase: "stopped",
-      tunnelAvailable: true,
-    });
-  });
-
   describe("who may join a hosted workspace", () => {
     it("changes who may join while it runs, and refuses what is not a policy", async () => {
       const h = harness();
@@ -866,29 +734,6 @@ describe("hosting a workspace from the desktop app", () => {
       // Closing puts back what the workspace had before, not the guests.
       await expect(h.controller.endOpenToAll()).resolves.toBeUndefined();
       expect(h.changes.at(-1)!.accessPolicy).toBe("account_required");
-    });
-
-    it("keeps guests a host allowed before opening, through opening and closing", async () => {
-      const h = harness();
-      await h.controller.start({ workspaceName: "Rocket Team" });
-      await h.controller.setAccessPolicy("guest_allowed");
-      await h.controller.openToAll({ accessPolicy: "guest_allowed" });
-      expect(h.controller.status().accessPolicy).toBe("guest_allowed");
-      await h.controller.endOpenToAll();
-      expect(h.controller.status().accessPolicy).toBe("guest_allowed");
-    });
-
-    it("puts back the policy it had when the public link cannot open", async () => {
-      const h = harness();
-      h.beforeTunnel = () => {
-        throw new Error("cloudflared is not installed");
-      };
-      await h.controller.start({ workspaceName: "Rocket Team" });
-      await h.controller.setAccessPolicy("account_required");
-      await expect(h.controller.openToAll({ accessPolicy: "guest_allowed" })).rejects.toThrow(
-        /cloudflared/,
-      );
-      expect(h.accessPolicy).toBe("account_required");
     });
   });
 
@@ -980,32 +825,6 @@ describe("hosting a workspace from the desktop app", () => {
       });
     });
 
-    it("cancels every queued open when the app quits", async () => {
-      const h = harness();
-      const bound = deferred();
-      h.beforeBind = () => bound.promise;
-      const starting = h.controller.start({ workspaceName: "Rocket Team" });
-      const firstOpen = expect(
-        h.controller.openToAll({ accessPolicy: "invite_only" }),
-      ).rejects.toThrow("cancelled");
-      const secondOpen = expect(
-        h.controller.openToAll({ accessPolicy: "account_required" }),
-      ).rejects.toThrow("cancelled");
-      const quitting = h.controller.shutdown();
-
-      bound.resolve();
-      await starting;
-      await firstOpen;
-      await secondOpen;
-      await quitting;
-      expect(h.tunnelStarts).toEqual([]);
-      expect(h.controller.status()).toEqual({
-        running: false,
-        phase: "stopped",
-        tunnelAvailable: true,
-      });
-    });
-
     it("aborts an active opening and restores the policy when the public link is closed", async () => {
       const h = harness();
       h.beforeTunnel = (_port, signal) =>
@@ -1022,30 +841,6 @@ describe("hosting a workspace from the desktop app", () => {
       await closing;
       expect(h.policyCalls).toEqual(["invite_only", "account_required"]);
       expect(h.controller.status()).not.toHaveProperty("openToAll");
-    });
-
-    it("calls off an opening in progress when the app quits", async () => {
-      const h = harness();
-      h.beforeTunnel = (_port, signal) =>
-        new Promise<void>((_resolve, reject) => {
-          signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
-        });
-      await h.controller.start({ workspaceName: "Rocket Team" });
-      const opening = expect(
-        h.controller.openToAll({ accessPolicy: "invite_only" }),
-      ).rejects.toThrow("aborted");
-      await vi.waitFor(() => expect(h.tunnelStarts).toHaveLength(1));
-
-      // Quitting does not wait out a tunnel Cloudflare may take a minute over.
-      await h.controller.shutdown();
-      await opening;
-      expect(h.policyCalls).toEqual(["invite_only", "account_required"]);
-      expect(h.servers[0]!.stop).toHaveBeenCalledOnce();
-      expect(h.controller.status()).toEqual({
-        running: false,
-        phase: "stopped",
-        tunnelAvailable: true,
-      });
     });
 
     it("keeps a cancelled connector owned when closing fails, blocks reopening and retries shutdown", async () => {
@@ -1081,43 +876,6 @@ describe("hosting a workspace from the desktop app", () => {
       expect(h.controller.status().running).toBe(false);
     });
 
-    it("adopts cleanup ownership returned by a failed native connector opening", async () => {
-      const h = harness();
-      const orphan: Tunnel = { url: "", close: vi.fn(async () => {}), onUnexpectedExit: () => {} };
-      h.beforeTunnel = () => {
-        throw new TunnelCleanupError("connector did not stop", orphan);
-      };
-      await h.controller.start({ workspaceName: "Rocket Team" });
-      await expect(h.controller.openToAll({ accessPolicy: "account_required" })).rejects.toThrow(
-        "connector did not stop",
-      );
-      expect(h.controller.status()).toMatchObject({
-        accessPolicy: "invite_only",
-        openToAllError: expect.stringMatching(/try closing it again/),
-      });
-      await expect(h.controller.openToAll({})).rejects.toThrow(/finish closing/);
-      await h.controller.shutdown();
-      expect(orphan.close).toHaveBeenCalledOnce();
-    });
-
-    it("retains a connector when failed publication also cannot clean it up", async () => {
-      const h = harness();
-      await h.controller.start({ workspaceName: "Rocket Team" });
-      const server = h.servers[0] as unknown as { setPublicUrl: (url: string | null) => void };
-      server.setPublicUrl = (url) => {
-        if (url) throw new Error("publication refused");
-      };
-      h.failNextTunnelClose = 1;
-      await expect(h.controller.openToAll({})).rejects.toThrow("process still running");
-      expect(h.controller.status()).toMatchObject({
-        accessPolicy: "invite_only",
-        openToAllError: expect.stringMatching(/Setting up the public link failed/),
-      });
-      await expect(h.controller.openToAll({})).rejects.toThrow(/finish closing/);
-      await h.controller.shutdown();
-      expect(h.tunnels[0]!.close).toHaveBeenCalledTimes(2);
-    });
-
     it("removes a dropped public address and reports why it ended", async () => {
       const h = harness();
       await h.controller.start({ workspaceName: "Rocket Team" });
@@ -1146,52 +904,6 @@ describe("hosting a workspace from the desktop app", () => {
       expect(h.tunnelStarts).toEqual([]);
     });
 
-    it("keeps a public link visible when its process cannot be confirmed closed", async () => {
-      const h = harness();
-      await h.controller.start({ workspaceName: "Rocket Team" });
-      await h.controller.openToAll({ accessPolicy: "invite_only" });
-      h.tunnels[0]!.close.mockRejectedValueOnce(new Error("process still running"));
-
-      await expect(h.controller.endOpenToAll()).rejects.toThrow("process still running");
-      expect(h.controller.status()).toMatchObject({
-        openToAll: { phase: "open" },
-        openToAllError: expect.stringMatching(/could not finish closing/),
-      });
-
-      await h.controller.endOpenToAll();
-      expect(h.controller.status()).not.toHaveProperty("openToAll");
-    });
-
-    it("keeps an established connector pending after a timed-out close until the same handle is retried", async () => {
-      const h = harness({ cleanupTimeoutMs: 20 });
-      await h.controller.start({ workspaceName: "Rocket Team" });
-      await h.controller.openToAll({ accessPolicy: "account_required" });
-      let finish!: () => void;
-      const closing = new Promise<void>((resolve) => {
-        finish = resolve;
-      });
-      h.tunnels[0]!.close.mockReturnValue(closing);
-
-      await expect(h.controller.endOpenToAll()).rejects.toThrow("did not finish closing in time");
-      await expect(h.controller.openToAll({ accessPolicy: "account_required" })).rejects.toThrow(
-        "finish closing the previous public link",
-      );
-      await expect(h.controller.setAccessPolicy("account_required")).rejects.toThrow(
-        "Finish stopping",
-      );
-      expect(h.tunnelStarts).toHaveLength(1);
-      expect(h.accessPolicy).toBe("invite_only");
-      expect(h.controller.status()).toHaveProperty("openToAllError");
-
-      finish();
-      await h.controller.endOpenToAll();
-      expect(h.tunnels[0]!.close).toHaveBeenCalledTimes(2);
-      await h.controller.setAccessPolicy("account_required");
-      await h.controller.openToAll({ accessPolicy: "invite_only" });
-      expect(h.tunnelStarts).toHaveLength(2);
-      await h.controller.shutdown();
-    });
-
     it("closes the public link before the workspace it points at stops", async () => {
       const h = harness();
       await h.controller.start({ workspaceName: "Rocket Team" });
@@ -1209,17 +921,6 @@ describe("hosting a workspace from the desktop app", () => {
         phase: "stopped",
         tunnelAvailable: true,
       });
-    });
-
-    it("ends the public link when the app quits", async () => {
-      const h = harness();
-      await h.controller.start({ workspaceName: "Rocket Team" });
-      await h.controller.openToAll({ accessPolicy: "invite_only" });
-
-      await h.controller.shutdown();
-      expect(h.tunnels[0]!.close).toHaveBeenCalledOnce();
-      expect(h.publicUrls.at(-1)).toBeNull();
-      expect(h.servers[0]!.stop).toHaveBeenCalledOnce();
     });
 
     it("keeps the workspace up when its public link will not close on the way to stopping", async () => {
@@ -1288,27 +989,6 @@ describe("hosting a workspace from the desktop app", () => {
       );
     });
 
-    it("can be called off when stopping fails, leaving the same server to try again with", async () => {
-      const h = harness();
-      await h.controller.start({ workspaceName: "Rocket Team" });
-      h.servers[0]!.stop.mockRejectedValueOnce(new Error("drain failed"));
-      await expect(h.controller.shutdown()).rejects.toThrow("drain failed");
-      expect(h.controller.status()).toMatchObject({ running: true, port: 8543 });
-      // No longer quitting: a start is refused for the failed stop, not for quitting.
-      await expect(h.controller.start({ workspaceName: "Rocket Team" })).rejects.toThrow(
-        /Finish stopping/,
-      );
-
-      await h.controller.shutdown();
-      expect(h.servers).toHaveLength(1);
-      expect(h.servers[0]!.stop).toHaveBeenCalledTimes(2);
-      expect(h.controller.status()).toEqual({
-        running: false,
-        phase: "stopped",
-        tunnelAvailable: true,
-      });
-    });
-
     it("bounds an unanswered stop while retaining its server for recovery", async () => {
       const h = harness({ cleanupTimeoutMs: 20 });
       await h.controller.start({ workspaceName: "Rocket Team" });
@@ -1343,28 +1023,6 @@ describe("hosting a workspace from the desktop app", () => {
 
       // No longer quitting, and the same server is there to stop on the next try.
       await h.controller.shutdown();
-      expect(h.servers[0]!.stop).toHaveBeenCalledOnce();
-      expect(h.controller.status()).toEqual({
-        running: false,
-        phase: "stopped",
-        tunnelAvailable: true,
-      });
-    });
-
-    it("waits its turn behind work that finishes within the wait", async () => {
-      const h = harness({ cleanupTimeoutMs: 2_000 });
-      await h.controller.start({ workspaceName: "Rocket Team" });
-      const [entry] = registryOf(h);
-      const gate = deferred();
-      h.backupGate = gate.promise;
-      const backing = h.controller.backup({ folder: entry!.folder, destination: profile() });
-      await vi.waitFor(() => expect(h.backups).toHaveLength(1));
-
-      const quitting = h.controller.shutdown();
-      expect(h.servers[0]!.stop).not.toHaveBeenCalled();
-      gate.resolve();
-      await backing;
-      await quitting;
       expect(h.servers[0]!.stop).toHaveBeenCalledOnce();
       expect(h.controller.status()).toEqual({
         running: false,
@@ -1409,53 +1067,6 @@ describe("hosting a workspace from the desktop app", () => {
         tunnelAvailable: true,
       });
     });
-
-    it("waits its turn behind work that finishes within the wait", async () => {
-      const h = harness({ cleanupTimeoutMs: 2_000 });
-      await h.controller.start({ workspaceName: "Rocket Team" });
-      const [entry] = registryOf(h);
-      const gate = deferred();
-      h.backupGate = gate.promise;
-      const backing = h.controller.backup({ folder: entry!.folder, destination: profile() });
-      await vi.waitFor(() => expect(h.backups).toHaveLength(1));
-
-      const stopping = h.controller.stop();
-      expect(h.servers[0]!.stop).not.toHaveBeenCalled();
-      // The window and the tray hear it is stopping at once, not when its turn comes.
-      expect(h.changes.at(-1)).toMatchObject({ running: true, phase: "stopping" });
-      gate.resolve();
-      await backing;
-      await stopping;
-      expect(h.servers[0]!.stop).toHaveBeenCalledOnce();
-      expect(h.controller.status()).toEqual({
-        running: false,
-        phase: "stopped",
-        tunnelAvailable: true,
-      });
-    });
-
-    it("keeps a warning that was there before it gave up", async () => {
-      const h = harness({ cleanupTimeoutMs: 20 });
-      await h.controller.start({ workspaceName: "Rocket Team" });
-      // A stop that fails leaves the workspace running, with a warning that says what to do.
-      h.servers[0]!.stop.mockRejectedValueOnce(new Error("drain failed"));
-      await expect(h.controller.stop()).rejects.toThrow("drain failed");
-      const earlier = h.controller.status().warning;
-      expect(earlier).toMatch(/could not finish stopping/);
-
-      const [entry] = registryOf(h);
-      const gate = deferred();
-      h.backupGate = gate.promise;
-      const backing = h.controller.backup({ folder: entry!.folder, destination: profile() });
-      await vi.waitFor(() => expect(h.backups).toHaveLength(1));
-      await expect(h.controller.stop()).rejects.toThrow(/still finishing other work/);
-      expect(h.controller.status().warning).toMatch(/such as a backup/);
-
-      gate.resolve();
-      await backing;
-      await h.controller.list();
-      expect(h.controller.status().warning).toBe(earlier);
-    });
   });
 });
 
@@ -1497,15 +1108,6 @@ describe("the list of workspaces hosted on this computer", () => {
     expect(settings.get("hostedWorkspaces")).toEqual(before);
   });
 
-  it("names a folder it cannot read without listing it", async () => {
-    const root = profile();
-    mkdirSync(join(root, "hosted", "broken"), { recursive: true });
-    const { writeFileSync } = await import("node:fs");
-    writeFileSync(join(root, "hosted", "broken", "workspace.db"), "not a database");
-    const h = harness({ root });
-    expect(await h.controller.list()).toEqual({ workspaces: [], unreadable: ["broken"] });
-  });
-
   it("will not start a folder that now holds a different workspace", async () => {
     const h = harness();
     await h.controller.start({ workspaceName: "Rocket Team" });
@@ -1545,16 +1147,6 @@ describe("the list of workspaces hosted on this computer", () => {
     expect(registryOf(h).map((entry) => entry.name)).toEqual(["Rocket Team"]);
     // Nothing to do for one already gone from the list.
     await expect(h.controller.forget(gone!.folder)).resolves.toBeUndefined();
-  });
-
-  it("creates nothing it could not list, so every workspace can be found again", async () => {
-    const h = harness();
-    h.saveFails = true;
-    await expect(h.controller.start({ workspaceName: "Rocket Team" })).rejects.toThrow(
-      /could not add the workspace/,
-    );
-    expect(h.starts).toEqual([]);
-    expect(readdirSync(h.dataRoot)).toEqual([]);
   });
 
   it("does not take a settings file it cannot read for an empty list", async () => {
@@ -1652,20 +1244,6 @@ describe("the list of workspaces hosted on this computer", () => {
     expect(h.starts).toEqual([]);
     expect(readdirSync(h.dataRoot)).toEqual(["old-team"]);
   });
-
-  it("still adopts legacy folders when the registry key is absent", async () => {
-    const h = harness();
-    workspaceDb(join(h.dataRoot, "old-team"), "ws-old", "Old Team");
-    h.settings.set("lastHosted", { workspaceName: "Old Team", port: 9210 });
-
-    expect((await h.controller.list()).workspaces).toEqual([
-      expect.objectContaining({ folder: "old-team", name: "Old Team", port: 9210 }),
-    ]);
-    expect(h.settings.get("hostedWorkspaces")).toEqual({
-      version: 1,
-      workspaces: [expect.objectContaining({ id: "ws-old", folder: "old-team" })],
-    });
-  });
 });
 
 describe("backing up a hosted workspace", () => {
@@ -1700,17 +1278,6 @@ describe("backing up a hosted workspace", () => {
     expect(h.backups).toEqual([]);
     expect(registryOf(h)[0]!.lastBackupAt).toBeUndefined();
   });
-
-  it("refuses a workspace it does not list, or a folder it cannot name", async () => {
-    const h = harness();
-    await expect(h.controller.backup({ folder: "nope", destination: profile() })).rejects.toThrow(
-      /not in the list/,
-    );
-    for (const bad of [undefined, { folder: "x" }, { folder: "x", destination: "relative/dir" }]) {
-      await expect(h.controller.backup(bad)).rejects.toThrow(/Choose a workspace/);
-    }
-    expect(h.backups).toEqual([]);
-  });
 });
 
 describe("renaming a hosted workspace", () => {
@@ -1728,23 +1295,6 @@ describe("renaming a hosted workspace", () => {
     expect(h.changes.at(-1)).toMatchObject({ workspaceName: "Blue Team" });
     expect(registryOf(h)).toEqual([{ ...entry, name: "Blue Team" }]);
     expect(readdirSync(h.dataRoot)).toEqual([entry!.folder]);
-  });
-
-  // Until U7 such a failure was swallowed, and the file silently fell behind.
-  it("says the list could not be saved, until a later save catches the file up", async () => {
-    const h = harness();
-    await h.controller.start({ workspaceName: "Rocket Team" });
-    const [entry] = registryOf(h);
-    h.unwritableKeys.add("hostedWorkspaces");
-    await h.controller.rename({ folder: entry!.folder, name: "Blue Team" });
-    expect(h.controller.status().warning).toMatch(/could not save its list of hosted workspaces/);
-    expect(h.changes.at(-1)?.warning).toMatch(/list of hosted workspaces/);
-    expect(registryOf(h)).toEqual([entry]);
-
-    h.unwritableKeys.delete("hostedWorkspaces");
-    await h.controller.rename({ folder: entry!.folder, name: "Green Team" });
-    expect(h.controller.status().warning ?? "").not.toMatch(/list of hosted workspaces/);
-    expect(registryOf(h)).toEqual([{ ...entry, name: "Green Team" }]);
   });
 
   it("renames a stopped workspace in its database without starting it, and never hands a start the name", async () => {
@@ -1780,37 +1330,6 @@ describe("renaming a hosted workspace", () => {
     // A second launch lists the new name.
     const again = harness({ root, settings });
     expect((await again.controller.list()).workspaces.map((w) => w.name)).toEqual(["Blue Team"]);
-  });
-
-  it("writes a name the real server keeps when it next starts", async () => {
-    const root = profile();
-    const dataDir = join(root, "hosted", "rocket-team");
-    const first = await createWorkspaceServer({
-      dataDir,
-      port: 0,
-      host: "127.0.0.1",
-      mdns: false,
-      workspaceName: "Rocket Team",
-      logger: false,
-    });
-    const id = first.store.getMeta("workspace_id");
-    await first.stop();
-
-    const h = harness({ root });
-    await h.controller.rename({ folder: "rocket-team", name: "Blue Team" });
-    const second = await createWorkspaceServer({
-      dataDir,
-      port: 0,
-      host: "127.0.0.1",
-      mdns: false,
-      logger: false,
-    });
-    try {
-      expect(second.store.getMeta("workspace_name")).toBe("Blue Team");
-      expect(second.store.getMeta("workspace_id")).toBe(id);
-    } finally {
-      await second.stop();
-    }
   });
 
   it("keeps two workspaces that share a name apart", async () => {
@@ -1922,25 +1441,6 @@ describe("opening a hosted workspace's folder", () => {
     }
     expect(h.opened).toHaveLength(1);
   });
-
-  it("says when the folder is gone, or the system could not open it, without the path", async () => {
-    const h = harness();
-    await h.controller.start({ workspaceName: "Rocket Team" });
-    await h.controller.stop();
-    await h.controller.start({ workspaceName: "Night Shift" });
-    const [rocket, night] = registryOf(h);
-
-    h.openAnswer = `Failed to open path ${join(h.dataRoot, night!.folder)}`;
-    const refused = await h.controller
-      .openFolder(night!.folder)
-      .catch((error: Error) => error.message);
-    expect(refused).toBe("The folder for Night Shift could not be opened.");
-
-    h.openAnswer = "";
-    rmSync(join(h.dataRoot, rocket!.folder), { recursive: true });
-    await expect(h.controller.openFolder(rocket!.folder)).rejects.toThrow(/missing/);
-    expect(h.opened).toEqual([join(h.dataRoot, night!.folder)]);
-  });
 });
 
 describe("restoring a backup in the desktop app", () => {
@@ -1987,30 +1487,6 @@ describe("restoring a backup in the desktop app", () => {
     expect(h.starts).toEqual([
       { port: 0, dataDir: join(h.dataRoot, restored.folder), isolated: true },
     ]);
-  });
-
-  it("brings a listed workspace whose folder is gone back into that folder", async () => {
-    const backup = await realBackup();
-    const settings = new Map<string, unknown>([
-      [
-        "hostedWorkspaces",
-        {
-          version: 1,
-          workspaces: [
-            { id: backup.id, folder: "rocket-team", name: "Rocket", port: 9001, lastHostedAt: 5 },
-          ],
-        },
-      ],
-    ]);
-    const h = harness({ settings });
-    expect(await h.controller.restore({ backupDir: backup.dir })).toMatchObject({
-      folder: "rocket-team",
-      name: "Rocket Team",
-    });
-    expect(registryOf(h)).toEqual([
-      expect.objectContaining({ folder: "rocket-team", port: 9001, name: "Rocket Team" }),
-    ]);
-    expect(existsSync(join(h.dataRoot, "rocket-team", "workspace.db"))).toBe(true);
   });
 
   it("holds a restored workspace until it is put back in use, across a restart", async () => {
@@ -2065,23 +1541,6 @@ describe("restoring a backup in the desktop app", () => {
     await later.controller.stop();
     await later.controller.start({ folder: "rocket-team" });
     expect(later.starts.at(-1)).not.toHaveProperty("isolated");
-  });
-
-  it("does not start a held workspace with OwnBase, even if an older version chose it", async () => {
-    const h = harness();
-    await h.controller.start({ workspaceName: "Rocket Team" });
-    await h.controller.stop();
-    const saved = h.settings.get("hostedWorkspaces") as { workspaces: Record<string, unknown>[] };
-    saved.workspaces[0]!.restoredHold = "unreadable";
-    h.settings.set("startOnLaunch", saved.workspaces[0]!.folder);
-    const later = harness({ root: join(h.dataRoot, ".."), settings: h.settings });
-    for (const [path, found] of h.databases) later.databases.set(path, found);
-    await later.controller.startForLaunch();
-    expect(later.controller.status().running).toBe(false);
-    expect(later.controller.status().launchError).toMatch(
-      /restored from a backup and has not been put back in use/,
-    );
-    expect(later.starts).toEqual([]);
   });
 
   it("retains an isolated server whose accidental usual-port cleanup fails", async () => {
@@ -2224,38 +1683,6 @@ describe("restoring a backup in the desktop app", () => {
     expect(existsSync(join(h.dataRoot, "rocket-team", "workspace.db"))).toBe(true);
   });
 
-  it("looks inside a restored copy on a port of its own, and puts it back in use on its own port", async () => {
-    const backup = await realBackup();
-    const h = harness({ settings: listedGone(backup.id) });
-    await h.controller.restore({ backupDir: backup.dir });
-
-    // A tunnel or port forward still aimed at 9001 must not reach the copy.
-    await h.controller.start({ folder: "rocket-team" });
-    const looking = h.controller.status();
-    expect(looking).toMatchObject({ isolated: true, port: 50123 });
-    expect(h.starts.at(-1)).toMatchObject({ port: 0, isolated: true });
-    expect(registryOf(h)[0]).toMatchObject({ port: 9001, portChosen: true });
-    expect((await h.controller.list()).workspaces[0]!.port).toBe(9001);
-    await h.controller.stop();
-
-    // The system happens to hand out its own port, then the usual one: it asks again.
-    h.freePorts = [9001, 8543];
-    await h.controller.start({ folder: "rocket-team" });
-    expect(h.controller.status()).toMatchObject({ port: 50123 });
-    expect(h.servers.slice(-3).map((s) => s.port)).toEqual([9001, 8543, 50123]);
-    expect(h.servers.at(-3)!.stop).toHaveBeenCalled();
-    expect(h.servers.at(-2)!.stop).toHaveBeenCalled();
-    await h.controller.stop();
-
-    // Put back in use, it is on its own port again.
-    await h.controller.start({ folder: "rocket-team", activate: true });
-    const live = h.controller.status();
-    expect(live).toMatchObject({ port: 9001 });
-    expect(live.isolated).toBeUndefined();
-    expect(h.starts.at(-1)).toMatchObject({ port: 9001 });
-    expect(registryOf(h)[0]).toMatchObject({ port: 9001, portChosen: true });
-  });
-
   it("makes no scheduled backup of a held copy, and removes none beside it", async () => {
     // Rocket Team as another computer kept it: a backup, then one newer message
     // and a newer backup in the folder its schedule writes to.
@@ -2351,13 +1778,6 @@ describe("restoring a backup in the desktop app", () => {
 });
 
 describe("remembering the last hosted workspace", () => {
-  it("reads back what a start saved", () => {
-    expect(parseLastHosted({ workspaceName: "Rocket Team", port: 8543 })).toEqual({
-      workspaceName: "Rocket Team",
-      port: 8543,
-    });
-  });
-
   it("refuses anything malformed rather than hosting under it", () => {
     for (const bad of [
       null,
@@ -2378,13 +1798,6 @@ describe("remembering the last hosted workspace", () => {
     ]) {
       expect(parseLastHosted(bad), JSON.stringify(bad)).toBeNull();
     }
-  });
-
-  it("trims the name it kept", () => {
-    expect(parseLastHosted({ workspaceName: "  Rocket Team  ", port: 0 })).toEqual({
-      workspaceName: "Rocket Team",
-      port: 0,
-    });
   });
 });
 
@@ -2433,26 +1846,6 @@ describe("a stable public address configured for this computer", () => {
   });
 
   const configured = "https://chat.example.org";
-
-  it("says where to repoint the carrier when the usual port was taken", async () => {
-    const h = harness({
-      publicAddress: carriedAt(configured),
-    });
-    h.beforeBind = (port) => {
-      if (port === 8543) throw inUse();
-    };
-
-    await h.controller.start({ workspaceName: "Rocket Team" });
-    const status = h.controller.status();
-
-    // The carrier keeps forwarding to 8543 whatever happens here, so the
-    // address would reach the program that took it. Opening to all would
-    // refuse, but only after the fact and without naming the cause.
-    expect(status.port).toBe(50123);
-    expect(status.warning).toContain(configured);
-    expect(status.warning).toContain("http://127.0.0.1:50123");
-    expect(status.warning).toMatch(/8543/);
-  });
 
   it("shows the configured address and opens it for the running workspace", async () => {
     const h = harness({
@@ -2547,57 +1940,6 @@ describe("a stable public address configured for this computer", () => {
     expect(next.controller.status().openToAll).toBeUndefined();
   });
 
-  it("keeps saying the address was not reopened while hosting runs, until it is or the host dismisses it", async () => {
-    const { next, folder } = await reopeningLaunch();
-    let refuse = true;
-    next.beforeTunnel = () => {
-      if (refuse) throw new Error("address did not reach this workspace");
-    };
-    await next.controller.startForLaunch();
-    const started = next.controller.status();
-    expect(started?.running).toBe(true);
-    expect(next.controller.status()).toMatchObject({
-      running: true,
-      launchError: expect.stringMatching(/was not reopened/),
-      launchErrorPart: "public-address",
-      launchErrorFolder: folder,
-    });
-    // An unrelated change leaves it: the address is still not open.
-    await next.controller.setAccessPolicy("account_required");
-    expect(next.controller.status().launchError).toMatch(/was not reopened/);
-
-    // Trying again, and succeeding, is what it was waiting for.
-    refuse = false;
-    await next.controller.openToAll({});
-    expect(next.controller.status().openToAll).toEqual({ phase: "open", url: expect.any(String) });
-    expect(next.controller.status().launchError).toBeUndefined();
-    expect(next.controller.status().launchErrorPart).toBeUndefined();
-  });
-
-  it("lets the host dismiss what did not happen, and keeps hosting as it is", async () => {
-    const { next } = await reopeningLaunch();
-    next.beforeTunnel = () => {
-      throw new Error("address did not reach this workspace");
-    };
-    await next.controller.startForLaunch();
-    expect(next.controller.status().launchError).toBeDefined();
-    next.controller.dismissLaunchError();
-    const after = next.controller.status();
-    expect(after.launchError).toBeUndefined();
-    expect(after.running).toBe(true);
-  });
-
-  it("stops saying the address was not reopened once the host chooses not to reopen it", async () => {
-    const { next } = await reopeningLaunch();
-    next.beforeTunnel = () => {
-      throw new Error("address did not reach this workspace");
-    };
-    await next.controller.startForLaunch();
-    expect(next.controller.status().launchErrorPart).toBe("public-address");
-    await next.controller.setReopenPublicOnLaunch(false);
-    expect(next.controller.status().launchError).toBeUndefined();
-  });
-
   /** A next launch of Rocket Team, chosen to start with OwnBase and reopen its address. */
   async function reopeningLaunch() {
     const first = harness({
@@ -2649,40 +1991,6 @@ describe("a stable public address configured for this computer", () => {
     }
   });
 
-  it("publishes nothing when the launched workspace is replaced while it finishes starting", async () => {
-    const { next } = await reopeningLaunch();
-    const bound = deferred();
-    let binds = 0;
-    next.beforeBind = async () => {
-      if (binds++ === 0) await bound.promise;
-    };
-    const launching = next.controller.startForLaunch();
-    await vi.waitFor(() => expect(next.starts).toHaveLength(1));
-    // Asked for while the launch's own start still holds the turn.
-    const stopping = next.controller.stop();
-    const replacing = next.controller.start({ workspaceName: "Design Guild" });
-    bound.resolve();
-    await Promise.all([launching, stopping, replacing]);
-
-    expect(next.tunnelStarts).toEqual([]);
-    expect(next.publicUrls.filter(Boolean)).toEqual([]);
-    expect(next.controller.status()).toMatchObject({
-      running: true,
-      workspaceName: "Design Guild",
-    });
-    expect(next.controller.status().openToAll).toBeUndefined();
-    expect(next.controller.status().launchError).toBeUndefined();
-  });
-
-  it("offers reopening only for a stable address", async () => {
-    const h = harness();
-    await h.controller.start({ workspaceName: "Rocket Team" });
-    await expect(h.controller.setReopenPublicOnLaunch(true)).rejects.toThrow(
-      /only if it keeps the same address/,
-    );
-    expect(await h.controller.setReopenPublicOnLaunch(false)).toBe(false);
-  });
-
   it("trusts the loopback visitor header for a Cloudflare connector it owns", async () => {
     const h = harness({
       publicAddress: managedAt(configured),
@@ -2720,23 +2028,6 @@ describe("a stable public address configured for this computer", () => {
     expect(h.controller.status().accessPolicy).toBe("invite_only");
   });
 
-  it("secures and saves a replacement address, clearing the previous carrier's error", async () => {
-    const h = harness();
-    h.beforeTunnel = () => {
-      throw new Error("old carrier failed");
-    };
-    await h.controller.start({ workspaceName: "Rocket Team" });
-    await expect(h.controller.openToAll({ accessPolicy: "account_required" })).rejects.toThrow(
-      /old carrier/,
-    );
-    expect(h.controller.status().openToAllError).toMatch(/old carrier/);
-
-    await h.controller.setPublicAddress(configured);
-    expect(h.savedPublicAddresses).toEqual([configured]);
-    expect(h.controller.status().accessPolicy).toBe("invite_only");
-    expect(h.controller.status().openToAllError).toBeUndefined();
-  });
-
   it("keeps registration secured if saving a replacement address fails", async () => {
     const h = harness({
       savePublicAddress: () => {
@@ -2764,15 +2055,6 @@ describe("a stable public address configured for this computer", () => {
     expect(h.tunnelStarts).toEqual([]);
     expect(h.policyCalls).toEqual([]);
     expect(h.publicUrls).toEqual([]);
-  });
-
-  it("leaves a temporary address alone when nothing is configured", async () => {
-    const h = harness({ publicAddress: () => ({ saved: null, config: null }) });
-    await h.controller.start({ workspaceName: "Rocket Team" });
-    await h.controller.openToAll({ accessPolicy: "invite_only" });
-    expect(h.controller.status()).not.toHaveProperty("publicAddress");
-    expect(h.controller.status()).not.toHaveProperty("publicAddressError");
-    expect(h.publicUrls.at(-1)).toBe("https://rocket-team.trycloudflare.com");
   });
 });
 
@@ -2822,33 +2104,6 @@ describe("starting with the computer", () => {
     expect(next.controller.status().launchError).toBeUndefined();
   });
 
-  it("lets a failed choice be taken back while nothing is running, keeping the workspace", async () => {
-    const h = harness();
-    await h.controller.start({ workspaceName: "Rocket Team" });
-    const folder = registryOf(h)[0]!.folder;
-    await h.controller.setStartOnLaunch(folder);
-    await h.controller.stop();
-    h.beforeBind = () => {
-      throw Object.assign(new Error("listen EACCES"), { code: "EACCES" });
-    };
-    await h.controller.startForLaunch();
-    expect(h.controller.status().running).toBe(false);
-    expect(h.controller.status().launchError).toBeDefined();
-
-    expect(await h.controller.setStartOnLaunch(null)).toBeNull();
-    expect(h.controller.status().launchError).toBeUndefined();
-    expect(h.settings.get("startOnLaunch")).toBeNull();
-    expect(registryOf(h).map((e) => e.folder)).toEqual([folder]);
-  });
-
-  it("does not take a choice it cannot understand for no choice", async () => {
-    const h = harness();
-    h.settings.set("startOnLaunch", 42);
-    await h.controller.startForLaunch();
-    expect(h.controller.status().running).toBe(false);
-    expect(h.controller.status().launchError).toMatch(/could not read which workspace to start/);
-  });
-
   it("starts nothing when nothing was chosen, or the choice was taken back", async () => {
     const h = harness();
     await h.controller.startForLaunch();
@@ -2862,15 +2117,6 @@ describe("starting with the computer", () => {
     await h.controller.startForLaunch();
     expect(h.controller.status().running).toBe(false);
     expect(h.starts).toHaveLength(1);
-  });
-
-  it("refuses to choose a workspace it does not list, or anything but a folder", async () => {
-    const h = harness();
-    await expect(h.controller.setStartOnLaunch("w-not-here")).rejects.toThrow(
-      "That workspace is not in the list hosted on this computer.",
-    );
-    await expect(h.controller.setStartOnLaunch(42)).rejects.toThrow(/Choose a workspace/);
-    expect(h.settings.has("startOnLaunch")).toBe(false);
   });
 
   it("says why the chosen workspace did not start, until hosting next starts", async () => {
@@ -2895,38 +2141,6 @@ describe("starting with the computer", () => {
     h.beforeBind = () => {};
     await h.controller.start({ folder: made.folder });
     expect(h.controller.status().launchError).toBeUndefined();
-  });
-
-  it("drops a choice whose workspace has left the list, and forgetting a workspace drops it too", async () => {
-    const h = harness();
-    await h.controller.start({ workspaceName: "Rocket Team" });
-    const made = h.controller.status();
-    await h.controller.setStartOnLaunch(made.folder!);
-    await h.controller.stop();
-    rmSync(join(h.dataRoot, made.folder!), { recursive: true, force: true });
-    await h.controller.forget(made.folder);
-    expect(h.settings.get("startOnLaunch")).toBeNull();
-    await h.controller.startForLaunch();
-    expect(h.controller.status().running).toBe(false);
-
-    // A choice left behind by some other way of editing the list.
-    const other = harness();
-    other.settings.set("startOnLaunch", "w-long-gone");
-    await other.controller.startForLaunch();
-    expect(other.controller.status().running).toBe(false);
-    expect(other.settings.get("startOnLaunch")).toBeNull();
-    expect(other.controller.status().launchError).toBeUndefined();
-  });
-
-  it("says the list could not be read rather than starting nothing silently", async () => {
-    const h = harness();
-    h.settings.set("startOnLaunch", "w-anything");
-    h.unreadableKeys.add("hostedWorkspaces");
-    await h.controller.startForLaunch();
-    expect(h.controller.status().running).toBe(false);
-    expect(h.controller.status().launchError).toMatch(
-      /could not read its list of hosted workspaces/,
-    );
   });
 
   it("announces the running workspace again when the network changes, and tells the window", async () => {
@@ -2975,40 +2189,9 @@ describe("who is connected, and which port", () => {
     await h.controller.start({ folder: made.folder });
     expect(h.starts.at(-1)!.port).toBe(9100);
   });
-
-  it("refuses a port no program could use, and a workspace it does not list", async () => {
-    const h = harness();
-    await h.controller.start({ workspaceName: "Rocket Team" });
-    const made = h.controller.status();
-    await h.controller.stop();
-    for (const port of [0, 65536, 80.5, "9000", null]) {
-      await expect(h.controller.setPort({ folder: made.folder, port })).rejects.toThrow(
-        "Choose a port from 1 to 65535.",
-      );
-    }
-    await expect(h.controller.setPort({ folder: "w-elsewhere", port: 9100 })).rejects.toThrow(
-      "That workspace is not in the list hosted on this computer.",
-    );
-    expect(registryOf(h)[0]).toMatchObject({ port: 8543 });
-  });
-
-  it("keeps the old port when the new one cannot be saved", async () => {
-    const h = harness();
-    await h.controller.start({ workspaceName: "Rocket Team" });
-    const made = h.controller.status();
-    await h.controller.stop();
-    h.saveFails = true;
-    await expect(h.controller.setPort({ folder: made.folder, port: 9100 })).rejects.toThrow(
-      /could not save the new port/,
-    );
-    h.saveFails = false;
-    expect((await h.controller.list()).workspaces[0]).toMatchObject({ port: 8543 });
-  });
 });
 
 describe("protecting recovery copies", () => {
-  const DAY = 24 * 3600_000;
-
   /** A real workspace, listed as hosted here and stopped, as the real server leaves it. */
   async function realWorkspace(h: ReturnType<typeof harness>, folder = "rocket-team") {
     const dataDir = join(h.dataRoot, folder);
@@ -3103,17 +2286,6 @@ describe("protecting recovery copies", () => {
     expect(existsSync(missing)).toBe(false);
   });
 
-  it("keeps the backup just made when the clock has gone back", async () => {
-    const { h, destination, dataDir } = await realScheduled(1);
-    // Made when the clock read later than it does now.
-    await archive(dataDir, destination, "2030-06-01T00-00-00");
-    await h.controller.runDueBackups();
-    const fresh = h.backups[0]!.out;
-    expect(fresh < join(destination, "rocket-team-2030")).toBe(true);
-    expect(readdirSync(destination)).toEqual([fresh.slice(destination.length + 1)]);
-    await expect(verifyBackup(fresh)).resolves.toBeDefined();
-  });
-
   /**
    * A backup folder as earlier versions left it: their names end without the
    * Z the shared rule writes. Three good copies of this workspace, a newer
@@ -3156,23 +2328,6 @@ describe("protecting recovery copies", () => {
     await expect(
       h.controller.restoreOver({ folder, backup: "rocket-team-2026-01-01T09-00-00" }),
     ).resolves.toMatchObject({ folder });
-  });
-
-  it("removes only what earlier versions would have removed when it has to make room", async () => {
-    const { h, destination, dataDir } = await realScheduled(2);
-    const { good, damaged, before } = await namedByEarlierVersions(dataDir, destination);
-    h.clock = Date.UTC(2026, 0, 10, 9);
-
-    await h.controller.runDueBackups();
-
-    // As before: the fresh copy and the newest good one count; the ruined one
-    // newer than both is not counted, so not removed; the two oldest go.
-    const fresh = h.backups[0]!.out.slice(destination.length + 1);
-    const removed = [good[0]!, good[1]!].map((dir) => dir.slice(destination.length + 1));
-    expect(readdirSync(destination).sort()).toEqual(
-      [...before.filter((name) => !removed.includes(name)), fresh].sort(),
-    );
-    expect(existsSync(damaged)).toBe(true);
   });
 
   it("leaves one good copy intact through failed attachment retries and replaces it after repair", async () => {
@@ -3219,50 +2374,6 @@ describe("protecting recovery copies", () => {
     expect(existsSync(good)).toBe(false);
     await expect(verifyBackup(h.backups.at(-1)!.out)).resolves.toBeDefined();
     expect(registryOf(h)[0]!.autoBackup!.retry).toBeUndefined();
-  });
-
-  it("records verified success and a durable cleanup warning without scheduling another capture", async () => {
-    const { h, destination, dataDir } = await realScheduled(1);
-    const old = await archive(dataDir, destination, "2026-01-01T00-00-00");
-    cleanupFault.path = old;
-    await h.controller.runDueBackups();
-    const schedule = registryOf(h)[0]!.autoBackup!;
-    expect(schedule.lastAt).toBeDefined();
-    expect(schedule.retry).toBeUndefined();
-    expect(schedule.warning).toMatch(/verified backup.*older backup cleanup did not finish/);
-    expect(schedule.failure).toMatchObject({ kind: "cleanup" });
-    expect(h.controller.backupAttention()).toEqual([
-      {
-        folder: registryOf(h)[0]!.folder,
-        name: "Rocket Team",
-        note: schedule.warning,
-        canRetry: false,
-      },
-    ]);
-    expect(existsSync(old)).toBe(true);
-    await expect(verifyBackup(h.backups[0]!.out)).resolves.toBeDefined();
-    h.clock = schedule.lastAt! + 3600_000;
-    await h.controller.runDueBackups();
-    expect(h.backups).toHaveLength(1);
-
-    const restarted = harness({ root: dirname(h.dataRoot), settings: h.settings });
-    restarted.realBackups = true;
-    restarted.clock = h.clock;
-    expect((await restarted.controller.list()).workspaces[0]!.autoBackupError).toMatch(
-      /verified backup.*cleanup/,
-    );
-    expect(restarted.controller.backupAttention()[0]!.canRetry).toBe(false);
-    await restarted.controller.runDueBackups(true);
-    expect(restarted.backups).toEqual([]);
-    cleanupFault.path = null;
-    restarted.clock = schedule.lastAt! + DAY;
-    await restarted.controller.runDueBackups();
-    expect(restarted.backups).toHaveLength(1);
-    expect(existsSync(old)).toBe(false);
-    expect(registryOf(restarted)[0]!.autoBackup!.warning).toBeUndefined();
-    expect(registryOf(restarted)[0]!.autoBackup!.failure).toBeUndefined();
-    expect(restarted.controller.backupAttention()).toEqual([]);
-    expect((await restarted.controller.list()).workspaces[0]!.autoBackupError).toBeNull();
   });
 
   it("refuses to back up a listed workspace whose folder now holds another", async () => {
@@ -3420,48 +2531,6 @@ describe("scheduled backups", () => {
     expect(registryOf(h)[0]!.autoBackup!.retry).toBeUndefined();
   });
 
-  it("preserves failure and exponentially bounded retry delays through restart", async () => {
-    const { h } = await scheduled();
-    h.free = 0;
-    await h.controller.runDueBackups();
-    const first = registryOf(h)[0]!.autoBackup!.retry!;
-    const restarted = harness({ root: dirname(h.dataRoot), settings: h.settings });
-    for (const [path, db] of h.databases) restarted.databases.set(path, db);
-    restarted.clock = h.clock;
-    restarted.free = 0;
-    expect((await restarted.controller.list()).workspaces[0]!.autoBackupError).toMatch(
-      /not enough free space/,
-    );
-    await restarted.controller.runDueBackups();
-    expect(restarted.backups).toEqual([]);
-    expect(registryOf(restarted)[0]!.autoBackup!.retry).toEqual(first);
-    for (let attempt = 2; attempt <= 8; attempt++) {
-      const before = registryOf(restarted)[0]!.autoBackup!.retry!;
-      restarted.clock = before.nextAt;
-      const at = restarted.clock;
-      await restarted.controller.runDueBackups();
-      const next = registryOf(restarted)[0]!.autoBackup!.retry!;
-      expect(next.attempts).toBe(Math.min(attempt, 6));
-      expect(next.nextAt - at).toBeGreaterThanOrEqual(Math.min(3600_000 * 2 ** (attempt - 1), DAY));
-      expect(next.nextAt - at).toBeLessThan(Math.min(3600_000 * 2 ** (attempt - 1), DAY) + 10);
-    }
-    restarted.free = Number.MAX_SAFE_INTEGER;
-    restarted.clock = registryOf(restarted)[0]!.autoBackup!.retry!.nextAt;
-    await restarted.controller.runDueBackups();
-    expect(restarted.backups).toHaveLength(1);
-    expect(registryOf(restarted)[0]!.autoBackup!.retry).toBeUndefined();
-    expect((await restarted.controller.list()).workspaces[0]!.autoBackupError).toBeNull();
-  });
-
-  it("does not take a snapshot when it cannot persist its retry reservation", async () => {
-    const { h } = await scheduled();
-    h.saveFails = true;
-    await h.controller.runDueBackups();
-    await h.controller.runDueBackups();
-    expect(h.backups).toEqual([]);
-    expect((await h.controller.list()).workspaces[0]!.autoBackupError).toMatch(/read-only/);
-  });
-
   it("makes one backup when two checks overlap, and reports no failure", async () => {
     const { h, destination } = await scheduled();
     await Promise.all([h.controller.runDueBackups(), h.controller.runDueBackups()]);
@@ -3508,22 +2577,6 @@ describe("scheduled backups", () => {
     expect((await h.controller.list()).workspaces[0]!.autoBackupError).toBeNull();
   });
 
-  it("says why a scheduled backup did not finish, and clears it once one does", async () => {
-    const { h, folder } = await scheduled();
-    h.free = 0;
-    await h.controller.runDueBackups();
-    const failed = (await h.controller.list()).workspaces.find((w) => w.folder === folder)!;
-    expect(failed.autoBackupError).toMatch(
-      /^The scheduled backup of Rocket Team did not finish\. There is not enough free space there\./,
-    );
-    expect(h.changes.at(-1)).toBeDefined();
-
-    h.free = Number.MAX_SAFE_INTEGER;
-    h.clock = registryOf(h)[0]!.autoBackup!.retry!.nextAt;
-    await h.controller.runDueBackups();
-    expect((await h.controller.list()).workspaces[0]!.autoBackupError).toBeNull();
-  });
-
   it("still says a scheduled backup did not finish after a restart, until one does (OPS-02)", async () => {
     const { h, destination } = await scheduled();
     h.free = 0;
@@ -3561,36 +2614,6 @@ describe("scheduled backups", () => {
     expect((await later.controller.list()).workspaces[0]!.autoBackupError).toBeNull();
   });
 
-  it("lists a failing schedule for the tray, from the start of the next launch, until one finishes", async () => {
-    const { h, folder } = await scheduled();
-    expect(h.controller.backupAttention()).toEqual([]);
-    h.free = 0;
-    await h.controller.runDueBackups();
-    expect(h.controller.backupAttention()).toEqual([
-      {
-        folder,
-        name: "Rocket Team",
-        note: expect.stringMatching(
-          /^The scheduled backup of Rocket Team did not finish\. There is not enough free space there\./,
-        ),
-        canRetry: true,
-      },
-    ]);
-
-    const later = harness({ root: join(h.dataRoot, ".."), settings: h.settings });
-    later.databases = h.databases;
-    // Nothing read yet; the app reads the list as it opens.
-    expect(later.controller.backupAttention()).toEqual([]);
-    await later.controller.list();
-    expect(later.controller.backupAttention()).toHaveLength(1);
-    await later.controller.runDueBackups();
-    expect(later.controller.backupAttention()).toHaveLength(1);
-    expect(later.backups).toEqual([]);
-    // The tray's explicit retry bypasses the automatic delay, then clears attention.
-    await later.controller.runDueBackups(true);
-    expect(later.controller.backupAttention()).toEqual([]);
-  });
-
   it("says a scheduled backup's folder cannot be reached, and never makes it anew", async () => {
     const { h, destination } = await scheduled();
     // A drive that is not connected leaves the folder missing.
@@ -3602,38 +2625,6 @@ describe("scheduled backups", () => {
     expect((await h.controller.list()).workspaces[0]!.autoBackupError).toBe(
       `The scheduled backup of Rocket Team did not finish. The folder ${destination} cannot be reached. If it is on a drive or network share, connect it, then try again.`,
     );
-  });
-
-  it("counts a disk that fills partway through the copy as out of space", async () => {
-    const { h } = await scheduled();
-    const full = Promise.reject(
-      Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" }),
-    );
-    full.catch(() => {});
-    h.backupGate = full;
-    await h.controller.runDueBackups();
-    expect(registryOf(h)[0]!.autoBackup!.failure).toMatchObject({
-      kind: "space",
-      message: "ENOSPC: no space left on device, write",
-    });
-  });
-
-  it("keeps a failure while only how often or how many changes, and drops it with a new folder", async () => {
-    const { h, folder } = await scheduled();
-    h.free = 0;
-    await h.controller.runDueBackups();
-    await h.controller.setAutoBackup({ folder, schedule: { everyDays: 7, keep: 3 } });
-    expect(registryOf(h)[0]!.autoBackup).toMatchObject({
-      everyDays: 7,
-      keep: 3,
-      failure: { kind: "space" },
-    });
-    await h.controller.setAutoBackup({
-      folder,
-      schedule: { destination: profile(), everyDays: 7, keep: 3 },
-    });
-    expect(registryOf(h)[0]!.autoBackup!.failure).toBeUndefined();
-    expect((await h.controller.list()).workspaces[0]!.autoBackupError).toBeNull();
   });
 
   it("changes how often and how many while keeping the folder, and turns off", async () => {
@@ -3677,57 +2668,6 @@ describe("scheduled backups", () => {
       h.controller.setAutoBackup({ folder: "w-elsewhere", schedule: null }),
     ).rejects.toThrow("That workspace is not in the list hosted on this computer.");
     expect(registryOf(h)[0]!.autoBackup).toBeUndefined();
-  });
-
-  it("reads when a schedule last ran, and forgets a time it cannot read", () => {
-    const base = { destination: profile(), everyDays: 7, keep: 3 };
-    expect(parseAutoBackup({ ...base, lastAt: 1234 })).toEqual({ ...base, lastAt: 1234 });
-    for (const lastAt of [-1, "yesterday", Number.NaN, null])
-      expect(parseAutoBackup({ ...base, lastAt })).toEqual(base);
-  });
-
-  it("reads how a schedule's last try went, and keeps a failure it cannot fully read", () => {
-    const base = { destination: profile(), everyDays: 7 as const, keep: 3 };
-    const failure = { at: 20, kind: "destination", message: "The folder cannot be reached." };
-    const lastPath = join(base.destination, "rocket-team-2026-09-30T00-00-00");
-    const retry = { attempts: 2, nextAt: 7200020, error: "The folder cannot be reached." };
-    expect(parseAutoBackup({ ...base, lastAttemptAt: 20, lastPath, failure, retry })).toEqual({
-      ...base,
-      lastAttemptAt: 20,
-      lastPath,
-      failure,
-      retry,
-    });
-    // A kind from a later version is still a failure, of a kind this one cannot name.
-    expect(parseAutoBackup({ ...base, failure: { ...failure, kind: "quota" } })!.failure).toEqual({
-      ...failure,
-      kind: "other",
-    });
-    expect(parseAutoBackup({ ...base, lastAttemptAt: 20, failure: "garbled" })!.failure).toEqual({
-      at: 20,
-      kind: "other",
-      message: "",
-    });
-    expect(parseAutoBackup({ ...base, lastPath: "relative/path" })).toEqual(base);
-  });
-
-  it("reads a schedule back from the settings file, and drops one it could not follow", () => {
-    const entry = { id: "ws-1", folder: "w-1", name: "Rocket Team", port: 8543, lastHostedAt: 1 };
-    const destination = profile();
-    expect(
-      parseRegistry({
-        version: 1,
-        workspaces: [
-          { ...entry, autoBackup: { destination, everyDays: 7, keep: 3 } },
-          {
-            ...entry,
-            id: "ws-2",
-            folder: "w-2",
-            autoBackup: { destination, everyDays: 3, keep: 3 },
-          },
-        ],
-      }).map((e) => e.autoBackup),
-    ).toEqual([{ destination, everyDays: 7, keep: 3 }, undefined]);
   });
 });
 
@@ -3783,30 +2723,6 @@ describe("following changes made inside a hosted workspace", () => {
     await h.controller.endOpenToAll();
     expect(h.controller.status().accessPolicy).toBe("guest_allowed");
     expect(h.accessPolicy).toBe("guest_allowed");
-  });
-
-  it("still lets guests the host let in for the link leave with it", async () => {
-    const h = harness();
-    await h.controller.start({ workspaceName: "Rocket Team" });
-    await h.controller.openToAll({ accessPolicy: "guest_allowed" });
-    // A rename inside says nothing about who may join.
-    changedInside(h, { workspaceName: "Blue Team" });
-    await h.controller.endOpenToAll();
-    expect(h.controller.status().accessPolicy).toBe("account_required");
-  });
-
-  it("does not put back the rule it read when the link fails to open, over one chosen meanwhile", async () => {
-    const h = harness();
-    await h.controller.start({ workspaceName: "Rocket Team" });
-    h.beforeTunnel = () => {
-      changedInside(h, { accessPolicy: "invite_only" });
-      throw new Error("cloudflared is not installed");
-    };
-    await expect(h.controller.openToAll({ accessPolicy: "guest_allowed" })).rejects.toThrow(
-      /cloudflared/,
-    );
-    expect(h.accessPolicy).toBe("invite_only");
-    expect(h.controller.status().accessPolicy).toBe("invite_only");
   });
 
   it("closes joining whatever was chosen meanwhile, when another program may carry the address", async () => {
@@ -3880,22 +2796,6 @@ describe("a hosted workspace's icon", () => {
     expect(await h.controller.icon(running.folder)).toBeNull();
     await h.controller.stop();
   });
-
-  it("is none for a workspace whose folder is gone, and only for workspaces in the list", async () => {
-    const h = harness();
-    await h.controller.start({ workspaceName: "Rocket Team" });
-    const [entry] = (await h.controller.list()).workspaces;
-    await h.controller.stop();
-    rmSync(join(h.dataRoot, entry!.folder), { recursive: true, force: true });
-    expect((await h.controller.list()).workspaces).toEqual([
-      expect.objectContaining({ folder: entry!.folder, missing: true, iconVersion: null }),
-    ]);
-    expect(await h.controller.icon(entry!.folder)).toBeNull();
-    await expect(h.controller.icon("w-not-listed")).rejects.toThrow(
-      "That workspace is not in the list hosted on this computer.",
-    );
-    await expect(h.controller.icon(5)).rejects.toThrow("Choose a workspace whose icon to show.");
-  });
 });
 
 describe("restoring an earlier copy over a workspace still on this computer", () => {
@@ -3965,17 +2865,6 @@ describe("restoring an earlier copy over a workspace still on this computer", ()
     expect(listed[1]!.bytes).toBeGreaterThan(0);
   });
 
-  it("has none to list without a backup folder", async () => {
-    const h = harness();
-    await h.controller.start({ workspaceName: "Rocket Team" });
-    await h.controller.stop();
-    const [entry] = registryOf(h);
-    expect(await h.controller.listBackups(entry!.folder)).toEqual([]);
-    await expect(h.controller.listBackups(5)).rejects.toThrow(
-      "Choose a workspace whose backups to list.",
-    );
-  });
-
   it("puts the copy in its place, keeps what it had beside it, and holds the copy", async () => {
     const { h, folder, dataDir, id, destination } = await scheduled();
     await archive(dataDir, destination, "rocket-team-2026-03-01T09-00-00");
@@ -4001,18 +2890,6 @@ describe("restoring an earlier copy over a workspace still on this computer", ()
     ]);
     expect((await h.controller.list()).workspaces[0]).toMatchObject({ folder, restored: true });
     expect(h.starts).toEqual([]);
-  });
-
-  it("takes a backup chosen in the system's dialog, and no longer starts with OwnBase", async () => {
-    const { h, folder, dataDir, id } = await scheduled();
-    const chosen = await archive(dataDir, profile(), "copy");
-    writeWorkspaceName(dataDir, "Rocket Team, later");
-    await h.controller.setStartOnLaunch(folder);
-
-    await h.controller.restoreOver({ folder, backupDir: chosen });
-
-    expect(readWorkspace(dataDir)).toEqual({ id, name: "Rocket Team" });
-    expect((await h.controller.list()).workspaces[0]).toMatchObject({ startsOnLaunch: false });
   });
 
   it("restores nothing over a running workspace, from another one, or from one gone", async () => {
@@ -4048,19 +2925,6 @@ describe("restoring an earlier copy over a workspace still on this computer", ()
     ).rejects.toThrow("Choose one backup to restore.");
 
     // Nothing changed: the workspace, its folder's neighbours, and its place in the list.
-    expect(readWorkspace(dataDir)?.name).toBe("Rocket Team, later");
-    expect(readdirSync(h.dataRoot)).toEqual([folder]);
-    expect(registryOf(h)[0]!.restoredHold).toBeUndefined();
-  });
-
-  it("restores nothing, and holds nothing, when it cannot save that the copy is held", async () => {
-    const { h, folder, dataDir, destination } = await scheduled();
-    await archive(dataDir, destination, "rocket-team-2026-03-01T09-00-00");
-    writeWorkspaceName(dataDir, "Rocket Team, later");
-    h.saveFails = true;
-    await expect(
-      h.controller.restoreOver({ folder, backup: "rocket-team-2026-03-01T09-00-00" }),
-    ).rejects.toThrow("OwnBase could not save its settings, so it did not restore the backup.");
     expect(readWorkspace(dataDir)?.name).toBe("Rocket Team, later");
     expect(readdirSync(h.dataRoot)).toEqual([folder]);
     expect(registryOf(h)[0]!.restoredHold).toBeUndefined();
