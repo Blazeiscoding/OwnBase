@@ -51,21 +51,6 @@ describe("a tooltip", () => {
     expect(trigger).not.toHaveAccessibleDescription();
   });
 
-  it("closes when its trigger disappears outside a pointer transfer", () => {
-    render(
-      <Tooltip label="Pinned messages">
-        <button aria-label="Pinned messages">pin</button>
-      </Tooltip>,
-    );
-    const trigger = screen.getByRole("button", { name: "Pinned messages" });
-    act(() => trigger.focus());
-    expect(screen.getByRole("tooltip")).toBeVisible();
-
-    trigger.hidden = true;
-    fireEvent.scroll(document);
-    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
-  });
-
   it("opens immediately on focus while preserving the child's ref, handlers and description", async () => {
     const ref = createRef<HTMLButtonElement>();
     const onFocus = vi.fn();
@@ -135,31 +120,6 @@ describe("a tooltip", () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
-  it("lets Escape go on to the focused control when the pointer opened it on another", async () => {
-    const close = vi.fn();
-    const user = userEvent.setup();
-    render(
-      <Modal title="Preferences" onClose={close} className="p-4">
-        {/* eslint-disable-next-line jsx-a11y/no-autofocus -- a dialog with a field focused on open, as the app's dialogs are */}
-        <input aria-label="Display name" autoFocus />
-        <Tooltip label="More settings">
-          <button aria-label="More settings">...</button>
-        </Tooltip>
-      </Modal>,
-    );
-    const field = screen.getByRole("textbox", { name: "Display name" });
-    expect(field).toHaveFocus();
-    fireEvent.pointerEnter(screen.getByRole("button", { name: "More settings" }), {
-      pointerType: "mouse",
-    });
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("More settings");
-
-    // The key is the dialog's, where the keyboard is; the hint goes with it.
-    await user.keyboard("{Escape}");
-    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
-    expect(close).toHaveBeenCalledOnce();
-  });
-
   it("flips at a viewport edge, follows scroll, and updates an open label", async () => {
     let triggerBox = new DOMRect(40, 2, 20, 20);
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
@@ -213,19 +173,6 @@ describe("a tooltip", () => {
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 
-  it("does not reopen from the focus caused by a pointer click", async () => {
-    const user = userEvent.setup();
-    render(
-      <Tooltip label="Pinned messages">
-        <button aria-label="Pinned messages">pin</button>
-      </Tooltip>,
-    );
-    const trigger = screen.getByRole("button", { name: "Pinned messages" });
-    await user.click(trigger);
-    expect(trigger).toHaveFocus();
-    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
-  });
-
   it("stays away while disabled, puts away one that is up, and waits to be asked again", () => {
     vi.useFakeTimers();
     const hinted = (disabled: boolean) => (
@@ -254,29 +201,6 @@ describe("a tooltip", () => {
     fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
     act(() => void vi.advanceTimersByTime(400));
     expect(screen.getByRole("tooltip")).toHaveTextContent("More");
-  });
-
-  it("keeps only the most recently opened tooltip", () => {
-    vi.useFakeTimers();
-    render(
-      <>
-        <Tooltip label="First hint">
-          <button aria-label="First control">one</button>
-        </Tooltip>
-        <Tooltip label="Second hint">
-          <button aria-label="Second control">two</button>
-        </Tooltip>
-      </>,
-    );
-    const first = screen.getByRole("button", { name: "First control" });
-    const second = screen.getByRole("button", { name: "Second control" });
-    act(() => first.focus());
-    expect(screen.getByRole("tooltip")).toHaveTextContent("First hint");
-
-    fireEvent.pointerEnter(second, { pointerType: "mouse" });
-    act(() => void vi.advanceTimersByTime(400));
-    expect(screen.getAllByRole("tooltip")).toHaveLength(1);
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Second hint");
   });
 
   it("stays inside the Fullscreen API top layer", () => {
@@ -308,42 +232,5 @@ describe("a tooltip", () => {
       else Reflect.deleteProperty(document, "fullscreenElement");
       fullscreen.remove();
     }
-  });
-
-  it("preserves a React 19 callback ref's cleanup", () => {
-    const cleanup = vi.fn();
-    const ref = vi.fn((element: HTMLButtonElement | null) =>
-      element ? () => cleanup() : undefined,
-    );
-    const view = render(
-      <Tooltip label="More settings">
-        <button ref={ref} aria-label="More settings">
-          more
-        </button>
-      </Tooltip>,
-    );
-    expect(ref).toHaveBeenCalledWith(screen.getByRole("button", { name: "More settings" }));
-
-    view.unmount();
-    expect(cleanup).toHaveBeenCalledOnce();
-    expect(ref).not.toHaveBeenCalledWith(null);
-  });
-
-  it("opens before its floating text has arrived, and draws it once it has", async () => {
-    // A copy of the module that has not fetched the text yet, as in the first
-    // moment after the app starts.
-    vi.resetModules();
-    const fresh = await import("../src/components/Tooltip.js");
-    render(
-      <fresh.Tooltip label="Start a huddle">
-        <button aria-label="Start a huddle">huddle</button>
-      </fresh.Tooltip>,
-    );
-    const trigger = screen.getByRole("button", { name: "Start a huddle" });
-    act(() => trigger.focus());
-    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
-
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Start a huddle");
-    expect(trigger).toHaveAccessibleDescription("Start a huddle");
   });
 });

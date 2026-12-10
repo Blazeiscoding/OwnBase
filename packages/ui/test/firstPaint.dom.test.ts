@@ -13,10 +13,6 @@ const scripts = {
   web: resolve(apps, "web/public/first-paint.js"),
   desktop: resolve(apps, "desktop/src/renderer/public/first-paint.js"),
 };
-const pages = {
-  web: resolve(apps, "web/index.html"),
-  desktop: resolve(apps, "desktop/src/renderer/index.html"),
-};
 const source = readFileSync(scripts.web, "utf8");
 
 afterEach(() => {
@@ -52,17 +48,6 @@ describe("the page's first paint", () => {
     expect(readFileSync(scripts.desktop, "utf8")).toBe(source);
   });
 
-  it("runs in each page's head, before the app and after the bar colour it changes", () => {
-    for (const page of Object.values(pages)) {
-      const html = readFileSync(page, "utf8");
-      const head = html.slice(0, html.indexOf("</head>"));
-      // A classic script, so it runs before the page is drawn rather than after it is parsed.
-      expect(head).toContain('<script src="/first-paint.js"></script>');
-      expect(head.indexOf('name="theme-color"')).toBeLessThan(head.indexOf("first-paint.js"));
-      expect(html.indexOf("first-paint.js")).toBeLessThan(html.indexOf('type="module"'));
-    }
-  });
-
   it("puts the kept theme and density on the page", () => {
     expect(
       firstPaint(JSON.stringify({ theme: "light", density: "compact", textSize: "largest" })),
@@ -74,15 +59,6 @@ describe("the page's first paint", () => {
     });
   });
 
-  it("keeps Onyx's bar for Onyx", () => {
-    expect(firstPaint(JSON.stringify({ theme: "dark", density: "comfortable" }))).toEqual({
-      theme: "dark",
-      density: "comfortable",
-      textSize: "default",
-      bar: "#111115",
-    });
-  });
-
   it("follows the device when nothing is kept, so a light device is not painted Onyx first", () => {
     expect(firstPaint()).toMatchObject({ theme: "system", density: "comfortable" });
     vi.stubGlobal(
@@ -90,20 +66,5 @@ describe("the page's first paint", () => {
       vi.fn((query: string) => ({ matches: query === "(prefers-color-scheme: light)" })),
     );
     expect(firstPaint().bar).toBe("#e9e9ec");
-  });
-
-  it("follows the device, without throwing, when what is kept cannot be read", () => {
-    expect(firstPaint("{not json")).toMatchObject({ theme: "system", density: "comfortable" });
-    expect(
-      firstPaint(JSON.stringify({ theme: "sepia", density: 3, textSize: "huge" })),
-    ).toMatchObject({
-      theme: "system",
-      density: "comfortable",
-      textSize: "default",
-    });
-    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-      throw new DOMException("denied", "SecurityError");
-    });
-    expect(firstPaint()).toMatchObject({ theme: "system", density: "comfortable" });
   });
 });

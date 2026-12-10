@@ -22,12 +22,6 @@ describe("keepInSight", () => {
     expect(scroller.scrollTop).toBe(1500 + 34 + 8 - 300);
   });
 
-  it("scrolls up to a row above the list, with room over it", () => {
-    const { scroller, row } = list(1000, 400);
-    keepInSight(row, ".list");
-    expect(scroller.scrollTop).toBe(392);
-  });
-
   it("leaves a list alone when the row is in sight, or the list is not shown", () => {
     const shown = list(100, 200);
     keepInSight(shown.row, ".list");

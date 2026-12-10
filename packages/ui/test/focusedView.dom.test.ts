@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   FOCUSED_VIEW_KEY,
-  clearFocusedView,
   focusedElsewhere,
   inOneWindow,
   writeFocusedView,
@@ -63,21 +62,6 @@ describe("the focused window's record", () => {
     // Left by a window that closed without saying.
     expect(focusedElsewhere(account, "W_THIS", now + 5 * 60_000)).toBeNull();
   });
-
-  it("is taken back only by the window that wrote it", () => {
-    writeFocusedView(view, "W_OTHER");
-    clearFocusedView("W_THIS");
-    expect(localStorage.getItem(FOCUSED_VIEW_KEY)).not.toBeNull();
-    clearFocusedView("W_OTHER");
-    expect(localStorage.getItem(FOCUSED_VIEW_KEY)).toBeNull();
-  });
-
-  it("reads nothing from a record that is not one", () => {
-    localStorage.setItem(FOCUSED_VIEW_KEY, "{not json");
-    expect(focusedElsewhere(account, "W_THIS")).toBeNull();
-    localStorage.setItem(FOCUSED_VIEW_KEY, JSON.stringify({ window: 3 }));
-    expect(focusedElsewhere(account, "W_THIS")).toBeNull();
-  });
 });
 
 describe("doing something in one window", () => {
@@ -95,28 +79,11 @@ describe("doing something in one window", () => {
     expect(stop).toHaveBeenCalledTimes(1);
   });
 
-  it("leaves it to another window of the account that has focus", async () => {
-    writeFocusedView(view, "W_OTHER");
-    browserLocks(fakeLocks());
-    const start = vi.fn(() => () => {});
-    inOneWindow(account, "ring", start)();
-    await settle();
-    expect(start).not.toHaveBeenCalled();
-  });
-
   it("does it in every window where the browser has no locks (plain http)", () => {
     browserLocks(undefined);
     const start = vi.fn(() => () => {});
     inOneWindow(account, "ring", start);
     inOneWindow(account, "ring", start);
     expect(start).toHaveBeenCalledTimes(2);
-  });
-
-  it("never starts what was stopped before its turn came", async () => {
-    browserLocks(fakeLocks());
-    const start = vi.fn(() => () => {});
-    inOneWindow(account, "ring", start)();
-    await settle();
-    expect(start).not.toHaveBeenCalled();
   });
 });

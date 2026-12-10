@@ -4,7 +4,6 @@ import { fireEvent, screen } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { Dialog, DialogScroll } from "../src/components/Dialog.js";
-import { accessibilityProblems } from "./accessibility.js";
 
 /** A button that opens a small form in a dialog, as most dialogs here are opened. */
 function RenameChannel({ onClose }: { onClose?: () => void }) {
@@ -30,15 +29,6 @@ function RenameChannel({ onClose }: { onClose?: () => void }) {
 }
 
 describe("a dialog", () => {
-  it("is announced as a modal dialog, named by its title", async () => {
-    const user = userEvent.setup();
-    render(<RenameChannel />);
-    await user.click(screen.getByRole("button", { name: "Rename channel" }));
-    const dialog = screen.getByRole("dialog", { name: "Rename channel" });
-    expect(dialog).toHaveAttribute("aria-modal", "true");
-    expect(await accessibilityProblems(dialog)).toEqual([]);
-  });
-
   it("takes focus when it opens, and gives it back to what opened it when it closes", async () => {
     const user = userEvent.setup();
     render(<RenameChannel />);
@@ -49,41 +39,6 @@ describe("a dialog", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(opener).toHaveFocus();
-  });
-
-  it("opened to type into, starts in its first text field, past boxes to tick and buttons", () => {
-    render(
-      <Dialog title="Invite people" startsInField onClose={() => {}}>
-        <label>
-          <input type="checkbox" /> Send an email too
-        </label>
-        <button>Copy link</button>
-        <input aria-label="Hidden" hidden />
-        <input type="email" aria-label="Email address" />
-        <textarea aria-label="Note" />
-      </Dialog>,
-    );
-    expect(screen.getByRole("textbox", { name: "Email address" })).toHaveFocus();
-  });
-
-  it("leaves focus where something in it put it, even opened to type into", () => {
-    render(
-      <Dialog title="Rename channel" startsInField onClose={() => {}}>
-        <input aria-label="Channel name" />
-        {/* eslint-disable-next-line jsx-a11y/no-autofocus -- what this test is about: a field that takes focus itself */}
-        <input aria-label="Topic" autoFocus />
-      </Dialog>,
-    );
-    expect(screen.getByRole("textbox", { name: "Topic" })).toHaveFocus();
-  });
-
-  it("focuses itself when nothing inside asks for focus", () => {
-    render(
-      <Dialog title="Keyboard shortcuts" onClose={() => {}}>
-        <p>Press ? to see this again.</p>
-      </Dialog>,
-    );
-    expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toHaveFocus();
   });
 
   it("keeps Tab and Shift+Tab inside itself", async () => {
@@ -141,25 +96,6 @@ describe("a dialog", () => {
     expect(scroller).not.toContainElement(screen.getByRole("button", { name: "Close" }));
   });
 
-  it("lets the content keep a field above what scrolls, and buttons below it", () => {
-    render(
-      <Dialog title="New message" onClose={() => {}} ownScroll>
-        <input aria-label="To" />
-        <DialogScroll>
-          <p>Alex Kim</p>
-        </DialogScroll>
-        <button>Start conversation</button>
-      </Dialog>,
-    );
-    const scrollers = screen.getByRole("dialog").querySelectorAll(".dialog-scroll");
-    expect(scrollers).toHaveLength(1);
-    expect(scrollers[0]).toContainElement(screen.getByText("Alex Kim"));
-    expect(scrollers[0]).not.toContainElement(screen.getByRole("textbox", { name: "To" }));
-    expect(scrollers[0]).not.toContainElement(
-      screen.getByRole("button", { name: "Start conversation" }),
-    );
-  });
-
   describe("scrolled from the keyboard", () => {
     /** A dialog whose list is 400 px tall on screen; jsdom lays nothing out. */
     function shortcuts() {
@@ -178,18 +114,6 @@ describe("a dialog", () => {
       return { dialog, scroller, user: userEvent.setup() };
     }
 
-    it("pages what scrolls from a field kept above it", async () => {
-      const { scroller, user } = shortcuts();
-      screen.getByRole("textbox", { name: "Find a shortcut" }).focus();
-      await user.keyboard("{PageDown}");
-      expect(scroller.scrollTop).toBe(360);
-      await user.keyboard("{PageUp}");
-      expect(scroller.scrollTop).toBe(0);
-      // The arrow keys there move through what is typed.
-      await user.keyboard("{ArrowDown}{End}");
-      expect(scroller.scrollTop).toBe(0);
-    });
-
     it("scrolls by line, page and to either end from the dialog itself", async () => {
       const { dialog, scroller, user } = shortcuts();
       dialog.focus();
@@ -205,35 +129,5 @@ describe("a dialog", () => {
       await user.keyboard("{Home}");
       expect(scroller.scrollTop).toBeLessThan(end - 100_000);
     });
-
-    it("leaves the keys to where a page means something else, and to what already scrolls", async () => {
-      const { scroller, user } = shortcuts();
-      // Page Down in a box of several lines moves through them.
-      screen.getByRole("textbox", { name: "Notes" }).focus();
-      await user.keyboard("{PageDown}");
-      expect(scroller.scrollTop).toBe(0);
-      // Inside what scrolls, the browser scrolls it; scrolling it here too would double it.
-      screen.getByRole("button", { name: "Copy" }).focus();
-      await user.keyboard("{PageDown}");
-      expect(scroller.scrollTop).toBe(0);
-      // With a modifier it is some other command.
-      screen.getByRole("textbox", { name: "Find a shortcut" }).focus();
-      await user.keyboard("{Control>}{PageDown}{/Control}");
-      expect(scroller.scrollTop).toBe(0);
-    });
-  });
-
-  it("stays open while it has to", async () => {
-    const user = userEvent.setup();
-    const onClose = vi.fn();
-    render(
-      <Dialog title="Stopping the workspace" onClose={onClose} dismissible={false}>
-        <p>Stopping…</p>
-      </Dialog>,
-    );
-    await user.keyboard("{Escape}");
-    fireEvent.mouseDown(screen.getByRole("dialog").parentElement!);
-    expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
   });
 });

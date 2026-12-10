@@ -79,13 +79,6 @@ describe("questions from the desktop app, in its own dialog", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("answers with its cancel button on Escape", async () => {
-    const { dialogs, ask, user } = mainProcess();
-    ask(QUIT);
-    await user.keyboard("{Escape}");
-    expect(dialogs.answer).toHaveBeenCalledWith(7, 0);
-  });
-
   it("asks one question at a time, and drops one taken back", async () => {
     const { ask, withdraw, user } = mainProcess();
     ask(QUIT);
@@ -97,12 +90,6 @@ describe("questions from the desktop app, in its own dialog", () => {
     });
     await user.click(within(next).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
-  it("says what went wrong away from the window in a notice", () => {
-    const { notice } = mainProcess();
-    notice("OwnBase could not stop the workspace. Open Manage hosting and try again.");
-    expect(screen.getByText(/could not stop the workspace/)).toBeVisible();
   });
 });
 

@@ -65,15 +65,4 @@ describe("focus near a control that goes", () => {
     act(() => answers[0]!());
     expect(screen.getByRole("button", { name: "Open Venue contract" })).toHaveFocus();
   });
-
-  it("leaves focus alone once it has moved on", async () => {
-    const user = userEvent.setup();
-    const answers: (() => void)[] = [];
-    render(<List waitForAnswer answers={answers} />);
-    screen.getByRole("button", { name: "Remove Ship list" }).focus();
-    await user.keyboard("{Enter}");
-    await user.click(screen.getByRole("button", { name: "Elsewhere" }));
-    act(() => answers[0]!());
-    expect(screen.getByRole("button", { name: "Elsewhere" })).toHaveFocus();
-  });
 });

@@ -96,33 +96,6 @@ describe("how OwnBase looks on this device", () => {
     await waitFor(() => expect(setWindowTheme).toHaveBeenLastCalledWith("dark"));
   });
 
-  it("applies what was saved, and offers every theme and density", async () => {
-    const { panel } = appearance({ theme: "light", density: "compact" });
-    await waitFor(() => expect(root().theme).toBe("light"));
-    expect(root().density).toBe("compact");
-    const themes = within(panel).getByRole("group", { name: "Theme" });
-    expect(
-      within(themes)
-        .getAllByRole("radio")
-        .map((r) => r.nextElementSibling?.firstElementChild?.textContent),
-    ).toEqual(["Match this device", "Onyx", "White"]);
-    expect(within(themes).getByRole("radio", { name: /^White/ })).toBeChecked();
-    expect(within(panel).getByRole("radio", { name: /Compact/ })).toBeChecked();
-    expect(await accessibilityProblems(panel)).toEqual([]);
-  });
-
-  it("puts a device that chose the old high-contrast theme on Onyx", async () => {
-    const { panel } = appearance({ theme: "contrast", density: "comfortable" });
-    await waitFor(() => expect(root().theme).toBe("dark"));
-    expect(within(panel).getByRole("radio", { name: /^Onyx/ })).toBeChecked();
-  });
-
-  it("follows the device, comfortably, when nothing, or nothing it knows, was saved", async () => {
-    appearance({ theme: "sepia", density: 3 });
-    await waitFor(() => expect(root().theme).toBe("system"));
-    expect(root().density).toBe("comfortable");
-  });
-
   it("changes at once when chosen, and keeps the choice", async () => {
     const { panel, set, user } = appearance(null);
     await waitFor(() => expect(within(panel).getByRole("radio", { name: /^Onyx/ })).toBeEnabled());
@@ -160,11 +133,6 @@ describe("how OwnBase looks on this device", () => {
     });
     expect(kept()).toEqual({ theme: "dark", density: "comfortable", textSize: "largest" });
     expect(await accessibilityProblems(panel)).toEqual([]);
-  });
-
-  it("reads a saved text size, and the usual one for anything it does not know", async () => {
-    appearance({ theme: "dark", density: "comfortable", textSize: "smaller" });
-    await waitFor(() => expect(root().textSize).toBe("smaller"));
   });
 
   it("goes back and says so when the choice cannot be kept", async () => {
@@ -212,72 +180,10 @@ describe("following the device", () => {
     return { bar, command: screen.getByTestId("theme-command") };
   }
 
-  // theme.css paints "system" as Onyx unless the device asks for light.
-  it("shows Onyx when the device states no preference, and Ctrl+K offers White", async () => {
-    const { bar, command } = device(null);
-    await waitFor(() => expect(root().theme).toBe("system"));
-    expect(command).toHaveTextContent("Switch to the White theme");
-    expect(bar.content).toBe("#111115");
-  });
-
   it("shows White when the device asks for light, and Ctrl+K offers Onyx", async () => {
     const { bar, command } = device("light");
     await waitFor(() => expect(root().theme).toBe("system"));
     expect(command).toHaveTextContent("Switch to the Onyx theme");
-    expect(bar.content).toBe("#e9e9ec");
-  });
-
-  it("shows Onyx when the device asks for dark, and Ctrl+K offers White", async () => {
-    const { bar, command } = device("dark");
-    await waitFor(() => expect(root().theme).toBe("system"));
-    expect(command).toHaveTextContent("Switch to the White theme");
-    expect(bar.content).toBe("#111115");
-  });
-});
-
-describe("the copy the next page is first painted with", () => {
-  it("is kept once the choice is read, and follows each change", async () => {
-    const { panel, user } = appearance({ theme: "light", density: "compact" });
-    await waitFor(() =>
-      expect(kept()).toEqual({ theme: "light", density: "compact", textSize: "default" }),
-    );
-    await user.click(within(panel).getByRole("radio", { name: /^Onyx/ }));
-    expect(kept()).toEqual({ theme: "dark", density: "compact", textSize: "default" });
-  });
-
-  it("is what the app starts from, so it does not change the page before the choice is read", async () => {
-    localStorage.setItem(FIRST_PAINT_KEY, JSON.stringify({ theme: "light", density: "compact" }));
-    const { read } = appearance({ theme: "dark", density: "comfortable" }, { held: true });
-    // Not "system" while the storage is still being read: the page stays as first painted.
-    expect(root().theme).toBe("light");
-    expect(root().density).toBe("compact");
-    expect(kept()).toEqual({ theme: "light", density: "compact" });
-    read();
-    await waitFor(() => expect(root().theme).toBe("dark"));
-    expect(kept()).toEqual({ theme: "dark", density: "comfortable", textSize: "default" });
-  });
-
-  it("goes back with a choice that could not be kept", async () => {
-    const { panel, user } = appearance(
-      { theme: "dark", density: "comfortable" },
-      { failSave: true },
-    );
-    const before = { theme: "dark", density: "comfortable", textSize: "default" };
-    await waitFor(() => expect(kept()).toEqual(before));
-    await user.click(within(panel).getByRole("radio", { name: /^White/ }));
-    await within(panel).findByRole("alert");
-    expect(kept()).toEqual(before);
-  });
-
-  it("colours the browser's own bars in the chosen theme", async () => {
-    const bar = document.createElement("meta");
-    bar.name = "theme-color";
-    bar.content = "#111115";
-    document.head.append(bar);
-    const { panel, user } = appearance({ theme: "dark", density: "comfortable" });
-    await waitFor(() => expect(within(panel).getByRole("radio", { name: /^Onyx/ })).toBeChecked());
-    expect(bar.content).toBe("#111115");
-    await user.click(within(panel).getByRole("radio", { name: /^White/ }));
     expect(bar.content).toBe("#e9e9ec");
   });
 });

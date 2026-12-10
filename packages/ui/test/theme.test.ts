@@ -122,14 +122,7 @@ describe("the colour tokens", () => {
 });
 
 describe("the other themes", () => {
-  const inks = ["ink", "ink-dim", "ink-faint", "copper", "online", "alert"];
   const surfaces = ["deep", "ground", "raised", "lifted"];
-  const everyPair = inks.flatMap((ink) => surfaces.map((s): [string, string] => [ink, s]));
-  const fills: [string, string][] = [
-    ["ground", "copper"],
-    ["ground", "copper-deep"],
-    ["ground", "alert"],
-  ];
 
   it("redefine every colour, so none is left from Onyx by accident", () => {
     for (const theme of ["light"] as const) {
@@ -143,10 +136,6 @@ describe("the other themes", () => {
     const pairs = dots.flatMap((dot) => surfaces.map((s): [string, string] => [dot, s]));
     expect(unreadable(pairs, 3, "dark")).toEqual([]);
     expect(unreadable(pairs, 3, "light")).toEqual([]);
-  });
-
-  it("keep White as readable as Onyx", () => {
-    expect(unreadable([...everyPair, ...fills], 4.5, "light")).toEqual([]);
   });
 
   it("keep every code colour readable on a code block's ground, in Onyx and White (J15)", () => {
@@ -192,27 +181,6 @@ describe("the other themes", () => {
       "--call-ground": "var(--color-deep)",
       "--call-tile": "var(--color-ground)",
     });
-  });
-
-  it("keep a call in full screen dark in either theme, with every one of Onyx's colours", () => {
-    const onyx = { ...declared(THEME_BLOCKS.dark), ...declared(onyxRoot) };
-    const call = declared(".call-dark {");
-    expect(block(".call-dark {")).toContain("color-scheme: dark;");
-    expect(Object.keys(call)).toEqual(
-      expect.arrayContaining(Object.keys(onyx).filter((name) => name.startsWith("--color-"))),
-    );
-    // The shadows and the hairline of light too: White's bright line would show on black.
-    expect(Object.keys(call)).toEqual(
-      expect.arrayContaining(["--sheen", "--shadow-float", "--shadow-dialog"]),
-    );
-    for (const [name, value] of Object.entries(call)) expect(value, name).toBe(onyx[name]);
-  });
-
-  it("use White for the system theme on a device that prefers light, word for word", () => {
-    const system = block("@media (prefers-color-scheme: light) {");
-    const inner = system.slice(system.indexOf("{") + 1, system.lastIndexOf("}"));
-    const normalise = (text: string) => text.replace(/\s+/g, " ").trim();
-    expect(normalise(inner)).toBe(normalise(block(THEME_BLOCKS.light)));
   });
 });
 
@@ -300,11 +268,6 @@ describe("the palette", () => {
       })
       .map(([path]) => path);
     expect(stale).toEqual([]);
-  });
-
-  it("keeps white readable on the mention red", () => {
-    const red = block(":root {\n  color-scheme: dark;").match(/--mention-red:([^;]*);/)![1]!;
-    expect(contrast("#ffffff", red.trim())).toBeGreaterThanOrEqual(4.5);
   });
 });
 

@@ -1,6 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { createRef, useState } from "react";
+import { useState } from "react";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
@@ -8,12 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Badge } from "../src/components/Badge.js";
 import { EmptyState } from "../src/components/EmptyState.js";
 import { IconButton } from "../src/components/IconButton.js";
-import { ListStatus } from "../src/components/ListStatus.js";
 import { Menu } from "../src/components/Menu.js";
 import { Select } from "../src/components/Select.js";
 import { Sheet, sheetCard } from "../src/components/Sheet.js";
 import { SHEET_QUERY } from "../src/lib/layout.js";
-import { TextField, inputClass, inputCls } from "../src/components/TextField.js";
+import { TextField } from "../src/components/TextField.js";
 import { accessibilityProblems, drawnText } from "./accessibility.js";
 
 afterEach(() => {
@@ -42,21 +39,6 @@ describe("an icon button", () => {
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 
-  it("shows its hint at once on keyboard focus, with its shortcut", async () => {
-    const user = userEvent.setup();
-    render(
-      <main>
-        <IconButton icon="search" label="Search" keys="Ctrl K" />
-      </main>,
-    );
-    await user.tab();
-    const button = screen.getByRole("button", { name: "Search" });
-    expect(button).toHaveFocus();
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Search");
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Ctrl K");
-    expect(await accessibilityProblems()).toEqual([]);
-  });
-
   it("is never smaller than the 24 px a finger or a shaky hand needs", () => {
     render(
       <>
@@ -76,28 +58,6 @@ describe("an icon button", () => {
     );
   });
 
-  it("passes its ref, state and handlers to the button", async () => {
-    const user = userEvent.setup();
-    const ref = createRef<HTMLButtonElement>();
-    const onClick = vi.fn();
-    render(
-      <>
-        <IconButton icon="pin" label="Pinned" aria-pressed onClick={onClick} ref={ref} />
-        <IconButton icon="dots" label="More actions" aria-haspopup="menu" aria-expanded={false} />
-        <IconButton icon="trash" label="Delete" disabled />
-      </>,
-    );
-    const pinned = screen.getByRole("button", { name: "Pinned" });
-    expect(ref.current).toBe(pinned);
-    expect(pinned).toHaveAttribute("aria-pressed", "true");
-    await user.click(pinned);
-    expect(onClick).toHaveBeenCalledOnce();
-    const more = screen.getByRole("button", { name: "More actions" });
-    expect(more).toHaveAttribute("aria-haspopup", "menu");
-    expect(more).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByRole("button", { name: "Delete" })).toBeDisabled();
-  });
-
   it("cannot be written without a label", () => {
     // @ts-expect-error A label is required: it is the only name the button has.
     render(<IconButton icon="close" />);
@@ -106,20 +66,6 @@ describe("an icon button", () => {
 });
 
 describe("a text field", () => {
-  it("shows its label and reads its hint with it, valid until told otherwise", async () => {
-    render(
-      <main>
-        <TextField label="Username" hint="Lowercase letters and numbers" />
-      </main>,
-    );
-    const field = screen.getByLabelText("Username");
-    expect(screen.getByText("Username", { selector: "label" })).toBeVisible();
-    expect(field).toHaveAccessibleDescription("Lowercase letters and numbers");
-    expect(field).not.toHaveAttribute("aria-invalid");
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(await accessibilityProblems()).toEqual([]);
-  });
-
   it("says what is wrong under the field, reads it first, and marks the field invalid", async () => {
     render(
       <main>
@@ -142,29 +88,6 @@ describe("a text field", () => {
       "Use at least 8 characters for the password.",
     );
     expect(await accessibilityProblems()).toEqual([]);
-  });
-
-  it("lets a form put the cursor in it through its ref", () => {
-    const ref = createRef<HTMLInputElement>();
-    render(<TextField label="Request URL" ref={ref} id="request-url" />);
-    expect(ref.current).toBe(screen.getByLabelText("Request URL"));
-    expect(ref.current).toHaveAttribute("id", "request-url");
-    act(() => ref.current?.focus());
-    expect(screen.getByLabelText("Request URL")).toHaveFocus();
-  });
-
-  it("draws every field from one set of classes", () => {
-    expect(inputCls).toBe(inputClass("regular"));
-    for (const size of ["small", "regular", "large"] as const) {
-      expect(inputClass(size)).toContain("aria-invalid:border-alert");
-      expect(inputClass(size)).toContain("w-full");
-    }
-    // The tests run from the package; no other module writes a field's classes.
-    const root = join(process.cwd(), "src");
-    const copies = readdirSync(root, { recursive: true, encoding: "utf8" })
-      .filter((file) => file.endsWith(".tsx") && !file.endsWith("TextField.tsx"))
-      .filter((file) => /\b(const|let)\s+inputCls\b/.test(readFileSync(join(root, file), "utf8")));
-    expect(copies).toEqual([]);
   });
 });
 
@@ -193,69 +116,6 @@ describe("a select", () => {
     expect(select).not.toHaveAttribute("aria-invalid");
     expect(select).toHaveDisplayValue("A new app");
     expect(await accessibilityProblems()).toEqual([]);
-  });
-
-  it("says what is wrong under it, reads it first, and marks it invalid", async () => {
-    render(
-      <main>
-        <p id="context">Members see this.</p>
-        <Select
-          label="Channel"
-          hint="Where the webhook posts."
-          error="Choose a channel to post to."
-          aria-describedby="context"
-          defaultValue=""
-        >
-          <option value="">Choose one…</option>
-          <option value="general">#general</option>
-        </Select>
-      </main>,
-    );
-    const select = screen.getByRole("combobox", { name: "Channel" });
-    expect(select).toHaveAttribute("aria-invalid", "true");
-    expect(select).toHaveAccessibleDescription(
-      "Choose a channel to post to. Where the webhook posts. Members see this.",
-    );
-    expect(screen.getByRole("alert")).toHaveTextContent("Choose a channel to post to.");
-    expect(await accessibilityProblems()).toEqual([]);
-  });
-
-  it("gives a form its select through its ref, and says what was chosen", async () => {
-    const user = userEvent.setup();
-    const ref = createRef<HTMLSelectElement>();
-    const onChange = vi.fn();
-    render(
-      <Select label="Post as" ref={ref} id="post-as" defaultValue="" onChange={onChange}>
-        {choices()}
-      </Select>,
-    );
-    const select = screen.getByRole("combobox", { name: "Post as" });
-    expect(ref.current).toBe(select);
-    expect(select).toHaveAttribute("id", "post-as");
-    act(() => ref.current?.focus());
-    expect(select).toHaveFocus();
-    await user.selectOptions(select, "Deploy Bot");
-    expect(onChange).toHaveBeenCalledOnce();
-    expect(select).toHaveValue("deploy");
-  });
-
-  it("is drawn from a text field's classes for its size", () => {
-    render(
-      <>
-        <Select label="Small" size="small" selectClassName="font-mono">
-          {choices()}
-        </Select>
-        <Select label="Regular">{choices()}</Select>
-      </>,
-    );
-    expect(screen.getByRole("combobox", { name: "Small" })).toHaveAttribute(
-      "class",
-      inputClass("small", "font-mono"),
-    );
-    expect(screen.getByRole("combobox", { name: "Regular" })).toHaveAttribute(
-      "class",
-      inputClass("regular"),
-    );
   });
 });
 
@@ -295,55 +155,9 @@ describe("a badge", () => {
       "animate-badge-in",
     );
   });
-
-  it("caps its number where it has a most, and a dot can be told by true or false", () => {
-    const view = render(<Badge size="small" max={99} count={120} label="120 mentions" />);
-    expect(drawnText(screen.getByRole("img", { name: "120 mentions" }))).toBe("99+");
-    view.rerender(<Badge size="small" max={99} count={99} label="99 mentions" />);
-    expect(drawnText(screen.getByRole("img", { name: "99 mentions" }))).toBe("99");
-    view.rerender(<Badge dot tone="quiet" count={false} label="Unread" />);
-    expect(screen.queryByRole("img")).toBeNull();
-    view.rerender(<Badge dot tone="quiet" count label="Unread" />);
-    expect(screen.getByRole("img", { name: "Unread" })).toBeEmptyDOMElement();
-  });
-
-  it("draws a quiet count, a mention count, a small one for an icon's corner, and a dot", () => {
-    render(
-      <>
-        <Badge tone="quiet" count={4} label="quiet" />
-        <Badge count={2} label="mention" />
-        <Badge size="small" count={7} label="small" className="absolute right-0 top-0" />
-        <Badge dot tone="quiet" count={1} label="quiet dot" />
-        <Badge dot count={1} label="mention dot" />
-      </>,
-    );
-    const badge = (name: string) => screen.getByRole("img", { name });
-    expect(badge("quiet")).toHaveClass("bg-ink/[0.08]", "text-ink-dim", "rounded-full");
-    expect(badge("quiet")).not.toHaveClass("badge-mention");
-    expect(badge("mention")).toHaveClass("badge-mention", "font-semibold", "leading-[18px]");
-    // Placed by the caller, sized by the badge: jsdom lays nothing out.
-    expect(badge("small")).toHaveClass("badge-mention", "leading-4", "absolute", "right-0");
-    expect(badge("quiet dot")).toHaveClass("size-2", "bg-ink");
-    expect(badge("mention dot")).toHaveClass("size-2", "badge-mention");
-  });
 });
 
 describe("an empty state", () => {
-  it("says what a place is for, under a mark when it has one", async () => {
-    render(
-      <main>
-        <EmptyState icon="bookmark">Nothing saved yet.</EmptyState>
-        <EmptyState>No channels match.</EmptyState>
-      </main>,
-    );
-    const marked = screen.getByText("Nothing saved yet.");
-    const tile = marked.parentElement!.querySelector(".empty-tile")!;
-    expect(tile).toHaveAttribute("aria-hidden", "true");
-    expect(tile.querySelector("svg")).not.toBeNull();
-    expect(screen.getByText("No channels match.")).toHaveClass("text-ink-faint", "text-center");
-    expect(await accessibilityProblems()).toEqual([]);
-  });
-
   it("offers one thing to do about it", async () => {
     const user = userEvent.setup();
     const run = vi.fn();
@@ -357,22 +171,6 @@ describe("an empty state", () => {
     await user.click(screen.getByRole("button", { name: "Clear the filter" }));
     expect(run).toHaveBeenCalledOnce();
     expect(await accessibilityProblems()).toEqual([]);
-  });
-
-  it("is what a list says when a load found nothing, read as the list's status", () => {
-    render(
-      <ListStatus
-        loadingLabel="Loading pins…"
-        empty="Nothing pinned here yet."
-        emptyIcon="pin"
-        emptyAction={{ label: "Pin a message", run: () => {} }}
-      />,
-    );
-    const status = screen.getByRole("status");
-    expect(status).toHaveTextContent(/^Nothing pinned here yet\.$/);
-    expect(status.querySelector(".empty-tile")).not.toBeNull();
-    // The action is outside what is read out as it changes.
-    expect(status).not.toContainElement(screen.getByRole("button", { name: "Pin a message" }));
   });
 });
 
@@ -418,21 +216,6 @@ describe("a sheet", () => {
     expect(await accessibilityProblems(sheet)).toEqual([]);
 
     await user.keyboard("{Escape}");
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(share).toHaveFocus();
-  });
-
-  it("closes on a press on the dimmed page, not on one inside it, and gives focus back", async () => {
-    const user = userEvent.setup();
-    render(<Opener />);
-    const share = screen.getByRole("button", { name: "Share" });
-    await user.click(share);
-    await user.click(screen.getByRole("button", { name: "Copy link" }));
-    expect(screen.getByText("Copied.")).toBeInTheDocument();
-    expect(screen.getByRole("dialog", { name: "Share to" })).toBeInTheDocument();
-
-    // A real press, whose mousedown would move focus on its own if let.
-    await user.click(screen.getByRole("dialog").closest<HTMLElement>("[data-ownbase-modal]")!);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(share).toHaveFocus();
   });

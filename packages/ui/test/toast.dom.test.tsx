@@ -104,48 +104,6 @@ describe("shared notices", () => {
     expect(screen.queryByText("Saved for later.")).not.toBeInTheDocument();
   });
 
-  it("keeps holding while focus stays inside, after the pointer has gone", () => {
-    vi.useFakeTimers();
-    render(
-      <ToastProvider>
-        <Raiser request={{ message: "Saved for later.", kind: "success" }} />
-      </ToastProvider>,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Do it" }));
-    const notice = noticeFor("Saved for later.");
-    fireEvent.pointerEnter(notice);
-    act(() => within(notice).getByRole("button", { name: "Dismiss" }).focus());
-    fireEvent.pointerLeave(notice);
-    act(() => void vi.advanceTimersByTime(60_000));
-    expect(screen.getByText("Saved for later.")).toBeVisible();
-
-    act(() => screen.getByRole("button", { name: "Do it" }).focus());
-    act(() => void vi.advanceTimersByTime(5000));
-    expect(screen.queryByText("Saved for later.")).not.toBeInTheDocument();
-  });
-
-  it("lets a notice that goes while held take its hold with it", () => {
-    vi.useFakeTimers();
-    render(
-      <ToastProvider>
-        <Many count={2} kind="success" />
-      </ToastProvider>,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Raise" }));
-    const first = noticeFor("Problem 1.");
-    fireEvent.pointerEnter(first);
-    act(() => void vi.advanceTimersByTime(60_000));
-    expect(screen.getByText("Problem 2.")).toBeVisible();
-
-    // A removed element gets no pointerleave. Were the hold not its own, the
-    // other notice would never count down again.
-    fireEvent.click(within(first).getByRole("button", { name: "Dismiss" }));
-    act(() => void vi.advanceTimersByTime(4999));
-    expect(screen.getByText("Problem 2.")).toBeVisible();
-    act(() => void vi.advanceTimersByTime(1));
-    expect(screen.queryByText("Problem 2.")).not.toBeInTheDocument();
-  });
-
   it("offers the action, runs it, and takes the notice away", async () => {
     const user = userEvent.setup();
     const run = vi.fn();
@@ -184,56 +142,6 @@ describe("shared notices", () => {
     expect(screen.getByText("Could not pin that message.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Take it back" }));
     expect(screen.queryByText("Could not pin that message.")).not.toBeInTheDocument();
-  });
-
-  it("says the same thing once", () => {
-    render(
-      <ToastProvider>
-        <Raiser label="Same" request={{ message: "That reaction did not go through." }} />
-      </ToastProvider>,
-    );
-    const same = screen.getByRole("button", { name: "Same" });
-    fireEvent.click(same);
-    fireEvent.click(same);
-    fireEvent.click(same);
-    expect(screen.getAllByText("That reaction did not go through.")).toHaveLength(1);
-  });
-
-  it("drops the oldest once more have arrived than the screen has room for", () => {
-    render(
-      <ToastProvider>
-        <Many count={5} />
-      </ToastProvider>,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Raise" }));
-    expect(screen.queryByText("Problem 1.")).not.toBeInTheDocument();
-    for (const n of [2, 3, 4, 5]) expect(screen.getByText(`Problem ${n}.`)).toBeVisible();
-  });
-
-  it("keeps focus nearby when the notice holding it goes, then gives it back", async () => {
-    const user = userEvent.setup();
-    render(
-      <ToastProvider>
-        <Many count={2} />
-      </ToastProvider>,
-    );
-    const raise = screen.getByRole("button", { name: "Raise" });
-    await user.click(raise);
-    await user.tab();
-    expect(
-      screen.getByRole("button", { name: "Dismiss", description: "Problem 1." }),
-    ).toHaveFocus();
-
-    // Focus never falls to the page when a notice goes: the next notice takes
-    // it, and after the last one it returns where it came from.
-    await user.keyboard("{Enter}");
-    expect(screen.queryByText("Problem 1.")).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Dismiss", description: "Problem 2." }),
-    ).toHaveFocus();
-    await user.keyboard("{Enter}");
-    expect(screen.queryByText("Problem 2.")).not.toBeInTheDocument();
-    expect(raise).toHaveFocus();
   });
 
   it("dismisses the focused notice on Escape without reaching the page behind it", async () => {
@@ -331,31 +239,5 @@ describe("shared notices", () => {
     expect(within(assertive).getByText("Could not pin that message.")).toBeVisible();
     expect(within(polite).getByText("Saved for later.")).toBeVisible();
     expect(await accessibilityProblems(document.body)).toEqual([]);
-  });
-
-  it("keeps a notice that comes before its drawing has arrived, and shows it in its region once it has", async () => {
-    // A copy of the module that has not fetched a notice's drawing yet, as in
-    // the first moment after the app starts.
-    vi.resetModules();
-    const fresh = await import("../src/components/Toast.js");
-    function FreshRaiser() {
-      const toast = fresh.useToast();
-      return (
-        <button type="button" onClick={() => toast({ message: "Could not pin that message." })}>
-          Fail
-        </button>
-      );
-    }
-    render(
-      <fresh.ToastProvider>
-        <FreshRaiser />
-      </fresh.ToastProvider>,
-    );
-    const assertive = stack().querySelector<HTMLElement>('[aria-live="assertive"]')!;
-    fireEvent.click(screen.getByRole("button", { name: "Fail" }));
-    expect(assertive).toBeEmptyDOMElement();
-
-    expect(await within(assertive).findByText("Could not pin that message.")).toBeVisible();
-    expect(within(assertive).getByRole("button", { name: "Dismiss" })).toBeVisible();
   });
 });

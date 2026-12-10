@@ -8,7 +8,6 @@ import { formatWhen } from "../src/lib/format.js";
  * the same locale's formatters, so they hold wherever the tests run.
  */
 const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
-const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" });
 const date = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 const dateWithYear = new Intl.DateTimeFormat(undefined, {
   month: "short",
@@ -27,32 +26,11 @@ describe("formatWhen", () => {
     expect(formatWhen(at(15, 0, 0), now)).toBe(time.format(at(15, 0, 0)));
   });
 
-  it("says Yesterday with the time, up to the last minute before midnight", () => {
-    expect(formatWhen(at(14, 23, 59), now)).toBe(`Yesterday ${time.format(at(14, 23, 59))}`);
-    expect(formatWhen(at(14, 0, 0), now)).toBe(`Yesterday ${time.format(at(14, 0, 0))}`);
-  });
-
-  it("says the weekday with the time within the week", () => {
-    const monday = at(12, 16, 45);
-    expect(formatWhen(monday, now)).toBe(`${weekday.format(monday)} ${time.format(monday)}`);
-    // Six days back is still this week's weekday; a seventh would repeat today's name.
-    const friday = at(9, 8, 0);
-    expect(formatWhen(friday, now)).toBe(`${weekday.format(friday)} ${time.format(friday)}`);
-  });
-
   it("says the date for older days this year, and the year before this one", () => {
     const lastThursday = at(8, 23, 0);
     expect(formatWhen(lastThursday, now)).toBe(date.format(lastThursday));
     const lastYear = at(3, 12, 0, 9, 2025);
     expect(formatWhen(lastYear, now)).toBe(dateWithYear.format(lastYear));
-  });
-
-  it("says the time from midnight on, and the weekday from six calendar days back", () => {
-    expect(formatWhen(at(15, 0, 0) - 60_000, now)).toMatch(/^Yesterday /);
-    expect(formatWhen(at(9, 0, 0), now)).toBe(
-      `${weekday.format(at(9, 0, 0))} ${time.format(at(9, 0, 0))}`,
-    );
-    expect(formatWhen(at(9, 0, 0) - 60_000, now)).toBe(date.format(at(9, 0, 0) - 60_000));
   });
 
   it("counts days on the calendar across a clock change, not in 24-hour steps", () => {

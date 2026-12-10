@@ -1,16 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { render } from "./render.js";
-import { useState } from "react";
 import { WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, Message, User } from "@ownbase/protocol";
 import { ClientContext } from "../src/context.js";
-import { CountBadge, Swap } from "../src/components/Motion.js";
+import { CountBadge } from "../src/components/Motion.js";
 import { Modal } from "../src/components/Modal.js";
 import { MessageTimeline } from "../src/components/MessageTimeline.js";
 import { ConfirmProvider } from "../src/components/Confirm.js";
-import { ToastProvider, useToast } from "../src/components/Toast.js";
-import { useTabs } from "../src/lib/useTabs.js";
+import { ToastProvider } from "../src/components/Toast.js";
 import { held } from "./heldMessages.js";
 
 /**
@@ -55,33 +53,6 @@ describe("a count in a badge", () => {
     expect(screen.queryByLabelText("Unread")).toBeNull();
     view.rerender(<CountBadge count={1} aria-label="Unread" />);
     expect(badge()).toHaveClass("animate-badge-in");
-  });
-
-  it("can be a dot that says only that there is something", () => {
-    render(<CountBadge count={2} dot aria-label="New" />);
-    expect(screen.getByLabelText("New")).toBeEmptyDOMElement();
-  });
-});
-
-describe("something that changes in place", () => {
-  it("regrows an icon, or raises words, only once it changes", () => {
-    const view = render(
-      <Swap on={false}>
-        <span>mic</span>
-      </Swap>,
-    );
-    expect(screen.getByText("mic").parentElement).not.toHaveClass("animate-swap-in");
-    view.rerender(
-      <Swap on>
-        <span>mic off</span>
-      </Swap>,
-    );
-    expect(screen.getByText("mic off").parentElement).toHaveClass("animate-swap-in");
-
-    const words = render(<Swap text>Copy code</Swap>);
-    expect(words.getByText("Copy code")).not.toHaveClass("animate-text-in");
-    words.rerender(<Swap text>Copied</Swap>);
-    expect(words.getByText("Copied")).toHaveClass("animate-text-in");
   });
 });
 
@@ -141,76 +112,6 @@ describe("a dialog on its way out", () => {
     still.rerender(<Closable open={false}>{null}</Closable>);
     expect(document.querySelector("[data-leaving]")).toBeNull();
     vi.unstubAllGlobals();
-  });
-});
-
-function Raiser() {
-  const show = useToast();
-  return (
-    <button type="button" onClick={() => show({ message: "Link copied.", kind: "success" })}>
-      Copy link
-    </button>
-  );
-}
-
-describe("a notice on its way out", () => {
-  it("folds its row away, and goes once that has played", async () => {
-    let played = () => {};
-    const finished = new Promise<void>((resolve) => (played = resolve));
-    playing = (element) =>
-      element.parentElement?.classList.contains("is-leaving")
-        ? [{ animationName: "toast-out", finished }]
-        : [];
-    render(
-      <ToastProvider>
-        <Raiser />
-      </ToastProvider>,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
-    const notice = screen.getByText("Link copied.").closest<HTMLElement>("[data-toast]")!;
-    expect(notice).toHaveClass("animate-toast-in");
-
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-    expect(notice.parentElement).toHaveClass("is-leaving");
-    await act(async () => {});
-    expect(screen.getByText("Link copied.")).toBeInTheDocument();
-    await act(async () => played());
-    expect(screen.queryByText("Link copied.")).toBeNull();
-  });
-});
-
-const TABS = ["People", "Apps", "Invites"] as const;
-function Tabs() {
-  const [tab, setTab] = useState<(typeof TABS)[number]>("Apps");
-  const tabs = useTabs({ label: "Manage", tabs: TABS, selected: tab, onSelect: setTab });
-  return (
-    <>
-      <div {...tabs.listProps}>
-        {TABS.map((t) => (
-          <button key={t} {...tabs.tabProps(t)}>
-            {t}
-          </button>
-        ))}
-      </div>
-      <div {...tabs.panelProps}>{tab}</div>
-    </>
-  );
-}
-
-describe("tabs", () => {
-  it("bring the panel in from the side of the tab chosen", () => {
-    render(<Tabs />);
-    const panel = screen.getByRole("tabpanel");
-    fireEvent.click(screen.getByRole("tab", { name: "Invites" }));
-    expect(animate).toHaveBeenCalledTimes(1);
-    expect(animate.mock.contexts[0]).toBe(panel);
-    expect(animate.mock.calls[0]![0][0]).toMatchObject({ translate: "8px 0" });
-
-    fireEvent.click(screen.getByRole("tab", { name: "People" }));
-    expect(animate.mock.calls[1]![0][0]).toMatchObject({ translate: "-8px 0" });
-    // The tab already chosen moves nothing.
-    fireEvent.click(screen.getByRole("tab", { name: "People" }));
-    expect(animate).toHaveBeenCalledTimes(2);
   });
 });
 

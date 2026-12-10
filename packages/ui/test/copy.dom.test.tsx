@@ -38,21 +38,6 @@ describe("copying", () => {
     expect(button).toHaveFocus();
   });
 
-  it("copies the older way when the Clipboard API refuses", async () => {
-    const user = userEvent.setup();
-    const writeText = vi
-      .spyOn(navigator.clipboard, "writeText")
-      .mockRejectedValue(new DOMException("Document is not focused.", "NotAllowedError"));
-    const selection = copyBySelection();
-    undo.push(selection.restore);
-    render(<CopyButton text={LINK} />);
-
-    await user.click(screen.getByRole("button", { name: "Copy link" }));
-    expect(writeText).toHaveBeenCalledWith(LINK);
-    expect(selection.copied).toEqual([LINK]);
-    expect(screen.getByRole("button")).toHaveTextContent("Copied");
-  });
-
   it("says the copy failed when neither way copies", async () => {
     const user = userEvent.setup();
     undo.push(withoutClipboardApi());

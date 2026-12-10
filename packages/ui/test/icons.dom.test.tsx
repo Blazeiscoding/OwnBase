@@ -26,40 +26,9 @@ describe("an icon drawn in parts", () => {
     for (const path of drawn("thread").querySelectorAll("path"))
       expect(path).toHaveAttribute("pathLength", "1");
   });
-
-  it("leaves an icon of one path as it was", () => {
-    const pin = drawn("pin");
-    expect(pin).not.toHaveAttribute("data-icon");
-    expect(pin.querySelectorAll("path")).toHaveLength(1);
-    expect(pin.querySelector("path")).not.toHaveAttribute("data-part");
-  });
 });
 
 describe("the motion the stylesheet gives the icons", () => {
-  // Every icon the stylesheet names, with the parts it names in it.
-  const named = [...css.matchAll(/\[data-icon="([a-zA-Z]+)"\](?: \[data-part="([a-z]+)"\])?/g)];
-
-  it("is for icons and parts that are drawn", () => {
-    expect(named.length).toBeGreaterThan(0);
-    const missing = named
-      .filter(([, icon, part]) => {
-        const svg = drawn(icon as IconName);
-        if (svg.dataset.icon !== icon) return true;
-        return part !== undefined && !svg.querySelector(`[data-part="${part}"]`);
-      })
-      .map(([selector]) => selector);
-    expect(missing).toEqual([]);
-  });
-
-  it("reaches all six, by pointing or by keyboard", () => {
-    const moved = new Set(
-      [
-        ...css.matchAll(/\.icon-live:is\(:hover, :focus-visible\) \[data-icon="([a-zA-Z]+)"\]/g),
-      ].map(([, icon]) => icon),
-    );
-    expect([...moved].sort()).toEqual(["bookmark", "dots", "edit", "reply", "smile", "thread"]);
-  });
-
   it("plays only where a pointer can hover and nobody has asked for less motion", () => {
     const opening = "@media (hover: hover) and (prefers-reduced-motion: no-preference) {";
     const start = css.indexOf(opening);

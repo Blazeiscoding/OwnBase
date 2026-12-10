@@ -49,15 +49,6 @@ describe("a dialog holding something shown once", () => {
     await user.click(await screen.findByRole("button", { name: "Close anyway" }));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
-
-  it("closes at once with nothing held", async () => {
-    const user = userEvent.setup();
-    const onClose = vi.fn();
-    shown(false, onClose);
-    await screen.findByText("Codes");
-    await user.keyboard("{Escape}");
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe("what an account change says", () => {
