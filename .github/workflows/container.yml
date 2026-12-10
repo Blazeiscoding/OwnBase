@@ -15,6 +15,9 @@ on:
       - "packages/protocol/**"
       - "packages/client-core/**"
       - "packages/ui/**"
+      # The server bundles @ownbase/ee; ee/cloud is not in the image.
+      - "ee/**"
+      - "!ee/cloud/**"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - "package.json"
