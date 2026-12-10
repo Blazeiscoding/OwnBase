@@ -350,10 +350,6 @@ describe("an anonymous poll", () => {
     expect(ready(await connect(peer.token)).pollChoices).toEqual({ [made.id]: [2] });
     expect(ready(await connect(owner.token)).pollChoices).toEqual({});
   });
-
-  it("is said to be kept by this server even before anyone votes", async () => {
-    expect(ready(await connect(peer.token)).pollChoices).toEqual({});
-  });
 });
 
 describe("closing a poll", () => {

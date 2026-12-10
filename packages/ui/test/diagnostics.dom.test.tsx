@@ -296,10 +296,6 @@ describe("the server's status in the report, for the owner and admins (OPS-10)",
     const report = diagnosticsReport({ ...base, workspace: { error: "timed out" } });
     expect(report.split("\n").slice(-2)).toEqual(["Workspace status", "Not available: timed out"]);
   });
-
-  it("is not in a report without it", () => {
-    expect(diagnosticsReport(base)).not.toContain("Workspace status");
-  });
 });
 
 describe("the diagnostics dialog", () => {

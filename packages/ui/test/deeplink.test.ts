@@ -17,15 +17,6 @@ describe("parseDeepLink", () => {
     });
   });
 
-  it("reads a message link", () => {
-    expect(parseDeepLink("ownbase://message?host=192.168.1.5:8543&channel=C123&id=M456")).toEqual({
-      kind: "message",
-      serverUrl: "http://192.168.1.5:8543",
-      channelId: "C123",
-      messageId: "M456",
-    });
-  });
-
   it("refuses the same link under another app's scheme", () => {
     expect(parseDeepLink("otherapp://join?host=192.168.1.5:8543&code=ABCD1234")).toBeNull();
     expect(

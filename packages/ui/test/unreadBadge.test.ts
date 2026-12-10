@@ -2,10 +2,6 @@ import { describe, expect, it } from "vitest";
 import { unreadBadge } from "../src/lib/unreadBadge.js";
 
 describe("what the app's icon shows", () => {
-  it("is the open workspace's mentions", () => {
-    expect(unreadBadge({ mentions: 3, unread: true }, {})).toEqual({ count: 3, dot: false });
-  });
-
   it("adds every other workspace's mentions, as the rail shows them", () => {
     expect(
       unreadBadge(

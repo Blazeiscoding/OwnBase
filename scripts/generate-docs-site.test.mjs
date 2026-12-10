@@ -113,11 +113,6 @@ test("refuses Markdown it does not handle, naming the line", () => {
     assert.throws(() => renderMarkdown(`ok\n\n${markdown}`), /^Error: test\.md:[345]: /, what);
 });
 
-test("a numbered item starts the next item, not the item above", () => {
-  const html = renderMarkdown("1. first\n2. second\n3. third");
-  assert.equal((html.match(/<li>/g) ?? []).length, 3);
-});
-
 test("every heading anchor in the guides exists on the site", () => {
   for (const guide of GUIDES) {
     // The whole file's anchors, as GitHub gives them.

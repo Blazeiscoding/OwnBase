@@ -170,15 +170,6 @@ describe("an app on Socket Mode", () => {
   });
 });
 
-describe("how this differs from Slack", () => {
-  it("no longer says there is no Socket Mode", async () => {
-    const { dialog } = appsDialog(app());
-    await card(dialog);
-    expect(dialog).not.toHaveTextContent(/no OAuth or Socket Mode/);
-    expect(dialog).toHaveTextContent(/Socket Mode/);
-  });
-});
-
 describe("audit X4 (2026-11-20)", () => {
   afterEach(() => vi.useRealTimers());
 

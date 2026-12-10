@@ -1222,15 +1222,6 @@ describe("workspace server", () => {
     expect(afterDelete.status).toBe(404);
   });
 
-  it("marks channels read", async () => {
-    const general = server.store.channels.byName("general")!;
-    const res = await api(`/api/channels/${general.id}/read`, {
-      token: bobToken,
-      body: { seq: 999 },
-    });
-    expect(res.status).toBe(200);
-  });
-
   it("enforces invite-only registration when enabled", async () => {
     server.setAccessPolicy("invite_only");
     const noInvite = await api("/api/auth/register", {

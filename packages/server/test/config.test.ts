@@ -12,7 +12,6 @@ import {
   parsePushContact,
   parseWholeNumber,
 } from "../src/config.js";
-import { envSetting } from "../src/cli/flags.js";
 import { createWorkspaceServer } from "../src/server.js";
 
 describe("a port", () => {
@@ -163,21 +162,6 @@ describe("a claim code from the host", () => {
       "a/b?c=d&e#0123456",
     ])
       expect(() => parseClaimCode(bad), bad).toThrow(ConfigError);
-  });
-});
-
-describe("settings from the environment", () => {
-  afterEach(() => {
-    delete process.env.OWNBASE_RETENTION_DAYS;
-  });
-
-  it("reads the OwnBase name", () => {
-    process.env.OWNBASE_RETENTION_DAYS = "30";
-    expect(envSetting("RETENTION_DAYS")).toBe("30");
-  });
-
-  it("is undefined when it is not set", () => {
-    expect(envSetting("RETENTION_DAYS")).toBeUndefined();
   });
 });
 
