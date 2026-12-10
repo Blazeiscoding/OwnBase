@@ -1154,6 +1154,40 @@
       "concepts": ["configuration", "CI"]
     },
     {
+      "path": ".github/workflows/cache-cleanup.yml",
+      "plain": "Deletes saved copies on GitHub that no check will use again, so the repository stays under GitHub's storage limit.",
+      "summary": "Runs scripts/clean-caches.mjs when a pull request closes, after cache-saving workflows on main, and daily.",
+      "details": [
+        "Triggered by pull_request_target (closed), which runs main's copy of the workflow with main checked out and never the pull request's code; by workflow_run after Release, Dependency caches and CodeQL on main; by a daily schedule; and by hand. One run at a time. On 2026-12-10 the caches stood at 11.9 GB against GitHub's 10 GB limit, and the first clean-up deleted 211 entries, 8.0 GB."
+      ],
+      "concepts": ["configuration", "CI"]
+    },
+    {
+      "path": "scripts/clean-caches.mjs",
+      "plain": "Works out which of the repository's saved copies on GitHub nothing will use again, and deletes them.",
+      "summary": "Deletes Actions caches of closed pull requests, deleted branches, replaced entries on main and unused BuildKit blobs.",
+      "details": [
+        "plan() is pure and tested: an entry's name is its key without a trailing hash or version pair, and on main only the newest per name stays. BuildKit blobs on main go when last used more than 30 minutes before the newest index-* entry was made. --dry-run lists without deleting; it needs GH_TOKEN and GITHUB_REPOSITORY."
+      ],
+      "concepts": ["tooling", "CI"]
+    },
+    {
+      "path": "scripts/clean-caches.test.mjs",
+      "plain": "Checks the cache clean-up picks the right saved copies to delete.",
+      "summary": "node:test cases for clean-caches.mjs's family() and plan().",
+      "details": ["Run by the checks job in ci.yml."],
+      "concepts": ["tooling regression"]
+    },
+    {
+      "path": "scripts/electron-cache-key.mjs",
+      "plain": "Names the saved copy of Electron's downloads after the Electron and packaging-tool versions, so it is reused until one of them changes.",
+      "summary": "Prints the Electron cache key (system, architecture, electron and app-builder-lib versions from pnpm-lock.yaml) and writes it to $GITHUB_OUTPUT.",
+      "details": [
+        "Used by desktop.yml, which restores the entry, and release.yml, which saves it on main. Keyed on the whole lockfile before, every dependency bump saved another 0.3–1.1 GB copy."
+      ],
+      "concepts": ["tooling", "CI"]
+    },
+    {
       "path": ".github/actions/browsers/action.yml",
       "plain": "Sets up the browsers the automatic browser tests use, from copies saved ahead of time rather than slow downloads.",
       "summary": "Installs Chromium, or WebKit and Firefox, and their Linux packages from caches caches.yml fills.",
@@ -1167,7 +1201,7 @@
       "plain": "Builds the server's Docker package for ordinary PCs and ARM machines and tries it out, the same way for checks and for releases.",
       "summary": "Builds the container image for linux/amd64 and linux/arm64, tests the amd64 one and writes both to an OCI archive.",
       "details": [
-        "Builds amd64 and loads it as ownbase:local for tests/docker-smoke.mjs and tests/docker-reuse.mjs, then both platforms to an OCI archive from the same layer cache, dated by the commit (SOURCE_DATE_EPOCH) so the amd64 image is the one tested; check-archive.mjs proves that and prints the index digest. Pushes nothing. Used by container.yml and release.yml."
+        "Builds amd64 and loads it as ownbase:local for tests/docker-smoke.mjs and tests/docker-reuse.mjs, then both platforms to an OCI archive from the same layer cache, dated by the commit (SOURCE_DATE_EPOCH) so the amd64 image is the one tested; check-archive.mjs proves that and prints the index digest. Pushes nothing. The builds only read the layer cache; with save-cache true (Release on main) a last build exports the dependency stage alone to it. Used by container.yml and release.yml."
       ],
       "concepts": ["configuration", "CI"]
     },

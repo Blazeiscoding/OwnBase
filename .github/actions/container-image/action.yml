@@ -34,11 +34,13 @@ runs:
       id: epoch
       shell: bash
       run: echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
-    # Layers, the dependency stage among them, are kept in this repository's
-    # Actions cache under one scope, so a run whose lockfile is unchanged
-    # reuses them (REV-08). GitHub evicts the oldest past the repository's
-    # cache limit, and a new lockfile replaces the stage rather than adding
-    # to it.
+    # No Actions cache. Its layers were never reused by the next commit's
+    # build: SOURCE_DATE_EPOCH, the commit's time, is part of every step's
+    # cache key, so even `pnpm fetch` with an unchanged lockfile ran again
+    # (release runs of 2026-12-04). Saving it cost about 177 MB of blobs per
+    # build and up to minutes of export. The builds in this job share the
+    # builder's own cache, which is what the second build and the reuse test
+    # use.
     - name: Build for linux/amd64 and load it to test
       uses: docker/build-push-action@v7
       with:
@@ -55,8 +57,6 @@ runs:
         sbom: false
         tags: ownbase:local
         load: true
-        cache-from: type=gha,scope=container-image
-        cache-to: type=gha,scope=container-image,mode=max
     - name: Smoke test
       shell: bash
       run: node tests/docker-smoke.mjs
@@ -92,8 +92,6 @@ runs:
         provenance: false
         sbom: false
         outputs: type=oci,dest=${{ steps.where.outputs.archive }}
-        cache-from: type=gha,scope=container-image
-        cache-to: type=gha,scope=container-image,mode=max
     - name: Check the archive holds the tested image
       id: check
       shell: bash

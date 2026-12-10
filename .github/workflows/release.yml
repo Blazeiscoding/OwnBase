@@ -46,6 +46,7 @@ on:
       - ".github/workflows/release.yml"
       - ".github/actions/**"
       - "scripts/release-*"
+      - "scripts/electron-cache-key.mjs"
 # Releases from main wait their turn rather than cancel one another: a run
 # stopped while publishing could leave a release with half its files. Of the
 # merges that pile up meanwhile, GitHub keeps only the newest waiting, so a
@@ -255,15 +256,23 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - name: Cache Electron and packaging tools
-        uses: actions/cache@v6
+      # Keyed on the Electron and electron-builder versions, not the whole
+      # lockfile, so a dependency bump that leaves both alone keeps the entry.
+      # No restore-keys: an older entry restored here carried its old
+      # downloads into every new one. Desktop's pull request runs restore the
+      # entry saved below and save none; nor does this workflow's own pull
+      # request run.
+      - name: Name the Electron cache
+        id: electron-key
+        run: node scripts/electron-cache-key.mjs
+      - name: Restore Electron and packaging tools
+        id: electron-cache
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/AppData/Local/electron/Cache
             ~/AppData/Local/electron-builder/Cache
-          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: |
-            electron-${{ runner.os }}-${{ runner.arch }}-
+          key: ${{ steps.electron-key.outputs.key }}
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck:automation
       # The release's version is the installed app's own (extraMetadata), set
@@ -273,6 +282,16 @@ jobs:
       - run: pnpm --filter @ownbase/desktop package --win --publish never "-c.extraMetadata.version=$env:OWNBASE_VERSION"
         env:
           OWNBASE_VERSION: ${{ needs.plan.outputs.version }}
+      # Packaging has downloaded everything by now, so the entry is complete
+      # even if a later gate fails.
+      - name: Save Electron and packaging tools
+        if: github.event_name != 'pull_request' && steps.electron-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: ${{ steps.electron-key.outputs.key }}
       - run: node scripts/check-web-bundle.mjs apps/desktop/out/renderer
       - run: node scripts/check-desktop-archive.mjs apps/desktop/release/win-unpacked/resources/app.asar
       - run: node scripts/check-web-precompressed.mjs apps/desktop/release/win-unpacked/resources/web
@@ -336,15 +355,18 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - name: Cache Electron and packaging tools
-        uses: actions/cache@v6
+      # As in the windows job.
+      - name: Name the Electron cache
+        id: electron-key
+        run: node scripts/electron-cache-key.mjs
+      - name: Restore Electron and packaging tools
+        id: electron-cache
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/Library/Caches/electron
             ~/Library/Caches/electron-builder
-          key: electron-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: |
-            electron-${{ runner.os }}-
+          key: ${{ steps.electron-key.outputs.key }}
       - run: pnpm install --frozen-lockfile
       # electron-builder signs nothing in a pull request's build, to keep a
       # certificate out of untrusted code; then the app tested here would not
@@ -354,6 +376,14 @@ jobs:
         env:
           CSC_FOR_PULL_REQUEST: "true"
           OWNBASE_VERSION: ${{ needs.plan.outputs.version }}
+      - name: Save Electron and packaging tools
+        if: github.event_name != 'pull_request' && steps.electron-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+          key: ${{ steps.electron-key.outputs.key }}
       - run: node scripts/check-desktop-archive.mjs apps/desktop/release/mac-universal/OwnBase.app/Contents/Resources/app.asar
       - run: node scripts/check-web-precompressed.mjs apps/desktop/release/mac-universal/OwnBase.app/Contents/Resources/web
       - name: Check the app runs on both kinds of Mac and says why it asks
@@ -398,19 +428,30 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - name: Cache Electron and packaging tools
-        uses: actions/cache@v6
+      # As in the windows job.
+      - name: Name the Electron cache
+        id: electron-key
+        run: node scripts/electron-cache-key.mjs
+      - name: Restore Electron and packaging tools
+        id: electron-cache
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.cache/electron
             ~/.cache/electron-builder
-          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: |
-            electron-${{ runner.os }}-${{ runner.arch }}-
+          key: ${{ steps.electron-key.outputs.key }}
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @ownbase/desktop package --linux --publish never "-c.extraMetadata.version=$OWNBASE_VERSION"
         env:
           OWNBASE_VERSION: ${{ needs.plan.outputs.version }}
+      - name: Save Electron and packaging tools
+        if: github.event_name != 'pull_request' && steps.electron-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cache/electron
+            ~/.cache/electron-builder
+          key: ${{ steps.electron-key.outputs.key }}
       - run: node scripts/check-desktop-archive.mjs apps/desktop/release/linux-unpacked/resources/app.asar
       - run: node scripts/check-web-precompressed.mjs apps/desktop/release/linux-unpacked/resources/web
       # The unpacked app has no AppArmor profile, which Ubuntu 24.04 asks of a
