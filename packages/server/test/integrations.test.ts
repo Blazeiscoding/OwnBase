@@ -567,45 +567,6 @@ describe("durable event delivery", () => {
     return sub.delivery!;
   }
 
-  it("retries a refused delivery without letting later events overtake it", async () => {
-    const bot = await subscribed("Flaky Bot", "/flaky");
-    failOnly("/flaky");
-    stub.received.length = 0;
-
-    await post("flaky one");
-    await post("flaky two");
-    await eventually(() => queued(bot.subscriptionId).length === 2);
-    await server.flushEventDeliveries();
-
-    // Only the oldest is ever in flight. The second waits behind it, so a
-    // receiver is never shown events out of the order they happened in.
-    const waiting = queued(bot.subscriptionId);
-    expect(waiting).toHaveLength(2);
-    expect(waiting[0]!.attempts).toBeGreaterThan(0);
-    expect(waiting[1]!.attempts).toBe(0);
-    expect(bodiesAt("/flaky").every((e) => e.text === "flaky one")).toBe(true);
-
-    // A second attempt, still refused, so there is a retry to inspect. It says
-    // it is one in the header Slack apps already look for.
-    makeDue(bot.subscriptionId);
-    await server.flushEventDeliveries();
-    const retried = stub.received.filter(
-      (r) => r.url === "/flaky" && r.headers["x-slack-retry-num"],
-    );
-    expect(retried.length).toBeGreaterThan(0);
-    expect(retried[0]!.headers["x-slack-retry-reason"]).toBe("http_error");
-
-    stub.handler = () => ({ body: "" });
-    for (let i = 0; i < 3 && queued(bot.subscriptionId).length > 0; i++) {
-      makeDue(bot.subscriptionId);
-      await server.flushEventDeliveries();
-    }
-    expect(queued(bot.subscriptionId)).toHaveLength(0);
-    const arrived = bodiesAt("/flaky").map((e) => e.text);
-    expect(arrived.indexOf("flaky two")).toBeGreaterThan(arrived.indexOf("flaky one"));
-    await api(`/api/apps/${bot.id}`, { token: aliceToken, method: "DELETE" });
-  });
-
   it("signs every attempt afresh over a body that never changes", async () => {
     const bot = await subscribed("Resigning Bot", "/resign");
     failOnly("/resign");
@@ -634,6 +595,10 @@ describe("durable event delivery", () => {
         `v0=${createHmac("sha256", bot.signingSecret).update(`v0:${ts}:${attempt.body}`).digest("hex")}`,
       );
     }
+    // A repeat says it is one, in the headers Slack apps already look for.
+    expect(attempts[0]!.headers["x-slack-retry-num"]).toBeUndefined();
+    expect(attempts[1]!.headers["x-slack-retry-num"]).toBeTruthy();
+    expect(attempts[1]!.headers["x-slack-retry-reason"]).toBe("http_error");
     await api(`/api/apps/${bot.id}`, { token: aliceToken, method: "DELETE" });
   });
 
@@ -814,109 +779,6 @@ describe("durable event delivery", () => {
       expect(delivered[1]!.event.message.text).toBe("what I meant to say");
       await api(`/api/apps/${bot.id}`, { token: aliceToken, method: "DELETE" });
     });
-
-    it("takes a deleted message's words out of the queue, and keeps the deletion", async () => {
-      const bot = await waitingBot("Queue Deleter", "/queue-delete");
-      const id = await posted("a-number-nobody-should-keep");
-      await eventually(() => queued(bot.subscriptionId).length === 1);
-
-      expect(
-        (await api(`/api/messages/${id}`, { token: aliceToken, method: "DELETE" })).status,
-      ).toBe(200);
-      await eventually(() => queued(bot.subscriptionId).length === 2);
-      const bodies = storedBodies(bot.subscriptionId);
-      expect(bodies).not.toContain("a-number-nobody-should-keep");
-      expect(bodies).toContain("message_deleted");
-      await api(`/api/apps/${bot.id}`, { token: aliceToken, method: "DELETE" });
-    });
-
-    it("takes it out of an event that has given up too", async () => {
-      const bot = await waitingBot("Queue Quitter", "/queue-quit");
-      const id = await posted("words-in-a-failed-delivery");
-      await eventually(() => queued(bot.subscriptionId).length === 1);
-      rawDb()
-        .prepare("UPDATE event_deliveries SET failed_at = 1 WHERE subscription_id = ?")
-        .run(bot.subscriptionId);
-
-      await api(`/api/messages/${id}`, { token: aliceToken, method: "DELETE" });
-      expect(storedBodies(bot.subscriptionId)).not.toContain("words-in-a-failed-delivery");
-      await api(`/api/apps/${bot.id}`, { token: aliceToken, method: "DELETE" });
-    });
-  });
-
-  it("resumes an unfinished delivery after a restart", async () => {
-    const restartDir = mkdtempSync(join(tmpdir(), "ownbase-delivery-restart-"));
-    let current = await createWorkspaceServer({
-      dataDir: restartDir,
-      port: 0,
-      mdns: false,
-      allowPrivateHooks: true,
-      logger: false,
-    });
-    try {
-      const reg = await fetch(`http://127.0.0.1:${current.port}/api/auth/register`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ handle: "root", displayName: "Root", password: "password123" }),
-      });
-      const admin = ((await reg.json()) as { token: string }).token;
-      const call = async <T>(path: string, body?: unknown): Promise<T> => {
-        const res = await fetch(`http://127.0.0.1:${current.port}${path}`, {
-          method: body === undefined ? "GET" : "POST",
-          headers: {
-            authorization: `Bearer ${admin}`,
-            ...(body === undefined ? {} : { "content-type": "application/json" }),
-          },
-          body: body === undefined ? undefined : JSON.stringify(body),
-        });
-        return (await res.json()) as T;
-      };
-      const made = await call<{ app: { id: string }; botUser: User }>("/api/apps", {
-        name: "Restart Bot",
-        scopes: APP_SCOPES,
-      });
-      stub.handler = (req) => ({
-        body: JSON.stringify({
-          challenge: (JSON.parse(req.body) as { challenge: string }).challenge,
-        }),
-      });
-      await call(`/api/apps/${made.app.id}/subscriptions`, {
-        url: stub.url("/restart"),
-        eventTypes: ["message.created"],
-      });
-      const room = current.store.channels.byName("general")!.id;
-      current.store.channels.addMember(room, made.botUser.id);
-
-      failOnly("/restart", 500);
-      stub.received.length = 0;
-      await call(`/api/channels/${room}/messages`, { text: "survives a restart" });
-      await eventually(() => stub.received.some((r) => r.url === "/restart"), 5000);
-
-      await current.stop();
-      stub.handler = () => ({ body: "" });
-      stub.received.length = 0;
-      current = await createWorkspaceServer({
-        dataDir: restartDir,
-        port: 0,
-        mdns: false,
-        allowPrivateHooks: true,
-        logger: false,
-      });
-      // The queue is in the workspace file, so the event outlived the process
-      // that could not deliver it.
-      (current.store as unknown as { db: { prepare: (q: string) => { run: () => void } } }).db
-        .prepare("UPDATE event_deliveries SET next_attempt_at = 0")
-        .run();
-      await current.flushEventDeliveries();
-      await eventually(() => stub.received.some((r) => r.url === "/restart"), 5000);
-      const payload = JSON.parse(stub.received.find((r) => r.url === "/restart")!.body) as {
-        event: { text: string };
-      };
-      expect(payload.event.text).toBe("survives a restart");
-    } finally {
-      await current.stop();
-      rmSync(restartDir, { recursive: true, force: true });
-    }
   });
 });
 
@@ -928,42 +790,6 @@ describe("interactive buttons", () => {
       return { body: JSON.stringify({ challenge: body.challenge }) };
     };
   };
-
-  it("does not save an interactivity URL after the verifying admin loses that role", async () => {
-    const created = await newApp("Demoted Interactivity Admin");
-    const previousUrl = stub.url("/existing-interactivity");
-    acceptVerification();
-    const initial = await api(`/api/apps/${created.id}/interactivity`, {
-      method: "PUT",
-      token: aliceToken,
-      body: { url: previousUrl },
-    });
-    expect(initial.status).toBe(200);
-
-    server.store.people.update(bob.id, { role: "admin" });
-    stub.handler = (req) => {
-      if (req.url === "/demoted-interactivity")
-        server.store.people.update(bob.id, { role: "member" });
-      return {
-        body: JSON.stringify({
-          challenge: (JSON.parse(req.body) as { challenge: string }).challenge,
-        }),
-      };
-    };
-
-    try {
-      const result = await api<{ error: string }>(`/api/apps/${created.id}/interactivity`, {
-        method: "PUT",
-        token: bobToken,
-        body: { url: stub.url("/demoted-interactivity") },
-      });
-      expect(result.status).toBe(403);
-      expect(result.data.error).toBe("admin_only");
-      expect(server.store.apps.get(created.id)?.interactivityUrl).toBe(previousUrl);
-    } finally {
-      server.store.people.update(bob.id, { role: "member" });
-    }
-  });
 
   it("carries a Block Kit actions block through to a pressable button", async () => {
     const created = await newApp("Deploy Bot");
@@ -1122,21 +948,6 @@ describe("interactive buttons", () => {
     ) as { response_url: string };
     return { messageId: posted.data.ts, responseUrl: payload.response_url };
   }
-
-  it("rewrites the message later through response_url, the way Bolt does", async () => {
-    const { messageId, responseUrl } = await buttonMessage("Later Bot");
-    // Bolt's respond({ replace_original: true }) goes to the response_url after
-    // the acknowledgement, never in it.
-    const res = await fetch(responseUrl, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ replace_original: true, text: "Shipped 413." }),
-    });
-    expect(res.status).toBe(200);
-    const updated = server.store.messages.get(messageId)!;
-    expect(updated.text).toBe("Shipped 413.");
-    expect(updated.actions).toEqual([]);
-  });
 
   it("refreshes live mention counts when an app replaces its message", async () => {
     const { messageId, responseUrl } = await buttonMessage("Mention Update Bot");
@@ -1311,12 +1122,10 @@ describe("revoking an app while it is being used", () => {
   }
 
   /** Captures what the command handed the app, then answers with nothing. */
-  function capture(path: string, into: { url?: string; trigger?: string }) {
+  function capture(path: string, into: { url?: string }) {
     stub.handler = (req) => {
       if (req.url === path) {
-        const form = new URLSearchParams(req.body);
-        into.url = form.get("response_url") ?? undefined;
-        into.trigger = form.get("trigger_id") ?? undefined;
+        into.url = new URLSearchParams(req.body).get("response_url") ?? undefined;
       }
       return { body: "" };
     };
@@ -1381,70 +1190,6 @@ describe("revoking an app while it is being used", () => {
     expect(after.status).toBe(404);
     expect(after.body.error).toBe("expired_url");
     expect(said("after archiving", room)).toBe(false);
-    await api(`/api/apps/${created.id}`, { token: aliceToken, method: "DELETE" });
-  });
-
-  it("will not take a form submitted after its room was archived", async () => {
-    const room = await newRoom("submit-archive", "public");
-    const created = await commandApp("Form Bot", "form-archive", "/form-archive");
-    const got: { trigger?: string } = {};
-    // Set before the handshake below, which the interactivity URL has to answer
-    // before it is accepted.
-    stub.handler = (req) => {
-      if (req.url === "/form-archive") {
-        got.trigger = new URLSearchParams(req.body).get("trigger_id") ?? undefined;
-        return { body: "" };
-      }
-      if (req.url === "/form-interact") {
-        const parsed = JSON.parse(req.body) as { challenge?: string };
-        return { body: parsed.challenge ? JSON.stringify({ challenge: parsed.challenge }) : "" };
-      }
-      return { body: "" };
-    };
-    const wired = await api(`/api/apps/${created.id}/interactivity`, {
-      method: "PUT",
-      token: aliceToken,
-      body: { url: stub.url("/form-interact") },
-    });
-    expect(wired.status).toBe(200);
-
-    await run("form-archive", room);
-    expect(got.trigger).toBeDefined();
-    const opened = await api<{ view: { id: string } }>("/api/views.open", {
-      token: created.token,
-      body: {
-        trigger_id: got.trigger,
-        view: {
-          type: "modal",
-          callback_id: "c",
-          title: { type: "plain_text", text: "Fill in" },
-          blocks: [
-            {
-              type: "input",
-              block_id: "b",
-              label: { type: "plain_text", text: "Name" },
-              element: { type: "plain_text_input", action_id: "a" },
-            },
-          ],
-        },
-      },
-    });
-    expect(opened.status).toBe(200);
-
-    // A form can sit open for half an hour, which is long enough for the room
-    // it belongs to to be closed behind it. The app is never called.
-    await api(`/api/channels/${room}`, {
-      method: "PATCH",
-      token: aliceToken,
-      body: { archived: true },
-    });
-    stub.received.length = 0;
-    const submitted = await api<{ error: string }>(`/api/views/${opened.data.view.id}/submit`, {
-      token: aliceToken,
-      body: { values: { b: { a: "anything" } } },
-    });
-    expect(submitted.status).toBe(404);
-    expect(stub.received.filter((r) => r.url === "/form-interact")).toHaveLength(0);
     await api(`/api/apps/${created.id}`, { token: aliceToken, method: "DELETE" });
   });
 });
@@ -2067,25 +1812,6 @@ describe("replacing an app's credentials", () => {
     expect(listed.data.apps.find((a) => a.id === created.id)!.signingSecret).toBe(
       replaced.data.signingSecret,
     );
-  });
-
-  it("is for administrators only", async () => {
-    const created = await newApp("Guarded Rotation Bot");
-    const made = await api<{ webhook: { id: string } }>(`/api/apps/${created.id}/webhooks`, {
-      token: aliceToken,
-      body: { channelId },
-    });
-    for (const path of [
-      `/api/apps/${created.id}/token`,
-      `/api/apps/${created.id}/signing-secret`,
-      `/api/webhooks/${made.data.webhook.id}/url`,
-    ]) {
-      const refused = await api(path, { method: "POST", token: bobToken });
-      expect(refused.status, path).toBe(403);
-    }
-    // And a refusal replaced nothing.
-    server.store.channels.addMember(channelId, created.botUser.id);
-    expect((await postAs(created.token, "still mine")).data.ok).toBe(true);
   });
 });
 

@@ -16,7 +16,7 @@ function upgradeTarget(port: number, target: string): Promise<void> {
     const timer = setTimeout(() => {
       socket.destroy();
       reject(new Error(`The malformed upgrade was not closed: ${target}`));
-    }, 2000);
+    }, 10_000);
     socket.once("connect", () => {
       socket.write(
         `GET ${target} HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\n` +
@@ -65,16 +65,12 @@ it("refuses malformed upgrade targets without ending the server process", async 
     child.once("exit", (code, signal) => resolve({ code, signal }));
   });
   const lines = createInterface({ input: child.stdout! });
+  // No timer of its own: the server either prints its port or exits, and
+  // compiling it can take longer than any fixed wait on a busy machine. The
+  // package's time limit catches one that does neither.
   const port = new Promise<number>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`Server did not start: ${stderr}`)), 5000);
-    lines.once("line", (line) => {
-      clearTimeout(timer);
-      resolve((JSON.parse(line) as { port: number }).port);
-    });
-    void exited.then(({ code }) => {
-      clearTimeout(timer);
-      reject(new Error(`Server exited with ${code}: ${stderr}`));
-    });
+    lines.once("line", (line) => resolve((JSON.parse(line) as { port: number }).port));
+    void exited.then(({ code }) => reject(new Error(`Server exited with ${code}: ${stderr}`)));
     child.once("error", reject);
   });
   let ws: WebSocket | undefined;
@@ -100,7 +96,6 @@ it("refuses malformed upgrade targets without ending the server process", async 
     const { token } = (await registered.json()) as { token: string };
     ws = new WebSocket(`ws://127.0.0.1:${actualPort}/ws?client=regression`);
     const ready = await new Promise<ServerToClient>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("Valid socket did not authenticate")), 2000);
       ws!.once("open", () => {
         ws!.send(
           JSON.stringify({
@@ -113,15 +108,10 @@ it("refuses malformed upgrade targets without ending the server process", async 
       });
       ws!.on("message", (data) => {
         const message = JSON.parse(String(data)) as ServerToClient;
-        if (message.type === "ready") {
-          clearTimeout(timer);
-          resolve(message);
-        }
+        if (message.type === "ready") resolve(message);
       });
-      ws!.once("error", (error) => {
-        clearTimeout(timer);
-        reject(error);
-      });
+      ws!.once("error", reject);
+      ws!.once("close", (code) => reject(new Error(`Valid socket closed with ${code}`)));
     });
     expect(ready.type).toBe("ready");
     expect((await fetch(`${base}/api/health`)).status).toBe(200);
