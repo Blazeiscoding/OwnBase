@@ -214,10 +214,11 @@ export function registerEmail(ctx: ServerContext) {
 
   route(endpoints.resetPasswordWithLink, async ({ req, body }) => {
     requireMail();
-    ration("authByAddress", network.callerAddress(req));
+    const from = network.callerAddress(req);
+    ration("authByAddress", from);
     const tokenHash = hashToken(body.token);
     if (!store.email.peekLink(tokenHash, "reset")) throw linkGone();
-    const credentials = await hashPassword(body.password);
+    const credentials = await hashPassword(body.password, undefined, from);
     // Hashing yields: the link is taken in the write that uses it, once.
     const { handle, revoked } = store.transaction(() => {
       const account = resetAccount(store.email.takeLink(tokenHash, "reset"));

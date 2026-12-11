@@ -2248,6 +2248,10 @@ keyed on the account rather than the address: an office reaches this server from
 a single NAT address, and everyone in it must not be sharing one person's
 allowance. Only the two limits that have no account yet — sign-in attempts and
 opening a socket — are keyed on the address, and both are deliberately loose.
+An IPv6 address is keyed on its /64, because one machine can use any address
+in its /64: everyone behind one IPv6 prefix, such as a household or an office,
+shares an allowance, as everyone behind one IPv4 NAT address already does. An
+IPv4 address written as IPv6 (`::ffff:203.0.113.7`) counts as the IPv4 address.
 
 Behind a reverse proxy on the same machine, every request arrives from
 `127.0.0.1`. With `--trust-proxy`, the address is instead the last entry of
@@ -2263,6 +2267,15 @@ the handle has spent, so someone who knows their own password never meets this
 however often they sign in or change it. A refused request answers `429` with a
 `Retry-After` telling the client when to come back, and nothing is charged for a
 refusal, so a client that retries too eagerly does not push its own recovery out.
+
+Checking or storing a password takes 64 MiB and a fraction of a second at the
+default cost, so the server does two at a time. Others wait in a line of up to
+16 for at most five seconds, then get `429 auth_busy`. One address has one
+running and one waiting at most, and anything more from it is refused at once,
+so a single source cannot keep everyone else from signing in. A registration
+that would be refused anyway (a taken handle, a wrong claim code, or a missing or
+used-up invite on an invite-only workspace) is refused before the password is
+hashed. People already signed in are not affected by any of this.
 
 Incoming webhooks have no account behind them, so each webhook has an allowance
 of its own (a burst of 30, then one a second) rather than spending a person's or

@@ -1,8 +1,9 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import * as auth from "../src/auth.js";
 
 /**
  * A claim code the host gives (P7): OwnBase's hosting sends the owner a link
@@ -11,6 +12,7 @@ import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 const servers: WorkspaceServer[] = [];
 const folders: string[] = [];
 afterEach(async () => {
+  vi.restoreAllMocks();
   for (const server of servers.splice(0)) await server.stop();
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
@@ -52,7 +54,10 @@ describe("a claim code the host gives", () => {
   it("is the one the workspace asks for", async () => {
     const server = await start(":memory:", "given-claim-code-0123456789");
     expect(server.claimCode).toBe("given-claim-code-0123456789");
+    // A wrong code is refused before the password is hashed, which is the costly part.
+    const hashing = vi.spyOn(auth, "hashPassword");
     expect((await register(server, "stranger", "another-code-0123456789")).status).toBe(403);
+    expect(hashing).not.toHaveBeenCalled();
     const owner = await register(server, "owner", "given-claim-code-0123456789");
     expect(owner.status).toBe(201);
     expect(owner.body.user.role).toBe("owner");

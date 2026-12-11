@@ -112,10 +112,11 @@ export function passwordRules(ctx: ServerContext) {
     userId: ID,
     current: { passwordHash: string; salt: string },
     password: string,
+    from?: string,
   ): Promise<{ passwordHash: string; salt: string }> => {
     if (!needsRehash(current.passwordHash)) return current;
     try {
-      const next = await hashPassword(password);
+      const next = await hashPassword(password, undefined, from);
       if (store.accounts.rehashPassword(userId, current, next))
         return { passwordHash: next.hash, salt: next.salt };
     } catch {
@@ -215,31 +216,58 @@ export function registerAccounts(
     return token;
   };
 
+  /**
+   * The refusals a registration meets before any invite is used, in the order
+   * it meets them. Each says no more than its own answer already does.
+   */
+  const refuseRegistration = (
+    req: FastifyRequest,
+    body: { handle: string; claimCode?: string },
+    isFirstUser: boolean,
+  ): void => {
+    if (store.people.handleTaken(body.handle)) {
+      throw new HttpError(409, "handle_taken");
+    }
+
+    if (isFirstUser) {
+      const expected = settings.get("claimCode");
+      if (expected && !network.isLocalRequest(req) && body.claimCode !== expected) {
+        throw new HttpError(
+          403,
+          "claim_required",
+          "This workspace has no owner yet. Enter the claim code its host showed when it started.",
+        );
+      }
+    }
+
+    if (!isFirstUser && singleSignOnRequired()) throw ssoRequired("makes new accounts");
+  };
+  const inviteRequired = () =>
+    new HttpError(403, "invite_required", "This workspace needs a valid invite code to join.");
+
   route(endpoints.register, async ({ req, body }) => {
-    ration("authByAddress", network.callerAddress(req));
+    const from = network.callerAddress(req);
+    ration("authByAddress", from);
     ration("authByHandle", body.handle.toLowerCase());
-    const credentials = await hashPassword(body.password);
+    // Refused before hashing, which is the costly part, so a registration
+    // that cannot succeed costs this machine nothing. Checked again below,
+    // since any of it may change while the password hashes.
+    {
+      const isFirstUser = store.people.count() === 0;
+      refuseRegistration(req, body, isFirstUser);
+      if (
+        !isFirstUser &&
+        settings.get("accessPolicy") === "invite_only" &&
+        !(body.inviteCode && store.accounts.getInvite(body.inviteCode)?.status === "active")
+      )
+        throw inviteRequired();
+    }
+    const credentials = await hashPassword(body.password, undefined, from);
     // Everything after hashing is synchronous: concurrent registrations cannot
     // both become owner or consume the same final invitation use.
     const { token, user } = mutate((emit) => {
       const isFirstUser = store.people.count() === 0;
-
-      if (store.people.handleTaken(body.handle)) {
-        throw new HttpError(409, "handle_taken");
-      }
-
-      if (isFirstUser) {
-        const expected = settings.get("claimCode");
-        if (expected && !network.isLocalRequest(req) && body.claimCode !== expected) {
-          throw new HttpError(
-            403,
-            "claim_required",
-            "This workspace has no owner yet. Enter the claim code its host showed when it started.",
-          );
-        }
-      }
-
-      if (!isFirstUser && singleSignOnRequired()) throw ssoRequired("makes new accounts");
+      refuseRegistration(req, body, isFirstUser);
 
       // A mailed invite is used up wherever it is used: it carries an address.
       const mailedTo =
@@ -248,12 +276,7 @@ export function registerAccounts(
       if (!isFirstUser && (settings.get("accessPolicy") === "invite_only" || mailedTo)) {
         const used = !!body.inviteCode && store.accounts.consumeInvite(body.inviteCode);
         if (used) invitedAddress = mailedTo;
-        else if (settings.get("accessPolicy") === "invite_only")
-          throw new HttpError(
-            403,
-            "invite_required",
-            "This workspace needs a valid invite code to join.",
-          );
+        else if (settings.get("accessPolicy") === "invite_only") throw inviteRequired();
       }
       const account = {
         handle: body.handle,
@@ -317,18 +340,24 @@ export function registerAccounts(
 
   route(endpoints.createAccountFromGuest, async ({ req, user: me, body }) => {
     if (me.role !== "guest") throw new HttpError(400, "not_a_guest");
-    ration("authByAddress", network.callerAddress(req));
+    const from = network.callerAddress(req);
+    ration("authByAddress", from);
     ration("authByHandle", body.handle.toLowerCase());
-    const credentials = await hashPassword(body.password);
+    const refuseConversion = () => {
+      if (settings.get("accessPolicy") === "invite_only")
+        throw new HttpError(403, "invite_required", "This workspace needs an invite to join.");
+      if (singleSignOnRequired()) throw ssoRequired("makes new accounts");
+      if (store.people.handleTaken(body.handle)) throw new HttpError(409, "handle_taken");
+    };
+    // Before hashing, so a refusal costs nothing; again after, as it yields.
+    refuseConversion();
+    const credentials = await hashPassword(body.password, undefined, from);
     const { token, user, revoked } = mutate((emit) => {
       // Hashing yields: the guest may have been signed out meanwhile.
       const current = requireUser(req);
       if (current.id !== me.id || current.role !== "guest")
         throw new HttpError(409, "credentials_changed");
-      if (settings.get("accessPolicy") === "invite_only")
-        throw new HttpError(403, "invite_required", "This workspace needs an invite to join.");
-      if (singleSignOnRequired()) throw ssoRequired("makes new accounts");
-      if (store.people.handleTaken(body.handle)) throw new HttpError(409, "handle_taken");
+      refuseConversion();
       const user = store.accounts.convertGuest(
         me.id,
         body.handle,
@@ -351,7 +380,8 @@ export function registerAccounts(
   route(endpoints.login, async ({ req, body }) => {
     // Keyed on the handle as well as the address: an account is worth
     // protecting from many machines, and an address from many accounts.
-    ration("authByAddress", network.callerAddress(req));
+    const from = network.callerAddress(req);
+    ration("authByAddress", from);
     ration("authByHandle", body.handle.toLowerCase());
     const auth = store.people.authByHandle(body.handle);
     // A guest has no password: it resumes its session or joins again. Without
@@ -359,10 +389,10 @@ export function registerAccounts(
     // the refusal takes does not say whether the handle exists.
     const valid =
       auth && auth.role !== "guest"
-        ? await verifyPassword(body.password, auth.salt, auth.passwordHash)
-        : await verifyNoPassword(body.password);
+        ? await verifyPassword(body.password, auth.salt, auth.passwordHash, from)
+        : await verifyNoPassword(body.password, from);
     // Before the check below, which then also catches a change made while it hashed.
-    const proven = auth && valid ? await upgradeHash(auth.id, auth, body.password) : null;
+    const proven = auth && valid ? await upgradeHash(auth.id, auth, body.password, from) : null;
     const latest = auth ? store.people.authByHandle(auth.handle) : null;
     if (
       !auth ||

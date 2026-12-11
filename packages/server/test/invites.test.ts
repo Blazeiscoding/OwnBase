@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Writable } from "node:stream";
 import type { Invite } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import * as auth from "../src/auth.js";
 
 let server: WorkspaceServer;
 let base: string;
@@ -66,7 +67,10 @@ async function allowInviting(id: string, canInvite: boolean) {
   expect(res.status).toBe(200);
 }
 
-afterEach(() => server.stop());
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await server.stop();
+});
 
 describe("the invites someone can see", () => {
   it("are only their own, for a member", async () => {
@@ -94,6 +98,17 @@ describe("revoking an invite", () => {
     const refused = await register("stranger", leaked.code);
     expect(refused.status).toBe(403);
     expect(refused.data.error).toBe("invite_required");
+  });
+
+  it("refuses it before hashing the password, so a junk registration costs nothing", async () => {
+    const leaked = await invite(owner.token);
+    await call(`/api/invites/${leaked.code}`, owner.token, "DELETE");
+    const hashing = vi.spyOn(auth, "hashPassword");
+    for (const code of [leaked.code, "NOSUCHCODE", undefined]) {
+      const refused = await register("stranger", code);
+      expect(refused).toMatchObject({ status: 403, data: { error: "invite_required" } });
+    }
+    expect(hashing).not.toHaveBeenCalled();
   });
 
   it("is not something one member can do to another's, and does not confirm it exists", async () => {
