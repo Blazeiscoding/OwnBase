@@ -1,4 +1,4 @@
-import { createStore, type StoreApi } from "zustand/vanilla";
+import { createBatchingStore, type BatchingStore } from "./batchingStore.js";
 import {
   PROTOCOL_VERSION,
   SOCKET_CLOSE,
@@ -87,10 +87,14 @@ const TYPING_SAY_EVERY_MS = 3000;
 
 /**
  * A live connection to one workspace server: typed REST + resilient WebSocket
- * + a Zustand store holding the local replica the UI renders from.
+ * + a store holding the local replica the UI renders from.
  */
 export class WorkspaceClient {
-  readonly store: StoreApi<WorkspaceState>;
+  /**
+   * Holds its listeners while a reconnect replays what was missed, so a
+   * replay of up to 2000 events reaches the UI as one change, not 2000.
+   */
+  readonly store: BatchingStore<WorkspaceState>;
   /**
    * The server's REST API, for this client's own use and for tests that stand
    * in for the server. Everything else asks the client, so the store hears.
@@ -150,7 +154,7 @@ export class WorkspaceClient {
     this.files = new FileCache(this.api, undefined, (fileId) => this.fileOwner(fileId));
     this.avatars = new AvatarCache((userId, version) => this.api.fetchAvatar(userId, version));
     this.emojiPictures = new AvatarCache((id) => this.api.fetchCustomEmoji(id));
-    this.store = createStore<WorkspaceState>(() => ({ ...initialState }));
+    this.store = createBatchingStore<WorkspaceState>(() => ({ ...initialState }));
     this.account = new AccountActions(this.api);
     this.admin = new AdminActions(this.api, (users) =>
       users.forEach((user) => this.keepUser(user)),
@@ -258,6 +262,7 @@ export class WorkspaceClient {
     this.typingSweep = null;
     this.ws?.close();
     this.ws = null;
+    this.store.endBatch();
     for (const p of this.state.pending) {
       for (const a of p.attachments) if (a.previewUrl) URL.revokeObjectURL(a.previewUrl);
     }
@@ -278,6 +283,8 @@ export class WorkspaceClient {
     const wsUrl = this.baseUrl.replace(/^http/, "ws") + "/ws";
     const ws = new WebSocket(wsUrl);
     this.ws = ws;
+    // A replay the last socket left unfinished holds no listeners on this one.
+    this.store.endBatch();
 
     ws.onopen = () => {
       ws.send(
@@ -309,6 +316,8 @@ export class WorkspaceClient {
     ws.onclose = (event) => {
       if (this.ws !== ws) return;
       this.ws = null;
+      // A replay cut short ends here: what it applied is told now.
+      this.store.endBatch();
       const refusal = SOCKET_REFUSALS.find((r) => SOCKET_CLOSE[r] === event.code);
       if (refusal) this.store.setState({ status: refusal });
       // A refusal lasts until somebody does something, so reconnecting would be
@@ -340,6 +349,7 @@ export class WorkspaceClient {
    */
   private recoverFrom(ws: WebSocket, msg: ServerToClient, error: unknown): void {
     console.error("Could not apply the server's %s message.", msg.type, error);
+    this.store.endBatch();
     if (msg.type !== "event") return;
     this.wantsSnapshot = true;
     ws.close(1000, "resync");
@@ -348,6 +358,9 @@ export class WorkspaceClient {
   private handleServerMessage(msg: ServerToClient): void {
     switch (msg.type) {
       case "ready":
+        // What was missed follows this snapshot, one event a frame, until
+        // `synced`. Listeners hear the snapshot and the replay once, then.
+        this.store.beginBatch();
         this.wantsSnapshot = false;
         this.applyReady(msg);
         this.afterReady(msg);
@@ -355,6 +368,7 @@ export class WorkspaceClient {
         break;
       case "synced":
         this.store.setState((s) => ({ lastSeq: Math.max(s.lastSeq, msg.seq), status: "online" }));
+        this.store.endBatch();
         this.readMarks.flushReads();
         this.sender.retryLostSends();
         break;
@@ -365,6 +379,7 @@ export class WorkspaceClient {
         this.applyEphemeral(msg.event);
         break;
       case "error":
+        this.store.endBatch();
         if (msg.code === "protocol_mismatch")
           this.store.setState({
             status: "protocol_mismatch",
