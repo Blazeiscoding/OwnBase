@@ -7,6 +7,8 @@ export function isApple(): boolean {
   if (typeof navigator === "undefined") return false;
   const platform =
     (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform ??
+    // userAgentData is Chromium-only; Safari and Firefox name the platform only here.
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- no other source on those browsers
     navigator.platform ??
     "";
   return /mac|iphone|ipad|ipod/i.test(platform);

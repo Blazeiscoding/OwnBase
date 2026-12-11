@@ -68,6 +68,8 @@ export function wasCopied(text: string): boolean {
   return false;
 }
 
+/* eslint-disable @typescript-eslint/no-deprecated -- copying a selection is the only way to copy
+   where the Clipboard API is missing (plain http) or refuses; see writeClipboard. */
 function copySelection(text: string): boolean {
   if (typeof document.execCommand !== "function") return false;
   const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -94,3 +96,4 @@ function copySelection(text: string): boolean {
     previous?.focus({ preventScroll: true });
   }
 }
+/* eslint-enable @typescript-eslint/no-deprecated */

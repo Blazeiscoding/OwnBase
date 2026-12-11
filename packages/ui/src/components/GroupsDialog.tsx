@@ -509,7 +509,7 @@ function GroupForm({
     onDone(null);
   }
 
-  async function submit(event: React.FormEvent) {
+  async function submit(event: React.SubmitEvent) {
     event.preventDefault();
     if (busy) return;
     setTried(true);

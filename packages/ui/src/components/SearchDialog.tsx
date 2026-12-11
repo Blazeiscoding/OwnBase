@@ -476,7 +476,7 @@ export function SearchDialog(props: {
     });
   }
 
-  function run(e: React.FormEvent) {
+  function run(e: React.SubmitEvent) {
     e.preventDefault();
     // Enter takes every modifier left in the field, finished or not.
     const taken = takeFilters(text, field.current?.selectionStart ?? text.length, true);

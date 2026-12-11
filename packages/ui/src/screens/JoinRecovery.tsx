@@ -33,7 +33,7 @@ export function ForgotPasswordForm(props: { url: string; onBack: () => void }) {
     [],
   );
 
-  async function submit(event: React.FormEvent) {
+  async function submit(event: React.SubmitEvent) {
     event.preventDefault();
     const typed = email.trim();
     if (!isEmailAddress(typed)) {
@@ -141,7 +141,7 @@ export function NewPasswordForm(props: {
     };
   }, [props.url, props.token]);
 
-  async function submit(event: React.FormEvent) {
+  async function submit(event: React.SubmitEvent) {
     event.preventDefault();
     if (password.length < PASSWORD_MIN) {
       setError(`Use at least ${PASSWORD_MIN} characters.`);

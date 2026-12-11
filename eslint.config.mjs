@@ -58,6 +58,9 @@ export default defineConfig(
       "@typescript-eslint/no-floating-promises": "error",
       "@typescript-eslint/no-misused-promises": "error",
       "@typescript-eslint/await-thenable": "error",
+      // Deprecated React, DOM, zod and Electron APIs show up when they are
+      // written, not when a major release removes them.
+      "@typescript-eslint/no-deprecated": "error",
       // A default branch is a decision about the cases it takes, so only a
       // switch with neither a default nor every case is reported.
       "@typescript-eslint/switch-exhaustiveness-check": [

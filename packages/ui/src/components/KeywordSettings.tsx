@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type SubmitEvent } from "react";
 import { keywordKey, KEYWORD_LENGTH_MAX, KEYWORDS_MAX } from "@ownbase/protocol";
 import { useClient, useWorkspace } from "../context.js";
 import { settingMark } from "../lib/accountSections.js";
@@ -60,7 +60,7 @@ export function KeywordSettings() {
     return fresh;
   }
 
-  async function add(event: FormEvent) {
+  async function add(event: SubmitEvent) {
     event.preventDefault();
     if (saving) return;
     const typed = draft

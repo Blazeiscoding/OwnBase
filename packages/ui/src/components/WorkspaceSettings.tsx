@@ -317,7 +317,7 @@ function NameSection() {
     setBase(name);
   }, [name, typed]);
 
-  async function save(event: React.FormEvent) {
+  async function save(event: React.SubmitEvent) {
     event.preventDefault();
     if (busy) return;
     const next = draft.trim();

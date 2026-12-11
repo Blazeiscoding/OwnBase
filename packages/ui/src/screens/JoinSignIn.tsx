@@ -239,7 +239,7 @@ export function AuthCard(props: {
     return null;
   }
 
-  async function submit(e: React.FormEvent) {
+  async function submit(e: React.SubmitEvent) {
     e.preventDefault();
     setError(null);
     const missing = problem();
@@ -316,7 +316,7 @@ export function AuthCard(props: {
     }
   }
 
-  async function verify(e: React.FormEvent) {
+  async function verify(e: React.SubmitEvent) {
     e.preventDefault();
     if (!secondStep) return;
     setError(null);
@@ -367,7 +367,7 @@ export function AuthCard(props: {
     }
   }
 
-  async function replacePassword(e: React.FormEvent) {
+  async function replacePassword(e: React.SubmitEvent) {
     e.preventDefault();
     if (!mustReplace) return;
     setError(null);

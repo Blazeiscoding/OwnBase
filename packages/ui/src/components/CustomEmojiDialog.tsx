@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type SubmitEvent } from "react";
 import { ApiError } from "@ownbase/client-core";
 import {
   CUSTOM_EMOJI_NAME_MAX,
@@ -213,7 +213,7 @@ function AddEmojiForm({ onAdded }: { onAdded: (name: string) => void }) {
     nameInput.current?.focus();
   }
 
-  async function submit(event: FormEvent) {
+  async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (busy) return;
     const chosen = name.trim().replace(/^:|:$/g, "");

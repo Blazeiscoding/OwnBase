@@ -156,7 +156,7 @@ export function AccountDialog({
     };
   }, [load]);
 
-  async function changePassword(event: React.FormEvent) {
+  async function changePassword(event: React.SubmitEvent) {
     event.preventDefault();
     if (busy) return;
     setError(null);

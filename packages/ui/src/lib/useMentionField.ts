@@ -107,6 +107,8 @@ export function useMentionField(
           }
         : { start: shownPosition(next, start, "start"), end: shownPosition(next, end!, "end") };
     pendingCaret.current = { ...caretAt, text: next.shown };
+    /* eslint-disable @typescript-eslint/no-deprecated -- insertText and delete are the only edits
+       a browser puts on the field's own undo stack; setting the value would clear it. */
     if (
       field &&
       !field.readOnly &&
@@ -124,6 +126,7 @@ export function useMentionField(
       if (done && expected.current === null) return;
       expected.current = null;
     }
+    /* eslint-enable @typescript-eslint/no-deprecated */
     commit(stored);
   }
 

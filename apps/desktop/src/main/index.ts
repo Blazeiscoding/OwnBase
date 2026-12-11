@@ -280,6 +280,8 @@ const microphones = new SystemMicrophones(microphoneHelper);
 
 // ---------- settings and OS-protected saved sign-ins ----------
 
+/* eslint-disable @typescript-eslint/no-deprecated -- the sync safeStorage calls stay until the
+   planned move to the async safeStorage API (O28), which changes CredentialProtector too. */
 const credentialProtector: CredentialProtector = {
   isAvailable: () =>
     safeStorage.isEncryptionAvailable() &&
@@ -288,6 +290,7 @@ const credentialProtector: CredentialProtector = {
   encryptString: (value) => safeStorage.encryptString(value),
   decryptString: (value) => safeStorage.decryptString(value),
 };
+/* eslint-enable @typescript-eslint/no-deprecated */
 /** What the window keeps, under whatever names it chooses. */
 const settings = createSettingsStorage(
   join(app.getPath("userData"), "settings.json"),

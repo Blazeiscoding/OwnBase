@@ -213,7 +213,7 @@ function AppForm(props: {
     client.dismissAllModals();
   }
 
-  async function submit(e: React.FormEvent) {
+  async function submit(e: React.SubmitEvent) {
     e.preventDefault();
     if (!alive.current || submitting.current) return;
     submitting.current = true;

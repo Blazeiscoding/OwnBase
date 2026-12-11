@@ -105,7 +105,7 @@ export const acceptRequest = z.object({
   linkId: wireId,
   token: z.string().min(1).max(200),
   /** Where the other server is reached. */
-  peerUrl: z.string().url().max(500),
+  peerUrl: z.url().max(500),
   /** The link's id on the other server. */
   peerLinkId: wireId,
   secret,

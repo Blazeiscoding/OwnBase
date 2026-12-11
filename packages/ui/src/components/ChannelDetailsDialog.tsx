@@ -147,7 +147,7 @@ export function ChannelDetailsDialog(props: {
   // Save always answers: sent with no name, it says so under the name; sent
   // unchanged, it says there is nothing to save rather than writing the same
   // details to everyone in the channel again.
-  async function saveAbout(e: React.FormEvent) {
+  async function saveAbout(e: React.SubmitEvent) {
     e.preventDefault();
     if (!permissions.manage || busy) return;
     setError(null);

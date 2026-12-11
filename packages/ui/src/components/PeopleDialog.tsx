@@ -159,7 +159,7 @@ export function PeopleDialog({ onClose }: { onClose: () => void }) {
     else setNotice(changeNotice(person.displayName, patch));
   }
 
-  async function confirmAction(event: React.FormEvent) {
+  async function confirmAction(event: React.SubmitEvent) {
     event.preventDefault();
     if (!action || busy) return;
     if (action.kind === "transfer" && confirmation !== action.person.handle) {

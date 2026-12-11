@@ -220,7 +220,7 @@ function WebhookTemplate({
       : null;
   const shownResult = result && result.url === url ? result : null;
 
-  async function create(e: React.FormEvent) {
+  async function create(e: React.SubmitEvent) {
     e.preventDefault();
     if (busy) return;
     if (!channel) {
@@ -352,7 +352,7 @@ function CommandTemplate({
   const runKey = ready && channel ? `${ready.id}:${channel.id}` : null;
   const shownResult = result && result.key === runKey ? result : null;
 
-  async function add(e: React.FormEvent) {
+  async function add(e: React.SubmitEvent) {
     e.preventDefault();
     if (busy) return;
     const missing = !name

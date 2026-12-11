@@ -233,7 +233,7 @@ export function HostDialog(props: {
   const typed = name.trim().toLowerCase();
   const sameName = typed ? existing.find((w) => w.name.trim().toLowerCase() === typed) : undefined;
 
-  function start(e: React.FormEvent) {
+  function start(e: React.SubmitEvent) {
     e.preventDefault();
     // Say what is missing rather than refusing silently.
     if (!name.trim()) {

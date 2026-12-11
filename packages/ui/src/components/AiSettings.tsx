@@ -163,7 +163,7 @@ export function AiSettings() {
     if (alive.current) setTested(answer);
   }
 
-  async function save(event: React.FormEvent) {
+  async function save(event: React.SubmitEvent) {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
