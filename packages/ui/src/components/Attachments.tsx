@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { FileMeta, ID } from "@ownbase/protocol";
-import { ApiError, type LocalAttachment } from "@ownbase/client-core";
+import { ApiError, picturePreviewKey, type LocalAttachment } from "@ownbase/client-core";
 import { useClient, usePlatform } from "../context.js";
 import { formatBytes } from "../lib/format.js";
 import { saveUrl } from "../lib/download.js";
@@ -107,10 +107,11 @@ function ImagePreview({
   onOpen: () => void;
   visible: boolean;
 }) {
-  const { url, error, retry } = useFileResource(file.id, visible);
+  const { url, error, retry } = useFileResource(smallPictureKey(file), visible);
   const [decodeFailed, setDecodeFailed] = useState(false);
   useEffect(() => setDecodeFailed(false), [url, file.id]);
-  const box = fitted(file.width, file.height);
+  // A preview's size is the picture's turned upright, which the stored one may not be.
+  const box = fitted(file.preview?.width ?? file.width, file.preview?.height ?? file.height);
   if (error || decodeFailed)
     return (
       <div
@@ -165,6 +166,14 @@ function ImagePreview({
     </button>
   );
 }
+
+/**
+ * What a picture is fetched by where it is shown small: its smaller copy
+ * (O22) when it was sent with one, else the picture itself. The viewer and
+ * Save always fetch the picture.
+ */
+export const smallPictureKey = (file: FileMeta): string =>
+  file.preview ? picturePreviewKey(file.id) : file.id;
 
 /** Whether a file opens in the picture viewer; anything else, or a large picture, is saved. */
 export const opensAsPicture = (file: FileMeta) =>

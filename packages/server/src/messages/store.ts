@@ -20,7 +20,7 @@ import {
 import type { DatabaseSync } from "node:sqlite";
 import { shape, type RowOf } from "../core/rows.js";
 import { IN_CHANNEL_TIMELINE } from "../core/sqlRules.js";
-import { fileMetaRow, toFileMeta } from "../files/store.js";
+import { FILE_META_COLUMNS, fileMetaRow, PREVIEW_JOIN, toFileMeta } from "../files/store.js";
 import { orderedUlid, ulid, ulidFloor } from "../ids.js";
 import { previewLinks, type FetchedPreview } from "../linkPreview.js";
 import type { Store } from "../store.js";
@@ -755,8 +755,8 @@ export class MessageStore {
     const files = new Map<ID, FileMeta[]>();
     for (const f of attachedFileRow.all(
       this.db.prepare(
-        `SELECT id, message_id, name, mime, size, width, height, voice FROM files
-         WHERE message_id IN (SELECT value FROM json_each(?)) ORDER BY created_at`,
+        `SELECT ${FILE_META_COLUMNS}, f.message_id FROM files f ${PREVIEW_JOIN}
+         WHERE f.message_id IN (SELECT value FROM json_each(?)) ORDER BY f.created_at`,
       ),
       JSON.stringify(rows.map((r) => r.id)),
     )) {
@@ -997,8 +997,8 @@ export class MessageStore {
 
     const fileRows = attachedFileRow.all(
       this.db.prepare(
-        `SELECT id, message_id, name, mime, size, width, height, voice FROM files
-         WHERE message_id IN (${ph}) ORDER BY created_at`,
+        `SELECT ${FILE_META_COLUMNS}, f.message_id FROM files f ${PREVIEW_JOIN}
+         WHERE f.message_id IN (${ph}) ORDER BY f.created_at`,
       ),
       ...ids,
     );
@@ -1072,8 +1072,8 @@ export class MessageStore {
       const ids = [...originals.keys()];
       for (const f of attachedFileRow.all(
         this.db.prepare(
-          `SELECT id, message_id, name, mime, size, width, height, voice FROM files
-           WHERE message_id IN (${ids.map(() => "?").join(",")}) ORDER BY created_at`,
+          `SELECT ${FILE_META_COLUMNS}, f.message_id FROM files f ${PREVIEW_JOIN}
+           WHERE f.message_id IN (${ids.map(() => "?").join(",")}) ORDER BY f.created_at`,
         ),
         ...ids,
       )) {

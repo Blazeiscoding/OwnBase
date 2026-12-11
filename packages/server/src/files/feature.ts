@@ -1,10 +1,14 @@
 import {
   endpoints,
+  PICTURE_PREVIEW_HEIGHT,
+  PICTURE_PREVIEW_MAX_BYTES,
+  PICTURE_PREVIEW_WIDTH,
   voiceNoteField,
   type FileMeta,
   type ID,
   type VoiceNote,
 } from "@ownbase/protocol";
+import type { FastifyReply, FastifyRequest } from "fastify";
 import { createWriteStream, mkdirSync } from "node:fs";
 import { open, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -14,7 +18,7 @@ import type { BackupManifest } from "../backups/backup.js";
 import { requireChannelAccess, type ServerContext } from "../core/context.js";
 import { HttpError } from "../httpError.js";
 import { ulid } from "../ids.js";
-import { imageSize } from "../imageSize.js";
+import { imageSize, imageTypeOf } from "../imageSize.js";
 import { DiskFloor, StorageBudget } from "../storageBudget.js";
 
 /** Upload size limit when the host sets none: 100 MB. */
@@ -159,21 +163,28 @@ export function registerFiles(ctx: ServerContext) {
     };
   });
 
-  route(endpoints.uploadFile, async ({ req, user: me, params }) => {
-    ration("upload", me.id);
-    const channel = requireChannelAccess(store, params.id, me);
-    if (!filesDir) throw new HttpError(501, "uploads_disabled");
-
-    const part = await req.file();
-    if (!part) throw new HttpError(400, "no_file");
-    const voice = voiceNoteOf(part.fields.voice, part.mimetype);
-
+  /**
+   * Writes an upload's bytes to a new blob, counting each against the
+   * workspace's room and `limit` as it comes, then runs `record` on its size
+   * and first 64 KiB. Removes the blob again when anything fails.
+   */
+  const receive = async <T>(
+    file: NodeJS.ReadableStream & { truncated?: boolean },
+    limit: number,
+    record: (id: ID, size: number, header: Buffer) => T,
+  ): Promise<T> => {
     const id = ulid();
     let size = 0;
     let headerSize = 0;
     const header: Buffer[] = [];
+    const tooLarge = () =>
+      new HttpError(413, "file_too_large", `Files must be smaller than ${limit} bytes.`);
     const meter = new Transform({
       transform(chunk: Buffer, _encoding, done) {
+        if (size + chunk.length > limit) {
+          done(tooLarge());
+          return;
+        }
         if (!storage.reserve(id, chunk.length)) {
           done(
             new HttpError(
@@ -194,17 +205,35 @@ export function registerFiles(ctx: ServerContext) {
       },
     });
     try {
-      await pipeline(part.file, meter, createWriteStream(blobPath(id), { flags: "wx" }));
-      if (part.file.truncated)
-        throw new HttpError(
-          413,
-          "file_too_large",
-          `Files must be smaller than ${maxFileSize} bytes.`,
-        );
+      await pipeline(file, meter, createWriteStream(blobPath(id), { flags: "wx" }));
+      if (file.truncated) throw tooLarge();
+      return record(id, size, Buffer.concat(header));
+    } catch (err) {
+      try {
+        await unlink(blobPath(id));
+        storage.release(id);
+      } catch (cleanupError) {
+        if ((cleanupError as NodeJS.ErrnoException).code === "ENOENT") storage.release(id);
+        else store.files.queueDeletions([id]);
+      }
+      throw err;
+    }
+  };
+
+  route(endpoints.uploadFile, async ({ req, user: me, params }) => {
+    ration("upload", me.id);
+    const channel = requireChannelAccess(store, params.id, me);
+    if (!filesDir) throw new HttpError(501, "uploads_disabled");
+
+    const part = await req.file();
+    if (!part) throw new HttpError(400, "no_file");
+    const voice = voiceNoteOf(part.fields.voice, part.mimetype);
+
+    return receive(part.file, maxFileSize, (id, size, header) => {
       // Upload streaming yields; access may have been revoked while bytes arrived.
       requireUser(req);
       requireChannelAccess(store, channel.id, me);
-      const dims = part.mimetype.startsWith("image/") ? imageSize(Buffer.concat(header)) : null;
+      const dims = part.mimetype.startsWith("image/") ? imageSize(header) : null;
       const file = store.files.create({
         id,
         channelId: channel.id,
@@ -217,16 +246,53 @@ export function registerFiles(ctx: ServerContext) {
         ...(voice ? { voice } : {}),
       });
       return { file };
-    } catch (err) {
-      try {
-        await unlink(blobPath(id));
-        storage.release(id);
-      } catch (cleanupError) {
-        if ((cleanupError as NodeJS.ErrnoException).code === "ENOENT") storage.release(id);
-        else store.files.queueDeletions([id]);
-      }
-      throw err;
-    }
+    });
+  });
+
+  /**
+   * A picture's preview (O22), for its uploader before it is sent. The server
+   * reads only its header: it must be a JPEG, PNG or WebP within the preview's
+   * size, whatever it was said to be. The picture's own checks apply again
+   * once the bytes are in, since they arrived over time.
+   */
+  route(endpoints.uploadFilePreview, async ({ req, user: me, params }) => {
+    ration("upload", me.id);
+    if (!filesDir) throw new HttpError(501, "uploads_disabled");
+    const original = store.files.get(params.id);
+    if (!original || !store.files.takesPreview(original.id, me.id))
+      throw new HttpError(404, "file_not_found");
+    requireChannelAccess(store, original.channelId, me);
+
+    const part = await req.file();
+    if (!part) throw new HttpError(400, "no_file");
+    return receive(part.file, PICTURE_PREVIEW_MAX_BYTES, (id, size, header) => {
+      requireUser(req);
+      requireChannelAccess(store, original.channelId, me);
+      const type = imageTypeOf(header);
+      const dims = type && type !== "image/gif" ? imageSize(header) : null;
+      if (
+        !type ||
+        !dims ||
+        dims.width > PICTURE_PREVIEW_WIDTH ||
+        dims.height > PICTURE_PREVIEW_HEIGHT
+      )
+        throw new HttpError(
+          400,
+          "invalid_preview",
+          `A preview is a JPEG, PNG or WebP of at most ${PICTURE_PREVIEW_WIDTH} by ${PICTURE_PREVIEW_HEIGHT}.`,
+        );
+      const added = store.files.addPreview({
+        id,
+        fileId: original.id,
+        userId: me.id,
+        mime: type,
+        size,
+        width: dims.width,
+        height: dims.height,
+      });
+      if (!added) throw new HttpError(404, "file_not_found");
+      return { file: store.files.get(original.id)! };
+    });
   });
 
   route(endpoints.listSharedFiles, async ({ user: me, query }) => {
@@ -235,7 +301,7 @@ export function registerFiles(ctx: ServerContext) {
 
   route(endpoints.fileDownloadToken, async ({ req, reply, user: me, params }) => {
     const file = store.files.get(params.id);
-    if (!file || !filesDir || !store.canAccess(file.channelId, me.id)) {
+    if (!file || file.previewOf || !filesDir || !store.canAccess(file.channelId, me.id)) {
       throw new HttpError(404, "file_not_found");
     }
     try {
@@ -253,17 +319,24 @@ export function registerFiles(ctx: ServerContext) {
     return ticketFor(req, me, endpoints.file, { id: file.id });
   });
 
-  route(endpoints.file, async ({ req, reply, params, query, user }) => {
-    const file = store.files.get(params.id);
-    if (!file || !filesDir || !store.canAccess(file.channelId, user.id)) {
-      throw new HttpError(404, "file_not_found");
-    }
+  /**
+   * Sends a blob of `file`'s, its own or its preview's, to whoever may still
+   * read `file` once the disk has answered. A preview has no check of its
+   * own: it is served only as its picture's, so only to whoever can open that.
+   */
+  const sendBlob = async (
+    req: FastifyRequest,
+    reply: FastifyReply,
+    file: { id: ID; channelId: ID; name: string },
+    blob: { id: ID; mime: string; size: number },
+    disposition: "inline" | "attachment",
+  ) => {
     let body;
     let handle;
     try {
-      handle = await open(blobPath(file.id), "r");
+      handle = await open(blobPath(blob.id), "r");
       const stored = await handle.stat();
-      if (!stored.isFile() || stored.size !== file.size) throw new Error("file unavailable");
+      if (!stored.isFile() || stored.size !== blob.size) throw new Error("file unavailable");
       // Disk access yields; sign-out, deletion or private-room departure may have happened.
       const current = requireUser(req);
       if (!store.files.get(file.id) || !store.canAccess(file.channelId, current.id))
@@ -277,17 +350,32 @@ export function registerFiles(ctx: ServerContext) {
     // A member can lose access after a download. A fresh request must reach
     // the server so the current session and channel permissions are checked.
     return reply
-      .header("content-type", file.mime)
+      .header("content-type", blob.mime)
       .header("x-content-type-options", "nosniff")
-      .header("content-length", String(file.size))
+      .header("content-length", String(blob.size))
       .header("cache-control", "no-store")
       .header("referrer-policy", "no-referrer")
       .header("accept-ranges", "none")
-      .header(
-        "content-disposition",
-        `${query.download === undefined ? "inline" : "attachment"}; filename*=UTF-8''${encodedName}`,
-      )
+      .header("content-disposition", `${disposition}; filename*=UTF-8''${encodedName}`)
       .send(body);
+  };
+
+  route(endpoints.file, async ({ req, reply, params, query, user }) => {
+    const file = store.files.get(params.id);
+    if (!file || file.previewOf || !filesDir || !store.canAccess(file.channelId, user.id)) {
+      throw new HttpError(404, "file_not_found");
+    }
+    return sendBlob(req, reply, file, file, query.download === undefined ? "inline" : "attachment");
+  });
+
+  route(endpoints.filePreview, async ({ req, reply, params, user }) => {
+    const file = store.files.get(params.id);
+    if (!file || file.previewOf || !filesDir || !store.canAccess(file.channelId, user.id)) {
+      throw new HttpError(404, "file_not_found");
+    }
+    const preview = store.files.previewFile(file.id);
+    if (!preview) throw new HttpError(404, "file_not_found");
+    return sendBlob(req, reply, file, preview, "inline");
   });
 
   lifecycle.onDrain(() => flushFileDeletions());
@@ -347,10 +435,13 @@ export function registerFiles(ctx: ServerContext) {
     });
   };
 
-  /** A stored file's bytes, as they are on disk now; null when they are not whole. */
+  /**
+   * A stored file's bytes, as they are on disk now; null when they are not
+   * whole, or for a preview (O22), which goes nowhere without its picture.
+   */
   const readBlob = async (fileId: ID): Promise<Buffer | null> => {
     const file = store.files.get(fileId);
-    if (!file || !filesDir) return null;
+    if (!file || file.previewOf || !filesDir) return null;
     let handle;
     try {
       handle = await open(blobPath(file.id), "r");

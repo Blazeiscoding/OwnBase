@@ -268,6 +268,11 @@ describe("self-hosted product", () => {
         END;
       `);
       db.exec(`
+        DROP TRIGGER file_preview_removed;
+        DROP INDEX idx_files_preview_of;
+        ALTER TABLE files DROP COLUMN preview_of;
+      `);
+      db.exec(`
         DROP INDEX idx_message_requests_message;
         DROP INDEX idx_saved_items_message;
         DROP INDEX idx_pins_message;

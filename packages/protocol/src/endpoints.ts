@@ -942,6 +942,33 @@ export const endpoints = {
     timeoutMs: 300000,
   }),
 
+  /**
+   * Gives one of the asker's own pictures, uploaded and not yet sent, its
+   * smaller copy (O22): a JPEG, PNG or WebP of at most 760 by 600 and 512 KiB,
+   * which the sending device made. A picture has one at most.
+   */
+  uploadFilePreview: endpoint({
+    method: "POST",
+    path: "/api/files/:id/preview",
+    access: "member",
+    body: "file",
+    answer: json<{ file: FileMeta }>(),
+    status: 201,
+    timeoutMs: 120000,
+  }),
+
+  /**
+   * A picture's smaller copy (O22), by the picture's own id, for whoever can
+   * read the picture: it goes with the picture and is never shown without it.
+   */
+  filePreview: endpoint({
+    method: "GET",
+    path: "/api/files/:id/preview",
+    access: "guest",
+    answer: bytes,
+    timeoutMs: 120000,
+  }),
+
   // ---------- reactions ----------
 
   /** Adds the caller's reaction to a message. Adding one they already made changes nothing. */

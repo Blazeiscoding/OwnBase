@@ -2835,6 +2835,97 @@
         }
       }
     },
+    "/api/files/{id}/preview": {
+      "post": {
+        "operationId": "postFilesByIdPreview",
+        "tags": [
+          "files"
+        ],
+        "summary": "Gives one of the asker's own pictures, uploaded and not yet sent, its smaller copy (O22): a JPEG, PNG or WebP of at most 760 by 600 and 512 KiB, which the se…",
+        "description": "Gives one of the asker's own pictures, uploaded and not yet sent, its smaller copy (O22): a JPEG, PNG or WebP of at most 760 by 600 and 512 KiB, which the sending device made. A picture has one at most.\n\nNeeds a signed-in account.",
+        "x-access": "member",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "One file, as the form's `file` field. A voice message (K20) sends a `voice` field before it: JSON with `durationMs` and a 64-point `waveform` from 0 to 100.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "voice": {
+                    "type": "string",
+                    "contentMediaType": "application/json"
+                  },
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "get": {
+        "operationId": "getFilesByIdPreview",
+        "tags": [
+          "files"
+        ],
+        "summary": "A picture's smaller copy (O22), by the picture's own id, for whoever can read the picture: it goes with the picture and is never shown without it.",
+        "description": "A picture's smaller copy (O22), by the picture's own id, for whoever can read the picture: it goes with the picture and is never shown without it.\n\nNeeds a signed-in account. Guests may call it too.",
+        "x-access": "member",
+        "x-guests": true,
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/messages/{id}/reactions/{emoji}": {
       "put": {
         "operationId": "putMessagesByIdReactionsByEmoji",

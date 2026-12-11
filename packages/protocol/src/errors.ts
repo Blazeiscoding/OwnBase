@@ -138,6 +138,7 @@ export const ERROR_CODES = [
   "file_too_large",
   "icon_too_large",
   "invalid_icon",
+  "invalid_preview",
   "invalid_voice",
   "no_avatar",
   "no_file",

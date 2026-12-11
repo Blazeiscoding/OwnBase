@@ -18,10 +18,22 @@ export const fileRow = shape({
   /** A voice message's `VoiceNote` as JSON (K20); null for every other file. */
   voice: "text?",
   created_at: "number",
+  /** The picture this file is the smaller copy of (O22); null for every other file. */
+  preview_of: "text?",
 });
 
-/** The columns a file's `FileMeta` is read from. */
-export const fileMetaRow = fileRow.pick("id", "name", "mime", "size", "width", "height", "voice");
+/** The columns a file's `FileMeta` is read from: its own, and its preview's (O22). */
+export const fileMetaRow = fileRow
+  .pick("id", "name", "mime", "size", "width", "height", "voice")
+  .with({ preview_id: "text?", preview_width: "number?", preview_height: "number?" });
+
+/**
+ * What `fileMetaRow` reads, from `files f` joined to its preview by
+ * `PREVIEW_JOIN`: `SELECT ${FILE_META_COLUMNS} FROM files f ${PREVIEW_JOIN}`.
+ */
+export const FILE_META_COLUMNS = `f.id, f.name, f.mime, f.size, f.width, f.height, f.voice,
+  p.id AS preview_id, p.width AS preview_width, p.height AS preview_height`;
+export const PREVIEW_JOIN = "LEFT JOIN files p ON p.preview_of = f.id";
 
 export function toFileMeta(r: RowOf<typeof fileMetaRow.columns>): FileMeta {
   const voice = voiceOf(r.voice);
@@ -33,6 +45,9 @@ export function toFileMeta(r: RowOf<typeof fileMetaRow.columns>): FileMeta {
     width: r.width,
     height: r.height,
     ...(voice ? { voice } : {}),
+    ...(r.preview_id !== null && r.preview_width !== null && r.preview_height !== null
+      ? { preview: { id: r.preview_id, width: r.preview_width, height: r.preview_height } }
+      : {}),
   };
 }
 
@@ -115,10 +130,75 @@ export class FileStore {
     };
   }
 
-  get(id: ID): (FileMeta & { channelId: ID; userId: ID }) | null {
-    const r = fileRow.get(this.db.prepare("SELECT * FROM files WHERE id = ?"), id);
+  /**
+   * A file and where it belongs. `previewOf` names the picture a preview
+   * (O22) is the smaller copy of: one is only ever served as that picture's.
+   */
+  get(id: ID): (FileMeta & { channelId: ID; userId: ID; previewOf: ID | null }) | null {
+    const r = fileMetaRow.with({ channel_id: "text", user_id: "text", preview_of: "text?" }).get(
+      this.db.prepare(
+        `SELECT ${FILE_META_COLUMNS}, f.channel_id, f.user_id, f.preview_of
+         FROM files f ${PREVIEW_JOIN} WHERE f.id = ?`,
+      ),
+      id,
+    );
     if (!r) return null;
-    return { ...toFileMeta(r), channelId: r.channel_id, userId: r.user_id };
+    return {
+      ...toFileMeta(r),
+      channelId: r.channel_id,
+      userId: r.user_id,
+      previewOf: r.preview_of,
+    };
+  }
+
+  /** A picture's preview as stored (O22), for serving it; null when it has none. */
+  previewFile(fileId: ID): { id: ID; mime: string; size: number } | null {
+    return (
+      fileRow
+        .pick("id", "mime", "size")
+        .get(this.db.prepare("SELECT id, mime, size FROM files WHERE preview_of = ?"), fileId) ??
+      null
+    );
+  }
+
+  /**
+   * Whether this account may give this file a preview (O22): its own picture,
+   * uploaded and not yet sent, which is no preview and has none.
+   */
+  takesPreview(fileId: ID, userId: ID): boolean {
+    return (
+      this.db
+        .prepare(
+          `SELECT 1 FROM files f
+           WHERE f.id = ? AND f.user_id = ? AND f.message_id IS NULL AND f.preview_of IS NULL
+             AND f.mime LIKE 'image/%'
+             AND NOT EXISTS (SELECT 1 FROM files p WHERE p.preview_of = f.id)`,
+        )
+        .get(fileId, userId) !== undefined
+    );
+  }
+
+  /**
+   * Records a picture's preview (O22), in the picture's conversation and under
+   * its name; false when the picture no longer takes one (`takesPreview`).
+   */
+  addPreview(input: {
+    id: ID;
+    fileId: ID;
+    userId: ID;
+    mime: string;
+    size: number;
+    width: number;
+    height: number;
+  }): boolean {
+    if (!this.takesPreview(input.fileId, input.userId)) return false;
+    this.db
+      .prepare(
+        `INSERT INTO files (id, channel_id, user_id, name, mime, size, width, height, created_at, preview_of)
+         SELECT ?, channel_id, user_id, name, ?, ?, ?, ?, ?, id FROM files WHERE id = ?`,
+      )
+      .run(input.id, input.mime, input.size, input.width, input.height, Date.now(), input.fileId);
+    return true;
   }
 
   /**
@@ -198,11 +278,12 @@ export class FileStore {
     // message and sorted them all, where this stops once a page is full.
     const rows = sharedFileRow.all(
       this.db.prepare(
-        `SELECT f.id, f.name, f.mime, f.size, f.width, f.height, f.voice, f.message_id,
+        `SELECT ${FILE_META_COLUMNS}, f.message_id,
                 m.channel_id, m.thread_root_id, m.user_id, m.created_at
          FROM files f
          CROSS JOIN messages m ON m.id = f.message_id
          CROSS JOIN channels c ON c.id = m.channel_id
+         ${PREVIEW_JOIN}
          WHERE f.message_id IS NOT NULL AND m.deleted_at IS NULL AND ${where.join(" AND ")}
          ORDER BY f.message_id DESC, f.id DESC LIMIT ?`,
       ),
@@ -228,13 +309,14 @@ export class FileStore {
    * One account's own uploads (F13): how many and how many bytes, on
    * messages still there wherever they were sent, and the `limit` largest in
    * conversations it can still read, by the download rule `listShared` keeps.
-   * A file goes from both with its message.
+   * A file goes from both with its message. A picture's preview (O22) counts
+   * in its bytes, as it does against the workspace's room.
    */
   ownUploads(userId: ID, limit: number): { count: number; bytes: number; largest: SharedFile[] } {
     const totals = shape({ count: "number", bytes: "number" }).get(
       this.db.prepare(
-        `SELECT COUNT(*) AS count, COALESCE(SUM(f.size), 0) AS bytes
-         FROM files f JOIN messages m ON m.id = f.message_id
+        `SELECT COUNT(*) AS count, COALESCE(SUM(f.size + COALESCE(p.size, 0)), 0) AS bytes
+         FROM files f JOIN messages m ON m.id = f.message_id ${PREVIEW_JOIN}
          WHERE f.user_id = ? AND m.deleted_at IS NULL`,
       ),
       userId,
@@ -245,11 +327,12 @@ export class FileStore {
            WHERE cm.channel_id = c.id AND cm.user_id = ?))`;
     const rows = sharedFileRow.all(
       this.db.prepare(
-        `SELECT f.id, f.name, f.mime, f.size, f.width, f.height, f.voice, f.message_id,
+        `SELECT ${FILE_META_COLUMNS}, f.message_id,
                 m.channel_id, m.thread_root_id, m.user_id, m.created_at
          FROM files f
          JOIN messages m ON m.id = f.message_id
          JOIN channels c ON c.id = m.channel_id
+         ${PREVIEW_JOIN}
          WHERE f.user_id = ? AND m.deleted_at IS NULL AND ${readable}
          ORDER BY f.size DESC, f.id DESC LIMIT ?`,
       ),
@@ -284,7 +367,7 @@ export class FileStore {
   ): boolean {
     const stmt = this.db.prepare(
       `UPDATE files SET message_id = ?
-       WHERE id = ? AND user_id = ? AND channel_id = ? AND message_id IS NULL
+       WHERE id = ? AND user_id = ? AND channel_id = ? AND message_id IS NULL AND preview_of IS NULL
          AND NOT EXISTS (
            SELECT 1 FROM scheduled_files sf WHERE sf.file_id = files.id AND sf.scheduled_id IS NOT ?
          )`,
@@ -308,13 +391,14 @@ export class FileStore {
    * been given up on. An upload sits unattached for the moment between choosing
    * a file and sending it, so only age separates that from an abandoned draft.
    *
-   * One a scheduled message holds is not given up on.
+   * One a scheduled message holds is not given up on. A preview (O22) is
+   * never sent itself: it goes with its picture.
    */
   abandonedIds(olderThan: number): ID[] {
     return idRow
       .all(
         this.db.prepare(
-          `SELECT id FROM files WHERE message_id IS NULL AND created_at < ?
+          `SELECT id FROM files WHERE message_id IS NULL AND preview_of IS NULL AND created_at < ?
            AND id NOT IN (SELECT file_id FROM scheduled_files)`,
         ),
         olderThan,
@@ -451,10 +535,11 @@ export class FileStore {
     };
   }
 
-  /** True when every id is one of this user's own unattached uploads in this channel. */
+  /** True when every id is one of this user's own unattached uploads in this channel, and no preview. */
   unattached(fileIds: ID[], channelId: ID, userId: ID): boolean {
     const stmt = this.db.prepare(
-      "SELECT 1 FROM files WHERE id = ? AND user_id = ? AND channel_id = ? AND message_id IS NULL",
+      `SELECT 1 FROM files
+       WHERE id = ? AND user_id = ? AND channel_id = ? AND message_id IS NULL AND preview_of IS NULL`,
     );
     return fileIds.every((id) => stmt.get(id, userId, channelId) !== undefined);
   }
