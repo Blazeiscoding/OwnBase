@@ -84,6 +84,8 @@ export interface LocalWorkHost {
  */
 const TYPING_SHOWN_FOR_MS = 5000;
 const TYPING_SAY_EVERY_MS = 3000;
+/** The longest a reconnect replay holds the store's listeners back. */
+const REPLAY_HOLD_MS = 1000;
 
 /**
  * A live connection to one workspace server: typed REST + resilient WebSocket
@@ -359,8 +361,11 @@ export class WorkspaceClient {
     switch (msg.type) {
       case "ready":
         // What was missed follows this snapshot, one event a frame, until
-        // `synced`. Listeners hear the snapshot and the replay once, then.
-        this.store.beginBatch();
+        // `synced`. Listeners hear the snapshot and the replay once, then;
+        // or after a second, if the replay is that slow, so what the user
+        // does meanwhile (a send, a draft) still shows. The rest of a replay
+        // that long is told event by event, as before.
+        this.store.beginBatch(REPLAY_HOLD_MS);
         this.wantsSnapshot = false;
         this.applyReady(msg);
         this.afterReady(msg);

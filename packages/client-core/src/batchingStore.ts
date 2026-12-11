@@ -9,8 +9,12 @@ import type { StoreApi } from "zustand/vanilla";
  * tells them what many single steps would have.
  */
 export interface BatchingStore<T> extends StoreApi<T> {
-  /** Holds listeners until `endBatch`. Holding again while held changes nothing. */
-  beginBatch(): void;
+  /**
+   * Holds listeners until `endBatch`, or until `limitMs` have passed, so a
+   * hold whose end never comes cannot freeze what the user sees. Holding again
+   * while held changes nothing.
+   */
+  beginBatch(limitMs?: number): void;
   /** Lets listeners go, telling them once if anything changed while held. */
   endBatch(): void;
 }
@@ -22,6 +26,7 @@ export function createBatchingStore<T extends object>(initial: () => T): Batchin
   let state = initialState;
   /** The state when the hold began, or null while listeners hear every change. */
   let heldFrom: T | null = null;
+  let limit: ReturnType<typeof setTimeout> | null = null;
 
   const tell = (now: T, before: T) => {
     for (const listener of listeners) listener(now, before);
@@ -37,6 +42,14 @@ export function createBatchingStore<T extends object>(initial: () => T): Batchin
     if (heldFrom === null) tell(state, previous);
   };
 
+  const endBatch = () => {
+    if (limit !== null) clearTimeout(limit);
+    limit = null;
+    const before = heldFrom;
+    heldFrom = null;
+    if (before !== null && before !== state) tell(state, before);
+  };
+
   return {
     getState: () => state,
     getInitialState: () => initialState,
@@ -45,13 +58,11 @@ export function createBatchingStore<T extends object>(initial: () => T): Batchin
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    beginBatch: () => {
-      heldFrom ??= state;
+    beginBatch: (limitMs) => {
+      if (heldFrom !== null) return;
+      heldFrom = state;
+      if (limitMs !== undefined) limit = setTimeout(endBatch, limitMs);
     },
-    endBatch: () => {
-      const before = heldFrom;
-      heldFrom = null;
-      if (before !== null && before !== state) tell(state, before);
-    },
+    endBatch,
   };
 }
