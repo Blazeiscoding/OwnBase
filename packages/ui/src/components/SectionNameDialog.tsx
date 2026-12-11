@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type SubmitEvent } from "react";
 import { SIDEBAR_SECTION_NAME_MAX } from "@ownbase/protocol";
 import { buttonClass } from "./Button.js";
 import { Dialog } from "./Dialog.js";
@@ -28,7 +28,7 @@ export function SectionNameDialog({
   const fieldId = useId();
   const problemId = useId();
 
-  async function submit(event: FormEvent) {
+  async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (busy) return;
     if (!name.trim()) {

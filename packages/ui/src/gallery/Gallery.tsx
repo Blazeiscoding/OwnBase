@@ -4,7 +4,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type FormEvent,
+  type SubmitEvent,
   type ReactNode,
 } from "react";
 import { Badge } from "../components/Badge.js";
@@ -416,7 +416,7 @@ function CheckedFields({ onDone }: { onDone?: () => void }) {
   const [sent, setSent] = useState(false);
   const nameField = useRef<HTMLInputElement>(null);
   const purposeField = useRef<HTMLInputElement>(null);
-  const submit = (event: FormEvent) => {
+  const submit = (event: SubmitEvent) => {
     event.preventDefault();
     const found = {
       name: name.trim() ? undefined : "Give the channel a name.",

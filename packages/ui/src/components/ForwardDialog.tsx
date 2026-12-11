@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type SubmitEvent } from "react";
 import { MESSAGE_TEXT_MAX, type ID } from "@ownbase/protocol";
 import {
   ApiError,
@@ -118,7 +118,7 @@ export function ForwardDialog({ source, onClose }: { source: ForwardSource; onCl
     setProblem(null);
   }
 
-  async function send(event: FormEvent) {
+  async function send(event: SubmitEvent) {
     event.preventDefault();
     if (sending || gone) return;
     if (target === null) {

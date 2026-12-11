@@ -35,7 +35,7 @@ export function NewChannelDialog(props: { onClose: () => void; onCreated: (ch: C
   const nameInput = useRef<HTMLInputElement>(null);
   const slug = name.trim().replace(/^#+/, "").toLowerCase().replaceAll(/\s+/g, "-");
 
-  async function create(e: React.FormEvent) {
+  async function create(e: React.SubmitEvent) {
     e.preventDefault();
     if (busy) return;
     // Say what is missing rather than refusing silently.
@@ -222,7 +222,7 @@ export function GuestAccountDialog(props: {
     };
   }
 
-  async function create(e: React.FormEvent) {
+  async function create(e: React.SubmitEvent) {
     e.preventDefault();
     if (busy) return;
     setError(null);

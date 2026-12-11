@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type SubmitEvent, type KeyboardEvent } from "react";
 import {
   POLL_OPTION_MAX,
   POLL_OPTIONS_MAX,
@@ -86,7 +86,7 @@ export function PollDialog({
     else optionFields.current[i + 1]?.focus();
   }
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault();
     const asked = question.trim();
     if (!asked) return say("question", "Write the question to ask.");

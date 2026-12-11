@@ -18,7 +18,7 @@ export function CommandList({ app, onChanged }: { app: AppDetail; onChanged: () 
   const commandField = useRef<HTMLInputElement>(null);
   const urlField = useRef<HTMLInputElement>(null);
 
-  async function add(e: React.FormEvent) {
+  async function add(e: React.SubmitEvent) {
     e.preventDefault();
     if (busy) return;
     setError(null);

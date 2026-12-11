@@ -278,7 +278,7 @@ export function SharedChannelSettings() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client]);
 
-  async function join(event: React.FormEvent) {
+  async function join(event: React.SubmitEvent) {
     event.preventDefault();
     if (busy) return;
     if (!code.trim() || !name.trim())

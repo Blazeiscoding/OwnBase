@@ -21,7 +21,7 @@ export function InteractivityUrl({ app, onChanged }: { app: AppDetail; onChanged
   const [saved, setSaved] = useState<string | null>(null);
   const field = useRef<HTMLInputElement>(null);
 
-  async function save(e: React.FormEvent) {
+  async function save(e: React.SubmitEvent) {
     e.preventDefault();
     if (busy) return;
     setBusy(true);

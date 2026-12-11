@@ -83,7 +83,7 @@ export function TwoStepSettings() {
     setNotice(null);
   }
 
-  async function withPassword(event: React.FormEvent) {
+  async function withPassword(event: React.SubmitEvent) {
     event.preventDefault();
     if (stage.step !== "password" || busy) return;
     if (!password) {
@@ -117,7 +117,7 @@ export function TwoStepSettings() {
     }
   }
 
-  async function turnOn(event: React.FormEvent) {
+  async function turnOn(event: React.SubmitEvent) {
     event.preventDefault();
     if (stage.step !== "scan" || busy) return;
     if (!code.trim()) {

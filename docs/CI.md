@@ -26,7 +26,7 @@ The browser suite is one file, and Playwright splits shards by file unless `full
 
 The `lint` job runs `pnpm lint`: ESLint with only rules that catch bugs, configured in `eslint.config.mjs` at the root. Formatting stays prettier's and types stay tsc's.
 
-- From typescript-eslint, with type information: `no-floating-promises`, `no-misused-promises`, `await-thenable` and `switch-exhaustiveness-check`. A `default` branch counts as covering the cases it takes.
+- From typescript-eslint, with type information: `no-floating-promises`, `no-misused-promises`, `await-thenable`, `switch-exhaustiveness-check` and `no-deprecated`. A `default` branch counts as covering the cases it takes. `no-deprecated` reports a React, DOM, zod or Electron API marked deprecated when it is written, not when a major release removes it.
 - From `eslint-plugin-react-hooks`: `rules-of-hooks` and `exhaustive-deps`, in packages/ui, apps/web and apps/desktop.
 - From `eslint-plugin-jsx-a11y`: its recommended set, in `.tsx` files. Two options differ: an `article` may be a Tab stop (messages in a feed), and a label finds its text up to four levels down.
 

@@ -38,7 +38,7 @@ export function ReportMessageDialog({
   const [error, setError] = useState<string | null>(null);
   const first = useRef<HTMLInputElement>(null);
 
-  async function send(event: React.FormEvent) {
+  async function send(event: React.SubmitEvent) {
     event.preventDefault();
     if (busy) return;
     if (!reason) {

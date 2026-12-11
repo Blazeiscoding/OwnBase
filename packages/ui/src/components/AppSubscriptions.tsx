@@ -64,7 +64,7 @@ export function SubscriptionList({ app, onChanged }: { app: AppDetail; onChanged
     else onChanged();
   }
 
-  async function add(e: React.FormEvent) {
+  async function add(e: React.SubmitEvent) {
     e.preventDefault();
     if (busy) return;
     setError(null);

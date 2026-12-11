@@ -493,7 +493,7 @@ export function ProfileForm() {
     else setZoneNote(failureText("Your time zone was not saved.", error, "Try again."));
   }
 
-  async function save(e: React.FormEvent) {
+  async function save(e: React.SubmitEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);

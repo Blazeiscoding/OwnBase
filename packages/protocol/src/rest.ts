@@ -542,7 +542,6 @@ export const createWebhookBody = z.object({
  * credentials — those would be handed to whatever the host resolves to.
  */
 export const integrationUrl = z
-  .string()
   .url()
   .max(500)
   .refine((u) => {

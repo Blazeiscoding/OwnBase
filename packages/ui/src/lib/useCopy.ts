@@ -69,6 +69,7 @@ export function wasCopied(text: string): boolean {
 }
 
 function copySelection(text: string): boolean {
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- copying a selection is the only copy where the Clipboard API is missing (plain http) or refuses
   if (typeof document.execCommand !== "function") return false;
   const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const field = document.createElement("textarea");
@@ -86,6 +87,7 @@ function copySelection(text: string): boolean {
     field.focus({ preventScroll: true });
     field.select();
     field.setSelectionRange(0, text.length);
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- copying a selection is the only copy where the Clipboard API is missing (plain http) or refuses
     return document.execCommand("copy");
   } catch {
     return false;

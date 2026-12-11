@@ -73,7 +73,7 @@ export function WelcomeSettings() {
     Object.values(channels).filter((c) => c.type === "public" && !c.archived),
   );
 
-  async function save(event: React.FormEvent) {
+  async function save(event: React.SubmitEvent) {
     event.preventDefault();
     if (busy) return;
     if (draft.enabled && !draft.text.trim()) {

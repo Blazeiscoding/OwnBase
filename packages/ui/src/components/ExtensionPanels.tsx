@@ -116,7 +116,7 @@ function ExtensionPanelForm({
   const set = (key: string, value: string | boolean) =>
     setValues((current) => ({ ...current, [key]: value }));
 
-  async function save(event: React.FormEvent) {
+  async function save(event: React.SubmitEvent) {
     event.preventDefault();
     if (busy) return;
     setBusy(true);

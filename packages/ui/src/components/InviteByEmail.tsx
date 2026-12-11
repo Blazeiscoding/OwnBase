@@ -37,7 +37,7 @@ export function InviteByEmail({ onSent }: { onSent: () => void }) {
 
   if (!on) return null;
 
-  async function send(event: React.FormEvent) {
+  async function send(event: React.SubmitEvent) {
     event.preventDefault();
     if (busy) return;
     const typed = email.trim();

@@ -282,10 +282,13 @@ const microphones = new SystemMicrophones(microphoneHelper);
 
 const credentialProtector: CredentialProtector = {
   isAvailable: () =>
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- sync safeStorage until the planned move to its async API (O28)
     safeStorage.isEncryptionAvailable() &&
     (process.platform !== "linux" ||
       !["basic_text", "unknown"].includes(safeStorage.getSelectedStorageBackend())),
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- sync safeStorage until the planned move to its async API (O28)
   encryptString: (value) => safeStorage.encryptString(value),
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- sync safeStorage until the planned move to its async API (O28)
   decryptString: (value) => safeStorage.decryptString(value),
 };
 /** What the window keeps, under whatever names it chooses. */

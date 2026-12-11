@@ -85,7 +85,7 @@ export function EmailSettings() {
     (field === "password" ? passwordField : emailField).current?.focus();
   }
 
-  async function send(event: React.FormEvent) {
+  async function send(event: React.SubmitEvent) {
     event.preventDefault();
     if (busy) return;
     const typed = email.trim();

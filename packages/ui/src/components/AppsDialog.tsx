@@ -144,7 +144,7 @@ export function AppsDialog({ onClose }: { onClose: () => void }) {
     return shown;
   }
 
-  async function create(e: React.FormEvent) {
+  async function create(e: React.SubmitEvent) {
     e.preventDefault();
     if (!name.trim()) {
       setCreateError("Name the app first, such as Deploy Bot.");

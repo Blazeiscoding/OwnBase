@@ -143,7 +143,7 @@ export function MessageRulesSettings() {
     setProblem(null);
   }
 
-  async function save(event: React.FormEvent) {
+  async function save(event: React.SubmitEvent) {
     event.preventDefault();
     if (busy || !draft) return;
     const next = rulesOf(draft);
