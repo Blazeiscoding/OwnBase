@@ -399,7 +399,8 @@ export function Sidebar(props: {
 
   function runRowAction(id: ID, kind: RowActionKind) {
     if (kind === "invite") invite.run(actions);
-    else nav.navigate({ to: "details", channelId: id, tab: kind === "add" ? "members" : undefined });
+    else
+      nav.navigate({ to: "details", channelId: id, tab: kind === "add" ? "members" : undefined });
   }
 
   // What the rows call back, the same functions from one drawing to the next
@@ -745,9 +746,7 @@ export function Sidebar(props: {
                   actions={[]}
                 />
                 <ul key={reopened.starred} className={`mb-4 space-y-px ${rowsIn("starred")}`}>
-                  {starred
-                    .filter((ch) => shown("starred", ch.id))
-                    .map(row)}
+                  {starred.filter((ch) => shown("starred", ch.id)).map(row)}
                 </ul>
               </div>
             )}
@@ -775,9 +774,7 @@ export function Sidebar(props: {
                     key={reopened[place]}
                     className={`${inIt.length > 0 ? "mb-4" : ""} space-y-px ${rowsIn(place)}`}
                   >
-                    {inIt
-                      .filter((ch) => shown(place, ch.id))
-                      .map(row)}
+                    {inIt.filter((ch) => shown(place, ch.id)).map(row)}
                   </ul>
                 </div>
               );
@@ -1548,14 +1545,12 @@ const ChannelRow = memo(function ChannelRow(props: {
   // items are made only while the menu is open.
   const items: MenuItem[] = menuOpen
     ? [
-        ...actions.map(
-          (action): MenuItem => ({
-            id: `action:${action.label}`,
-            label: action.menuLabel ?? action.label,
-            icon: action.icon,
-            onSelect: () => calls.action(id, action.kind),
-          }),
-        ),
+        ...actions.map((action): MenuItem => ({
+          id: `action:${action.label}`,
+          label: action.menuLabel ?? action.label,
+          icon: action.icon,
+          onSelect: () => calls.action(id, action.kind),
+        })),
         ...calls
           .menu(id, props.label)
           .map((item, i) =>
@@ -1730,7 +1725,13 @@ function DmMark(props: { with: string }) {
   const online = here === "online";
   const away = here === "away";
   return first ? (
-    <AvatarWithPresence user={first} online={online} away={away} size={20} ring="var(--color-deep)" />
+    <AvatarWithPresence
+      user={first}
+      online={online}
+      away={away}
+      size={20}
+      ring="var(--color-deep)"
+    />
   ) : (
     <PresenceDot online={online} away={away} />
   );
