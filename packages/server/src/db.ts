@@ -1036,6 +1036,20 @@ const MIGRATIONS: string[] = [
   CREATE INDEX idx_message_reports_message ON message_reports(message_id);
   CREATE INDEX idx_messages_channel_seq ON messages(channel_id, seq);
   `,
+  // v77 — a picture's smaller copy (O22), which the sending device made: a
+  // file of its own, pointing at the picture, in the picture's conversation.
+  // It goes with the picture whatever removes that, its row by the cascade
+  // and its blob by the queue, so backups, storage counts and the orphan
+  // check treat it as the file it is. The index serves the cascade too.
+  `
+  ALTER TABLE files ADD COLUMN preview_of TEXT REFERENCES files(id) ON DELETE CASCADE;
+  CREATE UNIQUE INDEX idx_files_preview_of ON files(preview_of);
+  CREATE TRIGGER file_preview_removed AFTER DELETE ON files WHEN OLD.preview_of IS NOT NULL
+  BEGIN
+    INSERT OR IGNORE INTO pending_file_deletions (file_id, queued_at)
+    VALUES (OLD.id, CAST(unixepoch('subsec') * 1000 AS INTEGER));
+  END;
+  `,
 ];
 
 /** The schema this build understands. A workspace above it cannot be opened. */

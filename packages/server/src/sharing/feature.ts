@@ -380,7 +380,8 @@ export function registerSharing(
   route(endpoints.federationFile, async ({ req, reply, params }) => {
     const link = signedLink(req, params.id, Buffer.alloc(0), ["active"]);
     const file = store.files.get(params.fileId);
-    if (!file || file.channelId !== link.channel_id || !ours(file.userId))
+    // A picture's preview (O22) is not sent: the copy there is shown whole.
+    if (!file || file.previewOf || file.channelId !== link.channel_id || !ours(file.userId))
       throw new HttpError(404, "file_not_found");
     const bytes = await deps.files.readBlob(file.id);
     if (!bytes) throw new HttpError(404, "file_not_found");

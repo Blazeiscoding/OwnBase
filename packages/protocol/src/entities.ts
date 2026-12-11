@@ -296,7 +296,30 @@ export interface FileMeta {
   height: number | null;
   /** Present only on a voice message recorded in the composer (K20). */
   voice?: VoiceNote;
+  /**
+   * A smaller copy of a picture (O22), which the sending device made, for
+   * places that show it small: `GET /api/files/:id/preview` with the
+   * original's id. Its size is the picture's as it is shown, turned upright.
+   * Absent for files sent without one; the original is shown then.
+   */
+  preview?: FilePreview;
 }
+
+export interface FilePreview {
+  id: ID;
+  width: number;
+  height: number;
+}
+
+/**
+ * The largest a picture's preview is (O22): twice the 380 by 300 box a
+ * message shows a picture in, and at most this many bytes. The sending device
+ * makes it, for these kinds of picture only; the server never decodes one.
+ */
+export const PICTURE_PREVIEW_WIDTH = 760;
+export const PICTURE_PREVIEW_HEIGHT = 600;
+export const PICTURE_PREVIEW_MAX_BYTES = 512 * 1024;
+export const PICTURE_PREVIEW_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 
 /**
  * What the recording app worked out about a voice message (K20): how long it
