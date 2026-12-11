@@ -409,6 +409,11 @@ function isInert(element: Locator) {
   return element.evaluate((el) => el.closest("[inert]") !== null);
 }
 
+// CI runs the Chromium scenarios in three shards, each a third of this file
+// in order (nine scenarios each). The order spreads the slow ones so the
+// shards take about the same time: the capped timeline (about 30 s) sits in
+// the second third, the invite link in the last. Adding or removing a
+// scenario shifts the boundaries; the CI log prints each scenario's time.
 test(
   "a browser served by a workspace offers that workspace without being asked",
   { tag: "@unowned" },
@@ -777,580 +782,6 @@ test(
     }
   },
 );
-
-test("OwnBase keeps a capped live timeline pinned and supports keyboard and narrow-window chat", async ({
-  page,
-}, info) => {
-  // The longest scenario: 33 to 40 seconds on a quiet runner, 56 on a busy
-  // one, where the usual minute ran out.
-  test.setTimeout(120_000);
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  // A blocked resource is reported to the console rather than thrown, so it
-  // would slip past the page-error check above on its own.
-  page.on("console", (m) => {
-    if (m.text().includes("Content Security Policy")) errors.push(m.text());
-  });
-  await page.goto(base);
-  await expect(page).toHaveTitle("OwnBase");
-  await page.screenshot({ path: info.outputPath("ownbase-welcome.png") });
-  await register(page, "smoothness");
-  const token = await savedToken(page);
-  const auth = { authorization: `Bearer ${token}`, "content-type": "application/json" };
-  const response = await fetch(`${base}/api/channels`, {
-    method: "POST",
-    headers: auth,
-    body: JSON.stringify({ type: "public", name: "design-studio" }),
-  });
-  expect(response.ok).toBe(true);
-  const { channel } = await response.json();
-  await page.getByRole("navigation").getByRole("button", { name: "design-studio" }).click();
-  // Other scenarios share the server, so the count is compared, not known.
-  const membersToggle = page.getByRole("button", { name: /^Members, \d+$/ });
-  const memberCount = async () =>
-    Number((await membersToggle.getAttribute("aria-label"))?.match(/\d+/)?.[0]);
-  await expect(membersToggle).toBeVisible();
-  const membersBefore = await memberCount();
-  for (const name of ["announcements", "engineering", "game-night"]) {
-    expect(
-      (
-        await fetch(`${base}/api/channels`, {
-          method: "POST",
-          headers: auth,
-          body: JSON.stringify({ type: "public", name }),
-        })
-      ).ok,
-    ).toBe(true);
-  }
-  const teammate = await (
-    await fetch(`${base}/api/auth/register`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ handle: "maya", displayName: "Maya Chen", password: "password123" }),
-    })
-  ).json();
-  expect(teammate.token).toBeTruthy();
-  expect(
-    (
-      await fetch(`${base}/api/channels/${channel.id}/join`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${teammate.token}` },
-      })
-    ).ok,
-  ).toBe(true);
-  const messages = [
-    {
-      token,
-      text: "Welcome to #design-studio 👋\nA little space for big ideas. Share what you’re working on, ask for feedback, and make yourself at home.",
-    },
-    {
-      token: teammate.token,
-      text: "The new direction is ready for a first look.\n• Clearer navigation\n• More room for the conversation\n• A calmer palette that feels good all day",
-    },
-    {
-      token,
-      text: "Love where this is heading. Let’s jump into a huddle after lunch and walk through it together. 🎧",
-    },
-  ];
-  for (const message of messages) {
-    expect(
-      (
-        await fetch(`${base}/api/channels/${channel.id}/messages`, {
-          method: "POST",
-          headers: { ...auth, authorization: `Bearer ${message.token}` },
-          body: JSON.stringify({ text: message.text }),
-        })
-      ).ok,
-    ).toBe(true);
-  }
-  await expect(page.getByText(messages[2]!.text, { exact: true })).toBeVisible();
-  // The header counts Maya, who joined after it opened, without a reload (UX-23).
-  await expect.poll(memberCount).toBeGreaterThan(membersBefore);
-  // Its last control sits at the window's edge, and its hint stays inside.
-  const options = page.getByRole("button", { name: "Conversation options", exact: true });
-  await expectTooltipInsideViewport(page, options, "More");
-  await membersToggle.focus();
-  const membersTooltip = page.getByRole("tooltip").filter({ hasText: "Members" });
-  await expect(membersTooltip).toBeVisible();
-  const membersCenterDifference = async () => {
-    const [buttonBox, tooltipBox] = await Promise.all([
-      membersToggle.boundingBox(),
-      membersTooltip.boundingBox(),
-    ]);
-    if (!buttonBox || !tooltipBox) return Infinity;
-    return Math.abs(buttonBox.x + buttonBox.width / 2 - (tooltipBox.x + tooltipBox.width / 2));
-  };
-  // A same-sized trigger can move without notifying ResizeObserver. The open
-  // hint still follows its live geometry.
-  await membersToggle.evaluate((element) => {
-    (element as HTMLElement).style.transform = "translateX(-24px)";
-  });
-  await expect.poll(membersCenterDifference).toBeLessThan(2);
-  await membersToggle.evaluate((element) => {
-    (element as HTMLElement).style.transform = "";
-  });
-  await expect.poll(membersCenterDifference).toBeLessThan(2);
-  await page.keyboard.press("Enter");
-  await expect(membersToggle).toHaveAttribute("aria-pressed", "true");
-  // Opening the side panel shrinks the main column without resizing the
-  // window. The open tooltip must follow the focused button across that reflow.
-  await expect.poll(membersCenterDifference).toBeLessThan(2);
-  await page.keyboard.press("Escape");
-  await expect(membersTooltip).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await expect(membersToggle).toHaveAttribute("aria-pressed", "false");
-  await page.screenshot({ path: info.outputPath("ownbase-conversation.png") });
-  const latestArticle = page.getByRole("article").last();
-  await latestArticle.hover();
-  const reply = page.getByRole("button", { name: "Reply in thread", exact: true }).last();
-  await expect(reply).toBeVisible();
-  await reply.hover();
-  const hoveredTooltip = page.getByRole("tooltip").filter({ hasText: "Reply in thread" });
-  await expect(hoveredTooltip).toBeVisible();
-  const hoveredBox = await hoveredTooltip.boundingBox();
-  expect(hoveredBox).not.toBeNull();
-  await page.mouse.move(
-    hoveredBox!.x + hoveredBox!.width / 2,
-    hoveredBox!.y + hoveredBox!.height / 2,
-    { steps: 5 },
-  );
-  await page.waitForTimeout(350);
-  await expect(hoveredTooltip).toBeVisible();
-  await page.mouse.move(0, 0);
-  await expect(hoveredTooltip).toHaveCount(0);
-
-  await latestArticle.focus();
-  await expect(reply).toBeVisible();
-  await reply.focus();
-  await expect(page.getByRole("tooltip").filter({ hasText: "Reply in thread" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("tooltip")).toHaveCount(0);
-
-  // A refused pin comes back undone, and the notice is the only thing that
-  // says so. It stays in the window and above a dialog, outside the page the
-  // modal layer makes inert, and its action works with the dialog still open.
-  let refusePins = true;
-  await page.route("**/api/messages/*/pin", (route) =>
-    refusePins ? route.abort("connectionfailed") : route.fallback(),
-  );
-  await latestArticle.hover();
-  await latestArticle.getByRole("button", { name: "More actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Pin to channel", exact: true }).click();
-  const refusedPin = notice(page, "Could not pin that message.");
-  await expect(refusedPin).toBeVisible();
-  await expectInsideViewport(page, refusedPin);
-  // A failure stays until it is dealt with, so it must not sit on the
-  // composer someone is about to type in.
-  const composerField = page.getByRole("textbox", { name: "Message #design-studio", exact: true });
-  await expectApart(refusedPin, composerField);
-  await expect(latestArticle.getByText("Pinned to this channel", { exact: true })).toHaveCount(0);
-  // The shortcut sheet is bundled with the app, so opening it here leaves the
-  // first opening of search, further on, to prove that download.
-  await page.keyboard.press("Control+/");
-  const shortcuts = page.getByRole("dialog", { name: "Keyboard shortcuts", exact: true });
-  await expect(shortcuts).toBeVisible();
-  await expect(refusedPin).toBeVisible();
-  expect(await isInert(refusedPin)).toBe(false);
-  await page.screenshot({ path: info.outputPath("notice-over-dialog.png") });
-  refusePins = false;
-  await refusedPin.getByRole("button", { name: "Try again", exact: true }).click();
-  await expect(refusedPin).toHaveCount(0);
-  // Pressing the notice is not a press outside the dialog.
-  await expect(shortcuts).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(shortcuts).toHaveCount(0);
-  await expect(latestArticle.getByText("Pinned to this channel", { exact: true })).toBeVisible();
-  await page.unroute("**/api/messages/*/pin");
-  // The pin shows under the header as a slim line that opens the list (UX-23).
-  const pinnedLine = page.getByRole("button", { name: /^1 pinned: Love where this is heading/ });
-  await expect(pinnedLine).toBeVisible();
-  await pinnedLine.click();
-  const pinnedPanel = page.getByRole("complementary", { name: "Pinned", exact: true });
-  await expect(pinnedPanel.getByText(/Love where this is heading/)).toBeVisible();
-  await expect(pinnedLine).toHaveAttribute("aria-pressed", "true");
-  await pinnedLine.click();
-  await expect(pinnedPanel).toHaveCount(0);
-
-  await page.getByRole("textbox", { name: "Message #design-studio", exact: true }).focus();
-  for (let i = 0; i < 315; i++) {
-    const posted = await fetch(`${base}/api/channels/${channel.id}/messages`, {
-      method: "POST",
-      headers: auth,
-      body: JSON.stringify({ text: `Live update ${i} — keeping everyone on the same page.` }),
-    });
-    expect(posted.ok).toBe(true);
-  }
-  await expect(page.locator("[data-mid]")).toHaveCount(300);
-  const history = page.getByLabel("Message history", { exact: true });
-  await expect
-    .poll(() => history.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight))
-    .toBeLessThan(4);
-  await expect(
-    page.getByText("Live update 314 — keeping everyone on the same page.", { exact: true }),
-  ).toBeInViewport();
-
-  // A side panel narrows the timeline and rewraps what is in it. Someone
-  // reading the newest message should still see it, not find it under the
-  // composer.
-  const longUpdate = Array(6)
-    .fill("a longer note that wraps onto more lines once the timeline narrows")
-    .join(", ");
-  expect(
-    (
-      await fetch(`${base}/api/channels/${channel.id}/messages`, {
-        method: "POST",
-        headers: auth,
-        body: JSON.stringify({ text: longUpdate }),
-      })
-    ).ok,
-  ).toBe(true);
-  await expect(page.getByText(longUpdate, { exact: true })).toBeInViewport();
-  // People read with the pointer resting on a message. Showing a compact
-  // row's time on hover must not make that row taller: a time that wrapped to
-  // two lines did, and the timeline then lost its place at the bottom when
-  // the side panel below narrowed it. The pointer stays there until then.
-  const restingRow = page.locator("[data-mid]").filter({ hasText: "Live update 300 —" });
-  const unhovered = await restingRow.boundingBox();
-  await restingRow.hover();
-  await expect(restingRow.getByText(/\d:\d\d/)).toBeVisible();
-  const hovered = await restingRow.boundingBox();
-  expect(unhovered).not.toBeNull();
-  expect(hovered).not.toBeNull();
-  expect(Math.abs(hovered!.height - unhovered!.height)).toBeLessThan(0.5);
-  await page.getByRole("button", { name: "Saved", exact: true }).click();
-  await expect(page.getByRole("complementary", { name: "Saved", exact: true })).toBeVisible();
-  await expect
-    .poll(() => history.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight))
-    .toBeLessThan(4);
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("complementary", { name: "Saved", exact: true })).toHaveCount(0);
-
-  // Observe input-to-next-frame timing in the built production client. Report
-  // timings rather than imposing a machine-dependent "60 fps" CI promise.
-  await page.evaluate(() => {
-    (window as any).inputFrames = [];
-    document.querySelector("textarea")!.addEventListener("input", () => {
-      const start = performance.now();
-      requestAnimationFrame(() => (window as any).inputFrames.push(performance.now() - start));
-    });
-  });
-  const composer = page.getByRole("textbox", { name: "Message #design-studio", exact: true });
-  await takesTyping(composer);
-  await composer.pressSequentially("A calmer space for our next big idea.", { delay: 12 });
-  // Allow the debounced draft write, then verify a dialog round trip keeps it.
-  await expect
-    .poll(async () =>
-      Object.entries((await deviceValues(page)).indexed ?? {}).some(
-        ([key, raw]) =>
-          key.startsWith("local:v1:") && key.endsWith(":drafts") && raw.includes("calmer space"),
-      ),
-    )
-    .toBe(true);
-  await page.getByRole("button", { name: "Saved", exact: true }).click();
-  const savedPanel = page.getByRole("complementary", { name: "Saved", exact: true });
-  await expect(savedPanel).toBeVisible();
-  await composer.focus();
-  await page.keyboard.press("Control+k");
-  const dialog = page.getByRole("dialog", { name: "Jump to", exact: true });
-  await expect(dialog).toBeVisible();
-  // Workspace shortcuts must not replace a foreground form, and Escape must
-  // leave the background side panel open when it dismisses that form.
-  await page.keyboard.press("Control+f");
-  await expect(dialog).toBeVisible();
-  await expect(page.getByRole("dialog", { name: "Search messages" })).toHaveCount(0);
-  // The box is the last thing to Tab to; the matches are chosen with the arrow keys.
-  await dialog.getByRole("combobox", { name: "Channel or person" }).focus();
-  await page.keyboard.press("Tab");
-  await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(composer).toBeFocused();
-  await expect(savedPanel).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(savedPanel).toHaveCount(0);
-  await expect(composer).toHaveValue("A calmer space for our next big idea.");
-  await composer.dispatchEvent("keydown", { key: "Enter", code: "Enter", isComposing: true });
-  await expect(composer).toHaveValue("A calmer space for our next big idea.");
-
-  // Search, scheduled messages and channel details are downloaded the first
-  // time they open, so each has to arrive, past the content security policy,
-  // and work.
-  // From the header's search field, search opens on this conversation, ready
-  // to type in, and follows the typing with no Enter.
-  const headerSearch = page.getByRole("button", { name: "Search #design-studio", exact: true });
-  await headerSearch.click();
-  const search = page.getByRole("dialog", { name: "Search messages", exact: true });
-  const searchBox = search.getByRole("textbox", { name: "Search messages", exact: true });
-  await expect(searchBox).toBeFocused();
-  // The conversation is a filter like any other, one click to take away (UX-51).
-  await expect(
-    search.getByRole("button", { name: "Remove filter: In #design-studio", exact: true }),
-  ).toBeVisible();
-  await searchBox.pressSequentially("zebracrossingquartz");
-  // A search that finds nothing says so where the dialog says what it is
-  // doing, names the conversation it looked in, and offers to look everywhere.
-  await expect(search.getByRole("status").filter({ hasText: "matched" })).toHaveText(
-    "Nothing in #design-studio matched.",
-  );
-  await expect(
-    search.getByRole("button", { name: "Search all conversations", exact: true }),
-  ).toBeVisible();
-  // It follows further typing without being asked again, a word found from
-  // its start.
-  await searchBox.fill("welc");
-  await expect(search.getByRole("status").filter({ hasText: "result" })).toContainText("“welc”");
-  await expect(search.getByText(/A little space for big ideas/)).toBeVisible();
-  // A modifier typed in the field becomes a chip once a space follows it, and
-  // what it finds starts close under the field, not under a panel of filters.
-  await searchBox.fill("");
-  await searchBox.pressSequentially("from:@maya direction");
-  const fromMaya = search.getByRole("button", {
-    name: "Remove filter: From Maya Chen",
-    exact: true,
-  });
-  await expect(fromMaya).toBeVisible();
-  await expect(searchBox).toHaveValue("direction");
-  const found = search.getByRole("listitem").filter({ hasText: "The new direction is ready" });
-  await expect(found).toBeVisible();
-  const fieldBox = (await searchBox.boundingBox())!;
-  const foundBox = (await found.boundingBox())!;
-  expect(foundBox.y - (fieldBox.y + fieldBox.height)).toBeLessThan(150);
-  await fromMaya.click();
-  await expect(fromMaya).toHaveCount(0);
-  await expect(searchBox).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(search).toHaveCount(0);
-  // Scheduled messages are yours, so they are in the menu on your name. Chosen
-  // there, the panel takes focus, and closing it hands focus back to the menu.
-  const accountMenu = page.getByRole("button", { name: /, your account$/ });
-  await accountMenu.click();
-  await page.getByRole("menuitem", { name: "Scheduled messages", exact: true }).click();
-  const scheduled = page.getByRole("complementary", { name: "Scheduled messages", exact: true });
-  const scheduledHeading = scheduled.getByRole("heading", { name: "Scheduled", exact: true });
-  await expect(scheduledHeading).toBeVisible();
-  await expect(scheduledHeading).toBeFocused();
-  await scheduled.getByRole("button", { name: "Close scheduled messages", exact: true }).click();
-  await expect(scheduled).toHaveCount(0);
-  await expect(accountMenu).toBeFocused();
-  await page.getByRole("heading", { name: "#design-studio", exact: true }).click();
-  const details = page.getByRole("dialog", { name: "#design-studio", exact: true });
-  await expect(details).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(details).toHaveCount(0);
-  await expect(composer).toHaveValue("A calmer space for our next big idea.");
-
-  // Completing a mention rewrites the field, and typing straight after has
-  // to carry on from where the completion left off.
-  await composer.fill("");
-  await composer.pressSequentially("Hi @may", { delay: 10 });
-  await page.keyboard.press("Tab");
-  const completed = await composer.inputValue();
-  expect(completed).toBe("Hi @Maya Chen ");
-  await composer.pressSequentially("ready?", { delay: 5 });
-  expect(await composer.inputValue()).toBe(`${completed}ready?`);
-
-  // Formatting is where the caret has to land in the middle rather than at the
-  // end: bolding a word should leave the word selected, ready to keep typing
-  // over, not drop the caret past the closing marker.
-  await composer.fill("hello world");
-  await composer.evaluate((el) => (el as HTMLTextAreaElement).setSelectionRange(0, 5));
-  await page.keyboard.press("Control+b");
-  await expect(composer).toHaveValue("*hello* world");
-  const selection = await composer.evaluate((el) => {
-    const box = el as HTMLTextAreaElement;
-    return [box.selectionStart, box.selectionEnd];
-  });
-  expect(selection).toEqual([1, 6]);
-  await composer.fill("A calmer space for our next big idea.");
-
-  // The switcher takes Enter too, and an input method's Enter is not a
-  // request to go anywhere.
-  await page.keyboard.press("Control+k");
-  const switcher = page.getByRole("dialog", { name: "Jump to", exact: true });
-  await expect(switcher).toBeVisible();
-  await switcher
-    .getByRole("combobox")
-    .dispatchEvent("keydown", { key: "Enter", code: "Enter", isComposing: true });
-  await expect(switcher).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(composer).toBeFocused();
-
-  await page.getByRole("button", { name: "Send message", exact: true }).click();
-  await expect(composer).toBeEmpty();
-  await expect(
-    page.getByText("A calmer space for our next big idea.", { exact: true }),
-  ).toBeInViewport();
-  await page.screenshot({ path: info.outputPath("ownbase-workspace.png") });
-  const timings = await page.evaluate(() =>
-    ((window as any).inputFrames as number[]).sort((a, b) => a - b),
-  );
-  expect(timings.length).toBeGreaterThan(20);
-  await info.attach("input-to-frame-ms", {
-    body: JSON.stringify(
-      {
-        samples: timings.length,
-        p50: timings[Math.floor(timings.length * 0.5)],
-        p95: timings[Math.floor(timings.length * 0.95)],
-        max: timings.at(-1),
-      },
-      null,
-      2,
-    ),
-    contentType: "application/json",
-  });
-
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  // A phone's header keeps the same controls, with one face beside the count
-  // and the search field as its icon.
-  await expectTooltipInsideViewport(page, options, "More");
-  const extraFaces = await membersToggle.locator(".header-secondary").all();
-  expect(extraFaces.length).toBeGreaterThan(0);
-  for (const face of extraFaces) await expect(face).toBeHidden();
-  await expect(headerSearch).toBeVisible();
-  await expect(headerSearch.locator(".header-secondary")).toBeHidden();
-  // At phone width a notice still fits the window.
-  await page.route("**/api/messages/*/save", (route) => route.abort("connectionfailed"));
-  const newest = page.getByRole("article").last();
-  await newest.hover();
-  await newest.getByRole("button", { name: "Save for later", exact: true }).click();
-  const refusedSave = notice(page, "Could not save that for later.");
-  await expect(refusedSave).toBeVisible();
-  await expectInsideViewport(page, refusedSave);
-  await expectApart(refusedSave, composerField);
-  await page.screenshot({ path: info.outputPath("notice-phone.png") });
-  await refusedSave.getByRole("button", { name: "Dismiss", exact: true }).click();
-  await expect(refusedSave).toHaveCount(0);
-  await page.unroute("**/api/messages/*/save");
-  const drawerNav = page.getByRole("navigation", { name: "Workspace navigation" });
-  await expect(drawerNav).not.toBeVisible();
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-  await expect(drawerNav).toBeVisible();
-  await expectMainCovered(page);
-  // Opening the drawer puts focus on Jump to…, and the drawer lands under the
-  // pointer that opened it, on the rail of workspaces, whose hint shows. The
-  // Escape is still the drawer's: it closes, and the hint goes with it.
-  const jumpTo = drawerNav.getByRole("button", { name: /^Jump to…/ });
-  await expect(jumpTo).toBeFocused();
-  await drawerNav.getByRole("group", { name: "Workspaces" }).getByRole("button").first().hover();
-  await expect(page.getByRole("tooltip")).toBeVisible();
-  await expect(jumpTo).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(drawerNav).not.toBeVisible();
-  await expect(page.getByRole("tooltip")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Open navigation", exact: true })).toBeFocused();
-  // The drawer is a step in history, not a place: a phone's Back closes it,
-  // and the address stays as it was.
-  const conversation = page.url();
-  expect(conversation).toMatch(/#\/c\/[^/]+$/);
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Workspace navigation" })).toBeVisible();
-  expect(page.url()).toBe(conversation);
-  await page.goBack();
-  await expect(page.getByRole("navigation", { name: "Workspace navigation" })).not.toBeVisible();
-  await expect(page).toHaveURL(conversation);
-  // Going somewhere from the drawer takes the drawer's step, so Back returns
-  // to the conversation as it was, not to the open drawer.
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-  await page.getByRole("button", { name: "Saved", exact: true }).click();
-  await expect(page).toHaveURL(`${conversation}/p/saved`);
-  await page.goBack();
-  await expect(page).toHaveURL(conversation);
-  await expect(page.getByRole("navigation", { name: "Workspace navigation" })).not.toBeVisible();
-  await expect(page.getByRole("complementary", { name: "Saved", exact: true })).toHaveCount(0);
-  // On a phone the formatting buttons fold behind one, leaving the row to the message.
-  const bold = page.getByRole("button", { name: "Bold", exact: true });
-  const formatting = page.getByRole("button", { name: "Formatting", exact: true });
-  await expect(bold).toBeHidden();
-  await formatting.click();
-  await expect(bold).toBeVisible();
-  await expect(formatting).toHaveAttribute("aria-expanded", "true");
-  await formatting.click();
-  await expect(bold).toBeHidden();
-  // A panel covers the conversation there, so it takes focus even from its
-  // toggle, and what it covers is out of reach until it closes.
-  await membersToggle.click();
-  await expect(page.getByRole("heading", { name: "Members", exact: true })).toBeFocused();
-  await expectMainCovered(page);
-  await page.getByRole("button", { name: "Close Members", exact: true }).click();
-  await expect(page.locator("main [inert]")).toHaveCount(0);
-  await expect(membersToggle).toBeFocused();
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-  await page.getByRole("button", { name: "Saved", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Workspace navigation" })).not.toBeVisible();
-  // Opened from the navigation rather than a toggle, the panel takes focus.
-  await expect(page.getByRole("heading", { name: "Saved", exact: true })).toBeFocused();
-  await page.keyboard.press("Escape");
-  // The drawer that opened it is closed by now, so focus goes to the button
-  // that opens the drawer rather than dropping to the page.
-  await expect(page.getByRole("button", { name: "Open navigation", exact: true })).toBeFocused();
-  await composer.fill("Sent from a small window");
-  await page.getByRole("button", { name: "Send message", exact: true }).click();
-  // The composer keeps the words until the device has the send (GL-02), so
-  // look for the message itself, then for the composer to let them go.
-  await expect(
-    page.getByRole("article").filter({ hasText: "Sent from a small window" }),
-  ).toBeInViewport();
-  await expect(composer).toHaveValue("");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-
-  // An image wider than a phone's column scales down instead of running off it.
-  const upload = new FormData();
-  // Copied into a plain Uint8Array: a Buffer may sit on shared memory, which a Blob does not take.
-  const png = new Uint8Array(solidPng(640, 360));
-  upload.append("file", new Blob([png], { type: "image/png" }), "wide-mock.png");
-  const uploaded = await (
-    await fetch(`${base}/api/channels/${channel.id}/files`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${token}` },
-      body: upload,
-    })
-  ).json();
-  expect(
-    (
-      await fetch(`${base}/api/channels/${channel.id}/messages`, {
-        method: "POST",
-        headers: auth,
-        body: JSON.stringify({ text: "The wide mock", fileIds: [uploaded.file.id] }),
-      })
-    ).ok,
-  ).toBe(true);
-  const preview = page.getByRole("button", { name: "Open image wide-mock.png", exact: true });
-  await expect(preview).toBeInViewport();
-  const previewBox = await preview.boundingBox();
-  expect(previewBox!.x + previewBox!.width).toBeLessThanOrEqual(390);
-  expect(await history.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await page.screenshot({ path: info.outputPath("ownbase-narrow.png") });
-
-  // A phone on its side is wide enough for the sidebar but too short for it:
-  // it becomes the same drawer, and the header gives some height back.
-  await page.setViewportSize({ width: 844, height: 390 });
-  await expect(page.getByRole("navigation")).not.toBeVisible();
-  expect((await page.locator(".channel-header").boundingBox())!.height).toBeLessThanOrEqual(53);
-  await expect(composerField).toBeInViewport();
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-  await expect(page.getByRole("navigation")).toBeVisible();
-  await page.screenshot({ path: info.outputPath("ownbase-short-landscape.png") });
-  // The drawer scrolls as one column, so its channels come into view with it.
-  const channelRow = page
-    .getByRole("navigation")
-    .getByRole("button", { name: /^#\s*design-studio\b/ });
-  // By however far the row sits below the window: what comes before it in the
-  // drawer, such as an owner's first steps, varies with who is signed in.
-  await channelRow.evaluate((row) =>
-    row.closest("nav")!.scrollBy(0, row.getBoundingClientRect().bottom - innerHeight + 40),
-  );
-  await expect(channelRow).toBeInViewport();
-  await page.screenshot({ path: info.outputPath("ownbase-short-landscape-scrolled.png") });
-  await channelRow.click();
-  await expect(page.getByRole("navigation")).not.toBeVisible();
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-  // Grown out of that, the drawer closes and the sidebar sits beside the chat again.
-  await page.setViewportSize({ width: 1280, height: 820 });
-  await expect(page.getByRole("button", { name: "Close navigation", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("navigation")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Open navigation", exact: true })).toBeHidden();
-  expect(errors).toEqual([]);
-});
 
 /**
  * A browser this test starts and may kill outright, as a crash or a power
@@ -1948,208 +1379,6 @@ test("deactivating someone signs them out of the app they already have open", as
   }
 });
 
-test("an invite link lets someone into an invite-only workspace from a browser, and a message link opens its message", async ({
-  browser,
-}) => {
-  test.setTimeout(120_000);
-  // A workspace of its own, invite-only, so the code the link carries is what
-  // lets the new person in.
-  const port = await freePort();
-  const origin = `http://127.0.0.1:${port}`;
-  const inviteData = mkdtempSync(join(tmpdir(), "ownbase-e2e-invite-"));
-  const inviteServer = spawn(
-    process.execPath,
-    [
-      "apps/server-cli/dist/ownbase-server.js",
-      "--data",
-      inviteData,
-      "--port",
-      String(port),
-      "--host",
-      "127.0.0.1",
-      "--no-mdns",
-      "--name",
-      "Rocket Team",
-      "--invite-only",
-      "--no-rate-limits",
-    ],
-    UNREAD,
-  );
-  const contexts: BrowserContext[] = [];
-  try {
-    await expect
-      .poll(async () => {
-        try {
-          return (await fetch(`${origin}/api/health`)).status;
-        } catch {
-          return 0;
-        }
-      })
-      .toBe(200);
-
-    // The owner, created from this machine, which needs no claim code.
-    const registered = await (
-      await fetch(`${origin}/api/auth/register`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ handle: "hana", displayName: "Hana", password: "password123" }),
-      })
-    ).json();
-    const auth = {
-      authorization: `Bearer ${registered.token}`,
-      "content-type": "application/json",
-    };
-    const { channels } = await (await fetch(`${origin}/api/channels`, { headers: auth })).json();
-    const general = channels.find((c: { name: string }) => c.name === "general");
-    const post = async (text: string) => {
-      const response = await fetch(`${origin}/api/channels/${general.id}/messages`, {
-        method: "POST",
-        headers: auth,
-        body: JSON.stringify({ text }),
-      });
-      expect(response.status).toBe(201);
-      return (await response.json()).message as { id: string };
-    };
-    // A message far enough back that opening it means going to find it.
-    const plan = await post("The launch plan lives in the design doc");
-    for (let i = 0; i < 80; i++) await post(`standup note ${i}`);
-    const latest = await post("Latest update before the invite");
-    const messageLink = (id: string) => `${origin}/#/c/${general.id}/m/${id}`;
-
-    const host = await browser.newContext({
-      viewport: { width: 1280, height: 820 },
-      permissions: ["clipboard-read", "clipboard-write"],
-    });
-    contexts.push(host);
-    const hostPage = await host.newPage();
-    await hostPage.goto(origin);
-    await hostPage.evaluate(
-      (server) => localStorage.setItem("ownbase:servers", JSON.stringify([server])),
-      {
-        url: origin,
-        token: registered.token,
-        workspaceName: "Rocket Team",
-        handle: "hana",
-        lastUsedAt: Date.now(),
-      },
-    );
-    await hostPage.reload();
-    await expect(
-      hostPage.getByText("Latest update before the invite", { exact: true }),
-    ).toBeVisible();
-
-    // The link is a browser's, built on the address this browser uses. That
-    // address is this computer's own, and the dialog says so.
-    await hostPage.getByRole("button", { name: /, workspace menu$/ }).click();
-    await hostPage.getByRole("menuitem", { name: "Invite people", exact: true }).click();
-    const dialog = hostPage.getByRole("dialog", { name: "Invite people" });
-    const link = dialog.locator("code").filter({ hasText: "/#/join/" });
-    await expect(link).toBeVisible();
-    const code = (await link.textContent())!.trim().split("/#/join/")[1]!;
-    const inviteLink = `${origin}/#/join/${code}`;
-    await expect(dialog.getByText(inviteLink, { exact: true })).toBeVisible();
-    await expect(
-      dialog.getByText(`ownbase://join?host=127.0.0.1:${port}&code=${code}`, { exact: true }),
-    ).toBeVisible();
-    await expect(dialog.getByText(/reaches only this computer/)).toBeVisible();
-    await dialog.getByRole("button", { name: "Copy link", exact: true }).click();
-    expect(await hostPage.evaluate(() => navigator.clipboard.readText())).toBe(inviteLink);
-
-    // A browser gives no Clipboard API to a page served over plain http from
-    // another computer, which is how a workspace on a network is usually
-    // reached. Copying still works there, from inside the dialog too.
-    await hostPage.evaluate(() => {
-      const api = Object.getOwnPropertyDescriptor(Clipboard.prototype, "writeText")!;
-      Object.defineProperty(Clipboard.prototype, "writeText", { ...api, value: undefined });
-      (window as unknown as { restoreClipboard: () => void }).restoreClipboard = () =>
-        Object.defineProperty(Clipboard.prototype, "writeText", api);
-    });
-    await dialog.getByRole("button", { name: "Copy desktop link", exact: true }).click();
-    await expect(dialog.getByRole("button", { name: "Copied", exact: true })).toBeVisible();
-    expect(await hostPage.evaluate(() => navigator.clipboard.readText())).toBe(
-      `ownbase://join?host=127.0.0.1:${port}&code=${code}`,
-    );
-    await hostPage.evaluate(() =>
-      (window as unknown as { restoreClipboard: () => void }).restoreClipboard(),
-    );
-    await hostPage.keyboard.press("Escape");
-
-    // Someone who has never been here opens it: the account form, code filled in.
-    const guest = await browser.newContext({ viewport: { width: 1280, height: 820 } });
-    contexts.push(guest);
-    const guestPage = await guest.newPage();
-    await guestPage.goto(inviteLink);
-    await expect(guestPage.getByRole("heading", { name: "Rocket Team" })).toBeVisible();
-    await expect(guestPage.getByLabel("Invite code", { exact: true })).toHaveValue(code);
-    // Read once, and gone from the address, so a reload or the history does not hold it.
-    await expect(guestPage).toHaveURL(`${origin}/`);
-    await guestPage.getByLabel("Username", { exact: true }).fill("ivy");
-    await guestPage.getByLabel("Display name", { exact: true }).fill("Ivy");
-    await guestPage.getByLabel("Password", { exact: true }).fill("password123");
-    await guestPage.getByRole("button", { name: /^(Join|Create) workspace$/ }).click();
-    await expect(guestPage.locator("textarea")).toBeVisible();
-    await expect(
-      guestPage.getByText("Latest update before the invite", { exact: true }),
-    ).toBeVisible();
-
-    // Copying a message's link gives the browser form of it.
-    const latestRow = hostPage.locator(`[data-mid="${latest.id}"]`);
-    await latestRow.hover();
-    await latestRow.getByRole("button", { name: "More actions", exact: true }).click();
-    await hostPage.getByRole("menuitem", { name: "Copy link to message", exact: true }).click();
-    expect(await hostPage.evaluate(() => navigator.clipboard.readText())).toBe(
-      messageLink(latest.id),
-    );
-
-    // Pasted into the address bar of the page already open, a message link
-    // goes to the message, however far back it is.
-    const planText = guestPage.getByText("The launch plan lives in the design doc", {
-      exact: true,
-    });
-    await expect(planText).toHaveCount(0);
-    await guestPage.goto(messageLink(plan.id));
-    await expect(planText).toBeInViewport();
-    // The link is taken out of the address, which names the conversation instead.
-    await expect(guestPage).toHaveURL(`${origin}/#/c/${general.id}`);
-
-    // Opened by someone signed out, it waits for them to sign in.
-    const later = await browser.newContext({ viewport: { width: 1280, height: 820 } });
-    contexts.push(later);
-    const laterPage = await later.newPage();
-    await laterPage.goto(messageLink(plan.id));
-    await laterPage.getByLabel("Username", { exact: true }).fill("ivy");
-    await laterPage.getByLabel("Password", { exact: true }).fill("password123");
-    await laterPage.getByLabel("Password", { exact: true }).press("Enter");
-    await expect(
-      laterPage.getByText("The launch plan lives in the design doc", { exact: true }),
-    ).toBeInViewport();
-
-    // A link to a message, sent in a message, opens it in place rather than
-    // in another tab of the app.
-    const planForHost = hostPage.getByText("The launch plan lives in the design doc", {
-      exact: true,
-    });
-    await expect(planForHost).toHaveCount(0);
-    await post(`${messageLink(plan.id)} is where the plan is`);
-    const sent = hostPage.getByRole("link", { name: messageLink(plan.id), exact: true });
-    await expect(sent).toBeInViewport({ ratio: 1 });
-    const pagesBefore = host.pages().length;
-    // At the start of the link: hovering the message raises its toolbar over
-    // the far end of a line this long.
-    await sent.click({ position: { x: 6, y: 6 } });
-    await expect(planForHost).toBeInViewport();
-    expect(host.pages()).toHaveLength(pagesBefore);
-  } finally {
-    for (const context of contexts) await context.close().catch(() => {});
-    if (inviteServer.exitCode === null) {
-      const exited = new Promise((resolve) => inviteServer.once("exit", resolve));
-      inviteServer.kill();
-      await exited;
-    }
-    rmSync(inviteData, { recursive: true, force: true });
-  }
-});
-
 test("notifications are offered after sign-in, and one opens its message", async ({ browser }) => {
   const aliceCtx = await browser.newContext({ viewport: { width: 1280, height: 820 } });
   // A stand-in for the browser's Notification: permission starts undecided,
@@ -2449,6 +1678,580 @@ test("the demo seed fills a new workspace with something to try, and leaves one 
     }
     rmSync(demoData, { recursive: true, force: true });
   }
+});
+
+test("OwnBase keeps a capped live timeline pinned and supports keyboard and narrow-window chat", async ({
+  page,
+}, info) => {
+  // The longest scenario: 33 to 40 seconds on a quiet runner, 56 on a busy
+  // one, where the usual minute ran out.
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  // A blocked resource is reported to the console rather than thrown, so it
+  // would slip past the page-error check above on its own.
+  page.on("console", (m) => {
+    if (m.text().includes("Content Security Policy")) errors.push(m.text());
+  });
+  await page.goto(base);
+  await expect(page).toHaveTitle("OwnBase");
+  await page.screenshot({ path: info.outputPath("ownbase-welcome.png") });
+  await register(page, "smoothness");
+  const token = await savedToken(page);
+  const auth = { authorization: `Bearer ${token}`, "content-type": "application/json" };
+  const response = await fetch(`${base}/api/channels`, {
+    method: "POST",
+    headers: auth,
+    body: JSON.stringify({ type: "public", name: "design-studio" }),
+  });
+  expect(response.ok).toBe(true);
+  const { channel } = await response.json();
+  await page.getByRole("navigation").getByRole("button", { name: "design-studio" }).click();
+  // Other scenarios share the server, so the count is compared, not known.
+  const membersToggle = page.getByRole("button", { name: /^Members, \d+$/ });
+  const memberCount = async () =>
+    Number((await membersToggle.getAttribute("aria-label"))?.match(/\d+/)?.[0]);
+  await expect(membersToggle).toBeVisible();
+  const membersBefore = await memberCount();
+  for (const name of ["announcements", "engineering", "game-night"]) {
+    expect(
+      (
+        await fetch(`${base}/api/channels`, {
+          method: "POST",
+          headers: auth,
+          body: JSON.stringify({ type: "public", name }),
+        })
+      ).ok,
+    ).toBe(true);
+  }
+  const teammate = await (
+    await fetch(`${base}/api/auth/register`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ handle: "maya", displayName: "Maya Chen", password: "password123" }),
+    })
+  ).json();
+  expect(teammate.token).toBeTruthy();
+  expect(
+    (
+      await fetch(`${base}/api/channels/${channel.id}/join`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${teammate.token}` },
+      })
+    ).ok,
+  ).toBe(true);
+  const messages = [
+    {
+      token,
+      text: "Welcome to #design-studio 👋\nA little space for big ideas. Share what you’re working on, ask for feedback, and make yourself at home.",
+    },
+    {
+      token: teammate.token,
+      text: "The new direction is ready for a first look.\n• Clearer navigation\n• More room for the conversation\n• A calmer palette that feels good all day",
+    },
+    {
+      token,
+      text: "Love where this is heading. Let’s jump into a huddle after lunch and walk through it together. 🎧",
+    },
+  ];
+  for (const message of messages) {
+    expect(
+      (
+        await fetch(`${base}/api/channels/${channel.id}/messages`, {
+          method: "POST",
+          headers: { ...auth, authorization: `Bearer ${message.token}` },
+          body: JSON.stringify({ text: message.text }),
+        })
+      ).ok,
+    ).toBe(true);
+  }
+  await expect(page.getByText(messages[2]!.text, { exact: true })).toBeVisible();
+  // The header counts Maya, who joined after it opened, without a reload (UX-23).
+  await expect.poll(memberCount).toBeGreaterThan(membersBefore);
+  // Its last control sits at the window's edge, and its hint stays inside.
+  const options = page.getByRole("button", { name: "Conversation options", exact: true });
+  await expectTooltipInsideViewport(page, options, "More");
+  await membersToggle.focus();
+  const membersTooltip = page.getByRole("tooltip").filter({ hasText: "Members" });
+  await expect(membersTooltip).toBeVisible();
+  const membersCenterDifference = async () => {
+    const [buttonBox, tooltipBox] = await Promise.all([
+      membersToggle.boundingBox(),
+      membersTooltip.boundingBox(),
+    ]);
+    if (!buttonBox || !tooltipBox) return Infinity;
+    return Math.abs(buttonBox.x + buttonBox.width / 2 - (tooltipBox.x + tooltipBox.width / 2));
+  };
+  // A same-sized trigger can move without notifying ResizeObserver. The open
+  // hint still follows its live geometry.
+  await membersToggle.evaluate((element) => {
+    (element as HTMLElement).style.transform = "translateX(-24px)";
+  });
+  await expect.poll(membersCenterDifference).toBeLessThan(2);
+  await membersToggle.evaluate((element) => {
+    (element as HTMLElement).style.transform = "";
+  });
+  await expect.poll(membersCenterDifference).toBeLessThan(2);
+  await page.keyboard.press("Enter");
+  await expect(membersToggle).toHaveAttribute("aria-pressed", "true");
+  // Opening the side panel shrinks the main column without resizing the
+  // window. The open tooltip must follow the focused button across that reflow.
+  await expect.poll(membersCenterDifference).toBeLessThan(2);
+  await page.keyboard.press("Escape");
+  await expect(membersTooltip).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(membersToggle).toHaveAttribute("aria-pressed", "false");
+  await page.screenshot({ path: info.outputPath("ownbase-conversation.png") });
+  const latestArticle = page.getByRole("article").last();
+  await latestArticle.hover();
+  const reply = page.getByRole("button", { name: "Reply in thread", exact: true }).last();
+  await expect(reply).toBeVisible();
+  await reply.hover();
+  const hoveredTooltip = page.getByRole("tooltip").filter({ hasText: "Reply in thread" });
+  await expect(hoveredTooltip).toBeVisible();
+  const hoveredBox = await hoveredTooltip.boundingBox();
+  expect(hoveredBox).not.toBeNull();
+  await page.mouse.move(
+    hoveredBox!.x + hoveredBox!.width / 2,
+    hoveredBox!.y + hoveredBox!.height / 2,
+    { steps: 5 },
+  );
+  await page.waitForTimeout(350);
+  await expect(hoveredTooltip).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(hoveredTooltip).toHaveCount(0);
+
+  await latestArticle.focus();
+  await expect(reply).toBeVisible();
+  await reply.focus();
+  await expect(page.getByRole("tooltip").filter({ hasText: "Reply in thread" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+
+  // A refused pin comes back undone, and the notice is the only thing that
+  // says so. It stays in the window and above a dialog, outside the page the
+  // modal layer makes inert, and its action works with the dialog still open.
+  let refusePins = true;
+  await page.route("**/api/messages/*/pin", (route) =>
+    refusePins ? route.abort("connectionfailed") : route.fallback(),
+  );
+  await latestArticle.hover();
+  await latestArticle.getByRole("button", { name: "More actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Pin to channel", exact: true }).click();
+  const refusedPin = notice(page, "Could not pin that message.");
+  await expect(refusedPin).toBeVisible();
+  await expectInsideViewport(page, refusedPin);
+  // A failure stays until it is dealt with, so it must not sit on the
+  // composer someone is about to type in.
+  const composerField = page.getByRole("textbox", { name: "Message #design-studio", exact: true });
+  await expectApart(refusedPin, composerField);
+  await expect(latestArticle.getByText("Pinned to this channel", { exact: true })).toHaveCount(0);
+  // The shortcut sheet is bundled with the app, so opening it here leaves the
+  // first opening of search, further on, to prove that download.
+  await page.keyboard.press("Control+/");
+  const shortcuts = page.getByRole("dialog", { name: "Keyboard shortcuts", exact: true });
+  await expect(shortcuts).toBeVisible();
+  await expect(refusedPin).toBeVisible();
+  expect(await isInert(refusedPin)).toBe(false);
+  await page.screenshot({ path: info.outputPath("notice-over-dialog.png") });
+  refusePins = false;
+  await refusedPin.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(refusedPin).toHaveCount(0);
+  // Pressing the notice is not a press outside the dialog.
+  await expect(shortcuts).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(shortcuts).toHaveCount(0);
+  await expect(latestArticle.getByText("Pinned to this channel", { exact: true })).toBeVisible();
+  await page.unroute("**/api/messages/*/pin");
+  // The pin shows under the header as a slim line that opens the list (UX-23).
+  const pinnedLine = page.getByRole("button", { name: /^1 pinned: Love where this is heading/ });
+  await expect(pinnedLine).toBeVisible();
+  await pinnedLine.click();
+  const pinnedPanel = page.getByRole("complementary", { name: "Pinned", exact: true });
+  await expect(pinnedPanel.getByText(/Love where this is heading/)).toBeVisible();
+  await expect(pinnedLine).toHaveAttribute("aria-pressed", "true");
+  await pinnedLine.click();
+  await expect(pinnedPanel).toHaveCount(0);
+
+  await page.getByRole("textbox", { name: "Message #design-studio", exact: true }).focus();
+  for (let i = 0; i < 315; i++) {
+    const posted = await fetch(`${base}/api/channels/${channel.id}/messages`, {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({ text: `Live update ${i} — keeping everyone on the same page.` }),
+    });
+    expect(posted.ok).toBe(true);
+  }
+  await expect(page.locator("[data-mid]")).toHaveCount(300);
+  const history = page.getByLabel("Message history", { exact: true });
+  await expect
+    .poll(() => history.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight))
+    .toBeLessThan(4);
+  await expect(
+    page.getByText("Live update 314 — keeping everyone on the same page.", { exact: true }),
+  ).toBeInViewport();
+
+  // A side panel narrows the timeline and rewraps what is in it. Someone
+  // reading the newest message should still see it, not find it under the
+  // composer.
+  const longUpdate = Array(6)
+    .fill("a longer note that wraps onto more lines once the timeline narrows")
+    .join(", ");
+  expect(
+    (
+      await fetch(`${base}/api/channels/${channel.id}/messages`, {
+        method: "POST",
+        headers: auth,
+        body: JSON.stringify({ text: longUpdate }),
+      })
+    ).ok,
+  ).toBe(true);
+  await expect(page.getByText(longUpdate, { exact: true })).toBeInViewport();
+  // People read with the pointer resting on a message. Showing a compact
+  // row's time on hover must not make that row taller: a time that wrapped to
+  // two lines did, and the timeline then lost its place at the bottom when
+  // the side panel below narrowed it. The pointer stays there until then.
+  const restingRow = page.locator("[data-mid]").filter({ hasText: "Live update 300 —" });
+  const unhovered = await restingRow.boundingBox();
+  await restingRow.hover();
+  await expect(restingRow.getByText(/\d:\d\d/)).toBeVisible();
+  const hovered = await restingRow.boundingBox();
+  expect(unhovered).not.toBeNull();
+  expect(hovered).not.toBeNull();
+  expect(Math.abs(hovered!.height - unhovered!.height)).toBeLessThan(0.5);
+  await page.getByRole("button", { name: "Saved", exact: true }).click();
+  await expect(page.getByRole("complementary", { name: "Saved", exact: true })).toBeVisible();
+  await expect
+    .poll(() => history.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight))
+    .toBeLessThan(4);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("complementary", { name: "Saved", exact: true })).toHaveCount(0);
+
+  // Observe input-to-next-frame timing in the built production client. Report
+  // timings rather than imposing a machine-dependent "60 fps" CI promise.
+  await page.evaluate(() => {
+    (window as any).inputFrames = [];
+    document.querySelector("textarea")!.addEventListener("input", () => {
+      const start = performance.now();
+      requestAnimationFrame(() => (window as any).inputFrames.push(performance.now() - start));
+    });
+  });
+  const composer = page.getByRole("textbox", { name: "Message #design-studio", exact: true });
+  await takesTyping(composer);
+  await composer.pressSequentially("A calmer space for our next big idea.", { delay: 12 });
+  // Allow the debounced draft write, then verify a dialog round trip keeps it.
+  await expect
+    .poll(async () =>
+      Object.entries((await deviceValues(page)).indexed ?? {}).some(
+        ([key, raw]) =>
+          key.startsWith("local:v1:") && key.endsWith(":drafts") && raw.includes("calmer space"),
+      ),
+    )
+    .toBe(true);
+  await page.getByRole("button", { name: "Saved", exact: true }).click();
+  const savedPanel = page.getByRole("complementary", { name: "Saved", exact: true });
+  await expect(savedPanel).toBeVisible();
+  await composer.focus();
+  await page.keyboard.press("Control+k");
+  const dialog = page.getByRole("dialog", { name: "Jump to", exact: true });
+  await expect(dialog).toBeVisible();
+  // Workspace shortcuts must not replace a foreground form, and Escape must
+  // leave the background side panel open when it dismisses that form.
+  await page.keyboard.press("Control+f");
+  await expect(dialog).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Search messages" })).toHaveCount(0);
+  // The box is the last thing to Tab to; the matches are chosen with the arrow keys.
+  await dialog.getByRole("combobox", { name: "Channel or person" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(composer).toBeFocused();
+  await expect(savedPanel).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(savedPanel).toHaveCount(0);
+  await expect(composer).toHaveValue("A calmer space for our next big idea.");
+  await composer.dispatchEvent("keydown", { key: "Enter", code: "Enter", isComposing: true });
+  await expect(composer).toHaveValue("A calmer space for our next big idea.");
+
+  // Search, scheduled messages and channel details are downloaded the first
+  // time they open, so each has to arrive, past the content security policy,
+  // and work.
+  // From the header's search field, search opens on this conversation, ready
+  // to type in, and follows the typing with no Enter.
+  const headerSearch = page.getByRole("button", { name: "Search #design-studio", exact: true });
+  await headerSearch.click();
+  const search = page.getByRole("dialog", { name: "Search messages", exact: true });
+  const searchBox = search.getByRole("textbox", { name: "Search messages", exact: true });
+  await expect(searchBox).toBeFocused();
+  // The conversation is a filter like any other, one click to take away (UX-51).
+  await expect(
+    search.getByRole("button", { name: "Remove filter: In #design-studio", exact: true }),
+  ).toBeVisible();
+  await searchBox.pressSequentially("zebracrossingquartz");
+  // A search that finds nothing says so where the dialog says what it is
+  // doing, names the conversation it looked in, and offers to look everywhere.
+  await expect(search.getByRole("status").filter({ hasText: "matched" })).toHaveText(
+    "Nothing in #design-studio matched.",
+  );
+  await expect(
+    search.getByRole("button", { name: "Search all conversations", exact: true }),
+  ).toBeVisible();
+  // It follows further typing without being asked again, a word found from
+  // its start.
+  await searchBox.fill("welc");
+  await expect(search.getByRole("status").filter({ hasText: "result" })).toContainText("“welc”");
+  await expect(search.getByText(/A little space for big ideas/)).toBeVisible();
+  // A modifier typed in the field becomes a chip once a space follows it, and
+  // what it finds starts close under the field, not under a panel of filters.
+  await searchBox.fill("");
+  await searchBox.pressSequentially("from:@maya direction");
+  const fromMaya = search.getByRole("button", {
+    name: "Remove filter: From Maya Chen",
+    exact: true,
+  });
+  await expect(fromMaya).toBeVisible();
+  await expect(searchBox).toHaveValue("direction");
+  const found = search.getByRole("listitem").filter({ hasText: "The new direction is ready" });
+  await expect(found).toBeVisible();
+  const fieldBox = (await searchBox.boundingBox())!;
+  const foundBox = (await found.boundingBox())!;
+  expect(foundBox.y - (fieldBox.y + fieldBox.height)).toBeLessThan(150);
+  await fromMaya.click();
+  await expect(fromMaya).toHaveCount(0);
+  await expect(searchBox).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(search).toHaveCount(0);
+  // Scheduled messages are yours, so they are in the menu on your name. Chosen
+  // there, the panel takes focus, and closing it hands focus back to the menu.
+  const accountMenu = page.getByRole("button", { name: /, your account$/ });
+  await accountMenu.click();
+  await page.getByRole("menuitem", { name: "Scheduled messages", exact: true }).click();
+  const scheduled = page.getByRole("complementary", { name: "Scheduled messages", exact: true });
+  const scheduledHeading = scheduled.getByRole("heading", { name: "Scheduled", exact: true });
+  await expect(scheduledHeading).toBeVisible();
+  await expect(scheduledHeading).toBeFocused();
+  await scheduled.getByRole("button", { name: "Close scheduled messages", exact: true }).click();
+  await expect(scheduled).toHaveCount(0);
+  await expect(accountMenu).toBeFocused();
+  await page.getByRole("heading", { name: "#design-studio", exact: true }).click();
+  const details = page.getByRole("dialog", { name: "#design-studio", exact: true });
+  await expect(details).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(details).toHaveCount(0);
+  await expect(composer).toHaveValue("A calmer space for our next big idea.");
+
+  // Completing a mention rewrites the field, and typing straight after has
+  // to carry on from where the completion left off.
+  await composer.fill("");
+  await composer.pressSequentially("Hi @may", { delay: 10 });
+  await page.keyboard.press("Tab");
+  const completed = await composer.inputValue();
+  expect(completed).toBe("Hi @Maya Chen ");
+  await composer.pressSequentially("ready?", { delay: 5 });
+  expect(await composer.inputValue()).toBe(`${completed}ready?`);
+
+  // Formatting is where the caret has to land in the middle rather than at the
+  // end: bolding a word should leave the word selected, ready to keep typing
+  // over, not drop the caret past the closing marker.
+  await composer.fill("hello world");
+  await composer.evaluate((el) => (el as HTMLTextAreaElement).setSelectionRange(0, 5));
+  await page.keyboard.press("Control+b");
+  await expect(composer).toHaveValue("*hello* world");
+  const selection = await composer.evaluate((el) => {
+    const box = el as HTMLTextAreaElement;
+    return [box.selectionStart, box.selectionEnd];
+  });
+  expect(selection).toEqual([1, 6]);
+  await composer.fill("A calmer space for our next big idea.");
+
+  // The switcher takes Enter too, and an input method's Enter is not a
+  // request to go anywhere.
+  await page.keyboard.press("Control+k");
+  const switcher = page.getByRole("dialog", { name: "Jump to", exact: true });
+  await expect(switcher).toBeVisible();
+  await switcher
+    .getByRole("combobox")
+    .dispatchEvent("keydown", { key: "Enter", code: "Enter", isComposing: true });
+  await expect(switcher).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(composer).toBeFocused();
+
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(composer).toBeEmpty();
+  await expect(
+    page.getByText("A calmer space for our next big idea.", { exact: true }),
+  ).toBeInViewport();
+  await page.screenshot({ path: info.outputPath("ownbase-workspace.png") });
+  const timings = await page.evaluate(() =>
+    ((window as any).inputFrames as number[]).sort((a, b) => a - b),
+  );
+  expect(timings.length).toBeGreaterThan(20);
+  await info.attach("input-to-frame-ms", {
+    body: JSON.stringify(
+      {
+        samples: timings.length,
+        p50: timings[Math.floor(timings.length * 0.5)],
+        p95: timings[Math.floor(timings.length * 0.95)],
+        max: timings.at(-1),
+      },
+      null,
+      2,
+    ),
+    contentType: "application/json",
+  });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  // A phone's header keeps the same controls, with one face beside the count
+  // and the search field as its icon.
+  await expectTooltipInsideViewport(page, options, "More");
+  const extraFaces = await membersToggle.locator(".header-secondary").all();
+  expect(extraFaces.length).toBeGreaterThan(0);
+  for (const face of extraFaces) await expect(face).toBeHidden();
+  await expect(headerSearch).toBeVisible();
+  await expect(headerSearch.locator(".header-secondary")).toBeHidden();
+  // At phone width a notice still fits the window.
+  await page.route("**/api/messages/*/save", (route) => route.abort("connectionfailed"));
+  const newest = page.getByRole("article").last();
+  await newest.hover();
+  await newest.getByRole("button", { name: "Save for later", exact: true }).click();
+  const refusedSave = notice(page, "Could not save that for later.");
+  await expect(refusedSave).toBeVisible();
+  await expectInsideViewport(page, refusedSave);
+  await expectApart(refusedSave, composerField);
+  await page.screenshot({ path: info.outputPath("notice-phone.png") });
+  await refusedSave.getByRole("button", { name: "Dismiss", exact: true }).click();
+  await expect(refusedSave).toHaveCount(0);
+  await page.unroute("**/api/messages/*/save");
+  const drawerNav = page.getByRole("navigation", { name: "Workspace navigation" });
+  await expect(drawerNav).not.toBeVisible();
+  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  await expect(drawerNav).toBeVisible();
+  await expectMainCovered(page);
+  // Opening the drawer puts focus on Jump to…, and the drawer lands under the
+  // pointer that opened it, on the rail of workspaces, whose hint shows. The
+  // Escape is still the drawer's: it closes, and the hint goes with it.
+  const jumpTo = drawerNav.getByRole("button", { name: /^Jump to…/ });
+  await expect(jumpTo).toBeFocused();
+  await drawerNav.getByRole("group", { name: "Workspaces" }).getByRole("button").first().hover();
+  await expect(page.getByRole("tooltip")).toBeVisible();
+  await expect(jumpTo).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(drawerNav).not.toBeVisible();
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Open navigation", exact: true })).toBeFocused();
+  // The drawer is a step in history, not a place: a phone's Back closes it,
+  // and the address stays as it was.
+  const conversation = page.url();
+  expect(conversation).toMatch(/#\/c\/[^/]+$/);
+  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Workspace navigation" })).toBeVisible();
+  expect(page.url()).toBe(conversation);
+  await page.goBack();
+  await expect(page.getByRole("navigation", { name: "Workspace navigation" })).not.toBeVisible();
+  await expect(page).toHaveURL(conversation);
+  // Going somewhere from the drawer takes the drawer's step, so Back returns
+  // to the conversation as it was, not to the open drawer.
+  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  await page.getByRole("button", { name: "Saved", exact: true }).click();
+  await expect(page).toHaveURL(`${conversation}/p/saved`);
+  await page.goBack();
+  await expect(page).toHaveURL(conversation);
+  await expect(page.getByRole("navigation", { name: "Workspace navigation" })).not.toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Saved", exact: true })).toHaveCount(0);
+  // On a phone the formatting buttons fold behind one, leaving the row to the message.
+  const bold = page.getByRole("button", { name: "Bold", exact: true });
+  const formatting = page.getByRole("button", { name: "Formatting", exact: true });
+  await expect(bold).toBeHidden();
+  await formatting.click();
+  await expect(bold).toBeVisible();
+  await expect(formatting).toHaveAttribute("aria-expanded", "true");
+  await formatting.click();
+  await expect(bold).toBeHidden();
+  // A panel covers the conversation there, so it takes focus even from its
+  // toggle, and what it covers is out of reach until it closes.
+  await membersToggle.click();
+  await expect(page.getByRole("heading", { name: "Members", exact: true })).toBeFocused();
+  await expectMainCovered(page);
+  await page.getByRole("button", { name: "Close Members", exact: true }).click();
+  await expect(page.locator("main [inert]")).toHaveCount(0);
+  await expect(membersToggle).toBeFocused();
+  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  await page.getByRole("button", { name: "Saved", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Workspace navigation" })).not.toBeVisible();
+  // Opened from the navigation rather than a toggle, the panel takes focus.
+  await expect(page.getByRole("heading", { name: "Saved", exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  // The drawer that opened it is closed by now, so focus goes to the button
+  // that opens the drawer rather than dropping to the page.
+  await expect(page.getByRole("button", { name: "Open navigation", exact: true })).toBeFocused();
+  await composer.fill("Sent from a small window");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  // The composer keeps the words until the device has the send (GL-02), so
+  // look for the message itself, then for the composer to let them go.
+  await expect(
+    page.getByRole("article").filter({ hasText: "Sent from a small window" }),
+  ).toBeInViewport();
+  await expect(composer).toHaveValue("");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  // An image wider than a phone's column scales down instead of running off it.
+  const upload = new FormData();
+  // Copied into a plain Uint8Array: a Buffer may sit on shared memory, which a Blob does not take.
+  const png = new Uint8Array(solidPng(640, 360));
+  upload.append("file", new Blob([png], { type: "image/png" }), "wide-mock.png");
+  const uploaded = await (
+    await fetch(`${base}/api/channels/${channel.id}/files`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+      body: upload,
+    })
+  ).json();
+  expect(
+    (
+      await fetch(`${base}/api/channels/${channel.id}/messages`, {
+        method: "POST",
+        headers: auth,
+        body: JSON.stringify({ text: "The wide mock", fileIds: [uploaded.file.id] }),
+      })
+    ).ok,
+  ).toBe(true);
+  const preview = page.getByRole("button", { name: "Open image wide-mock.png", exact: true });
+  await expect(preview).toBeInViewport();
+  const previewBox = await preview.boundingBox();
+  expect(previewBox!.x + previewBox!.width).toBeLessThanOrEqual(390);
+  expect(await history.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath("ownbase-narrow.png") });
+
+  // A phone on its side is wide enough for the sidebar but too short for it:
+  // it becomes the same drawer, and the header gives some height back.
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(page.getByRole("navigation")).not.toBeVisible();
+  expect((await page.locator(".channel-header").boundingBox())!.height).toBeLessThanOrEqual(53);
+  await expect(composerField).toBeInViewport();
+  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  await expect(page.getByRole("navigation")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("ownbase-short-landscape.png") });
+  // The drawer scrolls as one column, so its channels come into view with it.
+  const channelRow = page
+    .getByRole("navigation")
+    .getByRole("button", { name: /^#\s*design-studio\b/ });
+  // By however far the row sits below the window: what comes before it in the
+  // drawer, such as an owner's first steps, varies with who is signed in.
+  await channelRow.evaluate((row) =>
+    row.closest("nav")!.scrollBy(0, row.getBoundingClientRect().bottom - innerHeight + 40),
+  );
+  await expect(channelRow).toBeInViewport();
+  await page.screenshot({ path: info.outputPath("ownbase-short-landscape-scrolled.png") });
+  await channelRow.click();
+  await expect(page.getByRole("navigation")).not.toBeVisible();
+  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  // Grown out of that, the drawer closes and the sidebar sits beside the chat again.
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await expect(page.getByRole("button", { name: "Close navigation", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("navigation")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open navigation", exact: true })).toBeHidden();
+  expect(errors).toEqual([]);
 });
 
 test("Back, Forward and a reload return to the conversation, thread and panel someone was in @smoke", async ({
@@ -3909,6 +3712,208 @@ test("a browser refetches authenticated file bytes after access is revoked @smok
   expect(serverRefusal.status).toBe(404);
   expect((await fetchInBrowser(viewer.token)).status).toBe(404);
   expect(first.cacheControl).toBe("no-store");
+});
+
+test("an invite link lets someone into an invite-only workspace from a browser, and a message link opens its message", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  // A workspace of its own, invite-only, so the code the link carries is what
+  // lets the new person in.
+  const port = await freePort();
+  const origin = `http://127.0.0.1:${port}`;
+  const inviteData = mkdtempSync(join(tmpdir(), "ownbase-e2e-invite-"));
+  const inviteServer = spawn(
+    process.execPath,
+    [
+      "apps/server-cli/dist/ownbase-server.js",
+      "--data",
+      inviteData,
+      "--port",
+      String(port),
+      "--host",
+      "127.0.0.1",
+      "--no-mdns",
+      "--name",
+      "Rocket Team",
+      "--invite-only",
+      "--no-rate-limits",
+    ],
+    UNREAD,
+  );
+  const contexts: BrowserContext[] = [];
+  try {
+    await expect
+      .poll(async () => {
+        try {
+          return (await fetch(`${origin}/api/health`)).status;
+        } catch {
+          return 0;
+        }
+      })
+      .toBe(200);
+
+    // The owner, created from this machine, which needs no claim code.
+    const registered = await (
+      await fetch(`${origin}/api/auth/register`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ handle: "hana", displayName: "Hana", password: "password123" }),
+      })
+    ).json();
+    const auth = {
+      authorization: `Bearer ${registered.token}`,
+      "content-type": "application/json",
+    };
+    const { channels } = await (await fetch(`${origin}/api/channels`, { headers: auth })).json();
+    const general = channels.find((c: { name: string }) => c.name === "general");
+    const post = async (text: string) => {
+      const response = await fetch(`${origin}/api/channels/${general.id}/messages`, {
+        method: "POST",
+        headers: auth,
+        body: JSON.stringify({ text }),
+      });
+      expect(response.status).toBe(201);
+      return (await response.json()).message as { id: string };
+    };
+    // A message far enough back that opening it means going to find it.
+    const plan = await post("The launch plan lives in the design doc");
+    for (let i = 0; i < 80; i++) await post(`standup note ${i}`);
+    const latest = await post("Latest update before the invite");
+    const messageLink = (id: string) => `${origin}/#/c/${general.id}/m/${id}`;
+
+    const host = await browser.newContext({
+      viewport: { width: 1280, height: 820 },
+      permissions: ["clipboard-read", "clipboard-write"],
+    });
+    contexts.push(host);
+    const hostPage = await host.newPage();
+    await hostPage.goto(origin);
+    await hostPage.evaluate(
+      (server) => localStorage.setItem("ownbase:servers", JSON.stringify([server])),
+      {
+        url: origin,
+        token: registered.token,
+        workspaceName: "Rocket Team",
+        handle: "hana",
+        lastUsedAt: Date.now(),
+      },
+    );
+    await hostPage.reload();
+    await expect(
+      hostPage.getByText("Latest update before the invite", { exact: true }),
+    ).toBeVisible();
+
+    // The link is a browser's, built on the address this browser uses. That
+    // address is this computer's own, and the dialog says so.
+    await hostPage.getByRole("button", { name: /, workspace menu$/ }).click();
+    await hostPage.getByRole("menuitem", { name: "Invite people", exact: true }).click();
+    const dialog = hostPage.getByRole("dialog", { name: "Invite people" });
+    const link = dialog.locator("code").filter({ hasText: "/#/join/" });
+    await expect(link).toBeVisible();
+    const code = (await link.textContent())!.trim().split("/#/join/")[1]!;
+    const inviteLink = `${origin}/#/join/${code}`;
+    await expect(dialog.getByText(inviteLink, { exact: true })).toBeVisible();
+    await expect(
+      dialog.getByText(`ownbase://join?host=127.0.0.1:${port}&code=${code}`, { exact: true }),
+    ).toBeVisible();
+    await expect(dialog.getByText(/reaches only this computer/)).toBeVisible();
+    await dialog.getByRole("button", { name: "Copy link", exact: true }).click();
+    expect(await hostPage.evaluate(() => navigator.clipboard.readText())).toBe(inviteLink);
+
+    // A browser gives no Clipboard API to a page served over plain http from
+    // another computer, which is how a workspace on a network is usually
+    // reached. Copying still works there, from inside the dialog too.
+    await hostPage.evaluate(() => {
+      const api = Object.getOwnPropertyDescriptor(Clipboard.prototype, "writeText")!;
+      Object.defineProperty(Clipboard.prototype, "writeText", { ...api, value: undefined });
+      (window as unknown as { restoreClipboard: () => void }).restoreClipboard = () =>
+        Object.defineProperty(Clipboard.prototype, "writeText", api);
+    });
+    await dialog.getByRole("button", { name: "Copy desktop link", exact: true }).click();
+    await expect(dialog.getByRole("button", { name: "Copied", exact: true })).toBeVisible();
+    expect(await hostPage.evaluate(() => navigator.clipboard.readText())).toBe(
+      `ownbase://join?host=127.0.0.1:${port}&code=${code}`,
+    );
+    await hostPage.evaluate(() =>
+      (window as unknown as { restoreClipboard: () => void }).restoreClipboard(),
+    );
+    await hostPage.keyboard.press("Escape");
+
+    // Someone who has never been here opens it: the account form, code filled in.
+    const guest = await browser.newContext({ viewport: { width: 1280, height: 820 } });
+    contexts.push(guest);
+    const guestPage = await guest.newPage();
+    await guestPage.goto(inviteLink);
+    await expect(guestPage.getByRole("heading", { name: "Rocket Team" })).toBeVisible();
+    await expect(guestPage.getByLabel("Invite code", { exact: true })).toHaveValue(code);
+    // Read once, and gone from the address, so a reload or the history does not hold it.
+    await expect(guestPage).toHaveURL(`${origin}/`);
+    await guestPage.getByLabel("Username", { exact: true }).fill("ivy");
+    await guestPage.getByLabel("Display name", { exact: true }).fill("Ivy");
+    await guestPage.getByLabel("Password", { exact: true }).fill("password123");
+    await guestPage.getByRole("button", { name: /^(Join|Create) workspace$/ }).click();
+    await expect(guestPage.locator("textarea")).toBeVisible();
+    await expect(
+      guestPage.getByText("Latest update before the invite", { exact: true }),
+    ).toBeVisible();
+
+    // Copying a message's link gives the browser form of it.
+    const latestRow = hostPage.locator(`[data-mid="${latest.id}"]`);
+    await latestRow.hover();
+    await latestRow.getByRole("button", { name: "More actions", exact: true }).click();
+    await hostPage.getByRole("menuitem", { name: "Copy link to message", exact: true }).click();
+    expect(await hostPage.evaluate(() => navigator.clipboard.readText())).toBe(
+      messageLink(latest.id),
+    );
+
+    // Pasted into the address bar of the page already open, a message link
+    // goes to the message, however far back it is.
+    const planText = guestPage.getByText("The launch plan lives in the design doc", {
+      exact: true,
+    });
+    await expect(planText).toHaveCount(0);
+    await guestPage.goto(messageLink(plan.id));
+    await expect(planText).toBeInViewport();
+    // The link is taken out of the address, which names the conversation instead.
+    await expect(guestPage).toHaveURL(`${origin}/#/c/${general.id}`);
+
+    // Opened by someone signed out, it waits for them to sign in.
+    const later = await browser.newContext({ viewport: { width: 1280, height: 820 } });
+    contexts.push(later);
+    const laterPage = await later.newPage();
+    await laterPage.goto(messageLink(plan.id));
+    await laterPage.getByLabel("Username", { exact: true }).fill("ivy");
+    await laterPage.getByLabel("Password", { exact: true }).fill("password123");
+    await laterPage.getByLabel("Password", { exact: true }).press("Enter");
+    await expect(
+      laterPage.getByText("The launch plan lives in the design doc", { exact: true }),
+    ).toBeInViewport();
+
+    // A link to a message, sent in a message, opens it in place rather than
+    // in another tab of the app.
+    const planForHost = hostPage.getByText("The launch plan lives in the design doc", {
+      exact: true,
+    });
+    await expect(planForHost).toHaveCount(0);
+    await post(`${messageLink(plan.id)} is where the plan is`);
+    const sent = hostPage.getByRole("link", { name: messageLink(plan.id), exact: true });
+    await expect(sent).toBeInViewport({ ratio: 1 });
+    const pagesBefore = host.pages().length;
+    // At the start of the link: hovering the message raises its toolbar over
+    // the far end of a line this long.
+    await sent.click({ position: { x: 6, y: 6 } });
+    await expect(planForHost).toBeInViewport();
+    expect(host.pages()).toHaveLength(pagesBefore);
+  } finally {
+    for (const context of contexts) await context.close().catch(() => {});
+    if (inviteServer.exitCode === null) {
+      const exited = new Promise((resolve) => inviteServer.once("exit", resolve));
+      inviteServer.kill();
+      await exited;
+    }
+    rmSync(inviteData, { recursive: true, force: true });
+  }
 });
 
 test("a huddle in a direct message rings the other browser, which can decline, answer or miss it (E10)", async ({
