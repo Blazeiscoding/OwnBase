@@ -12,7 +12,38 @@ export interface HttpOptions {
   logger?: boolean | { stream: NodeJS.WritableStream };
   maxFileSize: number;
   webDistPath?: string;
+  /** Shorter limits, for tests. */
+  timeouts?: Partial<HttpTimeouts>;
 }
+
+export interface HttpTimeouts {
+  /**
+   * How long a request may take to arrive whole, headers and body. Ends at a
+   * WebSocket upgrade, and says nothing about how long the answer takes.
+   */
+  requestMs: number;
+  /** How long a connection may go with nothing sent either way. */
+  idleMs: number;
+}
+
+/**
+ * Fastify turns off Node's own limits unless told otherwise, so without these
+ * someone could send a body a byte at a time and hold a connection, its file
+ * descriptor and, for an upload, a half-written file and its share of the
+ * storage limit for as long as they liked. Sign-in and registration bodies
+ * arrive before anyone is known, so that was open to anyone who could reach
+ * the port.
+ *
+ * The request limit sits just above the longest any client waits for an
+ * answer (uploadFile's 300 s in the protocol), so nothing a client would still
+ * be waiting on is cut. The idle limit is above the longest a handler works
+ * without writing (90 s for an AI summary). WebSockets are not touched by
+ * either: ws turns the idle limit off on the sockets it takes over.
+ */
+export const HTTP_TIMEOUTS: HttpTimeouts = { requestMs: 330_000, idleMs: 120_000 };
+
+/** Node's own default, kept explicit since the headers come before anything is known. */
+const HEADERS_TIMEOUT_MS = 60_000;
 
 export interface Http {
   app: FastifyInstance;
@@ -27,7 +58,16 @@ export interface Http {
 
 /** The HTTP server, with everything every route shares and none of the routes. */
 export async function createHttp(opts: HttpOptions): Promise<Http> {
+  const timeouts = { ...HTTP_TIMEOUTS, ...opts.timeouts };
   const app = Fastify({
+    requestTimeout: timeouts.requestMs,
+    connectionTimeout: timeouts.idleMs,
+    http: {
+      headersTimeout: Math.min(HEADERS_TIMEOUT_MS, timeouts.requestMs),
+      // Node looks for requests over their limit this often (30 s by default),
+      // so one is cut somewhere between the limit and the limit plus this.
+      connectionsCheckingInterval: Math.min(30_000, Math.ceil(timeouts.requestMs / 10)),
+    },
     // Redacting where the log is configured rather than at each call site: the
     // leak is Fastify's own request logging, which no route goes through.
     logger: opts.logger

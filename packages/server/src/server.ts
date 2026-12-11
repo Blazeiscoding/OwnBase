@@ -257,6 +257,7 @@ async function startWorkspaceServer(
     logger: opts.logger,
     maxFileSize: maxFileSizeOf(opts),
     webDistPath: opts.webDistPath,
+    timeouts: opts.httpTimeouts,
   });
   // Before any route, so every request is counted.
   const metrics = opts.metricsToken ? createMetrics(app, opts.metricsToken) : null;
