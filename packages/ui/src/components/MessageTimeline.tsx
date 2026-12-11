@@ -106,8 +106,6 @@ export const MessageTimeline = memo(function MessageTimeline({
   const parts = messageParts.loaded();
   const EphemeralRow = parts?.EphemeralRow ?? LazyEphemeralRow;
   const DroppedEphemeralsNotice = parts?.DroppedEphemeralsNotice ?? LazyDroppedEphemerals;
-  const typing = useWorkspace((s) => s.typing[channelId]);
-  const users = useWorkspace((s) => s.users);
   const selfId = useWorkspace((s) => s.self?.id);
   const readBoundary = useRef({ channelId, seq: client.state.memberships[channelId] ?? 0 });
   if (readBoundary.current.channelId !== channelId)
@@ -264,10 +262,6 @@ export const MessageTimeline = memo(function MessageTimeline({
   const summaries = useWorkspace((s) => s.ai?.summaries === true);
   const nav = useContext(NavigationContext);
 
-  const typers = Object.keys(typing ?? {})
-    .filter((id) => id !== selfId)
-    .map((id) => users[id]?.displayName ?? "someone");
-
   // A message that comes in while the reader is at the newest rises into
   // place, and one of yours, already shown faded as it went, brightens. Not a
   // page of history, another conversation, or a crowd caught up at once.
@@ -307,7 +301,6 @@ export const MessageTimeline = memo(function MessageTimeline({
     items.length,
     newestId,
     channelPending.length,
-    typers.length,
     channelId,
     highlightMessageId,
     timeline?.hasMoreNewer,
@@ -740,24 +733,7 @@ export const MessageTimeline = memo(function MessageTimeline({
             <EphemeralRow key={e.id} message={e} channelId={channelId} />
           ))}
         </Suspense>
-        <div className="flex h-6 items-center px-5 pt-1 text-[12px] text-ink-faint">
-          {/* Who is typing changes in place, rising out of a blur. */}
-          <Swap on={typers.join()} text className="flex items-center gap-2">
-            {typers.length > 0 && (
-              <>
-                <span aria-hidden="true" className="typing-dots inline-flex items-end">
-                  <span />
-                  <span />
-                  <span />
-                </span>
-                <span>
-                  <span className="font-medium text-ink-dim">{typers.slice(0, 3).join(", ")}</span>{" "}
-                  {typers.length === 1 ? "is" : "are"} typing…
-                </span>
-              </>
-            )}
-          </Swap>
-        </div>
+        <TypingLine channelId={channelId} />
       </div>
       {away && !timeline?.hasMoreNewer && (
         <div className="pointer-events-none sticky bottom-0 z-10 h-0 shrink-0">
@@ -969,6 +945,44 @@ function ChannelIntro({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Who is typing here, under the newest message. It reads who is typing, and
+ * their names, itself: someone starting or stopping, or anyone renaming,
+ * redraws this line and not every row above it. Its height never changes, and the
+ * timeline's resize observer would keep the bottom in view if it did.
+ */
+function TypingLine({ channelId }: { channelId: ID }) {
+  // One string, so the line redraws only when the names it shows change.
+  const names = useWorkspace((s) => {
+    const selfId = s.self?.id;
+    return Object.keys(s.typing[channelId] ?? {})
+      .filter((id) => id !== selfId)
+      .map((id) => s.users[id]?.displayName ?? "someone")
+      .join("\n");
+  });
+  const typers = names ? names.split("\n") : [];
+  return (
+    <div className="flex h-6 items-center px-5 pt-1 text-[12px] text-ink-faint">
+      {/* Who is typing changes in place, rising out of a blur. */}
+      <Swap on={typers.join()} text className="flex items-center gap-2">
+        {typers.length > 0 && (
+          <>
+            <span aria-hidden="true" className="typing-dots inline-flex items-end">
+              <span />
+              <span />
+              <span />
+            </span>
+            <span>
+              <span className="font-medium text-ink-dim">{typers.slice(0, 3).join(", ")}</span>{" "}
+              {typers.length === 1 ? "is" : "are"} typing…
+            </span>
+          </>
+        )}
+      </Swap>
     </div>
   );
 }
