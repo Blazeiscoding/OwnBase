@@ -23,6 +23,7 @@ import {
   type StoredOutboxEntry,
 } from "./outbox.js";
 import { LOCAL_WORK, type WorkspaceClient } from "./workspace.js";
+import type { PendingMessage } from "./workspaceState.js";
 
 /**
  * Whether a message just sent is kept on this device (F01, GL-02): in the
@@ -140,6 +141,24 @@ function draftChangesTo(changes: DraftChanges, keep: (key: string) => boolean): 
     remove: changes.remove.filter(keep),
     base: only(changes.base ?? {}),
   };
+}
+
+/**
+ * Whether the outbox changed only in how far uploads have got, which is not
+ * part of a send's stored form: nothing to compare or write then (O20).
+ */
+function onlyProgressMoved(before: PendingMessage[], after: PendingMessage[]): boolean {
+  if (before.length !== after.length) return false;
+  for (let i = 0; i < after.length; i++) {
+    const was = before[i]!;
+    const now = after[i]!;
+    if (was === now) continue;
+    if (was.uploadProgress === now.uploadProgress) return false;
+    const keys = Object.keys(now) as (keyof PendingMessage)[];
+    if (keys.length !== Object.keys(was).length) return false;
+    for (const key of keys) if (key !== "uploadProgress" && was[key] !== now[key]) return false;
+  }
+  return true;
 }
 
 /** How many times in a row a window writes its sends again after another's write left them out. */
@@ -688,7 +707,13 @@ export class LocalWork {
           if (loaded) timer = setTimeout(() => void saveDrafts(), DRAFT_REST_MS);
         }
       }
-      if (quiet || state.pending === previous.pending || !observe()) return;
+      if (
+        quiet ||
+        state.pending === previous.pending ||
+        onlyProgressMoved(previous.pending, state.pending) ||
+        !observe()
+      )
+        return;
       outboxChanged = true;
       // A send accepted, delivered or refused is written now, not after the
       // pause drafts wait for: a restart in between would lose it or resend it.

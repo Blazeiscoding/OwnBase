@@ -42,6 +42,12 @@ export type SendAnswer =
 const RATE_LIMIT_WAIT_MS = 2000;
 /** However long a server asks for, a send is tried again within this. */
 const RATE_LIMIT_WAIT_MAX_MS = 60_000;
+/**
+ * An upload reports progress about twenty times a second, and each report
+ * shown wakes every subscriber to the store. A bar moves at most this often,
+ * and only by a whole percent; its end is always shown.
+ */
+const PROGRESS_EVERY_MS = 250;
 
 const MISSING_ATTACHMENTS =
   "The attached files were not kept when the app closed. Attach them again to send this.";
@@ -228,10 +234,18 @@ export class Sender {
 
   private async deliver(send: OutgoingSend, files: File[]): Promise<void> {
     const { nonce, channelId, text, threadRootId, replyTo, forward, poll, gif } = send;
-    const setProgress = (fraction: number) =>
+    let shownPercent = -1;
+    let shownAt = -Infinity;
+    const setProgress = (fraction: number) => {
+      const percent = Math.floor(fraction * 100);
+      const now = Date.now();
+      if (fraction < 1 && (percent === shownPercent || now - shownAt < PROGRESS_EVERY_MS)) return;
+      shownPercent = percent;
+      shownAt = now;
       this.store.setState((s) => ({
         pending: s.pending.map((p) => (p.nonce === nonce ? { ...p, uploadProgress: fraction } : p)),
       }));
+    };
 
     try {
       const fileIds = this.uploadedFiles.get(nonce) ?? [];

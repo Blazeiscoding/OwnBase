@@ -11,7 +11,7 @@ import {
   useState,
 } from "react";
 import { isRoom, type FileMeta, type ID } from "@ownbase/protocol";
-import { timelineMessages, type PendingMessage } from "@ownbase/client-core";
+import { timelineMessages } from "@ownbase/client-core";
 import { useClient, useWorkspace } from "../context.js";
 import { formatDay, sameDay } from "../lib/format.js";
 import { MessageItem } from "./MessageItem.js";
@@ -28,6 +28,7 @@ import { Icon } from "./Icon.js";
 import { Tooltip } from "./Tooltip.js";
 import { Swap } from "./Motion.js";
 import { PendingStatus } from "./PendingStatus.js";
+import { usePendingNonces, usePendingSend } from "../lib/pendingSends.js";
 import { useRovingMessages } from "../lib/useRovingMessages.js";
 import {
   rememberReadingPosition,
@@ -100,7 +101,6 @@ export const MessageTimeline = memo(function MessageTimeline({
 }: Props) {
   const client = useClient();
   const timeline = useWorkspace((s) => s.timelines[channelId]);
-  const pending = useWorkspace((s) => s.pending);
   const ephemerals = useWorkspace((s) => s.ephemerals[channelId]);
   const droppedEphemerals = useWorkspace((s) => s.ephemeralsDropped[channelId] ?? 0);
   const parts = messageParts.loaded();
@@ -248,7 +248,8 @@ export const MessageTimeline = memo(function MessageTimeline({
         (message) => message.seq > readBoundary.current.seq && message.userId !== selfId,
       )
     : -1;
-  const channelPending = pending.filter((p) => p.channelId === channelId && !p.threadRootId);
+  // By nonce, so an upload's progress redraws its own row and not the timeline (O20).
+  const channelPending = usePendingNonces(channelId, null);
   // Where the unread began as the conversation opened, for Summarise unread (K30).
   const unreadSince = items.some(
     (message) => message.seq > readBoundary.current.seq && message.userId !== selfId,
@@ -722,8 +723,8 @@ export const MessageTimeline = memo(function MessageTimeline({
             Load newer messages
           </button>
         )}
-        {channelPending.map((p) => (
-          <PendingRow key={p.nonce} pending={p} />
+        {channelPending.map((nonce) => (
+          <PendingRow key={nonce} nonce={nonce} />
         ))}
         <Suspense fallback={null}>
           {droppedEphemerals > 0 && (
@@ -987,10 +988,12 @@ function TypingLine({ channelId }: { channelId: ID }) {
   );
 }
 
-function PendingRow({ pending }: { pending: PendingMessage }) {
+function PendingRow({ nonce }: { nonce: string }) {
+  const pending = usePendingSend(nonce);
   const users = useWorkspace((s) => s.users);
   const channels = useWorkspace((s) => s.channels);
   const selfId = useWorkspace((s) => s.self?.id);
+  if (!pending) return null;
   return (
     <div className="animate-message-in py-0.5 pl-5 pr-12 opacity-60">
       {pending.replyTo && <ReplyQuote quote={pending.replyTo} users={users} channels={channels} />}
