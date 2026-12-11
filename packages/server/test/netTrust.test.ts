@@ -71,9 +71,11 @@ describe("resolving a rate-limit identity", () => {
 
   it("keys IPv6 on its /64, which one machine can fill, and mapped IPv4 as IPv4", () => {
     // Every address in one /64 shares an allowance, however it is written.
-    const keys = ["2001:db8:1:2::1", "2001:DB8:1:2:ffff:ffff:ffff:ffff", "2001:db8:1:2::9%eth0"].map(
-      (peer) => resolveClientAddress(peer, {}),
-    );
+    const keys = [
+      "2001:db8:1:2::1",
+      "2001:DB8:1:2:ffff:ffff:ffff:ffff",
+      "2001:db8:1:2::9%eth0",
+    ].map((peer) => resolveClientAddress(peer, {}));
     expect(new Set(keys)).toEqual(new Set(["2001:db8:1:2::/64"]));
     // The next /64 is someone else's.
     expect(resolveClientAddress("2001:db8:1:3::1", {})).toBe("2001:db8:1:3::/64");

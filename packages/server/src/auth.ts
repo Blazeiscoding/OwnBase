@@ -81,49 +81,160 @@ function parseStored(stored: string): { cost: PasswordCost; key: Buffer } | null
   return { cost: BARE_HASH_COST, key: Buffer.from(stored, "hex") };
 }
 
-/**
- * How many password derivations this process runs at once. Each scrypt job
- * takes substantial memory; past this a sign-in is refused with auth_busy
- * rather than queued, so one burst cannot exhaust the machine.
- */
-const DERIVATIONS_AT_ONCE = 2;
-let deriving = 0;
+export interface GateLimits {
+  /** Jobs running at once. */
+  atOnce: number;
+  /** Jobs waiting for a slot; past this one is refused. */
+  waiting: number;
+  /** How long a job waits for a slot before it is refused. */
+  waitMs: number;
+}
 
-async function derive(password: string, salt: string, cost: PasswordCost): Promise<Buffer> {
-  if (deriving >= DERIVATIONS_AT_ONCE)
-    throw new HttpError(
-      429,
-      "auth_busy",
-      "The workspace is handling other sign-ins. Try again in a moment.",
-    );
-  deriving++;
-  try {
+/**
+ * Two password derivations at once. Each takes 64 MiB at the default cost,
+ * and scrypt is all CPU, so more slots would cost memory on a small machine
+ * without signing anyone in sooner. A short queue in front absorbs a few
+ * people arriving together, and the wait is short enough that the client's
+ * request is still open when the answer comes.
+ */
+export const DERIVATION_LIMITS: GateLimits = { atOnce: 2, waiting: 16, waitMs: 5_000 };
+
+const busy = () =>
+  new HttpError(
+    429,
+    "auth_busy",
+    "The workspace is handling other sign-ins. Try again in a moment.",
+  );
+
+interface Waiter {
+  from: string | undefined;
+  start: () => void;
+}
+
+/**
+ * Who may run a password derivation now. A job waits in line when every slot
+ * is taken, and is refused with auth_busy when the line is full or it has
+ * waited too long. A job from somewhere (an address) runs only while no other
+ * from there does, and it may have one more waiting, so one source flooding
+ * the sign-in form takes one slot at most and everyone else gets the other.
+ * Jobs from nowhere in particular, such as an admin's reset, only wait in line.
+ */
+export class DerivationGate {
+  private running = 0;
+  private readonly runningFrom = new Set<string>();
+  private readonly heldBy = new Map<string, number>();
+  private readonly line: Waiter[] = [];
+  /** Jobs started since the process began, so a test can tell whether one ran. */
+  started = 0;
+
+  constructor(private readonly limits: GateLimits = DERIVATION_LIMITS) {}
+
+  async run<T>(from: string | undefined, job: () => Promise<T>): Promise<T> {
+    if (from !== undefined && (this.heldBy.get(from) ?? 0) >= 2) throw busy();
+    if (this.running >= this.limits.atOnce || (from !== undefined && this.runningFrom.has(from))) {
+      if (this.line.length >= this.limits.waiting) throw busy();
+      this.hold(from, 1);
+      try {
+        await this.wait(from);
+      } catch (error) {
+        this.hold(from, -1);
+        throw error;
+      }
+    } else {
+      this.hold(from, 1);
+      this.begin(from);
+    }
+    try {
+      return await job();
+    } finally {
+      this.running--;
+      if (from !== undefined) this.runningFrom.delete(from);
+      this.hold(from, -1);
+      this.next();
+    }
+  }
+
+  private hold(from: string | undefined, change: number): void {
+    if (from === undefined) return;
+    const held = (this.heldBy.get(from) ?? 0) + change;
+    if (held > 0) this.heldBy.set(from, held);
+    else this.heldBy.delete(from);
+  }
+
+  private begin(from: string | undefined): void {
+    this.running++;
+    this.started++;
+    if (from !== undefined) this.runningFrom.add(from);
+  }
+
+  private wait(from: string | undefined): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const waiter: Waiter = {
+        from,
+        start: () => {
+          clearTimeout(timer);
+          this.begin(from);
+          resolve();
+        },
+      };
+      const timer = setTimeout(() => {
+        this.line.splice(this.line.indexOf(waiter), 1);
+        reject(busy());
+      }, this.limits.waitMs);
+      this.line.push(waiter);
+    });
+  }
+
+  /** Starts the longest-waiting jobs whose source has nothing running. */
+  private next(): void {
+    for (let i = 0; i < this.line.length && this.running < this.limits.atOnce;) {
+      const waiter = this.line[i]!;
+      if (waiter.from !== undefined && this.runningFrom.has(waiter.from)) {
+        i++;
+        continue;
+      }
+      this.line.splice(i, 1);
+      waiter.start();
+    }
+  }
+}
+
+/** The gate every password derivation in this process goes through. */
+export const derivations = new DerivationGate();
+
+async function derive(
+  password: string,
+  salt: string,
+  cost: PasswordCost,
+  from: string | undefined,
+): Promise<Buffer> {
+  return derivations.run(from, () => {
     const { ln, r, p } = cost;
     const N = 2 ** ln;
     // Node refuses a job needing more than maxmem (32 MiB unless given); this
     // is exactly what it needs.
     const maxmem = 128 * r * (N + p + 2);
     // Off the event loop, so calls and chat stay responsive meanwhile.
-    return await new Promise((resolve, reject) => {
+    return new Promise<Buffer>((resolve, reject) => {
       scrypt(password, salt, KEY_LENGTH, { N, r, p, maxmem }, (err, key) =>
         err ? reject(err) : resolve(key),
       );
     });
-  } finally {
-    deriving--;
-  }
+  });
 }
 
 /**
  * A new salt and the hash to store, which names the cost that made it so the
- * cost can be raised later without anyone resetting a password.
+ * cost can be raised later without anyone resetting a password. `from` is
+ * the address asking, when someone outside does (see DerivationGate).
  */
 export async function hashPassword(
   password: string,
   cost: PasswordCost = passwordCost(),
+  from?: string,
 ): Promise<{ hash: string; salt: string }> {
   const salt = randomBytes(16).toString("hex");
-  const key = await derive(password, salt, cost);
+  const key = await derive(password, salt, cost, from);
   return { hash: `${PREFIX}${formatCost(cost)}$${key.toString("hex")}`, salt };
 }
 
@@ -136,10 +247,11 @@ export async function verifyPassword(
   password: string,
   salt: string,
   storedHash: string,
+  from?: string,
 ): Promise<boolean> {
   const stored = parseStored(storedHash);
   if (!stored) return false;
-  const actual = await derive(password, salt, stored.cost);
+  const actual = await derive(password, salt, stored.cost, from);
   return actual.length === stored.key.length && timingSafeEqual(actual, stored.key);
 }
 
@@ -149,8 +261,8 @@ export async function verifyPassword(
  * for a guest, which has no password, runs this, so how long the answer
  * takes does not say which handles have a password behind them.
  */
-export async function verifyNoPassword(password: string): Promise<false> {
-  await derive(password, randomBytes(16).toString("hex"), passwordCost());
+export async function verifyNoPassword(password: string, from?: string): Promise<false> {
+  await derive(password, randomBytes(16).toString("hex"), passwordCost(), from);
   return false;
 }
 

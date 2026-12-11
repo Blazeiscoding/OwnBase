@@ -161,21 +161,55 @@ describe("a sign-in for a handle without a password", () => {
     ],
   ])("hashes as a real one does, so its timing gives nothing away: %s", async (_, handle) => {
     const name = handle();
-    // With both derivation slots taken, a sign-in that hashes is refused as
-    // busy. They hash at the real cost (about a quarter of a second), so they
-    // are still running when the request arrives over HTTP.
-    const slow = auth.DEFAULT_PASSWORD_COST;
-    const running = [
-      auth.hashPassword("first-password", slow),
-      auth.hashPassword("second-password", slow),
-    ];
-    const busy = await login(name);
-    await Promise.all(running);
-    expect(busy).toMatchObject({ status: 429, body: { error: "auth_busy" } });
+    const before = auth.derivations.started;
     expect(await login(name)).toMatchObject({
       status: 401,
       body: { error: "invalid_credentials" },
     });
+    expect(auth.derivations.started - before).toBe(1);
+  });
+});
+
+describe("the gate in front of hashing", () => {
+  it("gives one source a single slot, lets others in, and makes the rest wait briefly", async () => {
+    const gate = new auth.DerivationGate({ atOnce: 2, waiting: 3, waitMs: 200 });
+    const finish: (() => void)[] = [];
+    const job = () => new Promise<void>((resolve) => finish.push(resolve));
+    const outcome = (from: string) =>
+      gate.run(from, job).then(
+        () => "done",
+        (error: { code: string }) => error.code,
+      );
+    const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+    // One address floods the sign-in form: one of its jobs runs, one waits,
+    // and the rest are refused at once instead of taking the second slot.
+    const flood = Array.from({ length: 6 }, () => outcome("203.0.113.7"));
+    await settled();
+    expect(finish).toHaveLength(1);
+    // Someone else signing in meanwhile runs straight away.
+    const other = outcome("198.51.100.4");
+    await settled();
+    expect(finish).toHaveLength(2);
+    // With both slots taken, the next waits in line rather than being refused...
+    const third = outcome("192.0.2.1");
+    finish[1]!();
+    expect(await other).toBe("done");
+    await settled();
+    expect(finish).toHaveLength(3);
+    // The flood's waiting job runs once its first is done.
+    finish[0]!();
+    await settled();
+    finish[2]!();
+    finish[3]!();
+    expect(await Promise.all(flood)).toEqual(["done", "done", ...Array(4).fill("auth_busy")]);
+    expect(await third).toBe("done");
+
+    // A wait is short: past it the caller is told to try again.
+    const holding = [outcome("192.0.2.2"), outcome("192.0.2.3")];
+    expect(await outcome("192.0.2.4")).toBe("auth_busy");
+    for (const release of finish.slice(4)) release();
+    expect(await Promise.all(holding)).toEqual(["done", "done"]);
   });
 });
 
@@ -196,13 +230,12 @@ describe("a stored value that makes no sense", () => {
     ["nothing at all", ""],
   ])("is a wrong password, with no derivation started: %s", async (_, value) => {
     server.store.accounts.setPassword(owner.user.id, value, "d".repeat(32));
-    // With both derivation slots taken, one started would be refused as busy.
-    const running = [auth.hashPassword("first-password"), auth.hashPassword("second-password")];
+    const before = auth.derivations.started;
     expect(await auth.verifyPassword("password123", "d".repeat(32), value)).toBe(false);
     expect(auth.needsRehash(value)).toBe(false);
-    await Promise.all(running);
     const refused = await login();
     expect(refused).toMatchObject({ status: 401, body: { error: "invalid_credentials" } });
+    expect(auth.derivations.started).toBe(before);
     expect(stored().passwordHash).toBe(value);
   });
 });
