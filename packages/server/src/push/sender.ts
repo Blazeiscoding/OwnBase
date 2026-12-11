@@ -1,4 +1,5 @@
 import type { FastifyBaseLogger } from "fastify";
+import { OutboundError } from "../outbound.js";
 import type { PushSubscription } from "./store.js";
 import { encryptPush, vapidAuthorization, type VapidKeys } from "./webPush.js";
 
@@ -58,8 +59,9 @@ export interface PushCounts {
 /**
  * Sends pushes off the request path: a bounded queue, a few requests at a
  * time, each through the outbound guard with a deadline. A push service's
- * 404 or 410 means the browser unsubscribed, so its subscription is deleted;
- * 429 and 5xx are tried again a few times, then given up.
+ * 404 or 410 means the browser unsubscribed, so its subscription is deleted,
+ * as is one the guard refuses; 429 and 5xx are tried again a few times, then
+ * given up.
  */
 export class PushSender {
   private readonly waiting: Job[] = [];
@@ -157,9 +159,17 @@ export class PushSender {
       status = res.status;
       retryAfter = res.headers["retry-after"];
     } catch (err) {
-      // Unreachable, timed out or refused by the guard: tried again like a 5xx,
-      // except when the server is stopping.
       if (this.closed) return;
+      // Refused by the guard: a private or non-HTTPS address, such as one kept
+      // before the rule. Trying again cannot help, so it is forgotten like a
+      // browser that unsubscribed; the browser sends a fresh one when it opens.
+      if (err instanceof OutboundError && err.code === "blocked_host") {
+        this.counts.failed++;
+        this.deps.gone(endpoint);
+        this.deps.log.info({ host: hostOf(endpoint) }, "forgot a push address this server refuses");
+        return;
+      }
+      // Unreachable or timed out: tried again like a 5xx.
       this.deps.log.warn({ err, host: hostOf(endpoint) }, "could not reach a push service");
       status = 0;
     }

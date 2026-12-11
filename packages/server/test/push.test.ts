@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION } from "@ownbase/protocol";
+import { hashToken } from "../src/auth.js";
 import { PushSender, PUSH_LIMITS, type PostPush } from "../src/push/sender.js";
 import type { PushSubscription } from "../src/push/store.js";
 import { b64url, makeVapidKeys } from "../src/push/webPush.js";
@@ -68,7 +69,7 @@ async function start(options: Partial<ServerOptions> = {}) {
     mdns: false,
     logger: false,
     rateLimits: false,
-    allowPrivateHooks: true,
+    pushAllowPrivate: true,
     pushLimits: { retryBaseMs: 10 },
     ...options,
   });
@@ -252,8 +253,11 @@ describe("a push subscription", () => {
     ]);
   });
 
-  it("refuses a push address on a private network, or not on HTTPS", async () => {
-    await startWithPeople({ allowPrivateHooks: false });
+  it("refuses a push address on a private network, or not on HTTPS, even with private hooks allowed", async () => {
+    // --allow-private-hooks is for addresses an admin types; a guest picks this one.
+    await startWithPeople({ allowPrivateHooks: true, pushAllowPrivate: false });
+    server!.setAccessPolicy("guest_allowed");
+    const guest = await request("/api/auth/guest", { displayName: "Visitor" }, "POST", "");
     const device = browser("/a");
     for (const endpoint of [
       device.body.endpoint,
@@ -264,10 +268,26 @@ describe("a push subscription", () => {
       "http://push.example.com/push",
       "not an address",
     ]) {
-      const refused = await subscribe({ ...device, body: { ...device.body, endpoint } });
+      const refused = await subscribe(
+        { ...device, body: { ...device.body, endpoint } },
+        guest.body.token,
+      );
       expect(refused.status, endpoint).toBe(400);
       expect(refused.body.error, endpoint).toBe("push_endpoint_refused");
     }
+    expect(server!.store.push.count()).toBe(0);
+
+    // One kept while the flag still let it in is never posted to, and is forgotten.
+    const { endpoint, keys, preview } = device.body;
+    server!.store.push.add(hashToken(owner.token), {
+      endpoint,
+      userId: owner.id,
+      ...keys,
+      preview,
+    });
+    await post(`<@${owner.id}> hello`);
+    await server!.flushPushes();
+    expect(received).toEqual([]);
     expect(server!.store.push.count()).toBe(0);
   });
 });

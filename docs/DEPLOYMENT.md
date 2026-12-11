@@ -2188,8 +2188,12 @@ push per conversation every 5 seconds; at most 2,000 pushes wait to go, and past
 that the oldest are dropped; 16 go at once, each with 10 seconds to answer. A
 push service that answers `429` or `5xx` is tried three more times, waiting 2,
 8 and 32 seconds (or longer when it says so), and then given up. A push service
-on a private or loopback address is refused when the browser subscribes, unless
-`--allow-private-hooks` is set. The metrics count pushes sent, failed and
+must be an `https` address that is not private or loopback: one that is not is
+refused when the browser subscribes, and never sent to. `--allow-private-hooks`
+does not change this, since anyone signed in, a guest included, picks their own
+push address. A subscription kept by an earlier version that no longer passes is
+forgotten when a push would go, and the browser subscribes again the next time it
+opens the workspace. The metrics count pushes sent, failed and
 dropped (see [Metrics for Prometheus](#metrics-for-prometheus)). An isolated copy
 of a workspace pushes to nobody.
 

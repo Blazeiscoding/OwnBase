@@ -63,6 +63,8 @@ export interface ServerOptions {
    * (192.168.x, 10.x, localhost…). Off by default: the server can reach the
    * host's whole LAN, and an admin-typed URL should not become a probe of it.
    * Turn it on deliberately when the bot really does run on the same network.
+   * It covers addresses an admin configures, never ones a member or guest
+   * picks: link previews and push addresses stay public whatever it says.
    */
   allowPrivateHooks?: boolean;
   /**
@@ -93,6 +95,14 @@ export interface ServerOptions {
    * `https:` address (RFC 8292). OwnBase's own site when not given.
    */
   pushContact?: string;
+  /**
+   * Tests only, and no command-line flag sets it: lets push addresses be plain
+   * `http:` on a private or loopback address, for a local stand-in push
+   * service. `allowPrivateHooks` does not do this. Any guest picks their own
+   * push address, so letting that flag cover it would let a guest make the
+   * server POST to the host's LAN.
+   */
+  pushAllowPrivate?: boolean;
   /**
    * Copy an existing workspace before upgrading its schema. On by default; see
    * `OpenDbOptions.backupBeforeUpgrade` for when turning it off is reasonable.

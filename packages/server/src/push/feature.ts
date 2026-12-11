@@ -18,7 +18,7 @@ import { hashToken } from "../auth.js";
 import type { ServerContext } from "../core/context.js";
 import { bearerToken } from "../core/network.js";
 import { HttpError } from "../httpError.js";
-import { isPrivateAddress, postBytes } from "../outbound.js";
+import { isPrivateAddress, OutboundError, postBytes } from "../outbound.js";
 import { PUSH_LIMITS, PushSender } from "./sender.js";
 import type { PushSubscription } from "./store.js";
 import type { Setting } from "../core/settings.js";
@@ -84,15 +84,22 @@ export function registerPush(ctx: ServerContext) {
   const limits = { ...PUSH_LIMITS, ...opts.pushLimits };
   let keys: VapidKeys | null = null;
   const serverKeys = () => (keys ??= store.settings.value(PUSH_KEYS));
+  // Not `allowPrivateHooks`: that flag is for addresses an admin types, and
+  // any guest picks their own push address.
+  const allowPrivate = opts.pushAllowPrivate === true;
 
   const sender = new PushSender({
-    post: (url, body, headers) =>
-      postBytes(url, body, headers, {
-        allowPrivate: opts.allowPrivateHooks,
+    post: async (url, body, headers) => {
+      // A subscription kept before this rule, or while the flag still counted.
+      if (!allowPrivate && !url.startsWith("https:"))
+        throw new OutboundError("blocked_host", "a push address must use HTTPS");
+      return postBytes(url, body, headers, {
+        allowPrivate,
         signal: lifecycle.signal,
         timeoutMs: limits.timeoutMs,
         maxBytes: 4096,
-      }),
+      });
+    },
     keys: serverKeys,
     subject: opts.pushContact ?? DEFAULT_PUSH_CONTACT,
     limits,
@@ -213,7 +220,7 @@ export function registerPush(ctx: ServerContext) {
 
   route(endpoints.addPushSubscription, async ({ req, user: me, body }) => {
     const { endpoint, keys: subscriptionKeys, preview } = body;
-    await checkEndpoint(endpoint, opts.allowPrivateHooks === true);
+    await checkEndpoint(endpoint, allowPrivate);
     if (!validSubscriptionKeys(subscriptionKeys.p256dh, subscriptionKeys.auth))
       throw new HttpError(400, "push_keys_invalid", "The browser's push keys could not be read.");
     const subscription: PushSubscription = {
@@ -253,7 +260,8 @@ export function registerPush(ctx: ServerContext) {
 /**
  * A push service is a public host reached over HTTPS. One on a private
  * network is refused here, when it is kept, as well as by the outbound guard
- * when a push goes, unless the server allows private hooks.
+ * when a push goes. `--allow-private-hooks` does not change this: a guest
+ * picks this address, so it must never reach the host's LAN.
  */
 async function checkEndpoint(endpoint: string, allowPrivate: boolean): Promise<void> {
   const refuse = (message: string) => {

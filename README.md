@@ -467,7 +467,9 @@ follow redirects, since a redirect is how a vetted host would hand over a
 private one.
 
 Bots hosted on the LAN are a reasonable thing to want, so this is a default
-rather than a rule. `--allow-private-hooks` turns it off.
+rather than a rule. `--allow-private-hooks` turns it off for addresses an admin
+sets up. Link previews and browser push addresses, which any member or guest can
+supply, stay public-only whatever it says.
 
 ## Running the workspace
 
