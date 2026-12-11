@@ -27,6 +27,7 @@ import { writeClipboard } from "../lib/useCopy.js";
 import { useToast } from "./Toast.js";
 import { failureText } from "../lib/failure.js";
 import { Menu } from "./Menu.js";
+import { usePendingNonces, usePendingSend } from "../lib/pendingSends.js";
 
 const ThreadSummary = lazy(() =>
   import("./Summary.js").then((module) => ({ default: module.ThreadSummary })),
@@ -64,7 +65,8 @@ export function ThreadPanel({
   const summaries = useWorkspace((s) => s.ai?.summaries === true);
   /** Which thread a summary was asked for (K30), and when, so asking again asks again. */
   const [summary, setSummary] = useState<{ rootId: ID; asked: number } | null>(null);
-  const pending = useWorkspace((s) => s.pending).filter((p) => p.threadRootId === rootId);
+  // By nonce, so an upload's progress redraws its own row and not the thread (O20).
+  const pending = usePendingNonces(channelId, rootId);
   // A reply being written when the message it answers was deleted: kept, as
   // the reply box keeps its draft, until copied elsewhere or deleted.
   const unsent = useWorkspace((s) => s.drafts[draftKey(channelId, rootId)]);
@@ -452,13 +454,8 @@ export function ThreadPanel({
             </button>
           </div>
         )}
-        {pending.map((p) => (
-          <div key={p.nonce} className="px-5 py-1 text-[15px] opacity-60">
-            {p.replyTo && <PendingQuote quote={p.replyTo} />}
-            {p.poll ? <PendingThreadPoll text={p.text} poll={p.poll} /> : p.text}
-            <PendingAttachments attachments={p.attachments} progress={p.uploadProgress} />
-            <PendingStatus pending={p} />
-          </div>
+        {pending.map((nonce) => (
+          <PendingReply key={nonce} nonce={nonce} />
         ))}
       </div>
       {root ? (
@@ -522,6 +519,20 @@ function UnsentReply(props: { text: string; onDelete: () => void }) {
           Delete draft
         </button>
       </div>
+    </div>
+  );
+}
+
+/** A reply still sending, read by itself so its upload's progress redraws only it. */
+function PendingReply({ nonce }: { nonce: string }) {
+  const p = usePendingSend(nonce);
+  if (!p) return null;
+  return (
+    <div className="px-5 py-1 text-[15px] opacity-60">
+      {p.replyTo && <PendingQuote quote={p.replyTo} />}
+      {p.poll ? <PendingThreadPoll text={p.text} poll={p.poll} /> : p.text}
+      <PendingAttachments attachments={p.attachments} progress={p.uploadProgress} />
+      <PendingStatus pending={p} />
     </div>
   );
 }
