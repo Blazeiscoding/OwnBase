@@ -44,8 +44,7 @@ permissions:
 jobs:
   # The packaged app's scenarios take most of the time, so two jobs each
   # package the app and run half of them side by side. Only the second builds
-  # the installer when one is wanted, since the first half takes longer; both
-  # test the unpacked executable.
+  # the installer when one is wanted; both test the unpacked executable.
   windows:
     name: windows (${{ matrix.shard }} of 2)
     runs-on: windows-latest
@@ -103,8 +102,12 @@ jobs:
       - run: node scripts/check-desktop-archive.mjs apps/desktop/release/win-unpacked/resources/app.asar
       # The client a hosted workspace serves, with its compressed copies (REV-13).
       - run: node scripts/check-web-precompressed.mjs apps/desktop/release/win-unpacked/resources/web
-      # Both modes produce the unpacked executable these tests launch.
-      - run: pnpm test:desktop --shard=${{ matrix.shard }}/2
+      # Both modes produce the unpacked executable these tests launch. The Mac
+      # and Linux scenarios would skip themselves here, but Playwright counts a
+      # skipped test when it splits the file, so they are left out up front;
+      # the list reporter prints how long each scenario took, to keep the two
+      # halves even (desktop.spec.ts keeps the long ones apart).
+      - run: pnpm test:desktop --grep-invert "packaged (Mac|Linux) app" --reporter=list --shard=${{ matrix.shard }}/2
 
   # The Linux app, unpacked, tested under a virtual display with Chromium's
   # own sandbox. The release's linux job packages the AppImage and the .deb
