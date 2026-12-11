@@ -2212,6 +2212,13 @@ content, so they are cached for a year (`immutable`); the page itself is
 `no-cache`, so a new version is picked up on the next visit. A proxy needs no
 compression of its own for these: let `Accept-Encoding` through and keep `Vary`.
 
+Each request gets 330 seconds to arrive in full, 60 of them for its headers, and
+a connection that sends and receives nothing for 120 seconds is closed. That is
+longer than any client waits (an upload gives up after 300), so only a caller
+sending too slowly on purpose is cut off, with `408`. WebSockets are exempt from
+both. If the proxy has an overall limit of its own on reading a request body,
+keep it above 300 seconds, or large uploads over slow links fail there first.
+
 The address must be a full `http://` or `https://` URL. A path is fine, for a
 server published under one (`https://example.com/chat`), though clients reach a
 server at its root, so links are then built on the address each person uses

@@ -109,7 +109,10 @@ export class ControlPlane {
     this.log = opts.log ?? (() => {});
     this.registry = new Registry(join(opts.dataDir, "control.db"));
     this.supervisor = new Supervisor(opts.server, this.log);
-    this.app = Fastify({ logger: false });
+    // Fastify sets no limit on how long a request may take to arrive. Bodies
+    // here are a few bytes of JSON, so a minute is plenty. No idle limit: an
+    // export or a start can work longer than any sensible one without writing.
+    this.app = Fastify({ logger: false, requestTimeout: 60_000 });
     this.routes();
   }
 
