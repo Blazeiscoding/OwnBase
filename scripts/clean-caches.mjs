@@ -12,7 +12,9 @@
 // - On main, every entry a newer one with the same name has replaced. The
 //   name is the key without its last segment, when that segment is a hash
 //   (a lockfile or commit) or a version pair (electron-cache-key.mjs). The
-//   newest is the one runs restore.
+//   newest is the one runs restore. A Turbo task cache's name is its system
+//   and job alone: Release saves one per job and commit, and one saved under
+//   an older Node version or lockfile is one no run will restore.
 // - BuildKit's entries (blobs and indexes), on any ref. The image builds no
 //   longer read or write the Actions cache (.github/actions/container-image).
 //
@@ -22,13 +24,16 @@ import { fileURLToPath } from "node:url";
 const HASH = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;
 const VERSIONS = /^[0-9][\w.-]*_[0-9][\w.-]*$/;
 const BUILDKIT = /^(buildkit-blob-|index-container-image-)/;
+// turbo-<os>-<arch>-node-<version>-<lockfile and turbo.json hash>-<job>, as ci.yml keys it.
+const TURBO = /^(turbo-[^-]+-[^-]+)-node-[^-]+-[0-9a-f]{64}-(.+)$/;
 
 /** The name entries replace one another under, or null for a key that is never replaced. */
 export function family(key) {
   const cut = key.lastIndexOf("-");
   if (cut <= 0) return null;
   const last = key.slice(cut + 1);
-  return HASH.test(last) || VERSIONS.test(last) ? key.slice(0, cut) : null;
+  if (!HASH.test(last) && !VERSIONS.test(last)) return null;
+  return key.slice(0, cut).replace(TURBO, "$1-$2");
 }
 
 /**

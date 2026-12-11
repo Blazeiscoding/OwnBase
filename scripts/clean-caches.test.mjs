@@ -30,7 +30,7 @@ test("family drops a trailing hash or version pair, and nothing else", () => {
   assert.equal(family(`codeql-trap-1-2.27.6-javascript-${SHA}`), "codeql-trap-1-2.27.6-javascript");
   assert.equal(
     family(`turbo-Linux-X64-node-v24.22.3-${LOCK_A}-unit-ui-1-${SHA}`),
-    `turbo-Linux-X64-node-v24.22.3-${LOCK_A}-unit-ui-1`,
+    "turbo-Linux-X64-unit-ui-1",
   );
   assert.equal(family("docker.io--tonistiigi--binfmt-latest-linux-x64"), null);
   assert.equal(family("index-container-image-1-f921bd05#110"), null);
@@ -83,6 +83,23 @@ test("on main only the newest entry of each name stays", () => {
     `codeql-trap-1-2.27.6-javascript-${SHA}`,
     `electron-macOS-${LOCK_A}`,
     `playwright-Linux-${LOCK_A}`,
+  ]);
+});
+
+test("on main a job's newest task cache replaces older ones, across Node versions and lockfiles", () => {
+  const turbo = (node, lock, job, sha) => `turbo-Linux-X64-node-${node}-${lock}-${job}-${sha}`;
+  const caches = [
+    cache(MAIN, turbo("v24.22.3", LOCK_A, "checks", SHA), at(0)),
+    cache(MAIN, turbo("v24.22.3", LOCK_A, "checks", "1".repeat(40)), at(10)),
+    cache(MAIN, turbo("v24.23.0", LOCK_B, "checks", "2".repeat(40)), at(20)),
+    cache(MAIN, turbo("v24.22.3", LOCK_A, "unit-ui-1", SHA), at(0)),
+    cache(MAIN, turbo("v24.22.3", LOCK_A, "unit-ui-2", SHA), at(0)),
+    cache(MAIN, turbo("v24.23.0", LOCK_B, "unit-ui-2", "2".repeat(40)), at(20)),
+  ];
+  assert.deepEqual(keys(plan(caches, nothingOpen)), [
+    turbo("v24.22.3", LOCK_A, "checks", "1".repeat(40)),
+    turbo("v24.22.3", LOCK_A, "checks", SHA),
+    turbo("v24.22.3", LOCK_A, "unit-ui-2", SHA),
   ]);
 });
 
