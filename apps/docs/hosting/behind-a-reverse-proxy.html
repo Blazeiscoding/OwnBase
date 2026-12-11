@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=df7f1be846" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=a6859385ae" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -182,6 +182,12 @@ accepts, with <code>Vary: Accept-Encoding</code>. Files under <code>/assets/</co
 content, so they are cached for a year (<code>immutable</code>); the page itself is
 <code>no-cache</code>, so a new version is picked up on the next visit. A proxy needs no
 compression of its own for these: let <code>Accept-Encoding</code> through and keep <code>Vary</code>.</p>
+<p>Each request gets 330 seconds to arrive in full, 60 of them for its headers, and
+a connection that sends and receives nothing for 120 seconds is closed. That is
+longer than any client waits (an upload gives up after 300), so only a caller
+sending too slowly on purpose is cut off, with <code>408</code>. WebSockets are exempt from
+both. If the proxy has an overall limit of its own on reading a request body,
+keep it above 300 seconds, or large uploads over slow links fail there first.</p>
 <p>The address must be a full <code>http://</code> or <code>https://</code> URL. A path is fine, for a
 server published under one (<code>https://example.com/chat</code>), though clients reach a
 server at its root, so links are then built on the address each person uses
