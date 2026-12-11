@@ -104,9 +104,11 @@ jobs:
       - name: Check the product name
         run: node scripts/check-product-name.mjs --repo
       # Turbo compares each task's input hash; the archive only transports
-      # its local cache. Each job keeps an archive of its own, and starts from
-      # its own last one, or any job's. PR caches are reusable by later runs
-      # of the same PR.
+      # its local cache. Each job keeps an archive of its own and starts from
+      # its own last one: this PR's, or else main's, which Release saves. No
+      # fallback to any job's: GitHub searches every key in this PR's scope
+      # before main's, so a unit job's archive, which holds none of these
+      # tasks, would win over main's checks archive.
       - name: Restore task cache
         id: task-cache
         uses: actions/cache/restore@v6
@@ -115,7 +117,6 @@ jobs:
           key: turbo-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-checks-${{ github.sha }}
           restore-keys: |
             turbo-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-checks-
-            turbo-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-
       - run: pnpm typecheck --concurrency=2
       # The server's and ui's suites take minutes, so they run in the unit
       # job below, beside this one.
@@ -289,7 +290,6 @@ jobs:
           key: turbo-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-checks-${{ github.sha }}
           restore-keys: |
             turbo-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-checks-
-            turbo-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-
       - run: pnpm exec turbo run build --filter=ownbase-server
       # The browsers and their packages come from caches caches.yml fills on
       # main, and are only downloaded when the lockfile has moved on without them.

@@ -184,6 +184,13 @@ jobs:
           path: release/
           retention-days: 1
 
+  # The same commands, with the same environment, as ci.yml's checks and unit
+  # jobs, so they give the same Turbo task hashes. ci.yml runs only on pull
+  # requests, whose caches no other pull request can read, so these jobs keep
+  # main's: a new pull request's first Checks run restores them through its
+  # restore-keys and replays every task whose inputs it did not change. They
+  # start cold and only save. OWNBASE_VERSION, which the server job sets,
+  # would change the build hashes typecheck depends on; it is not set here.
   unit:
     name: unit (${{ matrix.part }})
     needs: [plan]
@@ -194,20 +201,25 @@ jobs:
       matrix:
         include:
           - part: typecheck and the rest
+            cache: checks
             run: >-
               pnpm typecheck --concurrency=2 &&
               pnpm exec turbo run test --filter=@ownbase/protocol --filter=@ownbase/client-core
               --filter=@ownbase/desktop --filter=@ownbase/ee --filter=@ownbase/cloud --concurrency=2
           - part: server
+            cache: unit-server
             run: pnpm exec turbo run test --filter=@ownbase/server --only
           - part: ui 1 of 2
+            cache: unit-ui-1
             run: pnpm exec turbo run test --filter=@ownbase/ui --only -- --shard=1/2
           - part: ui 2 of 2
+            cache: unit-ui-2
             run: pnpm exec turbo run test --filter=@ownbase/ui --only -- --shard=2/2
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
+        id: node
         with:
           node-version: 24
           cache: pnpm
@@ -217,6 +229,15 @@ jobs:
       - run: ${{ matrix.run }}
         env:
           VITEST_MAX_WORKERS: "2"
+      # Only on main: a tag's or a pull request's entry is one no pull request
+      # can restore. The key is ci.yml's, job and commit last, so the clean-up
+      # keeps only the newest of each job's.
+      - name: Save the task cache for pull requests
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ matrix.cache }}-${{ github.sha }}
 
   browser:
     name: browser (e2e ${{ matrix.shard }} of 3)
