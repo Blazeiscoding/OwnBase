@@ -3,6 +3,7 @@ import type { BackupManifest } from "./backups/backup.js";
 import type { ScheduledBackups } from "./backups/backupSchedule.js";
 import type { BackupEncryption } from "./backups/encryption.js";
 import type { MailSettings } from "./config.js";
+import type { HttpTimeouts } from "./core/http.js";
 import type { ServerExtension } from "./extensions.js";
 import type { Limits } from "./limits.js";
 import type { FetchedPreview } from "./linkPreview.js";
@@ -196,4 +197,10 @@ export interface ServerOptions {
    * key (K21). Set by OWNBASE_GIF_TEST_BASE; never shown to anyone.
    */
   gifTestBase?: string;
+  /**
+   * Shorter limits on how long a request may take to arrive and a connection
+   * may sit idle, for tests, which cannot wait minutes for the real ones
+   * (`HTTP_TIMEOUTS` in core/http.ts).
+   */
+  httpTimeouts?: Partial<HttpTimeouts>;
 }

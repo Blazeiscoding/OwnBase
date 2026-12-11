@@ -3,7 +3,9 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { StorageUsage } from "@ownbase/protocol";
+import { connect } from "node:net";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { ServerOptions } from "../src/options.js";
 
 let server: WorkspaceServer | undefined;
 let dataDir: string;
@@ -13,7 +15,11 @@ let channelId: string;
 
 const MAX_FILE = 1024 * 1024;
 
-async function start(maxStorageBytes?: number, abandonedUploadTtlMs?: number) {
+async function start(
+  maxStorageBytes?: number,
+  abandonedUploadTtlMs?: number,
+  httpTimeouts?: ServerOptions["httpTimeouts"],
+) {
   server = await createWorkspaceServer({
     dataDir,
     host: "127.0.0.1",
@@ -22,6 +28,7 @@ async function start(maxStorageBytes?: number, abandonedUploadTtlMs?: number) {
     maxFileSize: MAX_FILE,
     maxStorageBytes,
     abandonedUploadTtlMs,
+    httpTimeouts,
   });
   base = `http://127.0.0.1:${server.port}`;
 }
@@ -229,6 +236,69 @@ describe("what an upload may carry", () => {
     });
     expect(blobsOnDisk()).toEqual([]);
     expect((await usage()).usedBytes).toBe(0);
+  });
+
+  /**
+   * Sends an upload over a bare socket, its file in `pieces` writes `everyMs`
+   * apart, and resolves with the status the server answered, or null if it
+   * hung up without one, and when that was.
+   */
+  function sendSlowly(pieces: number, everyMs: number) {
+    const boundary = "slowly";
+    const head = Buffer.from(
+      `--${boundary}\r\ncontent-disposition: form-data; name="file"; filename="slow.bin"\r\n` +
+        `content-type: application/octet-stream\r\n\r\n`,
+    );
+    const tail = Buffer.from(`\r\n--${boundary}--\r\n`);
+    const piece = Buffer.alloc(64, 7);
+    const { port } = new URL(base);
+    return new Promise<{ status: number | null; afterMs: number }>((resolve) => {
+      const startedAt = Date.now();
+      const socket = connect(Number(port), "127.0.0.1");
+      let answer = "";
+      let sent = 0;
+      let timer: NodeJS.Timeout | undefined;
+      socket.on("connect", () => {
+        socket.write(
+          `POST /api/channels/${channelId}/files HTTP/1.1\r\nhost: 127.0.0.1\r\n` +
+            `authorization: Bearer ${token}\r\nconnection: close\r\n` +
+            `content-type: multipart/form-data; boundary=${boundary}\r\n` +
+            `content-length: ${head.length + pieces * piece.length + tail.length}\r\n\r\n`,
+        );
+        socket.write(head);
+        timer = setInterval(() => {
+          socket.write(piece);
+          if (++sent === pieces) {
+            clearInterval(timer);
+            socket.write(tail);
+          }
+        }, everyMs);
+      });
+      socket.on("data", (chunk) => (answer += chunk.toString()));
+      socket.on("error", () => {});
+      socket.on("close", () => {
+        clearInterval(timer);
+        const status = /^HTTP\/1\.1 (\d{3})/.exec(answer)?.[1];
+        resolve({ status: status ? Number(status) : null, afterMs: Date.now() - startedAt });
+      });
+    });
+  }
+
+  it("cuts off a body sent too slowly to finish in time, and gives back its space", async () => {
+    // Never quiet long enough for the idle limit: only the request limit ends it.
+    await start(undefined, undefined, { requestMs: 600, idleMs: 300 });
+    await signIn();
+
+    const steady = await sendSlowly(10, 20);
+    expect(steady.status).toBe(201);
+
+    const trickled = await sendSlowly(1_000, 100);
+    expect(trickled.status).not.toBe(201);
+    expect(trickled.afterMs).toBeLessThan(2_000);
+    await vi.waitFor(async () => {
+      expect(blobsOnDisk()).toHaveLength(1);
+      expect((await usage()).usedBytes).toBe(640);
+    });
   });
 });
 
