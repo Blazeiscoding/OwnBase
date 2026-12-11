@@ -146,6 +146,28 @@ describe("connection recovery", () => {
     expect(client.state.lastSeq).toBe(server.store.currentSeq());
   });
 
+  it("tells listeners about a replay once, when it is synced, while its state changes at once (O18)", async () => {
+    await disconnect();
+    const missed: string[] = [];
+    for (let i = 0; i < 5; i++)
+      missed.push((await owner.sendMessage(channelId, { text: `missed ${i}` })).message.id);
+    const synced = net.hold(memberToken, (frame) => frame.type === "synced");
+    // How many of the missed messages each telling carried.
+    const told: number[] = [];
+    client.store.subscribe((state) => {
+      const ids = new Set(timelineMessages(state, channelId).map((m) => m.id));
+      told.push(missed.filter((id) => ids.has(id)).length);
+    });
+    reconnect();
+    await expect.poll(() => synced.held()).toBe(1);
+    const ids = timelineMessages(client.state, channelId).map((m) => m.id);
+    expect(missed.every((id) => ids.includes(id))).toBe(true);
+    expect(told.filter((n) => n > 0)).toEqual([]);
+    synced.release();
+    expect(client.state.status).toBe("online");
+    expect(told.filter((n) => n > 0)).toEqual([missed.length]);
+  });
+
   it("reloads history after replay expiry, keeping drafts and sending what was lost", async () => {
     client.setDraft(channelId, "Keep my draft");
     vi.spyOn(client.api, "sendMessage").mockRejectedValueOnce(new Error("offline"));
