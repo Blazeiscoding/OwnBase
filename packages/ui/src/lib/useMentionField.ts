@@ -107,26 +107,26 @@ export function useMentionField(
           }
         : { start: shownPosition(next, start, "start"), end: shownPosition(next, end!, "end") };
     pendingCaret.current = { ...caretAt, text: next.shown };
-    /* eslint-disable @typescript-eslint/no-deprecated -- insertText and delete are the only edits
-       a browser puts on the field's own undo stack; setting the value would clear it. */
     if (
       field &&
       !field.readOnly &&
       !field.disabled &&
       field.value === before.shown &&
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- insertText and delete are the only edits that go on the field's own undo stack
       typeof document.execCommand === "function"
     ) {
       expected.current = { shown: next.shown, stored };
       field.focus();
       field.setSelectionRange(change.start, change.end);
       const done = change.inserted
-        ? document.execCommand("insertText", false, change.inserted)
-        : document.execCommand("delete");
+        ? // eslint-disable-next-line @typescript-eslint/no-deprecated -- insertText and delete are the only edits that go on the field's own undo stack
+          document.execCommand("insertText", false, change.inserted)
+        : // eslint-disable-next-line @typescript-eslint/no-deprecated -- insertText and delete are the only edits that go on the field's own undo stack
+          document.execCommand("delete");
       // The change event has taken it.
       if (done && expected.current === null) return;
       expected.current = null;
     }
-    /* eslint-enable @typescript-eslint/no-deprecated */
     commit(stored);
   }
 
