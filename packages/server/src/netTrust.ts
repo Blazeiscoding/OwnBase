@@ -74,6 +74,43 @@ function normalizedIp(raw: string | undefined): string | null {
   return isIP(value) ? value.toLowerCase() : null;
 }
 
+/** An IPv6 address's eight 16-bit groups. `address` is one isIP accepted. */
+function ipv6Groups(address: string): number[] {
+  let text = address.replace(/%.*$/, "");
+  // A dotted IPv4 tail (::ffff:1.2.3.4, 64:ff9b::1.2.3.4) is the last two groups.
+  const dotted = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
+  if (dotted) {
+    const [a, b, c, d] = dotted.slice(1).map(Number) as [number, number, number, number];
+    text = `${text.slice(0, dotted.index)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const [head, tail] = text.split("::") as [string, string | undefined];
+  const parse = (part: string) => (part ? part.split(":").map((group) => parseInt(group, 16)) : []);
+  const front = parse(head);
+  const back = parse(tail ?? "");
+  const zeros = tail === undefined ? [] : new Array<number>(8 - front.length - back.length).fill(0);
+  return [...front, ...zeros, ...back];
+}
+
+/**
+ * The key an address is rationed under. An IPv4 address is its own key. An
+ * IPv6 one is keyed on its /64, the smallest block a provider hands one
+ * customer: one machine can take any address in it, so keying on the full
+ * address would give it 2^64 separate allowances. An IPv4 address written as
+ * IPv6 (::ffff:a.b.c.d) is keyed as IPv4.
+ */
+function limitKey(address: string): string {
+  if (isIP(address) !== 6) return address;
+  const groups = ipv6Groups(address);
+  if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
+    const [hi, lo] = groups.slice(6) as [number, number];
+    return `${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`;
+  }
+  return `${groups
+    .slice(0, 4)
+    .map((group) => group.toString(16))
+    .join(":")}::/64`;
+}
+
 function isLoopbackAddress(address: string): boolean {
   if (address === "::1") return true;
   if (isIP(address) !== 4) return false;
@@ -90,7 +127,8 @@ function isLoopbackAddress(address: string): boolean {
 export type ClientProxy = "none" | "cloudflared" | "forwarded";
 
 /**
- * The address used for unauthenticated rate limits.
+ * The key unauthenticated rate limits ration a caller under: its address, or
+ * for IPv6 the /64 the address is in (see limitKey).
  *
  * Normally only the socket peer is believed. Behind a proxy on this machine
  * every caller would then share 127.0.0.1's allowance, so a loopback peer's
@@ -101,6 +139,15 @@ export function resolveClientAddress(
   remoteAddress: string | undefined,
   headers: ClientAddressHeaders,
   proxy: ClientProxy = "none",
+): string {
+  const address = callerIp(remoteAddress, headers, proxy);
+  return address === "unknown" ? address : limitKey(address);
+}
+
+function callerIp(
+  remoteAddress: string | undefined,
+  headers: ClientAddressHeaders,
+  proxy: ClientProxy,
 ): string {
   const peer = normalizedIp(remoteAddress) ?? "unknown";
   if (proxy === "none" || !isLoopbackAddress(peer)) return peer;

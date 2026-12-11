@@ -66,7 +66,22 @@ describe("resolving a rate-limit identity", () => {
         { "x-forwarded-for": "spoofed, 2001:db8::5" },
         "cloudflared",
       ),
-    ).toBe("2001:db8::5");
+    ).toBe("2001:db8:0:0::/64");
+  });
+
+  it("keys IPv6 on its /64, which one machine can fill, and mapped IPv4 as IPv4", () => {
+    // Every address in one /64 shares an allowance, however it is written.
+    const keys = ["2001:db8:1:2::1", "2001:DB8:1:2:ffff:ffff:ffff:ffff", "2001:db8:1:2::9%eth0"].map(
+      (peer) => resolveClientAddress(peer, {}),
+    );
+    expect(new Set(keys)).toEqual(new Set(["2001:db8:1:2::/64"]));
+    // The next /64 is someone else's.
+    expect(resolveClientAddress("2001:db8:1:3::1", {})).toBe("2001:db8:1:3::/64");
+    // Mapped IPv4 in either spelling is the IPv4 address, behind a proxy too.
+    expect(resolveClientAddress("0:0:0:0:0:ffff:c633:6404", {})).toBe("198.51.100.4");
+    expect(
+      resolveClientAddress("127.0.0.1", { "x-forwarded-for": "::ffff:198.51.100.4" }, "forwarded"),
+    ).toBe("198.51.100.4");
   });
 });
 
@@ -81,7 +96,7 @@ describe("resolving a rate-limit identity behind --trust-proxy", () => {
         { "x-forwarded-for": "198.51.100.1, 2001:DB8::5" },
         "forwarded",
       ),
-    ).toBe("2001:db8::5");
+    ).toBe("2001:db8:0:0::/64");
   });
 
   it("never believes cf-connecting-ip, which the proxy passes through as the caller sent it", () => {
