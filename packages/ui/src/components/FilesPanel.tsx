@@ -15,6 +15,7 @@ import {
   Lightbox,
   iconFor,
   opensAsPicture,
+  smallPictureKey,
   useFileDownload,
   useFileResource,
 } from "./Attachments.js";
@@ -380,7 +381,7 @@ function Thumbnail({ file }: { file: FileMeta }) {
     return () => observer.disconnect();
   }, []);
   // Only what a message would show inline is fetched; a larger picture keeps its mark.
-  const { url } = useFileResource(file.id, visible && opensAsPicture(file));
+  const { url } = useFileResource(smallPictureKey(file), visible && opensAsPicture(file));
   const [broken, setBroken] = useState(false);
   return (
     <span

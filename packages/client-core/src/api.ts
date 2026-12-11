@@ -625,6 +625,18 @@ export class Api {
     return this.http.upload(endpoints.uploadFile, { params: { id: channelId } }, form, opts);
   }
 
+  /** Gives an uploaded picture, not yet sent, its smaller copy (O22). */
+  uploadFilePreview(fileId: ID, preview: Blob) {
+    const form = new FormData();
+    form.append("file", preview, "preview");
+    return this.http.upload(endpoints.uploadFilePreview, { params: { id: fileId } }, form);
+  }
+
+  /** A picture's smaller copy (O22), by the picture's id. */
+  fetchFilePreview(fileId: ID, signal?: AbortSignal) {
+    return this.http.bytes(endpoints.filePreview, { params: { id: fileId } }, { signal });
+  }
+
   /** A link preview's picture, which the server fetched from the page (E2). */
   fetchPreviewImage(previewId: ID, signal?: AbortSignal) {
     return this.http.bytes(endpoints.previewImage, { params: { id: previewId } }, { signal });

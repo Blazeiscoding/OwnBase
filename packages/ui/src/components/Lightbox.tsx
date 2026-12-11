@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import type { FileMeta, ID } from "@ownbase/protocol";
-import { useWorkspace } from "../context.js";
+import { useClient, useWorkspace } from "../context.js";
 import { Avatar } from "./Avatar.js";
 import { When } from "./When.js";
 import { formatBytes } from "../lib/format.js";
 import { saveUrl } from "../lib/download.js";
-import { useFileResource } from "./Attachments.js";
+import { smallPictureKey, useFileResource } from "./Attachments.js";
 import { Icon } from "./Icon.js";
 import { Modal } from "./Modal.js";
 
@@ -40,6 +40,9 @@ export function LightboxView({
   const [at, setAt] = useState(() => pictures.findIndex((f) => f.id === opened.id));
   const file = pictures[at] ?? opened;
   const { url, error, retry } = useFileResource(file.id);
+  // While the picture comes, its smaller copy (O22), when the message already showed it.
+  const client = useClient();
+  const standIn = file.preview ? client.files.peek(smallPictureKey(file)) : undefined;
   const [decodeFailed, setDecodeFailed] = useState(false);
   useEffect(() => setDecodeFailed(false), [url, file.id]);
   const several = pictures.length > 1;
@@ -90,9 +93,17 @@ export function LightboxView({
             </div>
           )}
           {!url && !error && (
-            <p role="status" className={NOTE}>
+            <p role="status" className={standIn ? "sr-only" : NOTE}>
               Loading image…
             </p>
+          )}
+          {!url && !error && standIn && (
+            <img
+              key={`${file.id}-small`}
+              src={standIn}
+              alt=""
+              className="max-h-[80vh] max-w-full rounded-lg object-contain shadow-2xl"
+            />
           )}
           {decodeFailed && (
             <p role="status" className={NOTE}>

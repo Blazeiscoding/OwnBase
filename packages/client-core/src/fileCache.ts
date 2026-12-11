@@ -16,6 +16,12 @@ interface FileOwner {
 export const previewImageKey = (previewId: ID): string => `preview:${previewId}`;
 
 /**
+ * The cache's key for a picture's smaller copy (O22), by the picture's id,
+ * held and let go with the picture's message as the picture is.
+ */
+export const picturePreviewKey = (fileId: ID): string => `picture:${fileId}`;
+
+/**
  * Uploads are auth-gated, so an `<img src>` can't fetch them directly.
  * This fetches once with the session token and hands back a blob: URL,
  * deduping concurrent requests for the same file. At most four transfers run
@@ -108,7 +114,9 @@ export class FileCache {
             resolve(
               await (fileId.startsWith("preview:")
                 ? this.api.fetchPreviewImage(fileId.slice("preview:".length), controller.signal)
-                : this.api.fetchFile(fileId, controller.signal)),
+                : fileId.startsWith("picture:")
+                  ? this.api.fetchFilePreview(fileId.slice("picture:".length), controller.signal)
+                  : this.api.fetchFile(fileId, controller.signal)),
             );
           } catch (err) {
             reject(err);

@@ -17,6 +17,7 @@ import { ApiError, type Api } from "./api.js";
 import type { Commands } from "./commands.js";
 import type { LocalLedger, LocalOutcome } from "./localWork.js";
 import { newNonce, storedPending, type OutgoingSend, type StoredPending } from "./outbox.js";
+import { uploadWithPreview } from "./pictureUpload.js";
 import type { PollDraft } from "./polls.js";
 import type { LocalAttachment, PendingMessage, WorkspaceState } from "./workspaceState.js";
 
@@ -239,7 +240,7 @@ export class Sender {
       for (const [i, file] of files.entries()) {
         if (i < fileIds.length) continue;
         if (!this.stillSending(nonce)) return;
-        const { file: uploaded } = await this.api.uploadFile(channelId, file, file.name, {
+        const { file: uploaded } = await uploadWithPreview(this.api, channelId, file, {
           onProgress: (fraction) => setProgress((i + fraction) / files.length),
         });
         fileIds.push(uploaded.id);
