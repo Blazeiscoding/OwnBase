@@ -151,7 +151,19 @@ export function rowShown(
   activeId: ID | null,
   unreadOnly = false,
 ): boolean {
-  return (!unreadOnly && !collapsed.has(section)) || id === activeId || rowWaits(s, id);
+  return shownRow(collapsed, section, id, activeId, unreadOnly, () => rowWaits(s, id));
+}
+
+/** `rowShown`, for a caller that knows by other means whether the row waits. */
+export function shownRow(
+  collapsed: Set<string>,
+  section: string,
+  id: ID,
+  activeId: ID | null,
+  unreadOnly: boolean,
+  waits: () => boolean,
+): boolean {
+  return (!unreadOnly && !collapsed.has(section)) || id === activeId || waits();
 }
 
 /** Every row the sidebar shows, top to bottom: starred, sections, channels, then direct messages. */

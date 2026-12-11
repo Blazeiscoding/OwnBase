@@ -185,3 +185,58 @@ describe("holding a row on a touchscreen", () => {
     }
   });
 });
+
+/**
+ * The rows React drew again since `before`: a component drawn anew gets a new
+ * first hook, so a row whose first hook is still one of `before`'s was not.
+ */
+function rowsDrawn(before?: Set<unknown>): { hooks: Set<unknown>; drawn: number } {
+  const container = document.body.firstElementChild!;
+  const key = Object.keys(container).find((k) => k.startsWith("__reactContainer$"))!;
+  type Fiber = {
+    type: unknown;
+    child: Fiber | null;
+    sibling: Fiber | null;
+    memoizedState: unknown;
+  };
+  const host = (container as unknown as Record<string, { stateNode: { current: Fiber } }>)[key]!;
+  const hooks = new Set<unknown>();
+  let drawn = 0;
+  const stack = [host.stateNode.current];
+  while (stack.length) {
+    const fiber = stack.pop()!;
+    if (typeof fiber.type === "function" && fiber.type.name === "ChannelRow") {
+      hooks.add(fiber.memoizedState);
+      if (before && !before.has(fiber.memoizedState)) drawn++;
+    }
+    if (fiber.sibling) stack.push(fiber.sibling);
+    if (fiber.child) stack.push(fiber.child);
+  }
+  return { hooks, drawn };
+}
+
+describe("the sidebar's rows", () => {
+  // O21: each of these redrew every row, with its hints and menu.
+  it("are drawn again only where what they show changed", () => {
+    const { client } = sidebar(person("member"));
+    const s = () => client.store.getState();
+    const drawnBy = (change: () => void) => {
+      const { hooks } = rowsDrawn();
+      act(change);
+      return rowsDrawn(hooks).drawn;
+    };
+    // A message elsewhere marks that row unread; the next one there changes nothing shown.
+    expect(drawnBy(() => client.store.setState({ channelLastSeq: { [leads.id]: 1 } }))).toBe(1);
+    expect(drawnBy(() => client.store.setState({ channelLastSeq: { [leads.id]: 2 } }))).toBe(0);
+    // Maya coming online changes her face's dot, not the row around it.
+    expect(drawnBy(() => client.store.setState({ presence: { U_MAYA: "online" } }))).toBe(0);
+    expect(
+      document.querySelector(`[data-conversation="${dm.id}"] [data-presence]`),
+    ).toHaveAttribute("data-presence", "active");
+    // A draft saved again as its writer types.
+    act(() => client.store.setState({ drafts: { [general.id]: "Half" } }));
+    expect(
+      drawnBy(() => client.store.setState({ drafts: { ...s().drafts, [general.id]: "Half a" } })),
+    ).toBe(0);
+  });
+});
