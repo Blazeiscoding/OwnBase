@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { keepInSight } from "../lib/keepInSight.js";
 import {
   channelPermissions,
@@ -10,7 +10,13 @@ import {
   type SidebarSection,
   type UnreadSummary,
 } from "@ownbase/protocol";
-import { ApiError, isSnoozed, isUnread, waitsForAttention } from "@ownbase/client-core";
+import {
+  ApiError,
+  isSnoozed,
+  isUnread,
+  waitsForAttention,
+  type WorkspaceState,
+} from "@ownbase/client-core";
 import { useNavigation, useNavigationState } from "../lib/navigation.js";
 import { useWorkspaceShell } from "../lib/workspaceShell.js";
 import {
@@ -24,8 +30,7 @@ import {
   type ActionContext,
 } from "../lib/actions.js";
 import {
-  rowShown,
-  rowWaits,
+  shownRow,
   setUnreadOnly,
   sidebarGroups,
   toggleCollapsed,
@@ -186,60 +191,22 @@ export function Sidebar(props: {
   );
   const workspaceName = useWorkspace((s) => s.workspaceName);
   const channels = useWorkspace((s) => s.channels);
-  const memberships = useWorkspace((s) => s.memberships);
-  const channelLastSeq = useWorkspace((s) => s.channelLastSeq);
+  // A message, a read and a draft change whole maps of the store, each time.
+  // The sidebar takes only what its rows show from them, as strings that stay
+  // equal while that does, so a message elsewhere redraws the row it lands in
+  // and not the sidebar with every row (O21). Presence is read by each
+  // conversation's own mark (DmMark).
+  const memberKey = useWorkspace((s) => Object.keys(s.memberships).join(KEY_SEP));
+  const unreadKey = useWorkspace((s) => unreadIds(s).join(KEY_SEP));
+  // Only direct messages are ordered, and closed, by their latest message.
+  const dmSeqKey = useWorkspace((s) => directSeqs(s).join(KEY_SEP));
+  const draftKey = useWorkspace((s) => draftIds(s.drafts).join(KEY_SEP));
   const users = useWorkspace((s) => s.users);
-  const presence = useWorkspace((s) => s.presence);
   const self = useWorkspace((s) => s.self);
   const guest = self?.role === "guest";
   const connectionLabel = useConnectionLabel();
 
-  /**
-   * Discord's two actions at the end of a channel's row: invite and settings,
-   * before the row's More menu.
-   * Everyone in a public channel is everyone in the workspace, so inviting to
-   * one invites to the workspace; a private one is joined by being added.
-   */
-  function channelActions(ch: Channel): RowAction[] {
-    const actions: RowAction[] = [];
-    const details = (tab?: "members") => nav.navigate({ to: "details", channelId: ch.id, tab });
-    if (ch.type === "private") {
-      if (channelPermissions(self ?? undefined, ch, ch.id in memberships).invite)
-        actions.push({
-          label: `Add people to ${ch.name}`,
-          menuLabel: "Add people",
-          icon: "userPlus",
-          onClick: () => details("members"),
-        });
-    } else if (invite.available(actionContext)) {
-      actions.push({
-        label: "Invite people",
-        icon: "userPlus",
-        onClick: () => invite.run(actionContext),
-      });
-    }
-    actions.push({
-      label: `Channel settings for ${ch.name}`,
-      menuLabel: "Channel settings",
-      icon: "settings",
-      onClick: () => details(),
-    });
-    return actions;
-  }
-  const actionContext = actions;
   const invite = action("invite");
-  const drafts = useWorkspace((s) => s.drafts);
-  const settled = useWorkspace((s) => s.status === "online");
-  const { draftCount, draftsElsewhere } = useMemo(() => {
-    const all = listDrafts(drafts, {}, channels, settled);
-    return {
-      draftCount: all.length,
-      // What is being written in the open conversation is in front of its
-      // writer; counted for the row's place, it slid every row below down
-      // on the first letter typed.
-      draftsElsewhere: all.filter((draft) => draft.place.channelId !== activeChannelId).length,
-    };
-  }, [drafts, channels, settled, activeChannelId]);
   const prefs = useWorkspace((s) => s.prefs);
   const sections = useWorkspace((s) => s.sidebarSections);
   const huddles = useWorkspace((s) => s.huddles);
@@ -251,36 +218,59 @@ export function Sidebar(props: {
   const others = shell.otherWorkspaces;
   const name = workspaceName || "Connecting…";
 
-  const layout = useMemo(
-    () => ({
-      channels,
-      memberships,
-      channelLastSeq,
-      prefs,
-      users,
-      self,
-      sidebarSections: sections,
-      blocked,
-      mentionCounts,
-    }),
-    [channels, memberships, channelLastSeq, prefs, users, self, sections, blocked, mentionCounts],
-  );
-  const { starred, sectioned, rooms, dms } = useMemo(
-    () => sidebarGroups(layout, activeChannelId),
-    [layout, activeChannelId],
-  );
+  const members = useMemo(() => new Set(splitKey(memberKey)), [memberKey]);
+  const unreadSet = useMemo(() => new Set(splitKey(unreadKey)), [unreadKey]);
+  const draftSet = useMemo(() => new Set(splitKey(draftKey)), [draftKey]);
+  const { starred, sectioned, rooms, dms } = useMemo(() => {
+    // What sidebarGroups reads of the reads and messages: whether this account
+    // is in a conversation, and the latest message of each direct one.
+    const memberships: Record<ID, number> = {};
+    for (const id of members) memberships[id] = 0;
+    const channelLastSeq: Record<ID, number> = {};
+    for (const entry of splitKey(dmSeqKey)) {
+      const at = entry.lastIndexOf("@");
+      channelLastSeq[entry.slice(0, at)] = Number(entry.slice(at + 1));
+    }
+    return sidebarGroups(
+      {
+        channels,
+        memberships,
+        channelLastSeq,
+        prefs,
+        users,
+        self,
+        sidebarSections: sections,
+        blocked,
+        mentionCounts,
+      },
+      activeChannelId,
+    );
+  }, [
+    channels,
+    members,
+    dmSeqKey,
+    prefs,
+    users,
+    self,
+    sections,
+    blocked,
+    mentionCounts,
+    activeChannelId,
+  ]);
   /** The section of this account's a conversation is in, if it is in one it still has. */
   const sectionOf = (id: ID): ID | null => {
     const sectionId = prefs[id]?.sectionId ?? null;
     return sectionId && sectioned.has(sectionId) && !prefs[id]?.starred ? sectionId : null;
   };
 
-  const unread = (id: ID) => isUnread({ channelLastSeq, memberships }, id);
-  const hasDraft = (id: ID) => !!drafts[id];
+  const unread = (id: ID) => unreadSet.has(id);
+  const hasDraft = (id: ID) => draftSet.has(id);
   // Muted channels still show unread state, just quietly.
   const isMuted = (id: ID) => prefs[id]?.muted ?? false;
   const huddleWith = (id: ID) => huddleNames(huddles[id] ?? [], users, self?.id);
   const mentions = (id: ID) => mentionCounts[id] ?? 0;
+  /** As rowWaits: unread and not muted, or naming this account. */
+  const waits = (id: ID) => (unread(id) && !isMuted(id)) || mentions(id) > 0;
   const totalMentions = Object.values(mentionCounts).reduce((sum, n) => sum + n, 0);
   const unreadConversations = useWorkspace(
     (s) => Object.keys(s.memberships).filter((id) => waitsForAttention(s, id, null)).length,
@@ -298,7 +288,7 @@ export function Sidebar(props: {
   const unreadOnly = useUnreadOnly();
   // A collapsed category still shows where you are and what is waiting, as Discord's do.
   const shown = (section: string, id: ID) =>
-    rowShown(layout, collapsed, section, id, activeChannelId, unreadOnly);
+    shownRow(collapsed, section, id, activeChannelId, unreadOnly, () => waits(id));
   // Showing unread only, a section with nothing to show goes, header and all.
   const anyShown = (section: string, list: Channel[]) =>
     !unreadOnly || list.some((ch) => shown(section, ch.id));
@@ -336,8 +326,17 @@ export function Sidebar(props: {
     }
   });
 
-  /** A row's own menu: Mark as read, Star or Unstar, Mute or Unmute (named by what they do now), Copy link. */
-  function rowMenu(ch: Channel, label: string): RowMenu {
+  /** Where this conversation's latest message is, read when it is needed rather than watched. */
+  const lastSeq = (id: ID) => client.store.getState().channelLastSeq[id] ?? 0;
+
+  /**
+   * A row's own menu: Mark as read, Star or Unstar, Mute or Unmute (named by
+   * what they do now), Copy link. Made as the menu opens, not for every row
+   * each time the sidebar draws.
+   */
+  function rowMenu(id: ID, label: string): MenuItem[] {
+    const ch = channels[id];
+    if (!ch) return [];
     const conversation: Conversation = {
       id: ch.id,
       noun: isDirect(ch.type) ? "conversation" : "channel",
@@ -349,7 +348,7 @@ export function Sidebar(props: {
         id: "read",
         label: "Mark as read",
         icon: "check",
-        onSelect: () => client.markRead(ch.id, channelLastSeq[ch.id] ?? 0, { explicit: true }),
+        onSelect: () => client.markRead(ch.id, lastSeq(ch.id), { explicit: true }),
       });
     const isStarred = prefs[ch.id]?.starred === true;
     const star = starItem(client, toast, conversation, isStarred);
@@ -379,9 +378,53 @@ export function Sidebar(props: {
     });
     items.push(copyLinkItem(toast, shareable.serverUrl, conversation));
     if (isDirect(ch.type) && prefs[ch.id])
-      items.push(closeItem(client, toast, ch.id, channelLastSeq[ch.id] ?? 0, label));
-    return { label, items };
+      items.push(closeItem(client, toast, ch.id, lastSeq(ch.id), label));
+    return items;
   }
+
+  /**
+   * Discord's two actions at the end of a channel's row: invite and settings,
+   * before the row's More menu, named here so a row's props stay plain words.
+   * Everyone in a public channel is everyone in the workspace, so inviting to
+   * one invites to the workspace; a private one is joined by being added.
+   */
+  function channelActions(ch: Channel): string {
+    const kinds: RowActionKind[] = [];
+    if (ch.type === "private") {
+      if (channelPermissions(self ?? undefined, ch, members.has(ch.id)).invite) kinds.push("add");
+    } else if (invite.available(actions)) kinds.push("invite");
+    kinds.push("settings");
+    return kinds.join(" ");
+  }
+
+  function runRowAction(id: ID, kind: RowActionKind) {
+    if (kind === "invite") invite.run(actions);
+    else nav.navigate({ to: "details", channelId: id, tab: kind === "add" ? "members" : undefined });
+  }
+
+  // What the rows call back, the same functions from one drawing to the next
+  // so a row whose own props did not change is not drawn again. They reach
+  // this drawing's state through a ref, and are called only from events.
+  const latest = useRef({ rowMenu, runRowAction });
+  latest.current = { rowMenu, runRowAction };
+  const rowCalls = useMemo<RowCalls>(
+    () => ({
+      open: (id) => nav.navigate({ to: "conversation", channelId: id }),
+      action: (id, kind) => latest.current.runRowAction(id, kind),
+      menu: (id, label) => latest.current.rowMenu(id, label),
+      // A row a pointer can drag to a section, Starred or back home (E8).
+      dragStart: (id, event) => {
+        dragging.current = id;
+        event.dataTransfer.setData(DRAG_TYPE, id);
+        event.dataTransfer.effectAllowed = "move";
+      },
+      dragEnd: () => {
+        dragging.current = null;
+        setDropOn(null);
+      },
+    }),
+    [nav],
+  );
 
   /**
    * What landing a dragged conversation on a place does (E8): into a section,
@@ -437,19 +480,6 @@ export function Sidebar(props: {
       className: "rounded-lg transition-colors data-[drop-over]:bg-copper/[0.09]",
     };
   }
-
-  /** A row a pointer can drag to a section, Starred or back home (E8). */
-  const draggable = (id: ID) => ({
-    onDragStart: (event: React.DragEvent) => {
-      dragging.current = id;
-      event.dataTransfer.setData(DRAG_TYPE, id);
-      event.dataTransfer.effectAllowed = "move";
-    },
-    onDragEnd: () => {
-      dragging.current = null;
-      setDropOn(null);
-    },
-  });
 
   /** A section's own menu: rename it, move it up or down, delete it. */
   function sectionMenu(section: SidebarSection, index: number): RowMenu {
@@ -513,7 +543,9 @@ export function Sidebar(props: {
     }
   }
 
-  function roomRow(ch: Channel) {
+  /** A conversation's row, in plain values, so it is drawn again only when what it shows changes. */
+  function row(ch: Channel) {
+    const direct = isDirect(ch.type);
     return (
       <ChannelRow
         key={ch.id}
@@ -522,78 +554,29 @@ export function Sidebar(props: {
         unread={unread(ch.id)}
         muted={isMuted(ch.id)}
         draft={hasDraft(ch.id)}
-        huddle={huddleWith(ch.id)}
+        huddle={huddleWith(ch.id).join("\n")}
         mentions={mentions(ch.id)}
-        onClick={() => nav.navigate({ to: "conversation", channelId: ch.id })}
-        actions={channelActions(ch)}
-        menu={rowMenu(ch, ch.name)}
-        {...draggable(ch.id)}
-        icon={
-          ch.sharing && !ch.sharing.ended ? (
-            // Shared with another workspace (K32), whatever else it is.
-            <span
-              role="img"
-              aria-label={`Shared with ${ch.sharing.workspace}`}
-              title={`Shared with ${ch.sharing.workspace}`}
-            >
-              <Icon name="link" size={14} />
-            </span>
-          ) : ch.whoCanPost === "managers" ? (
-            // An announcement channel (K23), private or not.
-            <span role="img" aria-label="Announcement channel" title="Announcement channel">
-              <Icon name="megaphone" size={14} />
-            </span>
-          ) : ch.type === "private" ? (
-            <span role="img" aria-label="Private channel" title="Private channel">
-              <Icon name="lock" size={14} />
-            </span>
-          ) : (
-            // Drawn, and still read as "# general" as it was typed.
-            <>
-              <Icon name="hash" size={15} />
-              <span className="sr-only">#</span>
-            </>
-          )
+        calls={rowCalls}
+        actions={direct ? "" : channelActions(ch)}
+        mark={
+          direct
+            ? "direct"
+            : ch.sharing && !ch.sharing.ended
+              ? // Shared with another workspace (K32), whatever else it is.
+                "shared"
+              : // An announcement channel (K23), private or not.
+                ch.whoCanPost === "managers"
+                ? "announcement"
+                : ch.type === "private"
+                  ? "private"
+                  : "public"
         }
-        label={ch.name}
-      />
-    );
-  }
-
-  function dmRow(ch: Channel) {
-    const others = (ch.memberIds ?? []).filter((id) => id !== self?.id);
-    const online = others.some((id) => presence[id] === "online");
-    const away = !online && others.some((id) => presence[id] === "away");
-    const first = users[others[0] ?? ""];
-    const title = channelTitle(ch, users, self?.id);
-    return (
-      <ChannelRow
-        key={ch.id}
-        id={ch.id}
-        active={ch.id === activeChannelId}
-        unread={unread(ch.id)}
-        muted={isMuted(ch.id)}
-        draft={hasDraft(ch.id)}
-        huddle={huddleWith(ch.id)}
-        mentions={mentions(ch.id)}
-        onClick={() => nav.navigate({ to: "conversation", channelId: ch.id })}
-        menu={rowMenu(ch, title)}
-        {...draggable(ch.id)}
-        icon={
-          first ? (
-            <AvatarWithPresence
-              user={first}
-              online={online}
-              away={away}
-              size={20}
-              ring="var(--color-deep)"
-            />
-          ) : (
-            <PresenceDot online={online} away={away} />
-          )
+        with={
+          direct
+            ? (ch.memberIds ?? []).filter((id) => id !== self?.id).join(" ")
+            : (ch.sharing?.workspace ?? "")
         }
-        label={title}
-        roomy
+        label={direct ? channelTitle(ch, users, self?.id) : ch.name}
       />
     );
   }
@@ -725,29 +708,19 @@ export function Sidebar(props: {
                   />
                 </li>
               )}
-              {/* Shown while there are drafts outside the open conversation, or
-                while its panel is open: an empty row would cost a channel's
-                place beside Getting started (UX-20). The palette and the
-                address reach the panel always. */}
-              {(draftsElsewhere > 0 || openPanel === "drafts") && (
-                <li>
-                  <NavRow
-                    icon="edit"
-                    label="Drafts"
-                    onClick={() => runAction(actions, "drafts")}
-                    open={openPanel === "drafts"}
-                  >
-                    <Badge tone="quiet" label="Unsent drafts" count={draftCount} />
-                  </NavRow>
-                </li>
-              )}
+              <DraftsNavRow
+                channels={channels}
+                activeChannelId={activeChannelId}
+                open={openPanel === "drafts"}
+                onClick={() => runAction(actions, "drafts")}
+              />
             </ul>
 
             {unreadOnly && (
               <p className="mb-3 flex items-center gap-2 px-2 text-[13px] text-ink-faint">
                 <span className="min-w-0 flex-1">
                   {[...starred, ...[...sectioned.values()].flat(), ...rooms, ...dms].some((ch) =>
-                    rowWaits(layout, ch.id),
+                    waits(ch.id),
                   )
                     ? "Showing unread only."
                     : "All caught up."}
@@ -774,7 +747,7 @@ export function Sidebar(props: {
                 <ul key={reopened.starred} className={`mb-4 space-y-px ${rowsIn("starred")}`}>
                   {starred
                     .filter((ch) => shown("starred", ch.id))
-                    .map((ch) => (isDirect(ch.type) ? dmRow(ch) : roomRow(ch)))}
+                    .map(row)}
                 </ul>
               </div>
             )}
@@ -804,7 +777,7 @@ export function Sidebar(props: {
                   >
                     {inIt
                       .filter((ch) => shown(place, ch.id))
-                      .map((ch) => (isDirect(ch.type) ? dmRow(ch) : roomRow(ch)))}
+                      .map(row)}
                   </ul>
                 </div>
               );
@@ -835,7 +808,7 @@ export function Sidebar(props: {
                   ]}
                 />
                 <ul key={reopened.channels} className={`mb-4 space-y-px ${rowsIn("channels")}`}>
-                  {rooms.filter((ch) => shown("channels", ch.id)).map(roomRow)}
+                  {rooms.filter((ch) => shown("channels", ch.id)).map(row)}
                 </ul>
               </div>
             )}
@@ -864,7 +837,7 @@ export function Sidebar(props: {
                   />
                 )}
                 <ul key={reopened.dms} className={`space-y-px ${rowsIn("dms")}`}>
-                  {dms.filter((ch) => shown("dms", ch.id)).map(dmRow)}
+                  {dms.filter((ch) => shown("dms", ch.id)).map(row)}
                 </ul>
               </div>
             )}
@@ -960,6 +933,69 @@ export function Sidebar(props: {
         </div>
       </footer>
     </nav>
+  );
+}
+
+/** Joins the ids a sidebar key is made of; no id holds it. */
+const KEY_SEP = "\n";
+
+function splitKey(key: string): string[] {
+  return key ? key.split(KEY_SEP) : [];
+}
+
+/** The conversations with messages this account has not read, in the store's order. */
+function unreadIds(s: WorkspaceState): ID[] {
+  return Object.keys(s.memberships).filter((id) => isUnread(s, id));
+}
+
+/** Each direct conversation's latest message, as `id@seq`. */
+function directSeqs(s: WorkspaceState): string[] {
+  const out: string[] = [];
+  for (const id of Object.keys(s.memberships)) {
+    const ch = s.channels[id];
+    if (ch && isDirect(ch.type)) out.push(`${id}@${s.channelLastSeq[id] ?? 0}`);
+  }
+  return out;
+}
+
+/** The drafts that hold words, by key: a conversation's own is its id. */
+function draftIds(drafts: Record<string, string>): string[] {
+  return Object.keys(drafts).filter((key) => !!drafts[key]);
+}
+
+/**
+ * Drafts, among the sidebar's own places, with its count. It alone watches
+ * every saved draft, so a draft saved as someone types redraws this row only.
+ * Shown while there are drafts outside the open conversation, or while its
+ * panel is open: an empty row would cost a channel's place beside Getting
+ * started (UX-20). The palette and the address reach the panel always.
+ */
+function DraftsNavRow(props: {
+  channels: Record<ID, Channel>;
+  activeChannelId: ID | null;
+  open: boolean;
+  onClick: () => void;
+}) {
+  const drafts = useWorkspace((s) => s.drafts);
+  const settled = useWorkspace((s) => s.status === "online");
+  const { channels, activeChannelId } = props;
+  const { draftCount, draftsElsewhere } = useMemo(() => {
+    const all = listDrafts(drafts, {}, channels, settled);
+    return {
+      draftCount: all.length,
+      // What is being written in the open conversation is in front of its
+      // writer; counted for the row's place, it slid every row below down
+      // on the first letter typed.
+      draftsElsewhere: all.filter((draft) => draft.place.channelId !== activeChannelId).length,
+    };
+  }, [drafts, channels, settled, activeChannelId]);
+  if (draftsElsewhere === 0 && !props.open) return null;
+  return (
+    <li>
+      <NavRow icon="edit" label="Drafts" onClick={props.onClick} open={props.open}>
+        <Badge tone="quiet" label="Unsent drafts" count={draftCount} />
+      </NavRow>
+    </li>
   );
 }
 
@@ -1427,76 +1463,112 @@ function SectionHeader(props: {
   );
 }
 
-/** One of the small buttons at the end of a channel's row. */
+/** One of the small buttons at the end of a channel's row: add people, invite, settings. */
+type RowActionKind = "add" | "invite" | "settings";
+
 interface RowAction {
+  kind: RowActionKind;
   label: string;
   /** What the row's More menu calls it, where the row's name goes without saying. */
   menuLabel?: string;
   icon: IconName;
-  onClick: () => void;
 }
 
-/** The More menu at the very end of a conversation's row, named for the conversation. */
+function rowAction(kind: RowActionKind, name: string): RowAction {
+  if (kind === "add")
+    return { kind, label: `Add people to ${name}`, menuLabel: "Add people", icon: "userPlus" };
+  if (kind === "invite") return { kind, label: "Invite people", icon: "userPlus" };
+  return {
+    kind,
+    label: `Channel settings for ${name}`,
+    menuLabel: "Channel settings",
+    icon: "settings",
+  };
+}
+
+/** The menu on a section's header, named for the section. */
 interface RowMenu {
   label: string;
   items: MenuItem[];
 }
 
+/** What every row calls back, by its conversation's id: the same object for every row and drawing. */
+interface RowCalls {
+  open: (id: ID) => void;
+  action: (id: ID, kind: RowActionKind) => void;
+  /** The row's own More menu, made as it opens. */
+  menu: (id: ID, label: string) => MenuItem[];
+  dragStart: (id: ID, event: React.DragEvent) => void;
+  dragEnd: () => void;
+}
+
 const ROW_ACTION =
   "flex size-6 items-center justify-center rounded-md text-ink-faint transition-colors hover:bg-ink/[0.08] hover:text-ink";
 
-function ChannelRow(props: {
+/**
+ * A conversation's row. Its props are plain values and one shared `calls`, so
+ * a row is drawn again only when what it shows changes (O21).
+ */
+const ChannelRow = memo(function ChannelRow(props: {
   id: ID;
   active: boolean;
   unread: boolean;
   muted: boolean;
   draft: boolean;
-  /** Who is in this channel’s huddle, by name; empty for none. */
-  huddle: string[];
+  /** Who is in this channel’s huddle, by name, a line each; empty for none. */
+  huddle: string;
   /** Unread messages here that name this user; 0 for none. */
   mentions: number;
-  icon: React.ReactNode;
+  /** What it is, for the mark before its name. */
+  mark: "public" | "private" | "announcement" | "shared" | "direct";
+  /** Whom a direct conversation is with, by id and space apart; the workspace a shared channel is shared with. */
+  with: string;
   label: string;
-  /** A row with an avatar in place of the channel mark. */
-  roomy?: boolean;
-  onClick: () => void;
   /**
    * Shown at the row's end while it is pointed at, holds the keyboard, or is
-   * the one open, as Discord shows its invite and settings (theme.css).
+   * the one open, as Discord shows its invite and settings (theme.css). Their
+   * kinds, space apart.
    */
-  actions?: RowAction[];
-  /** More, after the actions; a right-click on the row opens it too. */
-  menu?: RowMenu;
-  onDragStart?: (event: React.DragEvent) => void;
-  onDragEnd?: () => void;
+  actions: string;
+  calls: RowCalls;
 }) {
+  const { id, calls } = props;
+  const roomy = props.mark === "direct";
+  const huddle = props.huddle ? props.huddle.split("\n") : [];
   const showUnread = props.unread && !props.active && !props.muted;
   // One that comes while the sidebar is open pops in, as the counts do.
   const unreadCame = useChanges(showUnread);
   const [menuOpen, setMenuOpen] = useState(false);
-  const actions = props.actions ?? [];
-  const count = actions.length + (props.menu ? 1 : 0);
+  const actions = props.actions
+    ? props.actions.split(" ").map((kind) => rowAction(kind as RowActionKind, props.label))
+    : [];
+  const count = actions.length + 1;
   // The row's buttons are in its More menu too, so Tab passes the row and its
-  // More alone, not every button on every row; a pointer still has them.
-  const menu: RowMenu | undefined = props.menu && {
-    ...props.menu,
-    items: [
-      ...actions.map((action): MenuItem => ({
-        id: `action:${action.label}`,
-        label: action.menuLabel ?? action.label,
-        icon: action.icon,
-        onSelect: action.onClick,
-      })),
-      ...props.menu.items.map((item, i) =>
-        i === 0 && actions.length > 0 && !item.section ? { ...item, section: true as const } : item,
-      ),
-    ],
-  };
+  // More alone, not every button on every row; a pointer still has them. The
+  // items are made only while the menu is open.
+  const items: MenuItem[] = menuOpen
+    ? [
+        ...actions.map(
+          (action): MenuItem => ({
+            id: `action:${action.label}`,
+            label: action.menuLabel ?? action.label,
+            icon: action.icon,
+            onSelect: () => calls.action(id, action.kind),
+          }),
+        ),
+        ...calls
+          .menu(id, props.label)
+          .map((item, i) =>
+            i === 0 && actions.length > 0 && !item.section
+              ? { ...item, section: true as const }
+              : item,
+          ),
+      ]
+    : [];
   // Holding the row opens its menu, on iOS too, where there is no right-click.
-  const hold = useLongPress(props.menu && (() => setMenuOpen(true)));
+  const hold = useLongPress(() => setMenuOpen(true));
   // A finger's hold is for the menu; iOS would start a drag with it instead.
   const touch = useMediaQuery(TOUCH_QUERY);
-  const dragStart = touch ? undefined : props.onDragStart;
   // The open conversation stays in sight, however it was opened: Alt+Down
   // through a long list went past the bottom of the sidebar and on unseen.
   const row = useRef<HTMLLIElement>(null);
@@ -1507,11 +1579,11 @@ function ChannelRow(props: {
     <li
       ref={row}
       className="channel-item relative"
-      data-conversation={props.id}
+      data-conversation={id}
       data-active={props.active || undefined}
       // Alt+Shift+Up/Down go to the next of these (conversationKeys.ts).
       data-unread={(props.unread && !props.muted) || props.mentions > 0 || undefined}
-      data-actions={count || undefined}
+      data-actions={count}
       data-menu-open={menuOpen || undefined}
     >
       {/* Discord's unread nub, at the very edge of the sidebar. */}
@@ -1524,18 +1596,15 @@ function ChannelRow(props: {
         />
       )}
       <button
-        onClick={props.onClick}
+        onClick={() => calls.open(id)}
         {...hold}
-        draggable={dragStart ? true : undefined}
-        onDragStart={dragStart}
-        onDragEnd={dragStart && props.onDragEnd}
-        onContextMenu={
-          props.menu &&
-          ((event) => {
-            event.preventDefault();
-            setMenuOpen(true);
-          })
-        }
+        draggable={touch ? undefined : true}
+        onDragStart={touch ? undefined : (event) => calls.dragStart(id, event)}
+        onDragEnd={touch ? undefined : calls.dragEnd}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          setMenuOpen(true);
+        }}
         aria-current={props.active ? "page" : undefined}
         className={`channel-row flex h-[34px] w-full items-center gap-2 rounded-lg px-2 text-left text-[15px] font-medium transition-colors ${
           props.active
@@ -1549,21 +1618,21 @@ function ChannelRow(props: {
       >
         <span
           className={`flex shrink-0 items-center justify-center ${
-            props.roomy ? "w-5" : "w-4"
+            roomy ? "w-5" : "w-4"
           } ${props.active ? "text-copper" : showUnread ? "text-ink-dim" : "text-ink-faint"}`}
         >
-          {props.icon}
+          {roomy ? <DmMark with={props.with} /> : <RoomMark mark={props.mark} with={props.with} />}
         </span>{" "}
         <span className="min-w-0 flex-1 truncate">{props.label}</span>
-        {props.huddle.length > 0 && (
+        {huddle.length > 0 && (
           <span
             role="img"
-            aria-label={`Huddle with ${namesList(props.huddle)}`}
-            title={`Huddle with ${namesList(props.huddle)}`}
+            aria-label={`Huddle with ${namesList(huddle)}`}
+            title={`Huddle with ${namesList(huddle)}`}
             className="flex shrink-0 items-center gap-0.5 text-online"
           >
             <Icon name="headphones" size={14} />
-            <span className="tabular text-[11px] font-semibold">{props.huddle.length}</span>
+            <span className="tabular text-[11px] font-semibold">{huddle.length}</span>
           </span>
         )}
         {props.draft && !props.active && (
@@ -1583,37 +1652,86 @@ function ChannelRow(props: {
           } in ${props.label}`}
         />
       </button>
-      {count > 0 && (
-        // Beside the row's button, not in it: a button may not hold another.
-        <span className="channel-actions absolute right-1 top-1/2 -translate-y-1/2 items-center gap-0.5">
-          {actions.map((action) => (
-            <Tooltip key={action.label} label={action.label}>
-              <button
-                type="button"
-                aria-label={action.label}
-                onClick={action.onClick}
-                tabIndex={menu ? -1 : undefined}
-                className={ROW_ACTION}
-              >
-                <Icon name={action.icon} size={15} />
-              </button>
-            </Tooltip>
-          ))}
-          {menu && (
-            <Menu
-              label={`Options for ${menu.label}`}
-              items={menu.items}
-              sheet
-              open={menuOpen}
-              onOpenChange={setMenuOpen}
-              tooltip="More"
-              triggerLabel={`More options for ${menu.label}`}
-              triggerContent={<Icon name="dots" size={15} strokeWidth={2} />}
-              triggerClassName={`icon-live ${ROW_ACTION}`}
-            />
-          )}
-        </span>
-      )}
+      {/* Beside the row's button, not in it: a button may not hold another. */}
+      <span className="channel-actions absolute right-1 top-1/2 -translate-y-1/2 items-center gap-0.5">
+        {actions.map((action) => (
+          <Tooltip key={action.kind} label={action.label}>
+            <button
+              type="button"
+              aria-label={action.label}
+              onClick={() => calls.action(id, action.kind)}
+              tabIndex={-1}
+              className={ROW_ACTION}
+            >
+              <Icon name={action.icon} size={15} />
+            </button>
+          </Tooltip>
+        ))}
+        <Menu
+          label={`Options for ${props.label}`}
+          items={items}
+          sheet
+          open={menuOpen}
+          onOpenChange={setMenuOpen}
+          tooltip="More"
+          triggerLabel={`More options for ${props.label}`}
+          triggerContent={<Icon name="dots" size={15} strokeWidth={2} />}
+          triggerClassName={`icon-live ${ROW_ACTION}`}
+        />
+      </span>
     </li>
+  );
+});
+
+/** A channel's mark before its name: #, a lock, a megaphone, or a link for one shared. */
+function RoomMark(props: { mark: string; with: string }) {
+  if (props.mark === "shared")
+    return (
+      <span role="img" aria-label={`Shared with ${props.with}`} title={`Shared with ${props.with}`}>
+        <Icon name="link" size={14} />
+      </span>
+    );
+  if (props.mark === "announcement")
+    return (
+      <span role="img" aria-label="Announcement channel" title="Announcement channel">
+        <Icon name="megaphone" size={14} />
+      </span>
+    );
+  if (props.mark === "private")
+    return (
+      <span role="img" aria-label="Private channel" title="Private channel">
+        <Icon name="lock" size={14} />
+      </span>
+    );
+  // Drawn, and still read as "# general" as it was typed.
+  return (
+    <>
+      <Icon name="hash" size={15} />
+      <span className="sr-only">#</span>
+    </>
+  );
+}
+
+/**
+ * The face of whom a direct conversation is with, and whether anyone in it is
+ * here. It alone reads presence, so someone coming and going redraws their
+ * conversations' marks, not the sidebar.
+ */
+function DmMark(props: { with: string }) {
+  const others = props.with ? props.with.split(" ") : [];
+  const first = useWorkspace((s) => s.users[others[0] ?? ""]);
+  const here = useWorkspace((s) =>
+    others.some((id) => s.presence[id] === "online")
+      ? "online"
+      : others.some((id) => s.presence[id] === "away")
+        ? "away"
+        : "",
+  );
+  const online = here === "online";
+  const away = here === "away";
+  return first ? (
+    <AvatarWithPresence user={first} online={online} away={away} size={20} ring="var(--color-deep)" />
+  ) : (
+    <PresenceDot online={online} away={away} />
   );
 }
