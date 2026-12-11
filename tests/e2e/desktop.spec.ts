@@ -485,168 +485,6 @@ test("restarting offers to host the last workspace again instead of reconnecting
   }
 });
 
-test("a workspace chosen to start with OwnBase starts when it opens, and at sign-in waits in the tray", async () => {
-  const data = mkdtempSync(join(tmpdir(), "ownbase-desktop-launch-"));
-  const scheduledBackups = mkdtempSync(join(tmpdir(), "ownbase-desktop-scheduled-"));
-  const { ELECTRON_RUN_AS_NODE: _runAsNode, ...inherited } = process.env;
-  const env = {
-    ...inherited,
-    OWNBASE_TEST: "1",
-    OWNBASE_TEST_MEDIA: "1",
-    OWNBASE_USER_DATA_DIR: data,
-  };
-  const executablePath = PACKAGED;
-  let app = await electron.launch({ executablePath, env });
-  const killTree = () => {
-    const pid = app.process().pid;
-    if (process.platform === "win32" && pid)
-      spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"]);
-    else app.process().kill("SIGKILL");
-  };
-  const named = async (port: number) =>
-    (await (await fetch(`http://127.0.0.1:${port}/api/server-info`)).json()).workspaceName;
-  /**
-   * Quits while hosting, answering the stop-hosting question as a person
-   * would: in the window's own dialog, or, with no window to ask in, the
-   * native box that stands in for it.
-   */
-  const quitHosting = async (window?: Page) => {
-    const closed = app.waitForEvent("close");
-    await app.evaluate(({ app: electronApp, dialog }) => {
-      dialog.showMessageBox = (async () => ({
-        response: 1,
-        checkboxChecked: false,
-      })) as unknown as typeof dialog.showMessageBox;
-      setTimeout(() => electronApp.quit(), 0);
-    });
-    if (window)
-      await window
-        .getByRole("dialog", { name: "Quit OwnBase and stop the hosted workspace?" })
-        .getByRole("button", { name: "Stop hosting and quit" })
-        .click();
-    await closed;
-  };
-  try {
-    let page = await app.firstWindow();
-    await expect(page.getByText("Find your workspace", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Host a workspace on this computer" }).click();
-    await page.getByPlaceholder("e.g. Rocket Team").fill("Launch Test");
-    await page.getByRole("button", { name: "Start hosting", exact: true }).click();
-    await page.getByLabel("Username", { exact: true }).fill("launchowner");
-    await page.getByLabel("Display name", { exact: true }).fill("Launch Owner");
-    await page.getByLabel("Password", { exact: true }).fill("password123");
-    await page.getByRole("button", { name: /^(Join|Create) workspace$/ }).click();
-    await expect(page.locator("textarea")).toBeVisible();
-    await dismissWelcome(page);
-    const hosted = await call(page, "hosting:status");
-
-    // Both choices, made in the host dialog.
-    await page.getByRole("button", { name: "Manage hosting", exact: true }).click();
-    const live = page.getByRole("dialog", { name: "Workspace is live" });
-    // The owner's own window is connected to it.
-    await expect(live).toContainText("Connected now: 1 person");
-    await live.getByRole("tab", { name: "Advanced", exact: true }).click();
-    const choices = live.getByRole("group", { name: "When this computer starts" });
-    const withApp = choices.getByRole("checkbox", {
-      name: "Start hosting Launch Test when OwnBase opens",
-    });
-    await withApp.check();
-    await expect(withApp).toBeChecked();
-    const atSignIn = choices.getByRole("checkbox", {
-      name: "Open OwnBase when you sign in to this computer",
-    });
-    await atSignIn.check();
-    await expect(atSignIn).toBeChecked();
-    expect(await call(page, "hosting:openAtLogin:get")).toBe(true);
-
-    // Backed up by itself into a folder the system asked for: the first
-    // backup is made at once.
-    await app.evaluate(({ dialog }, chosen) => {
-      dialog.showOpenDialog = (async () => ({
-        canceled: false,
-        filePaths: [chosen],
-      })) as unknown as typeof dialog.showOpenDialog;
-    }, scheduledBackups);
-    await live.getByRole("tab", { name: "Backups", exact: true }).click();
-    const automatic = live.getByRole("group", { name: "Automatic backups" });
-    await automatic.getByRole("button", { name: "Back up automatically…" }).click();
-    await expect(
-      live.getByText(`Launch Test will be backed up every day into ${scheduledBackups}.`),
-    ).toBeVisible();
-    await expect
-      .poll(
-        () =>
-          readdirSync(scheduledBackups).filter((name) =>
-            readdirSync(join(scheduledBackups, name)).includes("manifest.json"),
-          ).length,
-      )
-      .toBe(1);
-    // The manifest appears before verification finishes. Wait for the host to
-    // record the completed scheduled backup, not merely its staged files.
-    await expect
-      .poll(async () =>
-        (await call(page, "hosting:list")).workspaces.find(
-          (workspace: { folder: string }) => workspace.folder === hosted.folder,
-        ),
-      )
-      .toMatchObject({
-        lastBackupAt: expect.any(Number),
-        autoBackup: { lastAt: expect.any(Number) },
-        autoBackupError: null,
-      });
-    await expect(automatic).toContainText(
-      /OwnBase backs up Launch Test every day to .+ and keeps the newest 7\./,
-    );
-    // Keep an enabled backup destination present until the app has quit;
-    // verification, pruning and later launches may still need the folder.
-
-    // Waking from sleep announces the workspace again, and it keeps answering
-    // and can still be found on the network, here by this app's own browser.
-    await app.evaluate(({ powerMonitor }) => powerMonitor.emit("resume"));
-    expect(await named(hosted.port)).toBe("Launch Test");
-    await expect
-      .poll(
-        async () =>
-          ((await call(page, "lan:snapshot")) as { name: string }[]).some(
-            (server) => server.name === "Launch Test",
-          ),
-        { timeout: 15_000 },
-      )
-      .toBe(true);
-    await page.keyboard.press("Escape");
-    await quitHosting(page);
-
-    // Opened by the OS at sign-in: hosting starts, and no window opens.
-    app = await electron.launch({ executablePath, env, args: ["--hidden"] });
-    await expect.poll(() => named(hosted.port).catch(() => null)).toBe("Launch Test");
-    expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(0);
-    await quitHosting();
-
-    // Opened by a person: the window opens, and hosting starts with it.
-    app = await electron.launch({ executablePath, env });
-    page = await app.firstWindow();
-    await expect.poll(() => named(hosted.port).catch(() => null)).toBe("Launch Test");
-    await expect(page.locator("textarea")).toBeVisible();
-    await call(page, "hosting:setStartOnLaunch", null);
-    const list = await call(page, "hosting:list");
-    expect(list.workspaces[0]).toMatchObject({ name: "Launch Test", startsOnLaunch: false });
-    await quitHosting(page);
-  } finally {
-    try {
-      killTree();
-    } catch {
-      // Already quit: the directory removes below regardless.
-    }
-    for (const directory of [data, scheduledBackups]) {
-      try {
-        rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-      } catch {
-        // A fixture still held open must not hide why the test failed.
-      }
-    }
-  }
-});
-
 /** The packaged app, launched with fresh data of its own for one test. */
 async function launchApp(prefix: string) {
   const data = mkdtempSync(join(tmpdir(), prefix));
@@ -862,6 +700,171 @@ test("a window that keeps crashing comes back where it was, Try again included (
       "window.ownbase.invoke('hosting:stop')",
     );
   });
+});
+
+// Desktop CI splits the Windows scenarios into two jobs by count, in file
+// order. This long one stays in the second half, so the two halves take about
+// as long as each other; the first boot and restart scenarios open the first.
+test("a workspace chosen to start with OwnBase starts when it opens, and at sign-in waits in the tray", async () => {
+  const data = mkdtempSync(join(tmpdir(), "ownbase-desktop-launch-"));
+  const scheduledBackups = mkdtempSync(join(tmpdir(), "ownbase-desktop-scheduled-"));
+  const { ELECTRON_RUN_AS_NODE: _runAsNode, ...inherited } = process.env;
+  const env = {
+    ...inherited,
+    OWNBASE_TEST: "1",
+    OWNBASE_TEST_MEDIA: "1",
+    OWNBASE_USER_DATA_DIR: data,
+  };
+  const executablePath = PACKAGED;
+  let app = await electron.launch({ executablePath, env });
+  const killTree = () => {
+    const pid = app.process().pid;
+    if (process.platform === "win32" && pid)
+      spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"]);
+    else app.process().kill("SIGKILL");
+  };
+  const named = async (port: number) =>
+    (await (await fetch(`http://127.0.0.1:${port}/api/server-info`)).json()).workspaceName;
+  /**
+   * Quits while hosting, answering the stop-hosting question as a person
+   * would: in the window's own dialog, or, with no window to ask in, the
+   * native box that stands in for it.
+   */
+  const quitHosting = async (window?: Page) => {
+    const closed = app.waitForEvent("close");
+    await app.evaluate(({ app: electronApp, dialog }) => {
+      dialog.showMessageBox = (async () => ({
+        response: 1,
+        checkboxChecked: false,
+      })) as unknown as typeof dialog.showMessageBox;
+      setTimeout(() => electronApp.quit(), 0);
+    });
+    if (window)
+      await window
+        .getByRole("dialog", { name: "Quit OwnBase and stop the hosted workspace?" })
+        .getByRole("button", { name: "Stop hosting and quit" })
+        .click();
+    await closed;
+  };
+  try {
+    let page = await app.firstWindow();
+    await expect(page.getByText("Find your workspace", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Host a workspace on this computer" }).click();
+    await page.getByPlaceholder("e.g. Rocket Team").fill("Launch Test");
+    await page.getByRole("button", { name: "Start hosting", exact: true }).click();
+    await page.getByLabel("Username", { exact: true }).fill("launchowner");
+    await page.getByLabel("Display name", { exact: true }).fill("Launch Owner");
+    await page.getByLabel("Password", { exact: true }).fill("password123");
+    await page.getByRole("button", { name: /^(Join|Create) workspace$/ }).click();
+    await expect(page.locator("textarea")).toBeVisible();
+    await dismissWelcome(page);
+    const hosted = await call(page, "hosting:status");
+
+    // Both choices, made in the host dialog.
+    await page.getByRole("button", { name: "Manage hosting", exact: true }).click();
+    const live = page.getByRole("dialog", { name: "Workspace is live" });
+    // The owner's own window is connected to it.
+    await expect(live).toContainText("Connected now: 1 person");
+    await live.getByRole("tab", { name: "Advanced", exact: true }).click();
+    const choices = live.getByRole("group", { name: "When this computer starts" });
+    const withApp = choices.getByRole("checkbox", {
+      name: "Start hosting Launch Test when OwnBase opens",
+    });
+    await withApp.check();
+    await expect(withApp).toBeChecked();
+    const atSignIn = choices.getByRole("checkbox", {
+      name: "Open OwnBase when you sign in to this computer",
+    });
+    await atSignIn.check();
+    await expect(atSignIn).toBeChecked();
+    expect(await call(page, "hosting:openAtLogin:get")).toBe(true);
+
+    // Backed up by itself into a folder the system asked for: the first
+    // backup is made at once.
+    await app.evaluate(({ dialog }, chosen) => {
+      dialog.showOpenDialog = (async () => ({
+        canceled: false,
+        filePaths: [chosen],
+      })) as unknown as typeof dialog.showOpenDialog;
+    }, scheduledBackups);
+    await live.getByRole("tab", { name: "Backups", exact: true }).click();
+    const automatic = live.getByRole("group", { name: "Automatic backups" });
+    await automatic.getByRole("button", { name: "Back up automatically…" }).click();
+    await expect(
+      live.getByText(`Launch Test will be backed up every day into ${scheduledBackups}.`),
+    ).toBeVisible();
+    await expect
+      .poll(
+        () =>
+          readdirSync(scheduledBackups).filter((name) =>
+            readdirSync(join(scheduledBackups, name)).includes("manifest.json"),
+          ).length,
+      )
+      .toBe(1);
+    // The manifest appears before verification finishes. Wait for the host to
+    // record the completed scheduled backup, not merely its staged files.
+    await expect
+      .poll(async () =>
+        (await call(page, "hosting:list")).workspaces.find(
+          (workspace: { folder: string }) => workspace.folder === hosted.folder,
+        ),
+      )
+      .toMatchObject({
+        lastBackupAt: expect.any(Number),
+        autoBackup: { lastAt: expect.any(Number) },
+        autoBackupError: null,
+      });
+    await expect(automatic).toContainText(
+      /OwnBase backs up Launch Test every day to .+ and keeps the newest 7\./,
+    );
+    // Keep an enabled backup destination present until the app has quit;
+    // verification, pruning and later launches may still need the folder.
+
+    // Waking from sleep announces the workspace again, and it keeps answering
+    // and can still be found on the network, here by this app's own browser.
+    await app.evaluate(({ powerMonitor }) => powerMonitor.emit("resume"));
+    expect(await named(hosted.port)).toBe("Launch Test");
+    await expect
+      .poll(
+        async () =>
+          ((await call(page, "lan:snapshot")) as { name: string }[]).some(
+            (server) => server.name === "Launch Test",
+          ),
+        { timeout: 15_000 },
+      )
+      .toBe(true);
+    await page.keyboard.press("Escape");
+    await quitHosting(page);
+
+    // Opened by the OS at sign-in: hosting starts, and no window opens.
+    app = await electron.launch({ executablePath, env, args: ["--hidden"] });
+    await expect.poll(() => named(hosted.port).catch(() => null)).toBe("Launch Test");
+    expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(0);
+    await quitHosting();
+
+    // Opened by a person: the window opens, and hosting starts with it.
+    app = await electron.launch({ executablePath, env });
+    page = await app.firstWindow();
+    await expect.poll(() => named(hosted.port).catch(() => null)).toBe("Launch Test");
+    await expect(page.locator("textarea")).toBeVisible();
+    await call(page, "hosting:setStartOnLaunch", null);
+    const list = await call(page, "hosting:list");
+    expect(list.workspaces[0]).toMatchObject({ name: "Launch Test", startsOnLaunch: false });
+    await quitHosting(page);
+  } finally {
+    try {
+      killTree();
+    } catch {
+      // Already quit: the directory removes below regardless.
+    }
+    for (const directory of [data, scheduledBackups]) {
+      try {
+        rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      } catch {
+        // A fixture still held open must not hide why the test failed.
+      }
+    }
+  }
 });
 
 // The release's Mac and Linux jobs run only these, on the app each built. The
