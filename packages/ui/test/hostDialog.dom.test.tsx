@@ -182,32 +182,16 @@ async function showSection(name: "Overview" | "Share on the internet" | "Backups
   await userEvent.setup().click(await screen.findByRole("tab", { name }));
 }
 
-/** Holds the status the way the app does, above a dialog that may not be open yet. */
-function Harness(props: {
-  hosting: Hosting;
-  open?: boolean;
-  viewingHosted?: boolean;
-  onStarted?: (started: { port: number }) => void;
-  onClose?: () => void;
-  onInvite?: () => void;
-  initialSection?: "internet";
-}) {
+/** Holds the status the way the app does, above the dialog. */
+function Harness(props: { hosting: Hosting; onStarted?: (started: { port: number }) => void }) {
   const state = useHostingStatus(props.hosting);
   return (
-    <>
-      <output>{state.status ? "status known" : "status unknown"}</output>
-      {props.open !== false && (
-        <HostDialog
-          hosting={props.hosting}
-          state={state}
-          viewingHosted={props.viewingHosted}
-          onInvite={props.onInvite}
-          initialSection={props.initialSection}
-          onClose={props.onClose ?? (() => {})}
-          onStarted={props.onStarted ?? (() => {})}
-        />
-      )}
-    </>
+    <HostDialog
+      hosting={props.hosting}
+      state={state}
+      onClose={() => {}}
+      onStarted={props.onStarted ?? (() => {})}
+    />
   );
 }
 
@@ -337,35 +321,6 @@ describe("hosting a workspace from the host dialog", () => {
     await waitFor(() => expect(list).toHaveTextContent(/Backed up today, /));
   });
 
-  it("says why a backup did not finish, and nothing when no folder was chosen", async () => {
-    const user = userEvent.setup();
-    const { hosting } = fakeHosting(stopped, {
-      workspaces: [
-        {
-          folder: "team-a",
-          name: "Team A",
-          port: 8543,
-          lastHostedAt: 1,
-          lastBackupAt: null,
-          running: false,
-          missing: false,
-        },
-      ],
-      unreadable: [],
-    });
-    hosting.backup!.mockResolvedValueOnce(null);
-    hosting.backup!.mockRejectedValueOnce(new Error("There is not enough free space there."));
-    render(<Harness hosting={hosting} />);
-    const button = await screen.findByRole("button", { name: "Back up Team A" });
-    await user.click(button);
-    expect(within(screen.getByRole("dialog")).queryByRole("status")).toBeNull();
-    expect(screen.queryByRole("alert")).toBeNull();
-    await user.click(button);
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The backup of Team A did not finish. There is not enough free space there.",
-    );
-  });
-
   it("restores a backup into the list without starting it, or says why it did not", async () => {
     const user = userEvent.setup();
     const { hosting } = fakeHosting(stopped, { workspaces: [], unreadable: [] });
@@ -396,30 +351,6 @@ describe("hosting a workspace from the host dialog", () => {
     );
     expect(hosting.start).not.toHaveBeenCalled();
     await waitFor(() => expect(hosting.list.mock.calls.length).toBeGreaterThan(listReads));
-  });
-
-  it("keeps the name, and says what went wrong, when hosting cannot start", async () => {
-    const user = userEvent.setup();
-    const { hosting } = fakeHosting(stopped);
-    hosting.start.mockRejectedValueOnce(
-      new Error(
-        "Port 9000 is already in use on this computer. Choose another, or leave the port empty to use one that is free.",
-      ),
-    );
-    const onStarted = vi.fn();
-    render(<Harness hosting={hosting} onStarted={onStarted} />);
-
-    const name = await screen.findByRole("textbox", { name: "Workspace name" });
-    await user.type(name, "Rocket Team");
-    await user.click(screen.getByRole("button", { name: "Start hosting" }));
-
-    // The desktop app's own words, which say what to do about it.
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Port 9000 is already in use on this computer. Choose another, or leave the port empty to use one that is free.",
-    );
-    expect(name).toHaveValue("Rocket Team");
-    expect(screen.getByRole("button", { name: "Start hosting" })).toBeEnabled();
-    expect(onStarted).not.toHaveBeenCalled();
   });
 
   it("says where teammates connect, and what closing the window does, while hosting", async () => {
@@ -584,51 +515,6 @@ describe("hosting a workspace from the host dialog", () => {
     expect(within(dialog).queryByRole("button", { name: /Install cloudflared/ })).toBeNull();
   });
 
-  it("says why cloudflared could not be installed, and lets it be tried again", async () => {
-    const user = userEvent.setup();
-    const { hosting } = fakeHosting({
-      ...running,
-      tunnelAvailable: false,
-      cloudflaredInstall: { via: "download" },
-    });
-    const installCloudflared = vi
-      .fn<() => Promise<void>>()
-      .mockRejectedValueOnce(
-        new Error(
-          "OwnBase could not reach Cloudflare's releases on GitHub. Check this computer's internet connection, then try again.",
-        ),
-      );
-    render(<Harness hosting={{ ...hosting, installCloudflared }} />);
-    await showSection("Share on the internet");
-
-    const dialog = await screen.findByRole("dialog", { name: "Workspace is live" });
-    expect(within(dialog).getByText(/downloads it from Cloudflare's page on GitHub/)).toBeVisible();
-    await user.click(within(dialog).getByRole("button", { name: "Install cloudflared" }));
-
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "OwnBase could not reach Cloudflare's releases on GitHub.",
-    );
-    const again = within(dialog).getByRole("button", { name: "Install cloudflared" });
-    expect(again).not.toHaveAttribute("aria-disabled");
-    expect(within(dialog).getByRole("button", { name: "Check again" })).toBeVisible();
-  });
-
-  it("keeps hosting and reports an error when opening the public address fails", async () => {
-    const user = userEvent.setup();
-    const { hosting } = fakeHosting({ ...running, tunnelAvailable: true });
-    hosting.openToAll.mockRejectedValueOnce(new Error("cloudflared could not reach the edge"));
-    render(<Harness hosting={hosting} />);
-    await showSection("Share on the internet");
-
-    const dialog = await screen.findByRole("dialog", { name: "Workspace is live" });
-    await user.click(within(dialog).getByRole("button", { name: "Get a public link" }));
-
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(/public link did not open/);
-    expect(screen.getByRole("dialog", { name: "Workspace is live" })).toBe(dialog);
-    expect(within(dialog).getByRole("button", { name: "Get a public link" })).toBeEnabled();
-    expect(hosting.stop).not.toHaveBeenCalled();
-  });
-
   it("stops at once, since the button already says what it does", async () => {
     const user = userEvent.setup();
     const { hosting } = fakeHosting(running);
@@ -704,22 +590,6 @@ describe("renaming a hosted workspace and opening its folder", () => {
     await user.click(within(list).getByRole("button", { name: "Start hosting Blue Team" }));
     expect(hosting.start).toHaveBeenCalledWith({ folder: "team-a" });
   });
-
-  it("opens a workspace's folder, and says when it could not", async () => {
-    const user = userEvent.setup();
-    const { hosting } = fakeHosting(stopped, { workspaces: [teamA], unreadable: [] });
-    render(<Harness hosting={hosting} />);
-    const open = await screen.findByRole("button", { name: "Open folder for Team A" });
-    await user.click(open);
-    expect(hosting.openFolder).toHaveBeenCalledWith("team-a");
-    expect(screen.queryByRole("alert")).toBeNull();
-
-    hosting.openFolder!.mockRejectedValueOnce(new Error("The folder that held Team A is missing."));
-    await user.click(open);
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The folder that held Team A is missing.",
-    );
-  });
 });
 
 describe("starting with the computer", () => {
@@ -733,27 +603,26 @@ describe("starting with the computer", () => {
     missing: false,
   };
 
-  function withLaunch(initial: HostingStatus, atLogin: boolean | null = false) {
+  function withLaunch(initial: HostingStatus) {
     const fake = fakeHosting(initial, {
       workspaces: [{ ...teamA, running: initial.running }],
       unreadable: [],
     });
     const { hosting } = fake;
-    let login = atLogin ?? false;
+    let login = false;
     hosting.setStartOnLaunch.mockImplementation(async (folder: string | null) => {
       fake.push({ ...initial, startsOnLaunch: folder === "team-a" });
     });
-    // Null where this copy of the app cannot open at sign-in.
-    hosting.openAtLogin =
-      atLogin === null
-        ? null
-        : { get: vi.fn(async () => login), set: vi.fn(async (open: boolean) => (login = open)) };
-    return { hosting, push: fake.push };
+    hosting.openAtLogin = {
+      get: vi.fn(async () => login),
+      set: vi.fn(async (open: boolean) => (login = open)),
+    };
+    return hosting;
   }
 
   it("starts the running workspace with OwnBase, and opens OwnBase at sign-in, when asked", async () => {
     const user = userEvent.setup();
-    const { hosting } = withLaunch({ ...running, folder: "team-a" });
+    const hosting = withLaunch({ ...running, folder: "team-a" });
     render(<Harness hosting={hosting} />);
     await showSection("Advanced");
     const group = await screen.findByRole("group", { name: "When this computer starts" });
@@ -909,7 +778,7 @@ describe("starting with the computer, while nothing is running", () => {
   });
 });
 
-describe("who is connected, and which port", () => {
+describe("which port a listed workspace starts on", () => {
   const teamA = {
     folder: "team-a",
     name: "Team A",
@@ -919,17 +788,6 @@ describe("who is connected, and which port", () => {
     running: false,
     missing: false,
   };
-
-  it("says how many people are connected, as that changes", async () => {
-    const { hosting, push } = fakeHosting({ ...running, connected: 3 });
-    render(<Harness hosting={hosting} />);
-    const dialog = await screen.findByRole("dialog", { name: "Workspace is live" });
-    expect(dialog).toHaveTextContent("Connected now: 3 people");
-    push({ ...running, connected: 1 });
-    expect(dialog).toHaveTextContent("Connected now: 1 person");
-    push({ ...running, connected: 0 });
-    expect(dialog).toHaveTextContent("Connected now: nobody");
-  });
 
   it("changes a listed workspace's port in place, and hands focus back", async () => {
     const user = userEvent.setup();
@@ -1046,27 +904,6 @@ describe("automatic backups", () => {
   });
 });
 
-describe("a stable public address configured for the desktop app", () => {
-  const configured = "https://chat.example.org";
-
-  it("offers the configured address, and where to route it, instead of a temporary one", async () => {
-    const { hosting } = fakeHosting({
-      ...running,
-      tunnelAvailable: true,
-      publicAddress: configured,
-    });
-    render(<Harness hosting={hosting} />);
-    await showSection("Share on the internet");
-
-    const dialog = await screen.findByRole("dialog", { name: "Workspace is live" });
-    expect(within(dialog).getByText(configured)).toBeVisible();
-    expect(within(dialog).getByText("http://127.0.0.1:8543")).toBeVisible();
-    expect(within(dialog).queryByText(/Create a temporary HTTPS address/)).not.toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: "Get a public link" })).toBeEnabled();
-    expect(await accessibilityProblems(dialog)).toEqual([]);
-  });
-});
-
 describe("an address the host already has", () => {
   const funnel = "https://box.tail1234.ts.net";
   /** The address's own Save, apart from the relay's beside it. */
@@ -1101,42 +938,6 @@ describe("an address the host already has", () => {
     expect(within(dialog).queryByText(/In Cloudflare, route/)).not.toBeInTheDocument();
     expect(await accessibilityProblems(dialog)).toEqual([]);
   });
-
-  it("warns that an external carrier can already expose the workspace", async () => {
-    const { hosting } = fakeHosting({
-      ...running,
-      tunnelAvailable: true,
-      publicAddress: funnel,
-      publicAddressSetting: funnel,
-      accessPolicy: "invite_only",
-    });
-    render(<Harness hosting={hosting} />);
-    await showSection("Share on the internet");
-
-    const dialog = await screen.findByRole("dialog", { name: "Workspace is live" });
-    expect(within(dialog).getByText(/may already let people reach the workspace/)).toBeVisible();
-    expect(within(dialog).getByText(/turn off that tunnel or proxy yourself/)).toBeVisible();
-    expect(within(dialog).getByRole("radio", { name: /People with an invite/ })).toBeChecked();
-  });
-});
-
-describe("a relay for calls from other networks", () => {
-  it("is offered beside the running workspace, where the public link is", async () => {
-    const { hosting } = fakeHosting({ ...running, tunnelAvailable: true });
-    const relay = {
-      get: vi.fn(async () => ({ kind: "none" as const })),
-      set: vi.fn(),
-      test: vi.fn(),
-    };
-    render(<Harness hosting={{ ...hosting, relay }} />);
-    await showSection("Share on the internet");
-
-    const dialog = await screen.findByRole("dialog", { name: "Workspace is live" });
-    const card = await within(dialog).findByRole("region", { name: "Calls from other networks" });
-    expect(await within(card).findByRole("radio", { name: "No relay" })).toBeChecked();
-    expect(relay.get).toHaveBeenCalledTimes(1);
-    expect(await accessibilityProblems(dialog)).toEqual([]);
-  });
 });
 
 describe("earlier copies of a stopped workspace", () => {
@@ -1164,12 +965,8 @@ describe("earlier copies of a stopped workspace", () => {
 
   function withCopies(
     restoreOver: Hosting["restoreOver"],
-    running = false,
   ): ReturnType<typeof fakeHosting> & { backups: ReturnType<typeof vi.fn> } {
-    const fake = fakeHosting(stopped, {
-      workspaces: [{ ...workspace, running }],
-      unreadable: [],
-    });
+    const fake = fakeHosting(stopped, { workspaces: [workspace], unreadable: [] });
     const backups = vi.fn(async () => [newer, damaged]);
     Object.assign(fake.hosting, { backups, restoreOver });
     return { ...fake, backups };

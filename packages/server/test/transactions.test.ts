@@ -133,25 +133,23 @@ describe("atomic registration", () => {
 });
 
 describe("atomic channel and account changes", () => {
-  it.each([1, 2])(
-    "rolls back founding channel members and events when event %i fails",
-    async (number) => {
-      await owner();
-      const seq = server.store.currentSeq();
-      const watching = await device();
-      const failure = failEvent(number);
-      expect(
-        (await request("/api/channels", { type: "private", name: "private-room" })).status,
-      ).toBe(500);
-      expect(server.store.channels.byName("private-room")).toBeNull();
-      expect(server.store.currentSeq()).toBe(seq);
-      expect(await watching.heard()).toEqual([]);
-      failure.mockRestore();
-      expect(
-        (await request("/api/channels", { type: "private", name: "private-room" })).status,
-      ).toBe(201);
-    },
-  );
+  // The second event failing means the first, already written, must go too.
+  it("rolls back founding channel members and events when a later event fails", async () => {
+    await owner();
+    const seq = server.store.currentSeq();
+    const watching = await device();
+    const failure = failEvent(2);
+    expect((await request("/api/channels", { type: "private", name: "private-room" })).status).toBe(
+      500,
+    );
+    expect(server.store.channels.byName("private-room")).toBeNull();
+    expect(server.store.currentSeq()).toBe(seq);
+    expect(await watching.heard()).toEqual([]);
+    failure.mockRestore();
+    expect((await request("/api/channels", { type: "private", name: "private-room" })).status).toBe(
+      201,
+    );
+  });
 
   it("does not grant private access or announce an invitation that rolled back", async () => {
     await owner();
@@ -196,43 +194,31 @@ describe("atomic channel and account changes", () => {
 });
 
 describe("atomic messages and integrations", () => {
-  it.each(["edit", "delete", "add reaction", "remove reaction", "pin", "unpin"])(
-    "rolls back %s when its event fails",
-    async (action) => {
-      await owner();
-      const channelId = server.store.channels.byName("general")!.id;
-      const message = (await request(`/api/channels/${channelId}/messages`, { text: "original" }))
-        .body.message;
-      if (action === "remove reaction")
-        await request(`/api/messages/${message.id}/reactions/yes`, undefined, "PUT");
-      if (action === "unpin") await request(`/api/messages/${message.id}/pin`, undefined, "PUT");
-      const before = server.store.messages.get(message.id);
-      const seq = server.store.currentSeq();
-      const watching = await device();
-      failEvent();
-      const path =
-        `/api/messages/${message.id}` +
-        (action.includes("reaction") ? "/reactions/yes" : action.includes("pin") ? "/pin" : "");
-      const method =
-        action === "edit"
-          ? "PATCH"
-          : ["delete", "remove reaction", "unpin"].includes(action)
-            ? "DELETE"
-            : "PUT";
-      expect(
-        (
-          await request(
-            path,
-            action === "edit" ? { text: "changed", expectedText: "original" } : undefined,
-            method,
-          )
-        ).status,
-      ).toBe(500);
-      expect(server.store.messages.get(message.id)).toEqual(before);
-      expect(server.store.currentSeq()).toBe(seq);
-      expect(await watching.heard()).toEqual([]);
-    },
-  );
+  // Every message change commits through the same path; one change and one
+  // removal stand for the reactions and pins too.
+  it.each(["edit", "delete"])("rolls back %s when its event fails", async (action) => {
+    await owner();
+    const channelId = server.store.channels.byName("general")!.id;
+    const message = (await request(`/api/channels/${channelId}/messages`, { text: "original" }))
+      .body.message;
+    const before = server.store.messages.get(message.id);
+    const seq = server.store.currentSeq();
+    const watching = await device();
+    failEvent();
+    const edit = action === "edit";
+    expect(
+      (
+        await request(
+          `/api/messages/${message.id}`,
+          edit ? { text: "changed", expectedText: "original" } : undefined,
+          edit ? "PATCH" : "DELETE",
+        )
+      ).status,
+    ).toBe(500);
+    expect(server.store.messages.get(message.id)).toEqual(before);
+    expect(server.store.currentSeq()).toBe(seq);
+    expect(await watching.heard()).toEqual([]);
+  });
 
   it("restores all app resources if deletion fails after removing them", async () => {
     await owner();

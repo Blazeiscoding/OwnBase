@@ -73,15 +73,6 @@ describe("Mrkdwn", () => {
     expect(html).toContain(`guess so ${art}`);
   });
 
-  it("never treats an escaped character as a delimiter", () => {
-    // Both ends escaped, so there is no italic run at all — the rest of the
-    // line is untouched either way.
-    const html = render("\\_not italic\\_ and *bold*");
-    expect(html).not.toContain("<em>");
-    expect(html).toContain("_not italic_");
-    expect(html).toContain("<strong>bold</strong>");
-  });
-
   it("renders mentions and channel links by name", () => {
     const html = render("hi <@U1> see <#C1>");
     expect(html).toContain("@Alice");

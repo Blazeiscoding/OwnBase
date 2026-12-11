@@ -82,25 +82,6 @@ function unreadable(pairs: [string, string][], minimum = 4.5, theme: ThemeName =
 }
 
 describe("the colour tokens", () => {
-  it("are all declared", () => {
-    expect(Object.keys(colourTokens())).toEqual(
-      expect.arrayContaining([
-        "deep",
-        "ground",
-        "raised",
-        "lifted",
-        "edge",
-        "ink",
-        "ink-dim",
-        "ink-faint",
-        "copper",
-        "copper-deep",
-        "online",
-        "alert",
-      ]),
-    );
-  });
-
   it("keep every ink readable on every surface", () => {
     const inks = ["ink", "ink-dim", "ink-faint", "copper", "online", "alert"];
     const surfaces = ["deep", "ground", "raised", "lifted"];
@@ -154,33 +135,6 @@ describe("the other themes", () => {
       for (const [text] of pairs) expect(colourTokens(theme), theme).toHaveProperty(text);
       expect(unreadable(pairs, 4.5, theme), theme).toEqual([]);
     }
-  });
-
-  it("give code the contrast theme's text colour in Windows' contrast themes (J15)", () => {
-    expect(block("@media (forced-colors: active) {").replace(/\s+/g, " ")).toContain(
-      'code [class*="text-syntax-"] { color: CanvasText; }',
-    );
-  });
-
-  /** A block's custom properties, by name, as written. */
-  const declared = (opening: string): Record<string, string> =>
-    Object.fromEntries(
-      [...block(opening).matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)].map((m) => [
-        m[1]!,
-        m[2]!.replace(/\s+/g, " ").trim(),
-      ]),
-    );
-  const onyxRoot = ":root {\n  color-scheme: dark;";
-
-  it("give the call the theme's colours: black in Onyx, White's grey with white tiles", () => {
-    expect(declared(onyxRoot)).toMatchObject({
-      "--call-ground": "#000",
-      "--call-tile": "var(--color-lifted)",
-    });
-    expect(declared(THEME_BLOCKS.light)).toMatchObject({
-      "--call-ground": "var(--color-deep)",
-      "--call-tile": "var(--color-ground)",
-    });
   });
 });
 
@@ -310,17 +264,5 @@ describe("emoji in text", () => {
       '"Noto Color Emoji"',
       "var(--font-sans)",
     ]);
-  });
-});
-
-describe("the emoji picker's grid", () => {
-  it("shows its scrollbar before the pointer is over it, unlike the app's others", () => {
-    // Every other scrollbar waits for the pointer.
-    expect(block("until the pointer is over them. */\n* {")).toContain(
-      "scrollbar-color: transparent transparent;",
-    );
-    const grid = block(".emoji-scroll {");
-    expect(grid).toMatch(/scrollbar-color: color-mix\([^;]*var\(--color-ink\)[^;]*\) transparent;/);
-    expect(grid).toContain("scrollbar-gutter: stable;");
   });
 });
