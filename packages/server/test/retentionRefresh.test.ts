@@ -132,6 +132,23 @@ describe("retention and the people connected", () => {
     ]);
   });
 
+  it("recounts nobody when what went named nobody", async () => {
+    const owner = await register("owner");
+    const reader = await register("reader");
+    const general = server!.store.channels.byName("general")!.id;
+    await call(reader.token, `/api/channels/${general}/join`, "POST");
+    const live = await connect(reader.token);
+    await call(owner.token, `/api/channels/${general}/messages`, "POST", { text: "old news" });
+    await settle();
+    const recounts = vi.spyOn(server!.store.channels, "unreadMentionCounts");
+
+    age();
+    expect(server!.applyRetention()).toBe(1);
+    await settle();
+    expect(live.events("history.removed")).toHaveLength(1);
+    expect(recounts).not.toHaveBeenCalled();
+  });
+
   it("tells only those who can read the conversation", async () => {
     const owner = await register("owner");
     const outsider = await register("outsider");

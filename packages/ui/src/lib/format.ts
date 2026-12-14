@@ -1,5 +1,12 @@
 import { isRoom, type Channel, type ID, type User } from "@ownbase/protocol";
-import { dateFormat } from "./readerLocale.js";
+import { dateFormat, numberFormat } from "./readerLocale.js";
+
+const countFormat = numberFormat();
+
+/** A count as the reader's locale writes it: "4,000", "4.000" or "4 000". */
+export function formatCount(n: number): string {
+  return countFormat.format(n);
+}
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

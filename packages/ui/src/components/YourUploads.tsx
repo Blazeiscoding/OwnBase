@@ -4,12 +4,12 @@ import { ApiError } from "@ownbase/client-core";
 import { useClient, useWorkspace } from "../context.js";
 import { settingMark } from "../lib/accountSections.js";
 import { failureText } from "../lib/failure.js";
-import { conversationName, formatBytes, formatDay } from "../lib/format.js";
+import { conversationName, formatBytes, formatCount, formatDay } from "../lib/format.js";
 import { buttonClass } from "./Button.js";
 import { useConfirm } from "./Confirm.js";
 
 /** What a file count reads as: "1 file", "3 files". */
-const files = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "file" : "files"}`;
+const files = (n: number) => `${formatCount(n)} ${n === 1 ? "file" : "files"}`;
 
 /** The workspace running out of room, said without its numbers. */
 const ROOM_LINES = {

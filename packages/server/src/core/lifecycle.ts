@@ -1,3 +1,6 @@
+/** How long after starting the first hourly round runs. */
+const FIRST_ROUND_MS = 60_000;
+
 /**
  * The server's life as the parts that outlive a single call see it: work each
  * feature starts once the server listens, its hourly housekeeping, and
@@ -57,12 +60,20 @@ export class Lifecycle {
     this.hourlies.push(work);
   }
 
-  /** Starts each feature's work, in the order they registered, then the hourly round. */
+  /**
+   * Starts each feature's work, in the order they registered, then the hourly
+   * round. Its first round comes a minute after starting rather than an hour,
+   * so what built up while the server was stopped is cleared without waiting,
+   * once the clients reconnecting after a restart are back.
+   */
   async start(): Promise<void> {
     for (const work of this.starts) await work();
-    this.every(3600_000, () => {
+    const round = () => {
       for (const work of this.hourlies) work();
-    });
+    };
+    const first = setTimeout(round, FIRST_ROUND_MS);
+    this.onClose(() => clearTimeout(first));
+    this.every(3600_000, round);
   }
 
   /** Runs `stop` as the server begins to stop, before anything is waited on. */

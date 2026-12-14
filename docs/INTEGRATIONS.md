@@ -805,10 +805,13 @@ again. The server logs that a request failed and why, never what was asked or
 answered.
 
 The key stays on the server: settings show only **Saved**, with **Replace** and
-**Remove**, and no client is ever sent it. Members are told only which features
-are on, never the address or model. The audit log records each change of AI
-settings, with the model and its host and whether the key changed, never the
-key.
+**Remove**, and no client is ever sent it. It goes only to the server it was
+given for (the same scheme, host and port): **Test** at another address sends no
+key unless one is typed, and saving another server's address asks for its key,
+or for the saved one to be removed. Members are told only which features are
+on, never the address or model. The audit log records each change of AI
+settings, with the model and its host and whether the key changed, and each
+test, with its host and whether the saved key went, never the key.
 
 ### Call notes
 

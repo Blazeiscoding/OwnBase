@@ -6,6 +6,7 @@ import { createStore } from "zustand/vanilla";
 import type { WorkspaceClient } from "@ownbase/client-core";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import type { Platform } from "../src/platform.js";
+import { accessibilityProblems } from "./accessibility.js";
 
 // The window the picker asks for is held above it, by the workspace.
 const { openCustomEmoji } = vi.hoisted(() => ({ openCustomEmoji: vi.fn() }));
@@ -116,6 +117,36 @@ describe("the emoji picker", () => {
     expect(onPick).toHaveBeenCalledWith("👋🏿");
     again();
     expect(await screen.findByRole("button", { name: "Skin tone: Dark" })).toBeInTheDocument();
+  });
+
+  it("takes one Tab stop for the skin tones, moves along them with the arrows, and closes them on Escape", async () => {
+    const { user, onPick } = picker();
+    await user.click(screen.getByRole("button", { name: "Skin tone: Default" }));
+    const tones = screen.getByRole("radiogroup", { name: "Skin tone" });
+    const radio = (name: string) => within(tones).getByRole("radio", { name });
+    expect(radio("Default")).toHaveFocus();
+    // Only the tone in use is in the Tab order.
+    expect(
+      within(tones)
+        .getAllByRole("radio")
+        .map((tone) => tone.tabIndex),
+    ).toEqual([0, -1, -1, -1, -1, -1]);
+    expect(await accessibilityProblems(tones)).toEqual([]);
+    await user.keyboard("{ArrowRight}");
+    expect(radio("Light")).toHaveFocus();
+    expect(radio("Light")).toHaveAttribute("aria-checked", "true");
+    expect(radio("Light")).toHaveAttribute("tabindex", "0");
+    expect(radio("Default")).toHaveAttribute("tabindex", "-1");
+    await user.keyboard("{End}");
+    expect(radio("Dark")).toHaveFocus();
+    await user.keyboard("{ArrowRight}");
+    expect(radio("Default")).toHaveFocus();
+    await user.keyboard("{ArrowLeft}{ArrowUp}");
+    expect(radio("Medium-dark")).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("radiogroup", { name: "Skin tone" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Skin tone: Medium-dark" })).toHaveFocus();
+    expect(onPick).not.toHaveBeenCalled();
   });
 });
 

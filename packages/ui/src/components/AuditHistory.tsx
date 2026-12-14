@@ -108,6 +108,11 @@ export function describeAuditEntry(
                 : ""
             }`
           : `${actor} changed the AI settings`;
+    case "workspace.ai_tested":
+      // Where the test went (K30), and whether the saved key went with it.
+      return has("host")
+        ? `${actor} tested AI at ${d.host}${d.savedKey ? " with the saved key" : ""}`
+        : `${actor} tested the AI settings`;
     case "workspace.emoji_adding_changed":
       return d.adminsOnly === true
         ? `${actor} kept adding emoji to admins`

@@ -96,6 +96,8 @@ async function request(path: string, auth: string | null, body?: unknown, method
   return { status: response.status, raw, body: parsed };
 }
 
+const modelHostOf = (address: string) => new URL(address).host;
+
 const get = (path: string, auth: string) => request(path, auth, undefined, "GET");
 
 const register = async (handle: string, displayName = handle) => {
@@ -260,6 +262,93 @@ describe("AI settings", () => {
     // Saved again without a key, it keeps the one it has; an empty one removes it.
     expect((await turnOn({ key: undefined })).body.settings.keySaved).toBe(true);
     expect((await turnOn({ key: "" })).body.settings.keySaved).toBe(false);
+  });
+
+  it("sends the saved key only to the server it was given for", async () => {
+    await setUp();
+    await turnOn();
+    // A server an admin might point the settings at instead.
+    const elsewhere: (string | undefined)[] = [];
+    const other = createServer((req, res) => {
+      elsewhere.push(req.headers.authorization);
+      req.resume();
+      req.on("end", () => {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ choices: [{ message: { content: "hi" } }] }));
+      });
+    });
+    await new Promise<void>((resolve) => other.listen(0, "127.0.0.1", resolve));
+    const otherBase = `http://127.0.0.1:${(other.address() as AddressInfo).port}/v1`;
+    try {
+      const promoted = await request(
+        `/api/admin/users/${sam.id}`,
+        owner.token,
+        { role: "admin" },
+        "PATCH",
+      );
+      expect(promoted.status).toBe(200);
+
+      // A test elsewhere goes without it; one at the same server goes with it.
+      const away = await request("/api/admin/workspace/ai/test", sam.token, {
+        address: otherBase,
+        model: "tiny",
+      });
+      expect(away.body.ok).toBe(true);
+      expect(elsewhere).toEqual([undefined]);
+      const home = await request("/api/admin/workspace/ai/test", sam.token, {
+        address: `${stubBase}/`,
+        model: "tiny",
+      });
+      expect(home.body.ok).toBe(true);
+      expect(asked.at(-1)!.authorization).toBe(`Bearer ${KEY}`);
+
+      // Moving the settings elsewhere asks for a key, or for none.
+      const refused = await request(
+        "/api/admin/workspace/ai",
+        sam.token,
+        {
+          enabled: true,
+          address: otherBase,
+          model: "tiny",
+          summaries: true,
+          translation: true,
+        },
+        "PUT",
+      );
+      expect(refused.status).toBe(400);
+      expect(refused.body.error).toBe("ai_setup_incomplete");
+      const keyless = await request(
+        "/api/admin/workspace/ai",
+        sam.token,
+        {
+          enabled: true,
+          address: otherBase,
+          model: "tiny",
+          key: "",
+          summaries: true,
+          translation: true,
+        },
+        "PUT",
+      );
+      expect(keyless.status).toBe(200);
+      expect(keyless.body.settings.keySaved).toBe(false);
+      await send(sam.token, general, "Lunch at noon?");
+      expect((await summarise(sam.token, { channelId: general })).status).toBe(200);
+      expect(elsewhere).toEqual([undefined, undefined]);
+
+      // Each test is in the audit history, with where it went but never the key.
+      const audit = await get("/api/admin/audit", owner.token);
+      const tests = audit.body.entries.filter(
+        (e: { action: string }) => e.action === "workspace.ai_tested",
+      );
+      expect(tests.map((e: { details: unknown }) => e.details)).toEqual([
+        { host: modelHostOf(stubBase), model: "tiny", savedKey: true },
+        { host: modelHostOf(otherBase), model: "tiny", savedKey: false },
+      ]);
+      expect(audit.raw).not.toContain(KEY);
+    } finally {
+      await new Promise((resolve) => other.close(resolve));
+    }
   });
 });
 

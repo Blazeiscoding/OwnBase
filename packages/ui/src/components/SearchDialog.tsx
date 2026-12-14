@@ -581,6 +581,10 @@ export function SearchDialog(props: {
   );
   const shown = tab === "files" ? files.length : messages.length;
   const answeredHere = !!asked && paged.items !== null;
+  /** How many results there are, said once there is an answer. */
+  const count = `${shown} ${
+    tab === "files" ? (shown === 1 ? "file" : "files") : shown === 1 ? "result" : "results"
+  }${paged.nextCursor ? " so far" : ""}${terms.length > 0 ? ` · “${terms.join(" ")}”` : ""}`;
   const orders: MenuItem[] = SEARCH_SORTS.filter((each) => askedWords || each !== "relevant").map(
     (each) => ({
       id: each,
@@ -752,6 +756,11 @@ export function SearchDialog(props: {
           </ul>
         </div>
       </form>
+      {/* Always there, and only its words change: a status region made
+          together with its words is often not read out (see Toast). */}
+      <p role="status" className="sr-only">
+        {answeredHere ? count : ""}
+      </p>
       <DialogScroll ref={scroller}>
         {!asked ? (
           <RecentSearches recent={recent} onRepeat={repeat} name={conversationName} />
@@ -771,17 +780,9 @@ export function SearchDialog(props: {
               </div>
               {answeredHere && (
                 <div className="flex min-w-0 items-center gap-2">
-                  <p role="status" className="min-w-0 text-xs text-ink-faint">
-                    {shown}{" "}
-                    {tab === "files"
-                      ? shown === 1
-                        ? "file"
-                        : "files"
-                      : shown === 1
-                        ? "result"
-                        : "results"}
-                    {paged.nextCursor ? " so far" : ""}
-                    {terms.length > 0 ? ` · “${terms.join(" ")}”` : ""}
+                  {/* Said by the region that is always there, above. */}
+                  <p aria-hidden="true" className="min-w-0 text-xs text-ink-faint">
+                    {count}
                   </p>
                   <Menu
                     label="Sort results"

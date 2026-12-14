@@ -53,26 +53,70 @@ function parseIpv4(ip: string): number[] | null {
   return bytes;
 }
 
+/**
+ * An IPv6 address as its eight 16-bit groups, with a dotted IPv4 tail read as
+ * the last two; null for anything else.
+ */
+function parseIpv6(ip: string): number[] | null {
+  let text = ip;
+  const tail: number[] = [];
+  const dotted = /(?:^|:)(\d+\.\d+\.\d+\.\d+)$/.exec(text);
+  if (dotted) {
+    const v4 = parseIpv4(dotted[1]!);
+    if (!v4) return null;
+    tail.push((v4[0]! << 8) | v4[1]!, (v4[2]! << 8) | v4[3]!);
+    text = text.slice(0, text.length - dotted[1]!.length);
+    // "::ffff:" keeps its "::"; "1:2:3:4:5:6:" loses the colon before the tail.
+    if (text.endsWith(":") && !text.endsWith("::")) text = text.slice(0, -1);
+  }
+  const halves = text.split("::");
+  if (halves.length > 2) return null;
+  const read = (half: string | undefined) => (half ? half.split(":") : []);
+  const head = read(halves[0]);
+  const rest = read(halves[1]);
+  const groups: number[] = [];
+  for (const part of [...head, ...rest]) {
+    if (!/^[0-9a-f]{1,4}$/.test(part)) return null;
+    groups.push(Number.parseInt(part, 16));
+  }
+  const missing = 8 - groups.length - tail.length;
+  if (halves.length === 2 ? missing < 1 : missing !== 0) return null;
+  return [
+    ...groups.slice(0, head.length),
+    ...Array<number>(missing).fill(0),
+    ...groups.slice(head.length),
+    ...tail,
+  ];
+}
+
+/** The IPv4 address in two 16-bit groups. */
+const ipv4Of = (high: number, low: number) => [high >> 8, high & 0xff, low >> 8, low & 0xff];
+
 /** True for anything we refuse to let an admin-supplied URL reach. */
 export function isPrivateAddress(ip: string): boolean {
   const v4 = parseIpv4(ip);
   if (v4) return ipv4IsPrivate(v4);
 
   const addr = ip.toLowerCase().split("%")[0]!; // drop any zone index
-  // IPv4-mapped and IPv4-compatible forms hide a v4 address inside a v6 one.
-  const embedded = /^::(?:ffff:)?(\d+\.\d+\.\d+\.\d+)$/.exec(addr);
-  if (embedded) {
-    const bytes = parseIpv4(embedded[1]!);
-    return bytes ? ipv4IsPrivate(bytes) : true;
+  const g = parseIpv6(addr);
+  if (!g) return true; // unexpected shape; refuse rather than guess
+  const [first, second] = g as [number, number];
+  // IPv4-mapped and IPv4-compatible forms hide a v4 address inside a v6 one,
+  // and so do the unspecified address and loopback (::, ::1).
+  if (g.slice(0, 5).every((n) => n === 0) && (g[5] === 0 || g[5] === 0xffff))
+    return g[5] === 0 && g[6] === 0 ? true : ipv4IsPrivate(ipv4Of(g[6]!, g[7]!));
+  // NAT64 (64:ff9b::/96) reaches the IPv4 address in its last 32 bits; the
+  // local-use prefix (64:ff9b:1::/48) is never public.
+  if (first === 0x64 && second === 0xff9b) {
+    if (g.slice(2, 6).every((n) => n === 0)) return ipv4IsPrivate(ipv4Of(g[6]!, g[7]!));
+    if (g[2] === 1) return true;
   }
-  if (addr === "::" || addr === "::1") return true;
-  const head = addr.split(":")[0] ?? "";
-  if (head.length === 0) return true; // unexpected shape; refuse rather than guess
-  const group = Number.parseInt(head.padStart(4, "0").slice(0, 4), 16);
-  if (Number.isNaN(group)) return true;
-  if ((group & 0xfe00) === 0xfc00) return true; // fc00::/7 unique-local
-  if ((group & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
-  if ((group & 0xff00) === 0xff00) return true; // ff00::/8 multicast
+  // 6to4 (2002::/16) reaches the IPv4 address in its next 32 bits.
+  if (first === 0x2002) return ipv4IsPrivate(ipv4Of(g[1]!, g[2]!));
+  if ((first & 0xfe00) === 0xfc00) return true; // fc00::/7 unique-local
+  if ((first & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
+  if ((first & 0xffc0) === 0xfec0) return true; // fec0::/10 site-local, deprecated
+  if ((first & 0xff00) === 0xff00) return true; // ff00::/8 multicast
   return false;
 }
 

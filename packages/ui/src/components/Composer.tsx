@@ -30,7 +30,7 @@ import {
   timelineMessages,
 } from "@ownbase/client-core";
 import { useClient, usePlatform, useWorkspace } from "../context.js";
-import { formatBytes } from "../lib/format.js";
+import { formatBytes, formatCount } from "../lib/format.js";
 import { useComposerPreferences } from "../lib/composerPreferences.js";
 import { formatScheduleShort, formatScheduleTime, schedulePresets } from "../lib/schedule.js";
 import { cancelReply, setReplyPing, useReplyTarget } from "../lib/replyTarget.js";
@@ -45,7 +45,7 @@ import { insideCodeBlock, isImeKey, linkOverSelection, pasteRich } from "../lib/
 import { lastEditable, requestEdit } from "../lib/editRequest.js";
 import { shortcutLabel } from "../lib/shortcuts.js";
 import { useMaxFileBytes, withinLimit } from "../lib/fileLimit.js";
-import { useConnectionDown } from "../lib/online.js";
+import { BACK_ONLINE_MS, CONNECTION_NOTICE_MS, useConnectionDown } from "../lib/online.js";
 import { useMentionField } from "../lib/useMentionField.js";
 import { useListbox } from "../lib/useListbox.js";
 import { SuggestionList, useSuggestions } from "./Suggestions.js";
@@ -90,6 +90,18 @@ const ScheduleReadFailed = lazy(() =>
 const Limits = lazy(() =>
   import("./Blocking.js").then((module) => ({ default: module.ComposerLimits })),
 );
+/**
+ * Files attached in a conversation and not sent yet, per workspace and
+ * conversation, so switching away and back finds them where they were. Kept
+ * in memory only: a File cannot be saved with the draft, and a reload drops them.
+ */
+const stagedFiles = new WeakMap<object, Map<string, File[]>>();
+function stagedIn(client: object): Map<string, File[]> {
+  let staged = stagedFiles.get(client);
+  if (!staged) stagedFiles.set(client, (staged = new Map()));
+  return staged;
+}
+
 const OUTBOX_FULL = `${OUTBOX_LIMIT} messages are already waiting to send. You can send this one once they go out, or after you discard some.`;
 
 // The voice message button (K20), fetched as the workspace opens.
@@ -158,7 +170,10 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   const recoveryBlocksSend = !scheduleReady || pendingSchedule !== null;
   const savedDraft = useWorkspace((s) => s.drafts[draftKey] ?? "");
   const [text, setText] = useState(savedDraft);
-  const [attached, setAttached] = useState<File[]>([]);
+  const [attached, setAttached] = useState<File[]>(() => stagedIn(client).get(draftKey) ?? []);
+  /** What is attached now, for keeping it when the conversation changes. */
+  const attachedNow = useRef(attached);
+  attachedNow.current = attached;
   const maxFileBytes = useMaxFileBytes(client, !guest);
   const [dragging, setDragging] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -218,12 +233,14 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
 
   // Declared further down; read when the conversation changes, not a reason to reset.
   const closeSuggestions = useEffectEvent(() => suggestions.close());
-  // Switching conversations swaps in that conversation's draft and clears attachments.
+  // Switching conversations swaps in that conversation's draft and the files
+  // attached there, keeping this one's for coming back.
   useEffect(() => {
     edited.current = false;
     synced.current = client.state.drafts[draftKey] ?? "";
     setText(synced.current);
-    setAttached([]);
+    const staged = stagedIn(client);
+    setAttached(staged.get(draftKey) ?? []);
     closeSuggestions();
     setPreview(false);
     setAttachmentNote(null);
@@ -237,6 +254,8 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     return () => {
       scheduleContext.current = {};
       uploadController.current?.abort();
+      if (attachedNow.current.length > 0) staged.set(draftKey, attachedNow.current);
+      else staged.delete(draftKey);
     };
   }, [client, draftKey, scheduleScope]);
 
@@ -1028,7 +1047,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
                   cancelReply(client, draftKey);
                   box.current?.focus();
                 }}
-                className="flex size-6 items-center justify-center rounded-md text-ink-faint transition-colors hover:bg-ink/[0.07] hover:text-ink"
+                className="touch-target flex size-6 items-center justify-center rounded-md text-ink-faint transition-colors hover:bg-ink/[0.07] hover:text-ink"
               >
                 <Icon name="close" size={14} />
               </button>
@@ -1036,7 +1055,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
           </div>
         )}
         {preview && (
-          <div
+          <section
             aria-label="Message preview"
             className="bidi-text max-h-36 overflow-y-auto border-b border-edge px-4 py-3 text-sm"
           >
@@ -1045,7 +1064,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
             ) : (
               <span className="text-ink-faint">Your formatted message will appear here.</span>
             )}
-          </div>
+          </section>
         )}
         {attached.length > 0 && (
           <ul className="flex flex-wrap gap-2 border-b border-edge p-2.5">
@@ -1131,7 +1150,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
             aria-live="polite"
             className={`px-4 pb-2 text-right text-xs ${text.length > MESSAGE_TEXT_MAX ? "text-alert" : "text-ink-faint"}`}
           >
-            {text.length.toLocaleString()} / {MESSAGE_TEXT_MAX.toLocaleString()} characters
+            {formatCount(text.length)} / {formatCount(MESSAGE_TEXT_MAX)} characters
             {text.length > MESSAGE_TEXT_MAX ? " · Shorten your message to send it." : ""}
           </p>
         )}
@@ -1156,7 +1175,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
               triggerLabel="Add to message"
               tooltip="Add to message"
               align="start"
-              triggerClassName="group/attach flex size-8 items-center justify-center rounded-md"
+              triggerClassName="touch-target group/attach flex size-8 items-center justify-center rounded-md"
               triggerContent={plus}
               items={[
                 {
@@ -1211,7 +1230,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
                   aria-label="Send later"
                   aria-haspopup="dialog"
                   aria-expanded={scheduleOpen}
-                  className={`flex size-8 items-center justify-center rounded-lg transition-colors hover:bg-ink/[0.07] hover:text-ink ${
+                  className={`touch-target flex size-8 items-center justify-center rounded-lg transition-colors hover:bg-ink/[0.07] hover:text-ink ${
                     scheduleOpen ? "bg-ink/[0.08] text-ink" : "text-ink-faint"
                   }`}
                 >
@@ -1242,7 +1261,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
                 }}
                 disabled={(!text.trim() && attached.length === 0) || text.length > MESSAGE_TEXT_MAX}
                 aria-label="Send message"
-                className="btn-shape flex size-8 items-center justify-center bg-copper text-ground hover:bg-copper-deep disabled:bg-transparent disabled:text-ink-faint/60"
+                className="touch-target btn-shape flex size-8 items-center justify-center bg-copper text-ground hover:bg-copper-deep disabled:bg-transparent disabled:text-ink-faint/60"
               >
                 <Icon name="send" size={16} />
               </button>
@@ -1325,8 +1344,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   );
 }
 
-/** How long the connection may be down before the message box says so: a blip says nothing. */
-export const CONNECTION_NOTICE_MS = 3000;
+export { CONNECTION_NOTICE_MS };
 
 /**
  * Says above the message box that the workspace cannot be reached, where
@@ -1336,31 +1354,46 @@ export const CONNECTION_NOTICE_MS = 3000;
 function ConnectionNotice() {
   const down = useConnectionDown();
   const [shown, setShown] = useState(false);
+  /** Said for a moment once the workspace is back, after this notice said it was not. */
+  const [back, setBack] = useState(false);
   useEffect(() => {
     if (!down) {
+      if (!shown) return;
       setShown(false);
+      setBack(true);
       return;
     }
+    setBack(false);
     const timer = setTimeout(() => setShown(true), CONNECTION_NOTICE_MS);
     return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a change in the connection says anything
   }, [down]);
-  if (!down || !shown) return null;
+  useEffect(() => {
+    if (!back) return;
+    const timer = setTimeout(() => setBack(false), BACK_ONLINE_MS);
+    return () => clearTimeout(timer);
+  }, [back]);
+  // The region is always there and only what is in it changes: one made
+  // together with its words is often not read out (see Toast). A drop too
+  // short for this notice has its return said by the sidebar.
   return (
-    <p
-      role="status"
-      className="mb-2 flex items-center gap-2 rounded-lg bg-copper/10 px-3 py-2 text-[13px] text-ink-dim"
-    >
-      <span
-        aria-hidden="true"
-        className="fc-fill size-1.5 shrink-0 animate-pulse rounded-full bg-copper"
-      />
-      <span>
-        <span className="font-medium text-ink">
-          {down === "offline" ? "You're offline." : "Reconnecting to the workspace…"}
-        </span>{" "}
-        Anything you send now goes out once you're connected again.
-      </span>
-    </p>
+    <div role="status">
+      {back && <p className="sr-only">Back online</p>}
+      {down && shown && (
+        <p className="mb-2 flex items-center gap-2 rounded-lg bg-copper/10 px-3 py-2 text-[13px] text-ink-dim">
+          <span
+            aria-hidden="true"
+            className="fc-fill size-1.5 shrink-0 animate-pulse rounded-full bg-copper"
+          />
+          <span>
+            <span className="font-medium text-ink">
+              {down === "offline" ? "You're offline." : "Reconnecting to the workspace…"}
+            </span>{" "}
+            Anything you send now goes out once you're connected again.
+          </span>
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -1401,7 +1434,7 @@ function StagedFile({ file, onRemove }: { file: File; onRemove: () => void }) {
       <button
         onClick={onRemove}
         aria-label={`Remove ${file.name}`}
-        className="self-start rounded p-0.5 text-ink-faint transition-colors hover:text-alert"
+        className="touch-target flex size-6 shrink-0 items-center justify-center self-start rounded text-ink-faint transition-colors hover:text-alert"
       >
         <Icon name="close" size={14} />
       </button>

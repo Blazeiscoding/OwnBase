@@ -8,11 +8,27 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile
+    # Only this machine reaches the server, at http://localhost:8543: put a
+    # reverse proxy on it in front for HTTPS (docs/DEPLOYMENT.md, "Behind a
+    # reverse proxy"). To open it to other machines with no proxy, on a LAN
+    # for instance, publish it on every address instead: "8543:8543".
     ports:
-      - "8543:8543"
+      - "127.0.0.1:8543:8543"
     volumes:
       - ownbase-data:/data
-    command: ["--name", "My Workspace", "--invite-only"]
+      - ownbase-backups:/backups
+    # A verified backup every 24 hours into the backups volume, the newest 7
+    # kept (--backup-every-hours, --backup-keep). Each holds every attachment,
+    # so the volume needs room for several copies of the workspace. The
+    # owner's Download a copy is made there too.
+    command: ["--name", "My Workspace", "--invite-only", "--backup-dir", "/backups"]
+    # Behind a reverse proxy, use this instead, with the address people open.
+    # Leave out --trust-proxy here: the proxy's requests reach the container
+    # from Docker's network, not from loopback, so the server would not believe
+    # its X-Forwarded-For anyway.
+    # command:
+    #   ["--name", "My Workspace", "--invite-only", "--backup-dir", "/backups",
+    #    "--public-url", "https://chat.example.com"]
     restart: unless-stopped
     init: true
     stop_grace_period: 30s
@@ -20,6 +36,21 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    # The server writes only to its two volumes and to /tmp (SQLite's
+    # temporary files), so everything else is read-only.
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    # Measured at 250 to 500 MiB for 20 to 200 people at once
+    # (docs/DEPLOYMENT.md, "How many people a server holds"), with room for
+    # a backup running beside it. Raise it for a larger workspace.
+    mem_limit: 1g
+    pids_limit: 256
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     environment:
       OWNBASE_ICE_SERVERS: ${OWNBASE_ICE_SERVERS:-[]}
       # Your own TURN relay sharing a secret with the server (coturn's
@@ -29,6 +60,13 @@ services:
       # A Cloudflare TURN relay for calls between networks: both, or neither.
       OWNBASE_CLOUDFLARE_TURN_KEY_ID: ${OWNBASE_CLOUDFLARE_TURN_KEY_ID:-}
       OWNBASE_CLOUDFLARE_TURN_API_TOKEN: ${OWNBASE_CLOUDFLARE_TURN_API_TOKEN:-}
+      # Email for invites and new passwords (docs/DEPLOYMENT.md, "Email"),
+      # which also needs --public-url in the command above.
+      # OWNBASE_SMTP_URL: ${OWNBASE_SMTP_URL:-}
+      # OWNBASE_MAIL_FROM: ${OWNBASE_MAIL_FROM:-}
+      # The most every attachment together may take, in MiB; 0 is no limit.
+      # OWNBASE_STORAGE_LIMIT_MB: "10240"
 
 volumes:
   ownbase-data:
+  ownbase-backups:

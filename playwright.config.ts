@@ -16,6 +16,9 @@ export default defineConfig({
   // side (`--shard`); Playwright otherwise splits by file.
   fullyParallel: true,
   workers: 1,
+  // On CI a stray `test.only` fails the run instead of quietly skipping the
+  // rest of the suite.
+  forbidOnly: !!process.env.CI,
   // One line per test with how long it took, on CI too (where the default
   // prints only dots), so the shards can be balanced from real times.
   reporter: "list",

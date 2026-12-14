@@ -72,12 +72,13 @@ jobs:
   # whether a release is newer than itself.
   plan:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       build: ${{ steps.check.outputs.build }}
       tag: ${{ steps.tag.outputs.tag }}
       version: ${{ steps.tag.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Choose the tag
         id: tag
         env:
@@ -117,10 +118,11 @@ jobs:
     needs: [plan]
     if: needs.plan.outputs.build == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: pnpm
@@ -142,7 +144,7 @@ jobs:
           cp apps/server-cli/dist/web/build.json release/web.build.json
           # What the browser jobs test, bound by SHA-256 here, where it was built.
           node scripts/release-manifest.mjs bind release server "release/ownbase-server-$version.tar.gz"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-server
           path: release/
@@ -155,9 +157,10 @@ jobs:
     needs: [plan]
     if: needs.plan.outputs.build == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
       - id: image
@@ -178,7 +181,7 @@ jobs:
             console.log(JSON.stringify(image, null, 2));
           ' > release/image.json
           cat release/image.json
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-image
           path: release/
@@ -196,6 +199,7 @@ jobs:
     needs: [plan]
     if: needs.plan.outputs.build == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -216,9 +220,9 @@ jobs:
             cache: unit-ui-2
             run: pnpm exec turbo run test --filter=@ownbase/ui --only -- --shard=2/2
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         id: node
         with:
           node-version: 24
@@ -234,7 +238,7 @@ jobs:
       # keeps only the newest of each job's.
       - name: Save the task cache for pull requests
         if: github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .turbo/cache
           key: turbo-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ matrix.cache }}-${{ github.sha }}
@@ -243,21 +247,22 @@ jobs:
     name: browser (e2e ${{ matrix.shard }} of 3)
     needs: [server]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: 1
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: release-server
           path: release
@@ -274,10 +279,11 @@ jobs:
     needs: [plan]
     if: needs.plan.outputs.build == 'true'
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: pnpm
@@ -292,7 +298,7 @@ jobs:
         run: node scripts/electron-cache-key.mjs
       - name: Restore Electron and packaging tools
         id: electron-cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/AppData/Local/electron/Cache
@@ -311,7 +317,7 @@ jobs:
       # even if a later gate fails.
       - name: Save Electron and packaging tools
         if: github.event_name != 'pull_request' && steps.electron-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/AppData/Local/electron/Cache
@@ -359,7 +365,7 @@ jobs:
           node --input-type=module -e "import { readAsarFile } from './scripts/build-identity.mjs'; import { writeFileSync } from 'node:fs'; writeFileSync('release/desktop.build.json', readAsarFile('apps/desktop/release/win-unpacked/resources/app.asar', 'out/build.json'));"
           # Every installer here is bound, so a second one is refused, not chosen between.
           node scripts/release-manifest.mjs bind release desktop @((Get-ChildItem "release/*Setup*.exe").FullName) release/latest.yml @((Get-ChildItem "release/*Setup*.exe.blockmap").FullName)
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-desktop
           path: release/
@@ -373,10 +379,11 @@ jobs:
     needs: [plan]
     if: needs.plan.outputs.build == 'true'
     runs-on: macos-latest
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: pnpm
@@ -386,7 +393,7 @@ jobs:
         run: node scripts/electron-cache-key.mjs
       - name: Restore Electron and packaging tools
         id: electron-cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/Library/Caches/electron
@@ -403,7 +410,7 @@ jobs:
           OWNBASE_VERSION: ${{ needs.plan.outputs.version }}
       - name: Save Electron and packaging tools
         if: github.event_name != 'pull_request' && steps.electron-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/Library/Caches/electron
@@ -431,7 +438,7 @@ jobs:
           cp apps/desktop/release/*-universal.dmg release/
           node --input-type=module -e "import { readAsarFile } from './scripts/build-identity.mjs'; import { writeFileSync } from 'node:fs'; writeFileSync('release/mac.build.json', readAsarFile('apps/desktop/release/mac-universal/OwnBase.app/Contents/Resources/app.asar', 'out/build.json'));"
           node scripts/release-manifest.mjs bind release mac release/*-universal.dmg
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-mac
           path: release/
@@ -446,10 +453,11 @@ jobs:
     needs: [plan]
     if: needs.plan.outputs.build == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: pnpm
@@ -459,7 +467,7 @@ jobs:
         run: node scripts/electron-cache-key.mjs
       - name: Restore Electron and packaging tools
         id: electron-cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.cache/electron
@@ -471,7 +479,7 @@ jobs:
           OWNBASE_VERSION: ${{ needs.plan.outputs.version }}
       - name: Save Electron and packaging tools
         if: github.event_name != 'pull_request' && steps.electron-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.cache/electron
@@ -501,7 +509,7 @@ jobs:
           cp apps/desktop/release/OwnBase.AppImage apps/desktop/release/latest-linux.yml "apps/desktop/release/$deb" release/
           node --input-type=module -e "import { readAsarFile } from './scripts/build-identity.mjs'; import { writeFileSync } from 'node:fs'; writeFileSync('release/linux.build.json', readAsarFile('apps/desktop/release/linux-unpacked/resources/app.asar', 'out/build.json'));"
           node scripts/release-manifest.mjs bind release linux release/OwnBase.AppImage release/latest-linux.yml "release/$deb"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-linux
           path: release/
@@ -512,6 +520,7 @@ jobs:
   manifest:
     needs: [plan, server, image, unit, browser, windows, mac, linux]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     # gh reads the merged pull requests' titles for the notes.
     permissions:
       contents: read
@@ -519,11 +528,11 @@ jobs:
     outputs:
       tag: ${{ needs.plan.outputs.tag }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # The history and tags back to the release before, for what changed.
           fetch-depth: 0
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: release-*
           path: release
@@ -544,7 +553,7 @@ jobs:
             echo "::warning::Could not list the pull requests since the release before; the notes leave out what changed."
           fi
           node scripts/release-manifest.mjs release --revision "$GITHUB_SHA" --tag "$TAG" --notes release/notes.md "${changes[@]}"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-manifest
           path: |
@@ -556,12 +565,17 @@ jobs:
     needs: [manifest]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    # Only this job pushes the image, so only it may write packages.
+    timeout-minutes: 30
+    # Only this job pushes the image, so only it may write packages. It alone
+    # signs the provenance below, with a token GitHub's OIDC issues for this
+    # run (id-token), and stores it with the repository (attestations).
     permissions:
       contents: write
       packages: write
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: release-*
           path: release
@@ -574,6 +588,7 @@ jobs:
       # notes give. A draft's image is pushed too: publishing a draft by hand
       # builds nothing (plan), so its image has to be there already.
       - name: Push the image under its version
+        id: push
         env:
           TOKEN: ${{ github.token }}
           TAG: ${{ needs.manifest.outputs.tag }}
@@ -594,6 +609,26 @@ jobs:
             exit 1
           fi
           echo "Pushed $IMAGE:${TAG#v} ($digest)"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      # Signed provenance, through Sigstore, saying this workflow at this
+      # commit built the image whose digest was just checked and every file
+      # SHA256SUMS lists, which is exactly what the release carries. It is
+      # stored with the repository, not pushed beside the image, and checked
+      # with `gh attestation verify oci://<image>@<digest> --repo <repo>` or
+      # `gh attestation verify <file> --repo <repo>`. The image's own
+      # attestations stay off (.github/actions/container-image), so its
+      # digest is still the same on every build of a commit. Before the
+      # release is created, so a failure here publishes nothing more than
+      # the image's version tag, as a failed push would.
+      - name: Attest the image's provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+      - name: Attest the release files' provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-checksums: release/SHA256SUMS
       # The same files on Cloudflare R2 behind dl.ownbase.site, which the
       # website offers instead of GitHub's copy, several times faster in some
       # places (GitHub gave ~480 KB/s in India), and which the desktop app
@@ -716,6 +751,7 @@ jobs:
     needs: [plan, manifest, publish]
     if: ${{ always() && needs.plan.outputs.build == 'true' && !github.event.pull_request.head.repo.fork }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       actions: write
     steps:

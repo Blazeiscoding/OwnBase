@@ -408,6 +408,21 @@ describe("the search dialog", () => {
       expect(spy).toHaveBeenCalledTimes(asked + 1);
     });
 
+    it("say how many in a status region that was there before the answer", async () => {
+      const user = userEvent.setup();
+      const { dialog, box } = renderSearch(ready("The mockups are ready"));
+      // A region made together with its words is often not read out.
+      const waiting = within(dialog).getAllByRole("status");
+      await user.type(box, "mockups{Enter}");
+      await within(dialog).findByText(/are ready/);
+      const said = within(dialog)
+        .getAllByRole("status")
+        .find((status) => status.textContent === "1 result · “mockups”");
+      expect(said).toBeDefined();
+      expect(waiting).toContain(said);
+      expect(await accessibilityProblems(dialog)).toEqual([]);
+    });
+
     it("shows more by the next page's cursor, and says how many so far", async () => {
       const user = userEvent.setup();
       const { dialog, box, spy } = renderSearch(async (_q, { cursor }) =>

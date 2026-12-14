@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 import { useWorkspace } from "../context.js";
 
+/** How long the connection may be down before the message box says so: a blip says nothing. */
+export const CONNECTION_NOTICE_MS = 3000;
+
+/** How long "Back online" stays in a status region once it has been said. */
+export const BACK_ONLINE_MS = 5_000;
+
 /** Whether the device says it has no network, kept up to date. */
 export function useDeviceOffline(): boolean {
   const [offline, setOffline] = useState(

@@ -34,6 +34,7 @@ jobs:
       (github.event.label.name == 'visual baselines' &&
       !github.event.pull_request.head.repo.fork) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       # To push the pictures, start Checks and take the label off again.
       contents: write
@@ -42,11 +43,11 @@ jobs:
     env:
       BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ env.BRANCH }}
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: pnpm
@@ -56,7 +57,7 @@ jobs:
       - run: pnpm build --concurrency=2
       - uses: ./.github/actions/browsers
       - run: pnpm test:visual --update-snapshots=${{ inputs.every && 'all' || 'changed' }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()
         with:
           name: visual-baselines-results

@@ -116,6 +116,29 @@ describe("publishing a message (REV-06)", () => {
     expect(recounts).not.toHaveBeenCalled();
   });
 
+  it("recounts nobody when a deleted message named nobody, and only whom it named", async () => {
+    const [author, named, other] = people as [Person, Person, Person];
+    const watchers = [await connect(named), await connect(other)];
+    const plain = await post(author, "Lunch is at noon.");
+    const pointed = await post(author, `<@${named.user.id}> can you bring the slides?`);
+    for (const watcher of watchers) await watcher.settle();
+    const { members, recounts } = cost();
+    expect(
+      (await request(`/api/messages/${plain.id}`, author.token, undefined, "DELETE")).status,
+    ).toBe(200);
+    for (const watcher of watchers) await watcher.settle();
+    expect(members).not.toHaveBeenCalled();
+    expect(recounts).not.toHaveBeenCalled();
+
+    expect(
+      (await request(`/api/messages/${pointed.id}`, author.token, undefined, "DELETE")).status,
+    ).toBe(200);
+    for (const watcher of watchers) await watcher.settle();
+    expect(members).not.toHaveBeenCalled();
+    expect(recounts.mock.calls.map(([userId]) => userId)).toEqual([named.user.id]);
+    expect(watchers[0]!.counts().at(-1)).toBe(0);
+  });
+
   it("deletes a 21-message thread with no recounts offline, and one per connected member", async () => {
     const [author, ...others] = people as [Person, ...Person[]];
     const root = await post(author, "<!channel> plans for the offsite");

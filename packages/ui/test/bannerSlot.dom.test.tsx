@@ -134,9 +134,12 @@ describe("this computer's hosting", () => {
     const onManage = vi.fn();
     workspace({ hosting: hosting(onManage) });
     const nav = await screen.findByRole("navigation", { name: "Workspace navigation" });
-    expect(within(nav).getByRole("status")).toHaveTextContent(
-      "Hosting Rocket Team on this computer",
-    );
+    // Beside the connection's status region, which is always there and empty here.
+    expect(
+      within(nav)
+        .getAllByRole("status")
+        .filter((status) => status.textContent),
+    ).toEqual([expect.toHaveTextContent("Hosting Rocket Team on this computer")]);
     await user.click(within(nav).getByRole("button", { name: "Manage hosting" }));
     expect(onManage).toHaveBeenCalledOnce();
   });

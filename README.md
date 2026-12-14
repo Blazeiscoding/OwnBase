@@ -227,8 +227,12 @@ curl -fsSLO https://raw.githubusercontent.com/Blazeiscoding/OwnBase/main/docker/
 docker compose up -d
 ```
 
-It names the workspace and makes it invite-only, restarts the server, and drops
-its privileges. `OWNBASE_VERSION=0.2.0-alpha.5` in the environment or a `.env`
+It names the workspace and makes it invite-only, restarts the server, drops its
+privileges, keeps the container's own files read-only, and takes a backup every
+day into a second volume. It publishes the server on this machine only, at
+`http://localhost:8543`, for a reverse proxy in front of it. To reach it from
+other machines without one, on a LAN for instance, change its `ports` line to
+`"8543:8543"`. `OWNBASE_VERSION=0.2.0-alpha.5` in the environment or a `.env`
 file beside it pins a release. To build the image from source instead, from a clone:
 
 ```sh
@@ -262,6 +266,16 @@ that number, the owner and admins see a notice. It never locks anyone out. See
 - The workspace's own emoji, in messages and as reactions.
 - User groups an admin makes, such as @design, mentioned as one.
 - Forwarding, polls, and reminders about a message.
+- Voice messages, recorded in the composer and played back with their waveform.
+- GIFs from GIPHY, KLIPY or a Tenor-compatible service, once an admin sets one
+  up ([GIFs](docs/ADMIN.md#gifs)).
+- Keywords of your own, words or phrases that notify you as a mention does.
+- A channel shared with one other OwnBase workspace, so both teams work in it
+  ([Shared channels](docs/ADMIN.md#shared-channels)).
+- AI with a model the workspace chooses, which can run on your own machine:
+  summaries of a thread or of what you missed and translation of a message,
+  each for the person who asked, and notes of a call from the voices of those
+  who agree. Off until an admin turns it on ([AI](docs/ADMIN.md#ai)).
 - Link previews, and a card for a link to another message.
 - Typing indicators, presence and unread tracking.
 - File and image sharing, with inline previews and a lightbox, and a list of
@@ -503,6 +517,12 @@ writes a workspace out in Slack's export format. See
 
 ## Enterprise edition
 
+**None of these features can be turned on yet.** No license key can be issued
+yet: this build trusts no license signing key (`TRUSTED_LICENSE_KEYS` in
+[`ee/src/keys.ts`](ee/src/keys.ts) is empty), so every build, including the
+published releases and images, runs as the free edition. What follows describes
+the code as it will work once a key is published.
+
 The code in [`ee/`](ee/README.md) adds paid features to the same server. It is
 source-available under its own license, not MIT, and the MIT core never imports
 it. The server bundle includes it. Without a license key it runs as the free
@@ -512,17 +532,17 @@ edition, flag for flag, and chat, sign-in and joining never depend on a license.
 ownbase-server --data ./data --license ./acme.license
 ```
 
-No license signing key has been published yet, so for now every build runs as
-the free edition. See [An Enterprise license](docs/DEPLOYMENT.md#an-enterprise-license).
+See [An Enterprise license](docs/DEPLOYMENT.md#an-enterprise-license).
 
 **Single sign-on.** A license with `sso` lets the owner sign people in through
 an OpenID Connect provider such as Okta, Microsoft Entra ID, Google Workspace or
 Keycloak. The owner sets it up in Workspace settings, under Sign-in, and the
-sign-in screen gets a **Sign in with** button. Accounts have no email address,
-so each person links their provider account once, in Account settings under
-Security. The owner can let the provider create accounts for verified addresses
-at chosen domains. The owner can also require single sign-on, after which only
-the owner signs in with a password. The desktop app signs in through the
+sign-in screen gets a **Sign in with** button. Nobody is matched to an account
+by email address, not even one confirmed in Account settings, so each person
+links their provider account once, in Account settings under Security. The owner
+can let the provider create accounts for verified addresses at chosen domains.
+The owner can also require single sign-on, after which only the owner signs in
+with a password. The desktop app signs in through the
 system's browser. See [Single sign-on](docs/DEPLOYMENT.md#single-sign-on).
 The same feature covers SAML 2.0, for providers set up that way, and both can be
 on at once. See [Single sign-on with SAML](docs/DEPLOYMENT.md#single-sign-on-with-saml).
@@ -654,9 +674,12 @@ icons. Normal packaging uses the checked-in assets and does not need this step.
   Slack and taking a workspace out in Slack's format, a Windows app that updates
   itself, encrypted backups, search in Chinese, Japanese, Korean and Thai, a
   tested container image for amd64 and arm64, [the docs site](https://docs.ownbase.site/),
-  and SCIM, SAML and compliance tools in the Enterprise edition.
-- **Later.** An SFU for larger huddles, optional Postgres and S3, signed builds,
-  a Linux desktop app, email, and translations.
+  SCIM, SAML and compliance tools in the Enterprise edition, a Linux desktop app
+  (an AppImage that updates itself and a `.deb`), and email through your own
+  SMTP account for invites, confirmed addresses and new passwords.
+- **Later.** The interface in other languages, an SFU for larger huddles,
+  optional Postgres for the database and S3 for files, signed builds, and email
+  from a workspace the desktop app hosts.
 
 [Current boundaries](docs/DEPLOYMENT.md#current-boundaries) lists what is missing
 today.

@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 const name = `ownbase-test-${randomUUID()}`;
 const volume = `${name}-data`;
+const backups = `${name}-backups`;
 const docker = (...args) =>
   execFileSync("docker", args, { encoding: "utf8", windowsHide: true }).trim();
 const sockets = [];
@@ -59,8 +60,21 @@ try {
       ["compose", "-f", composeFile, "--env-file", envFile, "config", "--format", "json"],
       { encoding: "utf8", windowsHide: true, env },
     );
-    return JSON.parse(config).services.ownbase.environment;
+    return JSON.parse(config).services.ownbase;
   };
+  // Published on this machine only, behind a proxy, with nothing writable but
+  // the two volumes and /tmp, as the container below runs.
+  const service = composed({});
+  assert.deepEqual(
+    service.ports.map((port) => [port.host_ip, port.published, port.target]),
+    [["127.0.0.1", "8543", 8543]],
+  );
+  assert.equal(service.read_only, true);
+  assert.deepEqual(service.tmpfs, ["/tmp:size=256m"]);
+  assert.deepEqual(
+    service.volumes.map((volume) => volume.target),
+    ["/data", "/backups"],
+  );
   const stun = (host) => JSON.stringify([{ urls: `stun:${host}:3478` }]);
   const noRelay = {
     OWNBASE_TURN_URLS: "",
@@ -68,8 +82,8 @@ try {
     OWNBASE_CLOUDFLARE_TURN_KEY_ID: "",
     OWNBASE_CLOUDFLARE_TURN_API_TOKEN: "",
   };
-  assert.deepEqual(composed({}), { OWNBASE_ICE_SERVERS: "[]", ...noRelay });
-  assert.deepEqual(composed({ OWNBASE_ICE_SERVERS: stun("new.example.org") }), {
+  assert.deepEqual(composed({}).environment, { OWNBASE_ICE_SERVERS: "[]", ...noRelay });
+  assert.deepEqual(composed({ OWNBASE_ICE_SERVERS: stun("new.example.org") }).environment, {
     OWNBASE_ICE_SERVERS: stun("new.example.org"),
     ...noRelay,
   });
@@ -77,18 +91,27 @@ try {
     OWNBASE_CLOUDFLARE_TURN_KEY_ID: "turn-key-id",
     OWNBASE_CLOUDFLARE_TURN_API_TOKEN: "turn-key-token",
   };
-  assert.deepEqual(composed(relay), { OWNBASE_ICE_SERVERS: "[]", ...noRelay, ...relay });
+  assert.deepEqual(composed(relay).environment, {
+    OWNBASE_ICE_SERVERS: "[]",
+    ...noRelay,
+    ...relay,
+  });
   const ownRelay = {
     OWNBASE_TURN_URLS: "turn:turn.example.org:3478",
     OWNBASE_TURN_SECRET: "a-secret-shared-with-coturn",
   };
-  assert.deepEqual(composed(ownRelay), { OWNBASE_ICE_SERVERS: "[]", ...noRelay, ...ownRelay });
+  assert.deepEqual(composed(ownRelay).environment, {
+    OWNBASE_ICE_SERVERS: "[]",
+    ...noRelay,
+    ...ownRelay,
+  });
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }
 
 try {
   docker("volume", "create", volume);
+  docker("volume", "create", backups);
   docker(
     "run",
     "-d",
@@ -103,10 +126,15 @@ try {
     "ALL",
     "--security-opt",
     "no-new-privileges",
+    "--read-only",
+    "--tmpfs",
+    "/tmp:size=256m",
     "-p",
     "127.0.0.1::8543",
     "-v",
     `${volume}:/data`,
+    "-v",
+    `${backups}:/backups`,
     "ownbase:local",
     "--name",
     "Docker Smoke",
@@ -215,6 +243,12 @@ try {
     (await api(`/api/channels/${channel.id}/messages`, login.token)).messages[0].text,
     "Load message 299",
   );
+  // A backup taken inside the running container into the backups volume, as
+  // DEPLOYMENT.md's Docker recipe does: the image's /backups is the server's to
+  // write, so a named volume mounted there is too.
+  const server = ["exec", name, "node", "ownbase-server.js"];
+  docker(...server, "backup", "--data", "/data", "--out", "/backups/smoke");
+  assert.match(docker(...server, "verify-backup", "--from", "/backups/smoke"), /is intact/);
   timings.sort((a, b) => a - b);
   console.log(
     JSON.stringify(
@@ -244,7 +278,8 @@ try {
   try {
     docker("rm", "-f", name);
   } catch {}
-  try {
-    docker("volume", "rm", volume);
-  } catch {}
+  for (const each of [volume, backups])
+    try {
+      docker("volume", "rm", each);
+    } catch {}
 }

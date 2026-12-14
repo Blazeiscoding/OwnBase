@@ -273,6 +273,9 @@ const MessageRow = memo(function MessageRow({
       channelId: message.channelId,
       messageId: message.id,
     });
+  /** Whether this person's own reaction is already `emoji`, which choosing it again takes back. */
+  const reactedWith = (emoji: string) =>
+    !!selfId && message.reactions.some((g) => g.emoji === emoji && g.userIds.includes(selfId));
   function react(emoji: string) {
     reportRefusal("That reaction did not go through.", () => client.toggleReaction(message, emoji));
   }
@@ -715,7 +718,13 @@ const MessageRow = memo(function MessageRow({
           }`}
         >
           {QUICK_REACTIONS.map((e) => (
-            <ToolbarButton key={e} label={e} onClick={() => react(e)} />
+            <ToolbarButton
+              key={e}
+              label={e}
+              title={`React with ${e}`}
+              pressed={reactedWith(e)}
+              onClick={() => react(e)}
+            />
           ))}
           {TOOLBAR.map(messageAction)
             .filter((a) => a.available(actions))
@@ -770,6 +779,7 @@ const MessageRow = memo(function MessageRow({
                     key={emoji}
                     type="button"
                     aria-label={`React with ${emoji}`}
+                    aria-pressed={reactedWith(emoji)}
                     onClick={() => {
                       close();
                       react(emoji);
@@ -893,6 +903,8 @@ function ToolbarButton(props: {
   /** The key that does the same while the message has focus. */
   keys?: string;
   active?: boolean;
+  /** For a toggle, whether it is on, as the reaction it adds already being yours. */
+  pressed?: boolean;
   disabled?: boolean;
   onClick: (event: React.MouseEvent) => void;
 }) {
@@ -901,6 +913,7 @@ function ToolbarButton(props: {
       onClick={props.onClick}
       disabled={props.disabled}
       aria-label={props.title}
+      aria-pressed={props.pressed}
       // One colour or the other: of two text colours on one element, the stylesheet's order picks.
       className={`icon-live flex size-7 items-center justify-center rounded-md text-[15px] transition-colors hover:bg-ink/[0.08] disabled:opacity-40 ${
         props.active ? "text-copper" : "text-ink-dim hover:text-ink"

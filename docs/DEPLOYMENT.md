@@ -7,6 +7,11 @@ The output is `apps/desktop/release/OwnBase-Setup-0.2.0.exe`. Local builds are
 unsigned unless you supply a signing certificate; Windows may show SmartScreen.
 A published release carries the installer, the server bundle and `SHA256SUMS`;
 check a download with `Get-FileHash -Algorithm SHA256 <file>` against that list.
+Releases from December 2026 on also have signed build provenance for each of
+those files and for the container image, saying which workflow run and commit
+built them: `gh attestation verify <file> --repo Blazeiscoding/OwnBase`, or
+`gh attestation verify oci://ghcr.io/blazeiscoding/ownbase:<version> --repo
+Blazeiscoding/OwnBase` for the image.
 Its notes name the commit it was built and tested from, which Diagnostics in the
 app and `/api/server-info` on a server also report. Release installers are not
 code-signed yet.
@@ -535,6 +540,15 @@ curl -fsSLO https://raw.githubusercontent.com/Blazeiscoding/OwnBase/main/docker/
 docker compose up -d
 ```
 
+The compose file publishes the port on `127.0.0.1` only, so the server is at
+`http://localhost:8543` on that machine and nowhere else until a reverse proxy
+on the machine serves it (see [Behind a reverse proxy](#behind-a-reverse-proxy));
+its comments show the command with `--public-url` for that. To
+reach it from other machines with no proxy, change its `ports` line to
+`"8543:8543"`. It also runs the container read-only apart from its two volumes
+and a small `/tmp`, caps its memory at 1 GB and its processes at 256, and keeps
+at most five log files of 10 MB. Commented lines show the settings for email and
+a storage limit.
 `OWNBASE_VERSION` in the environment or a `.env` beside the file pins a release.
 To build from source, run `docker compose -f docker/docker-compose.yml up -d --build`
 from a clone.
@@ -569,6 +583,67 @@ cached for a year, since a name added again gets a new id. An animated picture
 plays as its file says, also when the device asks for reduced motion.
 `GET /api/health` checks the process and database. Docker's health status reports
 failures; the restart policy restarts exited processes, not merely unhealthy ones.
+
+### Updating and backing up with Docker
+
+The compose file mounts a second volume, `ownbase-backups`, at `/backups` and
+passes `--backup-dir /backups`, so the server takes a verified backup there
+every 24 hours and keeps the newest 7 (see
+[Backups on a schedule](#backups-on-a-schedule)). The owner's **Download a
+copy** is made there too. Each backup holds every attachment, so give that
+volume room for several copies of the workspace, or change `--backup-keep`.
+With `docker run`, add `-v ownbase-backups:/backups` and `--backup-dir /backups`
+to the command to do the same.
+
+To take one yourself, for instance before an update, run the server's own
+command inside the running container. The image keeps the server in `/app` as
+`ownbase-server.js`, and its data in `/data`:
+
+```sh
+docker compose exec ownbase node ownbase-server.js backup --data /data --out /backups/before-update
+docker compose exec ownbase node ownbase-server.js verify-backup --from /backups/before-update
+```
+
+`--out` must be a new folder. If an attachment is deleted while it copies, the
+backup fails rather than leave it out; run it again. To keep a copy off the
+machine, copy it out of the volume: `docker compose cp
+ownbase:/backups/before-update ./before-update`.
+
+To update to the newest release, or to the one `OWNBASE_VERSION` names:
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+`up -d` replaces the container and keeps both volumes. A release that changes
+the database's layout upgrades it on the first start, after copying the
+database into `pre-upgrade/` in the data volume (see
+[Backups, restore, updates](#backups-restore-updates)). To go back to an older
+release afterwards, restore the backup taken before the update and pin that
+release.
+
+To restore, stop the server and run `restore` in a one-off container with the
+same volumes. `restore` swaps folders beside the one it replaces, and `/data` is
+the volume itself, so restore into a folder in the backups volume and then move
+it in, keeping the workspace it replaces:
+
+```sh
+docker compose stop ownbase
+docker compose run --rm --entrypoint sh ownbase -c '
+  node ownbase-server.js restore --from /backups/before-update --data /backups/restored &&
+  mkdir /backups/replaced &&
+  find /data -mindepth 1 -maxdepth 1 -exec mv {} /backups/replaced/ \; &&
+  find /backups/restored -mindepth 1 -maxdepth 1 -exec mv {} /data/ \; &&
+  rmdir /backups/restored'
+docker compose start ownbase
+```
+
+`--from` also takes a scheduled backup's folder, such as
+`/backups/backup-2026-10-25T03-00-00Z`, or a downloaded copy's `.zip` copied
+into the volume with `docker compose cp`. The workspace it replaced stays in
+`/backups/replaced` until you remove it. Never run `docker compose down -v`
+on a real workspace: `-v` deletes both volumes.
 
 `GET /api/admin/status`, signed in as the owner or an admin, says whether the
 server is keeping up: schema version, uptime, the database and its log on disk,
@@ -767,15 +842,8 @@ necessary. The supplied Compose configuration then requires invitations for new
 accounts. Place an HTTPS reverse proxy in front and set `--public-url` in the
 service's command, e.g. `https://chat.example.org`. WebSocket upgrades must be
 forwarded. For an internet deployment, bind the published chat port to localhost
-when the reverse proxy runs on the host.
-
-Example Caddy configuration on that host:
-
-```caddyfile
-chat.example.org {
-    reverse_proxy 127.0.0.1:8543
-}
-```
+when the reverse proxy runs on the host. The Caddy configuration in
+[Behind a reverse proxy](#behind-a-reverse-proxy) works as it is.
 
 ## A Linux server with systemd
 
@@ -889,8 +957,8 @@ The workspace lives in `/var/lib/ownbase/data` and the daily backups in
 `/var/lib/ownbase/backups` (see [Backups on a schedule](#backups-on-a-schedule)).
 The server listens on `127.0.0.1` only, for a reverse proxy on the same machine,
 so `--trust-proxy` is safe: nothing else can reach it to forge the proxy's
-headers. The Caddy configuration in [Docker and VPS](#docker-and-vps) works as it
-is. The lines after `UMask` take away what a chat server never needs: reading
+headers. The Caddy configuration in [Behind a reverse proxy](#behind-a-reverse-proxy)
+works as it is. The lines after `UMask` take away what a chat server never needs: reading
 other users' files, changing the kernel's settings, gaining privileges, and the
 system calls ordinary services do not make. `systemd-analyze security ownbase`
 rates the result and lists each setting it checked.
@@ -1581,8 +1649,13 @@ restoring a real workspace, ask people to look at their signed-in devices and
 end any they had already ended.
 Settings given on the command line or in the environment are not in a backup:
 `--public-url`, `--retention-days`, `--storage-limit-mb`, `--allow-private-hooks`,
-`--trust-proxy`, `OWNBASE_ICE_SERVERS`, and any proxy or certificate in front
-of the server. Note them where you keep the backup.
+`--trust-proxy`, `OWNBASE_ICE_SERVERS` and the call relay's settings, the mail
+account and sender (`OWNBASE_SMTP_URL` and `OWNBASE_MAIL_FROM`, or `--smtp-url`
+and `--mail-from`), the Enterprise license (`--license`, `OWNBASE_LICENSE_FILE`
+or `OWNBASE_LICENSE`), and any proxy or certificate in front of the server.
+Note them where you keep the backup. Settings made in the app are in the
+database, so a backup holds them, secrets included: the AI settings with the
+model's key, and the GIF provider's key. Keep backups as safe as the server.
 
 `restore` verifies the backup, stages and re-verifies it beside the target, and only then swaps
 it in; the previous data directory is renamed to `data.superseded-<timestamp>`
@@ -1814,9 +1887,8 @@ The copy holds every message, file and account, the secrets apps use, and the
 sign-ins in use when it was made. Keep it as safe as the server. It is not
 encrypted, even when a backup passphrase is set.
 
-Store backups away from the host, encrypted (see "Encrypted backups"). For Docker, run the same commands
-inside the container against the mounted volume, or set `OWNBASE_BACKUP_DIR` to a
-second volume.
+Store backups away from the host, encrypted (see "Encrypted backups"). For Docker, see
+[Updating and backing up with Docker](#updating-and-backing-up-with-docker).
 
 Before upgrading, take a backup. Rebuild and restart with Compose; SQLite migrations
 run automatically. To roll back a schema change, restore the matching backup and
@@ -1862,22 +1934,27 @@ up to date by a function the server adds to its own database connection, so the
 
 ### Updating the desktop app
 
-The Windows app from a release updates itself from `dl.ownbase.site`, the
-Release workflow's copy of each release on Cloudflare R2, not from GitHub. It
-reads `https://dl.ownbase.site/latest.json`, which the workflow writes only
+The Windows app and the Linux AppImage from a release update themselves from
+`dl.ownbase.site`, the Release workflow's copy of each release on Cloudflare R2,
+not from GitHub. Each reads `https://dl.ownbase.site/latest.json`, which the
+workflow writes only
 after every file of a release is there, and takes the release it names when
 that is newer. It looks when it starts and every four hours after, downloads in
 the background, and installs when you restart or quit, never during a call. It
-checks the download against the SHA-512 in that release's `latest.yml`. When
+checks the download against the SHA-512 in that release's `latest.yml`, or
+`latest-linux.yml` for the AppImage, which replaces its own file. When
 `dl.ownbase.site` cannot be reached there is no update that time; the app tries
 again a few hours later. Builds released before 15 November 2026 still look on
 GitHub, so they take one last update from there (or install from ownbase.site),
-and update from R2 after that. The Mac app, signed ad hoc, only says a new release is out,
-from the same `latest.json`, and links to the download. With **Update
+and update from R2 after that. The Mac app, signed ad hoc, and the `.deb`, which
+belongs to the system's package tools, only say a new release is out, from the
+same `latest.json`, and link to the download. With **Update
 automatically** off, under Account settings → Updates, the app looks only when
 you ask it to. Builds made anywhere but the Release workflow never look.
-`updates.log` in the app's data folder (`%APPDATA%\OwnBase` on Windows) says
-which version updated to which, and why one could not.
+`updates.log` in the app's data folder (`%APPDATA%\OwnBase` on Windows,
+`~/.config/OwnBase` on Linux, or `$XDG_CONFIG_HOME/OwnBase` where that is set,
+and `~/Library/Application Support/OwnBase` on a Mac) says which version updated
+to which, and why one could not.
 
 ## Moving in from Slack
 
@@ -2208,6 +2285,28 @@ writes the `X-Forwarded-*` headers and nothing can reach the server directly:
 anyone can send those headers, and without a proxy to vouch for them a forged one
 would decide where an app's reply and its token went. With neither set, the server
 uses the address the connection arrived on, which no header can change.
+
+With Caddy on the same machine, start the server on loopback with both flags:
+
+```sh
+ownbase-server --data /var/lib/ownbase/data --host 127.0.0.1 \
+  --public-url https://chat.example.org --trust-proxy
+```
+
+```caddyfile
+chat.example.org {
+    reverse_proxy 127.0.0.1:8543
+}
+```
+
+Caddy fetches the certificate, forwards WebSocket upgrades on its own and writes
+`X-Forwarded-For`, which `--trust-proxy` then lets the server read, so the
+[request limits](#request-limits) count each person's own address instead of the
+proxy's. The server believes that header only from a connection that arrives on
+loopback. In Docker the proxy's requests reach the container from Docker's own
+network instead, so there `--trust-proxy` changes nothing: set `--public-url`
+alone, as the compose file's comments show, and the two limits keyed on an
+address, sign-in attempts and opening a socket, are shared by every caller.
 
 The browser client is sent already compressed. The build writes a Brotli and a
 gzip copy of each script and stylesheet, and the server sends the one the browser
@@ -2562,6 +2661,74 @@ How it behaves:
   from elsewhere, no tracking. Tokens sit after `#` in the link, so they reach
   neither the server's log nor another site.
 
+## AI
+
+A workspace can summarise conversations, translate messages and take notes in
+calls with a model you choose. It is off until an owner or admin turns it on in
+**Workspace settings → AI**, as [AI](ADMIN.md#ai) in the admin guide describes.
+There is no command-line flag or environment variable for it.
+
+Its settings, kept in the workspace's database:
+
+- **Address**: a server that answers as OpenAI's chat completions API does, up
+  to and including `/v1`. The server posts to `<address>/chat/completions`.
+  Ollama, llama.cpp's server, vLLM and LM Studio all work, as does OpenAI.
+- **Model**: the name that server gives the model.
+- **Key**: sent as `Authorization: Bearer <key>` when set. It is never sent to
+  any app or browser, and the settings show only whether one is saved.
+- **Summaries** and **Translation**: which of the two people may use.
+- **Transcription address** and **Transcription model**, for call notes: a
+  server that answers as OpenAI's `/audio/transcriptions` does, such as
+  OpenAI's own, faster-whisper or Speaches. Empty, call notes are off. The key
+  goes to it only when it is on the same host as the chat model.
+
+**It can stay on your own machine.** Unlike app webhooks and link previews, the
+model's address may be a private one, so a model on the same machine, such as
+`http://localhost:11434/v1` for Ollama, or on the local network, works with no
+other setting. With a transcription server of your own as well, nothing the
+features send leaves your network. A small model on a
+laptop can be slow, so the server waits up to 90 seconds for an answer, and the
+settings' **Test** a minute for a model that is still loading.
+
+**What is sent, and when.** Nothing goes to the model until someone asks, and
+only what that person can read at that moment:
+
+- **A summary** sends, oldest first, each message's author's display name, its
+  words, and the names of files shared with it, never their contents. Mentions
+  are sent as names and links as their words and address. It also sends the
+  channel's name, or "a direct message", and the reader's language. A thread
+  sends its replies and the message they answer. **Summarise unread** sends the
+  messages others wrote since the reader last read the conversation, and
+  **Summarise recent** those of the last day, at most the newest 100. Either
+  sends at most 300 messages and 24,000 characters, the newest kept. Deleted
+  messages, and messages by people the reader blocked, are never sent.
+- **A translation** sends the one message's words, as stored, and the language
+  asked for. It is offered only on someone else's message.
+- **Call notes** send audio, and only of people who chose **Include me** in that
+  call. Each such person's app records their own microphone, nothing while
+  they are muted, and sends it in pieces of up to 30 seconds while they are in
+  the call; the server passes each
+  piece to the transcription server and drops it. The words are kept in memory
+  until the notes stop, never on disk. Then the transcript, with each speaker's
+  display name and time, and the conversation's name go to the chat model for a
+  summary, and the summary is posted in the conversation by the workspace's
+  account, with the transcript as `call-notes.txt`. Someone who chose **Leave
+  out my voice**, or never chose, is named in the post only as having joined.
+- **Test** sends one fixed request, "Say hello to the team."
+
+Summaries and translations are shown only to whoever asked and are not kept.
+Requests are not logged with their words: a failure logs only the model's
+host and what went wrong. Each person may make 20 requests, then two a minute.
+An `--isolated` copy of a workspace sends nothing to a model.
+
+**Consent for call notes.** Anyone in a call can start notes, and a banner
+tells everyone in it that notes are being taken and names the host their voice
+would go to. Nobody's voice is sent until they choose **Include me**, and it
+stops when they leave the call or choose **Leave out my voice**. If people in
+your workspace must agree to being recorded or transcribed where you are, tell
+them before you set a transcription address, since OwnBase asks each person in
+the call but cannot know what your law requires.
+
 ## Invites
 
 When the workspace takes people with an invite only (`--invite-only` on a new
@@ -2695,6 +2862,10 @@ The settings are also `OWNBASE_MEMBER_NOTICE`, `OWNBASE_PLAN_NAME` and
 name or an address without `--member-notice` is refused.
 
 ## An Enterprise license
+
+No license can be issued yet, so the features in this section cannot be turned
+on in any build today, the published releases and images included: no license
+signing key has been published for the server to trust.
 
 The server is the free edition until it is given an Enterprise license, the file
 OwnBase sends:

@@ -22,6 +22,8 @@ Measured on #354 (2026-10-24): Checks took 3 minutes 29 seconds from start to fi
 
 The browser suite is one file, and Playwright splits shards by file unless `fullyParallel` is on. It is on in `playwright.config.ts`: every scenario starts a workspace of its own (REV-08), so order does not matter, and with one worker a local run is unchanged. Shards split by count, nine scenarios each, in file order, so the order of `web.spec.ts` decides which shard a scenario lands in. It is arranged so the three take about the same time (about 66 seconds of tests each, measured on #587). The list reporter prints each scenario's time in the CI log, so the split can be checked after scenarios are added or removed.
 
+Every job has a `timeout-minutes`, about two to three times its usual length, so a hung step fails the run instead of holding a runner for GitHub's default of six hours: 15 to 20 minutes for the Checks jobs above (each takes 2 to 4), 30 for each Desktop Windows half (about 4) and for the container image, 20 to 45 for the Release jobs (the Windows and Mac packaging jobs get the most), and 120 for the soak, which runs an hour by default. A job that has grown past its limit for a good reason gets a larger one in the same pull request, with the new measured time here.
+
 ## Lint
 
 The `lint` job runs `pnpm lint`: ESLint with only rules that catch bugs, configured in `eslint.config.mjs` at the root. Formatting stays prettier's and types stay tsc's.
@@ -98,7 +100,7 @@ Two things keep dependencies current: a weekly bot that proposes updates, and an
 
 ### What opens pull requests, and when
 
-Dependabot (`.github/dependabot.yml`) runs every Monday at 06:00 IST and opens at most two pull requests: one for production dependencies and one for development dependencies. Each bundles every minor and patch release across all workspace packages, and only releases at least a week old. Once a month it opens one more for the GitHub Actions the workflows and `.github/actions` use.
+Dependabot (`.github/dependabot.yml`) runs every Monday at 06:00 IST and opens at most two pull requests: one for production dependencies and one for development dependencies. Each bundles every minor and patch release across all workspace packages, and only releases at least a week old. It also watches the base image in `docker/Dockerfile` (`node:24-alpine`) weekly, though it can offer nothing for it until the image is pinned by digest, since Node's majors are taken by hand; pinning the digest is a separate change. Once a month it opens one more for the GitHub Actions the workflows and `.github/actions` use. Every `uses:` names a full commit SHA with its tag in a comment (`actions/checkout@<sha> # v7`), since a tag can be moved to other code and a SHA cannot; Dependabot moves the SHA and the comment together. Pin a new action the same way: `git ls-remote https://github.com/<owner>/<repo> refs/tags/<tag> 'refs/tags/<tag>^{}'` gives the commit, and for an annotated tag it is the `^{}` line.
 
 It leaves out:
 
@@ -144,6 +146,13 @@ An advisory published upstream turns every open pull request red at once. That i
 
    Every entry needs a comment with the date, the package, and what would let it be removed. Review the list when Dependabot's pull requests come in.
 
+## Weekly security scan
+
+`.github/workflows/security.yml` runs every Monday at 05:00 IST, by hand, and on a pull request that changes it. It has two jobs, each with a read-only token:
+
+- `audit` runs the same `pnpm audit --audit-level high` as Checks, so an advisory published in a week with no pull requests still shows. Handle a finding as [above](#what-the-audit-step-fails-on).
+- `image` builds the image from `docker/Dockerfile` for linux/amd64 and scans it with Trivy. It fails on a high or critical vulnerability that has a fixed version, in the base image's Alpine packages, its Node, or the npm packages bundled into the server; one with no fix yet is listed in the log and fails nothing. A finding in an npm package is fixed as an audit finding is. One in the base image is fixed by a newer `node:24-alpine`: a release rebuilds the image from the newest one, so merging any change that releases takes it.
+
 ## Code scanning
 
 `.github/workflows/codeql.yml` runs GitHub's CodeQL on the TypeScript and JavaScript sources and on the workflows, as two jobs, `analyze (javascript-typescript)` and `analyze (actions)`. It runs on a pull request that changes a source file, a workflow or the composite actions, on every push to `main` and every Monday morning, so a new CodeQL query reaches code nobody has touched. Nothing is built: both languages are read from the source (`build-mode: none`). `.github/codeql/config.yml` leaves out generated files.
@@ -155,6 +164,10 @@ The check fails only on alerts a pull request adds, so an alert that a scan of `
 ## Release notes
 
 A release's notes open with "What changed": one line for each pull request merged into `main` since the newest release the released commit contains, then a link that compares the two tags, then the artifacts and checksums. The Release workflow's `manifest` job lists them with `scripts/release-changes.mjs` (the merge commits on `main`'s first-parent line, each pull request's title read with `gh`) and `scripts/release-manifest.mjs` writes them into the notes. A pull request's title is what people read there, as it is written, so make it one plain sentence about what changed for someone using OwnBase. If the list cannot be made, the release goes out without it and the run shows a warning.
+
+## Build provenance
+
+The Release workflow's `publish` job signs build provenance (`actions/attest-build-provenance`) for the image it pushed, by the digest it has just checked, and for every file `SHA256SUMS` lists, before it creates the release. It is the only job with `id-token: write` and `attestations: write`. The provenance is kept with the repository's attestations, not pushed to the registry, and `gh attestation verify` checks it. The image itself is still built with BuildKit's own provenance and SBOM off (`.github/actions/container-image`), since those carry timestamps and would change its digest on every build. No SBOM is attached yet: the server is one bundled file, so a scan of the image or the server archive would miss most of the npm packages in it. A failure in either step stops the run before the release is created.
 
 ## The Atlas workflow
 
