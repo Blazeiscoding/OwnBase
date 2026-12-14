@@ -70,6 +70,20 @@ function replayFrames(missed: EventEnvelope[] | null): { frames: string[]; bytes
   return { frames, bytes };
 }
 
+/**
+ * Refuses an upgrade over the socket limit with 429 and when to try again,
+ * rather than a dropped connection a client cannot tell from a fault.
+ */
+function tooManySockets(socket: Duplex, retryAfterMs: number): void {
+  const seconds = Math.max(1, Math.ceil(retryAfterMs / 1000));
+  if (socket.writable) {
+    socket.write(
+      `HTTP/1.1 429 Too Many Requests\r\nRetry-After: ${seconds}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`,
+    );
+  }
+  socket.destroy();
+}
+
 export type HuddleFrame = Extract<ClientToServer, { type: `huddle.${string}` }>;
 
 const isHuddleFrame = (msg: ClientToServer): msg is HuddleFrame => msg.type.startsWith("huddle.");
@@ -225,8 +239,9 @@ export class Gateway implements OutboxSink {
         // is rationed before the handshake rather than after it. Keyed on the
         // address because there is no account yet to key on.
         const address = this.clientAddress(req);
-        if (this.limiter && !this.limiter.take("socket", address).ok) {
-          socket.destroy();
+        const allowed = this.limiter?.take("socket", address);
+        if (allowed && !allowed.ok) {
+          tooManySockets(socket, allowed.retryAfterMs);
           return;
         }
         if (other) {

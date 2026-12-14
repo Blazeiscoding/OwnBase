@@ -36,7 +36,11 @@ export interface Limits {
   post: LimitRule;
   /** Uploads one account may start. Generous enough to drop a folder in at once. */
   upload: LimitRule;
-  /** Sockets one address may open. Loose, for the same NAT reason. */
+  /**
+   * Sockets one address may open. Loose, for the same NAT reason: after a
+   * restart everyone behind an office's one address reconnects at once, so
+   * the burst covers 200 people with a second device among them.
+   */
   socket: LimitRule;
   /** Typing notices, new huddle joins and call signalling from one account. */
   ephemeral: LimitRule;
@@ -105,7 +109,7 @@ export const DEFAULT_LIMITS: Limits = {
   authByAddress: { burst: 40, perMinute: 60 },
   post: { burst: 60, perMinute: 120 },
   upload: { burst: 20, perMinute: 60 },
-  socket: { burst: 30, perMinute: 60 },
+  socket: { burst: 300, perMinute: 300 },
   ephemeral: { burst: 60, perMinute: 300 },
   // Ten at once, then two a minute.
   huddleRing: { burst: 10, perMinute: 2 },

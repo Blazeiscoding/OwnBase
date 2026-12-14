@@ -408,6 +408,33 @@ describe("socket limits", () => {
     expect(outcomes.slice(0, 3).every((o) => o === "open")).toBe(true);
     expect(outcomes.includes("refused")).toBe(true);
   });
+
+  it("answers a refused socket with 429 and when to come back", async () => {
+    await start({ socket: { burst: 1, perMinute: 1 } });
+    expect(await connect()).toBe("open");
+    const answer = await new Promise<{ status: number; retryAfter: string | undefined }>(
+      (resolve, reject) => {
+        const ws = new WebSocket(`ws://127.0.0.1:${server!.port}/ws`);
+        ws.on("unexpected-response", (_req, res) => {
+          resolve({ status: res.statusCode ?? 0, retryAfter: res.headers["retry-after"] });
+          res.resume();
+        });
+        ws.on("open", () => reject(new Error("the socket opened")));
+        ws.on("error", () => {});
+        ws.on("close", () => resolve({ status: 0, retryAfter: undefined }));
+      },
+    );
+    expect(answer.status).toBe(429);
+    expect(Number(answer.retryAfter)).toBeGreaterThanOrEqual(1);
+    expect(Number(answer.retryAfter)).toBeLessThanOrEqual(60);
+  });
+
+  it("lets a whole office behind one address reconnect at once", () => {
+    // 200 people, some with a second device, all coming back after a restart.
+    const limiter = new RateLimiter(DEFAULT_LIMITS);
+    const now = Date.now();
+    for (let i = 0; i < 300; i++) expect(limiter.take("socket", "203.0.113.7", now).ok).toBe(true);
+  });
 });
 
 describe("turning limits off", () => {
