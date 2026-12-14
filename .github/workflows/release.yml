@@ -61,6 +61,9 @@ concurrency:
 permissions:
   contents: read
 env:
+  # Turborepo reports usage to Vercel unless told not to; the runners have no
+  # reason to, and the call only adds a request that can fail.
+  TURBO_TELEMETRY_DISABLED: "1"
   # Lower case: registries refuse the capital in the owner's name.
   IMAGE: ghcr.io/blazeiscoding/ownbase
 jobs:

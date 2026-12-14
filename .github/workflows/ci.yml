@@ -36,6 +36,10 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: read
+env:
+  # Turborepo reports usage to Vercel unless told not to; the runners have no
+  # reason to, and the call only adds a request that can fail.
+  TURBO_TELEMETRY_DISABLED: "1"
 jobs:
   # Formatting, every typecheck, the three builds and what guards them, and
   # the unit tests that take seconds.
