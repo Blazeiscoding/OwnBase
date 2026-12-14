@@ -2218,7 +2218,7 @@ message itself, and an edit that keeps the link does not bring it back. Apps are
 not told when a preview is added or removed, since the message's words did not
 change. An isolated copy of a workspace fetches no previews.
 
-## Hosting other people's workspaces
+## Refusing private addresses
 
 The addresses an owner or admin sets up for themselves may be private: the AI
 model, which is often Ollama on the same machine, and the single sign-on
@@ -2713,7 +2713,7 @@ laptop can be slow, so the server waits up to 90 seconds for an answer, and the
 settings' **Test** a minute for a model that is still loading.
 
 A server started with `--refuse-private-addresses` refuses private, loopback and
-link-local model addresses, as [it does](#hosting-other-peoples-workspaces) for
+link-local model addresses, as [it does](#refusing-private-addresses) for
 single sign-on.
 
 **What is sent, and when.** Nothing goes to the model until someone asks, and
