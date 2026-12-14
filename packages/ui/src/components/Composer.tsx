@@ -1047,7 +1047,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
                   cancelReply(client, draftKey);
                   box.current?.focus();
                 }}
-                className="flex size-6 items-center justify-center rounded-md text-ink-faint transition-colors hover:bg-ink/[0.07] hover:text-ink"
+                className="touch-target flex size-6 items-center justify-center rounded-md text-ink-faint transition-colors hover:bg-ink/[0.07] hover:text-ink"
               >
                 <Icon name="close" size={14} />
               </button>
@@ -1175,7 +1175,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
               triggerLabel="Add to message"
               tooltip="Add to message"
               align="start"
-              triggerClassName="group/attach flex size-8 items-center justify-center rounded-md"
+              triggerClassName="touch-target group/attach flex size-8 items-center justify-center rounded-md"
               triggerContent={plus}
               items={[
                 {
@@ -1230,7 +1230,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
                   aria-label="Send later"
                   aria-haspopup="dialog"
                   aria-expanded={scheduleOpen}
-                  className={`flex size-8 items-center justify-center rounded-lg transition-colors hover:bg-ink/[0.07] hover:text-ink ${
+                  className={`touch-target flex size-8 items-center justify-center rounded-lg transition-colors hover:bg-ink/[0.07] hover:text-ink ${
                     scheduleOpen ? "bg-ink/[0.08] text-ink" : "text-ink-faint"
                   }`}
                 >
@@ -1261,7 +1261,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
                 }}
                 disabled={(!text.trim() && attached.length === 0) || text.length > MESSAGE_TEXT_MAX}
                 aria-label="Send message"
-                className="btn-shape flex size-8 items-center justify-center bg-copper text-ground hover:bg-copper-deep disabled:bg-transparent disabled:text-ink-faint/60"
+                className="touch-target btn-shape flex size-8 items-center justify-center bg-copper text-ground hover:bg-copper-deep disabled:bg-transparent disabled:text-ink-faint/60"
               >
                 <Icon name="send" size={16} />
               </button>
@@ -1420,7 +1420,7 @@ function StagedFile({ file, onRemove }: { file: File; onRemove: () => void }) {
       <button
         onClick={onRemove}
         aria-label={`Remove ${file.name}`}
-        className="self-start rounded p-0.5 text-ink-faint transition-colors hover:text-alert"
+        className="touch-target flex size-6 shrink-0 items-center justify-center self-start rounded text-ink-faint transition-colors hover:text-alert"
       >
         <Icon name="close" size={14} />
       </button>

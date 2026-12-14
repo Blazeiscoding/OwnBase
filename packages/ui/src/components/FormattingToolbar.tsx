@@ -437,7 +437,7 @@ export function FormattingToolbar({
             aria-expanded={open}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setOpen((v) => !v)}
-            className={`${tool} ${open ? "bg-ink/[0.08] text-ink" : ""}`}
+            className={`touch-target ${tool} ${open ? "bg-ink/[0.08] text-ink" : ""}`}
           >
             <Icon name="smile" size={16} />
           </button>
