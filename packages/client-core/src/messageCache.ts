@@ -120,6 +120,33 @@ export function withReaction(message: Message, emoji: string, userId: ID, on: bo
   return { ...message, reactions };
 }
 
+/**
+ * Records a reduction made itself, which later steps of the same reduction
+ * may change in place rather than copy again. Nothing outside it has seen
+ * them: a record that was ever handed out is never in the set. Copying
+ * `messages` costs time in proportion to every message held, so one copy per
+ * record per reduction, not one per change, keeps a burst of events (a
+ * reconnect's catch-up, a page's replay) from copying thousands of messages
+ * for each event in it.
+ */
+export type OwnedRecords = WeakSet<object>;
+
+function writable<T extends object>(record: T, owned: OwnedRecords | undefined): T {
+  if (owned?.has(record)) return record;
+  const copy = { ...record };
+  owned?.add(copy);
+  return copy;
+}
+
+/** Whether some list other than the ones being let go still names `id`. */
+function stillListed(cache: MessageCache, id: ID): boolean {
+  for (const channelId in cache.timelines)
+    if (cache.timelines[channelId]!.ids.includes(id)) return true;
+  for (const rootId in cache.threads) if (cache.threads[rootId]!.includes(id)) return true;
+  const page = cache.threadPages[id];
+  return !!page && !page.rootGone;
+}
+
 /** Every id some list still names, so the message stays held. */
 function referenced(cache: MessageCache): Set<ID> {
   const ids = new Set<ID>();
@@ -130,14 +157,29 @@ function referenced(cache: MessageCache): Set<ID> {
   return ids;
 }
 
-export function forgetUnlisted(cache: MessageCache, ids: Iterable<ID>): MessageCache {
+/**
+ * A few candidates, as one live message pushing one out of a timeline, are
+ * looked for list by list; many at once are checked against every listed id.
+ */
+const FEW_CANDIDATES = 8;
+
+export function forgetUnlisted(
+  cache: MessageCache,
+  ids: Iterable<ID>,
+  owned?: OwnedRecords,
+): MessageCache {
   const candidates = [...ids].filter((id) => id in cache.messages);
   if (candidates.length === 0) return cache;
-  const kept = referenced(cache);
-  const gone = candidates.filter((id) => !kept.has(id));
+  let gone: ID[];
+  if (candidates.length <= FEW_CANDIDATES)
+    gone = candidates.filter((id) => !stillListed(cache, id));
+  else {
+    const kept = referenced(cache);
+    gone = candidates.filter((id) => !kept.has(id));
+  }
   if (gone.length === 0) return cache;
-  const messages = { ...cache.messages };
-  const messageSeqs = { ...cache.messageSeqs };
+  const messages = writable(cache.messages, owned);
+  const messageSeqs = writable(cache.messageSeqs, owned);
   for (const id of gone) {
     delete messages[id];
     delete messageSeqs[id];
@@ -158,10 +200,11 @@ export function keepMessages(
   cache: MessageCache,
   incoming: readonly Message[],
   seq: number | undefined,
+  owned?: OwnedRecords,
 ): MessageCache {
   if (incoming.length === 0) return cache;
-  const messages = { ...cache.messages };
-  const messageSeqs = { ...cache.messageSeqs };
+  const messages = writable(cache.messages, owned);
+  const messageSeqs = writable(cache.messageSeqs, owned);
   for (const message of incoming) {
     if (seq !== undefined && (messageSeqs[message.id] ?? 0) > seq) continue;
     messages[message.id] = message;
@@ -171,11 +214,16 @@ export function keepMessages(
 }
 
 /** Marks every event through `seq` as reflected in these held messages. */
-export function stampMessages(cache: MessageCache, ids: readonly ID[], seq: number): MessageCache {
+export function stampMessages(
+  cache: MessageCache,
+  ids: readonly ID[],
+  seq: number,
+  owned?: OwnedRecords,
+): MessageCache {
   let messageSeqs: Record<ID, number> | null = null;
   for (const id of ids) {
     if (!(id in cache.messages) || (cache.messageSeqs[id] ?? 0) >= seq) continue;
-    (messageSeqs ??= { ...cache.messageSeqs })[id] = seq;
+    (messageSeqs ??= writable(cache.messageSeqs, owned))[id] = seq;
   }
   return messageSeqs ? { ...cache, messageSeqs } : cache;
 }
@@ -201,6 +249,7 @@ export function windowTimeline(
   cache: MessageCache,
   channelId: ID,
   drop: "oldest" | "newest",
+  owned?: OwnedRecords,
 ): MessageCache {
   const timeline = cache.timelines[channelId];
   if (!timeline) return cache;
@@ -212,10 +261,9 @@ export function windowTimeline(
       : { ...timeline, ids: timeline.ids.slice(0, MAX_TIMELINE_ITEMS), hasMoreNewer: true };
   const dropped =
     drop === "oldest" ? timeline.ids.slice(0, excess) : timeline.ids.slice(MAX_TIMELINE_ITEMS);
-  return forgetUnlisted(
-    { ...cache, timelines: { ...cache.timelines, [channelId]: next } },
-    dropped,
-  );
+  const timelines = writable(cache.timelines, owned);
+  timelines[channelId] = next;
+  return forgetUnlisted({ ...cache, timelines }, dropped, owned);
 }
 
 /**
@@ -223,33 +271,62 @@ export function windowTimeline(
  * page read before it, or the server's answer to a send arriving ahead of
  * its event. Only `inOrder` events, applied after every one before them,
  * mark the messages they change as up to date through their seq.
+ *
+ * Records in `owned` are changed in place; any other is copied once, and the
+ * copy joins `owned`, so a caller applying many events in a row passes the
+ * same set to each. Without it, each call copies what it changes once.
  */
 export function reduceMessages(
   cache: MessageCache,
   envelope: EventEnvelope & { event: MessageEvent },
   inOrder: boolean,
+  owned: OwnedRecords = new WeakSet(),
 ): MessageCache {
   const { event, seq } = envelope;
   let { messages, messageSeqs, timelines, threads, threadPages } = cache;
   const dropped: ID[] = [];
   const newer = (id: ID) => seq > (messageSeqs[id] ?? 0);
+  const setMessage = (id: ID, message: Message) => {
+    messages = writable(messages, owned);
+    messages[id] = message;
+  };
+  const setSeq = (id: ID, at: number) => {
+    messageSeqs = writable(messageSeqs, owned);
+    messageSeqs[id] = at;
+  };
+  const setTimeline = (channelId: ID, timeline: ChannelTimeline) => {
+    timelines = writable(timelines, owned);
+    timelines[channelId] = timeline;
+  };
+  const setThread = (rootId: ID, replies: ID[]) => {
+    threads = writable(threads, owned);
+    threads[rootId] = replies;
+  };
+  const setThreadPage = (rootId: ID, page: ThreadPage) => {
+    threadPages = writable(threadPages, owned);
+    threadPages[rootId] = page;
+  };
   const stamp = (id: ID) => {
-    if (inOrder && id in messages && newer(id)) messageSeqs = { ...messageSeqs, [id]: seq };
+    if (inOrder && id in messages && newer(id)) setSeq(id, seq);
   };
   const change = (id: ID, fn: (message: Message) => Message) => {
     const message = messages[id];
     if (!message || !newer(id)) return;
     const next = fn(message);
-    if (next !== message) messages = { ...messages, [id]: next };
+    if (next !== message) setMessage(id, next);
     stamp(id);
   };
   const requoteHeld = (changes: ReadonlyMap<ID, Message | null>) => {
-    let next: Record<ID, Message> | null = null;
-    for (const [id, message] of Object.entries(messages)) {
+    const held = messages;
+    for (const id in held) {
+      const message = held[id]!;
+      // Most messages quote and forward nothing: skip them without building anything.
+      const quoted = message.replyTo ? changes.has(message.replyTo.id) : false;
+      const forwarded = message.forwardedFrom ? changes.has(message.forwardedFrom.id) : false;
+      if (!quoted && !forwarded) continue;
       const [requoted] = requote([message], changes, newer);
-      if (requoted !== message) (next ??= { ...messages })[id] = requoted!;
+      if (requoted !== message) setMessage(id, requoted!);
     }
-    if (next) messages = next;
   };
 
   switch (event.type) {
@@ -268,9 +345,9 @@ export function reduceMessages(
             listed = true;
             const kept = ids.slice(-THREAD_WINDOW);
             dropped.push(...ids.slice(0, ids.length - kept.length));
-            threads = { ...threads, [rootId]: kept };
+            setThread(rootId, kept);
             if (page && kept.length < ids.length)
-              threadPages = { ...threadPages, [rootId]: { ...page, hasMoreOlder: true } };
+              setThreadPage(rootId, { ...page, hasMoreOlder: true });
           }
         }
         if (
@@ -279,13 +356,10 @@ export function reduceMessages(
           newer(rootId) &&
           timeline.ids.includes(rootId)
         )
-          timelines = {
-            ...timelines,
-            [message.channelId]: {
-              ...timeline,
-              readThroughSeq: Math.max(timeline.readThroughSeq ?? 0, seq),
-            },
-          };
+          setTimeline(message.channelId, {
+            ...timeline,
+            readThroughSeq: Math.max(timeline.readThroughSeq ?? 0, seq),
+          });
         change(rootId, (root) => ({ ...root, replyCount: root.replyCount + 1 }));
       }
       const tl = timelines[message.channelId];
@@ -296,18 +370,16 @@ export function reduceMessages(
         seq > (tl.snapshotSeq ?? 0)
       ) {
         listed = true;
-        timelines = {
-          ...timelines,
-          [message.channelId]: {
-            ...tl,
-            ids: insertId(tl.ids, message.id),
-            readThroughSeq: Math.max(tl.readThroughSeq ?? 0, seq),
-          },
-        };
+        setTimeline(message.channelId, {
+          ...tl,
+          ids: insertId(tl.ids, message.id),
+          readThroughSeq: Math.max(tl.readThroughSeq ?? 0, seq),
+        });
       }
       if (listed || (known && newer(message.id))) {
-        messages = { ...messages, [message.id]: message };
-        messageSeqs = { ...messageSeqs, [message.id]: Math.max(messageSeqs[message.id] ?? 0, seq) };
+        const at = Math.max(messageSeqs[message.id] ?? 0, seq);
+        setMessage(message.id, message);
+        setSeq(message.id, at);
       }
       break;
     }
@@ -324,21 +396,20 @@ export function reduceMessages(
         dropped.push(messageId);
         const tl = timelines[channelId];
         if (tl?.ids.includes(messageId))
-          timelines = {
-            ...timelines,
-            [channelId]: { ...tl, ids: tl.ids.filter((id) => id !== messageId) },
-          };
+          setTimeline(channelId, { ...tl, ids: tl.ids.filter((id) => id !== messageId) });
         for (const [rootId, replies] of Object.entries(threads))
           if (replies.includes(messageId))
-            threads = { ...threads, [rootId]: replies.filter((id) => id !== messageId) };
+            setThread(
+              rootId,
+              replies.filter((id) => id !== messageId),
+            );
       }
       if (threads[messageId]) {
         dropped.push(...threads[messageId]!);
-        threads = { ...threads, [messageId]: [] };
+        setThread(messageId, []);
       }
       const page = threadPages[messageId];
-      if (page && !page.rootGone)
-        threadPages = { ...threadPages, [messageId]: { ...page, rootGone: true } };
+      if (page && !page.rootGone) setThreadPage(messageId, { ...page, rootGone: true });
       if (threadRootId)
         change(threadRootId, (root) => ({ ...root, replyCount: Math.max(0, root.replyCount - 1) }));
       requoteHeld(quoteChanges(event)!);
@@ -368,14 +439,11 @@ export function reduceMessages(
       const tl = timelines[event.channelId];
       if (tl?.ids.some(removed)) {
         dropped.push(...tl.ids.filter(removed));
-        timelines = {
-          ...timelines,
-          [event.channelId]: { ...tl, ids: tl.ids.filter((id) => !removed(id)) },
-        };
+        setTimeline(event.channelId, { ...tl, ids: tl.ids.filter((id) => !removed(id)) });
       }
       if (event.rootIds.some((id) => id in threads || id in threadPages)) {
-        threads = { ...threads };
-        threadPages = { ...threadPages };
+        threads = writable(threads, owned);
+        threadPages = writable(threadPages, owned);
         for (const rootId of gone) {
           dropped.push(rootId, ...(threads[rootId] ?? []));
           delete threads[rootId];
@@ -389,7 +457,7 @@ export function reduceMessages(
       unhandled(event);
   }
   const next = { messages, messageSeqs, timelines, threads, threadPages };
-  return dropped.length > 0 ? forgetUnlisted(next, dropped) : next;
+  return dropped.length > 0 ? forgetUnlisted(next, dropped, owned) : next;
 }
 
 const NONE: Message[] = [];

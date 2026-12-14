@@ -17,6 +17,15 @@ export interface BatchingStore<T> extends StoreApi<T> {
   beginBatch(limitMs?: number): void;
   /** Lets listeners go, telling them once if anything changed while held. */
   endBatch(): void;
+  /**
+   * While held, a set that objects made during the hold can join, so a later
+   * change in the same hold may write into them rather than copy them again.
+   * No listener has seen anything made after the hold began, and the state it
+   * will be told about as before is the one from when it began, which no such
+   * object is part of. A new set each hold; none while listeners hear every
+   * change, since each change is then told and must stay as it was told.
+   */
+  heldRecords(): WeakSet<object> | undefined;
 }
 
 export function createBatchingStore<T extends object>(initial: () => T): BatchingStore<T> {
@@ -27,6 +36,7 @@ export function createBatchingStore<T extends object>(initial: () => T): Batchin
   /** The state when the hold began, or null while listeners hear every change. */
   let heldFrom: T | null = null;
   let limit: ReturnType<typeof setTimeout> | null = null;
+  let held: WeakSet<object> | undefined;
 
   const tell = (now: T, before: T) => {
     for (const listener of listeners) listener(now, before);
@@ -47,6 +57,7 @@ export function createBatchingStore<T extends object>(initial: () => T): Batchin
     limit = null;
     const before = heldFrom;
     heldFrom = null;
+    held = undefined;
     if (before !== null && before !== state) tell(state, before);
   };
 
@@ -61,8 +72,10 @@ export function createBatchingStore<T extends object>(initial: () => T): Batchin
     beginBatch: (limitMs) => {
       if (heldFrom !== null) return;
       heldFrom = state;
+      held = new WeakSet();
       if (limitMs !== undefined) limit = setTimeout(endBatch, limitMs);
     },
     endBatch,
+    heldRecords: () => held,
   };
 }
