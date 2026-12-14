@@ -287,6 +287,16 @@ export interface SignInFlow<Extra> {
       disconnect: AccountRoute<typeof extensionRoutes.disconnectSignIn>;
     },
   ): void;
+  /**
+   * Before linking: the page that names the account a link ticket is for, the
+   * first time it is opened, or a refusal when the confirmation did not come
+   * from that page in this browser. Null to go on and `begin`.
+   */
+  confirmLink<R extends Reply>(
+    reply: R,
+    req: Request,
+    query: { link?: string | undefined; confirm?: string | undefined },
+  ): R | null;
   /** What the start was asked for: a link ticket, or the client and its challenge. */
   begin(query: {
     link?: string | undefined;
@@ -334,8 +344,12 @@ export function signInFlow<Extra extends object>(opts: {
   const flows = new Map<string, Flow<Extra>>();
   /** Codes the way back brought, by their SHA-256. */
   const codes = new Map<string, { userId: string; challenge: string; expiresAt: number }>();
-  /** Links to start linking an account, by their SHA-256. */
-  const tickets = new Map<string, { userId: string; expiresAt: number }>();
+  /**
+   * Links to start linking an account, by their SHA-256. `confirm` is the
+   * SHA-256 of the cookie the page that names the account set: only a press on
+   * that page, in that browser, goes on to the provider.
+   */
+  const tickets = new Map<string, { userId: string; expiresAt: number; confirm?: string }>();
 
   const store = () => context!.storage;
   const base = () => context?.publicUrl();
@@ -351,12 +365,21 @@ export function signInFlow<Extra extends object>(opts: {
 
   const cookie = (value: string, seconds: number) =>
     `${COOKIE}=${value}; Path=/api/${id}/; Max-Age=${seconds}; HttpOnly; SameSite=Lax${base()?.startsWith("https:") ? "; Secure" : ""}`;
-  const readCookie = (req: Request): string | undefined =>
+  const readCookie = (req: Request, name = COOKIE): string | undefined =>
     req.headers.cookie
       ?.split(";")
       .map((pair) => pair.trim())
-      .find((pair) => pair.startsWith(`${COOKIE}=`))
-      ?.slice(COOKIE.length + 1);
+      .find((pair) => pair.startsWith(`${name}=`))
+      ?.slice(name.length + 1);
+  /**
+   * The cookie that ties a link's confirmation to the page that asked for it.
+   * Strict, so that another site cannot open that page and then send the same
+   * browser on to the confirmation itself: only a press on this server's own
+   * page brings it.
+   */
+  const LINK_COOKIE = `${COOKIE}_link`;
+  const linkCookie = (value: string, seconds: number) =>
+    `${LINK_COOKIE}=${value}; Path=/api/${id}/; Max-Age=${seconds}; HttpOnly; SameSite=Strict${base()?.startsWith("https:") ? "; Secure" : ""}`;
 
   const parse = <T>(raw: string | null): T | null => {
     if (!raw) return null;
@@ -541,6 +564,39 @@ export function signInFlow<Extra extends object>(opts: {
     linkedCount,
     back,
     finish,
+
+    confirmLink(reply, req, q) {
+      if (q.link === undefined) return null;
+      const ticket = tickets.get(s256(q.link));
+      if (!ticket || ticket.expiresAt <= now()) return null; // begin() says it expired.
+      if (q.confirm === "1") {
+        if (ticket.confirm && s256(readCookie(req, LINK_COOKIE) ?? "") === ticket.confirm) {
+          reply.header("set-cookie", linkCookie("", 0));
+          return null;
+        }
+        return page(
+          reply,
+          400,
+          "Not linked",
+          "Linking has to be confirmed on the page that names your account. Go back to Account settings and press Link again.",
+        );
+      }
+      const me = context!.users.get(ticket.userId);
+      if (!me || me.deactivated) return null; // begin() and finish() refuse it.
+      const pressed = randomToken();
+      ticket.confirm = s256(pressed);
+      reply.header("set-cookie", linkCookie(pressed, Math.ceil((ticket.expiresAt - now()) / 1000)));
+      return page(
+        reply,
+        200,
+        `Link ${providerName()} to @${me.handle}?`,
+        `The ${providerName()} account you sign in with next will sign in as @${me.handle} (${me.displayName}) in this workspace from now on. If @${me.handle} is not your account, close this tab: someone may have sent you their link.`,
+        {
+          href: `${base()}/api/${id}/start?link=${encodeURIComponent(q.link)}&confirm=1`,
+          label: `Link to @${me.handle}`,
+        },
+      );
+    },
 
     begin(q) {
       if (q.link !== undefined) {

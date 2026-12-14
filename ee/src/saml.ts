@@ -347,7 +347,7 @@ export function samlSignOn(opts: {
         .send(xml);
     });
 
-    route(eeEndpoints.samlStart, async ({ reply, query: q }) => {
+    route(eeEndpoints.samlStart, async ({ req, reply, query: q }) => {
       const s = settings();
       if (!configured(s) || !base())
         return page(
@@ -356,6 +356,8 @@ export function samlSignOn(opts: {
           "Single sign-on is off",
           "This workspace does not use single sign-on. Sign in with your password.",
         );
+      const confirming = flow.confirmLink(reply, req, q);
+      if (confirming) return confirming;
       const begun = flow.begin(q);
       if ("refused" in begun) return page(reply, 400, "Start again", begun.refused);
       // An xs:ID, which must not start with a digit.
