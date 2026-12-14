@@ -28,6 +28,14 @@ const sessionRow = shape({
   user_agent: "text",
 });
 const mustChangeRow = shape({ must_change_password: "number" });
+/** An account read through one of its sessions, with when that session was last written down. */
+const sessionUserRow = userRow.with({ session_seen_at: "number" });
+
+/**
+ * How often a session in use is written down: when it was last seen, and its
+ * expiry slid forward. Nothing reads either closer than this.
+ */
+const SESSION_SEEN_EVERY_MS = 60_000;
 /** An `invites` row with what its creator may do; see `INVITE_COLUMNS`. */
 const inviteRow = shape({
   code: "text",
@@ -145,21 +153,24 @@ export class AccountStore {
   /**
    * The account behind a token, if the session is still alive.
    *
-   * Expiry slides forward on every use: a session in daily use never asks its
+   * Expiry slides forward with use: a session in daily use never asks its
    * owner to sign in again, while one abandoned on a borrowed machine stops
    * working on its own. A guest's does not: it ends when it said it would.
+   * Every signed-in request asks, so the session is written down at most once
+   * a minute (`SESSION_SEEN_EVERY_MS`) rather than on each one.
    */
   getSessionUser(tokenHash: string, ttlMs = SESSION_TTL_MS): User | null {
     const now = Date.now();
-    const r = userRow.get(
+    const r = sessionUserRow.get(
       this.db.prepare(
-        `SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
+        `SELECT u.*, s.last_seen_at AS session_seen_at FROM sessions s JOIN users u ON u.id = s.user_id
          WHERE s.token_hash = ? AND u.deactivated = 0 AND s.expires_at > ?`,
       ),
       tokenHash,
       now,
     );
     if (!r) return null;
+    if (now - r.session_seen_at < SESSION_SEEN_EVERY_MS) return toUser(r);
     if (r.role === "guest")
       this.db
         .prepare("UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?")

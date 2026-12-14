@@ -193,3 +193,34 @@ describe("account controls", () => {
     expect((await transfer(owner.token, owner.user.id)).status).toBe(403);
   });
 });
+
+describe("a session in use", () => {
+  it("is written down at most once a minute, however many requests it makes", async () => {
+    const registered = await register("owner");
+    const token = registered.body.token as string;
+    const userId = registered.body.user.id as string;
+    const session = () => server.store.accounts.listSessions(userId)[0]!;
+    const writes = () =>
+      (server.store.db.prepare("SELECT total_changes() AS n").get() as { n: number }).n;
+    const start = session();
+    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(start.lastSeenAt + 30_000);
+      const before = writes();
+      for (let i = 0; i < 5; i++) expect((await request("/api/me", token)).status).toBe(200);
+      expect(writes()).toBe(before);
+      expect(session()).toMatchObject({
+        lastSeenAt: start.lastSeenAt,
+        expiresAt: start.expiresAt,
+      });
+
+      // A minute on, it slides again.
+      vi.setSystemTime(start.lastSeenAt + 61_000);
+      expect((await request("/api/me", token)).status).toBe(200);
+      expect(session().lastSeenAt).toBeGreaterThanOrEqual(start.lastSeenAt + 61_000);
+      expect(session().expiresAt).toBeGreaterThan(start.expiresAt);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

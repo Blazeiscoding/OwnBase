@@ -237,12 +237,13 @@ describe("a guest", () => {
     const expiry = () => server!.store.accounts.listSessions(guest.user.id)[0]!;
     const before = expiry();
     expect(before.expiresAt - before.createdAt).toBe(GUEST_SESSION_TTL_MS);
-    await new Promise((r) => setTimeout(r, 5));
+    // Used, an hour on, it is seen but does not slide.
+    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+    vi.setSystemTime(before.createdAt + 3600_000);
     expect((await call("GET", "/api/me", guest.token)).status).toBe(200);
     expect(expiry()).toMatchObject({ expiresAt: before.expiresAt });
     expect(expiry().lastSeenAt).toBeGreaterThan(before.lastSeenAt);
     // Still in, used, just short of the day; and past it, over.
-    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
     vi.setSystemTime(before.expiresAt - 1_000);
     expect((await call("GET", "/api/me", guest.token)).status).toBe(200);
     vi.setSystemTime(before.expiresAt + 1_000);
