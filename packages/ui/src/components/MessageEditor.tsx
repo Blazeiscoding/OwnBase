@@ -23,6 +23,7 @@ import { SuggestionList, useSuggestions } from "./Suggestions.js";
 import { editDraftKey } from "@ownbase/client-core";
 import { readEditDraft, type EditDraft } from "../lib/drafts.js";
 import { markdownLinks } from "../lib/markdownLinks.js";
+import { formatCount } from "../lib/format.js";
 
 /** Refusals by the workspace's message rules (K25), said in the server's words. */
 const RULE_REFUSALS = new Set(["word_not_allowed", "links_not_allowed", "too_many_mentions"]);
@@ -315,7 +316,7 @@ export function MessageEditor({ message, onClose }: { message: Message; onClose:
           </div>
           <div className="flex items-center justify-between gap-2 px-3 pb-2 text-xs">
             <span className={draft.length > MESSAGE_TEXT_MAX ? "text-alert" : "text-ink-faint"}>
-              {draft.length.toLocaleString()} / {MESSAGE_TEXT_MAX.toLocaleString()}
+              {formatCount(draft.length)} / {formatCount(MESSAGE_TEXT_MAX)}
             </span>
             <div className="flex gap-3">
               <button type="button" className="text-ink-dim" onClick={cancel}>

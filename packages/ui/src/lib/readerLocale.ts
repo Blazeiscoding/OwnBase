@@ -1,5 +1,5 @@
 /**
- * The locale dates and times are written in. In a browser that is the
+ * The locale dates, times and numbers are written in. In a browser that is the
  * browser's own (undefined). The desktop app sets the system's regional
  * format before the app renders, since Chromium formats in its UI language:
  * an English install on a Windows set to 24-hour times showed "3:05 PM".
@@ -35,6 +35,20 @@ export function dateFormat(options: Intl.DateTimeFormatOptions): {
       if (!made || made.locale !== current)
         made = { locale: current, format: new Intl.DateTimeFormat(current, options) };
       return made.format.format(at);
+    },
+  };
+}
+
+/** A number formatter in the reader's locale, made again if the locale changes, as `dateFormat`. */
+export function numberFormat(options: Intl.NumberFormatOptions = {}): {
+  format(n: number): string;
+} {
+  let made: { locale: string | undefined; format: Intl.NumberFormat } | null = null;
+  return {
+    format(n) {
+      if (!made || made.locale !== current)
+        made = { locale: current, format: new Intl.NumberFormat(current, options) };
+      return made.format.format(n);
     },
   };
 }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { MESSAGE_TEXT_MAX, type ID, type ScheduledMessage } from "@ownbase/protocol";
 import { ApiError } from "@ownbase/client-core";
 import { useClient, useWorkspace } from "../context.js";
-import { channelTitle } from "../lib/format.js";
+import { channelTitle, formatCount } from "../lib/format.js";
 import { formatScheduleTime, localDateTime } from "../lib/schedule.js";
 import { describeRepeat } from "../lib/repeat.js";
 import { Mrkdwn } from "./Mrkdwn.js";
@@ -216,7 +216,7 @@ export function ScheduledPanel(props: {
             <p
               className={`text-xs ${editText.length > MESSAGE_TEXT_MAX ? "text-alert" : "text-ink-faint"}`}
             >
-              {editText.length.toLocaleString()} / {MESSAGE_TEXT_MAX.toLocaleString()} characters
+              {formatCount(editText.length)} / {formatCount(MESSAGE_TEXT_MAX)} characters
               {editing.fileIds.length === 1
                 ? " · 1 file stays attached"
                 : editing.fileIds.length > 1

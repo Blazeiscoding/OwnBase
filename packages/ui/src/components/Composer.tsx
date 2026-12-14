@@ -30,7 +30,7 @@ import {
   timelineMessages,
 } from "@ownbase/client-core";
 import { useClient, usePlatform, useWorkspace } from "../context.js";
-import { formatBytes } from "../lib/format.js";
+import { formatBytes, formatCount } from "../lib/format.js";
 import { useComposerPreferences } from "../lib/composerPreferences.js";
 import { formatScheduleShort, formatScheduleTime, schedulePresets } from "../lib/schedule.js";
 import { cancelReply, setReplyPing, useReplyTarget } from "../lib/replyTarget.js";
@@ -1150,7 +1150,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
             aria-live="polite"
             className={`px-4 pb-2 text-right text-xs ${text.length > MESSAGE_TEXT_MAX ? "text-alert" : "text-ink-faint"}`}
           >
-            {text.length.toLocaleString()} / {MESSAGE_TEXT_MAX.toLocaleString()} characters
+            {formatCount(text.length)} / {formatCount(MESSAGE_TEXT_MAX)} characters
             {text.length > MESSAGE_TEXT_MAX ? " · Shorten your message to send it." : ""}
           </p>
         )}
