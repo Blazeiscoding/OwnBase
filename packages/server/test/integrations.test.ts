@@ -209,10 +209,28 @@ describe("the SSRF guard", () => {
       "fe80::1",
       "::ffff:127.0.0.1", // the same loopback wearing an IPv6 hat
       "::ffff:10.0.0.1",
+      "::ffff:7f00:1", // and written in hex
+      "64:ff9b::7f00:1", // NAT64 to 127.0.0.1
+      "64:ff9b::169.254.169.254",
+      "64:ff9b::a9fe:a9fe",
+      "64:ff9b:1::1", // NAT64 for local use only
+      "2002:7f00:1::", // 6to4 from 127.0.0.1
+      "2002:c0a8:101::1", // 6to4 from 192.168.1.1
+      "fec0::1", // site-local, deprecated but still routed by some networks
+      "feff::1",
     ]) {
       expect(isPrivateAddress(ip), ip).toBe(true);
     }
-    for (const ip of ["1.1.1.1", "8.8.8.8", "172.32.0.1", "192.169.0.1", "2606:4700::1111"]) {
+    for (const ip of [
+      "1.1.1.1",
+      "8.8.8.8",
+      "172.32.0.1",
+      "192.169.0.1",
+      "2606:4700::1111",
+      "64:ff9b::101:101", // NAT64 to 1.1.1.1
+      "64:ff9b::8.8.8.8",
+      "2002:808:808::1", // 6to4 from 8.8.8.8
+    ]) {
       expect(isPrivateAddress(ip), ip).toBe(false);
     }
   });
