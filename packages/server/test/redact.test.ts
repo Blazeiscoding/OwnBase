@@ -26,6 +26,15 @@ describe("redacting a url", () => {
     );
   });
 
+  it("masks the single sign-on links and states that carry a sign-in under way", () => {
+    expect(redactUrl("/api/saml/start?link=lk_s3cret")).toBe("/api/saml/start?link=REDACTED");
+    expect(redactUrl("/api/saml/finish?state=st_s3cret")).toBe("/api/saml/finish?state=REDACTED");
+    expect(redactUrl("/api/sso/start?link=lk_s3cret")).toBe("/api/sso/start?link=REDACTED");
+    expect(redactUrl("/api/sso/callback?code=c_s3cret&state=st_s3cret")).toBe(
+      "/api/sso/callback?code=REDACTED&state=REDACTED",
+    );
+  });
+
   it("masks undecodable names and values, including pairs without an equals sign", () => {
     expect(redactUrl("/api/health?%=private&%E0%A4=private&%bad&limit=5")).toBe(
       "/api/health?REDACTED=REDACTED&REDACTED=REDACTED&REDACTED&limit=5",
