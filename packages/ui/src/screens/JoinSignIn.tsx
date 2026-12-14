@@ -813,7 +813,7 @@ export function AuthCard(props: {
                     <p id="workspace-claim-help" className="mt-1 text-xs text-ink-dim">
                       {props.presetClaimCode && claimCode === props.presetClaimCode
                         ? "Filled in from your link. It makes this account the workspace's owner."
-                        : "The person who started this workspace was shown a claim code. Enter it here to become the owner."}
+                        : 'The claim code is printed in the server\'s log when it starts: look for "Claim code". Enter it here to become the owner. If the desktop app hosts this workspace, create this account on that computer instead. It needs no code there.'}
                     </p>
                   </div>
                 )}
@@ -902,7 +902,7 @@ function errorMessage(err: unknown, mode: Mode, sent: { inviteCode?: boolean } =
           ? "That invite code no longer works. It may have been withdrawn, used up or run out. Ask whoever invited you for a new one."
           : "This workspace needs an invite code to join. Ask whoever invited you for one.";
       case "claim_required":
-        return "Enter the workspace claim code shown on the host. The code you entered was not accepted.";
+        return 'The code you entered was not accepted. The claim code is in the server\'s log, after "Claim code". If the desktop app hosts this workspace, create this account on that computer instead.';
       case "sso_required":
         return mode === "register"
           ? "New accounts here are made through the workspace's single sign-on. Use its button above."

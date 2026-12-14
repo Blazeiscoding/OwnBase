@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
-import { Api } from "@ownbase/client-core";
+import { Api, ApiError } from "@ownbase/client-core";
 import type { ServerInfo } from "@ownbase/protocol";
 import { JoinScreen } from "../src/screens/JoinScreen.js";
 import type { Platform } from "../src/platform.js";
@@ -104,5 +104,28 @@ describe("a link to claim a workspace", () => {
     expect(rename).toHaveBeenCalledWith("Riley Studio");
     expect(register.mock.calls[0]![0]).not.toHaveProperty("workspaceName");
     expect(onConnected.mock.calls[0]![0]).toMatchObject({ workspaceName: "Riley Studio" });
+  });
+
+  it("says where the claim code is, without a link", async () => {
+    vi.spyOn(Api.prototype, "register").mockRejectedValue(
+      new ApiError(403, "claim_required", "claim_required"),
+    );
+    joinScreen(unclaimed);
+    await screen.findByRole("heading", { name: "Acme" });
+    const user = userEvent.setup();
+    const create = screen.queryByRole("tab", { name: "Create account" });
+    if (create) await user.click(create);
+    const code = await screen.findByLabelText("Workspace claim code");
+    // On Docker or systemd the code is only in the server's log.
+    expect(code).toHaveAccessibleDescription(/printed in the server's log when it starts/);
+    expect(code).toHaveAccessibleDescription(/"Claim code"/);
+
+    await user.type(screen.getByLabelText("Username"), "ada");
+    await user.type(screen.getByLabelText("Password"), "password123");
+    await user.type(code, "not-the-code");
+    await user.click(screen.getByRole("button", { name: /^(Join workspace|Create workspace)$/ }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("not accepted");
+    expect(alert).toHaveTextContent(/in the server's log/);
   });
 });
