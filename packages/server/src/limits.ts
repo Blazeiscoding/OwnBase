@@ -29,6 +29,14 @@ export interface Limits {
    */
   authByAddress: LimitRule;
   /**
+   * Single sign-on (P9, P11) begun or come back to from one address, which
+   * needs no account. Each sign-in begun is held in memory until it ends, so
+   * this bounds how many one address can hold. Looser than `authByAddress`,
+   * for the NAT reason: a whole office signing in with its provider at nine
+   * spends two each, and must not wait for long.
+   */
+  ssoByAddress: LimitRule;
+  /**
    * Messages one account may send. The burst has to cover an outbox emptying
    * itself after someone has been offline, which is a legitimate rush of
    * writes that must not come back as a failed send.
@@ -107,6 +115,7 @@ export interface Limits {
 export const DEFAULT_LIMITS: Limits = {
   authByHandle: { burst: 5, perMinute: 5 },
   authByAddress: { burst: 40, perMinute: 60 },
+  ssoByAddress: { burst: 200, perMinute: 200 },
   post: { burst: 60, perMinute: 120 },
   upload: { burst: 20, perMinute: 60 },
   socket: { burst: 300, perMinute: 300 },

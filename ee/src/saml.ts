@@ -347,7 +347,9 @@ export function samlSignOn(opts: {
         .send(xml);
     });
 
-    route(eeEndpoints.samlStart, async ({ reply, query: q }) => {
+    route(eeEndpoints.samlStart, async ({ req, reply, query: q }) => {
+      const wait = flow.limited(reply, req);
+      if (wait) return wait;
       const s = settings();
       if (!configured(s) || !base())
         return page(
@@ -364,7 +366,9 @@ export function samlSignOn(opts: {
       return redirect(reply, await samlFor(s, requestId).getAuthorizeUrlAsync(state, {}));
     });
 
-    route(eeEndpoints.samlAcs, async ({ reply, body }) => {
+    route(eeEndpoints.samlAcs, async ({ req, reply, body }) => {
+      const wait = flow.limited(reply, req);
+      if (wait) return wait;
       const begun = flow.take(body.RelayState);
       if (!begun)
         return page(

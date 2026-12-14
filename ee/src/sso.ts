@@ -144,7 +144,9 @@ export function singleSignOn(opts: {
       disconnect: eeEndpoints.ssoDisconnect,
     });
 
-    route(eeEndpoints.ssoStart, async ({ reply, query: q }) => {
+    route(eeEndpoints.ssoStart, async ({ req, reply, query: q }) => {
+      const wait = flow.limited(reply, req);
+      if (wait) return wait;
       const s = settings();
       if (!configured(s) || !base())
         return page(
@@ -183,6 +185,8 @@ export function singleSignOn(opts: {
     });
 
     route(eeEndpoints.ssoCallback, async ({ req, reply, query: q }) => {
+      const wait = flow.limited(reply, req);
+      if (wait) return wait;
       const begun = flow.take(q.state);
       flow.endCookie(reply);
       if (!begun)
