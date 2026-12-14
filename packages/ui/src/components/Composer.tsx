@@ -1055,7 +1055,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
           </div>
         )}
         {preview && (
-          <div
+          <section
             aria-label="Message preview"
             className="bidi-text max-h-36 overflow-y-auto border-b border-edge px-4 py-3 text-sm"
           >
@@ -1064,7 +1064,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
             ) : (
               <span className="text-ink-faint">Your formatted message will appear here.</span>
             )}
-          </div>
+          </section>
         )}
         {attached.length > 0 && (
           <ul className="flex flex-wrap gap-2 border-b border-edge p-2.5">

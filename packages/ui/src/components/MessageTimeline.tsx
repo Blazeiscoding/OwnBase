@@ -572,6 +572,9 @@ export const MessageTimeline = memo(function MessageTimeline({
     <div
       ref={scroller}
       onScroll={onScroll}
+      // A region, so its name is heard; not a log, which MessageAnnouncer is,
+      // or every message loaded with history would be read out.
+      role="region"
       aria-label="Message history"
       className="timeline-scroll flex min-h-0 flex-1 flex-col overflow-y-auto pb-3"
       aria-busy={loadingHistory !== null}
