@@ -79,6 +79,12 @@ const GifCommand = lazy(() =>
 const PollDialog = lazy(() =>
   import("./PollDialog.js").then((module) => ({ default: module.PollDialog })),
 );
+// Describing a picture before it goes: its button too, which shows once a picture is attached.
+const DescribePicture = lazy(() =>
+  import("./PictureDescriptionDialog.js").then((module) => ({
+    default: module.DescribePicture,
+  })),
+);
 // A scheduled send whose answer was lost, rare enough to load only then.
 const UnsureScheduled = lazy(() =>
   import("./ScheduleRecovery.js").then((module) => ({ default: module.UnsureScheduled })),
@@ -1073,6 +1079,9 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
                 key={`${f.name}-${i}`}
                 file={f}
                 onRemove={() => setAttached((prev) => prev.filter((_, j) => j !== i))}
+                onReplace={(described) =>
+                  setAttached((prev) => prev.map((g, j) => (j === i ? described : g)))
+                }
               />
             ))}
           </ul>
@@ -1401,7 +1410,16 @@ function ConnectionNotice() {
  * A file waiting to be sent: a picture shows itself, so the right one is
  * attached before it goes, and anything else shows its kind.
  */
-function StagedFile({ file, onRemove }: { file: File; onRemove: () => void }) {
+function StagedFile({
+  file,
+  onRemove,
+  onReplace,
+}: {
+  file: File;
+  onRemove: () => void;
+  /** Swaps in the same picture carrying a description. */
+  onReplace: (described: File) => void;
+}) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     if (!file.type.startsWith("image/") || typeof URL.createObjectURL !== "function") return;
@@ -1431,6 +1449,13 @@ function StagedFile({ file, onRemove }: { file: File; onRemove: () => void }) {
         <span className="block max-w-[160px] truncate">{file.name}</span>
         <span className="block font-mono text-[11px] text-ink-faint">{formatBytes(file.size)}</span>
       </span>
+      {file.type.startsWith("image/") && (
+        <ErrorBoundary fallback={null}>
+          <Suspense fallback={null}>
+            <DescribePicture file={file} onReplace={onReplace} />
+          </Suspense>
+        </ErrorBoundary>
+      )}
       <button
         onClick={onRemove}
         aria-label={`Remove ${file.name}`}

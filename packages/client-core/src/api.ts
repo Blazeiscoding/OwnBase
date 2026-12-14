@@ -33,6 +33,7 @@ import {
   type UpdateUserGroupBody,
 } from "@ownbase/protocol";
 import { ApiError, Transport, type CallArgs } from "./transport.js";
+import { descriptionOf } from "./describedPicture.js";
 import { voiceOf } from "./voiceFile.js";
 
 export { ApiError };
@@ -621,6 +622,8 @@ export class Api {
     const form = new FormData();
     const voice = voiceOf(file);
     if (voice) form.append("voice", JSON.stringify(voice));
+    const description = descriptionOf(file);
+    if (description) form.append("description", description);
     form.append("file", file, name);
     return this.http.upload(endpoints.uploadFile, { params: { id: channelId } }, form, opts);
   }

@@ -30,6 +30,8 @@ export interface FileDescription {
   name: string;
   size: number;
   mime: string;
+  /** What a picture shows, as its sender described it. */
+  description?: string;
 }
 
 /**

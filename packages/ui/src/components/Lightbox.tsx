@@ -114,7 +114,7 @@ export function LightboxView({
             <img
               key={file.id}
               src={url}
-              alt={file.name}
+              alt={file.description ?? file.name}
               onError={() => setDecodeFailed(true)}
               className="max-h-[80vh] max-w-full animate-reveal rounded-lg object-contain shadow-2xl"
             />

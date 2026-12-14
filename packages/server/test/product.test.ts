@@ -268,6 +268,7 @@ describe("self-hosted product", () => {
         END;
       `);
       db.exec(`
+        ALTER TABLE files DROP COLUMN description;
         DROP TRIGGER file_preview_removed;
         DROP INDEX idx_files_preview_of;
         ALTER TABLE files DROP COLUMN preview_of;

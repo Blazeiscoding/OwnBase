@@ -17,6 +17,7 @@ import { ApiError, type Api } from "./api.js";
 import type { Commands } from "./commands.js";
 import type { LocalLedger, LocalOutcome } from "./localWork.js";
 import { newNonce, storedPending, type OutgoingSend, type StoredPending } from "./outbox.js";
+import { descriptionOf } from "./describedPicture.js";
 import { uploadWithPreview } from "./pictureUpload.js";
 import type { PollDraft } from "./polls.js";
 import type { LocalAttachment, PendingMessage, WorkspaceState } from "./workspaceState.js";
@@ -197,12 +198,16 @@ export class Sender {
     if (this.ownPending() >= OUTBOX_LIMIT) return { kind: "refused", reason: "outbox_full" };
 
     const nonce = newNonce();
-    const attachments: LocalAttachment[] = files.map((f) => ({
-      name: f.name,
-      size: f.size,
-      mime: f.type,
-      previewUrl: f.type.startsWith("image/") ? URL.createObjectURL(f) : null,
-    }));
+    const attachments: LocalAttachment[] = files.map((f) => {
+      const description = descriptionOf(f);
+      return {
+        name: f.name,
+        size: f.size,
+        mime: f.type,
+        ...(description ? { description } : {}),
+        previewUrl: f.type.startsWith("image/") ? URL.createObjectURL(f) : null,
+      };
+    });
     const pendingMsg: PendingMessage = {
       nonce,
       channelId,
