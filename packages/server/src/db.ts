@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -1257,13 +1257,48 @@ export function addSqlFunctions(db: DatabaseSync): DatabaseSync {
   return db;
 }
 
+/** How many prepared statements one connection keeps; past it the oldest used goes. */
+export const PREPARED_STATEMENTS_KEPT = 1000;
+
+/**
+ * Keeps the statements `db.prepare` makes, by their SQL, so the same query
+ * asked again is not compiled again. The server calls `prepare` where it runs
+ * a query, nearly 500 places, and compiling one costs 7 to 13 µs; a cached
+ * one costs a lookup. Statements are only ever run whole (`all`, `get`,
+ * `run`), each of which binds afresh and resets the statement when it is
+ * done, so one statement serves every caller. SQL built with a varying number
+ * of placeholders makes a statement per length, so the oldest used are let go
+ * past `limit`. A prepare with options is not kept.
+ */
+export function cachePreparedStatements(
+  db: DatabaseSync,
+  limit = PREPARED_STATEMENTS_KEPT,
+): DatabaseSync {
+  const kept = new Map<string, StatementSync>();
+  const prepare = DatabaseSync.prototype.prepare;
+  db.prepare = function (this: DatabaseSync, sql: string, ...options: unknown[]) {
+    if (options.length > 0)
+      return (prepare as (...args: unknown[]) => StatementSync).call(this, sql, ...options);
+    let statement = kept.get(sql);
+    if (statement) {
+      kept.delete(sql);
+    } else {
+      statement = prepare.call(this, sql);
+      if (kept.size >= limit) kept.delete(kept.keys().next().value!);
+    }
+    kept.set(sql, statement);
+    return statement;
+  } as DatabaseSync["prepare"];
+  return db;
+}
+
 export function openDb(
   path: string,
   upTo = MIGRATIONS.length,
   options: OpenDbOptions = {},
 ): DatabaseSync {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-  const db = addSqlFunctions(new DatabaseSync(path));
+  const db = cachePreparedStatements(addSqlFunctions(new DatabaseSync(path)));
   db.exec("PRAGMA journal_mode = WAL");
   db.exec("PRAGMA foreign_keys = ON");
   db.exec("PRAGMA busy_timeout = 5000");
