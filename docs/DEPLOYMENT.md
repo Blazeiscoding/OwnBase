@@ -2834,6 +2834,10 @@ name or an address without `--member-notice` is refused.
 
 ## An Enterprise license
 
+No license can be issued yet, so the features in this section cannot be turned
+on in any build today, the published releases and images included: no license
+signing key has been published for the server to trust.
+
 The server is the free edition until it is given an Enterprise license, the file
 OwnBase sends:
 

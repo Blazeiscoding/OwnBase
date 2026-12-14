@@ -1,5 +1,12 @@
 # OwnBase Enterprise edition
 
+**No license key can be issued yet, so nothing here can be turned on in any
+build today.** [`src/keys.ts`](src/keys.ts) trusts no signing key, so every
+build, the published releases and images included, runs as the free edition,
+and one given a license stops with "This build of OwnBase trusts no license key
+yet." The features below work once a key is published there (see
+[Keys and licenses](#keys-and-licenses)).
+
 Everything in this directory is source-available under the
 [OwnBase Enterprise License](LICENSE), a draft for legal review, not the MIT license
 the rest of the repository is under. You may read it, change it, and run it to

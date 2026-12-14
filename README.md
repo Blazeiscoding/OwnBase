@@ -513,6 +513,12 @@ writes a workspace out in Slack's export format. See
 
 ## Enterprise edition
 
+**None of these features can be turned on yet.** No license key can be issued
+yet: this build trusts no license signing key (`TRUSTED_LICENSE_KEYS` in
+[`ee/src/keys.ts`](ee/src/keys.ts) is empty), so every build, including the
+published releases and images, runs as the free edition. What follows describes
+the code as it will work once a key is published.
+
 The code in [`ee/`](ee/README.md) adds paid features to the same server. It is
 source-available under its own license, not MIT, and the MIT core never imports
 it. The server bundle includes it. Without a license key it runs as the free
@@ -522,8 +528,7 @@ edition, flag for flag, and chat, sign-in and joining never depend on a license.
 ownbase-server --data ./data --license ./acme.license
 ```
 
-No license signing key has been published yet, so for now every build runs as
-the free edition. See [An Enterprise license](docs/DEPLOYMENT.md#an-enterprise-license).
+See [An Enterprise license](docs/DEPLOYMENT.md#an-enterprise-license).
 
 **Single sign-on.** A license with `sso` lets the owner sign people in through
 an OpenID Connect provider such as Okta, Microsoft Entra ID, Google Workspace or
