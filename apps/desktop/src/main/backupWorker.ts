@@ -8,6 +8,9 @@ import {
   verifyBackup,
 } from "@ownbase/server/backup";
 
+/** A passphrase to seal a backup with, as the server hands one over. */
+type BackupEncryption = Parameters<typeof backupWorkspace>[0]["encryption"];
+
 /**
  * Backing up, checking and restoring a workspace, off the main thread. Each
  * is one long synchronous SQLite call at heart (`VACUUM INTO`, `PRAGMA
@@ -16,7 +19,7 @@ import {
  * about two thirds of a second. One job per worker, which exits when done.
  */
 export type BackupJob =
-  | { kind: "backup"; dataDir: string; out: string }
+  | { kind: "backup"; dataDir: string; out: string; encryption?: BackupEncryption }
   | { kind: "verify"; dir: string }
   | { kind: "inventory"; dir: string }
   | { kind: "restore"; backupDir: string; dataDir: string };
@@ -26,7 +29,7 @@ export type BackupReply = { ok: true; result: unknown } | { ok: false; message: 
 async function run(job: BackupJob): Promise<unknown> {
   switch (job.kind) {
     case "backup":
-      return backupWorkspace({ dataDir: job.dataDir, out: job.out });
+      return backupWorkspace({ dataDir: job.dataDir, out: job.out, encryption: job.encryption });
     case "verify":
       return verifyBackup(job.dir);
     case "inventory":
