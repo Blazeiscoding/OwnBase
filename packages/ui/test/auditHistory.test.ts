@@ -112,6 +112,7 @@ describe("an entry, as an administrator would say it", () => {
       "workspace.icon_changed",
       "workspace.link_previews_changed",
       "workspace.gifs_changed",
+      "workspace.ai_tested",
       "workspace.emoji_adding_changed",
       "workspace.permissions_changed",
       "workspace.message_rules_changed",

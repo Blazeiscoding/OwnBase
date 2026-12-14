@@ -609,6 +609,8 @@ export type AuditAction =
   | "workspace.link_previews_changed"
   | "workspace.gifs_changed"
   | "workspace.ai_changed"
+  /** A test of the AI settings (K30): where to, and whether the saved key went; never the key. */
+  | "workspace.ai_tested"
   | "workspace.emoji_adding_changed"
   | "workspace.permissions_changed"
   | "workspace.message_rules_changed"

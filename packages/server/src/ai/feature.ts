@@ -87,6 +87,23 @@ export function registerAi(ctx: ServerContext) {
     transcriptionModel: ai.transcriptionModel,
   });
 
+  /**
+   * Whether two addresses are the same server: scheme, host and port. The
+   * kept key goes only to the server it was given for, so changing the
+   * address cannot send it somewhere else.
+   */
+  const sameServer = (a: string | null, b: string | null): boolean => {
+    const readA = a ? readModelAddress(a) : null;
+    const readB = b ? readModelAddress(b) : null;
+    return (
+      !!readA &&
+      !!readB &&
+      "url" in readA &&
+      "url" in readB &&
+      readA.url.origin === readB.url.origin
+    );
+  };
+
   const connectionOf = (ai: StoredAi): ModelConnection => ({
     address: ai.address!,
     model: ai.model,
@@ -155,6 +172,12 @@ export function registerAi(ctx: ServerContext) {
     }
     const keyChanged = body.key !== undefined;
     const key = body.key === undefined ? before.key : body.key || null;
+    if (!keyChanged && key && address && !sameServer(address, before.address))
+      throw new HttpError(
+        400,
+        "ai_setup_incomplete",
+        `The saved key is for ${before.address ? modelHost(before.address) : "another server"}. Enter the key for ${modelHost(address)}, or remove the saved key.`,
+      );
     if (body.enabled && !address)
       throw new HttpError(
         400,
@@ -221,7 +244,18 @@ export function registerAi(ctx: ServerContext) {
       };
     const read = readModelAddress(body.address);
     if ("problem" in read) return { ok: false, problem: read.problem };
-    const key = body.key || stored().key;
+    const kept = stored();
+    // The kept key only for the server it was given for.
+    const savedKey = !body.key && !!kept.key && sameServer(body.address, kept.address);
+    const key = body.key || (savedKey ? kept.key : null);
+    store.audit.record({
+      actorId: me.id,
+      action: "workspace.ai_tested",
+      targetType: "workspace",
+      targetId: null,
+      // Never the key itself: only whether the saved one went.
+      details: { host: modelHost(body.address), model: body.model, savedKey },
+    });
     try {
       const reply = await askModel({ address: body.address, model: body.model, key }, TEST_TURNS, {
         maxTokens: TEST_TOKENS,
