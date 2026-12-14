@@ -227,8 +227,12 @@ curl -fsSLO https://raw.githubusercontent.com/Blazeiscoding/OwnBase/main/docker/
 docker compose up -d
 ```
 
-It names the workspace and makes it invite-only, restarts the server, and drops
-its privileges. `OWNBASE_VERSION=0.2.0-alpha.5` in the environment or a `.env`
+It names the workspace and makes it invite-only, restarts the server, drops its
+privileges, keeps the container's own files read-only, and takes a backup every
+day into a second volume. It publishes the server on this machine only, at
+`http://localhost:8543`, for a reverse proxy in front of it. To reach it from
+other machines without one, on a LAN for instance, change its `ports` line to
+`"8543:8543"`. `OWNBASE_VERSION=0.2.0-alpha.5` in the environment or a `.env`
 file beside it pins a release. To build the image from source instead, from a clone:
 
 ```sh

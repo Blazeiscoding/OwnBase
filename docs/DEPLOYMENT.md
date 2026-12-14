@@ -540,6 +540,15 @@ curl -fsSLO https://raw.githubusercontent.com/Blazeiscoding/OwnBase/main/docker/
 docker compose up -d
 ```
 
+The compose file publishes the port on `127.0.0.1` only, so the server is at
+`http://localhost:8543` on that machine and nowhere else until a reverse proxy
+on the machine serves it (see [Behind a reverse proxy](#behind-a-reverse-proxy));
+its comments show the command for `--public-url` and `--trust-proxy` there. To
+reach it from other machines with no proxy, change its `ports` line to
+`"8543:8543"`. It also runs the container read-only apart from its two volumes
+and a small `/tmp`, caps its memory at 1 GB and its processes at 256, and keeps
+at most five log files of 10 MB. Commented lines show the settings for email and
+a storage limit.
 `OWNBASE_VERSION` in the environment or a `.env` beside the file pins a release.
 To build from source, run `docker compose -f docker/docker-compose.yml up -d --build`
 from a clone.
