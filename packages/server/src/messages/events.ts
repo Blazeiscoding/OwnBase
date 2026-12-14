@@ -84,9 +84,10 @@ export const messageDurable = {
   "message.deleted": {
     channel: (event) => event.channelId,
     message: (event) => event.messageId,
+    // Mentions it made are recounted by `MessageStore.delete`, which reads
+    // whom it named before the rows go.
     effects(event, _seq, store) {
       store.reminders.dropForMessage(event.messageId);
-      store.outbox.mentionsIn(event.channelId);
     },
     app: {
       actor: () => null,
@@ -98,10 +99,10 @@ export const messageDurable = {
       }),
     },
   },
+  // A removed mention no longer counts: `MessageStore.purgeBefore` recounts
+  // whom what went named, read before the rows go.
   "history.removed": {
     channel: (event) => event.channelId,
-    // A removed mention no longer counts.
-    effects: (event, _seq, store) => store.outbox.mentionsIn(event.channelId),
   },
   "reaction.added": {
     channel: (event) => event.channelId,

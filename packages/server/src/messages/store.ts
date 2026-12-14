@@ -17,7 +17,7 @@ import {
   replyExcerpt,
   userMentionsIn,
 } from "@ownbase/protocol";
-import type { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { shape, type RowOf } from "../core/rows.js";
 import { IN_CHANNEL_TIMELINE } from "../core/sqlRules.js";
 import { FILE_META_COLUMNS, fileMetaRow, PREVIEW_JOIN, toFileMeta } from "../files/store.js";
@@ -87,6 +87,7 @@ const shownPreviewRow = previewRow
 const previewOwnerRow = shape({ message_id: "text", channel_id: "text", user_id: "text" });
 // Read only where `image IS NOT NULL`, and written with its type.
 const previewImageRow = shape({ image: "bytes", image_type: "text" });
+const mentionRow = shape({ channel_id: "text", user_id: "text" });
 
 /**
  * Buttons come back out of one JSON column. A row written by a future version,
@@ -445,7 +446,28 @@ export class MessageStore {
     return message;
   }
 
+  /**
+   * Recounts, once the change is out, the mentions of whoever the messages
+   * `where` selects named: those people, or everyone in a conversation where
+   * one named the whole room. Read before the rows go; a message naming
+   * nobody, as most do, recounts nobody.
+   */
+  private recountNamed(where: string, ...params: SQLInputValue[]): void {
+    const rows = mentionRow.all(
+      this.db.prepare(
+        `SELECT DISTINCT channel_id, user_id FROM message_mentions WHERE message_id IN ${where}`,
+      ),
+      ...params,
+    );
+    const rooms = new Set(rows.filter((r) => r.user_id === "!").map((r) => r.channel_id));
+    for (const channelId of rooms) this.store.outbox.mentionsIn(channelId);
+    this.store.outbox.mentions(
+      rows.filter((r) => r.user_id !== "!" && !rooms.has(r.channel_id)).map((r) => r.user_id),
+    );
+  }
+
   delete(id: ID): void {
+    this.recountNamed("(?)", id);
     // Soft-delete, and blank the text so it drops out of the FTS index.
     this.db
       .prepare(
@@ -669,6 +691,7 @@ export class MessageStore {
         )
         .map((r) => r.id);
 
+      this.recountNamed(doomed);
       // A send's key outlives its message, so an app still holding the send
       // is refused rather than posting it again. Who, which key and when only.
       this.db.exec(
