@@ -28,6 +28,12 @@ ENV GITHUB_SHA=${GITHUB_SHA}
 RUN pnpm --filter @ownbase/web build && pnpm --filter ownbase-server build
 
 FROM node:24-alpine
+# The server is one bundled file that needs only node. npm, npx and corepack
+# come with the base image, run nothing here, and carry their own
+# dependencies, such as tar, whose advisories the weekly image scan would
+# otherwise report against OwnBase.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 RUN addgroup -S ownbase && adduser -S ownbase -G ownbase
 # /backups is where the compose file's backups volume goes (--backup-dir). A
 # named volume takes the owner of the folder it is mounted on the first time,
