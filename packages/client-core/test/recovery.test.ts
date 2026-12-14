@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LOCAL_WORK } from "../src/workspace.js";
+import { LOCAL_WORK, reconnectWait } from "../src/workspace.js";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { SEND_RETRY_WINDOW_MS } from "@ownbase/protocol";
 import { Api, ApiError, OUTBOX_LIMIT, WorkspaceClient } from "../src/index.js";
@@ -463,6 +463,27 @@ describe("reconnecting more than once", () => {
     // what was already applied would show one of them twice.
     expect(texts.filter((t) => t.startsWith("round "))).toEqual(sent);
     expect(client.state.lastSeq).toBe(server.store.currentSeq());
+  });
+});
+
+describe("the wait before connecting again", () => {
+  it("is anywhere from a moment to the backoff, so clients do not all come back at once", () => {
+    // Full jitter: what one client waits says nothing about the next.
+    expect(reconnectWait(1000, () => 0)).toBe(250);
+    expect(reconnectWait(1000, () => 0.5)).toBe(625);
+    expect(reconnectWait(1000, () => 0.9999)).toBeLessThanOrEqual(1000);
+    expect(reconnectWait(30_000, () => 0.9999)).toBeGreaterThan(29_000);
+    expect(reconnectWait(30_000, () => 0.9999)).toBeLessThanOrEqual(30_000);
+  });
+
+  it("can be shorter than the backoff after a dropped connection", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const droppedAt = Date.now();
+    net.drop(memberToken);
+    await expect.poll(() => client.state.status).toBe("reconnecting");
+    await expect.poll(() => client.state.status, { interval: 10 }).toBe("online");
+    // The first backoff is a second; with no jitter it was always the full second.
+    expect(Date.now() - droppedAt).toBeLessThan(900);
   });
 });
 
