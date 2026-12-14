@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=a6859385ae" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=a1c2d86522" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -102,6 +102,7 @@
                   <li><a href="/hosting/voice-and-huddles">Voice and huddles</a></li>
                   <li><a href="/hosting/attachment-storage">Attachment storage</a></li>
                   <li><a href="/hosting/email">Email</a></li>
+                  <li><a href="/hosting/ai">AI</a></li>
                   <li><a href="/hosting/link-previews">Link previews</a></li>
                   <li><a href="/hosting/notifications-while-the-browser-is-closed">Notifications while the browser is closed</a></li>
                 </ul>
@@ -255,8 +256,8 @@ WantedBy=multi-user.target</code></pre>
 <code>/var/lib/ownbase/backups</code> (see <a href="/hosting/backups-restore-updates#backups-on-a-schedule">Backups on a schedule</a>).
 The server listens on <code>127.0.0.1</code> only, for a reverse proxy on the same machine,
 so <code>--trust-proxy</code> is safe: nothing else can reach it to forge the proxy&#39;s
-headers. The Caddy configuration in <a href="/hosting/docker-and-vps#docker-and-vps">Docker and VPS</a> works as it
-is. The lines after <code>UMask</code> take away what a chat server never needs: reading
+headers. The Caddy configuration in <a href="/hosting/behind-a-reverse-proxy#behind-a-reverse-proxy">Behind a reverse proxy</a>
+works as it is. The lines after <code>UMask</code> take away what a chat server never needs: reading
 other users&#39; files, changing the kernel&#39;s settings, gaining privileges, and the
 system calls ordinary services do not make. <code>systemd-analyze security ownbase</code>
 rates the result and lists each setting it checked.</p>

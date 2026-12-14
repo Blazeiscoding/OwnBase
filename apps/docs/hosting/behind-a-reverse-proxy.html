@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=a6859385ae" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=a1c2d86522" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -102,6 +102,7 @@
                   <li><a href="/hosting/voice-and-huddles">Voice and huddles</a></li>
                   <li><a href="/hosting/attachment-storage">Attachment storage</a></li>
                   <li><a href="/hosting/email">Email</a></li>
+                  <li><a href="/hosting/ai">AI</a></li>
                   <li><a href="/hosting/link-previews">Link previews</a></li>
                   <li><a href="/hosting/notifications-while-the-browser-is-closed">Notifications while the browser is closed</a></li>
                 </ul>
@@ -176,6 +177,20 @@ writes the <code>X-Forwarded-*</code> headers and nothing can reach the server d
 anyone can send those headers, and without a proxy to vouch for them a forged one
 would decide where an app&#39;s reply and its token went. With neither set, the server
 uses the address the connection arrived on, which no header can change.</p>
+<p>With Caddy on the same machine, start the server on loopback with both flags:</p>
+<pre tabindex="0"><code class="language-sh">ownbase-server --data /var/lib/ownbase/data --host 127.0.0.1 \
+  --public-url https://chat.example.org --trust-proxy</code></pre>
+<pre tabindex="0"><code class="language-caddyfile">chat.example.org {
+    reverse_proxy 127.0.0.1:8543
+}</code></pre>
+<p>Caddy fetches the certificate, forwards WebSocket upgrades on its own and writes
+<code>X-Forwarded-For</code>, which <code>--trust-proxy</code> then lets the server read, so the
+<a href="/hosting/request-limits#request-limits">request limits</a> count each person&#39;s own address instead of the
+proxy&#39;s. The server believes that header only from a connection that arrives on
+loopback. In Docker the proxy&#39;s requests reach the container from Docker&#39;s own
+network instead, so there <code>--trust-proxy</code> changes nothing: set <code>--public-url</code>
+alone, as the compose file&#39;s comments show, and the two limits keyed on an
+address, sign-in attempts and opening a socket, are shared by every caller.</p>
 <p>The browser client is sent already compressed. The build writes a Brotli and a
 gzip copy of each script and stylesheet, and the server sends the one the browser
 accepts, with <code>Vary: Accept-Encoding</code>. Files under <code>/assets/</code> are named by their

@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=a6859385ae" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=a1c2d86522" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -102,6 +102,7 @@
                   <li><a href="/hosting/voice-and-huddles">Voice and huddles</a></li>
                   <li><a href="/hosting/attachment-storage">Attachment storage</a></li>
                   <li><a href="/hosting/email">Email</a></li>
+                  <li><a href="/hosting/ai">AI</a></li>
                   <li><a href="/hosting/link-previews">Link previews</a></li>
                   <li><a href="/hosting/notifications-while-the-browser-is-closed">Notifications while the browser is closed</a></li>
                 </ul>
@@ -199,8 +200,13 @@ restoring a real workspace, ask people to look at their signed-in devices and
 end any they had already ended.
 Settings given on the command line or in the environment are not in a backup:
 <code>--public-url</code>, <code>--retention-days</code>, <code>--storage-limit-mb</code>, <code>--allow-private-hooks</code>,
-<code>--trust-proxy</code>, <code>OWNBASE_ICE_SERVERS</code>, and any proxy or certificate in front
-of the server. Note them where you keep the backup.</p>
+<code>--trust-proxy</code>, <code>OWNBASE_ICE_SERVERS</code> and the call relay&#39;s settings, the mail
+account and sender (<code>OWNBASE_SMTP_URL</code> and <code>OWNBASE_MAIL_FROM</code>, or <code>--smtp-url</code>
+and <code>--mail-from</code>), the Enterprise license (<code>--license</code>, <code>OWNBASE_LICENSE_FILE</code>
+or <code>OWNBASE_LICENSE</code>), and any proxy or certificate in front of the server.
+Note them where you keep the backup. Settings made in the app are in the
+database, so a backup holds them, secrets included: the AI settings with the
+model&#39;s key, and the GIF provider&#39;s key. Keep backups as safe as the server.</p>
 <p><code>restore</code> verifies the backup, stages and re-verifies it beside the target, and only then swaps
 it in; the previous data directory is renamed to <code>data.superseded-&lt;timestamp&gt;</code>
 rather than deleted. Stop the server before restoring: a restore, like <code>recover</code>,
@@ -380,9 +386,8 @@ both go in the administrative record.</p>
 <p>The copy holds every message, file and account, the secrets apps use, and the
 sign-ins in use when it was made. Keep it as safe as the server. It is not
 encrypted, even when a backup passphrase is set.</p>
-<p>Store backups away from the host, encrypted (see &quot;Encrypted backups&quot;). For Docker, run the same commands
-inside the container against the mounted volume, or set <code>OWNBASE_BACKUP_DIR</code> to a
-second volume.</p>
+<p>Store backups away from the host, encrypted (see &quot;Encrypted backups&quot;). For Docker, see
+<a href="/hosting/docker-and-vps#updating-and-backing-up-with-docker">Updating and backing up with Docker</a>.</p>
 <p>Before upgrading, take a backup. Rebuild and restart with Compose; SQLite migrations
 run automatically. To roll back a schema change, restore the matching backup and
 previous application version together — the server refuses to open a database
@@ -421,22 +426,27 @@ messages and 5 seconds for a million on a desktop PC. From v58 the index is kept
 up to date by a function the server adds to its own database connection, so the
 <code>sqlite3</code> shell can read messages but cannot change their words or add new ones.</p>
 <h2 id="updating-the-desktop-app">Updating the desktop app<a class="doc-anchor" href="#updating-the-desktop-app" aria-label="Link to Updating the desktop app">#</a></h2>
-<p>The Windows app from a release updates itself from <code>dl.ownbase.site</code>, the
-Release workflow&#39;s copy of each release on Cloudflare R2, not from GitHub. It
-reads <code>https://dl.ownbase.site/latest.json</code>, which the workflow writes only
+<p>The Windows app and the Linux AppImage from a release update themselves from
+<code>dl.ownbase.site</code>, the Release workflow&#39;s copy of each release on Cloudflare R2,
+not from GitHub. Each reads <code>https://dl.ownbase.site/latest.json</code>, which the
+workflow writes only
 after every file of a release is there, and takes the release it names when
 that is newer. It looks when it starts and every four hours after, downloads in
 the background, and installs when you restart or quit, never during a call. It
-checks the download against the SHA-512 in that release&#39;s <code>latest.yml</code>. When
+checks the download against the SHA-512 in that release&#39;s <code>latest.yml</code>, or
+<code>latest-linux.yml</code> for the AppImage, which replaces its own file. When
 <code>dl.ownbase.site</code> cannot be reached there is no update that time; the app tries
 again a few hours later. Builds released before 15 November 2026 still look on
 GitHub, so they take one last update from there (or install from ownbase.site),
-and update from R2 after that. The Mac app, signed ad hoc, only says a new release is out,
-from the same <code>latest.json</code>, and links to the download. With <strong>Update
+and update from R2 after that. The Mac app, signed ad hoc, and the <code>.deb</code>, which
+belongs to the system&#39;s package tools, only say a new release is out, from the
+same <code>latest.json</code>, and link to the download. With <strong>Update
 automatically</strong> off, under Account settings → Updates, the app looks only when
 you ask it to. Builds made anywhere but the Release workflow never look.
-<code>updates.log</code> in the app&#39;s data folder (<code>%APPDATA%\OwnBase</code> on Windows) says
-which version updated to which, and why one could not.</p>
+<code>updates.log</code> in the app&#39;s data folder (<code>%APPDATA%\OwnBase</code> on Windows,
+<code>~/.config/OwnBase</code> on Linux, or <code>$XDG_CONFIG_HOME/OwnBase</code> where that is set,
+and <code>~/Library/Application Support/OwnBase</code> on a Mac) says which version updated
+to which, and why one could not.</p>
         </article>
         <nav class="docs-pager" aria-label="Pages"><a class="docs-prev" href="/hosting/notifications-while-the-browser-is-closed"><span>Previous</span>Notifications while the browser is closed</a><a class="docs-next" href="/hosting/moving-in-from-slack"><span>Next</span>Moving in from Slack</a></nav>
         <p class="docs-edit"><a href="https://github.com/Blazeiscoding/OwnBase/edit/main/docs/DEPLOYMENT.md"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>Edit this page on GitHub</a></p>

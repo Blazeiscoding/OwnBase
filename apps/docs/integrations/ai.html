@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=a6859385ae" data-guide="integrations">
+  <body class="docs-body" data-search="/search.json?v=a1c2d86522" data-guide="integrations">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -193,10 +193,13 @@ times in a row, then about twice a minute, and is told plainly when to try
 again. The server logs that a request failed and why, never what was asked or
 answered.</p>
 <p>The key stays on the server: settings show only <strong>Saved</strong>, with <strong>Replace</strong> and
-<strong>Remove</strong>, and no client is ever sent it. Members are told only which features
-are on, never the address or model. The audit log records each change of AI
-settings, with the model and its host and whether the key changed, never the
-key.</p>
+<strong>Remove</strong>, and no client is ever sent it. It goes only to the server it was
+given for (the same scheme, host and port): <strong>Test</strong> at another address sends no
+key unless one is typed, and saving another server&#39;s address asks for its key,
+or for the saved one to be removed. Members are told only which features are
+on, never the address or model. The audit log records each change of AI
+settings, with the model and its host and whether the key changed, and each
+test, with its host and whether the saved key went, never the key.</p>
 <h2 id="call-notes">Call notes<a class="doc-anchor" href="#call-notes" aria-label="Link to Call notes">#</a></h2>
 <p>With a <strong>Transcription address</strong> and <strong>Transcription model</strong> in <strong>Workspace
 settings → AI</strong>, anyone in a call can choose <strong>Take notes</strong> in the call&#39;s <strong>More

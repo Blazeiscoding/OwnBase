@@ -30,10 +30,11 @@
   <url><loc>https://docs.ownbase.site/admin/workspace-settings</loc></url>
   <url><loc>https://docs.ownbase.site/admin/welcome-message-and-getting-started</loc></url>
   <url><loc>https://docs.ownbase.site/admin/groups-and-custom-emoji</loc></url>
+  <url><loc>https://docs.ownbase.site/admin/history-copies-and-backups</loc></url>
   <url><loc>https://docs.ownbase.site/admin/gifs</loc></url>
+  <url><loc>https://docs.ownbase.site/admin/ai</loc></url>
   <url><loc>https://docs.ownbase.site/admin/shared-channels</loc></url>
   <url><loc>https://docs.ownbase.site/admin/apps-and-integrations</loc></url>
-  <url><loc>https://docs.ownbase.site/admin/history-copies-and-backups</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/windows-and-lan</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/temporary-internet-sharing-with-cloudflare-tunnel</loc></url>
@@ -44,6 +45,7 @@
   <url><loc>https://docs.ownbase.site/hosting/voice-and-huddles</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/attachment-storage</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/email</loc></url>
+  <url><loc>https://docs.ownbase.site/hosting/ai</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/link-previews</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/notifications-while-the-browser-is-closed</loc></url>
   <url><loc>https://docs.ownbase.site/hosting/backups-restore-updates</loc></url>

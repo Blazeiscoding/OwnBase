@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=a6859385ae" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=a1c2d86522" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -102,6 +102,7 @@
                   <li><a href="/hosting/voice-and-huddles">Voice and huddles</a></li>
                   <li><a href="/hosting/attachment-storage">Attachment storage</a></li>
                   <li><a href="/hosting/email">Email</a></li>
+                  <li><a href="/hosting/ai">AI</a></li>
                   <li><a href="/hosting/link-previews">Link previews</a></li>
                   <li><a href="/hosting/notifications-while-the-browser-is-closed">Notifications while the browser is closed</a></li>
                 </ul>
@@ -162,6 +163,7 @@
       <aside class="docs-toc" aria-label="On this page">
         <p class="docs-toc-title">On this page</p>
         <ul>
+          <li class="toc-3"><a href="#updating-and-backing-up-with-docker">Updating and backing up with Docker</a></li>
           <li class="toc-3"><a href="#reading-the-workspace-status">Reading the workspace status</a></li>
           <li class="toc-3"><a href="#metrics-for-prometheus">Metrics for Prometheus</a></li>
           <li class="toc-3"><a href="#an-hour-of-steady-use">An hour of steady use</a></li>
@@ -186,7 +188,16 @@ Run it with no clone:</p>
 it invite-only, restarts the server and drops its privileges, fetch it on its own:</p>
 <pre tabindex="0"><code class="language-sh">curl -fsSLO https://raw.githubusercontent.com/Blazeiscoding/OwnBase/main/docker/docker-compose.yml
 docker compose up -d</code></pre>
-<p><code>OWNBASE_VERSION</code> in the environment or a <code>.env</code> beside the file pins a release.
+<p>The compose file publishes the port on <code>127.0.0.1</code> only, so the server is at
+<code>http://localhost:8543</code> on that machine and nowhere else until a reverse proxy
+on the machine serves it (see <a href="/hosting/behind-a-reverse-proxy#behind-a-reverse-proxy">Behind a reverse proxy</a>);
+its comments show the command with <code>--public-url</code> for that. To
+reach it from other machines with no proxy, change its <code>ports</code> line to
+<code>&quot;8543:8543&quot;</code>. It also runs the container read-only apart from its two volumes
+and a small <code>/tmp</code>, caps its memory at 1 GB and its processes at 256, and keeps
+at most five log files of 10 MB. Commented lines show the settings for email and
+a storage limit.
+<code>OWNBASE_VERSION</code> in the environment or a <code>.env</code> beside the file pins a release.
 To build from source, run <code>docker compose -f docker/docker-compose.yml up -d --build</code>
 from a clone.
 Data lives in a named volume at <code>/data</code>; the server runs as a non-root user.
@@ -219,6 +230,49 @@ cached for a year, since a name added again gets a new id. An animated picture
 plays as its file says, also when the device asks for reduced motion.
 <code>GET /api/health</code> checks the process and database. Docker&#39;s health status reports
 failures; the restart policy restarts exited processes, not merely unhealthy ones.</p>
+<h2 id="updating-and-backing-up-with-docker">Updating and backing up with Docker<a class="doc-anchor" href="#updating-and-backing-up-with-docker" aria-label="Link to Updating and backing up with Docker">#</a></h2>
+<p>The compose file mounts a second volume, <code>ownbase-backups</code>, at <code>/backups</code> and
+passes <code>--backup-dir /backups</code>, so the server takes a verified backup there
+every 24 hours and keeps the newest 7 (see
+<a href="/hosting/backups-restore-updates#backups-on-a-schedule">Backups on a schedule</a>). The owner&#39;s <strong>Download a
+copy</strong> is made there too. Each backup holds every attachment, so give that
+volume room for several copies of the workspace, or change <code>--backup-keep</code>.
+With <code>docker run</code>, add <code>-v ownbase-backups:/backups</code> and <code>--backup-dir /backups</code>
+to the command to do the same.</p>
+<p>To take one yourself, for instance before an update, run the server&#39;s own
+command inside the running container. The image keeps the server in <code>/app</code> as
+<code>ownbase-server.js</code>, and its data in <code>/data</code>:</p>
+<pre tabindex="0"><code class="language-sh">docker compose exec ownbase node ownbase-server.js backup --data /data --out /backups/before-update
+docker compose exec ownbase node ownbase-server.js verify-backup --from /backups/before-update</code></pre>
+<p><code>--out</code> must be a new folder. If an attachment is deleted while it copies, the
+backup fails rather than leave it out; run it again. To keep a copy off the
+machine, copy it out of the volume: <code>docker compose cp ownbase:/backups/before-update ./before-update</code>.</p>
+<p>To update to the newest release, or to the one <code>OWNBASE_VERSION</code> names:</p>
+<pre tabindex="0"><code class="language-sh">docker compose pull
+docker compose up -d</code></pre>
+<p><code>up -d</code> replaces the container and keeps both volumes. A release that changes
+the database&#39;s layout upgrades it on the first start, after copying the
+database into <code>pre-upgrade/</code> in the data volume (see
+<a href="/hosting/backups-restore-updates#backups-restore-updates">Backups, restore, updates</a>). To go back to an older
+release afterwards, restore the backup taken before the update and pin that
+release.</p>
+<p>To restore, stop the server and run <code>restore</code> in a one-off container with the
+same volumes. <code>restore</code> swaps folders beside the one it replaces, and <code>/data</code> is
+the volume itself, so restore into a folder in the backups volume and then move
+it in, keeping the workspace it replaces:</p>
+<pre tabindex="0"><code class="language-sh">docker compose stop ownbase
+docker compose run --rm --entrypoint sh ownbase -c &#39;
+  node ownbase-server.js restore --from /backups/before-update --data /backups/restored &amp;&amp;
+  mkdir /backups/replaced &amp;&amp;
+  find /data -mindepth 1 -maxdepth 1 -exec mv {} /backups/replaced/ \; &amp;&amp;
+  find /backups/restored -mindepth 1 -maxdepth 1 -exec mv {} /data/ \; &amp;&amp;
+  rmdir /backups/restored&#39;
+docker compose start ownbase</code></pre>
+<p><code>--from</code> also takes a scheduled backup&#39;s folder, such as
+<code>/backups/backup-2026-10-25T03-00-00Z</code>, or a downloaded copy&#39;s <code>.zip</code> copied
+into the volume with <code>docker compose cp</code>. The workspace it replaced stays in
+<code>/backups/replaced</code> until you remove it. Never run <code>docker compose down -v</code>
+on a real workspace: <code>-v</code> deletes both volumes.</p>
 <p><code>GET /api/admin/status</code>, signed in as the owner or an admin, says whether the
 server is keeping up: schema version, uptime, the database and its log on disk,
 attachment storage against its limit, free disk space, waiting and failed app
@@ -403,11 +457,8 @@ necessary. The supplied Compose configuration then requires invitations for new
 accounts. Place an HTTPS reverse proxy in front and set <code>--public-url</code> in the
 service&#39;s command, e.g. <code>https://chat.example.org</code>. WebSocket upgrades must be
 forwarded. For an internet deployment, bind the published chat port to localhost
-when the reverse proxy runs on the host.</p>
-<p>Example Caddy configuration on that host:</p>
-<pre tabindex="0"><code class="language-caddyfile">chat.example.org {
-    reverse_proxy 127.0.0.1:8543
-}</code></pre>
+when the reverse proxy runs on the host. The Caddy configuration in
+<a href="/hosting/behind-a-reverse-proxy#behind-a-reverse-proxy">Behind a reverse proxy</a> works as it is.</p>
         </article>
         <nav class="docs-pager" aria-label="Pages"><a class="docs-prev" href="/hosting/temporary-internet-sharing-with-cloudflare-tunnel"><span>Previous</span>Temporary internet sharing with Cloudflare Tunnel</a><a class="docs-next" href="/hosting/a-linux-server-with-systemd"><span>Next</span>A Linux server with systemd</a></nav>
         <p class="docs-edit"><a href="https://github.com/Blazeiscoding/OwnBase/edit/main/docs/DEPLOYMENT.md"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>Edit this page on GitHub</a></p>
