@@ -52,18 +52,19 @@ const SLOW_READER_BYTES = 2 * 1024 * 1024;
  * names and ids, about 530 kB for a workspace of 2,000 people and 23 kB
  * compressed. Smaller frames, typing and most events, go as they are, since
  * compressing each costs more than it saves. Each frame is compressed alone
- * (no context takeover either way), and the window is small, which on that
- * snapshot compresses as well as the largest: a socket keeps about 24 kB of
- * compression state, not 256 kB, and the fastest level keeps the snapshot's
- * cost to about a millisecond. maxPayload still bounds a client's frame
- * after inflating.
+ * (no context takeover either way), and the server's window is small, which
+ * on that snapshot compresses as well as the largest: a socket keeps about
+ * 24 kB of compression state, not 256 kB, and the fastest level keeps the
+ * snapshot's cost to about a millisecond. The client's window is left to the
+ * client: Firefox offers compression without saying it can use a smaller
+ * one, and asking for one anyway would refuse its connection. maxPayload
+ * still bounds a client's frame after inflating.
  */
 const SOCKET_DEFLATE = {
   threshold: 16 * 1024,
   serverNoContextTakeover: true,
   clientNoContextTakeover: true,
   serverMaxWindowBits: 11,
-  clientMaxWindowBits: 11,
   zlibDeflateOptions: { level: 1, memLevel: 5 },
 } as const;
 

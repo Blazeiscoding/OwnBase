@@ -1,3 +1,4 @@
+import { request } from "node:http";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
@@ -76,5 +77,40 @@ describe("socket compression", () => {
     expect(ws.extensions).toBe("");
     const size = Buffer.byteLength(snapshot.text);
     expect(received.bytesRead).toBeGreaterThan(size);
+  });
+
+  // Firefox offers compression with no parameters, Chrome says it can use a
+  // smaller window: each must still connect, and get compression.
+  it.each([
+    ["Firefox", "permessage-deflate"],
+    ["Chrome", "permessage-deflate; client_max_window_bits"],
+  ])("accepts the offer %s makes", async (_browser, offer) => {
+    const accepted = await new Promise<{ status: number; extensions: string | undefined }>(
+      (resolve, reject) => {
+        const req = request(`${base}/ws`, {
+          headers: {
+            connection: "Upgrade",
+            upgrade: "websocket",
+            "sec-websocket-version": "13",
+            "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+            "sec-websocket-extensions": offer,
+          },
+        });
+        req.on("upgrade", (response, socket) => {
+          socket.destroy();
+          resolve({
+            status: response.statusCode!,
+            extensions: response.headers["sec-websocket-extensions"],
+          });
+        });
+        req.on("response", (response) =>
+          resolve({ status: response.statusCode!, extensions: undefined }),
+        );
+        req.on("error", reject);
+        req.end();
+      },
+    );
+    expect(accepted.status).toBe(101);
+    expect(accepted.extensions).toMatch(/^permessage-deflate/);
   });
 });
