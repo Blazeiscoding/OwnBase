@@ -350,12 +350,70 @@ export class Sender {
    * one whose files this window no longer holds would go without them.
    */
   retryLostSends(): void {
-    for (const p of this.state.pending) {
-      if (!p.failed || p.refused) continue;
+    const lost = this.state.pending.filter((p) => {
+      if (!p.failed || p.refused) return false;
       const files = this.retryFiles.get(p.nonce) ?? [];
-      if (p.attachments.length > 0 && files.length !== p.attachments.length) continue;
-      this.retrySend(p.nonce);
+      return p.attachments.length === 0 || files.length === p.attachments.length;
+    });
+    this.sendInOrder(lost, (p) => this.resend(p.nonce));
+  }
+
+  /** Per conversation, the end of its line of sends going again. */
+  private sendLines = new Map<ID, Promise<void>>();
+  /** Sends waiting in a line or going now, so none joins one twice. */
+  private inLine = new Set<string>();
+
+  /**
+   * Sends these one conversation at a time, in the order they were written,
+   * each waiting for the answer to the one before, so they arrive in that
+   * order. Conversations go side by side. One the server refuses does not
+   * hold up those after it; one turned away for coming too fast does, as
+   * `resendRateLimited` has them wait with it.
+   */
+  private sendInOrder(sends: PendingMessage[], go: (p: PendingMessage) => Promise<void>): void {
+    const lines = new Map<ID, PendingMessage[]>();
+    for (const p of [...sends].sort((a, b) => a.createdAt - b.createdAt)) {
+      if (this.inLine.has(p.nonce)) continue;
+      this.inLine.add(p.nonce);
+      lines.set(p.channelId, [...(lines.get(p.channelId) ?? []), p]);
     }
+    for (const [channelId, line] of lines) {
+      const run = () => this.sendLine(line, go);
+      const before = this.sendLines.get(channelId) ?? Promise.resolve();
+      const done = before.then(run, run).finally(() => {
+        for (const p of line) this.inLine.delete(p.nonce);
+        if (this.sendLines.get(channelId) === done) this.sendLines.delete(channelId);
+      });
+      this.sendLines.set(channelId, done);
+    }
+  }
+
+  private async sendLine(
+    line: PendingMessage[],
+    go: (p: PendingMessage) => Promise<void>,
+  ): Promise<void> {
+    for (const p of line) {
+      if (this.stopped) return;
+      if (this.rateLimitTimer) {
+        this.waitWithRateLimited(p);
+        continue;
+      }
+      await go(p);
+      this.inLine.delete(p.nonce);
+    }
+  }
+
+  /** Holds a send in line behind one turned away for coming too fast. */
+  private waitWithRateLimited(p: PendingMessage): void {
+    const now = this.state.pending.find((x) => x.nonce === p.nonce);
+    if (!now || now.refused) return;
+    if (!now.failed) {
+      // Going already, after its author's Retry.
+      if (p.failed) return;
+      // Put back after a restart and not tried yet: it says why it waits.
+      this.failPending(p.nonce, sendFailureReason(new ApiError(429, "too_many_requests")));
+    }
+    this.rateLimited.add(p.nonce);
   }
 
   retrySend(nonce: string): void {
@@ -436,10 +494,10 @@ export class Sender {
       });
     if (restored.length === 0) return;
     this.store.setState((s) => ({ pending: [...s.pending, ...restored] }));
-    for (const entry of restored) {
-      if (entry.failed) continue;
-      void this.deliver(entry, []);
-    }
+    this.sendInOrder(
+      restored.filter((entry) => !entry.failed),
+      (entry) => this.deliver(entry, []),
+    );
   }
 
   discardSend(nonce: string): void {

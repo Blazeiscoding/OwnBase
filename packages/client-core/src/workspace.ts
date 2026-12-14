@@ -86,6 +86,18 @@ const TYPING_SHOWN_FOR_MS = 5000;
 const TYPING_SAY_EVERY_MS = 3000;
 /** The longest a reconnect replay holds the store's listeners back. */
 const REPLAY_HOLD_MS = 1000;
+/** The shortest wait before connecting again. */
+const RECONNECT_FLOOR_MS = 250;
+
+/**
+ * How long to wait before connecting again: anywhere from a moment to the
+ * backoff `cap`. Every client behind one address loses its server at the same
+ * moment when it restarts, and without this they would all come back in the
+ * same instant, then again, on the same steps of the backoff.
+ */
+export function reconnectWait(cap: number, random: () => number = Math.random): number {
+  return RECONNECT_FLOOR_MS + Math.floor(random() * Math.max(cap - RECONNECT_FLOOR_MS, 0));
+}
 
 /**
  * A live connection to one workspace server: typed REST + resilient WebSocket
@@ -336,7 +348,7 @@ export class WorkspaceClient {
       this.reconnectTimer = setTimeout(() => {
         this.reconnectDelay = Math.min(this.reconnectDelay * 2, 30_000);
         this.openSocket(this.resumeSeq());
-      }, this.reconnectDelay);
+      }, reconnectWait(this.reconnectDelay));
     };
 
     ws.onerror = () => ws.close();
