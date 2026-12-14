@@ -55,9 +55,9 @@ export class BackgroundWork {
     contain(work, (err) => this.log.error({ err }, `could not ${what} after a commit`));
   }
 
-  /** One step of housekeeping; one failing does not skip the rest. */
-  maintain(step: string, work: () => void): void {
-    contain(work, (err) =>
+  /** One step of housekeeping; one failing does not skip the rest. Returns whether it finished. */
+  maintain(step: string, work: () => void): boolean {
+    return contain(work, (err) =>
       this.log.error({ err, step }, "maintenance step failed; it will be tried again"),
     );
   }
