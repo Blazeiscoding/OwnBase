@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=a1c2d86522" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=5d5f0fda20" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -174,6 +174,9 @@ keyed on the account rather than the address: an office reaches this server from
 a single NAT address, and everyone in it must not be sharing one person&#39;s
 allowance. Only the two limits that have no account yet — sign-in attempts and
 opening a socket — are keyed on the address, and both are deliberately loose.
+One address may open 300 sockets at once, then five a second, so everyone behind
+an office&#39;s address can reconnect together after a restart; a socket over that
+is refused with <code>429</code> and a <code>Retry-After</code>.
 An IPv6 address is keyed on its /64, because one machine can use any address
 in its /64: everyone behind one IPv6 prefix, such as a household or an office,
 shares an allowance, as everyone behind one IPv4 NAT address already does. An
