@@ -14,6 +14,9 @@ export default defineConfig({
   // CI can split the one file into shards that run side by side.
   fullyParallel: true,
   workers: 1,
+  // On CI a stray `test.only` fails the run instead of quietly skipping the
+  // rest of the suite.
+  forbidOnly: !!process.env.CI,
   timeout: 60_000,
   outputDir: "test-results/desktop",
   expect: { timeout: 15_000 },

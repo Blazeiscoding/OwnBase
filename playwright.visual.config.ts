@@ -23,6 +23,9 @@ export default defineConfig({
   snapshotPathTemplate: "{testDir}/__screenshots__/{platform}/{arg}{ext}",
   ignoreSnapshots: !compare,
   workers: 1,
+  // On CI a stray `test.only` fails the run instead of quietly skipping the
+  // rest of the suite.
+  forbidOnly: !!process.env.CI,
   timeout: 120_000,
   expect: {
     timeout: 10_000,
