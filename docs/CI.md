@@ -22,6 +22,8 @@ Measured on #354 (2026-10-24): Checks took 3 minutes 29 seconds from start to fi
 
 The browser suite is one file, and Playwright splits shards by file unless `fullyParallel` is on. It is on in `playwright.config.ts`: every scenario starts a workspace of its own (REV-08), so order does not matter, and with one worker a local run is unchanged. Shards split by count, nine scenarios each, in file order, so the order of `web.spec.ts` decides which shard a scenario lands in. It is arranged so the three take about the same time (about 66 seconds of tests each, measured on #587). The list reporter prints each scenario's time in the CI log, so the split can be checked after scenarios are added or removed.
 
+Every job has a `timeout-minutes`, about two to three times its usual length, so a hung step fails the run instead of holding a runner for GitHub's default of six hours: 15 to 20 minutes for the Checks jobs above (each takes 2 to 4), 30 for each Desktop Windows half (about 4) and for the container image, 20 to 45 for the Release jobs (the Windows and Mac packaging jobs get the most), and 120 for the soak, which runs an hour by default. A job that has grown past its limit for a good reason gets a larger one in the same pull request, with the new measured time here.
+
 ## Lint
 
 The `lint` job runs `pnpm lint`: ESLint with only rules that catch bugs, configured in `eslint.config.mjs` at the root. Formatting stays prettier's and types stay tsc's.

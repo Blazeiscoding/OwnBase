@@ -39,6 +39,7 @@ jobs:
     # A fork's main is its own to keep.
     if: ${{ !github.event.repository.fork }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: write
     steps:

@@ -41,6 +41,7 @@ jobs:
   # the unit tests that take seconds.
   checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       # To list artifacts at the end. Only the clean-up job can delete them.
@@ -172,6 +173,7 @@ jobs:
   # The typed rules read each package's tsconfig, so nothing is built first.
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -191,6 +193,7 @@ jobs:
   unit:
     name: unit (${{ matrix.part }})
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -240,6 +243,7 @@ jobs:
   browser:
     name: browser (${{ matrix.part }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -317,6 +321,7 @@ jobs:
       ${{ !cancelled() && needs.checks.outputs.leftovers != '' &&
       !github.event.pull_request.head.repo.fork }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       actions: write
     steps:

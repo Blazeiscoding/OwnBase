@@ -34,6 +34,7 @@ jobs:
       (github.event.label.name == 'visual baselines' &&
       !github.event.pull_request.head.repo.fork) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       # To push the pictures, start Checks and take the label off again.
       contents: write

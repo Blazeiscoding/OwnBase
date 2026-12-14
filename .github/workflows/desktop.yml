@@ -48,6 +48,7 @@ jobs:
   windows:
     name: windows (${{ matrix.shard }} of 2)
     runs-on: windows-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -114,6 +115,7 @@ jobs:
   # from the same folder and checks them installed (release-linux-gates.sh).
   linux:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

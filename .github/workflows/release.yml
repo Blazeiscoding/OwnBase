@@ -72,6 +72,7 @@ jobs:
   # whether a release is newer than itself.
   plan:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       build: ${{ steps.check.outputs.build }}
       tag: ${{ steps.tag.outputs.tag }}
@@ -117,6 +118,7 @@ jobs:
     needs: [plan]
     if: needs.plan.outputs.build == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -155,6 +157,7 @@ jobs:
     needs: [plan]
     if: needs.plan.outputs.build == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -196,6 +199,7 @@ jobs:
     needs: [plan]
     if: needs.plan.outputs.build == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -243,6 +247,7 @@ jobs:
     name: browser (e2e ${{ matrix.shard }} of 3)
     needs: [server]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -274,6 +279,7 @@ jobs:
     needs: [plan]
     if: needs.plan.outputs.build == 'true'
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -373,6 +379,7 @@ jobs:
     needs: [plan]
     if: needs.plan.outputs.build == 'true'
     runs-on: macos-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -446,6 +453,7 @@ jobs:
     needs: [plan]
     if: needs.plan.outputs.build == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -512,6 +520,7 @@ jobs:
   manifest:
     needs: [plan, server, image, unit, browser, windows, mac, linux]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     # gh reads the merged pull requests' titles for the notes.
     permissions:
       contents: read
@@ -556,6 +565,7 @@ jobs:
     needs: [manifest]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # Only this job pushes the image, so only it may write packages.
     permissions:
       contents: write
@@ -716,6 +726,7 @@ jobs:
     needs: [plan, manifest, publish]
     if: ${{ always() && needs.plan.outputs.build == 'true' && !github.event.pull_request.head.repo.fork }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       actions: write
     steps:
