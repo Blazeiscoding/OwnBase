@@ -1,5 +1,6 @@
 # One grouped pull request a week for each of production and development
-# dependencies, and one a month for the workflows' actions (G05). Every merge
+# dependencies and for the container's base image, and one a month for the
+# workflows' actions (G05). Every merge
 # that changes the lockfile publishes a release, which is why they are grouped.
 # docs/CI.md ("Dependency updates") says how to handle them.
 version: 2
@@ -32,6 +33,29 @@ updates:
       # no group gets a pull request of its own, so majors are ignored for
       # every package rather than for a list. `pnpm audit` in Checks still
       # fails on a high advisory that only a major fixes.
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
+
+  # The base image in docker/Dockerfile (node:24-alpine). Majors of Node are
+  # taken by hand, as for npm, so this offers nothing until the image is
+  # pinned by digest (`node:24-alpine@sha256:...`); from then on it moves the
+  # digest when the image is rebuilt with fixes, a week after, as above. The
+  # weekly security scan (security.yml) says when the image needs one.
+  - package-ecosystem: docker
+    directory: /docker
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Kolkata
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: deps
+    groups:
+      docker:
+        patterns: ["*"]
+    ignore:
       - dependency-name: "*"
         update-types: [version-update:semver-major]
 

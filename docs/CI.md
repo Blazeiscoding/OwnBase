@@ -100,7 +100,7 @@ Two things keep dependencies current: a weekly bot that proposes updates, and an
 
 ### What opens pull requests, and when
 
-Dependabot (`.github/dependabot.yml`) runs every Monday at 06:00 IST and opens at most two pull requests: one for production dependencies and one for development dependencies. Each bundles every minor and patch release across all workspace packages, and only releases at least a week old. Once a month it opens one more for the GitHub Actions the workflows and `.github/actions` use. Every `uses:` names a full commit SHA with its tag in a comment (`actions/checkout@<sha> # v7`), since a tag can be moved to other code and a SHA cannot; Dependabot moves the SHA and the comment together. Pin a new action the same way: `git ls-remote https://github.com/<owner>/<repo> refs/tags/<tag> 'refs/tags/<tag>^{}'` gives the commit, and for an annotated tag it is the `^{}` line.
+Dependabot (`.github/dependabot.yml`) runs every Monday at 06:00 IST and opens at most two pull requests: one for production dependencies and one for development dependencies. Each bundles every minor and patch release across all workspace packages, and only releases at least a week old. It also watches the base image in `docker/Dockerfile` (`node:24-alpine`) weekly, though it can offer nothing for it until the image is pinned by digest, since Node's majors are taken by hand; pinning the digest is a separate change. Once a month it opens one more for the GitHub Actions the workflows and `.github/actions` use. Every `uses:` names a full commit SHA with its tag in a comment (`actions/checkout@<sha> # v7`), since a tag can be moved to other code and a SHA cannot; Dependabot moves the SHA and the comment together. Pin a new action the same way: `git ls-remote https://github.com/<owner>/<repo> refs/tags/<tag> 'refs/tags/<tag>^{}'` gives the commit, and for an annotated tag it is the `^{}` line.
 
 It leaves out:
 
@@ -145,6 +145,13 @@ An advisory published upstream turns every open pull request red at once. That i
    ```
 
    Every entry needs a comment with the date, the package, and what would let it be removed. Review the list when Dependabot's pull requests come in.
+
+## Weekly security scan
+
+`.github/workflows/security.yml` runs every Monday at 05:00 IST, by hand, and on a pull request that changes it. It has two jobs, each with a read-only token:
+
+- `audit` runs the same `pnpm audit --audit-level high` as Checks, so an advisory published in a week with no pull requests still shows. Handle a finding as [above](#what-the-audit-step-fails-on).
+- `image` builds the image from `docker/Dockerfile` for linux/amd64 and scans it with Trivy. It fails on a high or critical vulnerability that has a fixed version, in the base image's Alpine packages, its Node, or the npm packages bundled into the server; one with no fix yet is listed in the log and fails nothing. A finding in an npm package is fixed as an audit finding is. One in the base image is fixed by a newer `node:24-alpine`: a release rebuilds the image from the newest one, so merging any change that releases takes it.
 
 ## Code scanning
 
