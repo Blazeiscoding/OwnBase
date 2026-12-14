@@ -23,12 +23,12 @@ services:
     # owner's Download a copy is made there too.
     command: ["--name", "My Workspace", "--invite-only", "--backup-dir", "/backups"]
     # Behind a reverse proxy, use this instead, with the address people open.
-    # --trust-proxy believes the X-Forwarded-* headers the proxy writes, for
-    # each person's own address; set it only while nothing but the proxy can
-    # reach the port, as with the 127.0.0.1 above.
+    # Leave out --trust-proxy here: the proxy's requests reach the container
+    # from Docker's network, not from loopback, so the server would not believe
+    # its X-Forwarded-For anyway.
     # command:
     #   ["--name", "My Workspace", "--invite-only", "--backup-dir", "/backups",
-    #    "--public-url", "https://chat.example.com", "--trust-proxy"]
+    #    "--public-url", "https://chat.example.com"]
     restart: unless-stopped
     init: true
     stop_grace_period: 30s

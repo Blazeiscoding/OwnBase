@@ -63,8 +63,10 @@ download it. If an artifact genuinely helps diagnose a failure, upload it under
 `if: failure()` and set a short `retention-days`.
 
 Releases come from `.github/workflows/release.yml`, on a `v1.2.3` tag or a
-manual run naming the tag. It builds the server and the Windows installer from
-that one commit and runs the unit, browser and desktop suites on them. On
+manual run naming the tag. It builds the server, the Windows installer, the Mac
+disk image, the Linux AppImage and `.deb`, and the container image for both
+`amd64` and `arm64` from that one commit, and runs the unit, browser and desktop
+suites on them. On
 Windows it also installs the installer silently, starts the app, checks it
 registers `ownbase://`, upgrades from the previous published release if there
 is one, and checks uninstalling keeps the person's data. The

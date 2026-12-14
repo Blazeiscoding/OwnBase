@@ -543,7 +543,7 @@ docker compose up -d
 The compose file publishes the port on `127.0.0.1` only, so the server is at
 `http://localhost:8543` on that machine and nowhere else until a reverse proxy
 on the machine serves it (see [Behind a reverse proxy](#behind-a-reverse-proxy));
-its comments show the command for `--public-url` and `--trust-proxy` there. To
+its comments show the command with `--public-url` for that. To
 reach it from other machines with no proxy, change its `ports` line to
 `"8543:8543"`. It also runs the container read-only apart from its two volumes
 and a small `/tmp`, caps its memory at 1 GB and its processes at 256, and keeps
@@ -842,15 +842,8 @@ necessary. The supplied Compose configuration then requires invitations for new
 accounts. Place an HTTPS reverse proxy in front and set `--public-url` in the
 service's command, e.g. `https://chat.example.org`. WebSocket upgrades must be
 forwarded. For an internet deployment, bind the published chat port to localhost
-when the reverse proxy runs on the host.
-
-Example Caddy configuration on that host:
-
-```caddyfile
-chat.example.org {
-    reverse_proxy 127.0.0.1:8543
-}
-```
+when the reverse proxy runs on the host. The Caddy configuration in
+[Behind a reverse proxy](#behind-a-reverse-proxy) works as it is.
 
 ## A Linux server with systemd
 
@@ -964,8 +957,8 @@ The workspace lives in `/var/lib/ownbase/data` and the daily backups in
 `/var/lib/ownbase/backups` (see [Backups on a schedule](#backups-on-a-schedule)).
 The server listens on `127.0.0.1` only, for a reverse proxy on the same machine,
 so `--trust-proxy` is safe: nothing else can reach it to forge the proxy's
-headers. The Caddy configuration in [Docker and VPS](#docker-and-vps) works as it
-is. The lines after `UMask` take away what a chat server never needs: reading
+headers. The Caddy configuration in [Behind a reverse proxy](#behind-a-reverse-proxy)
+works as it is. The lines after `UMask` take away what a chat server never needs: reading
 other users' files, changing the kernel's settings, gaining privileges, and the
 system calls ordinary services do not make. `systemd-analyze security ownbase`
 rates the result and lists each setting it checked.
@@ -1941,22 +1934,27 @@ up to date by a function the server adds to its own database connection, so the
 
 ### Updating the desktop app
 
-The Windows app from a release updates itself from `dl.ownbase.site`, the
-Release workflow's copy of each release on Cloudflare R2, not from GitHub. It
-reads `https://dl.ownbase.site/latest.json`, which the workflow writes only
+The Windows app and the Linux AppImage from a release update themselves from
+`dl.ownbase.site`, the Release workflow's copy of each release on Cloudflare R2,
+not from GitHub. Each reads `https://dl.ownbase.site/latest.json`, which the
+workflow writes only
 after every file of a release is there, and takes the release it names when
 that is newer. It looks when it starts and every four hours after, downloads in
 the background, and installs when you restart or quit, never during a call. It
-checks the download against the SHA-512 in that release's `latest.yml`. When
+checks the download against the SHA-512 in that release's `latest.yml`, or
+`latest-linux.yml` for the AppImage, which replaces its own file. When
 `dl.ownbase.site` cannot be reached there is no update that time; the app tries
 again a few hours later. Builds released before 15 November 2026 still look on
 GitHub, so they take one last update from there (or install from ownbase.site),
-and update from R2 after that. The Mac app, signed ad hoc, only says a new release is out,
-from the same `latest.json`, and links to the download. With **Update
+and update from R2 after that. The Mac app, signed ad hoc, and the `.deb`, which
+belongs to the system's package tools, only say a new release is out, from the
+same `latest.json`, and link to the download. With **Update
 automatically** off, under Account settings → Updates, the app looks only when
 you ask it to. Builds made anywhere but the Release workflow never look.
-`updates.log` in the app's data folder (`%APPDATA%\OwnBase` on Windows) says
-which version updated to which, and why one could not.
+`updates.log` in the app's data folder (`%APPDATA%\OwnBase` on Windows,
+`~/.config/OwnBase` on Linux, or `$XDG_CONFIG_HOME/OwnBase` where that is set,
+and `~/Library/Application Support/OwnBase` on a Mac) says which version updated
+to which, and why one could not.
 
 ## Moving in from Slack
 
@@ -2287,6 +2285,28 @@ writes the `X-Forwarded-*` headers and nothing can reach the server directly:
 anyone can send those headers, and without a proxy to vouch for them a forged one
 would decide where an app's reply and its token went. With neither set, the server
 uses the address the connection arrived on, which no header can change.
+
+With Caddy on the same machine, start the server on loopback with both flags:
+
+```sh
+ownbase-server --data /var/lib/ownbase/data --host 127.0.0.1 \
+  --public-url https://chat.example.org --trust-proxy
+```
+
+```caddyfile
+chat.example.org {
+    reverse_proxy 127.0.0.1:8543
+}
+```
+
+Caddy fetches the certificate, forwards WebSocket upgrades on its own and writes
+`X-Forwarded-For`, which `--trust-proxy` then lets the server read, so the
+[request limits](#request-limits) count each person's own address instead of the
+proxy's. The server believes that header only from a connection that arrives on
+loopback. In Docker the proxy's requests reach the container from Docker's own
+network instead, so there `--trust-proxy` changes nothing: set `--public-url`
+alone, as the compose file's comments show, and the two limits keyed on an
+address, sign-in attempts and opening a socket, are shared by every caller.
 
 The browser client is sent already compressed. The build writes a Brotli and a
 gzip copy of each script and stylesheet, and the server sends the one the browser
