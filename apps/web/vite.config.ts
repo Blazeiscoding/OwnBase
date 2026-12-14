@@ -4,6 +4,7 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { precompress } from "./precompress";
+import { clientEndpoints } from "../../packages/protocol/build/clientEndpoints.mjs";
 import { ARTIFACTS, buildIdentity } from "../../scripts/build-identity.mjs";
 
 // Which source this build is (IMP-08): shown in diagnostics, and written
@@ -26,7 +27,7 @@ export default defineConfig({
   // The call noise filter's model is bundled into its chunk as a data URL
   // (`?inline`), which Vite does for assets it knows; WebAssembly is not one.
   assetsInclude: ["**/*.wasm"],
-  plugins: [react(), tailwindcss(), stampBuild, precompress()],
+  plugins: [react(), tailwindcss(), clientEndpoints(), stampBuild, precompress()],
   build: {
     // kB, the entry budget scripts/check-web-bundle.mjs enforces.
     chunkSizeWarningLimit: 750,
