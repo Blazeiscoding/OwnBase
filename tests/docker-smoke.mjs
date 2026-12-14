@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 const name = `ownbase-test-${randomUUID()}`;
 const volume = `${name}-data`;
+const backups = `${name}-backups`;
 const docker = (...args) =>
   execFileSync("docker", args, { encoding: "utf8", windowsHide: true }).trim();
 const sockets = [];
@@ -89,6 +90,7 @@ try {
 
 try {
   docker("volume", "create", volume);
+  docker("volume", "create", backups);
   docker(
     "run",
     "-d",
@@ -107,6 +109,8 @@ try {
     "127.0.0.1::8543",
     "-v",
     `${volume}:/data`,
+    "-v",
+    `${backups}:/backups`,
     "ownbase:local",
     "--name",
     "Docker Smoke",
@@ -215,6 +219,12 @@ try {
     (await api(`/api/channels/${channel.id}/messages`, login.token)).messages[0].text,
     "Load message 299",
   );
+  // A backup taken inside the running container into the backups volume, as
+  // DEPLOYMENT.md's Docker recipe does: the image's /backups is the server's to
+  // write, so a named volume mounted there is too.
+  const server = ["exec", name, "node", "ownbase-server.js"];
+  docker(...server, "backup", "--data", "/data", "--out", "/backups/smoke");
+  assert.match(docker(...server, "verify-backup", "--from", "/backups/smoke"), /is intact/);
   timings.sort((a, b) => a - b);
   console.log(
     JSON.stringify(
@@ -244,7 +254,8 @@ try {
   try {
     docker("rm", "-f", name);
   } catch {}
-  try {
-    docker("volume", "rm", volume);
-  } catch {}
+  for (const each of [volume, backups])
+    try {
+      docker("volume", "rm", each);
+    } catch {}
 }

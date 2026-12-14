@@ -29,7 +29,10 @@ RUN pnpm --filter @ownbase/web build && pnpm --filter ownbase-server build
 
 FROM node:24-alpine
 RUN addgroup -S ownbase && adduser -S ownbase -G ownbase
-RUN mkdir -p /data /app && chown ownbase:ownbase /data /app
+# /backups is where the compose file's backups volume goes (--backup-dir). A
+# named volume takes the owner of the folder it is mounted on the first time,
+# so the server can write there without root.
+RUN mkdir -p /data /backups /app && chown ownbase:ownbase /data /backups /app
 USER ownbase
 WORKDIR /app
 COPY --from=build /repo/apps/server-cli/dist ./

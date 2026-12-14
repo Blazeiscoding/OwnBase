@@ -575,6 +575,67 @@ plays as its file says, also when the device asks for reduced motion.
 `GET /api/health` checks the process and database. Docker's health status reports
 failures; the restart policy restarts exited processes, not merely unhealthy ones.
 
+### Updating and backing up with Docker
+
+The compose file mounts a second volume, `ownbase-backups`, at `/backups` and
+passes `--backup-dir /backups`, so the server takes a verified backup there
+every 24 hours and keeps the newest 7 (see
+[Backups on a schedule](#backups-on-a-schedule)). The owner's **Download a
+copy** is made there too. Each backup holds every attachment, so give that
+volume room for several copies of the workspace, or change `--backup-keep`.
+With `docker run`, add `-v ownbase-backups:/backups` and `--backup-dir /backups`
+to the command to do the same.
+
+To take one yourself, for instance before an update, run the server's own
+command inside the running container. The image keeps the server in `/app` as
+`ownbase-server.js`, and its data in `/data`:
+
+```sh
+docker compose exec ownbase node ownbase-server.js backup --data /data --out /backups/before-update
+docker compose exec ownbase node ownbase-server.js verify-backup --from /backups/before-update
+```
+
+`--out` must be a new folder. If an attachment is deleted while it copies, the
+backup fails rather than leave it out; run it again. To keep a copy off the
+machine, copy it out of the volume: `docker compose cp
+ownbase:/backups/before-update ./before-update`.
+
+To update to the newest release, or to the one `OWNBASE_VERSION` names:
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+`up -d` replaces the container and keeps both volumes. A release that changes
+the database's layout upgrades it on the first start, after copying the
+database into `pre-upgrade/` in the data volume (see
+[Backups, restore, updates](#backups-restore-updates)). To go back to an older
+release afterwards, restore the backup taken before the update and pin that
+release.
+
+To restore, stop the server and run `restore` in a one-off container with the
+same volumes. `restore` swaps folders beside the one it replaces, and `/data` is
+the volume itself, so restore into a folder in the backups volume and then move
+it in, keeping the workspace it replaces:
+
+```sh
+docker compose stop ownbase
+docker compose run --rm --entrypoint sh ownbase -c '
+  node ownbase-server.js restore --from /backups/before-update --data /backups/restored &&
+  mkdir /backups/replaced &&
+  find /data -mindepth 1 -maxdepth 1 -exec mv {} /backups/replaced/ \; &&
+  find /backups/restored -mindepth 1 -maxdepth 1 -exec mv {} /data/ \; &&
+  rmdir /backups/restored'
+docker compose start ownbase
+```
+
+`--from` also takes a scheduled backup's folder, such as
+`/backups/backup-2026-10-25T03-00-00Z`, or a downloaded copy's `.zip` copied
+into the volume with `docker compose cp`. The workspace it replaced stays in
+`/backups/replaced` until you remove it. Never run `docker compose down -v`
+on a real workspace: `-v` deletes both volumes.
+
 `GET /api/admin/status`, signed in as the owner or an admin, says whether the
 server is keeping up: schema version, uptime, the database and its log on disk,
 attachment storage against its limit, free disk space, waiting and failed app
@@ -1586,8 +1647,13 @@ restoring a real workspace, ask people to look at their signed-in devices and
 end any they had already ended.
 Settings given on the command line or in the environment are not in a backup:
 `--public-url`, `--retention-days`, `--storage-limit-mb`, `--allow-private-hooks`,
-`--trust-proxy`, `OWNBASE_ICE_SERVERS`, and any proxy or certificate in front
-of the server. Note them where you keep the backup.
+`--trust-proxy`, `OWNBASE_ICE_SERVERS` and the call relay's settings, the mail
+account and sender (`OWNBASE_SMTP_URL` and `OWNBASE_MAIL_FROM`, or `--smtp-url`
+and `--mail-from`), the Enterprise license (`--license`, `OWNBASE_LICENSE_FILE`
+or `OWNBASE_LICENSE`), and any proxy or certificate in front of the server.
+Note them where you keep the backup. Settings made in the app are in the
+database, so a backup holds them, secrets included: the AI settings with the
+model's key, and the GIF provider's key. Keep backups as safe as the server.
 
 `restore` verifies the backup, stages and re-verifies it beside the target, and only then swaps
 it in; the previous data directory is renamed to `data.superseded-<timestamp>`
@@ -1819,9 +1885,8 @@ The copy holds every message, file and account, the secrets apps use, and the
 sign-ins in use when it was made. Keep it as safe as the server. It is not
 encrypted, even when a backup passphrase is set.
 
-Store backups away from the host, encrypted (see "Encrypted backups"). For Docker, run the same commands
-inside the container against the mounted volume, or set `OWNBASE_BACKUP_DIR` to a
-second volume.
+Store backups away from the host, encrypted (see "Encrypted backups"). For Docker, see
+[Updating and backing up with Docker](#updating-and-backing-up-with-docker).
 
 Before upgrading, take a backup. Rebuild and restart with Compose; SQLite migrations
 run automatically. To roll back a schema change, restore the matching backup and

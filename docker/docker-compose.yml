@@ -12,7 +12,12 @@ services:
       - "8543:8543"
     volumes:
       - ownbase-data:/data
-    command: ["--name", "My Workspace", "--invite-only"]
+      - ownbase-backups:/backups
+    # A verified backup every 24 hours into the backups volume, the newest 7
+    # kept (--backup-every-hours, --backup-keep). Each holds every attachment,
+    # so the volume needs room for several copies of the workspace. The
+    # owner's Download a copy is made there too.
+    command: ["--name", "My Workspace", "--invite-only", "--backup-dir", "/backups"]
     restart: unless-stopped
     init: true
     stop_grace_period: 30s
@@ -32,3 +37,4 @@ services:
 
 volumes:
   ownbase-data:
+  ownbase-backups:
