@@ -7,6 +7,11 @@ The output is `apps/desktop/release/OwnBase-Setup-0.2.0.exe`. Local builds are
 unsigned unless you supply a signing certificate; Windows may show SmartScreen.
 A published release carries the installer, the server bundle and `SHA256SUMS`;
 check a download with `Get-FileHash -Algorithm SHA256 <file>` against that list.
+Releases from December 2026 on also have signed build provenance for each of
+those files and for the container image, saying which workflow run and commit
+built them: `gh attestation verify <file> --repo Blazeiscoding/OwnBase`, or
+`gh attestation verify oci://ghcr.io/blazeiscoding/ownbase:<version> --repo
+Blazeiscoding/OwnBase` for the image.
 Its notes name the commit it was built and tested from, which Diagnostics in the
 app and `/api/server-info` on a server also report. Release installers are not
 code-signed yet.

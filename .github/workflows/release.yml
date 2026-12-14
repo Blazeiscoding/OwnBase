@@ -566,10 +566,14 @@ jobs:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # Only this job pushes the image, so only it may write packages.
+    # Only this job pushes the image, so only it may write packages. It alone
+    # signs the provenance below, with a token GitHub's OIDC issues for this
+    # run (id-token), and stores it with the repository (attestations).
     permissions:
       contents: write
       packages: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -584,6 +588,7 @@ jobs:
       # notes give. A draft's image is pushed too: publishing a draft by hand
       # builds nothing (plan), so its image has to be there already.
       - name: Push the image under its version
+        id: push
         env:
           TOKEN: ${{ github.token }}
           TAG: ${{ needs.manifest.outputs.tag }}
@@ -604,6 +609,26 @@ jobs:
             exit 1
           fi
           echo "Pushed $IMAGE:${TAG#v} ($digest)"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      # Signed provenance, through Sigstore, saying this workflow at this
+      # commit built the image whose digest was just checked and every file
+      # SHA256SUMS lists, which is exactly what the release carries. It is
+      # stored with the repository, not pushed beside the image, and checked
+      # with `gh attestation verify oci://<image>@<digest> --repo <repo>` or
+      # `gh attestation verify <file> --repo <repo>`. The image's own
+      # attestations stay off (.github/actions/container-image), so its
+      # digest is still the same on every build of a commit. Before the
+      # release is created, so a failure here publishes nothing more than
+      # the image's version tag, as a failed push would.
+      - name: Attest the image's provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+      - name: Attest the release files' provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-checksums: release/SHA256SUMS
       # The same files on Cloudflare R2 behind dl.ownbase.site, which the
       # website offers instead of GitHub's copy, several times faster in some
       # places (GitHub gave ~480 KB/s in India), and which the desktop app
