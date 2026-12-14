@@ -186,6 +186,13 @@ export interface ExtensionContext {
     opts: { contentType: string; headers?: Record<string, string> },
   ): Promise<{ status: number; body: string }>;
   /**
+   * `fetch` for an address an owner or admin set up for themselves, such as
+   * their single sign-on provider's. Plain `fetch`, unless the host refuses
+   * private addresses (`refusePrivateAddresses`): then it goes through the
+   * outbound guard, which refuses them and does not follow redirects.
+   */
+  fetch: typeof fetch;
+  /**
    * A one-time ticket that opens a download route the extension declared
    * with `ticket: true`, for the session `req` was signed in with, as
    * `?download=<token>`.

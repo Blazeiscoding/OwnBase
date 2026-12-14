@@ -1,7 +1,7 @@
 import { createReadStream } from "node:fs";
 import { join } from "node:path";
 import { PHONE_MAX, TITLE_MAX, oneLine, planMembers, registerBody } from "@ownbase/protocol";
-import { OutboundError, postToUrl } from "./outbound.js";
+import { guardedFetch, OutboundError, postToUrl } from "./outbound.js";
 import type { Accounts } from "./accounts/feature.js";
 import { setDeactivated } from "./admin/members.js";
 import { hashPassword } from "./auth.js";
@@ -151,6 +151,9 @@ export async function registerExtensions(
         });
         return { status: res.status, body: res.body };
       },
+      fetch: opts.refusePrivateAddresses
+        ? guardedFetch({ signal: lifecycle.signal, timeoutMs: 10_000, maxBytes: 1024 * 1024 })
+        : (input, init) => fetch(input, init),
       ticketFor,
     });
   }

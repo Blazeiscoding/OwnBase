@@ -428,6 +428,20 @@ export const FLAGS = {
       ],
     },
   },
+  "refuse-private-addresses": {
+    type: "boolean",
+    default: false,
+    cloud: true,
+    help: {
+      usage: "--refuse-private-addresses",
+      lines: [
+        "Refuse private addresses for the AI model and the single",
+        "sign-on provider too, which may otherwise be on this",
+        "machine or your network. For a host that runs other",
+        "people's workspaces, where this machine is not theirs.",
+      ],
+    },
+  },
   out: {
     type: "string",
   },

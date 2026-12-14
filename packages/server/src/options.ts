@@ -69,6 +69,15 @@ export interface ServerOptions {
    */
   allowPrivateHooks?: boolean;
   /**
+   * Refuses private addresses (192.168.x, 10.x, localhost…) for the addresses
+   * an owner or admin sets up for themselves as well: the workspace's AI model
+   * and its single sign-on provider, which otherwise may be on this machine
+   * or the local network, as a model run with Ollama usually is. For a host
+   * that runs other people's workspaces, where this machine and its network
+   * are the host's and not theirs. Off by default.
+   */
+  refusePrivateAddresses?: boolean;
+  /**
    * Request logging. A stream can be given instead of `true` to send the log
    * somewhere other than stdout, which is also how a test reads back what was
    * actually written.

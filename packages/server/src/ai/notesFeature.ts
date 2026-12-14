@@ -49,6 +49,7 @@ export function registerCallNotes(
   },
 ) {
   const { store, gateway, route, log, lifecycle } = ctx;
+  const allowPrivate = !ctx.opts.refusePrivateAddresses;
   const name = (id: ID) => store.people.get(id)?.displayName ?? "Someone";
 
   const writeUp = async (done: FinishedNotes): Promise<void> => {
@@ -73,7 +74,7 @@ export function registerCallNotes(
             where: channel.name ? `#${channel.name}` : "a direct message",
             transcript,
           }),
-          { maxTokens: NOTES_TOKENS, signal: lifecycle.signal },
+          { maxTokens: NOTES_TOKENS, signal: lifecycle.signal, allowPrivate },
         );
       } catch (err) {
         if (!(err instanceof ModelProblem)) throw err;
@@ -116,7 +117,10 @@ export function registerCallNotes(
       gateway.tellChannel(channelId, { type: "huddle.notes", channelId, notes: state }),
     transcribe: async (setup, audio) => {
       try {
-        return await transcribe(setup.transcription, audio, { signal: lifecycle.signal });
+        return await transcribe(setup.transcription, audio, {
+          signal: lifecycle.signal,
+          allowPrivate,
+        });
       } catch (err) {
         if (!(err instanceof ModelProblem)) throw err;
         log.warn({ problem: err.message }, "a piece of call notes could not be transcribed");

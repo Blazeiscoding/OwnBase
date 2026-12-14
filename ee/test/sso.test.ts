@@ -213,8 +213,13 @@ afterEach(async () => {
   clock = NOW;
 });
 
-async function start(text: string | null = license(), publicUrl: string | null = PUBLIC) {
+async function start(
+  text: string | null = license(),
+  publicUrl: string | null = PUBLIC,
+  refusePrivateAddresses = false,
+) {
   server = await createWorkspaceServer({
+    refusePrivateAddresses,
     dataDir: ":memory:",
     host: "127.0.0.1",
     port: 0,
@@ -604,6 +609,20 @@ describe("single sign-on through an OpenID provider", () => {
     expect(
       ((await call("/api/server-info", undefined, undefined, "GET")).data as ServerInfo).signIn,
     ).toBeUndefined();
+  });
+
+  it("calls no provider on this machine or network when the host refuses private addresses", async () => {
+    await start(license(), PUBLIC, true);
+    const { owner } = await people();
+    const refused = await call(
+      "/api/sso/settings",
+      owner.token,
+      { issuer: provider.issuer, clientId: provider.clientId, clientSecret: "fake-secret" },
+      "PUT",
+    );
+    expect(refused).toMatchObject({ status: 400, data: { error: "sso_discovery_failed" } });
+    expect(refused.data.message).toContain("this server does not call private addresses");
+    expect(refused.data.message).not.toContain("allow-private-hooks");
   });
 
   it("shows the owner its panel, never the secret, and checks the issuer before saving", async () => {

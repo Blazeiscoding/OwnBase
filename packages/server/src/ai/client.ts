@@ -54,15 +54,20 @@ export function modelHost(address: string): string {
 /** What a reasoning model thinks before it answers, which some servers leave in the answer. */
 const THINKING = /<think>[\s\S]*?<\/think>/g;
 
+/** What the server says when a model is on a private address it does not call. */
+const privateProblem = (host: string) =>
+  `The model at ${host} is on a private network, and this server only calls models at public addresses.`;
+
 /**
- * Asks the model once and gives back its words. Private addresses are allowed:
- * an owner or admin chose this one, and a model on the same machine or the
- * local network, such as Ollama, is the usual case.
+ * Asks the model once and gives back its words. Private addresses are allowed
+ * unless `allowPrivate` is false: an owner or admin chose this one, and a
+ * model on the same machine or the local network, such as Ollama, is the
+ * usual case.
  */
 export async function askModel(
   connection: ModelConnection,
   turns: ChatTurn[],
-  opts: { maxTokens: number; signal?: AbortSignal; timeoutMs?: number },
+  opts: { maxTokens: number; signal?: AbortSignal; timeoutMs?: number; allowPrivate?: boolean },
 ): Promise<string> {
   const host = modelHost(connection.address);
   const read = readModelAddress(connection.address);
@@ -81,7 +86,7 @@ export async function askModel(
       }),
       "application/json",
       {
-        allowPrivate: true,
+        allowPrivate: opts.allowPrivate ?? true,
         timeoutMs: opts.timeoutMs ?? MODEL_TIMEOUT_MS,
         maxBytes: ANSWER_MAX_BYTES,
         signal: opts.signal,
@@ -89,6 +94,8 @@ export async function askModel(
       },
     );
   } catch (err) {
+    if (err instanceof OutboundError && err.code === "blocked_host")
+      throw new ModelProblem(privateProblem(host));
     if (err instanceof OutboundError && err.code === "timeout")
       throw new ModelProblem(
         `The model at ${host} did not answer within ${Math.round((opts.timeoutMs ?? MODEL_TIMEOUT_MS) / 1000)} seconds. Try again, or choose a smaller model.`,
@@ -141,7 +148,7 @@ const TRANSCRIPT_MAX_BYTES = 256 * 1024;
 export async function transcribe(
   connection: ModelConnection,
   audio: { bytes: Buffer; mime: string },
-  opts: { signal?: AbortSignal; timeoutMs?: number },
+  opts: { signal?: AbortSignal; timeoutMs?: number; allowPrivate?: boolean },
 ): Promise<string> {
   const host = modelHost(connection.address);
   const read = readModelAddress(connection.address);
@@ -164,13 +171,17 @@ export async function transcribe(
   let answer;
   try {
     answer = await postToUrl(url, body, `multipart/form-data; boundary=${boundary}`, {
-      allowPrivate: true,
+      allowPrivate: opts.allowPrivate ?? true,
       timeoutMs: opts.timeoutMs ?? MODEL_TIMEOUT_MS,
       maxBytes: TRANSCRIPT_MAX_BYTES,
       signal: opts.signal,
       headers: connection.key ? { authorization: `Bearer ${connection.key}` } : {},
     });
   } catch (err) {
+    if (err instanceof OutboundError && err.code === "blocked_host")
+      throw new ModelProblem(
+        `The transcription server at ${host} is on a private network, and this server only calls servers at public addresses.`,
+      );
     if (err instanceof OutboundError && err.code === "timeout")
       throw new ModelProblem(`The transcription server at ${host} did not answer in time.`);
     throw new ModelProblem(
