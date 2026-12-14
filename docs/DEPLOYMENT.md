@@ -2567,6 +2567,74 @@ How it behaves:
   from elsewhere, no tracking. Tokens sit after `#` in the link, so they reach
   neither the server's log nor another site.
 
+## AI
+
+A workspace can summarise conversations, translate messages and take notes in
+calls with a model you choose. It is off until an owner or admin turns it on in
+**Workspace settings → AI**, as [AI](ADMIN.md#ai) in the admin guide describes.
+There is no command-line flag or environment variable for it.
+
+Its settings, kept in the workspace's database:
+
+- **Address**: a server that answers as OpenAI's chat completions API does, up
+  to and including `/v1`. The server posts to `<address>/chat/completions`.
+  Ollama, llama.cpp's server, vLLM and LM Studio all work, as does OpenAI.
+- **Model**: the name that server gives the model.
+- **Key**: sent as `Authorization: Bearer <key>` when set. It is never sent to
+  any app or browser, and the settings show only whether one is saved.
+- **Summaries** and **Translation**: which of the two people may use.
+- **Transcription address** and **Transcription model**, for call notes: a
+  server that answers as OpenAI's `/audio/transcriptions` does, such as
+  OpenAI's own, faster-whisper or Speaches. Empty, call notes are off. The key
+  goes to it only when it is on the same host as the chat model.
+
+**It can stay on your own machine.** Unlike app webhooks and link previews, the
+model's address may be a private one, so a model on the same machine, such as
+`http://localhost:11434/v1` for Ollama, or on the local network, works with no
+other setting. With a transcription server of your own as well, nothing the
+features send leaves your network. A small model on a
+laptop can be slow, so the server waits up to 90 seconds for an answer, and the
+settings' **Test** a minute for a model that is still loading.
+
+**What is sent, and when.** Nothing goes to the model until someone asks, and
+only what that person can read at that moment:
+
+- **A summary** sends, oldest first, each message's author's display name, its
+  words, and the names of files shared with it, never their contents. Mentions
+  are sent as names and links as their words and address. It also sends the
+  channel's name, or "a direct message", and the reader's language. A thread
+  sends its replies and the message they answer. **Summarise unread** sends the
+  messages others wrote since the reader last read the conversation, and
+  **Summarise recent** those of the last day, at most the newest 100. Either
+  sends at most 300 messages and 24,000 characters, the newest kept. Deleted
+  messages, and messages by people the reader blocked, are never sent.
+- **A translation** sends the one message's words, as stored, and the language
+  asked for. It is offered only on someone else's message.
+- **Call notes** send audio, and only of people who chose **Include me** in that
+  call. Each such person's app records their own microphone, nothing while
+  they are muted, and sends it in pieces of up to 30 seconds while they are in
+  the call; the server passes each
+  piece to the transcription server and drops it. The words are kept in memory
+  until the notes stop, never on disk. Then the transcript, with each speaker's
+  display name and time, and the conversation's name go to the chat model for a
+  summary, and the summary is posted in the conversation by the workspace's
+  account, with the transcript as `call-notes.txt`. Someone who chose **Leave
+  out my voice**, or never chose, is named in the post only as having joined.
+- **Test** sends one fixed request, "Say hello to the team."
+
+Summaries and translations are shown only to whoever asked and are not kept.
+Requests are not logged with their words: a failure logs only the model's
+host and what went wrong. Each person may make 20 requests, then two a minute.
+An `--isolated` copy of a workspace sends nothing to a model.
+
+**Consent for call notes.** Anyone in a call can start notes, and a banner
+tells everyone in it that notes are being taken and names the host their voice
+would go to. Nobody's voice is sent until they choose **Include me**, and it
+stops when they leave the call or choose **Leave out my voice**. If people in
+your workspace must agree to being recorded or transcribed where you are, tell
+them before you set a transcription address, since OwnBase asks each person in
+the call but cannot know what your law requires.
+
 ## Invites
 
 When the workspace takes people with an invite only (`--invite-only` on a new

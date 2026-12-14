@@ -262,6 +262,16 @@ that number, the owner and admins see a notice. It never locks anyone out. See
 - The workspace's own emoji, in messages and as reactions.
 - User groups an admin makes, such as @design, mentioned as one.
 - Forwarding, polls, and reminders about a message.
+- Voice messages, recorded in the composer and played back with their waveform.
+- GIFs from GIPHY, KLIPY or a Tenor-compatible service, once an admin sets one
+  up ([GIFs](docs/ADMIN.md#gifs)).
+- Keywords of your own, words or phrases that notify you as a mention does.
+- A channel shared with one other OwnBase workspace, so both teams work in it
+  ([Shared channels](docs/ADMIN.md#shared-channels)).
+- AI with a model the workspace chooses, which can run on your own machine:
+  summaries of a thread or of what you missed and translation of a message,
+  each for the person who asked, and notes of a call from the voices of those
+  who agree. Off until an admin turns it on ([AI](docs/ADMIN.md#ai)).
 - Link previews, and a card for a link to another message.
 - Typing indicators, presence and unread tracking.
 - File and image sharing, with inline previews and a lightbox, and a list of

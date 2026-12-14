@@ -79,10 +79,12 @@ these in the command palette.
 ## Workspace settings
 
 **Workspace settings** has these tabs: **General**, **Who can join**,
-**Permissions**, **Welcome**, **GIFs** and **Storage**. The owner of a workspace with an
+**Permissions**, **Message rules**, **Welcome**, **GIFs**, **AI**, **Shared
+channels** and **Storage**. The owner of a workspace with an
 Enterprise license also sees **Sign-in** and **Compliance**. Choices save the
 moment you make them, and the window says "Saved". The name, the welcome
-message and the GIF settings are typed, so they have a **Save** button.
+message, the GIF settings and the AI settings are typed, so they have a **Save**
+button.
 
 [Recent changes](#recent-changes) records every change on these tabs.
 
@@ -482,6 +484,57 @@ Press **Save**. The settings never show a saved key, only that one is saved.
 Recent changes records each change, without the key. The details of
 each provider are in [GIFs](INTEGRATIONS.md#gifs) and
 [Where searches run](INTEGRATIONS.md#where-searches-run).
+
+## AI
+
+AI is off until an owner or admin turns it on in **Workspace settings → AI**. It
+uses a model you choose, on any server that answers as OpenAI's chat API does:
+Ollama or another model on the server's own machine or network, or a service
+such as OpenAI. Nothing is sent to the model until someone asks for something.
+
+1. Choose **On**.
+2. Enter the **Address** up to and including `/v1`, such as
+   `http://localhost:11434/v1` for Ollama on the same machine, or
+   `https://api.openai.com/v1`.
+3. Enter the **Model** as that server names it, such as `llama3.2` or
+   `gpt-4o-mini`.
+4. Enter a **Key** only if the server asks for one. It stays on the server and
+   is never shown again; the tab only says that one is saved.
+5. Press **Test**. It sends the model one short request and shows its reply, or
+   says what went wrong. A model that is still loading gets a minute.
+6. Under **What people can do**, choose **Summaries**, **Translation** or both,
+   and press **Save**.
+
+Then everyone in the workspace, guests included, can use what you turned on:
+
+- **Summaries.** **Summarise thread** in a thread's **⋯ Thread options** menu,
+  and **Summarise unread** in a conversation's **⋯** menu, or **Summarise
+  recent** when nothing is unread. A summary is a few points
+  with numbers that jump to the messages they came from. It covers only
+  messages the person can read now, and is shown to them alone. Nothing is
+  posted.
+- **Translation.** **Translate** in someone else's message's **More actions**
+  menu shows it in the
+  reader's language, to them alone, marked as translated by the workspace's AI.
+
+**Call notes** are a third feature. Under **Call notes**, enter a
+**Transcription address**, a server that writes down speech as OpenAI's audio
+API does (OpenAI itself, or one you run, such as faster-whisper or Speaches),
+and its **Transcription model**, such as `whisper-1`. Leave the address empty to
+keep call notes off. Anyone in a call can then choose **Take notes** in the
+call's **More call options** menu. Everyone in
+the call is asked first, and only the voices of those who choose **Include me**
+are written down; until someone chooses, nothing they say is sent. When the
+notes stop, a summary with decisions and action items is posted in the call's
+conversation, with the transcript attached as a text file. The key goes to the
+transcription server only when it is on the same host as the chat model.
+
+Each person can ask the model for 20 things, then two a minute, since a model
+on a small machine can be busy with each request for a while. [Recent
+changes](#recent-changes) records each change to these settings, without the
+key. [AI](DEPLOYMENT.md#ai) in the hosting guide says exactly what is sent to
+the model, and when, and [AI](INTEGRATIONS.md#ai) in the integrations guide
+shows where each feature is in the app.
 
 ## Shared channels
 
