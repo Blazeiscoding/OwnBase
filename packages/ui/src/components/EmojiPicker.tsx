@@ -27,6 +27,7 @@ import {
 } from "../lib/emojiPreferences.js";
 import type { CustomEmoji, GifChoice } from "@ownbase/protocol";
 import { ClientContext } from "../context.js";
+import { useFocusAfterRender } from "../lib/keys.js";
 import { isImeKey } from "../lib/textInput.js";
 import { useListbox } from "../lib/useListbox.js";
 import { CustomEmojiImage, customEmojiFor, useCustomEmoji, useEmojiAccess } from "./CustomEmoji.js";
@@ -251,6 +252,40 @@ function Emoji(props: {
   // than the caret in what was typed.
   const [inGrid, setInGrid] = useState(false);
   const [toning, setToning] = useState(false);
+  const toneButton = useRef<HTMLButtonElement>(null);
+  const focusAfterRender = useFocusAfterRender();
+  /**
+   * The tones are one Tab stop: the arrows, Home and End move along them and
+   * choose as they go, as a radio group does. Escape closes the row, back to
+   * the button that opened it, rather than the whole picker.
+   */
+  function onToneKey(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      setToning(false);
+      focusAfterRender(() => toneButton.current);
+      return;
+    }
+    const last = SKIN_TONES.length - 1;
+    const step: Record<string, number> = {
+      ArrowRight: 1,
+      ArrowDown: 1,
+      ArrowLeft: -1,
+      ArrowUp: -1,
+    };
+    const next =
+      e.key === "Home"
+        ? 0
+        : e.key === "End"
+          ? last
+          : e.key in step
+            ? (tone + step[e.key]! + SKIN_TONES.length) % SKIN_TONES.length
+            : null;
+    if (next === null) return;
+    e.preventDefault();
+    setTone(next);
+    e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus();
+  }
   const [current, setCurrent] = useState("frequent");
   const scroller = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -503,13 +538,20 @@ function Emoji(props: {
       </div>
       <div className="flex h-14 shrink-0 items-center gap-3 border-t border-edge/60 px-3">
         {toning && hand ? (
-          <div role="radiogroup" aria-label="Skin tone" className="flex w-full justify-between">
+          // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- its radios take the one Tab stop
+          <div
+            role="radiogroup"
+            aria-label="Skin tone"
+            onKeyDown={onToneKey}
+            className="flex w-full justify-between"
+          >
             {SKIN_TONES.map((name, i) => (
               <button
                 key={name}
                 type="button"
                 role="radio"
                 aria-checked={tone === i}
+                tabIndex={tone === i ? 0 : -1}
                 aria-label={name}
                 // eslint-disable-next-line jsx-a11y/no-autofocus -- the tone row replaces the footer when opened, so focus moves to the tone in use
                 autoFocus={tone === i}
@@ -552,6 +594,7 @@ function Emoji(props: {
               )}
               {hand && (
                 <button
+                  ref={toneButton}
                   type="button"
                   aria-label={`Skin tone: ${SKIN_TONES[tone]}`}
                   aria-expanded={false}

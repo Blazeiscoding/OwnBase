@@ -10,6 +10,7 @@ import { ForwardHost } from "../src/components/ForwardHost.js";
 import { ConfirmProvider } from "../src/components/Confirm.js";
 import { ToastProvider } from "../src/components/Toast.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { pointAtMessage } from "./pointAt.js";
 
 const platform: Platform = {
   kind: "web",
@@ -250,5 +251,50 @@ describe("one key per action on a focused message", () => {
     expect(screen.queryByRole("textbox", { name: /edit/i })).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(remove).not.toHaveBeenCalled();
+  });
+});
+
+describe("the toolbar's quick reactions", () => {
+  it("say what they do and which one is already yours", async () => {
+    const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
+    client.store.setState({
+      self: sam,
+      users: { [sam.id]: sam, [priya.id]: priya },
+      channels: { C_GENERAL: general },
+      status: "online",
+    });
+    const react = vi.spyOn(client, "toggleReaction").mockResolvedValue(null);
+    render(
+      <ToastProvider>
+        <ConfirmProvider>
+          <PlatformContext.Provider value={platform}>
+            <ClientContext.Provider value={client}>
+              <MessageItem
+                message={{
+                  ...message,
+                  userId: priya.id,
+                  reactions: [{ emoji: "👍", userIds: [sam.id, priya.id] }],
+                }}
+                compact={false}
+              />
+            </ClientContext.Provider>
+          </PlatformContext.Provider>
+        </ConfirmProvider>
+      </ToastProvider>,
+    );
+    const row = pointAtMessage();
+    const thumbs = screen.getByRole("button", { name: "React with 👍" });
+    expect(thumbs).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "React with ❤️" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(screen.getByRole("button", { name: "React with 😂" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(await accessibilityProblems(row)).toEqual([]);
+    await userEvent.setup().click(thumbs);
+    expect(react).toHaveBeenCalledWith(expect.objectContaining({ id: "M_1" }), "👍");
   });
 });
