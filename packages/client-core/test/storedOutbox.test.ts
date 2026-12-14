@@ -145,29 +145,64 @@ describe("reading what is stored", () => {
   });
 });
 
-describe("a refusal another window was given", () => {
+function signedIn() {
+  const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
+  client.store.setState({
+    self: {
+      id: "U1",
+      handle: "sam",
+      displayName: "Sam",
+      role: "member",
+      canInvite: true,
+      statusText: "",
+      statusEmoji: "",
+      isBot: false,
+      deactivated: false,
+      dndUntil: null,
+      createdAt: 0,
+    },
+    status: "online",
+  });
+  return client;
+}
+
+describe("an outbox put back after a restart", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  function signedIn() {
-    const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
-    client.store.setState({
-      self: {
-        id: "U1",
-        handle: "sam",
-        displayName: "Sam",
-        role: "member",
-        canInvite: true,
-        statusText: "",
-        statusEmoji: "",
-        isBot: false,
-        deactivated: false,
-        dndUntil: null,
-        createdAt: 0,
-      },
-      status: "online",
-    });
-    return client;
-  }
+  it("sends each conversation's in the order written, one at a time", async () => {
+    const client = signedIn();
+    const answers: { text: string; answer: () => void }[] = [];
+    vi.spyOn(client.api, "sendMessage").mockImplementation(
+      (_channelId, body) =>
+        new Promise((resolve) => {
+          answers.push({ text: body.text, answer: () => resolve({ message: {} as never }) });
+        }),
+    );
+    const sending = () => answers.map((a) => a.text);
+    const answer = async (text: string) => {
+      answers.find((a) => a.text === text)!.answer();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+    const now = Date.now();
+    client[LOCAL_WORK].restoreOutbox([
+      entry("B", 1, { text: "second", createdAt: now - 2000 }),
+      entry("C", 1, { text: "third", createdAt: now - 1000 }),
+      entry("A", 1, { text: "first", createdAt: now - 3000 }),
+      entry("D", 1, { text: "elsewhere", channelId: "C2", createdAt: now - 1500 }),
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // Another conversation does not wait for this one.
+    expect(sending()).toEqual(["first", "elsewhere"]);
+    await answer("first");
+    expect(sending()).toEqual(["first", "elsewhere", "second"]);
+    await answer("second");
+    expect(sending()).toEqual(["first", "elsewhere", "second", "third"]);
+    client.destroy();
+  });
+});
+
+describe("a refusal another window was given", () => {
+  afterEach(() => vi.restoreAllMocks());
 
   it("stops this window's send and waits for Retry, whatever this window then hears", async () => {
     const client = signedIn();

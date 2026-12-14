@@ -182,3 +182,93 @@ describe("a send that does not go through", () => {
     ).toHaveLength(1);
   });
 });
+
+describe("sends lost on the way and sent again", () => {
+  /** What reached `channelId`, oldest first, of the words in `texts`. */
+  const posted = (channelId: string, texts: string[]) =>
+    server.store.messages
+      .list({ channelId, limit: 50 })
+      .filter((m) => texts.includes(m.text))
+      .sort((a, b) => a.seq - b.seq)
+      .map((m) => m.text);
+
+  /** The connection drops and comes back, now able to reach the workspace. */
+  async function backOnline(client: WorkspaceClient, reachable: () => void) {
+    net.drop(token);
+    await until(client, (s) => s.status === "reconnecting", "the drop");
+    reachable();
+    net.networkBack();
+  }
+
+  it("go out in the order they were written, one at a time", async () => {
+    const client = await online();
+    const real = client.api.sendMessage.bind(client.api);
+    let offline = true;
+    let inFlight = 0;
+    let mostInFlight = 0;
+    vi.spyOn(client.api, "sendMessage").mockImplementation(async (channelId, body) => {
+      if (offline) throw new ApiError(0, "network_error");
+      inFlight++;
+      mostInFlight = Math.max(mostInFlight, inFlight);
+      // The first one's request is slower on the wire, as on a flaky link.
+      if (body.text === "one") await new Promise((resolve) => setTimeout(resolve, 100));
+      try {
+        return await real(channelId, body);
+      } finally {
+        inFlight--;
+      }
+    });
+    for (const text of ["one", "two", "three"]) client.send(general, text);
+    await until(client, (s) => s.pending.filter((p) => p.failed).length === 3, "the lost sends");
+
+    await backOnline(client, () => (offline = false));
+    await until(client, (s) => s.pending.length === 0, "the sends going again", 10_000);
+    expect(posted(general, ["one", "two", "three"])).toEqual(["one", "two", "three"]);
+    expect(mostInFlight).toBe(1);
+  });
+
+  it("wait behind one turned away for coming too fast, and keep their order", async () => {
+    const client = await online();
+    const real = client.api.sendMessage.bind(client.api);
+    let offline = true;
+    let turnedAway = false;
+    vi.spyOn(client.api, "sendMessage").mockImplementation(async (channelId, body) => {
+      if (offline) throw new ApiError(0, "network_error");
+      if (body.text === "uno" && !turnedAway) {
+        turnedAway = true;
+        throw new ApiError(429, "too_many_requests", undefined, 300);
+      }
+      return real(channelId, body);
+    });
+    for (const text of ["uno", "dos", "tres"]) client.send(general, text);
+    await until(client, (s) => s.pending.filter((p) => p.failed).length === 3, "the lost sends");
+
+    await backOnline(client, () => (offline = false));
+    await until(client, (s) => s.pending.length === 0, "the sends going again", 10_000);
+    expect(turnedAway).toBe(true);
+    expect(posted(general, ["uno", "dos", "tres"])).toEqual(["uno", "dos", "tres"]);
+  });
+
+  it("do not wait behind one the server refuses", async () => {
+    const client = await online();
+    const real = client.api.sendMessage.bind(client.api);
+    let offline = true;
+    vi.spyOn(client.api, "sendMessage").mockImplementation(async (channelId, body) => {
+      if (offline) throw new ApiError(0, "network_error");
+      if (body.text === "first") throw new ApiError(403, "posting_restricted");
+      return real(channelId, body);
+    });
+    for (const text of ["first", "second", "third"]) client.send(general, text);
+    await until(client, (s) => s.pending.filter((p) => p.failed).length === 3, "the lost sends");
+
+    await backOnline(client, () => (offline = false));
+    const state = await until(
+      client,
+      (s) => s.pending.length === 1 && s.pending[0]!.refused === true,
+      "the sends going again",
+      10_000,
+    );
+    expect(state.pending[0]).toMatchObject({ text: "first", failed: true, refused: true });
+    expect(posted(general, ["first", "second", "third"])).toEqual(["second", "third"]);
+  });
+});
