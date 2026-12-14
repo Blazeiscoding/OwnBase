@@ -24,10 +24,10 @@ runs:
   steps:
     # Only the last stage runs per architecture (docker/Dockerfile), so
     # emulating arm64 costs two small RUN steps, not the build.
-    - uses: docker/setup-qemu-action@v4
+    - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
       with:
         platforms: arm64
-    - uses: docker/setup-buildx-action@v4
+    - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
     # Timestamps from the commit, not the clock, so the second build below
     # makes the very amd64 image the first one tested.
     - name: Date the image by its commit
@@ -42,7 +42,7 @@ runs:
     # builder's own cache, which is what the second build and the reuse test
     # use.
     - name: Build for linux/amd64 and load it to test
-      uses: docker/build-push-action@v7
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
       with:
         context: .
         file: docker/Dockerfile
@@ -80,7 +80,7 @@ runs:
       env:
         ARCHIVE: ${{ inputs.archive }}
     - name: Build for linux/amd64 and linux/arm64
-      uses: docker/build-push-action@v7
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
       with:
         context: .
         file: docker/Dockerfile

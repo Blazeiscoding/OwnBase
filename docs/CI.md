@@ -100,7 +100,7 @@ Two things keep dependencies current: a weekly bot that proposes updates, and an
 
 ### What opens pull requests, and when
 
-Dependabot (`.github/dependabot.yml`) runs every Monday at 06:00 IST and opens at most two pull requests: one for production dependencies and one for development dependencies. Each bundles every minor and patch release across all workspace packages, and only releases at least a week old. Once a month it opens one more for the GitHub Actions the workflows and `.github/actions` use.
+Dependabot (`.github/dependabot.yml`) runs every Monday at 06:00 IST and opens at most two pull requests: one for production dependencies and one for development dependencies. Each bundles every minor and patch release across all workspace packages, and only releases at least a week old. Once a month it opens one more for the GitHub Actions the workflows and `.github/actions` use. Every `uses:` names a full commit SHA with its tag in a comment (`actions/checkout@<sha> # v7`), since a tag can be moved to other code and a SHA cannot; Dependabot moves the SHA and the comment together. Pin a new action the same way: `git ls-remote https://github.com/<owner>/<repo> refs/tags/<tag> 'refs/tags/<tag>^{}'` gives the commit, and for an annotated tag it is the `^{}` line.
 
 It leaves out:
 

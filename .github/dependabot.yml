@@ -35,8 +35,11 @@ updates:
       - dependency-name: "*"
         update-types: [version-update:semver-major]
 
-  # The workflows and the composite action in .github/actions. Actions are
-  # pinned to major tags, so every update here is a major: one group for all.
+  # The workflows and the composite actions in .github/actions. Each action
+  # is pinned to a full commit SHA with its tag in a comment after it
+  # (`actions/checkout@<sha> # v7`), so a moved or hijacked tag changes
+  # nothing until an update here names the new commit. Dependabot reads the
+  # comment, and moves the SHA and the comment together. One group for all.
   - package-ecosystem: github-actions
     directories:
       - /
