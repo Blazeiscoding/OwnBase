@@ -90,6 +90,18 @@ const ScheduleReadFailed = lazy(() =>
 const Limits = lazy(() =>
   import("./Blocking.js").then((module) => ({ default: module.ComposerLimits })),
 );
+/**
+ * Files attached in a conversation and not sent yet, per workspace and
+ * conversation, so switching away and back finds them where they were. Kept
+ * in memory only: a File cannot be saved with the draft, and a reload drops them.
+ */
+const stagedFiles = new WeakMap<object, Map<string, File[]>>();
+function stagedIn(client: object): Map<string, File[]> {
+  let staged = stagedFiles.get(client);
+  if (!staged) stagedFiles.set(client, (staged = new Map()));
+  return staged;
+}
+
 const OUTBOX_FULL = `${OUTBOX_LIMIT} messages are already waiting to send. You can send this one once they go out, or after you discard some.`;
 
 // The voice message button (K20), fetched as the workspace opens.
@@ -158,7 +170,10 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   const recoveryBlocksSend = !scheduleReady || pendingSchedule !== null;
   const savedDraft = useWorkspace((s) => s.drafts[draftKey] ?? "");
   const [text, setText] = useState(savedDraft);
-  const [attached, setAttached] = useState<File[]>([]);
+  const [attached, setAttached] = useState<File[]>(() => stagedIn(client).get(draftKey) ?? []);
+  /** What is attached now, for keeping it when the conversation changes. */
+  const attachedNow = useRef(attached);
+  attachedNow.current = attached;
   const maxFileBytes = useMaxFileBytes(client, !guest);
   const [dragging, setDragging] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -218,12 +233,14 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
 
   // Declared further down; read when the conversation changes, not a reason to reset.
   const closeSuggestions = useEffectEvent(() => suggestions.close());
-  // Switching conversations swaps in that conversation's draft and clears attachments.
+  // Switching conversations swaps in that conversation's draft and the files
+  // attached there, keeping this one's for coming back.
   useEffect(() => {
     edited.current = false;
     synced.current = client.state.drafts[draftKey] ?? "";
     setText(synced.current);
-    setAttached([]);
+    const staged = stagedIn(client);
+    setAttached(staged.get(draftKey) ?? []);
     closeSuggestions();
     setPreview(false);
     setAttachmentNote(null);
@@ -237,6 +254,8 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     return () => {
       scheduleContext.current = {};
       uploadController.current?.abort();
+      if (attachedNow.current.length > 0) staged.set(draftKey, attachedNow.current);
+      else staged.delete(draftKey);
     };
   }, [client, draftKey, scheduleScope]);
 
