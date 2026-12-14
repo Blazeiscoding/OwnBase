@@ -44,6 +44,32 @@ export type FeatureSnapshot = Omit<
   "type" | "seq" | "replayFrom" | "self" | "presence" | "huddles" | "huddleRings" | "serverTime"
 >;
 
+/** Queued past this, a socket's reader is too slow to keep: it is closed. */
+const SLOW_READER_BYTES = 2 * 1024 * 1024;
+
+/**
+ * The most a reconnect's snapshot and replay may come to, half the
+ * slow-reader limit. Every frame of a handshake is queued in the same turn,
+ * so a replay near that limit closed the socket before any of it was sent,
+ * and the client asked for the same replay again forever. Past this, the
+ * client gets the snapshot alone, as when it is too far behind to replay.
+ */
+const REPLAY_BYTES = 1024 * 1024;
+
+/** The replay's frames, or null when they come to more than `REPLAY_BYTES`. */
+function replayFrames(missed: EventEnvelope[] | null): { frames: string[]; bytes: number } | null {
+  if (missed === null) return null;
+  const frames: string[] = [];
+  let bytes = 0;
+  for (const envelope of missed) {
+    const frame = JSON.stringify({ type: "event", envelope } satisfies ServerToClient);
+    bytes += Buffer.byteLength(frame);
+    if (bytes > REPLAY_BYTES) return null;
+    frames.push(frame);
+  }
+  return { frames, bytes };
+}
+
 export type HuddleFrame = Extract<ClientToServer, { type: `huddle.${string}` }>;
 
 const isHuddleFrame = (msg: ClientToServer): msg is HuddleFrame => msg.type.startsWith("huddle.");
@@ -384,16 +410,23 @@ export class Gateway implements OutboxSink {
           serverTime: Date.now(),
           ...this.featureSnapshot(user),
         };
-        const missed =
+        let missed =
           msg.lastSeq !== null && msg.lastSeq <= snapshot.seq
-            ? this.store.eventsSince(msg.lastSeq, user.id)
+            ? replayFrames(this.store.eventsSince(msg.lastSeq, user.id))
             : null;
         client = { ws, userId: user.id, tokenHash, alive: true };
         this.register(client);
         snapshot.presence = this.presenceMap();
         snapshot.replayFrom = missed === null ? null : msg.lastSeq;
-        this.send(ws, snapshot);
-        for (const envelope of missed ?? []) this.send(ws, { type: "event", envelope });
+        let ready = JSON.stringify(snapshot);
+        // The snapshot is queued in the same turn as the replay, so it counts too.
+        if (missed && Buffer.byteLength(ready) + missed.bytes > REPLAY_BYTES) {
+          missed = null;
+          snapshot.replayFrom = null;
+          ready = JSON.stringify(snapshot);
+        }
+        this.sendRaw(ws, ready);
+        for (const frame of missed?.frames ?? []) this.sendRaw(ws, frame);
         this.send(ws, { type: "synced", seq: snapshot.seq });
         return;
       }
@@ -727,7 +760,7 @@ export class Gateway implements OutboxSink {
   private sendRaw(ws: WebSocket, frame: string): void {
     // A slow reader must reconnect and replay instead of growing an unbounded
     // queue in the host's RAM.
-    if (ws.bufferedAmount > 2 * 1024 * 1024) {
+    if (ws.bufferedAmount > SLOW_READER_BYTES) {
       ws.terminate();
       return;
     }

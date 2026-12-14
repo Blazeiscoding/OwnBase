@@ -21,7 +21,7 @@ async function request(path: string, body?: unknown, method = "POST", auth = tok
   });
   return { status: response.status, body: (await response.json()) as any };
 }
-async function connect(auth = token) {
+async function connect(auth = token, lastSeq: number | null = null) {
   const ws = new WebSocket(base.replace("http", "ws") + "/ws");
   sockets.push(ws);
   const frames: ServerToClient[] = [];
@@ -31,7 +31,7 @@ async function connect(auth = token) {
       JSON.stringify({
         type: "hello",
         token: auth,
-        lastSeq: null,
+        lastSeq,
         protocolVersion: PROTOCOL_VERSION,
       }),
     ),
@@ -108,6 +108,38 @@ describe("message integrity", () => {
         .status,
     ).toBe(400);
     expect(server.store.messages.list({ channelId, limit: 50 })).toHaveLength(0);
+  });
+});
+
+describe("reconnecting", () => {
+  /** Edits of one message, `size` characters each, appended `count` times. */
+  async function edits(count: number, size: number) {
+    const posted = await request(`/api/channels/${channelId}/messages`, { text: "draft" });
+    expect(posted.status).toBe(201);
+    for (let i = 0; i < count; i++) {
+      const message = { ...posted.body.message, text: "x".repeat(size) + i };
+      server.store.appendEvent({ type: "message.updated", message }, channelId, message.id);
+    }
+  }
+
+  it("replays what a client missed when it is small", async () => {
+    const from = server.store.currentSeq();
+    await edits(5, 100);
+    const back = await connect(token, from);
+    await expect.poll(() => back.frames.some((f) => f.type === "synced")).toBe(true);
+    expect(back.frames.find((f) => f.type === "ready")).toMatchObject({ replayFrom: from });
+    expect(back.frames.filter((f) => f.type === "event").length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("sends a snapshot instead of a replay too large to queue, rather than closing the socket", async () => {
+    const from = server.store.currentSeq();
+    // About 2.4 MB of replay: past what a socket may queue before it is closed.
+    await edits(300, 8000);
+    const back = await connect(token, from);
+    await expect.poll(() => back.frames.some((f) => f.type === "synced")).toBe(true);
+    expect(back.ws.readyState).toBe(WebSocket.OPEN);
+    expect(back.frames.find((f) => f.type === "ready")).toMatchObject({ replayFrom: null });
+    expect(back.frames.some((f) => f.type === "event")).toBe(false);
   });
 });
 
