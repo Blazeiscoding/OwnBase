@@ -818,10 +818,12 @@ export function JumpToLatestBar({ channelId, onJump }: { channelId: ID; onJump?:
 function DayDivider({ ts }: { ts: number }) {
   // "Today" over today's messages becomes "Yesterday" at midnight, open or not.
   useToday();
+  const day = formatDay(ts);
+  // A separator's contents are not read out, so the day is its name.
   return (
-    <div className="relative my-4 flex items-center gap-2 px-4" role="separator">
+    <div className="relative my-4 flex items-center gap-2 px-4" role="separator" aria-label={day}>
       <div className="h-px flex-1 bg-edge" />
-      <span className="text-[12px] font-semibold text-ink-faint">{formatDay(ts)}</span>
+      <span className="text-[12px] font-semibold text-ink-faint">{day}</span>
       <div className="h-px flex-1 bg-edge" />
     </div>
   );
