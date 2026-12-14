@@ -518,11 +518,12 @@ the free edition. See [An Enterprise license](docs/DEPLOYMENT.md#an-enterprise-l
 **Single sign-on.** A license with `sso` lets the owner sign people in through
 an OpenID Connect provider such as Okta, Microsoft Entra ID, Google Workspace or
 Keycloak. The owner sets it up in Workspace settings, under Sign-in, and the
-sign-in screen gets a **Sign in with** button. Accounts have no email address,
-so each person links their provider account once, in Account settings under
-Security. The owner can let the provider create accounts for verified addresses
-at chosen domains. The owner can also require single sign-on, after which only
-the owner signs in with a password. The desktop app signs in through the
+sign-in screen gets a **Sign in with** button. Nobody is matched to an account
+by email address, not even one confirmed in Account settings, so each person
+links their provider account once, in Account settings under Security. The owner
+can let the provider create accounts for verified addresses at chosen domains.
+The owner can also require single sign-on, after which only the owner signs in
+with a password. The desktop app signs in through the
 system's browser. See [Single sign-on](docs/DEPLOYMENT.md#single-sign-on).
 The same feature covers SAML 2.0, for providers set up that way, and both can be
 on at once. See [Single sign-on with SAML](docs/DEPLOYMENT.md#single-sign-on-with-saml).
@@ -654,9 +655,12 @@ icons. Normal packaging uses the checked-in assets and does not need this step.
   Slack and taking a workspace out in Slack's format, a Windows app that updates
   itself, encrypted backups, search in Chinese, Japanese, Korean and Thai, a
   tested container image for amd64 and arm64, [the docs site](https://docs.ownbase.site/),
-  and SCIM, SAML and compliance tools in the Enterprise edition.
-- **Later.** An SFU for larger huddles, optional Postgres and S3, signed builds,
-  a Linux desktop app, email, and translations.
+  SCIM, SAML and compliance tools in the Enterprise edition, a Linux desktop app
+  (an AppImage that updates itself and a `.deb`), and email through your own
+  SMTP account for invites, confirmed addresses and new passwords.
+- **Later.** The interface in other languages, an SFU for larger huddles,
+  optional Postgres for the database and S3 for files, signed builds, and email
+  from a workspace the desktop app hosts.
 
 [Current boundaries](docs/DEPLOYMENT.md#current-boundaries) lists what is missing
 today.

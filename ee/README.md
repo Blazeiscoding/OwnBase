@@ -37,11 +37,13 @@ that redirect address, then give the issuer, client ID and secret. Okta, Microso
 Entra ID (with the tenant's own issuer), Google Workspace and Keycloak all work this
 way.
 
-Accounts here have no email address, so nobody is matched on one. A person links
-their provider account in Account settings, under Security, while signed in. The
-owner can also let the provider make accounts for people new to the workspace, for
-verified addresses at the domains given, and can require single sign-on: passwords
-then sign in the owner alone, so the owner can always get back in.
+Nobody is matched to an account by email address, not even one the person has
+confirmed in Account settings. A person links their provider account in Account
+settings, under Security, while signed in. The one exception is an account SCIM
+made: the provider's verified address finds the account it provisioned with that
+address. The owner can also let the provider make accounts for people new to the
+workspace, for verified addresses at the domains given, and can require single
+sign-on: passwords then sign in the owner alone, so the owner can always get back in.
 
 The sign-in is the authorization code flow with PKCE, a state bound to the browser by
 a cookie, and a nonce. The ID token's signature is checked against the provider's
