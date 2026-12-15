@@ -26,8 +26,14 @@ import { randomToken, s256 } from "./oidc.js";
 export const FLOW_MS = 10 * 60 * 1000;
 /** The code a sign-in comes back with, and the link to start linking, wait this long for their use. */
 export const CODE_MS = 2 * 60 * 1000;
-/** Sign-ins and codes waiting at once, at most: the oldest give way. */
-export const WAITING_MAX = 500;
+/**
+ * Sign-ins and codes waiting at once, at most: the oldest give way. Starting
+ * one needs no account, so each start is rationed by the caller's address
+ * (`limited`, the server's `ssoByAddress`): one address can then hold about
+ * 2,200 in the ten minutes a sign-in lasts, and pushing out everyone else's
+ * takes several.
+ */
+export const WAITING_MAX = 10_000;
 
 /** Who the provider signed in, in OpenID Connect's names. */
 export interface Claims {
@@ -301,6 +307,12 @@ export interface SignInFlow<Extra> {
   sameBrowser(flow: Flow<Extra>, req: Request): boolean;
   /** Ends the cookie a start set: the sign-in it was for is over, one way or another. */
   endCookie(reply: Reply): void;
+  /**
+   * Spends a sign-in attempt of the caller's address, for a route anyone may
+   * call that starts or finishes a sign-in. Returns the page that says to wait
+   * when they have made too many, or null to go on.
+   */
+  limited<R extends Reply>(reply: R, req: Request): R | null;
   /**
    * Once the provider has said who this is: links the account, or finds the
    * one linked, or makes one, and sends the app its code.
@@ -580,6 +592,22 @@ export function signInFlow<Extra extends object>(opts: {
 
     endCookie(reply) {
       reply.header("set-cookie", cookie("", 0));
+    },
+
+    limited(reply, req) {
+      try {
+        context!.rationSignIn(req);
+        return null;
+      } catch (error) {
+        if (!(error instanceof HttpError) || error.statusCode !== 429) throw error;
+        if (error.retryAfter) reply.header("retry-after", String(error.retryAfter));
+        return page(
+          reply,
+          429,
+          "Too many sign-ins",
+          "Your network has started more sign-ins than this workspace allows for now. Wait a minute, then start again.",
+        );
+      }
     },
 
     register(given, routes) {

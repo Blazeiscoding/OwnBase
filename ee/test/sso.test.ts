@@ -3,7 +3,7 @@ import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } fr
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { AuditEntry, ServerInfo, SettingsPanel, User } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
+import { createWorkspaceServer, type ServerOptions, type WorkspaceServer } from "@ownbase/server";
 import { enterprise } from "../src/enterprise.js";
 import { LICENSE_PREFIX, type LicenseClaims } from "../src/license.js";
 
@@ -213,13 +213,17 @@ afterEach(async () => {
   clock = NOW;
 });
 
-async function start(text: string | null = license(), publicUrl: string | null = PUBLIC) {
+async function start(
+  text: string | null = license(),
+  publicUrl: string | null = PUBLIC,
+  rateLimits: ServerOptions["rateLimits"] = false,
+) {
   server = await createWorkspaceServer({
     dataDir: ":memory:",
     host: "127.0.0.1",
     port: 0,
     mdns: false,
-    rateLimits: false,
+    rateLimits,
     logger: false,
     claimCode: CLAIM,
     ...(publicUrl ? { publicUrl } : {}),
@@ -674,6 +678,35 @@ describe("single sign-on through an OpenID provider", () => {
     );
     expect(recorded).not.toContain(provider.clientSecret);
     expect(recorded).not.toContain("another-provider-secret");
+  });
+
+  it("refuses an address that starts too many sign-ins, before it can push out anyone else's", async () => {
+    // Each start and each way back spends one of the address's sign-ons.
+    await start(license(), PUBLIC, { ssoByAddress: { burst: 4, perMinute: 1 } });
+    const { owner } = await people();
+    await setUp(owner);
+
+    const statuses: number[] = [];
+    let refused: Response | undefined;
+    for (let i = 0; i < 8 && !refused; i++) {
+      const res = await fetch(
+        `${base}/api/sso/start?client=web&challenge=${s256(randomBytes(32).toString("base64url"))}`,
+        { redirect: "manual" },
+      );
+      statuses.push(res.status);
+      if (res.status === 429) refused = res;
+    }
+    expect(statuses[0]).toBe(302);
+    expect(refused, `never refused: ${statuses.join(", ")}`).toBeDefined();
+    expect(Number(refused!.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(refused!.headers.get("content-type")).toMatch(/^text\/html/);
+    expect(await refused!.text()).toContain("Too many sign-ins");
+
+    // The way back is rationed too, so it cannot be used to guess a state.
+    const back = await fetch(`${base}/api/sso/callback?state=guess&code=guess`, {
+      redirect: "manual",
+    });
+    expect(back.status).toBe(429);
   });
 
   it("is not offered without SSO in the license, and says when the public address is missing", async () => {
