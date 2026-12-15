@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=5d5f0fda20" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=c57c63a62b" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -152,6 +152,7 @@
                 <ul>
                   <li><a href="/hosting/an-enterprise-license">An Enterprise license</a></li>
                   <li><a href="/hosting/hosting-workspaces-for-others">Hosting workspaces for others</a></li>
+                  <li><a href="/hosting/refusing-private-addresses">Refusing private addresses</a></li>
                 </ul>
               </details>
             </li>
@@ -171,7 +172,8 @@
 <p>A workspace can summarise conversations, translate messages and take notes in
 calls with a model you choose. It is off until an owner or admin turns it on in
 <strong>Workspace settings → AI</strong>, as <a href="/admin/ai#ai">AI</a> in the admin guide describes.
-There is no command-line flag or environment variable for it.</p>
+Apart from <code>--refuse-private-addresses</code> (below), there is no command-line flag or
+environment variable for it.</p>
 <p>Its settings, kept in the workspace&#39;s database:</p>
 <ul>
 <li><strong>Address</strong>: a server that answers as OpenAI&#39;s chat completions API does, up
@@ -193,6 +195,9 @@ other setting. With a transcription server of your own as well, nothing the
 features send leaves your network. A small model on a
 laptop can be slow, so the server waits up to 90 seconds for an answer, and the
 settings&#39; <strong>Test</strong> a minute for a model that is still loading.</p>
+<p>A server started with <code>--refuse-private-addresses</code> refuses private, loopback and
+link-local model addresses, as <a href="/hosting/refusing-private-addresses#refusing-private-addresses">it does</a> for
+single sign-on.</p>
 <p><strong>What is sent, and when.</strong> Nothing goes to the model until someone asks, and
 only what that person can read at that moment:</p>
 <ul>
