@@ -82,8 +82,6 @@ const ready = (frames: ServerToClient[]) => frames.find((f) => f.type === "ready
 /** One conversation's prefs, as a snapshot gives them. */
 const prefsIn = (snapshot: any, channelId: string) =>
   snapshot.memberships.find((m: { channelId: string }) => m.channelId === channelId)?.prefs;
-const prefsTold = (frames: ServerToClient[]) =>
-  frames.flatMap((f) => (f.type === "ephemeral" && f.event.type === "prefs" ? [f.event] : []));
 
 const prefs = (channelId: string, patch: Record<string, unknown>, auth = owner.token) =>
   request(`/api/channels/${channelId}/prefs`, patch, "PATCH", auth);

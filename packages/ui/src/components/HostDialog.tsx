@@ -7,7 +7,6 @@ import {
   failureWithReason,
   type HostedWorkspaces,
   type HostingStart,
-  type HostingStatus,
   type StartedWorkspace,
 } from "../platform.js";
 import { useHostingStatus } from "../lib/hosting.js";

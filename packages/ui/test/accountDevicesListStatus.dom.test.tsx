@@ -3,7 +3,6 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
 import type { SessionInfo, User } from "@ownbase/protocol";
-import { ClientContext, PlatformContext } from "../src/context.js";
 import { AccountDialog, type AccountSection } from "../src/components/AccountDialog.js";
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";

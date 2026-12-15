@@ -25,19 +25,7 @@ export async function registerExtensions(
     welcome,
   }: { accounts: Pick<Accounts, "makeMember" | "startSession">; welcome: Pick<Welcome, "greet"> },
 ) {
-  const {
-    opts,
-    app,
-    store,
-    settings,
-    route,
-    mutate,
-    network,
-    gateway,
-    lifecycle,
-    ticketFor,
-    ration,
-  } = ctx;
+  const { opts, app, store, settings, route, mutate, network, lifecycle, ticketFor, ration } = ctx;
   const filesDir = opts.dataDir === ":memory:" ? null : join(opts.dataDir, "files");
 
   /** A member made by an extension, such as single sign-on's first sign-in (P9). */

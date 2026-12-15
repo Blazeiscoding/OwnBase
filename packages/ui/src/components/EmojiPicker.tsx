@@ -11,14 +11,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import {
-  categories,
-  emojiFor,
-  inTone,
-  searchEmoji,
-  type Emoji,
-  type EmojiCategory,
-} from "../lib/emojiSet.js";
+import { categories, emojiFor, inTone, searchEmoji, type Emoji } from "../lib/emojiSet.js";
 import {
   SKIN_TONES,
   frequentEmoji,

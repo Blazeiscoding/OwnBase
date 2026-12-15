@@ -210,7 +210,7 @@ describe("a scheduled send that cannot upload its files", () => {
 describe("a send the outbox cannot take", () => {
   it("keeps the words in the composer and says why, then sends once there is room", async () => {
     const user = userEvent.setup();
-    const { client, send, box } = await renderComposer();
+    const { send, box } = await renderComposer();
     send.mockReturnValue({ kind: "refused", reason: "outbox_full" });
     await user.type(box, "one more thing{Enter}");
     expect(send).toHaveBeenCalledOnce();

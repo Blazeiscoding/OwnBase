@@ -190,7 +190,7 @@ describe("timeline snapshot reconciliation", () => {
   });
 
   it("preserves a pending pin choice when an older snapshot refreshes the window", async () => {
-    const root = (await owner.sendMessage(channelId, { text: "root" })).message;
+    await owner.sendMessage(channelId, { text: "root" });
     await caughtUp();
     await client.loadTimeline(channelId);
     const history = holdPage(client.api.listMessages.bind(client.api));

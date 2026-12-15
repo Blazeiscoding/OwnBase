@@ -25,7 +25,6 @@ export class CallKeyHolder {
   private keys = new Map<CallKeyAction, string>();
   private held = new Set<CallKeyAction>();
   private taken: CallKeyAction[] = [];
-  private focused = true;
 
   constructor(
     private readonly shortcuts: Shortcuts,
@@ -42,7 +41,6 @@ export class CallKeyHolder {
     const next = acceleratorsOf(keys);
     this.releaseAll();
     this.keys = next;
-    this.focused = focused;
     this.holdAll();
     this.taken = this.missing();
     if (focused) this.releaseAll();
@@ -51,13 +49,11 @@ export class CallKeyHolder {
 
   /** The window came to the front, and hears the keys itself. */
   focus(): void {
-    this.focused = true;
     this.releaseAll();
   }
 
   /** Another app came to the front. */
   blur(): void {
-    this.focused = false;
     this.holdAll();
     const taken = this.missing();
     if (taken.join() === this.taken.join()) return;

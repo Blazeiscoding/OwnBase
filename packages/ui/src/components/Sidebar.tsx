@@ -45,7 +45,7 @@ import { channelTitle } from "../lib/format.js";
 import { listDrafts } from "../lib/drafts.js";
 import { useCurrentWorkspaceIcon } from "../lib/workspaceIcon.js";
 import { resumeTime, snoozeOptions } from "../lib/snooze.js";
-import { modKey, shortcutLabel } from "../lib/shortcuts.js";
+import { shortcutLabel } from "../lib/shortcuts.js";
 import { useLongPress } from "../lib/useLongPress.js";
 import { useMediaQuery } from "../lib/useMediaQuery.js";
 import { TOUCH_QUERY } from "../lib/layout.js";

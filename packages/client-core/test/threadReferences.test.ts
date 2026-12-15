@@ -113,7 +113,7 @@ function cached() {
 
 describe("open threads and the events of their channel (REV-03)", () => {
   it("keep every thread as it was for events that touch none of them", () => {
-    const { c, changedBy } = cached();
+    const { changedBy } = cached();
     expect(changedBy({ type: "message.created", message: message("M-new") })).toEqual([]);
     expect(
       changedBy({ type: "message.updated", message: message("M-other", { text: "edited" }) }),

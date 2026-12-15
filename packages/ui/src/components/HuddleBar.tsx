@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ID, User } from "@ownbase/protocol";
-import { useClient, useWorkspace } from "../context.js";
+import { useWorkspace } from "../context.js";
 import { channelTitle } from "../lib/format.js";
 import { Avatar } from "./Avatar.js";
 import { Icon } from "./Icon.js";
