@@ -194,6 +194,8 @@ class Browser {
 const provider = new TestProvider();
 let server: WorkspaceServer | undefined;
 let base: string;
+// Set by the one test that runs as a host which refuses private addresses.
+let refusePrivateAddresses = false;
 type Account = { token: string; user: User };
 
 beforeAll(() => provider.start());
@@ -213,11 +215,7 @@ afterEach(async () => {
   clock = NOW;
 });
 
-async function start(
-  text: string | null = license(),
-  publicUrl: string | null = PUBLIC,
-  refusePrivateAddresses = false,
-) {
+async function start(text: string | null = license(), publicUrl: string | null = PUBLIC) {
   server = await createWorkspaceServer({
     refusePrivateAddresses,
     dataDir: ":memory:",
@@ -612,7 +610,12 @@ describe("single sign-on through an OpenID provider", () => {
   });
 
   it("calls no provider on this machine or network when the host refuses private addresses", async () => {
-    await start(license(), PUBLIC, true);
+    refusePrivateAddresses = true;
+    try {
+      await start();
+    } finally {
+      refusePrivateAddresses = false;
+    }
     const { owner } = await people();
     const refused = await call(
       "/api/sso/settings",
