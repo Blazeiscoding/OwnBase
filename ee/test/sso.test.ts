@@ -172,17 +172,35 @@ class TestProvider {
 
 /** A browser: it keeps the workspace's cookie and follows no redirect by itself. */
 class Browser {
-  cookie = "";
+  private jar = new Map<string, string>();
+  /** The cookies it holds for the workspace, as a request sends them. */
+  get cookie(): string {
+    return [...this.jar].map(([name, value]) => `${name}=${value}`).join("; ");
+  }
+  set cookie(header: string) {
+    this.jar = new Map(
+      header
+        .split(";")
+        .map((pair) => pair.trim())
+        .filter(Boolean)
+        .map((pair) => [pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1)]),
+    );
+  }
+  private keep(response: Response) {
+    for (const set of response.headers.getSetCookie()) {
+      const pair = set.split(";")[0]!;
+      const name = pair.slice(0, pair.indexOf("="));
+      const value = pair.slice(name.length + 1);
+      if (value && !/max-age=0\b/i.test(set)) this.jar.set(name, value);
+      else this.jar.delete(name);
+    }
+  }
   async get(url: string) {
     const response = await fetch(url, {
       redirect: "manual",
       headers: this.cookie ? { cookie: this.cookie } : {},
     });
-    const set = response.headers.get("set-cookie");
-    if (set) {
-      const pair = set.split(";")[0]!;
-      this.cookie = pair.endsWith("=") ? "" : pair;
-    }
+    this.keep(response);
     return {
       status: response.status,
       location: response.headers.get("location"),
@@ -312,13 +330,30 @@ const codeIn = (location: string | null) => {
   return match![1]!;
 };
 
+/**
+ * The page a link opens first, which names the account: pressed, in the same
+ * browser. Returns the start it goes on to.
+ */
+async function confirmed(browser: Browser, url: string, handle: string) {
+  const asked = await browser.get(base + url);
+  expect(asked.status).toBe(200);
+  expect(asked.text).toContain(`to @${handle}?`);
+  const href = /<a href="([^"]+)"/
+    .exec(asked.text)![1]!
+    .replace(/&#(\d+);/g, (_, code: string) => String.fromCharCode(Number(code)));
+  const at = new URL(href);
+  expect(at.origin).toBe(PUBLIC);
+  return at.pathname + at.search;
+}
+
 /** A signed-in person links the provider's account from Account settings. */
 async function linkAccount(account: Account) {
   const asked = await call("/api/sso/connect", account.token);
   expect(asked.status).toBe(200);
   expect(asked.data.url).toMatch(/^\/api\/sso\/start\?link=/);
   const browser = new Browser();
-  const back = await browser.get(await throughProvider(browser, asked.data.url));
+  const start = await confirmed(browser, asked.data.url, account.user.handle);
+  const back = await browser.get(await throughProvider(browser, start));
   return back;
 }
 
@@ -375,6 +410,39 @@ describe("single sign-on through an OpenID provider", () => {
         .status,
     ).toBe(401);
     expect(verifier).not.toBe(second);
+  });
+
+  it("links only after the page that names the account is pressed, in the browser that opened it", async () => {
+    await start();
+    const { owner, member } = await people();
+    await setUp(owner);
+    // @member asks to link, then sends the link to someone signed in to the provider.
+    const asked = await call("/api/sso/connect", member.token);
+    const theirs = new Browser();
+
+    // Sent straight on to the confirmation, it goes nowhere.
+    const skipped = await theirs.get(`${base}${asked.data.url}&confirm=1`);
+    expect(skipped.status).toBe(400);
+    expect(skipped.text).toContain("confirmed on the page that names your account");
+    expect(skipped.location).toBeNull();
+
+    // Opened, it says whose account it is, and goes to the provider only from there.
+    const shown = await theirs.get(base + asked.data.url);
+    expect(shown.status).toBe(200);
+    expect(shown.text).toContain("Link Okta to @member?");
+    expect(shown.location).toBeNull();
+    const elsewhere = new Browser();
+    expect((await elsewhere.get(`${base}${asked.data.url}&confirm=1`)).status).toBe(400);
+
+    // Pressed in the browser that opened it, linking goes ahead as before.
+    const browser = new Browser();
+    const back = await browser.get(
+      await throughProvider(browser, await confirmed(browser, asked.data.url, "member")),
+    );
+    expect(back.status).toBe(200);
+    expect(back.text).toContain("@member signs in with Okta");
+    // The cookie that tied the press to the page is gone once used.
+    expect(browser.cookie).not.toContain("ownbase_sso_link=");
   });
 
   it("sends the desktop app its code through an ownbase:// link", async () => {

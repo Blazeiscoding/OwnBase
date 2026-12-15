@@ -40,12 +40,27 @@ function license(over: Partial<LicenseClaims> = {}): string {
 const s256 = (value: string) => createHash("sha256").update(value).digest("base64url");
 
 class Browser {
-  cookie = "";
+  private jar = new Map<string, string>();
+  /** The cookies it holds for the workspace, as a request sends them. */
+  get cookie(): string {
+    return [...this.jar].map(([name, value]) => `${name}=${value}`).join("; ");
+  }
+  set cookie(header: string) {
+    this.jar = new Map(
+      header
+        .split(";")
+        .map((pair) => pair.trim())
+        .filter(Boolean)
+        .map((pair) => [pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1)]),
+    );
+  }
   private keep(response: Response) {
-    const set = response.headers.get("set-cookie");
-    if (set) {
+    for (const set of response.headers.getSetCookie()) {
       const pair = set.split(";")[0]!;
-      this.cookie = pair.endsWith("=") ? "" : pair;
+      const name = pair.slice(0, pair.indexOf("="));
+      const value = pair.slice(name.length + 1);
+      if (value && !/max-age=0\b/i.test(set)) this.jar.set(name, value);
+      else this.jar.delete(name);
     }
   }
   async get(url: string) {
@@ -232,13 +247,32 @@ async function whoSignedIn(
   return redeemed.status === 200 ? (redeemed.data.user.handle as string) : null;
 }
 
+/**
+ * The page a link opens first, which names the account: pressed, in the same
+ * browser. Returns the start it goes on to.
+ */
+async function confirmed(browser: Browser, url: string, handle: string) {
+  const asked = await browser.get(base + url);
+  expect(asked.status).toBe(200);
+  expect(asked.text).toContain(`to @${handle}?`);
+  const href = /<a href="([^"]+)"/
+    .exec(asked.text)![1]!
+    .replace(/&#(\d+);/g, (_, code: string) => String.fromCharCode(Number(code)));
+  const at = new URL(href);
+  expect(at.origin).toBe(PUBLIC);
+  return at.pathname + at.search;
+}
+
 /** A signed-in person links the provider's account, signed in there as `nameId`. */
 async function linkAccount(account: Account, nameId = idp.person.nameId) {
   const asked = await call("/api/saml/connect", account.token);
   expect(asked.status).toBe(200);
   expect(asked.data.url).toMatch(/^\/api\/saml\/start\?link=/);
   const browser = new Browser();
-  const request = await toProvider(browser, asked.data.url);
+  const request = await toProvider(
+    browser,
+    await confirmed(browser, asked.data.url, account.user.handle),
+  );
   return (await answer(browser, request, goodAnswer(request, { nameId }))).back;
 }
 

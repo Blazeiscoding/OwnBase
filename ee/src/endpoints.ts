@@ -47,6 +47,8 @@ export const samlSettingsBody = z.object({
 /** What starting a sign-in may be asked for: a link ticket, or the app's client and challenge. */
 const startQuery = z.object({
   link: z.string().optional(),
+  /** "1" once the person has said, on the page a link shows first, which account they link. */
+  confirm: z.string().optional(),
   client: z.string().optional(),
   challenge: z.string().optional(),
 });
