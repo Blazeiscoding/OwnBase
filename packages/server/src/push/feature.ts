@@ -6,7 +6,6 @@ import {
   isDirect,
   notificationContent,
   notificationWords,
-  notifyDecision,
   reminderContent,
   reminderNotifyDecision,
   type Channel,
@@ -18,6 +17,7 @@ import { hashToken } from "../auth.js";
 import type { ServerContext } from "../core/context.js";
 import { bearerToken } from "../core/network.js";
 import { HttpError } from "../httpError.js";
+import { awayDecision } from "../notifyAway.js";
 import { isPrivateAddress, OutboundError, postBytes } from "../outbound.js";
 import { PUSH_LIMITS, PushSender } from "./sender.js";
 import type { PushSubscription } from "./store.js";
@@ -173,26 +173,7 @@ export function registerPush(ctx: ServerContext) {
       if (userId === message.userId || gateway.isOnline(userId)) continue;
       const user = store.people.get(userId);
       if (!user || user.deactivated) continue;
-      const prefs = store.channels.prefs(message.channelId, userId);
-      const decision = notifyDecision({
-        selfId: userId,
-        groupIds: store.groups.idsOf(userId),
-        message,
-        senderBlocked: store.people.blockedIds(userId).includes(message.userId),
-        channelType: prefs ? channel.type : null,
-        prefs: prefs ?? undefined,
-        notifyDefault: store.channels.notifyDefault(userId),
-        threadMuted:
-          message.threadRootId !== null &&
-          store.threads.follow(userId, message.threadRootId)?.muted === true,
-        dndUntil: user.dndUntil,
-        now,
-        // Nobody without an open connection is "here".
-        live: false,
-        schedule: store.people.notifySchedule(userId),
-        timeZone: user.timeZone,
-        keywords: store.people.keywords(userId),
-      });
+      const decision = awayDecision(store, user, message, channel, now);
       if (!decision.notify) continue;
       recipients++;
       if (!spaced(userId, message.channelId, now)) continue;

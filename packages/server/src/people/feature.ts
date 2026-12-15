@@ -218,6 +218,7 @@ export function registerPeople(ctx: ServerContext) {
       friends: store.people.friends(user.id),
       blocked: store.people.blockedIds(user.id),
       notifySchedule: store.people.notifySchedule(user.id),
+      notifyEmail: store.people.notifyEmail(user.id),
       keywords: store.people.keywords(user.id),
       gettingStartedDone: store.people.gettingStartedDone(user.id),
     }),

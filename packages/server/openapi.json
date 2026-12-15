@@ -6535,6 +6535,41 @@
         }
       }
     },
+    "/api/me/notify-email": {
+      "put": {
+        "operationId": "putMeNotifyEmail",
+        "tags": [
+          "me"
+        ],
+        "summary": "Whether this account is mailed, at its confirmed address, about direct messages and mentions still unread a while after they came.",
+        "description": "Whether this account is mailed, at its confirmed address, about direct messages and mentions still unread a while after they came.\n\nNeeds a signed-in account. Guests may call it too.",
+        "x-access": "member",
+        "x-guests": true,
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotifyEmailBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/me/getting-started": {
       "put": {
         "operationId": "putMeGettingStarted",
@@ -9526,6 +9561,17 @@
         },
         "required": [
           "schedule"
+        ]
+      },
+      "NotifyEmailBody": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
         ]
       },
       "GettingStartedBody": {

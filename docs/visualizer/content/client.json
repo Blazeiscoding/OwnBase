@@ -624,6 +624,15 @@
       "concepts": ["ai", "privacy", "consent", "calls"]
     },
     {
+      "path": "packages/ui/src/components/EmailNotifySetting.tsx",
+      "plain": "The switch in notification settings for being emailed about direct messages and mentions you missed.",
+      "summary": "'Email me about what I miss', under 'By email', saved for the account on every device through setNotifyEmail (item 37).",
+      "details": [
+        "Shows only where the workspace sends email, and not for a guest. Without a confirmed address it says to add one under Security. Findable in the settings search as email-notifications."
+      ],
+      "concepts": ["settings", "notifications", "email"]
+    },
+    {
       "path": "packages/ui/src/components/Summary.tsx",
       "plain": "Shows a summary from the workspace's AI: what it covers, its words with links to the messages it names, and Copy.",
       "summary": "SummaryView, SummaryPanel (a side panel for a conversation's unread or recent messages) and ThreadSummary (above a thread's replies) (K30), loaded only when asked for.",

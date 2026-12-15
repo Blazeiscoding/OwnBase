@@ -1050,6 +1050,11 @@ const MIGRATIONS: string[] = [
     VALUES (OLD.id, CAST(unixepoch('subsec') * 1000 AS INTEGER));
   END;
   `,
+  // v78 — whether an account is mailed about direct messages and mentions it
+  // has not read a while after they came. Off until its owner turns it on.
+  `
+  ALTER TABLE users ADD COLUMN notify_email INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 /** The schema this build understands. A workspace above it cannot be opened. */

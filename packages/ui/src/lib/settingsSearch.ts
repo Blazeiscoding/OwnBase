@@ -55,6 +55,12 @@ export const SETTINGS: readonly Setting[] = [
     words: "hours working weekdays weekends night quiet allow do not disturb",
   },
   {
+    id: "email-notifications",
+    section: "notifications",
+    label: "Email me about what I miss",
+    words: "email mail away offline missed unread direct message mention digest",
+  },
+  {
     id: "keywords",
     section: "notifications",
     label: "My keywords",

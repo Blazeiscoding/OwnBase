@@ -460,6 +460,7 @@ export class WorkspaceClient {
       sidebarSections: snap.sidebarSections,
       notifyDefault: snap.notifyDefault,
       notifySchedule: snap.notifySchedule,
+      notifyEmail: snap.notifyEmail,
       reminders: Object.fromEntries(
         snap.reminders.map((reminder) => [reminder.messageId, reminder]),
       ),
@@ -1014,6 +1015,10 @@ export class WorkspaceClient {
       case "notify.schedule":
         if (!this.writes.heard({ kind: "notifySchedule" }, event.schedule))
           this.store.setState({ notifySchedule: event.schedule });
+        break;
+      case "notify.email":
+        if (!this.writes.heard({ kind: "notifyEmail" }, event.on))
+          this.store.setState({ notifyEmail: event.on });
         break;
       case "sidebar.sections":
         // A reorder of this device's still on its way is not undone by an older word.
@@ -1758,6 +1763,11 @@ export class WorkspaceClient {
    * The hours this account allows notifications (K12), or null for always,
    * shown at once; put back when the server refused, resolving with why.
    */
+  /** Whether this account is mailed about direct messages and mentions it missed. */
+  setNotifyEmail(on: boolean): Promise<ApiError | null> {
+    return this.preferences.setNotifyEmail(on);
+  }
+
   setNotifySchedule(schedule: NotifySchedule | null): Promise<ApiError | null> {
     return this.preferences.setNotifySchedule(schedule);
   }

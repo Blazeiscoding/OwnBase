@@ -125,6 +125,8 @@ export interface WorkspaceState extends MessageCache {
   notifyDefault: NotifyLevel;
   /** The hours this account allows notifications (K12), or null for always. */
   notifySchedule: NotifySchedule | null;
+  /** Whether this account is mailed about direct messages and mentions it missed. */
+  notifyEmail: boolean;
   /** This account's reminders by message id, waiting and due (E4). */
   reminders: Record<ID, Reminder>;
   /**
@@ -287,6 +289,7 @@ export const initialState: WorkspaceState = {
   sidebarSections: [],
   notifyDefault: "mentions",
   notifySchedule: null,
+  notifyEmail: false,
   reminders: {},
   channelRemovals: {},
   reactionActivity: { seenAt: 0, unseen: 0, revision: 0 },

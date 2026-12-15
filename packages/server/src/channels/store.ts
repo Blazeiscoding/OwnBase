@@ -443,6 +443,19 @@ export class ChannelStore {
     }));
   }
 
+  /** How far this member has read the conversation, or null for no member. */
+  lastReadSeq(channelId: ID, userId: ID): number | null {
+    return (
+      readSeqRow.get(
+        this.db.prepare(
+          "SELECT last_read_seq FROM channel_members WHERE channel_id = ? AND user_id = ?",
+        ),
+        channelId,
+        userId,
+      )?.last_read_seq ?? null
+    );
+  }
+
   prefs(channelId: ID, userId: ID): ChannelPrefs | null {
     const r = prefsRow.get(
       this.db.prepare(

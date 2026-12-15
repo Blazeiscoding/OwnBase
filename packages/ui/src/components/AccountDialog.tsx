@@ -59,6 +59,7 @@ import { PushSettings } from "./PushSettings.js";
 import { KeywordSettings } from "./KeywordSettings.js";
 import { UnreadOnIconSetting } from "./UnreadOnIconSetting.js";
 import { NotifyScheduleSettings } from "./NotifyScheduleSettings.js";
+import { EmailNotifySetting } from "./EmailNotifySetting.js";
 import { YourUploads } from "./YourUploads.js";
 
 type Confirmation = { kind: "device"; session: SessionInfo } | { kind: "others" };
@@ -767,6 +768,7 @@ function NotificationSettings() {
         </div>
       </section>
       <NotifyScheduleSettings />
+      <EmailNotifySetting />
       <DefaultLevelSettings />
       <KeywordSettings />
       <PreviewSettings />

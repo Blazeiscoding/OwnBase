@@ -2142,6 +2142,18 @@ export const endpoints = {
     answer: json<{ schedule: NotifySchedule | null }>(),
   }),
 
+  /**
+   * Whether this account is mailed, at its confirmed address, about direct
+   * messages and mentions still unread a while after they came.
+   */
+  setNotifyEmail: endpoint({
+    method: "PUT",
+    path: "/api/me/notify-email",
+    access: "guest",
+    body: "notifyEmailBody",
+    answer: json<{ on: boolean }>(),
+  }),
+
   /** Whether this account is done with Getting started (K26): finished, or put away, on every device. */
   setGettingStarted: endpoint({
     method: "PUT",

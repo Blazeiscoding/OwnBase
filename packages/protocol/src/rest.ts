@@ -228,6 +228,14 @@ export const notifyDefaultBody = z.object({
   level: z.enum(NOTIFY_LEVELS),
 });
 
+/**
+ * `PUT /api/me/notify-email`: whether this account is mailed about direct
+ * messages and mentions it has not read while away (item 37).
+ */
+export const notifyEmailBody = z.object({
+  on: z.boolean(),
+});
+
 /** A time of day, "HH:MM" on a 24-hour clock. */
 const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 

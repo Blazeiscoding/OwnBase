@@ -1,3 +1,4 @@
+import type { MissedMailTiming } from "./email/missed.js";
 import type { AccessPolicy, MemberNotice } from "@ownbase/protocol";
 import type { BackupManifest } from "./backups/backup.js";
 import type { ScheduledBackups } from "./backups/backupSchedule.js";
@@ -91,6 +92,8 @@ export interface ServerOptions {
   rateLimits?: Partial<Limits> | false;
   /** Overrides for pushes to closed browsers; see `PUSH_LIMITS`. */
   pushLimits?: Partial<PushLimits>;
+  /** Overrides for the mail about what someone missed; see `MISSED_MAIL_TIMING`. */
+  missedMailTiming?: Partial<MissedMailTiming>;
   /**
    * How push services can reach whoever runs this server, as a `mailto:` or
    * `https:` address (RFC 8292). OwnBase's own site when not given.

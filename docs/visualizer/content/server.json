@@ -35,6 +35,16 @@
       "concepts": ["authentication", "scrypt", "session hashing"]
     },
     {
+      "path": "packages/server/src/email/missed.ts",
+      "plain": "Emails someone about direct messages and mentions they have not read a while after they came, if they turned that on.",
+      "summary": "watchMissed: a message that would notify an account with no connection open starts a wait (15 minutes); when it ends, what is still unread goes in one missedMail, and the next waits at least an hour (item 37).",
+      "details": [
+        "Only for an account with users.notify_email on (v78) and a confirmed address, and only for direct messages, mentions and keywords, never every message of a channel set to All. The mail says how many and where, never what they say.",
+        "Read again at the end of the wait: a member's last_read_seq, or the thread's cursor for a reply, so what was read in time is left out. The waits are in memory, so a restart forgets them; an isolated copy mails nobody."
+      ],
+      "concepts": ["email", "notifications"]
+    },
+    {
       "path": "packages/server/src/messages/posting.ts",
       "plain": "The one place that decides whether a message may be posted, whoever it comes from: a person, an app, a webhook or the server's own timer.",
       "summary": "createPosting({ store, mutate, ration, queuePreviews }) gives post() and schedule(input, limits), the queue limits passed by scheduled/; slackRefusal words a refusal for Slack's transports (untangle U4).",
@@ -124,6 +134,15 @@
         "Channel events go to whoever can read the conversation, read after the change commits, so someone just removed from a private one no longer hears it: their channel.access notice clears it instead."
       ],
       "concepts": ["event registry", "membership"]
+    },
+    {
+      "path": "packages/server/src/notifyAway.ts",
+      "plain": "Decides whether a new message would notify someone who does not have OwnBase open.",
+      "summary": "awayDecision: notifyDecision with the account's level, mutes, blocks, Do Not Disturb, notification hours and keywords, and live false, shared by Web Push and the mail about what someone missed.",
+      "details": [
+        "One place for the inputs, so a push and a mail never disagree about what notifies."
+      ],
+      "concepts": ["notifications"]
     },
     {
       "path": "packages/server/src/people/events.ts",
@@ -1967,7 +1986,7 @@
     {
       "path": "packages/server/src/email/mails.ts",
       "plain": "The words of each email the server sends.",
-      "summary": "resetMail, confirmMail, addressTakenMail and inviteMail: the workspace's name, what to do, the link and who to ask if it was not you, in plain text and a small escaped HTML copy.",
+      "summary": "resetMail, confirmMail, addressTakenMail, inviteMail and missedMail: the workspace's name, what to do, the link and who to ask if it was not you, in plain text and a small escaped HTML copy.",
       "details": [
         "No pictures, nothing loaded from elsewhere and nothing that reports being opened."
       ],

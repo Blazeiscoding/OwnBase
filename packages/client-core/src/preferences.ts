@@ -141,6 +141,15 @@ export class Preferences {
     });
   }
 
+  setNotifyEmail(on: boolean): Promise<ApiError | null> {
+    if (!this.state.self) return Promise.resolve(notConnected());
+    return this.writes.write<boolean>({ kind: "notifyEmail" }, on, {
+      read: () => this.state.notifyEmail,
+      show: (notifyEmail) => this.store.setState({ notifyEmail }),
+      send: async (chosen) => (await this.api.setNotifyEmail(chosen)).on,
+    });
+  }
+
   setNotifySchedule(schedule: NotifySchedule | null): Promise<ApiError | null> {
     if (!this.state.self) return Promise.resolve(notConnected());
     // Boxed, because the writes take a null change for none at all.
