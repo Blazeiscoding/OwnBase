@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { Api, ApiError, WorkspaceClient } from "@ownbase/client-core";
@@ -8,7 +8,7 @@ import { AccountDialog } from "../src/components/AccountDialog.js";
 import { PeopleDialog } from "../src/components/PeopleDialog.js";
 import { JoinScreen } from "../src/screens/JoinScreen.js";
 import { NavigationContext, Navigation } from "../src/lib/navigation.js";
-import { ClientContext, PlatformContext } from "../src/context.js";
+import { ClientContext } from "../src/context.js";
 import type { HostingStatus, Platform, SavedServer } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { workspaceParts } from "./workspaceParts.js";

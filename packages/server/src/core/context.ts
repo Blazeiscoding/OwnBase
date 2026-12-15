@@ -89,10 +89,6 @@ export const remoteRefused = () =>
     "People from another workspace are only in the channels shared with it.",
   );
 
-/** Whether a channel is shared with another workspace now (K32). */
-export const sharedNow = (channel: { sharing?: { ended?: true } }): boolean =>
-  !!channel.sharing && !channel.sharing.ended;
-
 /** Guests read and take part in public channels; private rooms and DMs are closed to them. */
 export const guestRestricted = () =>
   new HttpError(403, "guest_restricted", "Guests can only be in public channels.");

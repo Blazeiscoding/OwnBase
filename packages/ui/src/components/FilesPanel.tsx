@@ -99,7 +99,6 @@ export function FilesPanel({
         .sort((a, b) => a.displayName.localeCompare(b.displayName)),
     [users, userId],
   );
-  const name = (id: ID) => channelTitle(channels[id]!, users, selfId);
   // A direct message's name is the other person, so "Sam Rivera in Sam Rivera"
   // said nothing; it reads as Slack's does: "in a direct message", or "to Sam
   // Rivera" for a file this person sent there.

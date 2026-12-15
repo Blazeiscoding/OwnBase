@@ -26,7 +26,7 @@ import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "no
 import { arch, cpus, platform, release, tmpdir, totalmem } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
-import { chromium, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { chromium, type Browser, type Page } from "@playwright/test";
 import { createWorkspaceServer, type WorkspaceServer } from "../packages/server/src/index.js";
 import { check } from "./build-identity.mjs";
 

@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs";
 import { networkInterfaces } from "node:os";
-import { join } from "node:path";
 import { DEFAULT_PORT } from "@ownbase/protocol";
 import type { HostingStatus } from "@ownbase/protocol/desktop";
 import {

@@ -6,7 +6,6 @@ import type { Channel, ChannelPrefs, User } from "@ownbase/protocol";
 import { ClientContext } from "../src/context.js";
 import { Sidebar } from "../src/components/Sidebar.js";
 import { ConversationMenu } from "../src/components/ConversationHeader.js";
-import { ToastProvider } from "../src/components/Toast.js";
 import { AppNotices, renderPart } from "./workspaceParts.js";
 import { accessibilityProblems } from "./accessibility.js";
 

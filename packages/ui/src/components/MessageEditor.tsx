@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MESSAGE_TEXT_MAX, isRoom, type Message } from "@ownbase/protocol";
-import { ApiError, refusalReason } from "@ownbase/client-core";
+import { refusalReason } from "@ownbase/client-core";
 import { useClient, useWorkspace } from "../context.js";
 import {
   FormattingToolbar,

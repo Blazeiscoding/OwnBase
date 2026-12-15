@@ -4,7 +4,7 @@ import { ApiError, WorkspaceClient, type Api } from "../src/index.js";
 import { timelineMessages } from "../src/messageCache.js";
 import { network } from "./network.js";
 
-const net = network({ offline: true });
+network({ offline: true });
 
 /**
  * History transfers stop once nothing will use them, and an identical request

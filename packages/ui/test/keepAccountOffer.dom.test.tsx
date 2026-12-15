@@ -3,7 +3,6 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient, type PendingMessage } from "@ownbase/client-core";
 import type { Channel, Message, User } from "@ownbase/protocol";
-import { ClientContext, PlatformContext } from "../src/context.js";
 import { Sidebar } from "../src/components/Sidebar.js";
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";

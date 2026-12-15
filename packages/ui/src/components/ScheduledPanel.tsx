@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { MESSAGE_TEXT_MAX, type ID, type ScheduledMessage } from "@ownbase/protocol";
-import { ApiError } from "@ownbase/client-core";
 import { useClient, useWorkspace } from "../context.js";
 import { channelTitle, formatCount } from "../lib/format.js";
 import { formatScheduleTime, localDateTime } from "../lib/schedule.js";

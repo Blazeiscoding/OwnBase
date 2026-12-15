@@ -4,8 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   JOURNAL_PREFIX,
   LEGACY_PREFIX,
-  OWNER_KEY,
-  CHANGE_KEY,
   deviceStore,
   type DeviceStore,
   type StoreOp,

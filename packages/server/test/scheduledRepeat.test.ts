@@ -168,7 +168,7 @@ describe("when its author can no longer post there", () => {
   it("stops when they leave the channel, says why, and does not start again when they rejoin", async () => {
     vi.setSystemTime(at("2026-03-26T12:00:00Z"));
     await start();
-    const owner = await register("owner");
+    await register("owner");
     const member = await register("member");
     const made = await schedule(member.token, {
       sendAt: at("2026-03-27T09:00:00Z"),

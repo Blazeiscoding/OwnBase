@@ -12,7 +12,7 @@ import { network } from "./network.js";
  * stub stands in for the transcription server and the model, writing a piece
  * of "audio" down as the words it carries; WebRTC is left out.
  */
-const net = network();
+network();
 
 class FakeTrack {
   enabled = true;

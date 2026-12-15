@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { HuddleRing, ID, NotificationPreview } from "@ownbase/protocol";
 import { isSnoozed } from "@ownbase/client-core";

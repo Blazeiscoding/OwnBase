@@ -8,7 +8,7 @@ import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, WorkspaceClient, type WorkspaceState, ApiError } from "../src/index.js";
 import { network } from "./network.js";
 
-const net = network();
+network();
 
 /**
  * Profiles on the client (E9): the device's time zone is kept for an account

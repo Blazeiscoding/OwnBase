@@ -40,16 +40,6 @@ function recorderClass(): typeof MediaRecorder | undefined {
   return (globalThis as { MediaRecorder?: typeof MediaRecorder }).MediaRecorder;
 }
 
-/** Whether this browser can record a voice message at all. */
-export function canRecordVoice(): boolean {
-  return (
-    recorderClass() !== undefined &&
-    voiceFormat() !== null &&
-    typeof navigator !== "undefined" &&
-    !!navigator.mediaDevices?.getUserMedia
-  );
-}
-
 /**
  * Loudness samples taken while recording, as `points` values from 0 to 100:
  * the loudest sample in each stretch, against the loudest of all. A short

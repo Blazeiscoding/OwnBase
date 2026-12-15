@@ -221,7 +221,7 @@ describe("legal hold", () => {
 
   it("stays when the license ends: nothing can be added, and it can still be lifted", async () => {
     await start();
-    const { owner, maya, sam, general } = await people();
+    const { owner, maya, general } = await people();
     const mayas = await post(maya, general, "held");
     await save(owner, "/api/compliance/hold", { people: "maya", channels: "" });
     clock = NOW + 300 * DAY + GRACE_MS + DAY;

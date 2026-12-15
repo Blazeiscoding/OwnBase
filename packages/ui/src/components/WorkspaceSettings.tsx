@@ -55,9 +55,6 @@ type Section = (typeof SECTIONS)[number]["id"];
 const sectionOf = (panel: SettingsPanel): Section =>
   panel.section === "compliance" ? "compliance" : "signin";
 
-/** How long "Saved" stays after a choice is kept. */
-const SAVED_FOR_MS = 2000;
-
 /** Whether this view is still on screen, for work that finishes after it may have closed. */
 function useAlive() {
   const alive = useRef(true);

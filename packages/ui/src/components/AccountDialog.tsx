@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { PASSWORD_MAX, PASSWORD_MIN } from "@ownbase/protocol";
 import type { ID, SessionInfo } from "@ownbase/protocol";
 import { ApiError, failureOf, snoozedUntil } from "@ownbase/client-core";
-import { formatBytes, formatFull, formatWhen } from "../lib/format.js";
+import { formatFull, formatWhen } from "../lib/format.js";
 import { useClient, usePlatform, useWorkspace } from "../context.js";
 import { accountError, deviceLabel } from "../lib/account.js";
 import { useComposerPreferences } from "../lib/composerPreferences.js";

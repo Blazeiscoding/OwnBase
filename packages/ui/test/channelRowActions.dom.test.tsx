@@ -3,7 +3,6 @@ import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, User } from "@ownbase/protocol";
-import { ToastProvider } from "../src/components/Toast.js";
 import { Sidebar } from "../src/components/Sidebar.js";
 import { renderPart } from "./workspaceParts.js";
 
