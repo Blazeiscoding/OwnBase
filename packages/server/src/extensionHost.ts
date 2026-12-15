@@ -25,7 +25,19 @@ export async function registerExtensions(
     welcome,
   }: { accounts: Pick<Accounts, "makeMember" | "startSession">; welcome: Pick<Welcome, "greet"> },
 ) {
-  const { opts, app, store, settings, route, mutate, network, gateway, lifecycle, ticketFor } = ctx;
+  const {
+    opts,
+    app,
+    store,
+    settings,
+    route,
+    mutate,
+    network,
+    gateway,
+    lifecycle,
+    ticketFor,
+    ration,
+  } = ctx;
   const filesDir = opts.dataDir === ":memory:" ? null : join(opts.dataDir, "files");
 
   /** A member made by an extension, such as single sign-on's first sign-in (P9). */
@@ -118,6 +130,7 @@ export async function registerExtensions(
         welcome.greet(user.id);
         return { token, user };
       },
+      rationSignIn: (req) => ration("ssoByAddress", network.callerAddress(req)),
       publicUrl: () => network.publicUrl(),
       audit: {
         record: ({ actorId, did, details }) =>

@@ -137,6 +137,12 @@ export interface ExtensionContext {
   };
   /** Signs `userId` in, as a password would: a new session, and its token. */
   startSession(userId: string, req: FastifyRequest): { token: string; user: User };
+  /**
+   * Spends one of the single sign-ons the caller's network address may begin
+   * or come back to (`ssoByAddress`), or throws the 429 that says when to come
+   * back. For a route anyone may call that starts or finishes a sign-in.
+   */
+  rationSignIn(req: FastifyRequest): void;
   /** How others reach this server, when it was told (--public-url). */
   publicUrl(): string | undefined;
   /** The administrative record (P12). */

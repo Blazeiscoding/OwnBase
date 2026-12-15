@@ -48,6 +48,27 @@ export type FeatureSnapshot = Omit<
 const SLOW_READER_BYTES = 2 * 1024 * 1024;
 
 /**
+ * Compression for what is big: the snapshot a connect starts with is mostly
+ * names and ids, about 530 kB for a workspace of 2,000 people and 23 kB
+ * compressed. Smaller frames, typing and most events, go as they are, since
+ * compressing each costs more than it saves. Each frame is compressed alone
+ * (no context takeover either way), and the server's window is small, which
+ * on that snapshot compresses as well as the largest: a socket keeps about
+ * 24 kB of compression state, not 256 kB, and the fastest level keeps the
+ * snapshot's cost to about a millisecond. The client's window is left to the
+ * client: Firefox offers compression without saying it can use a smaller
+ * one, and asking for one anyway would refuse its connection. maxPayload
+ * still bounds a client's frame after inflating.
+ */
+const SOCKET_DEFLATE = {
+  threshold: 16 * 1024,
+  serverNoContextTakeover: true,
+  clientNoContextTakeover: true,
+  serverMaxWindowBits: 11,
+  zlibDeflateOptions: { level: 1, memLevel: 5 },
+} as const;
+
+/**
  * The most a reconnect's snapshot and replay may come to, half the
  * slow-reader limit. Every frame of a handshake is queued in the same turn,
  * so a replay near that limit closed the socket before any of it was sent,
@@ -213,7 +234,7 @@ export class Gateway implements OutboxSink {
     const wss = new WebSocketServer({
       noServer: true,
       maxPayload: 128 * 1024,
-      perMessageDeflate: false,
+      perMessageDeflate: SOCKET_DEFLATE,
     });
     server.on("upgrade", (req, socket, head) => {
       if (this.closing) {

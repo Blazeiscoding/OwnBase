@@ -60,6 +60,31 @@ afterEach(async () => {
 });
 
 describe("starting a hosted workspace's server", () => {
+  it("takes the owner's copy through the app's backup worker when it has one", async () => {
+    const given: Parameters<typeof createWorkspaceServer>[0][] = [];
+    const real = host.createServer;
+    host.createServer = async (options) => {
+      given.push(options);
+      return real(options);
+    };
+    const asked: unknown[] = [];
+    host.takeBackup = async (job, signal) => {
+      asked.push({ job, aborted: signal.aborted });
+      return { taken: true } as never;
+    };
+    const hosted = await startHostedServer({ dataDir, port: 0 }, host);
+    const take = given[0]!.takeBackup!;
+    expect(await take(join(root, "copy"), new AbortController().signal)).toEqual({ taken: true });
+    expect(asked).toEqual([{ job: { dataDir, out: join(root, "copy") }, aborted: false }]);
+    await hosted.stop();
+
+    // Without one, the server takes the copy itself, as it always did.
+    delete host.takeBackup;
+    given.length = 0;
+    await (await startHostedServer({ dataDir, port: 0 }, host)).stop();
+    expect(given[0]!.takeBackup).toBeUndefined();
+  });
+
   it("hands over a running server, and lets go of it when it is stopped", async () => {
     const hosted = await startHostedServer({ dataDir, port: 0 }, host);
 

@@ -146,6 +146,40 @@ export const REACTIONS_SHOWN = `reactions r
 const REACTOR_NOT_BLOCKED =
   "NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE ub.user_id = ? AND ub.blocked_id = r.user_id)";
 
+/**
+ * The messages Activity's Unread and Threads lists can hold, found through
+ * indexes, for `activity` to check against the whole rule. Every message the
+ * rule lists is among them:
+ *
+ * - A top-level message is unread only past the membership's read cursor.
+ * - A reply is listed for a followed thread, for naming this account or the
+ *   whole room, or for being sent to the channel as well. Followed threads are
+ *   read through the account's follows, and naming through its mentions.
+ * - A reply sent to the channel as well counts as read with the channel
+ *   (`UNREAD`), unless it is past the read cursor or its thread is held
+ *   unread, which needs a follow row. So it is past the cursor, or in a
+ *   thread the account has a row for.
+ *
+ * Walking every message in every channel instead took about 90 ms for one
+ * member of a 200,000-message channel; this takes about 2 ms. Each list's
+ * query comes with how many times it names the account.
+ */
+const ACTIVITY_CANDIDATES = {
+  unread: {
+    sql: `SELECT m.id FROM channel_members cm JOIN messages m INDEXED BY idx_messages_channel_seq
+            ON m.channel_id = cm.channel_id AND m.seq > cm.last_read_seq WHERE cm.user_id = ?
+          UNION SELECT m.id FROM thread_follows tf JOIN messages m ON m.thread_root_id = tf.root_id
+            WHERE tf.user_id = ?
+          UNION SELECT mm.message_id FROM message_mentions mm WHERE mm.user_id IN (?, '!')`,
+    accounts: 3,
+  },
+  threads: {
+    sql: `SELECT m.id FROM thread_follows tf JOIN messages m ON m.thread_root_id = tf.root_id
+          WHERE tf.user_id = ? AND tf.following = 1`,
+    accounts: 1,
+  },
+} as const;
+
 /** Where the next page of Reactions starts: after this entry. */
 export function reactionCursor(entry: Pick<ReactionActivity, "at" | "message" | "emoji">): string {
   return `${entry.at}.${entry.message.id}.${entry.emoji}`;
@@ -212,19 +246,30 @@ export class SearchStore {
     conditions.push(
       "(m.thread_root_id IS NULL OR EXISTS (SELECT 1 FROM messages root WHERE root.id = m.thread_root_id AND root.deleted_at IS NULL))",
     );
-    // Unread and threads walk messages newest first and stop at the page's
-    // end. Mentions start from who each message names, where one message can
-    // appear twice (named, and the whole room), so they are grouped by message.
+    // Unread and threads start from the few messages that could be on the
+    // list (see `ACTIVITY_CANDIDATES`) rather than every message in every
+    // channel, and the full rule above then decides. Mentions start from who
+    // each message names, where one message can appear twice (named, and the
+    // whole room), so they are grouped by message.
     const query =
       opts.mode !== "mentions"
-        ? `SELECT m.* FROM messages m JOIN channels c ON c.id = m.channel_id
-           JOIN channel_members cm ON cm.channel_id = c.id
+        ? `WITH candidates(id) AS MATERIALIZED (${ACTIVITY_CANDIDATES[opts.mode].sql})
+           SELECT m.* FROM candidates k CROSS JOIN messages m ON m.id = k.id
+           CROSS JOIN channels c ON c.id = m.channel_id
+           CROSS JOIN channel_members cm ON cm.channel_id = c.id
            WHERE ${conditions.join(" AND ")} ORDER BY m.id DESC LIMIT ?`
         : `SELECT m.* FROM message_mentions mm
            JOIN channel_members cm ON cm.channel_id = mm.channel_id
            JOIN channels c ON c.id = mm.channel_id JOIN messages m ON m.id = mm.message_id
            WHERE ${conditions.join(" AND ")} GROUP BY m.id ORDER BY m.id DESC LIMIT ?`;
-    const rows = messageRow.all(this.db.prepare(query), ...params, opts.limit);
+    const rows = messageRow.all(
+      this.db.prepare(query),
+      ...(opts.mode === "mentions"
+        ? []
+        : Array<ID>(ACTIVITY_CANDIDATES[opts.mode].accounts).fill(userId)),
+      ...params,
+      opts.limit,
+    );
     if (opts.mode !== "mentions") return this.store.messages.hydrate(rows);
     const hits = this.keywordHits(userId, opts);
     if (hits.length === 0) return this.store.messages.hydrate(rows);
