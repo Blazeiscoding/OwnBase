@@ -6,6 +6,7 @@ import { HttpError } from "../httpError.js";
 import { secretToken } from "../ids.js";
 import { accountName, addressTakenMail, confirmMail, inviteMail, resetMail } from "./mails.js";
 import { Mailer, type Mail } from "./mailer.js";
+import { watchMissed } from "./missed.js";
 
 /** How long a link to set a new password works. */
 export const RESET_LINK_MS = 30 * 60_000;
@@ -47,6 +48,16 @@ export function registerEmail(ctx: ServerContext) {
     sending.add(sent);
     void sent.finally(() => sending.delete(sent));
   };
+
+  // An isolated copy is someone's look at a backup: it must not mail the real people.
+  if (mailer && !opts.isolated)
+    ctx.onPublished(watchMissed(ctx, (mail) => sendLater(mail, "what someone missed"), base));
+
+  route(endpoints.setNotifyEmail, async ({ user: me, body }) => {
+    if (body.on) requireMail();
+    store.people.setNotifyEmail(me.id, body.on);
+    return { on: body.on };
+  });
 
   const requireMail = () => {
     if (!on())

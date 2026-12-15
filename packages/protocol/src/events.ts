@@ -180,6 +180,8 @@ export type EphemeralEvent =
   | { type: "notify.default"; level: NotifyLevel }
   /** The hours this account allows notifications, after a change (K12). Private to their own sockets. */
   | { type: "notify.schedule"; schedule: NotifySchedule | null }
+  /** Whether this account is mailed about what it missed, after a change. Private to their own sockets. */
+  | { type: "notify.email"; on: boolean }
   /**
    * This user's queue of messages to send later changed: one was queued,
    * edited, moved, cancelled, sent, held for a new reason or given up on. Read
@@ -332,6 +334,8 @@ export interface ReadySnapshot {
   notifyDefault: NotifyLevel;
   /** The hours this account allows notifications (K12), or null for always. */
   notifySchedule: NotifySchedule | null;
+  /** Whether this account is mailed about direct messages and mentions it missed. */
+  notifyEmail: boolean;
   accessPolicy: AccessPolicy;
   /** The workspace icon's version, which changes with its image, or null when there is none. */
   iconVersion: string | null;

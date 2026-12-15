@@ -32,6 +32,7 @@ export const peopleEphemeral = {
   friends: "person",
   blocks: "person",
   "notify.schedule": "person",
+  "notify.email": "person",
   keywords: "person",
   timeout: "person",
   gettingStarted: "person",

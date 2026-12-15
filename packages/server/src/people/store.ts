@@ -55,6 +55,8 @@ const friendshipRow = shape({
 const blockedRow = shape({ blocked_id: "text" });
 const notifyScheduleRow = shape({ notify_schedule: "text?" });
 const gettingStartedRow = shape({ getting_started_done: "number" });
+const notifyEmailRow = shape({ notify_email: "number" });
+const mailedMemberRow = shape({ user_id: "text", email: "text" });
 const keywordRow = shape({ keyword: "text", added_at: "number" });
 const phoneRow = shape({ phone: "text?" });
 const nextExpiryRow = shape({ next: "number?" });
@@ -208,6 +210,39 @@ export class PeopleStore {
       .prepare("UPDATE users SET notify_schedule = ? WHERE id = ?")
       .run(schedule ? JSON.stringify(schedule) : null, userId);
     this.store.outbox.person(userId, { type: "notify.schedule", schedule });
+  }
+
+  /** Whether this account is mailed about direct messages and mentions it missed. */
+  notifyEmail(userId: ID): boolean {
+    return (
+      notifyEmailRow.get(this.db.prepare("SELECT notify_email FROM users WHERE id = ?"), userId)
+        ?.notify_email === 1
+    );
+  }
+
+  /** Only this account's own devices hear of a change. */
+  setNotifyEmail(userId: ID, on: boolean): void {
+    this.db.prepare("UPDATE users SET notify_email = ? WHERE id = ?").run(on ? 1 : 0, userId);
+    this.store.outbox.person(userId, { type: "notify.email", on });
+  }
+
+  /**
+   * The members of a conversation who asked to be mailed about what they
+   * missed, with the address they confirmed. An address waiting on its link
+   * is not one.
+   */
+  mailedMembers(channelId: ID): { userId: ID; email: string }[] {
+    return mailedMemberRow
+      .all(
+        this.db.prepare(
+          `SELECT u.id AS user_id, u.email
+           FROM channel_members cm JOIN users u ON u.id = cm.user_id
+           WHERE cm.channel_id = ? AND u.notify_email = 1 AND u.deactivated = 0
+             AND u.email IS NOT NULL AND u.email_verified_at IS NOT NULL`,
+        ),
+        channelId,
+      )
+      .map((r) => ({ userId: r.user_id, email: r.email }));
   }
 
   /** Whether this account finished or put away Getting started (K26). */

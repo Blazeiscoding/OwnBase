@@ -2677,6 +2677,14 @@ How it behaves:
   the mail server did not take it, and then no invite is kept. The account made
   with it gets that address, already confirmed, unless another account here has
   it; it is used up even in a workspace anyone may join.
+- **Mail about what someone missed** is for people who turn on **Email me
+  about what I miss** under Notifications, once their address is confirmed.
+  A direct message, a mention or one of their keywords that arrives while they
+  have OwnBase open nowhere starts a 15-minute wait. Whatever is still unread
+  when it ends goes in one mail that says how many messages and where, never
+  what they say, and the next mail waits at least an hour. The same rules as
+  any notification apply: muted conversations, Do Not Disturb and notification
+  hours hold it back. The waits are kept in memory, so a restart forgets them.
 - **The mail** is plain text with a small HTML copy: the workspace's name, what
   to do, the link and who to ask if it was not you. No pictures, nothing loaded
   from elsewhere, no tracking. Tokens sit after `#` in the link, so they reach

@@ -709,6 +709,14 @@ standing out. **Mute** in the row's menu and `/mute` do the same.
 - **Notification schedule** pauses them by itself outside the hours you set,
   **Every day**, on **Weekdays**, or on the days you pick under **Custom**.
 
+### By email
+
+Where the workspace sends email and your address is confirmed, **Email me
+about what I miss** under **By email** sends you a mail when a direct message
+or a mention is still unread 15 minutes after it came and you had OwnBase open
+nowhere. It says how many messages and where, never what they say, and comes
+at most once an hour. It is off until you turn it on.
+
 ### On this device
 
 - **The desktop app** shows its own notifications.

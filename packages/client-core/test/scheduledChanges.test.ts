@@ -48,6 +48,7 @@ const ready = (over: Partial<ReadySnapshot> = {}): ReadySnapshot => ({
   sidebarSections: [],
   notifyDefault: "mentions",
   notifySchedule: null,
+  notifyEmail: false,
   accessPolicy: "account_required",
   iconVersion: null,
   linkPreviews: true,

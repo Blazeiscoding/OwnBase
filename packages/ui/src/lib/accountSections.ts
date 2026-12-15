@@ -23,6 +23,7 @@ export type SettingId =
   | "device-notifications"
   | "pause-notifications"
   | "notification-schedule"
+  | "email-notifications"
   | "notification-previews"
   | "keywords"
   | "unread-on-icon"

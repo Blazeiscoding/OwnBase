@@ -683,6 +683,10 @@ export class Api {
     return this.http.json(endpoints.setNotifyDefault, { body: { level } });
   }
 
+  setNotifyEmail(on: boolean) {
+    return this.http.json(endpoints.setNotifyEmail, { body: { on } });
+  }
+
   setNotifySchedule(schedule: NotifySchedule | null) {
     return this.http.json(endpoints.setNotifySchedule, { body: { schedule } });
   }

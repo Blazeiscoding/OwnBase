@@ -77,6 +77,7 @@ function state(over: Partial<WorkspaceState> = {}): WorkspaceState {
     sidebarSections: [],
     notifyDefault: "mentions",
     notifySchedule: null,
+    notifyEmail: false,
     reminders: {},
     channelRemovals: {},
     reactionActivity: { seenAt: 0, unseen: 0, revision: 0 },

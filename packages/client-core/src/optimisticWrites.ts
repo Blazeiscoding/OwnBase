@@ -13,6 +13,7 @@ type WriteKey =
   | { kind: "dnd" }
   | { kind: "notifyDefault" }
   | { kind: "notifySchedule" }
+  | { kind: "notifyEmail" }
   | { kind: "sectionOrder" }
   | { kind: "prefs"; channelId: ID }
   /** Following, muting or marking a thread unread, sent in the order chosen (Q09). */
@@ -36,6 +37,7 @@ function keyOf(key: WriteKey): string {
     case "dnd":
     case "notifyDefault":
     case "notifySchedule":
+    case "notifyEmail":
     case "sectionOrder":
       return key.kind;
     case "prefs":

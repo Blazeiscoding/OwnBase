@@ -44,6 +44,35 @@ ${body}
 /** "Maya Chen (@maya)": the name people know the account by, and its username. */
 export const accountName = (displayName: string, handle: string) => `${displayName} (@${handle})`;
 
+/**
+ * What someone missed while away: how many messages and where, never what
+ * they say, so the words stay in the workspace.
+ */
+export function missedMail(input: {
+  to: string;
+  workspace: string;
+  /** Each conversation, as "#design" or "a direct message from Asha", with how many. */
+  places: { label: string; count: number }[];
+  link: string;
+}): Mail {
+  const total = input.places.reduce((sum, place) => sum + place.count, 0);
+  const messages = total === 1 ? "1 message" : `${total} messages`;
+  const where = input.places.map((place) =>
+    place.count === 1 ? `- ${place.label}` : `- ${place.label}: ${place.count}`,
+  );
+  return compose(
+    input.to,
+    `${messages} for you in ${input.workspace}`,
+    [
+      `While you were away, ${messages} that mention you or were sent to you directly came in ${input.workspace}, and you have not read them yet:`,
+      ...where,
+      "{link}",
+      `This email does not include what they say. To stop these emails, turn off "Email me about what I miss" in Preferences, under Notifications, in ${input.workspace}.`,
+    ],
+    { url: input.link, text: `Open ${input.workspace}` },
+  );
+}
+
 export function resetMail(input: {
   to: string;
   workspace: string;
