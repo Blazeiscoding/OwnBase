@@ -1,6 +1,6 @@
 // Fails when the script every visit to the client downloads grows past 750 kB,
-// so an addition that crosses it is a decision rather than a warning scrolled
-// past in a build log. Anything opened now and then belongs in a chunk of its
+// or its stylesheets past 150 kB, so an addition that crosses either is a
+// decision rather than a warning scrolled past in a build log. Anything opened now and then belongs in a chunk of its
 // own, loaded on first use.
 //
 //   node scripts/check-web-bundle.mjs [built client directory...]
@@ -18,6 +18,14 @@ import { join } from "node:path";
  * configs warn at the same size.
  */
 const ENTRY_LIMIT = 750_000;
+
+/**
+ * Bytes of the stylesheets the first screen waits for. They hold up the first
+ * paint as the script does, and were not counted until December 2026, when
+ * they were 133 kB; this leaves room for features but fails a jump like a
+ * second copy of the Tailwind base.
+ */
+const CSS_LIMIT = 150_000;
 
 const dirs = process.argv.slice(2);
 if (dirs.length === 0) dirs.push("apps/web/dist");
@@ -48,6 +56,18 @@ for (const dir of dirs) {
     failed = true;
   } else {
     console.log(line);
+  }
+
+  const sheets = [...html.matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*\bhref="([^"]+)"/g)].map(
+    (match) => join(dir, match[1].replace(/^\.?\//, "")),
+  );
+  const cssSize = sheets.reduce((total, file) => total + statSync(file).size, 0);
+  const cssLine = `${sheets.length} stylesheet${sheets.length === 1 ? "" : "s"}: ${(cssSize / 1000).toFixed(1)} kB of ${CSS_LIMIT / 1000} kB`;
+  if (cssSize > CSS_LIMIT) {
+    console.error(`Too large, ${cssLine}. Style what is opened now and then in its own chunk.`);
+    failed = true;
+  } else {
+    console.log(cssLine);
   }
 }
 if (failed) process.exit(1);
