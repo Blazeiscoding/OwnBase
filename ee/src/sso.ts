@@ -90,8 +90,10 @@ export function singleSignOn(opts: {
   fetch?: typeof fetch;
 }): SingleSignOn {
   const now = opts.now ?? Date.now;
-  const fetchFn = opts.fetch ?? fetch;
   let context: ExtensionContext | null = null;
+  /** The provider is the owner's choice of address: called through whatever fetch the host gives for those. */
+  const fetchFn: typeof fetch = (input, init) =>
+    (opts.fetch ?? context?.fetch ?? fetch)(input, init);
   let provider: { issuer: string; at: number; value: Promise<Provider> } | null = null;
   const keySets = new Map<string, KeySet>();
 

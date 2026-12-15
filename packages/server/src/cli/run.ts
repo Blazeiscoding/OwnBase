@@ -280,7 +280,8 @@ ${extensions.map((extension) => `\n${extension.help.replace(/\n+$/, "")}\n`).joi
             );
             console.log(`
   Not in any backup, so set them again where it is restored: --public-url,
-  --retention-days, --storage-limit-mb, --allow-private-hooks, --trust-proxy,
+  --retention-days, --storage-limit-mb, --allow-private-hooks,
+  --refuse-private-addresses, --trust-proxy,
   OWNBASE_ICE_SERVERS, the call relay, and any proxy or certificate in front
   of the server.
 
@@ -665,6 +666,7 @@ ${extensions.map((extension) => `\n${extension.help.replace(/\n+$/, "")}\n`).joi
     webDistPath,
     publicUrl,
     allowPrivateHooks: values["allow-private-hooks"],
+    refusePrivateAddresses: values["refuse-private-addresses"],
     pushContact,
     trustProxy: values["trust-proxy"],
     backupBeforeUpgrade: !values["skip-upgrade-backup"],

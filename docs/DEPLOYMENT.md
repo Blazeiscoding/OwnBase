@@ -1649,7 +1649,7 @@ restoring a real workspace, ask people to look at their signed-in devices and
 end any they had already ended.
 Settings given on the command line or in the environment are not in a backup:
 `--public-url`, `--retention-days`, `--storage-limit-mb`, `--allow-private-hooks`,
-`--trust-proxy`, `OWNBASE_ICE_SERVERS` and the call relay's settings, the mail
+`--refuse-private-addresses`, `--trust-proxy`, `OWNBASE_ICE_SERVERS` and the call relay's settings, the mail
 account and sender (`OWNBASE_SMTP_URL` and `OWNBASE_MAIL_FROM`, or `--smtp-url`
 and `--mail-from`), the Enterprise license (`--license`, `OWNBASE_LICENSE_FILE`
 or `OWNBASE_LICENSE`), and any proxy or certificate in front of the server.
@@ -2218,6 +2218,24 @@ message itself, and an edit that keeps the link does not bring it back. Apps are
 not told when a preview is added or removed, since the message's words did not
 change. An isolated copy of a workspace fetches no previews.
 
+## Refusing private addresses
+
+The addresses an owner or admin sets up for themselves may be private: the AI
+model, which is often Ollama on the same machine, and the single sign-on
+provider, which may be `http://localhost` for a test or on the local network.
+That is right when the machine is theirs. When you run workspaces for other
+people, it is not: anyone who owns one of them could make your server call
+services on its own machine or network.
+
+Start each such server with `--refuse-private-addresses`. The AI model,
+transcription server and OpenID Connect provider are then called through the
+same guard as app webhooks: a private, loopback or link-local address is refused
+whether the setting names it or a name resolves to it, and redirects are not
+followed. The settings then say that the address is on a private network,
+without saying what is there. OwnBase's own hosting turns it on for every
+workspace. It changes nothing about app webhooks, which `--allow-private-hooks`
+governs.
+
 ## Notifications while the browser is closed
 
 Someone using OwnBase in a browser can turn on **Account settings →
@@ -2669,7 +2687,8 @@ How it behaves:
 A workspace can summarise conversations, translate messages and take notes in
 calls with a model you choose. It is off until an owner or admin turns it on in
 **Workspace settings → AI**, as [AI](ADMIN.md#ai) in the admin guide describes.
-There is no command-line flag or environment variable for it.
+Apart from `--refuse-private-addresses` (below), there is no command-line flag or
+environment variable for it.
 
 Its settings, kept in the workspace's database:
 
@@ -2692,6 +2711,10 @@ other setting. With a transcription server of your own as well, nothing the
 features send leaves your network. A small model on a
 laptop can be slow, so the server waits up to 90 seconds for an answer, and the
 settings' **Test** a minute for a model that is still loading.
+
+A server started with `--refuse-private-addresses` refuses private, loopback and
+link-local model addresses, as [it does](#refusing-private-addresses) for
+single sign-on.
 
 **What is sent, and when.** Nothing goes to the model until someone asks, and
 only what that person can read at that moment:

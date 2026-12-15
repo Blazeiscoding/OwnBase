@@ -172,7 +172,10 @@ export const GUIDES = [
         "Sharing, apps and limits",
         ["shared-channels", "integration-delivery", "request-limits", "current-boundaries"],
       ],
-      ["Enterprise", ["an-enterprise-license", "hosting-workspaces-for-others"]],
+      [
+        "Enterprise",
+        ["an-enterprise-license", "hosting-workspaces-for-others", "refusing-private-addresses"],
+      ],
     ],
   },
   {

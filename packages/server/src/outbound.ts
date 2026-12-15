@@ -438,3 +438,64 @@ export async function getFromUrl(
     };
   }
 }
+
+/**
+ * A `fetch` that goes through this guard, for code written against `fetch`
+ * that calls an address someone set up, such as a single sign-on provider's.
+ * Private addresses are refused as `allowPrivate` and `blocked` say,
+ * redirects come back as they are rather than being followed, and an answer
+ * past `maxBytes` is refused. It does GET and POST with a text or form body,
+ * which is all such callers send. A refusal rejects as `fetch` does, with a
+ * `TypeError` whose cause says why.
+ */
+export function guardedFetch(opts: OutboundOptions): typeof fetch {
+  return async (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    const method = (
+      init?.method ?? (input instanceof Request ? input.method : "GET")
+    ).toUpperCase();
+    if (method !== "GET" && method !== "POST")
+      throw new TypeError("fetch failed", { cause: new Error(`${method} is not sent here`) });
+    const headers: Record<string, string> = {};
+    new Headers(init?.headers).forEach((value, name) => (headers[name] = value));
+    const body = init?.body;
+    if (body instanceof URLSearchParams && !headers["content-type"])
+      headers["content-type"] = "application/x-www-form-urlencoded;charset=UTF-8";
+    if (body != null && typeof body !== "string" && !(body instanceof URLSearchParams))
+      throw new TypeError("fetch failed", {
+        cause: new Error("only a text or form body is sent here"),
+      });
+    const signals = [opts.signal, init?.signal ?? undefined].filter((s): s is AbortSignal => !!s);
+    let res: RawResponse;
+    try {
+      const parsed = parseUrl(url);
+      if (parsed instanceof OutboundError) throw parsed;
+      res = await exchange(
+        parsed,
+        method,
+        body == null ? null : Buffer.from(String(body), "utf8"),
+        headers,
+        { ...opts, signal: signals.length ? AbortSignal.any(signals) : undefined },
+      );
+    } catch (err) {
+      // The guard's own words name a flag of the server's; whoever reads this
+      // set the address, not the server.
+      const cause =
+        err instanceof OutboundError && err.code === "blocked_host"
+          ? new Error("this server does not call private addresses")
+          : err;
+      throw new TypeError("fetch failed", { cause });
+    }
+    const answer = new Headers();
+    for (const [name, value] of Object.entries(res.headers))
+      for (const one of Array.isArray(value) ? value : value === undefined ? [] : [value])
+        answer.append(name, one);
+    if (res.status < 200 || res.status > 599)
+      throw new TypeError("fetch failed", { cause: new Error(`answered ${res.status}`) });
+    const empty = res.status === 204 || res.status === 304;
+    return new Response(empty ? null : new Uint8Array(res.body), {
+      status: res.status,
+      headers: answer,
+    });
+  };
+}
