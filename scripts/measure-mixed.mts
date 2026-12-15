@@ -391,7 +391,7 @@ try {
   if (!arrived(check)) throw new Error("fixture check: a post did not reach every device");
   forget(check);
   const found = await succeeded<{ messages: unknown[] }>(
-    await fetch(`${base}/api/search?q=release`, {
+    await fetch(`${base}/api/search?q=release&tz=UTC`, {
       headers: { authorization: `Bearer ${people[0]!.token}` },
     }),
   );
@@ -459,7 +459,7 @@ try {
         load.searchesOffered++;
         try {
           await succeeded(
-            await fetch(`${base}/api/search?q=${encodeURIComponent(pick(SEARCHED))}`, {
+            await fetch(`${base}/api/search?q=${encodeURIComponent(pick(SEARCHED))}&tz=UTC`, {
               headers: { authorization: `Bearer ${people[person]!.token}` },
             }),
           );
