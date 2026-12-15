@@ -796,8 +796,13 @@ test("a workspace chosen to start with OwnBase starts when it opens, and at sign
     await expect
       .poll(
         () =>
-          readdirSync(scheduledBackups).filter((name) =>
-            readdirSync(join(scheduledBackups, name)).includes("manifest.json"),
+          // A backup is staged in a `.ownbase-backup-…` folder that is renamed
+          // into place, so it can vanish between the two reads: count only
+          // finished ones.
+          readdirSync(scheduledBackups).filter(
+            (name) =>
+              !name.startsWith(".ownbase-backup-") &&
+              readdirSync(join(scheduledBackups, name)).includes("manifest.json"),
           ).length,
       )
       .toBe(1);
