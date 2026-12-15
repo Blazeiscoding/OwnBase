@@ -1,6 +1,6 @@
 import type { Friendship, ID, NotifySchedule, Role, Timeout, User } from "@ownbase/protocol";
 import { isAdministrator, keywordKey, RESERVED_HANDLES } from "@ownbase/protocol";
-import type { DatabaseSync, SQLInputValue } from "node:sqlite";
+import type { DatabaseSync, SQLInputValue, StatementSync } from "node:sqlite";
 import { countOf, oneOf, shape, type RowOf } from "../core/rows.js";
 import { ulid } from "../ids.js";
 import { REPEAT_STOPPED } from "../scheduled/store.js";
@@ -104,6 +104,39 @@ export function mayInvite(
 ): boolean {
   if (isBot === 1) return false;
   return isAdministrator(role) || canInvite === 1;
+}
+
+/**
+ * How `users` has changed, per database, so the list of everyone can be kept
+ * between reads. A write through this connection, by any store, counts
+ * through triggers that last as long as the connection and are kept nowhere
+ * on disk; a write through another one, a command run beside the server for
+ * instance, moves SQLite's data_version.
+ */
+interface UsersVersion {
+  writes: number;
+  dataVersion: StatementSync;
+}
+const usersVersions = new WeakMap<DatabaseSync, UsersVersion>();
+
+function usersVersion(db: DatabaseSync): string {
+  let version = usersVersions.get(db);
+  if (!version) {
+    const counted: UsersVersion = { writes: 0, dataVersion: db.prepare("PRAGMA data_version") };
+    db.function("ownbase_users_changed", () => {
+      counted.writes++;
+      return null;
+    });
+    for (const change of ["INSERT", "UPDATE", "DELETE"])
+      db.exec(
+        `CREATE TEMP TRIGGER IF NOT EXISTS ownbase_users_${change.toLowerCase()}
+         AFTER ${change} ON main.users BEGIN SELECT ownbase_users_changed(); END`,
+      );
+    usersVersions.set(db, counted);
+    version = counted;
+  }
+  const { data_version } = version.dataVersion.get() as { data_version: number };
+  return `${version.writes}:${data_version}`;
 }
 
 /** People: accounts as others see them, their profiles and pictures, friends and blocks. */
@@ -383,7 +416,27 @@ export class PeopleStore {
     return { ...toUser(r), passwordHash: r.password_hash, salt: r.salt };
   }
 
+  /**
+   * Everyone, by handle. Every connect asks for this, so it is kept until
+   * `users` changes: reading and shaping every row again cost about 11 ms a
+   * connect with 2,000 people. What is kept is frozen, so no caller can change
+   * what the next one reads; each gets its own array. Inside a transaction it
+   * is read afresh and not kept, since that transaction may yet be undone.
+   */
   list(): User[] {
+    if (this.db.isTransaction) return this.readList();
+    const version = usersVersion(this.db);
+    if (this.everyone?.version !== version)
+      this.everyone = {
+        version,
+        users: this.readList().map((user) => Object.freeze(user)),
+      };
+    return this.everyone.users.slice();
+  }
+
+  private everyone: { version: string; users: readonly User[] } | null = null;
+
+  private readList(): User[] {
     return userRow.all(this.db.prepare("SELECT * FROM users ORDER BY handle")).map(toUser);
   }
 

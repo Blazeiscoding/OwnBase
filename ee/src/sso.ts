@@ -90,8 +90,10 @@ export function singleSignOn(opts: {
   fetch?: typeof fetch;
 }): SingleSignOn {
   const now = opts.now ?? Date.now;
-  const fetchFn = opts.fetch ?? fetch;
   let context: ExtensionContext | null = null;
+  /** The provider is the owner's choice of address: called through whatever fetch the host gives for those. */
+  const fetchFn: typeof fetch = (input, init) =>
+    (opts.fetch ?? context?.fetch ?? fetch)(input, init);
   let provider: { issuer: string; at: number; value: Promise<Provider> } | null = null;
   const keySets = new Map<string, KeySet>();
 
@@ -144,7 +146,9 @@ export function singleSignOn(opts: {
       disconnect: eeEndpoints.ssoDisconnect,
     });
 
-    route(eeEndpoints.ssoStart, async ({ reply, query: q }) => {
+    route(eeEndpoints.ssoStart, async ({ req, reply, query: q }) => {
+      const wait = flow.limited(reply, req);
+      if (wait) return wait;
       const s = settings();
       if (!configured(s) || !base())
         return page(
@@ -153,6 +157,8 @@ export function singleSignOn(opts: {
           "Single sign-on is off",
           "This workspace does not use single sign-on. Sign in with your password.",
         );
+      const confirming = flow.confirmLink(reply, req, q);
+      if (confirming) return confirming;
       const begun = flow.begin(q);
       if ("refused" in begun) return page(reply, 400, "Start again", begun.refused);
       let found: Provider;
@@ -183,6 +189,8 @@ export function singleSignOn(opts: {
     });
 
     route(eeEndpoints.ssoCallback, async ({ req, reply, query: q }) => {
+      const wait = flow.limited(reply, req);
+      if (wait) return wait;
       const begun = flow.take(q.state);
       flow.endCookie(reply);
       if (!begun)

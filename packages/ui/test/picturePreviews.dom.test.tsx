@@ -65,4 +65,30 @@ describe("picture previews (O22)", () => {
     );
     await waitFor(() => expect(fetchFile.mock.calls.map(([id]) => id)).toContain(photo.id));
   });
+
+  it("reads out a picture's description in place of its file name, in a message and full size", async () => {
+    const { createObjectURL, revokeObjectURL } = URL;
+    onTestFinished(() => void Object.assign(URL, { createObjectURL, revokeObjectURL }));
+    URL.createObjectURL = vi.fn(() => "blob:test/described");
+    URL.revokeObjectURL = vi.fn();
+    const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
+    onTestFinished(() => client.destroy());
+    vi.spyOn(client.api, "fetchFile").mockResolvedValue(new Blob(["whole"]));
+    const described = { ...screenshot, description: "The launch plan on a whiteboard" };
+
+    render(
+      <ClientContext.Provider value={client}>
+        <MessageAttachments files={[described]} onOpenImage={() => {}} />
+      </ClientContext.Provider>,
+    );
+    await screen.findByRole("img", { name: "The launch plan on a whiteboard" });
+
+    cleanup();
+    render(
+      <ClientContext.Provider value={client}>
+        <Lightbox file={described} onClose={() => {}} />
+      </ClientContext.Provider>,
+    );
+    await screen.findByRole("img", { name: "The launch plan on a whiteboard" });
+  });
 });

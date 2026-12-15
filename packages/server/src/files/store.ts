@@ -20,18 +20,20 @@ export const fileRow = shape({
   created_at: "number",
   /** The picture this file is the smaller copy of (O22); null for every other file. */
   preview_of: "text?",
+  /** What a picture shows, in its sender's words; null when none was given. */
+  description: "text?",
 });
 
 /** The columns a file's `FileMeta` is read from: its own, and its preview's (O22). */
 export const fileMetaRow = fileRow
-  .pick("id", "name", "mime", "size", "width", "height", "voice")
+  .pick("id", "name", "mime", "size", "width", "height", "voice", "description")
   .with({ preview_id: "text?", preview_width: "number?", preview_height: "number?" });
 
 /**
  * What `fileMetaRow` reads, from `files f` joined to its preview by
  * `PREVIEW_JOIN`: `SELECT ${FILE_META_COLUMNS} FROM files f ${PREVIEW_JOIN}`.
  */
-export const FILE_META_COLUMNS = `f.id, f.name, f.mime, f.size, f.width, f.height, f.voice,
+export const FILE_META_COLUMNS = `f.id, f.name, f.mime, f.size, f.width, f.height, f.voice, f.description,
   p.id AS preview_id, p.width AS preview_width, p.height AS preview_height`;
 export const PREVIEW_JOIN = "LEFT JOIN files p ON p.preview_of = f.id";
 
@@ -45,6 +47,7 @@ export function toFileMeta(r: RowOf<typeof fileMetaRow.columns>): FileMeta {
     width: r.width,
     height: r.height,
     ...(voice ? { voice } : {}),
+    ...(r.description !== null ? { description: r.description } : {}),
     ...(r.preview_id !== null && r.preview_width !== null && r.preview_height !== null
       ? { preview: { id: r.preview_id, width: r.preview_width, height: r.preview_height } }
       : {}),
@@ -98,14 +101,16 @@ export class FileStore {
     height: number | null;
     /** Marks it a voice message (K20). */
     voice?: VoiceNote;
+    /** What a picture shows, in its sender's words. */
+    description?: string;
     /** When it was shared somewhere else, for a file brought in from another app. */
     createdAt?: number;
   }): FileMeta {
     const id = input.id ?? ulid();
     this.db
       .prepare(
-        `INSERT INTO files (id, channel_id, user_id, name, mime, size, width, height, voice, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO files (id, channel_id, user_id, name, mime, size, width, height, voice, description, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -117,6 +122,7 @@ export class FileStore {
         input.width,
         input.height,
         input.voice ? JSON.stringify(input.voice) : null,
+        input.description ?? null,
         input.createdAt ?? Date.now(),
       );
     return {
@@ -127,6 +133,7 @@ export class FileStore {
       width: input.width,
       height: input.height,
       ...(input.voice ? { voice: input.voice } : {}),
+      ...(input.description ? { description: input.description } : {}),
     };
   }
 

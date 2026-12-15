@@ -441,6 +441,16 @@
       "concepts": ["voice messages", "uploads"]
     },
     {
+      "path": "packages/client-core/src/describedPicture.ts",
+      "plain": "Lets a picture waiting to be sent carry what it shows, in the sender's words, so uploading sends them along for screen readers.",
+      "summary": "DescribedPicture: a File carrying its description, read by Api.uploadFile.",
+      "details": [
+        "describedPicture makes a new File with a description property, trimmed, or a plain one when only spaces are left; descriptionOf reads it back. Api.uploadFile sends it as the description form field ahead of the bytes, so the server reads it before the file.",
+        "The composer swaps the described File in for the one it had, so a send, a retry and a scheduled send all upload the same words. The server keeps them on the file as FileMeta.description, which pictures use as their alt text."
+      ],
+      "concepts": ["uploads", "accessibility"]
+    },
+    {
       "path": "packages/client-core/src/notify.ts",
       "plain": "Decides whether a message should notify you, checks whether you are already looking at it, and words the notification.",
       "summary": "Keeps notification eligibility and message visibility rules consistent across shells.",
@@ -2809,6 +2819,16 @@
         "It goes through client.send with poll, into the conversation or thread it was opened from; a full outbox keeps the window open and says why."
       ],
       "concepts": ["polls", "form validation", "outbox"]
+    },
+    {
+      "path": "packages/ui/src/components/PictureDescriptionDialog.tsx",
+      "plain": "The small window for describing a picture before it is sent, for people who cannot see it.",
+      "summary": "Takes up to PICTURE_DESCRIPTION_MAX characters describing a staged picture; empty words take the description away.",
+      "details": [
+        "DescribePicture is the Describe button on a staged picture and the window it opens; the composer loads this file once a picture is attached, so neither is in the first download. Save swaps in describedPicture's copy of the file, and the button then reads Described.",
+        "A screen reader reads the words in place of the file name wherever the picture is shown: in the message, while it is sending, and full size."
+      ],
+      "concepts": ["accessibility", "uploads"]
     },
     {
       "path": "packages/ui/src/components/SectionNameDialog.tsx",

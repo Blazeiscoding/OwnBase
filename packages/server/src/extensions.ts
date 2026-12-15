@@ -137,6 +137,12 @@ export interface ExtensionContext {
   };
   /** Signs `userId` in, as a password would: a new session, and its token. */
   startSession(userId: string, req: FastifyRequest): { token: string; user: User };
+  /**
+   * Spends one of the single sign-ons the caller's network address may begin
+   * or come back to (`ssoByAddress`), or throws the 429 that says when to come
+   * back. For a route anyone may call that starts or finishes a sign-in.
+   */
+  rationSignIn(req: FastifyRequest): void;
   /** How others reach this server, when it was told (--public-url). */
   publicUrl(): string | undefined;
   /** The administrative record (P12). */
@@ -185,6 +191,13 @@ export interface ExtensionContext {
     body: string,
     opts: { contentType: string; headers?: Record<string, string> },
   ): Promise<{ status: number; body: string }>;
+  /**
+   * `fetch` for an address an owner or admin set up for themselves, such as
+   * their single sign-on provider's. Plain `fetch`, unless the host refuses
+   * private addresses (`refusePrivateAddresses`): then it goes through the
+   * outbound guard, which refuses them and does not follow redirects.
+   */
+  fetch: typeof fetch;
   /**
    * A one-time ticket that opens a download route the extension declared
    * with `ticket: true`, for the session `req` was signed in with, as

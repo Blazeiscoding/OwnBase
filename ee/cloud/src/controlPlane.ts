@@ -151,6 +151,9 @@ export class ControlPlane {
         "public-url": this.url(workspace.slug),
         "trust-proxy": true,
         "no-mdns": true,
+        // The workspace's owner chooses its AI model and sign-in provider;
+        // this machine and its network are the host's, not theirs.
+        "refuse-private-addresses": true,
         "storage-limit-mb": String(plan.storageMb),
         "member-notice": String(plan.members),
         "plan-name": plan.name,

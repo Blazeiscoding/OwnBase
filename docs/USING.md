@@ -233,6 +233,11 @@ can be up to 100 MB unless whoever runs the server set a different limit.
 OwnBase tells you as you attach a file that is too big, before it uploads.
 Pictures show in the conversation. Click one to see it larger.
 
+Before you send a picture, you can press **Describe** beside it and say what it
+shows, in up to 1,000 characters. Screen readers read your words in place of
+the file's name, wherever the picture is shown. Once a picture is sent, its
+description stays as it is.
+
 Guests cannot attach files.
 
 To find a file later, open **Files** from a conversation's **More** menu, or

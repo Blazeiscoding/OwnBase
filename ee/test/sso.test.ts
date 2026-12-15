@@ -3,7 +3,7 @@ import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } fr
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { AuditEntry, ServerInfo, SettingsPanel, User } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
+import { createWorkspaceServer, type ServerOptions, type WorkspaceServer } from "@ownbase/server";
 import { enterprise } from "../src/enterprise.js";
 import { LICENSE_PREFIX, type LicenseClaims } from "../src/license.js";
 
@@ -172,17 +172,35 @@ class TestProvider {
 
 /** A browser: it keeps the workspace's cookie and follows no redirect by itself. */
 class Browser {
-  cookie = "";
+  private jar = new Map<string, string>();
+  /** The cookies it holds for the workspace, as a request sends them. */
+  get cookie(): string {
+    return [...this.jar].map(([name, value]) => `${name}=${value}`).join("; ");
+  }
+  set cookie(header: string) {
+    this.jar = new Map(
+      header
+        .split(";")
+        .map((pair) => pair.trim())
+        .filter(Boolean)
+        .map((pair) => [pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1)]),
+    );
+  }
+  private keep(response: Response) {
+    for (const set of response.headers.getSetCookie()) {
+      const pair = set.split(";")[0]!;
+      const name = pair.slice(0, pair.indexOf("="));
+      const value = pair.slice(name.length + 1);
+      if (value && !/max-age=0\b/i.test(set)) this.jar.set(name, value);
+      else this.jar.delete(name);
+    }
+  }
   async get(url: string) {
     const response = await fetch(url, {
       redirect: "manual",
       headers: this.cookie ? { cookie: this.cookie } : {},
     });
-    const set = response.headers.get("set-cookie");
-    if (set) {
-      const pair = set.split(";")[0]!;
-      this.cookie = pair.endsWith("=") ? "" : pair;
-    }
+    this.keep(response);
     return {
       status: response.status,
       location: response.headers.get("location"),
@@ -194,6 +212,8 @@ class Browser {
 const provider = new TestProvider();
 let server: WorkspaceServer | undefined;
 let base: string;
+// Set by the one test that runs as a host which refuses private addresses.
+let refusePrivateAddresses = false;
 type Account = { token: string; user: User };
 
 beforeAll(() => provider.start());
@@ -213,13 +233,18 @@ afterEach(async () => {
   clock = NOW;
 });
 
-async function start(text: string | null = license(), publicUrl: string | null = PUBLIC) {
+async function start(
+  text: string | null = license(),
+  publicUrl: string | null = PUBLIC,
+  rateLimits: ServerOptions["rateLimits"] = false,
+) {
   server = await createWorkspaceServer({
+    refusePrivateAddresses,
     dataDir: ":memory:",
     host: "127.0.0.1",
     port: 0,
     mdns: false,
-    rateLimits: false,
+    rateLimits,
     logger: false,
     claimCode: CLAIM,
     ...(publicUrl ? { publicUrl } : {}),
@@ -308,13 +333,30 @@ const codeIn = (location: string | null) => {
   return match![1]!;
 };
 
+/**
+ * The page a link opens first, which names the account: pressed, in the same
+ * browser. Returns the start it goes on to.
+ */
+async function confirmed(browser: Browser, url: string, handle: string) {
+  const asked = await browser.get(base + url);
+  expect(asked.status).toBe(200);
+  expect(asked.text).toContain(`to @${handle}?`);
+  const href = /<a href="([^"]+)"/
+    .exec(asked.text)![1]!
+    .replace(/&#(\d+);/g, (_, code: string) => String.fromCharCode(Number(code)));
+  const at = new URL(href);
+  expect(at.origin).toBe(PUBLIC);
+  return at.pathname + at.search;
+}
+
 /** A signed-in person links the provider's account from Account settings. */
 async function linkAccount(account: Account) {
   const asked = await call("/api/sso/connect", account.token);
   expect(asked.status).toBe(200);
   expect(asked.data.url).toMatch(/^\/api\/sso\/start\?link=/);
   const browser = new Browser();
-  const back = await browser.get(await throughProvider(browser, asked.data.url));
+  const start = await confirmed(browser, asked.data.url, account.user.handle);
+  const back = await browser.get(await throughProvider(browser, start));
   return back;
 }
 
@@ -371,6 +413,39 @@ describe("single sign-on through an OpenID provider", () => {
         .status,
     ).toBe(401);
     expect(verifier).not.toBe(second);
+  });
+
+  it("links only after the page that names the account is pressed, in the browser that opened it", async () => {
+    await start();
+    const { owner, member } = await people();
+    await setUp(owner);
+    // @member asks to link, then sends the link to someone signed in to the provider.
+    const asked = await call("/api/sso/connect", member.token);
+    const theirs = new Browser();
+
+    // Sent straight on to the confirmation, it goes nowhere.
+    const skipped = await theirs.get(`${base}${asked.data.url}&confirm=1`);
+    expect(skipped.status).toBe(400);
+    expect(skipped.text).toContain("confirmed on the page that names your account");
+    expect(skipped.location).toBeNull();
+
+    // Opened, it says whose account it is, and goes to the provider only from there.
+    const shown = await theirs.get(base + asked.data.url);
+    expect(shown.status).toBe(200);
+    expect(shown.text).toContain("Link Okta to @member?");
+    expect(shown.location).toBeNull();
+    const elsewhere = new Browser();
+    expect((await elsewhere.get(`${base}${asked.data.url}&confirm=1`)).status).toBe(400);
+
+    // Pressed in the browser that opened it, linking goes ahead as before.
+    const browser = new Browser();
+    const back = await browser.get(
+      await throughProvider(browser, await confirmed(browser, asked.data.url, "member")),
+    );
+    expect(back.status).toBe(200);
+    expect(back.text).toContain("@member signs in with Okta");
+    // The cookie that tied the press to the page is gone once used.
+    expect(browser.cookie).not.toContain("ownbase_sso_link=");
   });
 
   it("sends the desktop app its code through an ownbase:// link", async () => {
@@ -606,6 +681,25 @@ describe("single sign-on through an OpenID provider", () => {
     ).toBeUndefined();
   });
 
+  it("calls no provider on this machine or network when the host refuses private addresses", async () => {
+    refusePrivateAddresses = true;
+    try {
+      await start();
+    } finally {
+      refusePrivateAddresses = false;
+    }
+    const { owner } = await people();
+    const refused = await call(
+      "/api/sso/settings",
+      owner.token,
+      { issuer: provider.issuer, clientId: provider.clientId, clientSecret: "fake-secret" },
+      "PUT",
+    );
+    expect(refused).toMatchObject({ status: 400, data: { error: "sso_discovery_failed" } });
+    expect(refused.data.message).toContain("this server does not call private addresses");
+    expect(refused.data.message).not.toContain("allow-private-hooks");
+  });
+
   it("shows the owner its panel, never the secret, and checks the issuer before saving", async () => {
     await start();
     const { owner, member } = await people();
@@ -674,6 +768,35 @@ describe("single sign-on through an OpenID provider", () => {
     );
     expect(recorded).not.toContain(provider.clientSecret);
     expect(recorded).not.toContain("another-provider-secret");
+  });
+
+  it("refuses an address that starts too many sign-ins, before it can push out anyone else's", async () => {
+    // Each start and each way back spends one of the address's sign-ons.
+    await start(license(), PUBLIC, { ssoByAddress: { burst: 4, perMinute: 1 } });
+    const { owner } = await people();
+    await setUp(owner);
+
+    const statuses: number[] = [];
+    let refused: Response | undefined;
+    for (let i = 0; i < 8 && !refused; i++) {
+      const res = await fetch(
+        `${base}/api/sso/start?client=web&challenge=${s256(randomBytes(32).toString("base64url"))}`,
+        { redirect: "manual" },
+      );
+      statuses.push(res.status);
+      if (res.status === 429) refused = res;
+    }
+    expect(statuses[0]).toBe(302);
+    expect(refused, `never refused: ${statuses.join(", ")}`).toBeDefined();
+    expect(Number(refused!.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(refused!.headers.get("content-type")).toMatch(/^text\/html/);
+    expect(await refused!.text()).toContain("Too many sign-ins");
+
+    // The way back is rationed too, so it cannot be used to guess a state.
+    const back = await fetch(`${base}/api/sso/callback?state=guess&code=guess`, {
+      redirect: "manual",
+    });
+    expect(back.status).toBe(429);
   });
 
   it("is not offered without SSO in the license, and says when the public address is missing", async () => {

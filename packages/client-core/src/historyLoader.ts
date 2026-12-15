@@ -14,6 +14,7 @@ import {
   windowTimeline,
   type ChannelTimeline,
   type MessageCache,
+  type OwnedRecords,
   type MessageEvent,
 } from "./messageCache.js";
 import type { OptimisticWrites } from "./optimisticWrites.js";
@@ -239,6 +240,8 @@ export class HistoryLoader {
       replayed.splice(0, replayed.length, ...this.timelineEvents(ticket, since));
     }
     this.store.setState((s) => {
+      // Nothing made here is seen until the end, so it is copied once, not per event.
+      const owned: OwnedRecords = new WeakSet();
       let cache: MessageCache = s;
       const before = s.timelines[channelId]?.ids ?? [];
       let ids = page.messages.map((m) => m.id);
@@ -246,7 +249,7 @@ export class HistoryLoader {
         const { captured, side } = join;
         // What live arrivals trimmed while this was out is still the bridge to it.
         const lost = captured.messages.filter((m) => !(m.id in cache.messages));
-        for (const m of lost) cache = keepMessages(cache, [m], captured.seqs[m.id]);
+        for (const m of lost) cache = keepMessages(cache, [m], captured.seqs[m.id], owned);
         ids = [
           ...new Set(
             side === "before"
@@ -255,7 +258,7 @@ export class HistoryLoader {
           ),
         ];
       }
-      cache = keepMessages(cache, page.messages, page.seq);
+      cache = keepMessages(cache, page.messages, page.seq, owned);
       cache = {
         ...cache,
         timelines: { ...cache.timelines, [channelId]: { ...shape, ids, loaded: true } },
@@ -263,10 +266,10 @@ export class HistoryLoader {
       for (const envelope of replayed) {
         const { event } = envelope;
         if (isMessageEvent(event))
-          cache = reduceMessages(cache, { ...envelope, event }, envelope.seq <= s.lastSeq);
+          cache = reduceMessages(cache, { ...envelope, event }, envelope.seq <= s.lastSeq, owned);
       }
       const landed = cache.timelines[channelId]!;
-      cache = stampMessages(cache, landed.ids, s.lastSeq);
+      cache = stampMessages(cache, landed.ids, s.lastSeq, owned);
       cache = {
         ...cache,
         timelines: {
@@ -274,8 +277,8 @@ export class HistoryLoader {
           [channelId]: { ...landed, snapshotSeq: Math.max(landed.snapshotSeq ?? 0, s.lastSeq) },
         },
       };
-      cache = windowTimeline(cache, channelId, drop);
-      return forgetUnlisted(cache, before);
+      cache = windowTimeline(cache, channelId, drop, owned);
+      return forgetUnlisted(cache, before, owned);
     });
     // A pin chosen here and not yet answered stays as chosen over what the page says.
     this.writes.reshow();
@@ -621,10 +624,12 @@ export class HistoryLoader {
       this.store.setState((s) => {
         const previous = s.threadPages[threadRootId]!;
         const before = s.threads[threadRootId] ?? [];
+        const owned: OwnedRecords = new WeakSet();
         let cache: MessageCache = keepMessages(
           s,
           [response.root, ...response.messages],
           response.seq,
+          owned,
         );
         let ids = response.messages.map((m) => m.id);
         if (direction !== "latest") ids = [...new Set([...ids, ...before])].sort();
@@ -658,9 +663,9 @@ export class HistoryLoader {
         for (const envelope of request.events) {
           const { event } = envelope;
           if (envelope.seq > response.seq && isMessageEvent(event))
-            cache = reduceMessages(cache, { ...envelope, event }, envelope.seq <= s.lastSeq);
+            cache = reduceMessages(cache, { ...envelope, event }, envelope.seq <= s.lastSeq, owned);
         }
-        return forgetUnlisted(cache, before);
+        return forgetUnlisted(cache, before, owned);
       });
       this.writes.reshow();
     } catch (error) {

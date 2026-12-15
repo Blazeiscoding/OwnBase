@@ -148,7 +148,11 @@ export function registerAi(ctx: ServerContext) {
     maxTokens: number,
   ) => {
     try {
-      return await askModel(connection, turns, { maxTokens, signal: lifecycle.signal });
+      return await askModel(connection, turns, {
+        maxTokens,
+        signal: lifecycle.signal,
+        allowPrivate: !opts.refusePrivateAddresses,
+      });
     } catch (err) {
       if (!(err instanceof ModelProblem)) throw err;
       // The problem names the model's host, never what was asked.
@@ -261,6 +265,7 @@ export function registerAi(ctx: ServerContext) {
         maxTokens: TEST_TOKENS,
         signal: lifecycle.signal,
         timeoutMs: TEST_TIMEOUT_MS,
+        allowPrivate: !opts.refusePrivateAddresses,
       });
       return { ok: true, reply: reply.slice(0, 200) };
     } catch (err) {

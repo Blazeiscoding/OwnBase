@@ -347,7 +347,9 @@ export function samlSignOn(opts: {
         .send(xml);
     });
 
-    route(eeEndpoints.samlStart, async ({ reply, query: q }) => {
+    route(eeEndpoints.samlStart, async ({ req, reply, query: q }) => {
+      const wait = flow.limited(reply, req);
+      if (wait) return wait;
       const s = settings();
       if (!configured(s) || !base())
         return page(
@@ -356,6 +358,8 @@ export function samlSignOn(opts: {
           "Single sign-on is off",
           "This workspace does not use single sign-on. Sign in with your password.",
         );
+      const confirming = flow.confirmLink(reply, req, q);
+      if (confirming) return confirming;
       const begun = flow.begin(q);
       if ("refused" in begun) return page(reply, 400, "Start again", begun.refused);
       // An xs:ID, which must not start with a digit.
@@ -364,7 +368,9 @@ export function samlSignOn(opts: {
       return redirect(reply, await samlFor(s, requestId).getAuthorizeUrlAsync(state, {}));
     });
 
-    route(eeEndpoints.samlAcs, async ({ reply, body }) => {
+    route(eeEndpoints.samlAcs, async ({ req, reply, body }) => {
+      const wait = flow.limited(reply, req);
+      if (wait) return wait;
       const begun = flow.take(body.RelayState);
       if (!begun)
         return page(

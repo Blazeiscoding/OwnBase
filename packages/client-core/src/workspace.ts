@@ -57,6 +57,7 @@ import {
   windowTimeline,
   type MessageCache,
   type MessageEvent,
+  type OwnedRecords,
 } from "./messageCache.js";
 import { answerOf, doneOf, failureOf } from "./answers.js";
 import { type StoredPending } from "./outbox.js";
@@ -630,7 +631,12 @@ export class WorkspaceClient {
     if (!s.pending.some((p) => p.userId === message.userId && p.nonce === message.nonce)) return;
     if (message.seq > s.lastSeq) this.acknowledgedMessages.add(message.id);
     const envelope = { seq: message.seq, event: { type: "message.created" as const, message } };
-    const patch: Partial<WorkspaceState> = liveMessages(s, envelope, false);
+    const patch: Partial<WorkspaceState> = liveMessages(
+      s,
+      envelope,
+      false,
+      this.store.heldRecords(),
+    );
     this.arrived(s, patch, message);
     this.history.holdForLoads(envelope);
     this.store.setState(patch);
@@ -803,7 +809,10 @@ export class WorkspaceClient {
     }
     if (isMessageEvent(event)) {
       const message = { ...envelope, event };
-      Object.assign(patch, liveMessages({ ...s, ...patch }, message, true));
+      Object.assign(
+        patch,
+        liveMessages({ ...s, ...patch }, message, true, this.store.heldRecords()),
+      );
       this.history.holdForLoads(message);
     }
     this.store.setState(patch);
@@ -2007,9 +2016,10 @@ function liveMessages(
   cache: MessageCache,
   envelope: EventEnvelope & { event: MessageEvent },
   inOrder: boolean,
+  owned: OwnedRecords = new WeakSet(),
 ): MessageCache {
-  const next = reduceMessages(cache, envelope, inOrder);
+  const next = reduceMessages(cache, envelope, inOrder, owned);
   return envelope.event.type === "message.created"
-    ? windowTimeline(next, envelope.event.message.channelId, "oldest")
+    ? windowTimeline(next, envelope.event.message.channelId, "oldest", owned)
     : next;
 }

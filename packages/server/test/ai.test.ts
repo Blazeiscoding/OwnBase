@@ -157,7 +157,7 @@ const snapshotOf = (frames: ServerToClient[]): ReadySnapshot =>
 /** What the model was given to read, the last time it was asked. */
 const lastPrompt = () => asked.at(-1)!.body.messages.at(-1)!.content;
 
-async function setUp(rateLimits: Partial<Limits> | false = false) {
+async function setUp(rateLimits: Partial<Limits> | false = false, refusePrivateAddresses = false) {
   server = await createWorkspaceServer({
     dataDir: root,
     host: "127.0.0.1",
@@ -165,6 +165,7 @@ async function setUp(rateLimits: Partial<Limits> | false = false) {
     mdns: false,
     logger: false,
     rateLimits,
+    refusePrivateAddresses,
   });
   base = `http://127.0.0.1:${server.port}`;
   owner = await register("owner", "Olive Owner");
@@ -262,6 +263,25 @@ describe("AI settings", () => {
     // Saved again without a key, it keeps the one it has; an empty one removes it.
     expect((await turnOn({ key: undefined })).body.settings.keySaved).toBe(true);
     expect((await turnOn({ key: "" })).body.settings.keySaved).toBe(false);
+  });
+
+  it("calls no model on this machine or network when the host refuses private addresses", async () => {
+    await setUp(false, true);
+    const tested = await request("/api/admin/workspace/ai/test", owner.token, {
+      address: stubBase,
+      model: "tiny",
+    });
+    expect(tested.status).toBe(200);
+    expect(tested.body).toEqual({
+      ok: false,
+      problem: `The model at ${modelHostOf(stubBase)} is on a private network, and this server only calls models at public addresses.`,
+    });
+    await turnOn();
+    await send(owner.token, general, "The launch moves to Thursday.");
+    const asking = await summarise(owner.token, { channelId: general });
+    expect(asking.status).toBe(502);
+    expect(asking.body.message).toContain("is on a private network");
+    expect(asked).toEqual([]);
   });
 
   it("sends the saved key only to the server it was given for", async () => {
