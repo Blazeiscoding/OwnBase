@@ -1,4 +1,9 @@
-import type { CallRelay, WorkspaceServer, createWorkspaceServer } from "@ownbase/server";
+import type {
+  CallRelay,
+  ServerOptions,
+  WorkspaceServer,
+  createWorkspaceServer,
+} from "@ownbase/server";
 import type { HostedServer } from "./hosting.js";
 
 /** What the app supplies to start a workspace's server. */
@@ -12,7 +17,20 @@ export interface HostedServerHost {
   publicAddressConfigured(): boolean;
   /** Where the server writes its log, as lines of JSON: the app's log keeps its warnings. */
   serverLog?(): NodeJS.WritableStream;
+  /**
+   * Takes a backup of `dataDir` into `out` off the main thread, for the copy
+   * an owner downloads in Workspace settings. Without it the server takes the
+   * copy on the thread it shares with the window.
+   */
+  takeBackup?(
+    job: { dataDir: string; out: string; encryption?: TakeBackupEncryption },
+    signal: AbortSignal,
+  ): Promise<TakeBackupResult>;
 }
+
+type TakeBackup = NonNullable<ServerOptions["takeBackup"]>;
+type TakeBackupEncryption = Parameters<TakeBackup>[2];
+type TakeBackupResult = Awaited<ReturnType<TakeBackup>>;
 
 /**
  * Starts a workspace's server and hands it to the hosting controller as the
@@ -43,6 +61,14 @@ export async function startHostedServer(
     // the hosting window says why.
     relay: isolated ? null : await host.savedRelay().catch(() => null),
     ...(host.serverLog ? { logger: { stream: host.serverLog() } } : {}),
+    // "Download a copy" is a VACUUM INTO and a full check of what it wrote,
+    // which on a big workspace held the window and chat for most of a second.
+    ...(host.takeBackup
+      ? {
+          takeBackup: (out: string, signal: AbortSignal, encryption?: TakeBackupEncryption) =>
+            host.takeBackup!({ dataDir, out, ...(encryption ? { encryption } : {}) }, signal),
+        }
+      : {}),
   });
   try {
     if (!isolated) host.relayServers.add(server);

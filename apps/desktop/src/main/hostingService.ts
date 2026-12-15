@@ -96,8 +96,8 @@ export interface HostingServiceOptions {
   webDistPath: string;
   env?: NodeJS.ProcessEnv;
   platform?: NodeJS.Platform;
-  /** Runs a backup, check or restore off the main thread. */
-  inWorker<T>(job: BackupJob): Promise<T>;
+  /** Runs a backup, check or restore off the main thread; `signal` ends it early. */
+  inWorker<T>(job: BackupJob, signal?: AbortSignal): Promise<T>;
   freeBytes(dir: string): Promise<number>;
   /** Shows a folder in the system's file manager; resolves to why it could not, or "". */
   openPath(path: string): Promise<string>;
@@ -213,6 +213,7 @@ export function createHostingService(options: HostingServiceOptions) {
         relayServers,
         publicAddressConfigured: () => stableAddress(addressConfig.get()) !== null,
         ...(options.serverLog ? { serverLog: options.serverLog } : {}),
+        takeBackup: (job, signal) => options.inWorker({ kind: "backup", ...job }, signal),
       }),
     verifyLoopback: async (port, instanceId) =>
       // Only a reply from something that is not this run proves the port leads

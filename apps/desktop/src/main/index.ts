@@ -449,22 +449,36 @@ function startDiscovery(): void {
 /**
  * Runs a backup, check or restore on a worker thread, so the window and the
  * hosted server keep answering while SQLite copies or checks the database.
+ * When `signal` aborts, as stopping a hosted server does to a copy it was
+ * making, the worker is ended and the half-made copy is left for the next
+ * one into that folder to remove.
  */
-function inWorker<T>(job: BackupJob): Promise<T> {
+function inWorker<T>(job: BackupJob, signal?: AbortSignal): Promise<T> {
   return new Promise<T>((resolve, reject) => {
+    signal?.throwIfAborted();
     const worker = createBackupWorker({ workerData: job });
     let settled = false;
+    const abort = () => {
+      if (settled) return;
+      settled = true;
+      reject(signal!.reason);
+      void worker.terminate();
+    };
+    signal?.addEventListener("abort", abort, { once: true });
     worker.once("message", (reply: BackupReply) => {
+      signal?.removeEventListener("abort", abort);
       settled = true;
       if (reply.ok) resolve(reply.result as T);
       else reject(new Error(reply.message));
     });
     worker.once("error", (error) => {
+      signal?.removeEventListener("abort", abort);
       if (settled) return;
       settled = true;
       reject(error);
     });
     worker.once("exit", (code) => {
+      signal?.removeEventListener("abort", abort);
       if (settled) return;
       settled = true;
       reject(new Error(`The backup stopped before it finished. Try again. Exit code ${code}.`));
