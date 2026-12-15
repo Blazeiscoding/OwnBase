@@ -39,7 +39,7 @@
       "plain": "Emails someone about direct messages and mentions they have not read a while after they came, if they turned that on.",
       "summary": "watchMissed: a message that would notify an account with no connection open starts a wait (15 minutes); when it ends, what is still unread goes in one missedMail, and the next waits at least an hour (item 37).",
       "details": [
-        "Only for an account with users.notify_email on (v78) and a confirmed address, and only for direct messages, mentions and keywords, never every message of a channel set to All. The mail says how many and where, never what they say.",
+        "Only for an account with users.notify_email on (v79) and a confirmed address, and only for direct messages, mentions and keywords, never every message of a channel set to All. The mail says how many and where, never what they say.",
         "Read again at the end of the wait: a member's last_read_seq, or the thread's cursor for a reply, so what was read in time is left out. The waits are in memory, so a restart forgets them; an isolated copy mails nobody."
       ],
       "concepts": ["email", "notifications"]
