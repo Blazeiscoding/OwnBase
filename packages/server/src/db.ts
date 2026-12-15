@@ -1050,6 +1050,11 @@ const MIGRATIONS: string[] = [
     VALUES (OLD.id, CAST(unixepoch('subsec') * 1000 AS INTEGER));
   END;
   `,
+  // v78 — what a picture shows, in its sender's words, for whoever cannot see
+  // it: given as it is uploaded, read out in place of the file's name.
+  `
+  ALTER TABLE files ADD COLUMN description TEXT;
+  `,
 ];
 
 /** The schema this build understands. A workspace above it cannot be opened. */

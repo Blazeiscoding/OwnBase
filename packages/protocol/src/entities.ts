@@ -297,6 +297,12 @@ export interface FileMeta {
   /** Present only on a voice message recorded in the composer (K20). */
   voice?: VoiceNote;
   /**
+   * What a picture shows, in its sender's words, for anyone who cannot see
+   * it: a screen reader reads it in place of the file's name. Absent when the
+   * sender gave none. At most `PICTURE_DESCRIPTION_MAX` characters.
+   */
+  description?: string;
+  /**
    * A smaller copy of a picture (O22), which the sending device made, for
    * places that show it small: `GET /api/files/:id/preview` with the
    * original's id. Its size is the picture's as it is shown, turned upright.
@@ -304,6 +310,9 @@ export interface FileMeta {
    */
   preview?: FilePreview;
 }
+
+/** The longest a picture's description may be, once trimmed. */
+export const PICTURE_DESCRIPTION_MAX = 1000;
 
 export interface FilePreview {
   id: ID;

@@ -153,7 +153,7 @@ function ImagePreview({
       {url ? (
         <img
           src={url}
-          alt={file.name}
+          alt={file.description ?? file.name}
           decoding="async"
           onError={() => setDecodeFailed(true)}
           className="size-full object-contain transition-transform duration-200 group-hover/img:scale-[1.02]"
@@ -370,7 +370,7 @@ export function PendingAttachments({
           {a.previewUrl ? (
             <img
               src={a.previewUrl}
-              alt={a.name}
+              alt={a.description ?? a.name}
               className="block max-h-[160px] w-full object-cover"
             />
           ) : (

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { render } from "./render.js";
-import { WorkspaceClient } from "@ownbase/client-core";
+import { descriptionOf, WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import { Composer } from "../src/components/Composer.js";
@@ -141,5 +141,51 @@ describe("files attached before switching conversations", () => {
       expect(screen.getByRole("textbox", { name: "Message #general" })).toBeEnabled(),
     );
     expect(screen.queryByText("notes.txt")).toBeNull();
+  });
+});
+
+describe("describing a picture before it goes", () => {
+  it("keeps the words with the picture, sends them with it, and offers it only for pictures", async () => {
+    URL.createObjectURL ??= () => "";
+    URL.revokeObjectURL ??= () => {};
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => "blob:preview");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const { client } = workspace();
+    const send = vi.spyOn(client, "send").mockReturnValue({ kind: "sent" } as never);
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "Message #general" })).toBeEnabled(),
+    );
+    drop([
+      new File(["png"], "IMG_2034.png", { type: "image/png" }),
+      new File(["hello"], "notes.txt", { type: "text/plain" }),
+    ]);
+    expect(await screen.findByText("IMG_2034.png")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Describe notes.txt" })).toBeNull();
+
+    const describe = screen.getByRole("button", { name: "Describe IMG_2034.png" });
+    fireEvent.click(describe);
+    const field = await screen.findByRole("textbox", { name: "What IMG_2034.png shows" });
+    expect(await accessibilityProblems()).toEqual([]);
+    fireEvent.change(field, { target: { value: "  The launch plan on a whiteboard " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    const change = await screen.findByRole("button", {
+      name: "Change the description of IMG_2034.png",
+    });
+    fireEvent.click(change);
+    expect(await screen.findByRole("textbox", { name: "What IMG_2034.png shows" })).toHaveValue(
+      "The launch plan on a whiteboard",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    const files = send.mock.calls[0]![2]!.files!;
+    expect(files.map((f) => [f.name, descriptionOf(f)])).toEqual([
+      ["IMG_2034.png", "The launch plan on a whiteboard"],
+      ["notes.txt", null],
+    ]);
   });
 });

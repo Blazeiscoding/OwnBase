@@ -1,6 +1,7 @@
 import {
   endpoints,
   PICTURE_PREVIEW_HEIGHT,
+  PICTURE_DESCRIPTION_MAX,
   PICTURE_PREVIEW_MAX_BYTES,
   PICTURE_PREVIEW_WIDTH,
   voiceNoteField,
@@ -228,6 +229,7 @@ export function registerFiles(ctx: ServerContext) {
     const part = await req.file();
     if (!part) throw new HttpError(400, "no_file");
     const voice = voiceNoteOf(part.fields.voice, part.mimetype);
+    const description = pictureDescriptionOf(part.fields.description, part.mimetype);
 
     return receive(part.file, maxFileSize, (id, size, header) => {
       // Upload streaming yields; access may have been revoked while bytes arrived.
@@ -244,6 +246,7 @@ export function registerFiles(ctx: ServerContext) {
         width: dims?.width ?? null,
         height: dims?.height ?? null,
         ...(voice ? { voice } : {}),
+        ...(description ? { description } : {}),
       });
       return { file };
     });
@@ -486,6 +489,31 @@ export type Files = ReturnType<typeof registerFiles>;
  * The `voice` form field that marks an upload a voice message (K20), sent
  * before the file so it is read before the bytes. Only sound can be one.
  */
+/**
+ * A picture's description from the upload's `description` field, sent ahead
+ * of the bytes; null when there is none or it is only spaces.
+ */
+function pictureDescriptionOf(field: unknown, mime: string): string | null {
+  if (field === undefined) return null;
+  const value =
+    typeof field === "object" && field !== null && "value" in field && !Array.isArray(field)
+      ? (field as { value: unknown }).value
+      : undefined;
+  if (typeof value !== "string")
+    throw new HttpError(400, "invalid_description", "A description is words.");
+  const words = value.trim();
+  if (!words) return null;
+  if (!mime.toLowerCase().startsWith("image/"))
+    throw new HttpError(400, "invalid_description", "Only a picture takes a description.");
+  if (words.length > PICTURE_DESCRIPTION_MAX)
+    throw new HttpError(
+      400,
+      "invalid_description",
+      `A description can be up to ${PICTURE_DESCRIPTION_MAX} characters.`,
+    );
+  return words;
+}
+
 function voiceNoteOf(field: unknown, mime: string): VoiceNote | null {
   if (field === undefined) return null;
   const value =

@@ -101,7 +101,8 @@ export async function createHttp(opts: HttpOptions): Promise<Http> {
     // How long to wait after "too much at once", for clients on another origin.
     exposedHeaders: ["retry-after"],
   });
-  // An upload is one file and at most the `voice` field (under 400 bytes).
+  // An upload is one file and at most one field: a voice message's `voice`
+  // (under 400 bytes) or a picture's `description` (1,000 characters, under 4 KiB).
   // Fields sent before the file are all held in memory, and the defaults
   // allow 1,000 of 1 MiB each per request, so they are kept to that.
   await app.register(multipart, {
