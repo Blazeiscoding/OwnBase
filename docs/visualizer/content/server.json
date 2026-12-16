@@ -627,6 +627,17 @@
       "concepts": ["feature module", "settings registry", "startup snapshot"]
     },
     {
+      "path": "packages/server/src/admin/experimental.ts",
+      "plain": "Workspace settings → Experimental: features still being tried out, which the owner turns on one at a time.",
+      "summary": "registerExperimental: GET and PUT /api/admin/workspace/experimental, owner only, and applyFasterWrites, which sets the open database's synchronous to NORMAL or FULL.",
+      "details": [
+        "Each change writes the experimental setting and a workspace.experimental_changed audit entry, naming each feature that changed with what it is now, in one transaction.",
+        "Faster database writes is applied to the server's connection after that commit, since SQLite takes no change to synchronous inside a transaction, and again at every start from the stored setting.",
+        "NORMAL under the write-ahead log syncs only at checkpoints: a commit costs far less, the file is never damaged, but a power cut or a crash of the computer can lose the commits since the last checkpoint. Closing the database checkpoints it, so a clean stop loses nothing."
+      ],
+      "concepts": ["feature module", "settings registry", "durability"]
+    },
+    {
       "path": "packages/server/src/backups/zip.ts",
       "plain": "Packs a workspace copy into one zip file, and unpacks one, without any outside library.",
       "summary": "Writes stored ZIP/ZIP64 archives with exact lengths and reads stored or deflated entries back.",
@@ -1195,6 +1206,15 @@
         "Members are told only which features are on. The address and model are for the owner and admins, and the key is never sent to any client: AiSettings says only whether one is kept."
       ],
       "concepts": ["ai", "privacy"]
+    },
+    {
+      "path": "packages/protocol/src/experimental.ts",
+      "plain": "Names the experimental features the owner can turn on, and how Recent changes says each one.",
+      "summary": "EXPERIMENTAL_FEATURES (fasterWrites so far), ExperimentalSettings, NO_EXPERIMENTS, EXPERIMENTAL_FEATURE_NAMES and isExperimentalFeature.",
+      "details": [
+        "A new feature is one more name here: the stored setting, the endpoint's body, the settings tab and the audit sentence all read from this list."
+      ],
+      "concepts": ["settings registry"]
     },
     {
       "path": "packages/protocol/src/errors.ts",

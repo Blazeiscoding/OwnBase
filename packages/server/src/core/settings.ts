@@ -7,8 +7,11 @@ import {
   GIF_SEARCHES,
   isAccessPolicy,
   isGifProvider,
+  EXPERIMENTAL_FEATURES,
+  NO_EXPERIMENTS,
   WORKSPACE_PERMISSIONS,
   type AccessPolicy,
+  type ExperimentalSettings,
   type GifLoading,
   type GifProvider,
   type GifRating,
@@ -157,6 +160,25 @@ function readMessageRules(row: string | null): MessageRules | null {
   };
 }
 
+/**
+ * The `experimental` row, read feature by feature: one it cannot read, or a
+ * feature it does not name, is off, so a damaged row turns nothing on.
+ */
+function readExperimental(row: string | null): ExperimentalSettings | null {
+  if (row === null) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(row);
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null) return null;
+  const on = parsed as Record<string, unknown>;
+  return Object.fromEntries(
+    EXPERIMENTAL_FEATURES.map((feature) => [feature, on[feature] === true]),
+  ) as ExperimentalSettings;
+}
+
 /** What each workspace setting holds. */
 interface SettingValues {
   workspaceId: ID;
@@ -171,6 +193,7 @@ interface SettingValues {
   messageRules: MessageRules;
   welcome: WelcomeMessage;
   welcomeSender: ID | null;
+  experimental: ExperimentalSettings;
   claimCode: string | null;
   icon: WorkspaceIcon | null;
 }
@@ -278,6 +301,12 @@ export const SETTINGS: { [K in keyof SettingValues]: Setting<SettingValues[K]> }
     read: (row) => readMessageRules(row("message_rules")),
     write: (rules) => [["message_rules", JSON.stringify(rules)]],
     fallback: DEFAULT_MESSAGE_RULES,
+  },
+  /** Experimental features (Workspace settings → Experimental): each off until the owner turns it on. */
+  experimental: {
+    read: (row) => readExperimental(row("experimental")),
+    write: (on) => [["experimental", JSON.stringify(on)]],
+    fallback: NO_EXPERIMENTS,
   },
   /**
    * The code that claims a workspace nobody owns yet; null once claimed. The

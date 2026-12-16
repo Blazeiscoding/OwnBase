@@ -10,6 +10,7 @@ import { registerAccounts } from "./accounts/feature.js";
 import { registerApps } from "./apps/feature.js";
 import { registerAdmin } from "./admin/feature.js";
 import { passwordCost } from "./auth.js";
+import { registerExperimental } from "./admin/experimental.js";
 import { checkWorkspaceOptions, createWorkspace, type WorkspaceChange } from "./admin/workspace.js";
 import { registerBackups, scheduledBackupsOf } from "./backups/feature.js";
 import { type BackupScheduleStatus } from "./backups/backupSchedule.js";
@@ -346,6 +347,7 @@ async function startWorkspaceServer(
     lifecycle,
   };
   const workspace = createWorkspace(ctx);
+  registerExperimental(ctx);
   const workspaceName = () => settings.get("workspaceName");
 
   const files = registerFiles(ctx);

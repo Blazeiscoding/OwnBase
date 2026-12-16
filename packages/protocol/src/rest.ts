@@ -662,6 +662,12 @@ export const workspaceNameBody = z.object({ name: workspaceNameSchema });
 export const linkPreviewsBody = z.object({ enabled: z.boolean() });
 
 /**
+ * Workspace settings → Experimental: the features named are turned on or
+ * off, the rest left as they are.
+ */
+export const experimentalBody = z.object({ fasterWrites: z.boolean().optional() });
+
+/**
  * Workspace settings → GIFs (K21). A key, when given, replaces the one kept
  * for that provider; an empty one removes it. Left out, the kept one stays.
  */
@@ -957,6 +963,7 @@ export type SendMessageBody = z.input<typeof sendMessageBody>;
 export type GifSettingsBody = z.input<typeof gifSettingsBody>;
 export type GifTestBody = z.input<typeof gifTestBody>;
 export type AiSettingsBody = z.input<typeof aiSettingsBody>;
+export type ExperimentalBody = z.infer<typeof experimentalBody>;
 export type AiTestBody = z.input<typeof aiTestBody>;
 export type AiSummaryBody = z.input<typeof aiSummaryBody>;
 export type AiTranslateBody = z.input<typeof aiTranslateBody>;

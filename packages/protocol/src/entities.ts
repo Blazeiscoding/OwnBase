@@ -621,6 +621,8 @@ export type AuditAction =
   /** A test of the AI settings (K30): where to, and whether the saved key went; never the key. */
   | "workspace.ai_tested"
   | "workspace.emoji_adding_changed"
+  /** Experimental features turned on or off, each named with what it is now. */
+  | "workspace.experimental_changed"
   | "workspace.permissions_changed"
   | "workspace.message_rules_changed"
   /** A message one of the workspace's rules refused (K25), with which rule but never its words. */

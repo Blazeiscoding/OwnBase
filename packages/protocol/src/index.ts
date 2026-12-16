@@ -23,6 +23,7 @@ export * from "./errors.js";
 export * from "./email.js";
 export * from "./gifs.js";
 export * from "./ai.js";
+export * from "./experimental.js";
 export * from "./pageLinks.js";
 export * from "./limits.js";
 export * from "./profile.js";

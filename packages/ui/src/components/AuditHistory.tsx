@@ -1,8 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import {
+  EXPERIMENTAL_FEATURE_NAMES,
   holdersInWords,
+  isExperimentalFeature,
   slowmodeEvery,
   type AuditEntry,
+  type ExperimentalFeature,
   type GifProvider,
   type ID,
   type User,
@@ -117,6 +120,17 @@ export function describeAuditEntry(
       return d.adminsOnly === true
         ? `${actor} kept adding emoji to admins`
         : `${actor} let every member add emoji`;
+    case "workspace.experimental_changed": {
+      // Each experimental feature that changed, with what it is now.
+      const changes = Object.entries(d).filter(
+        (entry): entry is [ExperimentalFeature, boolean] =>
+          isExperimentalFeature(entry[0]) && typeof entry[1] === "boolean",
+      );
+      const [only] = changes;
+      return changes.length === 1 && only
+        ? `${actor} turned ${only[1] ? "on" : "off"} the experimental ${EXPERIMENTAL_FEATURE_NAMES[only[0]]}`
+        : `${actor} changed the experimental features`;
+    }
     case "workspace.permissions_changed": {
       // Each permission changed, by who holds it now (K23).
       const said = (holders: string) =>

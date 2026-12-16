@@ -25,7 +25,10 @@
  *
  *   pnpm --filter @ownbase/server exec tsx ../../scripts/measure-mixed.mts \
  *     [--seed=1] [--people=12] [--devices=2] [--history=20000] [--rounds=3] \
- *     [--seconds=8] [--expired=200] [--out=mixed.json]
+ *     [--seconds=8] [--expired=200] [--faster-writes] [--out=mixed.json]
+ *
+ * --faster-writes has the owner turn on Experimental → Faster database
+ * writes before anything is timed, to compare against a run without it.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -46,6 +49,8 @@ const params = {
   seconds: arg("seconds", 8),
   /** Messages past the retention window seeded before each round's maintenance. */
   expired: arg("expired", 200),
+  /** Experimental → Faster database writes on: the database waits for the disk less often. */
+  fasterWrites: process.argv.includes("--faster-writes"),
 };
 const out = process.argv.find((a) => a.startsWith("--out="))?.split("=")[1];
 // Actors 0–7 post, search and roam; fewer people would leave some unplayed.
@@ -187,6 +192,17 @@ try {
     );
     people.push({ token, id: user.id });
   }
+  if (params.fasterWrites)
+    await succeeded(
+      await fetch(`${base}/api/admin/workspace/experimental`, {
+        method: "PUT",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${people[0]!.token}`,
+        },
+        body: JSON.stringify({ fasterWrites: true }),
+      }),
+    );
   const store = server.store;
   const channels = [store.channels.byName("general")!.id];
   for (const name of ["design", "engineering", "support"]) {
