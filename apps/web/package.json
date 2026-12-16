@@ -9,8 +9,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@fontsource-variable/geist-mono": "^5.3.0",
-    "@fontsource-variable/onest": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@fontsource-variable/onest": "^5.3.2",
     "@ownbase/client-core": "workspace:*",
     "@ownbase/ui": "workspace:*",
     "react": "~19.3.1",
