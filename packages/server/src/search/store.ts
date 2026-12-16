@@ -13,6 +13,8 @@ import type { Store } from "../store.js";
 import { searchText } from "./words.js";
 
 const windowRow = shape({ edge: "text?", bound: "number?", n: "number" });
+const edgeRow = shape({ edge: "text" });
+const boundRow = shape({ bound: "number?" });
 const rankedRow = messageRow.with({ score: "number" });
 const reactionGroupRow = shape({ message_id: "text", emoji: "text", at: "number" });
 const reactorRow = shape({ message_id: "text", emoji: "text", user_id: "text" });
@@ -550,7 +552,6 @@ export class SearchStore {
     const past = newestFirst ? "<" : ">";
     const from = newestFirst ? ">=" : "<=";
     const direction = newestFirst ? "DESC" : "ASC";
-    const end = newestFirst ? "MIN" : "MAX";
     // Where the newest messages are counted from: the same page and channel.
     const scope: Filter[] = [];
     if (opts.cursor) scope.push([`m.id ${past} ?`, opts.cursor]);
@@ -614,17 +615,7 @@ export class SearchStore {
     // from the matches only if the newest hold less than a page. Oldest
     // first walks the oldest the same way.
     if (!many) return page([fromMatches], limit);
-    const window = windowRow.get(
-      this.db.prepare(
-        `SELECT ${end}(id) AS edge, ${end}(position) AS bound, COUNT(*) AS n FROM (
-           SELECT m.id, m.rowid AS position FROM messages m
-           ${scope.length > 0 ? `WHERE ${scope.map(([sql]) => sql).join(" AND ")}` : ""}
-           ORDER BY m.id ${direction} LIMIT ?
-         )`,
-      ),
-      ...scope.flatMap(([, ...values]) => values),
-      SearchStore.SEARCH_WINDOW,
-    )!;
+    const window = this.searchWindow(scope, newestFirst);
     if (window.edge === null || window.bound === null) return [];
     // Every message from the edge on has a rowid on the same side of `bound`,
     // whatever order rowids were given in, so no match in the window is
@@ -706,6 +697,57 @@ export class SearchStore {
     };
   }
 
+  /**
+   * The SEARCH_WINDOW newest messages in `scope` (oldest, oldest first): the
+   * id at their far end (`edge`), the rowid on that side of every one of them
+   * (`bound`), and how many there are.
+   *
+   * Asked as one aggregate over the window, SQLite carried each of its 20,000
+   * rows through a subquery: 2.3 ms on every search for a common word. The
+   * edge alone is a step through the id index (OFFSET), and the bound a range
+   * read from it, together about a third of that. A scope with fewer
+   * messages than the window has no row at the offset and is counted whole.
+   */
+  private searchWindow(
+    scope: Filter[],
+    newestFirst: boolean,
+  ): { edge: ID | null; bound: number | null; n: number } {
+    const end = newestFirst ? "MIN" : "MAX";
+    const where = scope.map(([sql]) => sql);
+    const values = scope.flatMap(([, ...rest]) => rest);
+    const edge = edgeRow.get(
+      this.db.prepare(
+        `SELECT m.id AS edge FROM messages m
+         ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""}
+         ORDER BY m.id ${newestFirst ? "DESC" : "ASC"} LIMIT 1 OFFSET ?`,
+      ),
+      ...values,
+      SearchStore.SEARCH_WINDOW - 1,
+    )?.edge;
+    if (edge === undefined) {
+      const all = windowRow.get(
+        this.db.prepare(
+          `SELECT ${end}(m.id) AS edge, ${end}(m.rowid) AS bound, COUNT(*) AS n FROM messages m
+           ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""}`,
+        ),
+        ...values,
+      )!;
+      return all;
+    }
+    const bound = boundRow.get(
+      this.db.prepare(
+        // `+ 0` keeps SQLite from answering MIN(rowid) by walking the table
+        // in rowid order until it reaches the edge: 11 ms on 200,000
+        // messages, where the id index gives it in 0.4.
+        `SELECT ${end}(m.rowid + 0) AS bound FROM messages m
+         WHERE ${[...where, `m.id ${newestFirst ? ">=" : "<="} ?`].join(" AND ")}`,
+      ),
+      ...values,
+      edge,
+    )!.bound;
+    return { edge, bound, n: SearchStore.SEARCH_WINDOW };
+  }
+
   /** Where a search by relevance starts: now, and whether there are too many matches to score. */
   private rankStart(query: ParsedSearch, someToo: boolean, channelId?: ID): RankCursor {
     const allMany = this.matchesMany(matchText(query.terms, " "));
@@ -721,17 +763,7 @@ export class SearchStore {
       id: null,
     };
     if (!allMany && !someMany) return start;
-    const window = windowRow.get(
-      this.db.prepare(
-        `SELECT MIN(id) AS edge, MIN(position) AS bound, COUNT(*) AS n FROM (
-           SELECT m.id, m.rowid AS position FROM messages m
-           ${channelId ? "WHERE m.channel_id = ?" : ""}
-           ORDER BY m.id DESC LIMIT ?
-         )`,
-      ),
-      ...(channelId ? [channelId] : []),
-      SearchStore.SEARCH_WINDOW,
-    )!;
+    const window = this.searchWindow(channelId ? [["m.channel_id = ?", channelId]] : [], true);
     // Fewer messages than the window holds: every one is in it.
     if (window.n < SearchStore.SEARCH_WINDOW || window.edge === null || window.bound === null)
       return start;
