@@ -625,6 +625,13 @@
       "concepts": ["ai", "privacy"]
     },
     {
+      "path": "packages/ui/src/components/ExperimentalSettings.tsx",
+      "plain": "Workspace settings → Experimental, for the owner: a checkbox for each feature still being tried out, with what turning it on means.",
+      "summary": "ExperimentalSettings: loads the settings through client.admin, saves each change the moment it is made, and says when a change is refused. Faster database writes says plainly that a power cut can lose the most recent changes.",
+      "details": ["The tab shows for the owner only; admins never see it or load it."],
+      "concepts": ["settings"]
+    },
+    {
       "path": "packages/ui/src/components/CallNotes.tsx",
       "plain": "Asks everyone in a call taking notes whether their voice goes in, and shows that notes are being taken.",
       "summary": "NotesConsent (the banner with Include me and Leave out my voice, for late joiners too) and NotesBadge (Notes beside where the call is) (K30b).",

@@ -2,6 +2,7 @@ import {
   endpoints,
   type AcceptSharedChannelBody,
   type CreateInviteBody,
+  type ExperimentalBody,
   type ID,
   type MessageRules,
   type ReportResolution,
@@ -107,6 +108,18 @@ export class AdminActions {
   /** What happened in huddles lately. The server keeps it in memory only. */
   callLog() {
     return answerOf(async () => (await this.api.callLog()).entries);
+  }
+
+  /** Which experimental features are on, for the owner. */
+  experimentalSettings() {
+    return answerOf(async () => (await this.api.call(endpoints.experimentalSettings)).settings);
+  }
+
+  /** Turns the experimental features named on or off; answers all of them as they now are. */
+  setExperimental(body: ExperimentalBody) {
+    return answerOf(
+      async () => (await this.api.call(endpoints.setExperimentalSettings, { body })).settings,
+    );
   }
 
   /** The copy of the workspace its owner can download, if one is being made or kept. */

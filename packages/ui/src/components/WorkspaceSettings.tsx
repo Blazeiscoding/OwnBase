@@ -26,6 +26,7 @@ import { MessageRulesSettings } from "./MessageRulesSettings.js";
 import { SettingsWindow } from "./SettingsWindow.js";
 import { ExtensionPanels, useExtensionPanels } from "./ExtensionPanels.js";
 import { AiSettings } from "./AiSettings.js";
+import { ExperimentalSettings } from "./ExperimentalSettings.js";
 import { GifSettings } from "./GifSettings.js";
 import { SharedChannelSettings } from "./SharedChannel.js";
 import { GroupPicker } from "./GroupPicker.js";
@@ -48,6 +49,8 @@ const SECTIONS = [
   // Only where the server's extensions add settings, for the owner (P9, P12).
   { id: "signin", label: "Sign-in" },
   { id: "compliance", label: "Compliance" },
+  // Features still being tried out, for the owner only.
+  { id: "experimental", label: "Experimental" },
 ] as const;
 type Section = (typeof SECTIONS)[number]["id"];
 
@@ -87,8 +90,10 @@ export function WorkspaceSettings({
   const owner = useWorkspace((s) => s.self?.role === "owner");
   const extensions = useExtensionPanels(owner);
   const added = new Set(extensions.panels.map(sectionOf));
-  const sections = SECTIONS.filter(
-    (s) => (s.id !== "signin" && s.id !== "compliance") || added.has(s.id),
+  const sections = SECTIONS.filter((s) =>
+    s.id === "experimental"
+      ? owner
+      : (s.id !== "signin" && s.id !== "compliance") || added.has(s.id),
   );
   const panel = useRef<HTMLDivElement>(null);
   const [saved, markSaved, clearSaved] = useSavedNote();
@@ -130,6 +135,7 @@ export function WorkspaceSettings({
         {section === "ai" && <AiSettings />}
         {section === "shared" && <SharedChannelSettings />}
         {section === "storage" && <WorkspaceStorage />}
+        {section === "experimental" && owner && <ExperimentalSettings />}
         {(section === "signin" || section === "compliance") && (
           <ExtensionPanels
             panels={extensions.panels.filter((p) => sectionOf(p) === section)}

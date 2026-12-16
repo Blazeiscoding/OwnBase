@@ -80,8 +80,9 @@ these in the command palette.
 
 **Workspace settings** has these tabs: **General**, **Who can join**,
 **Permissions**, **Message rules**, **Welcome**, **GIFs**, **AI**, **Shared
-channels** and **Storage**. The owner of a workspace with an
-Enterprise license also sees **Sign-in** and **Compliance**. Choices save the
+channels** and **Storage**. The owner also sees **Experimental**, and the
+owner of a workspace with an Enterprise license also sees **Sign-in** and
+**Compliance**. Choices save the
 moment you make them, and the window says "Saved". The name, the welcome
 message, the GIF settings and the AI settings are typed, so they have a **Save**
 button.
@@ -117,6 +118,21 @@ how much is left and the largest file the server takes. Only the owner and
 admins see these numbers. Members see their own files in **Account settings →
 Your uploads**. When the workspace has used 80% of its limit, Your uploads says
 it is almost out of room, without the numbers.
+
+### Experimental
+
+Owner only. Features still being tried out, each off until the owner turns it
+on. A later version may change or remove any of them.
+
+- **Faster database writes.** The database waits for the disk only now and
+  then, rather than at every change, so messages and other changes save
+  faster, most of all when many arrive at once. If the computer running the
+  workspace loses power or its system crashes, the most recent changes can be
+  lost, such as the last few messages sent. The workspace's database is never
+  damaged by it, and quitting the desktop app or stopping the server the usual
+  way loses nothing. It takes effect at once and stays on through restarts.
+  (In SQLite's terms: `synchronous = NORMAL` in place of `FULL`, under the
+  write-ahead log.)
 
 ### Sign-in and Compliance
 
@@ -658,7 +674,7 @@ It records:
 - settled reports;
 - transferring ownership and `ownbase-server recover`;
 - the workspace's name, icon, who can join, link previews, permissions, who
-  can add emoji, the welcome message and GIF settings;
+  can add emoji, the welcome message, GIF settings and experimental features;
 - slowmode changes in channels;
 - share codes made, shared channels joined, and sharing stopped;
 - custom emoji added and removed, and user groups made, changed and deleted;

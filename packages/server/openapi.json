@@ -5050,6 +5050,62 @@
         }
       }
     },
+    "/api/admin/workspace/experimental": {
+      "get": {
+        "operationId": "getAdminWorkspaceExperimental",
+        "tags": [
+          "admin"
+        ],
+        "summary": "Workspace settings → Experimental: which features still being tried out are on, for the owner.",
+        "description": "Workspace settings → Experimental: which features still being tried out are on, for the owner.\n\nNeeds the workspace owner.",
+        "x-access": "owner",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putAdminWorkspaceExperimental",
+        "tags": [
+          "admin"
+        ],
+        "summary": "Turns experimental features on or off, for the owner.",
+        "description": "Turns experimental features on or off, for the owner. Faster database writes takes effect at once and at every start after.\n\nNeeds the workspace owner.",
+        "x-access": "owner",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExperimentalBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/admin/workspace/gifs": {
       "get": {
         "operationId": "getAdminWorkspaceGifs",
@@ -8838,6 +8894,14 @@
         "required": [
           "enabled"
         ]
+      },
+      "ExperimentalBody": {
+        "type": "object",
+        "properties": {
+          "fasterWrites": {
+            "type": "boolean"
+          }
+        }
       },
       "GifSettingsBody": {
         "type": "object",

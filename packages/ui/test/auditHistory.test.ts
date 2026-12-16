@@ -95,6 +95,24 @@ describe("an entry, as an administrator would say it", () => {
     );
   });
 
+  it("names the experimental feature turned on or off", () => {
+    const changed = (details: AuditEntry["details"]) =>
+      say(
+        entry("workspace.experimental_changed", {
+          targetType: "workspace",
+          targetId: null,
+          details,
+        }),
+      );
+    expect(changed({ fasterWrites: true })).toBe(
+      "Alice turned on the experimental faster database writes",
+    );
+    expect(changed({ fasterWrites: false })).toBe(
+      "Alice turned off the experimental faster database writes",
+    );
+    expect(changed({ somethingLater: true })).toBe("Alice changed the experimental features");
+  });
+
   it("has a sentence for every action the server records", () => {
     const actions: AuditAction[] = [
       "user.role_changed",
@@ -114,6 +132,7 @@ describe("an entry, as an administrator would say it", () => {
       "workspace.gifs_changed",
       "workspace.ai_tested",
       "workspace.emoji_adding_changed",
+      "workspace.experimental_changed",
       "workspace.permissions_changed",
       "workspace.message_rules_changed",
       "message.blocked_by_rule",

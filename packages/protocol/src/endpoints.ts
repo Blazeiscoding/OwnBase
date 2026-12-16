@@ -45,6 +45,7 @@ import type { Timeout } from "./moderation.js";
 import type { GifPage, GifSettings, GifTestResult } from "./gifs.js";
 import type { AiSettings, AiSummary, AiTestResult, AiTranslation } from "./ai.js";
 import type { CallLogEntry } from "./huddle.js";
+import type { ExperimentalSettings } from "./experimental.js";
 import type { UnreadSummary } from "./rest.js";
 import type { NotifySchedule } from "./notifySchedule.js";
 
@@ -1680,6 +1681,26 @@ export const endpoints = {
     access: "admin",
     body: "linkPreviewsBody",
     answer: json<{ enabled: boolean }>(),
+  }),
+
+  /** Workspace settings → Experimental: which features still being tried out are on, for the owner. */
+  experimentalSettings: endpoint({
+    method: "GET",
+    path: "/api/admin/workspace/experimental",
+    access: "owner",
+    answer: json<{ settings: ExperimentalSettings }>(),
+  }),
+
+  /**
+   * Turns experimental features on or off, for the owner. Faster database
+   * writes takes effect at once and at every start after.
+   */
+  setExperimentalSettings: endpoint({
+    method: "PUT",
+    path: "/api/admin/workspace/experimental",
+    access: "owner",
+    body: "experimentalBody",
+    answer: json<{ settings: ExperimentalSettings }>(),
   }),
 
   /** Workspace settings → GIFs (K21). Says which keys are kept, never what they are. */
