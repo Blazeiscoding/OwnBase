@@ -13,15 +13,7 @@ import { useSaved } from "../lib/savedNote.js";
 const ABOUT: Record<ExperimentalFeature, { label: string; about: ReactNode }> = {
   fasterWrites: {
     label: "Faster database writes",
-    about: (
-      <>
-        The database waits for the disk less often, so messages and other changes save faster, most
-        of all when many arrive at once. If the computer running the workspace loses power or its
-        system crashes, the most recent changes can be lost, such as the last few messages sent. The
-        workspace itself is never damaged, and quitting the app or stopping the server the usual way
-        loses nothing.
-      </>
-    ),
+    about: <>Saves changes faster. A power cut or system crash can lose the last few changes.</>,
   },
 };
 
@@ -92,8 +84,7 @@ export function ExperimentalSettings() {
         Experimental features
       </h4>
       <p className="mb-4 text-sm text-ink-dim">
-        Features still being tried out. Each is off until you turn it on, and a later version may
-        change or remove it.
+        Off until you turn them on, and may change in a later version.
       </p>
       <div className="space-y-4">
         {EXPERIMENTAL_FEATURES.map((feature) => (

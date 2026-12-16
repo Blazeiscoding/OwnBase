@@ -78,7 +78,7 @@ describe("experimental features", () => {
     await user.click(within(dialog).getByRole("tab", { name: "Experimental" }));
     const box = await within(dialog).findByRole("checkbox", { name: /Faster database writes/ });
     expect(box).not.toBeChecked();
-    expect(within(dialog).getByText(/the most recent changes can be lost/)).toBeVisible();
+    expect(within(dialog).getByText(/can lose the last few changes/)).toBeVisible();
     await user.click(box);
     expect(change).toHaveBeenCalledWith({ fasterWrites: true });
     await waitFor(() => expect(box).toBeChecked());
