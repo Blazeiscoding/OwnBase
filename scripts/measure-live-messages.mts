@@ -1,10 +1,12 @@
 /**
  * What each new message costs the client that hears it, in a large
  * workspace. Seeds `--members` accounts (2,000 by default) and `--channels`
- * public channels (300), each member in `--joined` of them (30), then signs
- * one member in through client-core, as the web and desktop apps do, opens a
- * channel, and has another member post `--posts` messages (1,500) into it and
- * then as many into a channel the first has joined but not opened.
+ * public channels (300) of `--history` messages (20), each member in
+ * `--joined` of them (30). Then it signs one member in through client-core,
+ * as the web and desktop apps do, has them look at `--visited` of their
+ * channels (1) and stay in the last, and has another member post `--posts`
+ * messages (1,500) into that channel and then as many into a channel the
+ * first has joined but not opened.
  *
  * It times how long the client's socket handler runs for each message, in
  * blocks of 250, so what changes once the open channel reaches its cap of
@@ -13,7 +15,8 @@
  * Run with the server package's tsx:
  *
  *   pnpm --filter @ownbase/server exec tsx ../../scripts/measure-live-messages.mts \
- *     [--members=2000] [--channels=300] [--joined=30] [--posts=1500]
+ *     [--members=2000] [--channels=300] [--joined=30] [--history=20] [--visited=1] \
+ *     [--posts=1500]
  */
 import { mkdtempSync, rmSync } from "node:fs";
 import { cpus, tmpdir } from "node:os";
@@ -29,6 +32,8 @@ const members = arg("members", 2000);
 const channels = arg("channels", 300);
 const joined = Math.min(arg("joined", 30), channels);
 const posts = arg("posts", 1500);
+const history = arg("history", 20);
+const visited = Math.min(arg("visited", 1), joined);
 const BLOCK = 250;
 
 // Times every socket handler the client sets, which is where an event is applied.
@@ -110,7 +115,7 @@ try {
     addUser.run(uid(p), uid(p).toLowerCase(), `Person ${uid(p)}`, "Working from home");
   for (let c = 0; c < channels; c++) {
     addChannel.run(cid(c), `channel-${c}`, reader.user.id);
-    for (let i = 0; i < 20; i++, seq++)
+    for (let i = 0; i < history; i++, seq++)
       addMessage.run(
         `M${String(m++).padStart(9, "0")}`,
         cid(c),
@@ -138,6 +143,8 @@ try {
   client = new WorkspaceClient(base, reader.token);
   client.connect();
   while (client.state.status !== "online") await settle(5);
+  // Channels looked at earlier stay held (up to 20), and so do their messages.
+  for (let c = visited - 1; c >= 1; c--) await client.loadTimeline(cid(c));
   const open = cid(0);
   await client.loadTimeline(open);
   client.focusConversation(open);
@@ -146,17 +153,20 @@ try {
   const sender = new Api(base, poster.token);
   for (const [label, channelId] of [
     ["open channel", open],
-    ["joined channel, not open", cid(1)],
+    ["joined channel, not open", cid(joined - 1)],
   ] as const) {
     handlerMs = 0;
     handled = 0;
     let blockStart = 0;
+    let held = 0;
     const blocks: string[] = [];
     for (let i = 1; i <= posts; i++) {
       await sender.sendMessage(channelId, { text: `hello ${i}`, nonce: `${label} ${i}` });
       if (i % BLOCK === 0) {
         await settle(50);
         blocks.push(((handlerMs - blockStart) / BLOCK).toFixed(3));
+        if (i === posts && label === "open channel")
+          held = Object.keys(client.state.messages).length;
         blockStart = handlerMs;
       }
     }
@@ -164,7 +174,7 @@ try {
     if (handled < posts) throw new Error(`${label}: heard ${handled} of ${posts} messages`);
     console.log(
       `${posts} messages into the ${label}: ${(handlerMs / posts).toFixed(3)} ms each; ` +
-        `per block of ${BLOCK}: ${blocks.join(", ")} ms`,
+        `per block of ${BLOCK}: ${blocks.join(", ")} ms${held ? `; ${held} messages held` : ""}`,
     );
   }
 } finally {
