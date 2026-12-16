@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef } from "react";
 import { describe, expect, it } from "vitest";
@@ -82,5 +82,47 @@ describe("a list of messages", () => {
     expect(within(message("Ben")).getByRole("button", { name: "Reply in thread" })).toHaveFocus();
     await user.keyboard("{Escape}");
     expect(message("Ben")).toHaveFocus();
+  });
+});
+
+/** Draws the list again and waits for its observer, which sees the change after React does. */
+const changed = (draw: () => void) => act(async () => draw());
+
+describe("a list of messages as it changes", () => {
+  it("moves the Tab stop to a new newest message until somebody has been in the list", async () => {
+    const { rerender } = render(<List from={["Ana", "Ben"]} />);
+    await changed(() => rerender(<List from={["Ana", "Ben", "Cy"]} />));
+    expect(tabStops()).toEqual(["Message from Cy", "Cy", "Reply in thread", "Message #general"]);
+    expect(within(message("Ben")).getByRole("button", { name: "Ben" }).tabIndex).toBe(-1);
+  });
+
+  it("keeps the message somebody moved to, and leaves new ones out of the Tab order", async () => {
+    const { rerender } = render(<List from={["Ana", "Ben"]} />);
+    const user = userEvent.setup();
+    await user.tab();
+    await user.keyboard("{ArrowUp}");
+    await changed(() => rerender(<List from={["Ana", "Ben", "Cy"]} />));
+    expect(tabStops()).toEqual(["Message from Ana", "Ana", "Reply in thread", "Message #general"]);
+  });
+
+  it("takes controls that appear in another message out of the Tab order, and keeps them in the current one", async () => {
+    const { rerender } = render(<List from={["Ana", "Ben"]} />);
+    // Editing swaps the toolbar for a text box inside the message.
+    await changed(() => rerender(<List from={["Ana", "Ben"]} editing="Ana" />));
+    expect(within(message("Ana")).getByRole("textbox").tabIndex).toBe(-1);
+    await changed(() => rerender(<List from={["Ana", "Ben"]} editing="Ben" />));
+    expect(tabStops()).toEqual(["Message from Ben", "Ben", "Edit message", "Message #general"]);
+    expect(within(message("Ana")).getByRole("button", { name: "Reply in thread" }).tabIndex).toBe(
+      -1,
+    );
+  });
+
+  it("gives the Tab stop to the newest when the current message goes", async () => {
+    const { rerender } = render(<List from={["Ana", "Ben", "Cy"]} />);
+    const user = userEvent.setup();
+    await user.tab();
+    await user.keyboard("{ArrowUp}");
+    await changed(() => rerender(<List from={["Ana", "Cy"]} />));
+    expect(tabStops()).toEqual(["Message from Cy", "Cy", "Reply in thread", "Message #general"]);
   });
 });

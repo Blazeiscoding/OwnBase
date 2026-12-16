@@ -23,6 +23,26 @@ export const MESSAGE_LIST_KEYS: readonly {
   { key: "Escape", label: "Esc", describe: "Go back to the message, or cancel an edit" },
 ];
 
+/** Puts one control in the Tab order, with its message, or takes it out. */
+function setControl(control: HTMLElement, inOrder: boolean) {
+  if (inOrder) {
+    if (control.hasAttribute(TAKEN)) {
+      control.removeAttribute(TAKEN);
+      control.removeAttribute("tabindex");
+    }
+  } else if (!control.hasAttribute("tabindex")) {
+    // A control with its own tabindex manages itself.
+    control.setAttribute(TAKEN, "");
+    control.tabIndex = -1;
+  }
+}
+/** Puts a message and its controls in the Tab order, or takes them out. */
+function place(message: HTMLElement, isCurrent: boolean) {
+  message.tabIndex = isCurrent ? 0 : -1;
+  for (const control of message.querySelectorAll<HTMLElement>(CONTROL))
+    setControl(control, isCurrent);
+}
+
 /**
  * Makes a list of messages one Tab stop. Only the current message, the
  * newest until somebody moves, is in the Tab order, with its own controls; the
@@ -45,44 +65,85 @@ export function useRovingMessages(list: React.RefObject<HTMLElement | null>) {
     const messages = [...root.querySelectorAll<HTMLElement>(MESSAGE)];
     if (!chosen.current || !current.current || !root.contains(current.current))
       current.current = messages.at(-1) ?? null;
-    for (const message of messages) {
-      const isCurrent = message === current.current;
-      message.tabIndex = isCurrent ? 0 : -1;
-      for (const control of message.querySelectorAll<HTMLElement>(CONTROL)) {
-        if (isCurrent) {
-          if (control.hasAttribute(TAKEN)) {
-            control.removeAttribute(TAKEN);
-            control.removeAttribute("tabindex");
-          }
-        } else if (!control.hasAttribute("tabindex")) {
-          // A control with its own tabindex manages itself.
-          control.setAttribute(TAKEN, "");
-          control.tabIndex = -1;
-        }
-      }
-    }
+    for (const message of messages) place(message, message === current.current);
   }, [list]);
+
+  /** Makes `next` the list's Tab stop, changing only it and the one before. */
+  const moveTo = useCallback((next: HTMLElement | null) => {
+    const was = current.current;
+    current.current = next;
+    if (was === next) return;
+    if (was?.isConnected) place(was, false);
+    if (next) place(next, true);
+  }, []);
+
+  /**
+   * What changed in the list: the messages and controls added, and the newest
+   * message when it is the Tab stop. A full pass over every message and its
+   * controls on each change cost a message arriving, a reaction or the
+   * pointer reaching a message (which makes its toolbar) more than drawing it.
+   */
+  const update = useCallback(
+    (records: MutationRecord[]) => {
+      const root = list.current;
+      if (!root) return;
+      let next = current.current;
+      // The Tab stop left with what it was in, as on opening another
+      // conversation: most of the list is new, and one pass over it is cheaper.
+      if (!next || !root.contains(next)) {
+        apply();
+        return;
+      }
+      const messages = new Set<HTMLElement>();
+      const parts: [HTMLElement, HTMLElement][] = [];
+      for (const record of records)
+        for (const added of record.addedNodes) {
+          if (added.nodeType !== Node.ELEMENT_NODE || !root.contains(added)) continue;
+          const node = added as HTMLElement;
+          const owner = node.closest<HTMLElement>(MESSAGE);
+          if (owner === node) messages.add(node);
+          else if (owner) parts.push([node, owner]);
+          else
+            for (const message of node.querySelectorAll<HTMLElement>(MESSAGE))
+              messages.add(message);
+        }
+      // Until somebody has been in the list, the Tab stop follows the newest.
+      if (!chosen.current)
+        for (const message of messages)
+          if (next.compareDocumentPosition(message) & Node.DOCUMENT_POSITION_FOLLOWING)
+            next = message;
+      for (const message of messages) place(message, message === next);
+      for (const [node, owner] of parts) {
+        // A message placed whole above has its new controls placed with it.
+        if (messages.has(owner)) continue;
+        const inOrder = owner === next;
+        if (node.matches(CONTROL)) setControl(node, inOrder);
+        for (const control of node.querySelectorAll<HTMLElement>(CONTROL))
+          setControl(control, inOrder);
+      }
+      moveTo(next);
+    },
+    [list, apply, moveTo],
+  );
 
   // Messages arrive, leave and change without this list rendering again.
   useEffect(() => {
     const root = list.current;
     if (!root) return;
     apply();
-    const observer = new MutationObserver(apply);
+    const observer = new MutationObserver(update);
     observer.observe(root, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, [list, apply]);
+  }, [list, apply, update]);
 
   const onFocus = useCallback(
     (event: React.FocusEvent) => {
       const message = (event.target as HTMLElement).closest<HTMLElement>(MESSAGE);
       if (!message) return;
       chosen.current = true;
-      if (message === current.current) return;
-      current.current = message;
-      apply();
+      moveTo(message);
     },
-    [apply],
+    [moveTo],
   );
 
   const onKeyDown = useCallback(
