@@ -122,7 +122,7 @@ export const twoStepSignInBody = z
     recoveryCode: z.string().min(1).max(32).optional(),
   })
   .refine((body) => (body.code === undefined) !== (body.recoveryCode === undefined), {
-    message: "a code or a recovery code",
+    error: "a code or a recovery code",
   });
 
 /** A report of a message (E12): why, and anything the reporter adds. */
@@ -251,7 +251,7 @@ export const notifyScheduleBody = z.object({
       onUntil: z.number().int().nullable().optional(),
     })
     .refine((s) => s.days.some((day) => day !== null), {
-      message: "a schedule allows notifications on at least one day",
+      error: "a schedule allows notifications on at least one day",
     })
     .nullable(),
 });
@@ -464,17 +464,17 @@ export const sendMessageBody = z
       (b.fileIds?.length ?? 0) > 0 ||
       b.forwardFrom !== undefined ||
       b.gif !== undefined,
-    { message: "message must have text or files" },
+    { error: "message must have text or files" },
   )
   // A GIF is a message of its own: with words, but not with files, a poll or a forward.
   .refine(
     (b) => !b.gif || ((b.fileIds?.length ?? 0) === 0 && !b.poll && b.forwardFrom === undefined),
-    { message: "a GIF goes with words only" },
+    { error: "a GIF goes with words only" },
   )
   // A poll's words are its question: there, and short enough to read as one.
   .refine(
     (b) => !b.poll || (b.text.trim().length > 0 && b.text.trim().length <= POLL_QUESTION_MAX),
-    { message: `a poll needs a question of up to ${POLL_QUESTION_MAX} characters` },
+    { error: `a poll needs a question of up to ${POLL_QUESTION_MAX} characters` },
   );
 
 /** A calendar day as "YYYY-MM-DD". */
@@ -495,10 +495,10 @@ export const repeatRule = z
     until: calendarDay.nullable(),
   })
   .refine((r) => (r.every === "week") === (r.weekday !== undefined), {
-    message: "a weekly repeat names its weekday, and no other does",
+    error: "a weekly repeat names its weekday, and no other does",
   })
   .refine((r) => (r.every === "month") === (r.monthDay !== undefined), {
-    message: "a monthly repeat names its date, and no other does",
+    error: "a monthly repeat names its date, and no other does",
   });
 
 export const scheduleMessageBody = z
@@ -516,7 +516,7 @@ export const scheduleMessageBody = z
     repeat: repeatRule.optional(),
   })
   .refine((b) => b.text.trim().length > 0 || (b.fileIds?.length ?? 0) > 0, {
-    message: "message must have text or files",
+    error: "message must have text or files",
   });
 
 /** Moves a held or failed message back into the queue. A past time sends it now. */
@@ -622,7 +622,7 @@ export const adminUserBody = z
     canInvite: z.boolean().optional(),
   })
   .refine((b) => b.role !== undefined || b.deactivated !== undefined || b.canInvite !== undefined, {
-    message: "nothing to change",
+    error: "nothing to change",
   });
 
 export const runCommandBody = z.object({
