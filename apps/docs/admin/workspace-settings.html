@@ -5,10 +5,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Workspace settings · Running a workspace · OwnBase docs</title>
-    <meta name="description" content="Workspace settings has these tabs: General, Who can join, Permissions, Message rules, Welcome, GIFs, AI, Shared channels and Storage. The owner of a…" />
+    <meta name="description" content="Workspace settings has these tabs: General, Who can join, Permissions, Message rules, Welcome, GIFs, AI, Shared channels and Storage. The owner also sees…" />
     <link rel="canonical" href="https://docs.ownbase.site/admin/workspace-settings" />
     <meta property="og:title" content="Workspace settings · Running a workspace · OwnBase docs" />
-    <meta property="og:description" content="Workspace settings has these tabs: General, Who can join, Permissions, Message rules, Welcome, GIFs, AI, Shared channels and Storage. The owner of a…" />
+    <meta property="og:description" content="Workspace settings has these tabs: General, Who can join, Permissions, Message rules, Welcome, GIFs, AI, Shared channels and Storage. The owner also sees…" />
     <meta property="og:type" content="article" />
     <meta property="og:url" content="https://docs.ownbase.site/admin/workspace-settings" />
     <meta property="og:site_name" content="OwnBase" />
@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=8ad8fc9673" data-guide="admin">
+  <body class="docs-body" data-search="/search.json?v=e9aa17b7c1" data-guide="admin">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -136,6 +136,7 @@
         <ul>
           <li class="toc-3"><a href="#general">General</a></li>
           <li class="toc-3"><a href="#storage">Storage</a></li>
+          <li class="toc-3"><a href="#experimental">Experimental</a></li>
           <li class="toc-3"><a href="#sign-in-and-compliance">Sign-in and Compliance</a></li>
         </ul>
         <p class="docs-toc-foot"><a href="https://github.com/Blazeiscoding/OwnBase/edit/main/docs/ADMIN.md"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>Edit this page on GitHub</a></p>
@@ -147,8 +148,9 @@
         
 <p><strong>Workspace settings</strong> has these tabs: <strong>General</strong>, <strong>Who can join</strong>,
 <strong>Permissions</strong>, <strong>Message rules</strong>, <strong>Welcome</strong>, <strong>GIFs</strong>, <strong>AI</strong>, <strong>Shared
-channels</strong> and <strong>Storage</strong>. The owner of a workspace with an
-Enterprise license also sees <strong>Sign-in</strong> and <strong>Compliance</strong>. Choices save the
+channels</strong> and <strong>Storage</strong>. The owner also sees <strong>Experimental</strong>, and the
+owner of a workspace with an Enterprise license also sees <strong>Sign-in</strong> and
+<strong>Compliance</strong>. Choices save the
 moment you make them, and the window says &quot;Saved&quot;. The name, the welcome
 message, the GIF settings and the AI settings are typed, so they have a <strong>Save</strong>
 button.</p>
@@ -181,6 +183,20 @@ how much is left and the largest file the server takes. Only the owner and
 admins see these numbers. Members see their own files in <strong>Account settings →
 Your uploads</strong>. When the workspace has used 80% of its limit, Your uploads says
 it is almost out of room, without the numbers.</p>
+<h2 id="experimental">Experimental<a class="doc-anchor" href="#experimental" aria-label="Link to Experimental">#</a></h2>
+<p>Owner only. Features still being tried out, each off until the owner turns it
+on. A later version may change or remove any of them.</p>
+<ul>
+<li><strong>Faster database writes.</strong> The database waits for the disk only now and
+then, rather than at every change, so messages and other changes save
+faster, most of all when many arrive at once. If the computer running the
+workspace loses power or its system crashes, the most recent changes can be
+lost, such as the last few messages sent. The workspace&#39;s database is never
+damaged by it, and quitting the desktop app or stopping the server the usual
+way loses nothing. It takes effect at once and stays on through restarts.
+(In SQLite&#39;s terms: <code>synchronous = NORMAL</code> in place of <code>FULL</code>, under the
+write-ahead log.)</li>
+</ul>
 <h2 id="sign-in-and-compliance">Sign-in and Compliance<a class="doc-anchor" href="#sign-in-and-compliance" aria-label="Link to Sign-in and Compliance">#</a></h2>
 <p>These two tabs appear for the owner when the server has an Enterprise license.
 <strong>Sign-in</strong> sets up single sign-on and SCIM, and <strong>Compliance</strong> holds legal
