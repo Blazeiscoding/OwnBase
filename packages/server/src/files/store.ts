@@ -434,6 +434,16 @@ export class FileStore {
     return blobIds.filter((id) => !known.has(id));
   }
 
+  /**
+   * The size of every blob a `files` row names, previews (O22) among them, as
+   * counted when it was written. No other table keeps bytes as blobs on disk:
+   * profile pictures, emoji and link pictures are in the database itself.
+   */
+  blobSizes(): Map<ID, number> {
+    const rows = fileRow.pick("id", "size").all(this.db.prepare("SELECT id, size FROM files"));
+    return new Map(rows.map((row) => [row.id, row.size]));
+  }
+
   /** File ids belonging to a message — used to delete blobs when the message goes. */
   idsForMessage(messageId: ID): ID[] {
     const rows = idRow.all(this.db.prepare("SELECT id FROM files WHERE message_id = ?"), messageId);

@@ -18,15 +18,22 @@ export class StorageBudget {
   private files = new Map<string, number>();
   usedBytes = 0;
 
+  /**
+   * Counts the blobs in `directory`. `recorded` is the size the database has
+   * for each it knows, and only the others, left by a crash or waiting to be
+   * removed, are asked of the disk: asking for each of 20,000 took 0.2 s of
+   * every start, or more with a cold disk cache.
+   */
   constructor(
     directory: string | null,
     readonly limitBytes: number | null,
     private readonly floor: DiskFloor | null = null,
+    recorded: ReadonlyMap<string, number> = new Map(),
   ) {
     if (directory)
       for (const entry of readdirSync(directory, { withFileTypes: true })) {
         if (!entry.isFile()) continue;
-        const size = statSync(join(directory, entry.name)).size;
+        const size = recorded.get(entry.name) ?? statSync(join(directory, entry.name)).size;
         this.files.set(entry.name, size);
         this.usedBytes += size;
       }
