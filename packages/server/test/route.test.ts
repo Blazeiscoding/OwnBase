@@ -1,6 +1,6 @@
 import Fastify from "fastify";
 import { afterEach, describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { endpoint, json, type Role, type User } from "@ownbase/protocol";
 import { createRouter } from "../src/route.js";
 import { hashToken } from "../src/auth.js";

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { z } from "zod";
+import * as z from "zod";
 import * as protocol from "@ownbase/protocol";
 import { endpoints, type EndpointSpec } from "@ownbase/protocol";
 

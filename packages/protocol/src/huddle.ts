@@ -1,4 +1,4 @@
-import { z } from "./zod.js";
+import * as z from "./zod.js";
 import { CANDIDATE_KINDS } from "./callRules.js";
 import type { ID } from "./entities.js";
 

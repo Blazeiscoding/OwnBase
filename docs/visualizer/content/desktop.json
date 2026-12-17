@@ -638,6 +638,7 @@
       "summary": "Bundles the production server as one Node 24 ESM executable.",
       "details": [
         "Uses packages/server/src/main.ts as the entry and bundles ordinary dependencies, retaining node: builtins externally.",
+        "Not minified: measured on 2026-12-17, minifying halved the file but did not start it sooner, and stack traces in a host's log would no longer name a readable line.",
         "Adds a shebang and createRequire for bundled CommonJS dependencies, embeds source identity and writes dist/build.json.",
         "A standalone host receives the same HTTP/WebSocket server implementation as Electron hosting."
       ],
