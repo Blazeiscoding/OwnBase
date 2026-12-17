@@ -1906,7 +1906,8 @@ the schema their name records, as this workspace, count towards the three; a cop
 that does not is left where it is for you to look at. If the copy cannot be written — most often a full disk — the server
 refuses to upgrade and changes nothing. The copy is the database only: attachments
 are not duplicated, since no migration touches them. To roll back with it, stop the
-server, put the copy in place of `workspace.db`, and start the previous release.
+server, put the copy in place of `workspace.db`, delete `event-log-id` beside it if
+there is one, so that apps load the older history afresh, and start the previous release.
 Everything written since the upgrade is lost with it — messages, accounts, settings.
 Attachments uploaded since then stay on disk with nothing pointing at them; a release
 that reconciles orphaned attachments frees them on start, and an older one leaves
