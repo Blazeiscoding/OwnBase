@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=66b7b43a57" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=1945090bb7" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -465,7 +465,8 @@ accounts. Place an HTTPS reverse proxy in front and set <code>--public-url</code
 service&#39;s command, e.g. <code>https://chat.example.org</code>. WebSocket upgrades must be
 forwarded. For an internet deployment, bind the published chat port to localhost
 when the reverse proxy runs on the host. The Caddy configuration in
-<a href="/hosting/behind-a-reverse-proxy#behind-a-reverse-proxy">Behind a reverse proxy</a> works as it is.</p>
+<a href="/hosting/behind-a-reverse-proxy#behind-a-reverse-proxy">Behind a reverse proxy</a> works as it is, unless something
+else on the same name uses plain <code>http</code>: then leave out its <code>header</code> line.</p>
         </article>
         <nav class="docs-pager" aria-label="Pages"><a class="docs-prev" href="/hosting/temporary-internet-sharing-with-cloudflare-tunnel"><span>Previous</span>Temporary internet sharing with Cloudflare Tunnel</a><a class="docs-next" href="/hosting/a-linux-server-with-systemd"><span>Next</span>A Linux server with systemd</a></nav>
         <p class="docs-edit"><a href="https://github.com/Blazeiscoding/OwnBase/edit/main/docs/DEPLOYMENT.md"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>Edit this page on GitHub</a></p>
