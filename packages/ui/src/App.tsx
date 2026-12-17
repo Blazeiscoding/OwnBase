@@ -495,7 +495,7 @@ export function App({ platform }: { platform: Platform }) {
 
   const saveErrorText = `Could not save your sign-ins on this device. You can keep working.${
     platform.kind === "desktop"
-      ? " Unlock your computer's password store, then press Retry saving. OwnBase never saves a sign-in without protecting it."
+      ? " Unlock your computer's password store, then press Retry saving. If that does not help, restart OwnBase and sign in again. OwnBase never saves a sign-in without protecting it."
       : " Check that your browser lets this site store data, then press Retry saving before you close the tab."
   }`;
   // Shown only while a change is unsaved, which it makes again.

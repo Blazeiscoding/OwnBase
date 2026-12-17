@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { CredentialProtector } from "../src/main/credentials.js";
 import { createSettingsStorage } from "../src/main/settings.js";
+import { openProtector } from "./fakePasswordStore.js";
 
 const controls = vi.hoisted(() => ({
   write: null as null | (() => Promise<void>),
@@ -24,17 +24,12 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   };
 });
 
-const protector: CredentialProtector = {
-  isAvailable: () => true,
-  encryptString: (value) => Buffer.from(value),
-  decryptString: (value) => value.toString(),
-};
 const folders: string[] = [];
 function settings() {
   const folder = mkdtempSync(join(tmpdir(), "ownbase-settings-drain-"));
   folders.push(folder);
   const path = join(folder, "settings.json");
-  return { store: createSettingsStorage(path, protector), path };
+  return { store: createSettingsStorage(path, openProtector), path };
 }
 function held() {
   let resolve!: () => void;

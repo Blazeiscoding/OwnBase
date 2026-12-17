@@ -3,9 +3,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { unwrapStoredDrafts } from "@ownbase/client-core/drafts";
-import type { CredentialProtector } from "../src/main/credentials.js";
 import { mergeDraftsSetting } from "../src/main/draftsStorage.js";
 import { createSettingsStorage, type SettingsStorage } from "../src/main/settings.js";
+import { openProtector } from "./fakePasswordStore.js";
 
 /**
  * The drafts every window on one account shares, stored in the settings file
@@ -13,12 +13,6 @@ import { createSettingsStorage, type SettingsStorage } from "../src/main/setting
  * window at a time, so a draft typed in one conversation is not lost to
  * another window's write about a different one.
  */
-const keys: CredentialProtector = {
-  isAvailable: () => true,
-  encryptString: (value) => Buffer.from(value, "utf8"),
-  decryptString: (value) => value.toString("utf8"),
-};
-
 const KEY = "local:v1:W1:U1:drafts";
 
 let dir: string;
@@ -26,7 +20,7 @@ let settings: SettingsStorage;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "ownbase-drafts-"));
-  settings = createSettingsStorage(join(dir, "settings.json"), keys);
+  settings = createSettingsStorage(join(dir, "settings.json"), openProtector);
 });
 
 afterEach(() => rmSync(dir, { recursive: true, force: true }));

@@ -39,6 +39,7 @@ import {
   type WindowQuestion,
 } from "@ownbase/protocol/desktop";
 import type { OutboxChanges } from "@ownbase/client-core/outbox";
+import { SAVED_SIGN_INS_KEY } from "@ownbase/client-core/savedSignIns";
 import type { DraftChanges } from "@ownbase/client-core/drafts";
 import { applyRecordChanges, isRecordChanges } from "@ownbase/client-core/records";
 import { addTrustedAddress } from "@ownbase/client-core/trustedAddresses";
@@ -53,7 +54,7 @@ import {
 import createBackupWorker from "./backupWorker?nodeWorker";
 import type { BackupJob, BackupReply } from "./backupWorker.js";
 import { createSettingsStorage, ownSettings as movedOut } from "./settings.js";
-import type { CredentialProtector } from "./credentials.js";
+import { createProtector } from "./protector.js";
 import { ClosePreparation } from "./closePreparation.js";
 import { CallKeyHolder } from "./callKeys.js";
 import {
@@ -283,17 +284,7 @@ const microphones = new SystemMicrophones(microphoneHelper);
 
 // ---------- settings and OS-protected saved sign-ins ----------
 
-const credentialProtector: CredentialProtector = {
-  isAvailable: () =>
-    // eslint-disable-next-line @typescript-eslint/no-deprecated -- sync safeStorage until the planned move to its async API (O28)
-    safeStorage.isEncryptionAvailable() &&
-    (process.platform !== "linux" ||
-      !["basic_text", "unknown"].includes(safeStorage.getSelectedStorageBackend())),
-  // eslint-disable-next-line @typescript-eslint/no-deprecated -- sync safeStorage until the planned move to its async API (O28)
-  encryptString: (value) => safeStorage.encryptString(value),
-  // eslint-disable-next-line @typescript-eslint/no-deprecated -- sync safeStorage until the planned move to its async API (O28)
-  decryptString: (value) => safeStorage.decryptString(value),
-};
+const credentialProtector = createProtector(safeStorage, process.platform);
 /** What the window keeps, under whatever names it chooses. */
 const settings = createSettingsStorage(
   join(app.getPath("userData"), "settings.json"),
@@ -1378,10 +1369,14 @@ void app.whenReady().then(async () => {
     await hosting.startForLaunch().catch(() => {});
     const hosted = hosting.status();
     if (!hosted.running || !tray || hosted.launchError) createWindow();
+    // Reading the sign-ins moves them to where newer versions of OwnBase look
+    // (protector.ts). The window does it, but may stay closed for weeks here.
+    else if (process.platform === "linux") void settings.get(SAVED_SIGN_INS_KEY).catch(() => {});
   } else {
     void hosting.startForLaunch().catch(() => {});
     createWindow();
   }
+  void hosting.renewRelay();
   void startDiscovery();
   // A first look once the app has settled, then a check every hour of whether
   // it is time to look again (updates.ts decides; it looks every four hours).

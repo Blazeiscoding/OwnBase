@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { networkInterfaces } from "node:os";
+import { isDeepStrictEqual } from "node:util";
 import { DEFAULT_PORT } from "@ownbase/protocol";
 import type { HostingStatus } from "@ownbase/protocol/desktop";
 import type { createWorkspaceServer, WorkspaceServer } from "@ownbase/server";
@@ -165,15 +166,29 @@ export function createHostingService(options: HostingServiceOptions) {
   const relayServers = new Set<WorkspaceServer>();
   let relay: Promise<CallRelay | null> | null = null;
   function savedRelay(): Promise<CallRelay | null> {
-    relay ??= settings
-      .get(CALL_RELAY_KEY, { strict: true })
-      .then((value) => decodeRelay(value, options.credentials))
-      .catch((error: unknown) => {
-        // Read again next time: a locked key store may be unlocked by then.
-        relay = null;
-        throw error;
-      });
+    relay ??= readRelay().catch((error: unknown) => {
+      // Read again next time: a locked key store may be unlocked by then.
+      relay = null;
+      throw error;
+    });
     return relay;
+  }
+
+  /** Reads the saved relay, and saves its secret again when the password store asks for that. */
+  async function readRelay(): Promise<CallRelay | null> {
+    const stored = await settings.get(CALL_RELAY_KEY, { strict: true });
+    const { relay: read, stale } = await decodeRelay(stored, options.credentials);
+    if (!read || !stale) return read;
+    try {
+      const renewed = await encodeRelay(read, options.credentials);
+      // One saved in Manage hosting meanwhile stays.
+      await settings.update(CALL_RELAY_KEY, (current) =>
+        isDeepStrictEqual(current, stored) ? renewed : current,
+      );
+    } catch {
+      // The old copy is still there and still reads: the next launch tries again.
+    }
+    return read;
   }
 
   async function relayStatus() {
@@ -356,7 +371,7 @@ export function createHostingService(options: HostingServiceOptions) {
     "hosting:relay:get": () => relayStatus(),
     "hosting:relay:set": async (_event, draft) => {
       const next = resolveDraft(draft, await savedRelay().catch(() => null));
-      const stored = next ? encodeRelay(next, options.credentials) : null;
+      const stored = next ? await encodeRelay(next, options.credentials) : null;
       try {
         await settings.set(CALL_RELAY_KEY, stored);
       } catch {
@@ -445,6 +460,14 @@ export function createHostingService(options: HostingServiceOptions) {
       const stored = await settings.get(PUBLIC_ADDRESS_KEY);
       savedAddress = typeof stored === "string" && stored.trim() ? stored.trim() : null;
       addressConfig.forget();
+    },
+    /**
+     * Reads the relay once each launch, hosting or not, so a secret that must
+     * be saved again is, while it can still be read. Manage hosting says what
+     * is wrong with one that cannot be.
+     */
+    async renewRelay(): Promise<void> {
+      await savedRelay().catch(() => {});
     },
     followNetworkChanges,
     list: () => controller.list(),

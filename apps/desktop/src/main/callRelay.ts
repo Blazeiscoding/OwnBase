@@ -77,17 +77,20 @@ export function resolveDraft(draft: unknown, saved: CallRelay | null): CallRelay
 }
 
 const STORE_LOCKED =
-  "OwnBase cannot keep the relay's secret safe because this computer's password store is locked or unavailable. Unlock it and try again.";
+  "OwnBase cannot keep the relay's secret safe because this computer's password store is locked or unavailable. Unlock it and try again. If that does not help, restart OwnBase.";
 
-export function encodeRelay(relay: CallRelay, protector: CredentialProtector): StoredCallRelay {
-  requireProtection(protector, STORE_LOCKED);
+export async function encodeRelay(
+  relay: CallRelay,
+  protector: CredentialProtector,
+): Promise<StoredCallRelay> {
+  await requireProtection(protector, STORE_LOCKED);
   const secret = relay.kind === "cloudflare" ? relay.apiToken : relay.credential;
   let ciphertext: Buffer;
   try {
-    ciphertext = protector.encryptString(secret);
+    ciphertext = await protector.encryptString(secret);
   } catch {
     throw new Error(
-      "OwnBase could not protect the relay's secret. Unlock this computer's password store and try again.",
+      "OwnBase could not protect the relay's secret. Unlock this computer's password store and try again. If that does not help, restart OwnBase.",
     );
   }
   return relay.kind === "cloudflare"
@@ -108,9 +111,16 @@ export function encodeRelay(relay: CallRelay, protector: CredentialProtector): S
       };
 }
 
-/** The saved relay, or null when there is none. Throws, without its contents, when it cannot be read. */
-export function decodeRelay(value: unknown, protector: CredentialProtector): CallRelay | null {
-  if (value === null || value === undefined) return null;
+/**
+ * The saved relay, or null when there is none, which asks the password store
+ * nothing. A `stale` one is to be saved again. Throws, without its contents,
+ * when it cannot be read.
+ */
+export async function decodeRelay(
+  value: unknown,
+  protector: CredentialProtector,
+): Promise<{ relay: CallRelay | null; stale: boolean }> {
+  if (value === null || value === undefined) return { relay: null, stale: false };
   const stored = value as Partial<StoredCallRelay>;
   if (
     stored.kind !== "ownbase.call-relay" ||
@@ -119,13 +129,16 @@ export function decodeRelay(value: unknown, protector: CredentialProtector): Cal
     !stored.secret
   )
     throw new Error("The saved call relay is unreadable. Set it again in Manage hosting.");
-  requireProtection(protector, STORE_LOCKED);
+  await requireProtection(protector, STORE_LOCKED);
   let secret: string;
+  let stale: boolean;
   try {
-    secret = protector.decryptString(Buffer.from(stored.secret, "base64"));
+    ({ value: secret, stale } = await protector.decryptString(
+      Buffer.from(stored.secret, "base64"),
+    ));
   } catch {
     throw new Error(
-      "OwnBase could not unlock the call relay's secret. Sign in to this computer with the account that saved it, or set the relay again.",
+      "OwnBase could not unlock the call relay's secret. Unlock this computer's password store, or sign in to this computer with the account that saved it, then restart OwnBase. If that does not help, set the relay again.",
     );
   }
   const parsed = callRelaySchema.safeParse(
@@ -135,5 +148,5 @@ export function decodeRelay(value: unknown, protector: CredentialProtector): Cal
   );
   if (!parsed.success)
     throw new Error("The saved call relay is unreadable. Set it again in Manage hosting.");
-  return parsed.data;
+  return { relay: parsed.data, stale };
 }

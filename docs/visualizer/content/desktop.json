@@ -61,7 +61,8 @@
         "The server package loads with import() when the first workspace starts, so a launch that hosts nothing never loads it. What the relay form needs comes from @ownbase/server/relay, which has no Fastify.",
         "One quitting rule: while OwnBase quits, only calls that read or stop are answered, and the rest fail with the quitting code.",
         "One folder-picker helper for the four places the system's folder dialog is asked (backup, automatic backups, restore, restore over).",
-        "Relay refusals carry a code naming the field, so the relay form marks the right one."
+        "Relay refusals carry a code naming the field, so the relay form marks the right one.",
+        "renewRelay reads the saved relay at every launch, hosting or not. A secret the password store calls stale is encrypted and saved again, unless another relay was saved meanwhile; if that fails the old copy stays and the relay still works. With no relay saved it asks the store nothing."
       ],
       "concepts": ["hosting", "single source of status", "IPC"]
     },
@@ -143,7 +144,7 @@
       "details": [
         "Every operation shares the same promise queue, making an update's read/modify/write indivisible relative to other desktop callers.",
         "Writes a private temporary file, synchronizes its contents, then renames it over the settings file; read failures are distinguished from first-use absence.",
-        "Protects saved sign-in tokens during legacy migration and before any new settings write.",
+        "Protects saved sign-in tokens during legacy migration and before any new settings write. Stale ones (protector.ts) are encrypted and saved again in the turn that reads them; if that fails they are still given and the old copy stays.",
         "drain waits for all accepted work, including work queued during the wait, and propagates an unfinished failure to close preparation.",
         "ownSettings wraps the main process's own file (app-settings.json): before its first use it moves the keys the main process owns (hosted workspaces, the call relay, the public address, the window's place and zoom…) out of the page's file once, and marks that done, so the page can never write a setting the main process reads."
       ],
@@ -155,10 +156,21 @@
       "summary": "Validates saved accounts and protects their tokens using the native credential adapter.",
       "details": [
         "Separates workspace/account presentation from encrypted credential bytes and validates both legacy and protected shapes, the sign-ins themselves by client-core's savedSignIns rules. requireProtection, shared with the call relay, refuses whenever the OS key store is unavailable.",
-        "The main process supplies Electron safeStorage after readiness; failure to protect or decrypt is surfaced instead of writing a new plaintext credential.",
+        "protector.ts supplies Electron safeStorage after readiness; failure to protect or decrypt is surfaced instead of writing a new plaintext credential.",
         "Keeps the older persisted format name for compatibility and avoids echoing malformed secret values in error messages."
       ],
       "concepts": ["safeStorage", "secrets", "validation", "compatibility"]
+    },
+    {
+      "path": "apps/desktop/src/main/protector.ts",
+      "plain": "Locks and unlocks secrets with the computer's password store, including ones an earlier version saved on KDE.",
+      "summary": "Turns Electron's async safeStorage into the protector that saved sign-ins and the call relay's secret share.",
+      "details": [
+        "encryptString resolves only to what reads back. On Linux it refuses output starting with v10, which means no store answered and Chromium used a key anyone can look up; basic_text and unknown stores are refused before that.",
+        "On KDE the async calls use another KWallet entry than the sync calls did (electron#55760). So when an async read fails on Linux, or gives garbled text (AES-CBC does not notice a wrong key about once in a hundred times), v11 data is read with the sync calls and marked stale. Never on Windows or macOS.",
+        "stale, which is also safeStorage's shouldReEncrypt, asks the caller to save the value again. Electron 46 removes the sync calls; the code runs without them, but can then no longer read what was not saved again."
+      ],
+      "concepts": ["safeStorage", "secrets", "compatibility", "migration"]
     },
     {
       "path": "apps/desktop/src/main/callRelay.ts",
@@ -1077,9 +1089,28 @@
       "plain": "Tests that settings and saved sign-ins are written safely and that damaged settings are noticed.",
       "summary": "Tests serialized private settings persistence and credential migration.",
       "details": [
-        "Covers strict unreadability, malformed values and atomic updates without using the real profile."
+        "Covers strict unreadability, malformed values and atomic updates without using the real profile.",
+        "Sign-ins an earlier version saved on KDE are saved again once, still given when that fails, and never written over a change made meanwhile."
       ],
       "concepts": ["regression test", "desktop"]
+    },
+    {
+      "path": "apps/desktop/test/protector.test.ts",
+      "plain": "Tests that secrets are only saved when they are really protected, and that ones from an earlier version still open.",
+      "summary": "Checks the safeStorage adapter for each system over a stand-in for Electron's calls.",
+      "details": [
+        "Unprotected or unreadable output is refused, the sync calls read old data on Linux only, and never where they are sure to fail."
+      ],
+      "concepts": ["regression test", "desktop"]
+    },
+    {
+      "path": "apps/desktop/test/fakePasswordStore.ts",
+      "plain": "A pretend password store for the desktop tests.",
+      "summary": "Stands in for Electron's safeStorage, with one key for the sync calls and another for the async ones, as on KDE.",
+      "details": [
+        "It can also lack the sync calls, as Electron 46 does, give unprotected v10 output, or give garbled text for the wrong key. openProtector protects nothing, for tests about other settings."
+      ],
+      "concepts": ["test helper", "desktop"]
     },
     {
       "path": "apps/desktop/test/settingsDrain.test.ts",
