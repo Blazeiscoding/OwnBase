@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { StorageUsage } from "@ownbase/protocol";
 import { connect } from "node:net";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 import type { ServerOptions } from "../src/options.js";
+import { ulid } from "../src/ids.js";
+
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs")>();
+  return { ...actual, statSync: vi.fn(actual.statSync) };
+});
 
 let server: WorkspaceServer | undefined;
 let dataDir: string;
@@ -56,9 +62,9 @@ async function signIn() {
 }
 
 /** Uploads `bytes` of filler and reports what the server made of it. */
-async function upload(bytes: number, name = `blob-${bytes}.bin`) {
+async function upload(bytes: number, name = `blob-${bytes}.bin`, type = "") {
   const form = new FormData();
-  form.append("file", new Blob([new Uint8Array(bytes).fill(7)]), name);
+  form.append("file", new Blob([new Uint8Array(bytes).fill(7)], { type }), name);
   const res = await fetch(`${base}/api/channels/${channelId}/files`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}` },
@@ -156,6 +162,37 @@ describe("workspace storage quota", () => {
     // The restart did not forget it, so the remaining room is the remaining room.
     expect((await upload(200 * 1024)).status).toBe(507);
     expect((await upload(150 * 1024)).status).toBe(201);
+  });
+
+  it("takes recorded sizes from the database, asking the disk only for the rest", async () => {
+    await start();
+    await signIn();
+    const picture = (await upload(120 * 1024, "photo.png", "image/png")).body.file;
+    const preview = ulid();
+    writeFileSync(join(dataDir, "files", preview), Buffer.alloc(8 * 1024));
+    const added = server!.store.files.addPreview({
+      id: preview,
+      fileId: picture.id,
+      userId: server!.store.people.authByHandle("owner")!.id,
+      mime: "image/jpeg",
+      size: 8 * 1024,
+      width: 10,
+      height: 10,
+    });
+    expect(added).toBe(true);
+    // Not a name the server gives, so it is never removed, and always counted.
+    writeFileSync(join(dataDir, "files", "put-here-by-hand"), Buffer.alloc(5 * 1024));
+    await stop();
+
+    vi.mocked(statSync).mockClear();
+    await start();
+    const asked = vi
+      .mocked(statSync)
+      .mock.calls.map(([path]) => String(path))
+      .filter((path) => dirname(path) === join(dataDir, "files"));
+    expect(asked.map((path) => basename(path))).toEqual(["put-here-by-hand"]);
+    await signIn();
+    expect((await usage()).usedBytes).toBe((120 + 8 + 5) * 1024);
   });
 
   it("never lets concurrent uploads take more room than there is", async () => {

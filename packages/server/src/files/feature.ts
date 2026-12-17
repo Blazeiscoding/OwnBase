@@ -39,6 +39,7 @@ export function registerFiles(ctx: ServerContext) {
     filesDir,
     opts.maxStorageBytes || null,
     filesDir && opts.minFreeDiskBytes !== 0 ? new DiskFloor(filesDir, opts.minFreeDiskBytes) : null,
+    filesDir ? store.files.blobSizes() : undefined,
   );
   const abandonedUploadTtlMs = opts.abandonedUploadTtlMs ?? 24 * 3600_000;
 
