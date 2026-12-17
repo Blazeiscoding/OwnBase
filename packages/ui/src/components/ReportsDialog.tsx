@@ -77,7 +77,8 @@ export function ReportsDialog({ onClose }: { onClose: () => void }) {
     if (!alive.current) return;
     setBusy(null);
     if (failed) {
-      setError(accountError(failed));
+      // Nothing to say when they chose not to confirm it was them.
+      if (failed.code !== "confirm_cancelled") setError(accountError(failed));
       return;
     }
     setReports((list) => list?.filter((other) => other.messageId !== item.messageId) ?? list);

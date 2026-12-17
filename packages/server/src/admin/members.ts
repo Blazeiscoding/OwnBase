@@ -279,8 +279,11 @@ export function registerMemberAdmin(
     return { reports };
   });
 
-  route(endpoints.resolveReport, async ({ user: me, body, params }) => {
+  route(endpoints.resolveReport, async ({ user: me, body, params, requireConfirmed }) => {
     const { action } = body;
+    // Deactivating the author is deactivating someone, which asks as it does
+    // from their profile; removing the message or dismissing it does not.
+    if (action === "deactivate") requireConfirmed();
     const open = store.reports.open().find((held) => held.messageId === params.id);
     if (!open) throw new HttpError(404, "report_not_found");
     const author = store.people.get(open.authorId);

@@ -62,6 +62,12 @@ export interface RouteContext<E extends EndpointSpec> {
     : E extends { body: "slack" }
       ? unknown
       : BodyOf<E>;
+  /**
+   * Refuses the change unless the caller showed lately that it is them, as
+   * `confirm` on the endpoint does, for a handler that asks only in some cases:
+   * by what is asked for, or by who asks.
+   */
+  requireConfirmed: () => void;
 }
 
 /** What a handler returns: the declared JSON, or the reply it sent. */
@@ -265,6 +271,11 @@ export function createRouter(opts: RouterOptions): Router {
       const sent = (req.body ?? {}) as Record<string, unknown>;
       if (!confirm.some((field) => sent[field] !== undefined)) return;
     }
+    requireProof(req);
+  };
+
+  /** Refuses the caller unless its session has a recent proof; see `requireConfirmed`. */
+  const requireProof = (req: FastifyRequest): void => {
     const sessionHash = sessionHashOf(req);
     if (sessionHash && opts.confirmedLately(sessionHash)) return;
     throw new HttpError(
@@ -334,6 +345,7 @@ export function createRouter(opts: RouterOptions): Router {
                 ? req.body
                 : Buffer.alloc(0)
               : req.body,
+          requireConfirmed: () => requireProof(req),
         } as RouteContext<typeof endpoint>;
         if (endpoint.status) reply.status(endpoint.status);
         return handler(context) as Promise<unknown>;
