@@ -1,4 +1,4 @@
-import { z } from "./zod.js";
+import * as z from "./zod.js";
 import {
   ACCESS_POLICIES,
   APP_RECEIVE,

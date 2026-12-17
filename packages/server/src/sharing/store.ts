@@ -43,6 +43,12 @@ const linkRow = shape({
 export type LinkRow = RowOf<typeof linkRow.columns>;
 
 const outboxRow = shape({ n: "number", body: "text" });
+const deliveryRow = shape({
+  failing: "number",
+  attempts: "number",
+  waiting: "number",
+  oldest: "number?",
+});
 const localIdRow = shape({ local_id: "text" });
 const remoteIdRow = shape({ remote_id: "text" });
 const nextRow = shape({ next: "number" });
@@ -262,6 +268,42 @@ export class SharingStore {
       this.db.prepare("SELECT COUNT(*) AS n FROM shared_outbox WHERE link_id = ?"),
       linkId,
     );
+  }
+
+  /**
+   * How sending goes over every active link: those failing, the changes
+   * waiting, and, while any link fails, since when its oldest change has
+   * waited and the most tries in a row.
+   */
+  deliveries() {
+    const links = deliveryRow.all(
+      this.db.prepare(
+        `SELECT l.last_error IS NOT NULL AS failing, l.attempts, COUNT(o.n) AS waiting,
+           MIN(o.created_at) AS oldest
+         FROM shared_links l LEFT JOIN shared_outbox o ON o.link_id = l.id
+         WHERE l.state = 'active' GROUP BY l.id`,
+      ),
+    );
+    const oldest = (of: typeof links) => {
+      const times = of.flatMap((link) => (link.oldest === null ? [] : [link.oldest]));
+      return times.length > 0 ? Math.min(...times) : null;
+    };
+    const failing = links.filter((link) => link.failing);
+    return {
+      counts: {
+        active: links.length,
+        failing: failing.length,
+        waiting: links.reduce((sum, link) => sum + link.waiting, 0),
+        oldestWaitingAt: oldest(links),
+      },
+      failure:
+        failing.length === 0
+          ? null
+          : {
+              since: oldest(failing) ?? Date.now(),
+              failures: Math.max(...failing.map((link) => link.attempts)),
+            },
+    };
   }
 
   /** The other server has everything up to `upto`: forget it, and clear any failure. */

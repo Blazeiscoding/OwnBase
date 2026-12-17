@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=e9aa17b7c1" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=7ead0d22ab" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -189,6 +189,9 @@ with <code>--min-free-disk-mb</code> or <code>OWNBASE_MIN_FREE_DISK_MB</code>; <
 desktop app keeps the default floor when it hosts a workspace. If the database
 still finds the disk full, requests answer <code>507</code> with <code>disk_full</code> rather than a
 bare <code>500</code>, and the server&#39;s log says so.</p>
+<p>A request that fails for a reason the server did not expect answers <code>500</code> with
+<code>{&quot;error&quot;: &quot;internal&quot;, &quot;requestId&quot;: &quot;…&quot;}</code>. Search the server&#39;s log for that id:
+the line <code>request failed</code> with the same <code>reqId</code> carries the error and the route.</p>
 <p>An attachment chosen and then thought better of would otherwise hold its bytes
 forever. Uploads never attached to a message are freed after 24 hours, tunable
 with <code>--abandoned-upload-hours</code> or <code>OWNBASE_ABANDONED_UPLOAD_HOURS</code>.

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { z } from "zod";
+import * as z from "zod";
 import * as protocol from "@ownbase/protocol";
 import { endpoints, type EndpointSpec } from "@ownbase/protocol";
 
@@ -214,6 +214,11 @@ export function openApiDocument() {
         error: { type: "string" },
         message: { type: "string" },
         details: { description: "For `invalid_request`: what failed to validate." },
+        requestId: {
+          type: "string",
+          description:
+            "For `internal`: the request's id, to quote to whoever runs the server. Its log has the failure under the same `reqId`.",
+        },
       },
       required: ["error"],
     },

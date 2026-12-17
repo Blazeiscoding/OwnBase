@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 
 /**
  * Slack's export, as far as an import reads it. Slack's help article "How to

@@ -216,6 +216,7 @@ function offsiteLine(offsite: { lastSuccessAt: number | null; failures: number }
 function workspaceLines(status: WorkspaceStatus | { error: string }, now: number): string[] {
   if ("error" in status) return ["Workspace status", `Not available: ${status.error}`];
   const { database, attachments, deliveries, scheduled, retention, connections } = status;
+  const shared = status.sharedChannels;
   const loop = status.eventLoopDelayMs;
   return [
     "Workspace status",
@@ -236,6 +237,15 @@ function workspaceLines(status: WorkspaceStatus | { error: string }, now: number
         : ` (oldest for ${roughDuration(now - deliveries.oldestWaitingAt)})`
     }, ${deliveries.failed} given up`,
     `App connections (Socket Mode): ${connections.appSockets} open`,
+    ...(shared?.active
+      ? [
+          `Shared channels: ${shared.active} shared, ${shared.failing} not reaching the other server; ${plural(shared.waiting, "change")} waiting${
+            shared.oldestWaitingAt === null
+              ? ""
+              : ` (oldest for ${roughDuration(now - shared.oldestWaitingAt)})`
+          }`,
+        ]
+      : []),
     `Scheduled messages: ${scheduled.queued} queued, ${scheduled.held} held for a retry, ${scheduled.failed} failed`,
     `History removal: ${
       !retention.enabled

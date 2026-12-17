@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Channel, Message, SharedChannelLink, User } from "@ownbase/protocol";
+import type { Channel, Message, SharedChannelLink, User, WorkspaceStatus } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 import { signRequest } from "../src/sharing/signing.js";
 
@@ -87,6 +87,7 @@ function png(width = 8, height = 8): Buffer {
 }
 
 const folders: string[] = [];
+const METRICS_TOKEN = "metrics-token-for-the-tests";
 
 async function start(workspaceName: string, owner: string, member: string): Promise<Side> {
   const dataDir = mkdtempSync(join(tmpdir(), "ownbase-shared-"));
@@ -99,6 +100,7 @@ async function start(workspaceName: string, owner: string, member: string): Prom
     rateLimits: false,
     logger: false,
     allowPrivateHooks: true,
+    metricsToken: METRICS_TOKEN,
     workspaceName,
   });
   const base = `http://127.0.0.1:${server.port}`;
@@ -341,6 +343,34 @@ describe("what goes across", () => {
     expect(alpha.server.store.sharing.waiting(link.id)).toBe(6);
     expect(messagesIn(beta, betaChannel.id)).toEqual([]);
 
+    // Whoever runs alpha sees it in the status and the metrics, by counts alone.
+    const keepingUp = async () => {
+      const { data } = await call<WorkspaceStatus>(
+        alpha.base,
+        "/api/admin/status",
+        alpha.owner.token,
+      );
+      const { data: metrics } = await call<string>(alpha.base, "/metrics", METRICS_TOKEN);
+      return {
+        shared: data.sharedChannels,
+        background: data.backgroundFailures,
+        metrics: String(metrics)
+          .split("\n")
+          .filter((line) => /^ownbase_(shared|background)/.test(line)),
+      };
+    };
+    const { attempts } = alpha.server.store.sharing.get(link.id)!;
+    expect(await keepingUp()).toEqual({
+      shared: { active: 1, failing: 1, waiting: 6, oldestWaitingAt: expect.any(Number) },
+      background: [{ queue: "shared channels", since: expect.any(Number), failures: attempts }],
+      metrics: [
+        "ownbase_shared_channels 1",
+        "ownbase_shared_channels_failing 1",
+        "ownbase_shared_channel_changes_waiting 6",
+        "ownbase_background_queues_failing 1",
+      ],
+    });
+
     alpha.server.store.db
       .prepare("UPDATE shared_links SET peer_url = ?, next_attempt_at = NULL WHERE id = ?")
       .run(alpha.base.replace(String(alpha.server.port), String(beta.server.port)), link.id);
@@ -351,6 +381,10 @@ describe("what goes across", () => {
     const after = alpha.server.store.sharing.get(link.id)!;
     expect(after.last_error).toBeNull();
     expect(alpha.server.store.sharing.waiting(link.id)).toBe(0);
+    expect(await keepingUp()).toMatchObject({
+      shared: { active: 1, failing: 0, waiting: 0, oldestWaitingAt: null },
+      background: [],
+    });
   });
 });
 

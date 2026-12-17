@@ -23,6 +23,9 @@ import { PASSWORD_CHANGE_REQUIRED } from "./httpError.js";
 import type { RateLimiter } from "./limits.js";
 import type { Store } from "./store.js";
 
+/** How long a stopping server waits for a client to answer that its socket is closing. */
+const CLOSE_ANSWER_MS = 1000;
+
 export type SessionCheck = (client: Client) => boolean;
 
 /** Takes over an upgrade to a path other than the members' own. */
@@ -278,6 +281,11 @@ export class Gateway implements OutboxSink {
     });
   }
 
+  /**
+   * Closes every socket as the server stops, saying so, since clients told to
+   * come back try again sooner than ones whose connection just went. A client
+   * that does not answer in time is cut off.
+   */
   close(): Promise<void> {
     if (this.closePromise) return this.closePromise;
     this.closing = true;
@@ -290,8 +298,12 @@ export class Gateway implements OutboxSink {
       [...this.sockets].map(
         (ws) =>
           new Promise<void>((resolve) => {
-            ws.once("close", () => resolve());
-            ws.terminate();
+            const cutOff = setTimeout(() => ws.terminate(), CLOSE_ANSWER_MS);
+            ws.once("close", () => {
+              clearTimeout(cutOff);
+              resolve();
+            });
+            ws.close(SOCKET_CLOSE.comeBack, "restarting");
           }),
       ),
     ).then(
@@ -705,7 +717,7 @@ export class Gateway implements OutboxSink {
    * frames at once; the close handler unregisters as usual.
    */
   resynchronize(): void {
-    for (const client of this.clients) client.ws.close(1012, "resynchronize");
+    for (const client of this.clients) client.ws.close(SOCKET_CLOSE.comeBack, "resynchronize");
   }
 
   /**
@@ -716,7 +728,7 @@ export class Gateway implements OutboxSink {
   resynchronizeUser(userId: ID): void {
     for (const client of [...(this.byUser.get(userId) ?? [])]) {
       this.contained("unregister", () => this.unregister(client));
-      client.ws.close(1012, "resynchronize");
+      client.ws.close(SOCKET_CLOSE.comeBack, "resynchronize");
     }
   }
 

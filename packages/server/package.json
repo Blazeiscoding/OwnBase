@@ -12,6 +12,7 @@
     "./cli": "./src/cli/run.ts",
     "./cliFlags": "./src/cli/flags.ts",
     "./ownership": "./src/core/ownership.ts",
+    "./relay": "./src/huddles/relay.ts",
     "./stoppedWorkspace": "./src/core/stoppedWorkspace.ts",
     "./workspaceIcon": "./src/core/workspaceIcon.ts",
     "./zip": "./src/backups/zip.ts"
