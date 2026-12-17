@@ -109,9 +109,9 @@ export function registerEmail(ctx: ServerContext) {
     );
   };
 
-  route(endpoints.setEmailAddress, async ({ user: me, body }) => {
+  route(endpoints.setEmailAddress, async ({ req, user: me, body }) => {
     requireMail();
-    await confirmPassword(me, body.password);
+    await confirmPassword(req, me, body.password);
     if (store.email.ownerOf(body.email)?.id === me.id) {
       ration("mailByClient", `user:${me.id}`);
       ration("mailByAddress", addressKey(body.email));
@@ -245,7 +245,8 @@ export function registerEmail(ctx: ServerContext) {
       return { handle: account.handle, revoked };
     });
     for (const session of revoked) gateway.disconnectSession(session);
-    authSucceeded(handle);
+    // The way out for someone kept from signing in by guesses at their password.
+    authSucceeded(req, handle);
     return { handle };
   });
 

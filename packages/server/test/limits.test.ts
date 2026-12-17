@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
@@ -117,7 +117,7 @@ describe("the token bucket", () => {
 
 describe("authentication limits", () => {
   it("stops a run of guesses at one handle, and says when to come back", async () => {
-    await start({ authByHandle: { burst: 3, perMinute: 1 } });
+    await start({ authByHandleAndNetwork: { burst: 3, perMinute: 1 } });
     await register("target");
 
     for (let i = 0; i < 3; i++) {
@@ -150,7 +150,8 @@ describe("authentication limits", () => {
   });
 
   it("never meets that limit when the password is right", async () => {
-    await start({ authByHandle: { burst: 3, perMinute: 1 } });
+    const three = { burst: 3, perMinute: 1 };
+    await start({ authByHandleAndNetwork: three, authByHandleAnywhere: three });
     await register("regular");
     // Far more sign-ins than the burst allows, all of them correct. Only wrong
     // guesses are worth counting, so someone who knows their password is never
@@ -164,10 +165,7 @@ describe("authentication limits", () => {
   });
 
   it("keeps one handle's guesses off another account", async () => {
-    await start({
-      authByHandle: { burst: 2, perMinute: 1 },
-      authByAddress: { burst: 500, perMinute: 500 },
-    });
+    await start({ authByHandleAndNetwork: { burst: 2, perMinute: 1 } });
     await register("first");
     await register("second");
 
@@ -186,10 +184,7 @@ describe("authentication limits", () => {
   });
 
   it("still bounds one address trying a great many different handles", async () => {
-    await start({
-      authByAddress: { burst: 4, perMinute: 1 },
-      authByHandle: { burst: 100, perMinute: 100 },
-    });
+    await start({ authByAddress: { burst: 4, perMinute: 1 } });
     await register("known");
 
     let refused = 0;
@@ -205,10 +200,7 @@ describe("authentication limits", () => {
   });
 
   it("gives Cloudflare visitors separate address budgets through a trusted loopback proxy", async () => {
-    await start({
-      authByAddress: { burst: 1, perMinute: 1 },
-      authByHandle: { burst: 100, perMinute: 100 },
-    });
+    await start({ authByAddress: { burst: 1, perMinute: 1 } });
     server!.setTrustLoopbackProxy(true);
 
     const first = await call("/api/auth/login", {
@@ -230,10 +222,7 @@ describe("authentication limits", () => {
   });
 
   it("changes client-address trust only while the loopback proxy is enabled", async () => {
-    await start({
-      authByAddress: { burst: 1, perMinute: 1 },
-      authByHandle: { burst: 100, perMinute: 100 },
-    });
+    await start({ authByAddress: { burst: 1, perMinute: 1 } });
 
     expect(
       (
@@ -283,10 +272,7 @@ describe("authentication limits", () => {
       call("/api/auth/login", { headers, body: { handle, password: "wrong" } });
 
     it("gives each caller the proxy names its own budget, not one for all of 127.0.0.1", async () => {
-      await start(
-        { authByAddress: { burst: 1, perMinute: 1 }, authByHandle: { burst: 100, perMinute: 100 } },
-        { trustProxy: true },
-      );
+      await start({ authByAddress: { burst: 1, perMinute: 1 } }, { trustProxy: true });
       expect((await login("one", { "x-forwarded-for": "203.0.113.30" })).status).toBe(401);
       expect((await login("two", { "x-forwarded-for": "203.0.113.31" })).status).toBe(401);
       expect((await login("three", { "x-forwarded-for": "203.0.113.31" })).status).toBe(429);
@@ -295,6 +281,101 @@ describe("authentication limits", () => {
         (await login("four", { "x-forwarded-for": "198.51.100.1, 203.0.113.31" })).status,
       ).toBe(429);
     });
+  });
+});
+
+describe("someone else trying a person's handle", () => {
+  const HOME = "198.51.100.1";
+  let owner = "";
+  const from = (address: string, path: string, body: object, token?: string) =>
+    call<{ error?: string; token: string }>(path, {
+      token,
+      headers: { "x-forwarded-for": address },
+      body,
+    });
+  const signIn = async (address: string, password = "wrong-one") =>
+    (await from(address, "/api/auth/login", { handle: "owner", password })).status;
+  const take = async (address: string, path = "/api/auth/register", token?: string) =>
+    (
+      await from(
+        address,
+        path,
+        { handle: "owner", displayName: "Owner", password: "password123" },
+        token,
+      )
+    ).status;
+  const confirm = async (address: string) =>
+    (await from(address, "/api/auth/confirm", { password: "password123" }, owner)).status;
+
+  /** Every caller comes through a proxy on this machine, which says where from. */
+  async function startWithOwner(rateLimits?: Parameters<typeof start>[0]) {
+    await start(rateLimits, { trustProxy: true });
+    const made = await from(HOME, "/api/auth/register", {
+      handle: "owner",
+      displayName: "Owner",
+      password: "password123",
+      // Not on this machine, as far as the server can tell.
+      claimCode: server!.claimCode,
+    });
+    owner = made.data.token;
+  }
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("does not keep them out from another network, with the limits as they ship", async () => {
+    await startWithOwner();
+    const tries: number[] = [];
+    // More than the whole handle may have: what is refused must not count there.
+    for (let i = 0; i < 30; i++) tries.push(await signIn("203.0.113.7"));
+    expect(tries).toEqual([...Array(5).fill(401), ...Array(25).fill(429)]);
+    expect(await signIn(HOME, "password123")).toBe(200);
+    // Their signing in does not give the guesser more, nor is a right guess taken.
+    expect(await signIn("203.0.113.7", "password123")).toBe(429);
+  });
+
+  it("is held to one limit from everywhere together, which leaves the signed-in alone", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 11, 17, 12) });
+    await startWithOwner({
+      authByHandleAndNetwork: { burst: 1, perMinute: 0.001 },
+      authByHandleAnywhere: { burst: 3, perMinute: 1 },
+    });
+    for (const network of [1, 2, 3]) expect(await signIn(`203.0.113.${network}`)).toBe(401);
+    expect(await signIn("203.0.113.4")).toBe(429);
+    expect(await signIn(HOME, "password123")).toBe(429);
+    // Whoever is signed in already can still show who they are, from anywhere.
+    expect(await confirm(HOME)).toBe(200);
+    expect(await confirm("203.0.113.1")).toBe(200);
+    // Being refused cost this network nothing of its own: its one try is still there.
+    vi.setSystemTime(Date.now() + 60_000);
+    expect(await signIn(HOME, "password123")).toBe(200);
+  });
+
+  it("counts asking for the handle against whoever asks, never against its person", async () => {
+    await startWithOwner({
+      authByHandleAndNetwork: { burst: 2, perMinute: 1 },
+      authByHandleAnywhere: { burst: 1, perMinute: 1 },
+    });
+    server!.setAccessPolicy("guest_allowed");
+    const guest = (await from("203.0.113.9", "/api/auth/guest", { displayName: "Visitor" })).data
+      .token;
+    expect(await take("203.0.113.1")).toBe(409);
+    expect(await take("203.0.113.2", "/api/auth/guest/account", guest)).toBe(409);
+    expect(await signIn(HOME, "password123")).toBe(200);
+    for (const path of ["/api/auth/register", "/api/auth/guest/account"])
+      expect(await take("203.0.113.3", path, guest)).toBe(409);
+    expect(await take("203.0.113.3")).toBe(429);
+    expect(await take("203.0.113.3", "/api/auth/guest/account", guest)).toBe(429);
+  });
+
+  it("counts an IPv6 /48 as one network, and IPv4 written as IPv6 as itself", async () => {
+    await startWithOwner({ authByHandleAndNetwork: { burst: 1, perMinute: 1 } });
+    expect(await signIn("2001:db8:1:1::1")).toBe(401);
+    expect(await signIn("2001:db8:1:2::1")).toBe(429);
+    expect(await signIn("2001:db8:2:1::1")).toBe(401);
+    expect(await signIn("::ffff:203.0.113.7")).toBe(401);
+    expect(await signIn("203.0.113.7")).toBe(429);
+    expect(await signIn("::ffff:203.0.113.8")).toBe(401);
   });
 });
 

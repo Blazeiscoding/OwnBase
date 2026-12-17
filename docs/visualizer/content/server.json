@@ -2423,7 +2423,7 @@
       "summary": "Register, guest, login, second step, logout, password, two-step, session and invite routes, and the password-hashing slots.",
       "details": [
         "Password derivations run two at a time at most (hashing); more is refused with auth_busy rather than queued.",
-        "Wrong guesses are rationed per address and per handle; a right password clears the handle's count.",
+        "Sign-ins are rationed per address, per handle from one network and per handle from everywhere; a right password clears the handle's two. Confirming a password while signed in is rationed per session.",
         "The first account needs the claim code unless it comes from this machine; when an extension requires single sign-on, a password signs in the owner alone.",
         "Guests join for a day, at most 200 at once, into public channels only."
       ],
@@ -2459,14 +2459,14 @@
       "steps": [
         {
           "title": "Check the request and limit guessing",
-          "description": "The server checks the sign-in form has the right shape. It limits wrong passwords per username and per network address, to slow down guessing. It believes what a middleman says about who is connecting only when the host turned that on and the middleman runs on the same computer.",
+          "description": "The server checks the sign-in form has the right shape. It limits sign-ins per network address, and per username both from one network and from everywhere, to slow down guessing without locking the person out. It believes what a middleman says about who is connecting only when the host turned that on and the middleman runs on the same computer.",
           "files": [
             "packages/protocol/src/rest.ts",
             "packages/server/src/server.ts",
             "packages/server/src/limits.ts",
             "packages/server/src/netTrust.ts"
           ],
-          "detail": "REST schemas check the login body. Separate address and handle allowances bound guessing; proxy headers only count under explicit loopback trust."
+          "detail": "REST schemas check the login body. Separate allowances for an address, a handle from one network and a handle from everywhere bound guessing; proxy headers only count under explicit loopback trust."
         },
         {
           "title": "Check the password and start a session",

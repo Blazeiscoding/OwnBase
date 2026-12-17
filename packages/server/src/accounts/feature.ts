@@ -27,6 +27,7 @@ import { type ServerContext } from "../core/context.js";
 import type { Welcome } from "../welcome/feature.js";
 import { bearerToken } from "../core/network.js";
 import { HttpError } from "../httpError.js";
+import type { LimitKey } from "../limits.js";
 import type { Store } from "../store.js";
 import { secretToken } from "../ids.js";
 import {
@@ -81,7 +82,7 @@ export function requireInvitePermission(
  * under single sign-on, and a signed-in person giving theirs again.
  */
 export function passwordRules(ctx: ServerContext) {
-  const { opts, store, ration, limiter } = ctx;
+  const { opts, store, ration, rationAll, limiter, network } = ctx;
   const extensions = opts.extensions ?? [];
 
   /** Whether passwords are kept for the owner alone, an extension signing in everyone else (P9). */
@@ -92,15 +93,41 @@ export function passwordRules(ctx: ServerContext) {
   const ssoRequired = (what: string) =>
     new HttpError(403, "sso_required", `This workspace ${what} through its single sign-on.`);
 
+  // The network comes first: it has no space in it, so no two pairs share a key.
+  const fromNetwork = (req: FastifyRequest, handle: string): LimitKey => [
+    "authByHandleAndNetwork",
+    `${network.callerNetwork(req)} ${handle.toLowerCase()}`,
+  ];
+  const fromAnywhere = (handle: string): LimitKey => ["authByHandleAnywhere", handle.toLowerCase()];
+  const bySession = (req: FastifyRequest): LimitKey => [
+    "authBySession",
+    hashToken(bearerToken(req)!),
+  ];
+
+  /** Spent by each try at signing in to `handle`, before anything says whether it is right. */
+  const rationSignIn = (req: FastifyRequest, handle: string): void =>
+    rationAll([fromNetwork(req, handle), fromAnywhere(handle)]);
   /**
-   * Clears what a handle has spent on authentication. Called when a password
-   * turns out to be right: only wrong guesses are worth counting, so someone
-   * who knows their own password never meets this limit at all, however often
-   * they sign in or change it.
+   * Spent by each try at taking `handle` for a new account. No password of an
+   * existing account is tried, so it leaves the limit everyone shares alone:
+   * asking for a name must not hold up the person who has it.
    */
-  const authSucceeded = (handle: string): void => {
-    limiter?.forget("authByHandle", handle.toLowerCase());
+  const rationNewHandle = (req: FastifyRequest, handle: string): void =>
+    ration(...fromNetwork(req, handle));
+  /** Spent by each password someone signed in gives again. */
+  const rationSession = (req: FastifyRequest): void => ration(...bySession(req));
+
+  /**
+   * Clears what signing in to a handle has spent, here and everywhere. Called
+   * once someone has shown the account is theirs, so their own tries, and
+   * their own mistakes before the right one, do not add up.
+   */
+  const authSucceeded = (req: FastifyRequest, handle: string): void => {
+    limiter?.forget(...fromNetwork(req, handle));
+    limiter?.forget(...fromAnywhere(handle));
   };
+  /** The same for a session whose person gave the right password. */
+  const sessionConfirmed = (req: FastifyRequest): void => limiter?.forget(...bySession(req));
 
   /**
    * Stores a password its owner just proved again at today's cost, when its
@@ -129,15 +156,19 @@ export function passwordRules(ctx: ServerContext) {
    * Whether this is the password of the account signed in here, asked before
    * its two-step sign-in or its email address changes, and before an admin
    * changes the workspace, so a stolen session cannot change them. Guessable
-   * by whoever has the session, so rationed as signing in is.
+   * by whoever has the session, so rationed for that session.
    */
-  const confirmPassword = async (me: User, password: string): Promise<void> => {
-    ration("authByHandle", me.handle.toLowerCase());
+  const confirmPassword = async (
+    req: FastifyRequest,
+    me: User,
+    password: string,
+  ): Promise<void> => {
+    rationSession(req);
     const auth = store.people.authByHandle(me.handle);
     if (!auth) throw new HttpError(404, "user_not_found");
     const valid = await verifyPassword(password, auth.salt, auth.passwordHash);
     if (!valid) throw new HttpError(403, "invalid_credentials", "That is not your password.");
-    authSucceeded(me.handle);
+    sessionConfirmed(req);
     await upgradeHash(auth.id, auth, password);
   };
 
@@ -145,7 +176,11 @@ export function passwordRules(ctx: ServerContext) {
     singleSignOnRequired,
     mayUsePassword,
     ssoRequired,
+    rationSignIn,
+    rationNewHandle,
+    rationSession,
     authSucceeded,
+    sessionConfirmed,
     upgradeHash,
     confirmPassword,
   };
@@ -175,7 +210,11 @@ export function registerAccounts(
     singleSignOnRequired,
     mayUsePassword,
     ssoRequired,
+    rationSignIn,
+    rationNewHandle,
+    rationSession,
     authSucceeded,
+    sessionConfirmed,
     upgradeHash,
     confirmPassword,
   } = passwordRules(ctx);
@@ -251,7 +290,7 @@ export function registerAccounts(
   route(endpoints.register, async ({ req, body }) => {
     const from = network.callerAddress(req);
     ration("authByAddress", from);
-    ration("authByHandle", body.handle.toLowerCase());
+    rationNewHandle(req, body.handle);
     // Refused before hashing, which is the costly part, so a registration
     // that cannot succeed costs this machine nothing. Checked again below,
     // since any of it may change while the password hashes.
@@ -310,7 +349,7 @@ export function registerAccounts(
     });
     // A handle that is now yours was not a guess at someone else's, and a new
     // account mistyping its own password twice should not then be locked out.
-    authSucceeded(body.handle);
+    authSucceeded(req, body.handle);
     welcome.greet(user.id);
     return { token, user };
   });
@@ -345,7 +384,7 @@ export function registerAccounts(
     if (me.role !== "guest") throw new HttpError(400, "not_a_guest");
     const from = network.callerAddress(req);
     ration("authByAddress", from);
-    ration("authByHandle", body.handle.toLowerCase());
+    rationNewHandle(req, body.handle);
     const refuseConversion = () => {
       if (settings.get("accessPolicy") === "invite_only")
         throw new HttpError(403, "invite_required", "This workspace needs an invite to join.");
@@ -375,7 +414,7 @@ export function registerAccounts(
       return { token, user, revoked };
     });
     for (const tokenHash of revoked) gateway.disconnectSession(tokenHash);
-    authSucceeded(body.handle);
+    authSucceeded(req, body.handle);
     welcome.greet(user.id);
     return { token, user };
   });
@@ -385,7 +424,7 @@ export function registerAccounts(
     // protecting from many machines, and an address from many accounts.
     const from = network.callerAddress(req);
     ration("authByAddress", from);
-    ration("authByHandle", body.handle.toLowerCase());
+    rationSignIn(req, body.handle);
     const auth = store.people.authByHandle(body.handle);
     // A guest has no password: it resumes its session or joins again. Without
     // an account with a password, the same work is done anyway, so the time
@@ -439,7 +478,7 @@ export function registerAccounts(
       });
       return { twoStep: { challenge, expiresAt: now + TWO_STEP_CHALLENGE_MS } };
     }
-    authSucceeded(auth.handle);
+    authSucceeded(req, auth.handle);
     const token = startSession(req, auth.id);
     welcome.greet(auth.id);
     const { passwordHash: _p, salt: _s, ...user } = latest;
@@ -476,7 +515,7 @@ export function registerAccounts(
       twoStepChallenges.delete(key);
       throw expired();
     }
-    ration("authByHandle", auth.handle.toLowerCase());
+    rationSignIn(req, auth.handle);
     const second = store.accounts.twoStep(auth.id);
     let passed = second.secret === null; // Reset meanwhile: the password is enough again.
     if (!passed && body.code !== undefined) {
@@ -512,7 +551,7 @@ export function registerAccounts(
     twoStepChallenges.delete(key);
     // Required since the first step (P9).
     if (!mayUsePassword(auth.role)) throw ssoRequired("signs people in");
-    authSucceeded(auth.handle);
+    authSucceeded(req, auth.handle);
     const token = startSession(req, auth.id);
     welcome.greet(auth.id);
     const { passwordHash: _p, salt: _s, ...user } = auth;
@@ -536,13 +575,13 @@ export function registerAccounts(
 
   route(endpoints.changePassword, async ({ req, user: me, body }) => {
     // The current password is guessable here too, by whoever has the session.
-    ration("authByHandle", me.handle.toLowerCase());
+    rationSession(req);
     const auth = store.people.authByHandle(me.handle);
     if (!auth) throw new HttpError(404, "user_not_found");
     const valid = await verifyPassword(body.currentPassword, auth.salt, auth.passwordHash);
     if (!valid)
       throw new HttpError(403, "invalid_credentials", "That is not your current password.");
-    authSucceeded(me.handle);
+    sessionConfirmed(req);
     const credentials = await hashPassword(body.newPassword);
     // Hashing yields: sign-out, deactivation, or another reset may have happened meanwhile.
     requireUser(req);
@@ -574,7 +613,7 @@ export function registerAccounts(
         "sso_required",
         "This workspace takes passwords from its owner only. Sign in again with its single sign-on instead.",
       );
-    await confirmPassword(me, body.password);
+    await confirmPassword(req, me, body.password);
     confirmations.confirm(hashToken(bearerToken(req)!));
     return { ok: true };
   });
@@ -587,8 +626,8 @@ export function registerAccounts(
     return { enabled: second.secret !== null, recoveryCodesLeft: second.codesLeft };
   });
 
-  route(endpoints.startTwoStep, async ({ user: me, body }) => {
-    await confirmPassword(me, body.password);
+  route(endpoints.startTwoStep, async ({ req, user: me, body }) => {
+    await confirmPassword(req, me, body.password);
     if (store.accounts.twoStep(me.id).secret)
       throw new HttpError(409, "two_step_on", "Two-step sign-in is already on.");
     const secret = newTwoStepSecret();
@@ -622,8 +661,8 @@ export function registerAccounts(
     return { recoveryCodes };
   });
 
-  route(endpoints.newRecoveryCodes, async ({ user: me, body }) => {
-    await confirmPassword(me, body.password);
+  route(endpoints.newRecoveryCodes, async ({ req, user: me, body }) => {
+    await confirmPassword(req, me, body.password);
     if (!store.accounts.twoStep(me.id).secret)
       throw new HttpError(409, "two_step_off", "Two-step sign-in is off.");
     const recoveryCodes = newRecoveryCodes();
@@ -636,8 +675,8 @@ export function registerAccounts(
     return { recoveryCodes };
   });
 
-  route(endpoints.disableTwoStep, async ({ user: me, body }) => {
-    await confirmPassword(me, body.password);
+  route(endpoints.disableTwoStep, async ({ req, user: me, body }) => {
+    await confirmPassword(req, me, body.password);
     store.transaction(() => store.accounts.disableTwoStep(me.id));
     return { ok: true };
   });

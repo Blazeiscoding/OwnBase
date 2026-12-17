@@ -224,7 +224,8 @@ describe("an address on an account", () => {
 
 describe("forgot password", () => {
   it("mails a link that sets a new password once, ends every session, and keeps the old one from working", async () => {
-    await start();
+    const two = { burst: 2, perMinute: 0.001 };
+    await start({ rateLimits: { authByHandleAndNetwork: two, authByHandleAnywhere: two } });
     const owner = await register("owner");
     await confirmAddress(owner.token, "owner@example.test");
 
@@ -236,6 +237,9 @@ describe("forgot password", () => {
     expect(mail!.text).toContain("If this was not you");
     expect(linkIn(mail!, PUBLIC_URL)).toMatch(/\/#\/reset\/[0-9a-f]{48}$/);
 
+    // Guesses that used up its sign-ins are forgotten: this is the way back in.
+    for (const status of [401, 401, 429])
+      expect((await signIn("owner", "wrong-one")).status).toBe(status);
     const reset = await call("/api/auth/password/reset", null, {
       token,
       password: "password456",
