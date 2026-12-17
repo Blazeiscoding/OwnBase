@@ -1312,6 +1312,10 @@ export function openDb(
   db.exec("PRAGMA journal_mode = WAL");
   db.exec("PRAGMA foreign_keys = ON");
   db.exec("PRAGMA busy_timeout = 5000");
+  // Up to 16 MB of the file kept in memory, where SQLite keeps 2 MB: searches and
+  // mention counts on 200,000 messages read more than that, and went back to the
+  // file for it every time. 8 MB is too little for a search in Japanese or Thai.
+  db.exec("PRAGMA cache_size = -16000");
 
   const { user_version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
   if (user_version > MIGRATIONS.length) {
