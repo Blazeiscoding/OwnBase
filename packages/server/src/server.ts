@@ -280,7 +280,8 @@ async function startWorkspaceServer(
     opts.rateLimits === false
       ? null
       : new RateLimiter({ ...DEFAULT_LIMITS, ...(opts.rateLimits ?? {}) });
-  const ration = rationWith(limiter);
+  const rationAll = rationWith(limiter);
+  const ration: ServerContext["ration"] = (name, key) => rationAll([[name, key]]);
 
   const gateway = new Gateway(
     store,
@@ -341,6 +342,7 @@ async function startWorkspaceServer(
     ticketFor,
     confirmations,
     ration,
+    rationAll,
     limiter,
     recordEvent,
     mutate,

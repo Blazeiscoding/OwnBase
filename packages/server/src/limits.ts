@@ -14,18 +14,32 @@ export interface LimitRule {
 /** Everything this server rations, and what it keys each one on. */
 export interface Limits {
   /**
-   * Failed sign-in and password attempts against one handle. Tight, because
-   * this is the one an attacker repeats: guessing a password is the whole
-   * point. Only wrong guesses count, so someone who knows their own password
-   * never meets this however often they sign in.
+   * Sign-in attempts at one handle from one network (an IPv4 address, or an
+   * IPv6 /48). Tight, because this is the one a guesser meets, and kept apart
+   * per network so that a guesser elsewhere does not spend the real person's.
+   * A right password clears it. Registering a handle spends it too.
    */
-  authByHandle: LimitRule;
+  authByHandleAndNetwork: LimitRule;
+  /**
+   * Sign-in attempts at one handle from everywhere together, spent along with
+   * the limit above: the most anyone can guess at one account, however many
+   * networks they have. Its rate is above one network's, so a single network
+   * cannot use it up. Several at once can, and then the real person waits to
+   * sign in as well.
+   */
+  authByHandleAnywhere: LimitRule;
+  /**
+   * Passwords given again by someone already signed in, to confirm a change or
+   * set a new one, per session: guessing from outside cannot use it up, nor
+   * can a stolen session use up the one on the person's other devices.
+   */
+  authBySession: LimitRule;
   /**
    * Sign-in attempts from one address. Deliberately loose. A workspace on an
    * office LAN reaches the server from a single NAT address, so everyone
    * arriving at nine o'clock shares this budget; tightening it would lock out
    * the whole company to slow one attacker who can simply use another address.
-   * The per-handle limit above is what actually protects an account.
+   * The per-handle limits above are what actually protect an account.
    */
   authByAddress: LimitRule;
   /**
@@ -113,7 +127,10 @@ export interface Limits {
 }
 
 export const DEFAULT_LIMITS: Limits = {
-  authByHandle: { burst: 5, perMinute: 5 },
+  // One network refills slower than the handle's own limit, so it cannot hold that at empty.
+  authByHandleAndNetwork: { burst: 5, perMinute: 1 },
+  authByHandleAnywhere: { burst: 20, perMinute: 5 },
+  authBySession: { burst: 5, perMinute: 5 },
   authByAddress: { burst: 40, perMinute: 60 },
   ssoByAddress: { burst: 200, perMinute: 200 },
   post: { burst: 60, perMinute: 120 },
@@ -151,6 +168,9 @@ export const APP_CALLS_IN_FLIGHT = { perAccount: 4, perApp: 16 };
  */
 export const CAPABILITIES_ALIVE = { responseUrls: 10_000, triggers: 10_000, openViews: 2_000 };
 
+/** One limit and whose allowance of it. */
+export type LimitKey = readonly [name: keyof Limits, key: string];
+
 interface Bucket {
   tokens: number;
   updatedAt: number;
@@ -177,22 +197,29 @@ export class RateLimiter {
    * push its own recovery further away.
    */
   take(name: keyof Limits, key: string, now = Date.now()): { ok: boolean; retryAfterMs: number } {
-    const rule = this.limits[name];
-    const id = `${name}:${key}`;
-    const refillPerMs = rule.perMinute / 60_000;
-    const existing = this.buckets.get(id);
-    const tokens = existing
-      ? Math.min(rule.burst, existing.tokens + (now - existing.updatedAt) * refillPerMs)
-      : rule.burst;
+    return this.takeAll([[name, key]], now);
+  }
 
-    if (tokens < 1) {
-      this.buckets.set(id, { tokens, updatedAt: now });
-      return { ok: false, retryAfterMs: Math.ceil((1 - tokens) / refillPerMs) };
-    }
+  /**
+   * Spends one unit of each, or of none when any of them is used up, so being
+   * refused by one does not run down the others. The wait is the longest of them.
+   */
+  takeAll(spends: readonly LimitKey[], now = Date.now()): { ok: boolean; retryAfterMs: number } {
+    let retryAfterMs = 0;
+    const left = spends.map(([name, key]) => {
+      const rule = this.limits[name];
+      const id = `${name}:${key}`;
+      const refillPerMs = rule.perMinute / 60_000;
+      const existing = this.buckets.get(id);
+      const tokens = existing
+        ? Math.min(rule.burst, existing.tokens + (now - existing.updatedAt) * refillPerMs)
+        : rule.burst;
+      if (tokens < 1) retryAfterMs = Math.max(retryAfterMs, Math.ceil((1 - tokens) / refillPerMs));
+      return { id, tokens: tokens - 1 };
+    });
+    if (retryAfterMs > 0) return { ok: false, retryAfterMs };
 
-    const left = tokens - 1;
-    if (left >= rule.burst) this.buckets.delete(id);
-    else this.buckets.set(id, { tokens: left, updatedAt: now });
+    for (const { id, tokens } of left) this.buckets.set(id, { tokens, updatedAt: now });
     this.sweep(now);
     return { ok: true, retryAfterMs: 0 };
   }

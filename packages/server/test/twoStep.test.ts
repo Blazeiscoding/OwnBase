@@ -217,20 +217,23 @@ describe("signing in with two-step sign-in", () => {
     );
   });
 
-  it("rations the second step by address too, and the password asked before a change", async () => {
+  it("rations the second step as the first, and the password asked before a change", async () => {
     const { secret } = await setUp(member.token);
     await server!.stop();
-    // Three for an address, against the handle's five: the fourth is refused.
-    await start({ authByAddress: { burst: 3, perMinute: 1 } });
-    later(1);
-    const { challenge } = (await password("maya")).data.twoStep;
-    for (let i = 0; i < 2; i++)
-      expect((await second(challenge, { code: "000000" })).data.error).toBe(
-        "invalid_two_step_code",
-      );
-    expect((await second(challenge, { code: codeFor(secret, stepAt(now)) })).status).toBe(429);
+    // Three tries, whichever limit holds them: the password is one, and being
+    // right it clears nothing, so two codes are left.
+    for (const limit of ["authByAddress", "authByHandleAndNetwork", "authByHandleAnywhere"]) {
+      await start({ [limit]: { burst: 3, perMinute: 1 } });
+      later(1);
+      const { challenge } = (await password("maya")).data.twoStep;
+      for (let i = 0; i < 2; i++)
+        expect((await second(challenge, { code: "000000" })).data.error).toBe(
+          "invalid_two_step_code",
+        );
+      expect((await second(challenge, { code: codeFor(secret, stepAt(now)) })).status).toBe(429);
+      await server!.stop();
+    }
 
-    await server!.stop();
     await start({});
     for (let i = 0; i < 5; i++)
       expect(

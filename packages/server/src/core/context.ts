@@ -3,7 +3,7 @@ import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from "fastify
 import type { DatabaseSync } from "node:sqlite";
 import type { Gateway } from "../gateway.js";
 import { HttpError } from "../httpError.js";
-import type { Limits, RateLimiter } from "../limits.js";
+import type { LimitKey, Limits, RateLimiter } from "../limits.js";
 import type { Route, Router } from "../route.js";
 import type { ServerOptions } from "../options.js";
 import type { Store } from "../store.js";
@@ -36,6 +36,8 @@ export interface ServerContext {
   confirmations: Confirmations;
   /** Spends one unit of a limit, or throws the 429 that says when to come back. */
   ration(name: keyof Limits, key: string): void;
+  /** Spends one unit of each limit, or of none and throws as `ration` does. */
+  rationAll(spends: readonly LimitKey[]): void;
   /** Null when rationing is off. */
   limiter: RateLimiter | null;
   recordEvent: Commits["recordEvent"];
@@ -47,11 +49,11 @@ export interface ServerContext {
   lifecycle: Lifecycle;
 }
 
-/** Spends one unit of `name` for `key`, refusing with when to come back once it is spent. */
+/** Spends one unit of each limit named, refusing with when to come back once any is spent. */
 export function rationWith(limiter: RateLimiter | null) {
-  return (name: keyof Limits, key: string): void => {
+  return (spends: readonly LimitKey[]): void => {
     if (!limiter) return;
-    const { ok, retryAfterMs } = limiter.take(name, key);
+    const { ok, retryAfterMs } = limiter.takeAll(spends);
     if (ok) return;
     const seconds = Math.max(1, Math.ceil(retryAfterMs / 1000));
     throw new HttpError(

@@ -1,6 +1,7 @@
 import type { FastifyRequest } from "fastify";
 import { parsePublicUrl } from "../config.js";
 import {
+  type ClientProxy,
   firstHeaderValue,
   isLoopbackOrigin,
   originFromConnection,
@@ -49,8 +50,21 @@ export class Network {
    * end of X-Forwarded-For, which the proxy writes.
    */
   callerAddress(req: Pick<FastifyRequest, "socket" | "headers">): string {
-    const proxy = this.trustLoopbackProxy ? "cloudflared" : this.trustProxy ? "forwarded" : "none";
-    return resolveClientAddress(req.socket.remoteAddress, req.headers, proxy);
+    return resolveClientAddress(req.socket.remoteAddress, req.headers, this.proxy());
+  }
+
+  /**
+   * As `callerAddress`, but an IPv6 caller by its /48, which one customer may
+   * hold whole: 65,536 /64s, each otherwise a fresh allowance. Only for a key
+   * that names an account too, where grouping that many callers costs the
+   * others nothing.
+   */
+  callerNetwork(req: Pick<FastifyRequest, "socket" | "headers">): string {
+    return resolveClientAddress(req.socket.remoteAddress, req.headers, this.proxy(), 48);
+  }
+
+  private proxy(): ClientProxy {
+    return this.trustLoopbackProxy ? "cloudflared" : this.trustProxy ? "forwarded" : "none";
   }
 
   /** Whatever the client called itself. Shown back to its owner, never trusted. */

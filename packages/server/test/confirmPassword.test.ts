@@ -119,8 +119,9 @@ describe("changing the workspace", () => {
     expect((await rename(owner.token)).status).toBe(200);
   });
 
-  it("refuses a wrong password, and rations the tries as signing in is", async () => {
-    await start({ rateLimits: { authByHandle: { burst: 2, perMinute: 1 } } });
+  it("refuses a wrong password, and rations the tries of each session by itself", async () => {
+    await start({ rateLimits: { authBySession: { burst: 2, perMinute: 1 } } });
+    const other = await signIn("owner");
     minutesLater(11);
     expect(await confirm(owner.token, "not-this-one")).toMatchObject({
       status: 403,
@@ -129,6 +130,18 @@ describe("changing the workspace", () => {
     expect(await rename(owner.token)).toMatchObject(asked);
     await confirm(owner.token, "nor-this-one");
     expect((await confirm(owner.token)).status).toBe(429);
+    // Changing the password guesses at the same one, so it is no way round.
+    const change = { currentPassword: "password123", newPassword: "password456" };
+    expect((await call("/api/auth/password", owner.token, change)).status).toBe(429);
+    // The person's other device is not held up, and a right password starts it afresh.
+    for (const [password, status] of [
+      ["wrong-one", 403],
+      ["password123", 200],
+      ["wrong-one", 403],
+      ["wrong-one", 403],
+      ["password123", 429],
+    ] as const)
+      expect((await confirm(other, password)).status).toBe(status);
   });
 
   it("asks about a person's role and access, not whether they may invite", async () => {

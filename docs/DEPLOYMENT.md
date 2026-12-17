@@ -2349,8 +2349,10 @@ Caddy fetches the certificate, forwards WebSocket upgrades on its own and writes
 proxy's. The server believes that header only from a connection that arrives on
 loopback. In Docker the proxy's requests reach the container from Docker's own
 network instead, so there `--trust-proxy` changes nothing: set `--public-url`
-alone, as the compose file's comments show, and the two limits keyed on an
-address, sign-in attempts and opening a socket, are shared by every caller.
+alone, as the compose file's comments show, and the limits keyed on an address,
+such as sign-in attempts and opening a socket, are shared by every caller. One
+person guessing at an account's password then also holds up its owner's own
+sign-ins, since the server cannot tell the two apart.
 
 The browser client is sent already compressed. The build writes a Brotli and a
 gzip copy of each script and stylesheet, and the server sends the one the browser
@@ -2407,12 +2409,25 @@ not count, and neither does `CF-Connecting-IP`, which Caddy passes on as the
 caller sent it. Forwarded headers from any peer other than this machine are
 ignored.
 
-Sign-in is rationed per handle as well, and tightly, because that is the limit an
-attacker actually meets. Only wrong guesses count: a correct password clears what
-the handle has spent, so someone who knows their own password never meets this
-however often they sign in or change it. A refused request answers `429` with a
-`Retry-After` telling the client when to come back, and nothing is charged for a
-refusal, so a client that retries too eagerly does not push its own recovery out.
+Sign-in is rationed per handle as well, twice over. One network gets five tries
+at a handle, then one a minute. All networks together get twenty, then five a
+minute, which is the fastest anyone can keep guessing at one account. A network
+here is an IPv4 address or an IPv6 /48. Someone guessing from one network cannot
+keep the account's owner from signing in on another. The right password clears
+both counts, so signing in often is never held up, but a network that has used up
+its tries is refused even with the right password. Trying to register a handle
+counts only against the network asking.
+
+Someone guessing from several networks at once can still use up the twenty, and
+new password sign-ins to that account then wait, its owner's included. Devices
+already signed in keep working, and single sign-on is not affected. Giving the
+password again while signed in, to confirm a change or set a new password, has a
+limit of its own for each session (five tries, then five a minute), which nobody
+outside can spend.
+
+A refused request answers `429` with a `Retry-After` telling the client when to
+come back. The limit that refused it charges nothing, so a client that retries
+too eagerly does not push its own recovery out.
 
 Checking or storing a password takes 64 MiB and a fraction of a second at the
 default cost, so the server does two at a time. Others wait in a line of up to

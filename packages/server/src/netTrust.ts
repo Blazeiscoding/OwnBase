@@ -95,10 +95,10 @@ function ipv6Groups(address: string): number[] {
  * The key an address is rationed under. An IPv4 address is its own key. An
  * IPv6 one is keyed on its /64, the smallest block a provider hands one
  * customer: one machine can take any address in it, so keying on the full
- * address would give it 2^64 separate allowances. An IPv4 address written as
- * IPv6 (::ffff:a.b.c.d) is keyed as IPv4.
+ * address would give it 2^64 separate allowances. `ipv6Prefix` can ask for the
+ * /48 instead. An IPv4 address written as IPv6 (::ffff:a.b.c.d) is keyed as IPv4.
  */
-function limitKey(address: string): string {
+function limitKey(address: string, ipv6Prefix: 48 | 64): string {
   if (isIP(address) !== 6) return address;
   const groups = ipv6Groups(address);
   if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
@@ -106,9 +106,9 @@ function limitKey(address: string): string {
     return `${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`;
   }
   return `${groups
-    .slice(0, 4)
+    .slice(0, ipv6Prefix / 16)
     .map((group) => group.toString(16))
-    .join(":")}::/64`;
+    .join(":")}::/${ipv6Prefix}`;
 }
 
 function isLoopbackAddress(address: string): boolean {
@@ -128,7 +128,7 @@ export type ClientProxy = "none" | "cloudflared" | "forwarded";
 
 /**
  * The key unauthenticated rate limits ration a caller under: its address, or
- * for IPv6 the /64 the address is in (see limitKey).
+ * for IPv6 the /64, or the prefix asked for, the address is in (see limitKey).
  *
  * Normally only the socket peer is believed. Behind a proxy on this machine
  * every caller would then share 127.0.0.1's allowance, so a loopback peer's
@@ -139,9 +139,10 @@ export function resolveClientAddress(
   remoteAddress: string | undefined,
   headers: ClientAddressHeaders,
   proxy: ClientProxy = "none",
+  ipv6Prefix: 48 | 64 = 64,
 ): string {
   const address = callerIp(remoteAddress, headers, proxy);
-  return address === "unknown" ? address : limitKey(address);
+  return address === "unknown" ? address : limitKey(address, ipv6Prefix);
 }
 
 function callerIp(
