@@ -10,6 +10,10 @@ const identity = buildIdentity(ARTIFACTS.server.inputs);
  * Bundle the whole server (deps included) into one runnable file — zero-install
  * deploys. Built from ee/'s entry (P6), so the file carries the Enterprise
  * edition too; without a license it runs as the free one.
+ *
+ * Not minified. That would halve the file (5.6 to 2.8 MB) but start it no
+ * sooner, and an error in a host's log would point into lines as long as
+ * 166,000 characters, readable only with a source map larger than the saving.
  */
 export default defineConfig({
   entry: { "ownbase-server": "../../ee/src/main.ts" },

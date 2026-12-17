@@ -214,6 +214,26 @@ export function createMetrics(app: FastifyInstance, token: string) {
         { labels: { state: "failed" }, value: status.deliveries.failed },
       ],
     );
+    if (status.sharedChannels) {
+      const { active, failing, waiting } = status.sharedChannels;
+      family(out, "ownbase_shared_channels", "gauge", "Channels shared with other workspaces.", [
+        { value: active },
+      ]);
+      family(
+        out,
+        "ownbase_shared_channels_failing",
+        "gauge",
+        "Shared channels whose last try to reach the other server failed.",
+        [{ value: failing }],
+      );
+      family(
+        out,
+        "ownbase_shared_channel_changes_waiting",
+        "gauge",
+        "Changes in shared channels waiting to be sent to the other server.",
+        [{ value: waiting }],
+      );
+    }
     family(out, "ownbase_scheduled_messages", "gauge", "Scheduled messages, by state.", [
       { labels: { state: "queued" }, value: status.scheduled.queued },
       { labels: { state: "held" }, value: status.scheduled.held },

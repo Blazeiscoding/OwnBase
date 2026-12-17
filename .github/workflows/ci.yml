@@ -137,6 +137,8 @@ jobs:
       # few seconds without Electron itself.
       - run: node scripts/check-web-bundle.mjs
       - run: node scripts/check-web-bundle.mjs apps/desktop/out/renderer
+      # Nor does the desktop app load the server before its window opens.
+      - run: node scripts/check-desktop-main.mjs
       # Every compressed copy the server may send in place of a file decodes
       # to that file, in the client and in the copy the CLI ships (REV-13).
       - run: node scripts/check-web-precompressed.mjs

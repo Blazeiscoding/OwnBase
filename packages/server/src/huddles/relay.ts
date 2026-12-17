@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { z } from "zod";
+import * as z from "zod";
 import type { EnvName } from "../cli/flags.js";
 import { ConfigError } from "../config.js";
 import { iceServersSchema } from "./rtc.js";

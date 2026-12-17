@@ -87,6 +87,11 @@ const TYPING_SHOWN_FOR_MS = 5000;
 const TYPING_SAY_EVERY_MS = 3000;
 /** The longest a reconnect replay holds the store's listeners back. */
 const REPLAY_HOLD_MS = 1000;
+/**
+ * How long to go on trying every second or so once the server says to come
+ * back, before the waits grow: long enough for it to update and start again.
+ */
+const COME_BACK_MS = 120_000;
 /** The shortest wait before connecting again. */
 const RECONNECT_FLOOR_MS = 250;
 
@@ -137,6 +142,8 @@ export class WorkspaceClient {
   readonly kept = new LocalLedger();
   private ws: WebSocket | null = null;
   private reconnectDelay = 1000;
+  /** Until when a server that said to come back is tried without longer waits. */
+  private expectedBackUntil = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private typingSweep: ReturnType<typeof setInterval> | null = null;
   private stopped = false;
@@ -157,6 +164,8 @@ export class WorkspaceClient {
    * already happened; everything above it is arriving as it is sent.
    */
   private connectedAtSeq = 0;
+  /** The event log `lastSeq` counts in, as the server last named it. */
+  private logId: string | undefined;
   private acknowledgedMessages = new Set<ID>();
   /** Pins, saves, votes, reactions, snoozes, notification choices and thread follows not yet answered. */
   private writes = new OptimisticWrites();
@@ -333,6 +342,10 @@ export class WorkspaceClient {
       this.ws = null;
       // A replay cut short ends here: what it applied is told now.
       this.store.endBatch();
+      if (event.code === SOCKET_CLOSE.comeBack) {
+        this.reconnectDelay = 1000;
+        this.expectedBackUntil = Date.now() + COME_BACK_MS;
+      }
       const refusal = SOCKET_REFUSALS.find((r) => SOCKET_CLOSE[r] === event.code);
       if (refusal) this.store.setState({ status: refusal });
       // A refusal lasts until somebody does something, so reconnecting would be
@@ -347,7 +360,8 @@ export class WorkspaceClient {
       this.calls.holdHuddle();
       this.store.setState({ status: "reconnecting" });
       this.reconnectTimer = setTimeout(() => {
-        this.reconnectDelay = Math.min(this.reconnectDelay * 2, 30_000);
+        if (Date.now() > this.expectedBackUntil)
+          this.reconnectDelay = Math.min(this.reconnectDelay * 2, 30_000);
         this.openSocket(this.resumeSeq());
       }, reconnectWait(this.reconnectDelay));
     };
@@ -433,7 +447,9 @@ export class WorkspaceClient {
     for (const id of Object.keys(this.state.channels)) {
       if (!visible.has(id)) this.removeChannel(id);
     }
-    const reset = snap.replayFrom === null || this.state.lastSeq > snap.seq;
+    const otherLog = this.logId !== undefined && snap.logId !== this.logId;
+    this.logId = snap.logId;
+    const reset = snap.replayFrom === null || this.state.lastSeq > snap.seq || otherLog;
     if (reset) this.resetHistory();
     const users: Record<ID, User> = {};
     for (const u of snap.users) users[u.id] = u;

@@ -979,10 +979,11 @@
     {
       "path": "packages/protocol/src/zod.ts",
       "plain": "The one copy of the checking library every shared description uses, set so a browser never has to run generated code.",
-      "summary": "Re-exports zod's z with jitless on wherever there is a document, before any schema is built.",
+      "summary": "Re-exports zod with jitless on wherever there is a document, before any schema is built.",
       "details": [
         "Zod compiles a fast parser for each object schema with new Function and probes for that as the first schema is built. The client's content security policy refuses eval, so the probe only failed, and Firefox logged a policy violation each time the forms' checks loaded.",
-        "package.json lists this file as having side effects; otherwise the bundler follows the re-export straight to zod and drops the setting. The server keeps the compiled parsers."
+        "package.json lists this file as having side effects; otherwise the bundler follows the re-export straight to zod and drops the setting. The server keeps the compiled parsers.",
+        "Schemas import it as import * as z. zod's own z is an object holding all of zod, so the single-file server carried its messages in 64 languages (370 kB) and more; a lint rule refuses it."
       ],
       "concepts": ["runtime validation", "content security policy", "bundling"]
     },
@@ -1288,20 +1289,29 @@
       "concepts": ["notify rule", "shared rule", "G09"]
     },
     {
+      "path": "packages/protocol/src/callRules.ts",
+      "plain": "The small rules both ends of a call share, including which side starts the call so both do not at once.",
+      "summary": "The kinds of ICE route, the least time between reactions, what counts as a reaction, and who sends the offer.",
+      "details": [
+        "shouldInitiateOffer uses user-ID ordering so two peers discovering each other do not both offer simultaneously.",
+        "It imports no zod, unlike huddle.ts, whose schemas these used to sit beside: joining the first call of a session loaded 92 kB of zod for them. scripts/check-web-bundle.mjs checks the built call code for it."
+      ],
+      "concepts": ["WebRTC", "offer tie-break", "bundle budget"]
+    },
+    {
       "path": "packages/protocol/src/huddle.ts",
-      "plain": "The shared rules for the messages that set up a huddle, including which side starts the call so both do not at once.",
-      "summary": "Describes peer-call signaling and deterministic offer ownership.",
+      "plain": "The shared shape of the messages that set up a huddle.",
+      "summary": "Describes peer-call signaling, call reports and ringing.",
       "details": [
         "Offer, answer, ICE and explicit camera/screen/muted/screenSound messages are plain serializable objects usable by both server and browser. They are zod schemas (huddleSignal, callReport) with the types derived from them, so the socket schema and the types cannot differ.",
         "screenSound is said, true or false, only by a client with a fourth slot for a share's sound, and tells the other side it may send there. A client from before that slot never says it, and is sent nothing on it, since it would take any fourth track for the person's microphone.",
         "view, in a media signal, says how tall its sender draws the camera and the share of the one it goes to, rounded to a few heights, and 0 for not drawn (E13b); that side then sends no bigger, or nothing. A server from before it strips the field, and the call is sized by its size alone.",
         "Explicit media flags distinguish an active camera from a silent negotiated slot; a receiver track's muted flag alone is not evidence that frames exist.",
-        "shouldInitiateOffer uses user-ID ordering so two peers discovering each other do not both offer simultaneously.",
         "HuddleState lists live participants. The protocol carries handshake/control state rather than audio or video bytes.",
-        "CallReport, CallCause, CandidateKind and CallLogEntry describe what a side saw of a connection and the server's call log, without addresses or SDP.",
+        "CallReport, CallCause and CallLogEntry describe what a side saw of a connection and the server's call log, without addresses or SDP.",
         "HuddleRing is a direct message's huddle ringing the people in it (E10): its caller, when it started and runs out, and who it still rings, who answered by joining and who declined."
       ],
-      "concepts": ["WebRTC", "offer tie-break", "media state"]
+      "concepts": ["WebRTC", "signaling", "media state"]
     },
     {
       "path": "packages/protocol/src/index.ts",
@@ -1513,6 +1523,7 @@
       "summary": "SAML 2.0 single sign-on: service provider metadata, the request, the checked answer, and the owner's settings (P11).",
       "details": [
         "The XML is checked by @node-saml/node-saml, which reads the assertion only from what its signature covers, so a signed assertion moved aside for an unsigned one (signature wrapping) is refused; under it, xml-crypto refuses duplicate IDs.",
+        "node-saml and its XML libraries load at the first SAML request, so a server without SAML never runs them.",
         "Settings: the assertion signed by its own signature or the response's with the certificate set up, the issuer the provider's entity ID, the audience <public>/api/saml/metadata, a minute of clock skew, InResponseTo always (a request from here, used up once answered), and assertion IDs remembered until they expire. No NameIDPolicy or RequestedAuthnContext is sent, which Entra refuses when it is not set up for them.",
         "GET /api/saml/start sends an AuthnRequest by redirect with a one-time RelayState. POST /api/saml/acs takes the provider's form, which brings no Lax cookie, checks it, and redirects 303 to GET /api/saml/finish, which wants the browser that began and finishes through signInFlow.ts.",
         "People are matched on the NameID (a transient one is refused); the address comes from the usual attribute names, Entra's claim URIs included, or an email NameID, and counts as verified. GET /api/saml/metadata answers only with the license feature or SAML set up."

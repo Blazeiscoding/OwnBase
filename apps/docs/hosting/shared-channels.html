@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=e9aa17b7c1" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=7ead0d22ab" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -208,10 +208,11 @@ transaction as the change, numbered in order, and sends them in batches of up
 to 100. The receiver applies them in that order and says how far it got. If
 the other server is down, changes wait and are tried again after 5 seconds,
 doubling to every 10 minutes. <strong>Workspace settings → Shared channels</strong> shows
-how many changes are waiting and the last error. Files and profile pictures are
-copied with signed requests, each within the receiving server&#39;s own file size
-limit and storage limit. A file that does not fit is left out, and the message
-says so.</p>
+how many changes are waiting and the last error, and the
+<a href="/hosting/docker-and-vps#reading-the-workspace-status">status</a> and the metrics count them. Files and
+profile pictures are copied with signed requests, each within the receiving
+server&#39;s own file size limit and storage limit. A file that does not fit is left
+out, and the message says so.</p>
 <p>What is not carried:</p>
 <ul>
 <li>messages sent before sharing started;</li>

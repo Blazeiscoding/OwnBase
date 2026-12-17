@@ -284,6 +284,12 @@ export interface ReadySnapshot {
   seq: number;
   /** Null replaces history; otherwise replay follows from this cursor. */
   replayFrom: number | null;
+  /**
+   * Which event log `seq` counts. Another than a client last heard means the
+   * server lost or went back on events it had sent, so the client replaces its
+   * history whatever `replayFrom` says. Absent from older servers.
+   */
+  logId?: string;
   self: User;
   users: User[];
   channels: Channel[];
@@ -382,10 +388,14 @@ export interface ReadySnapshot {
 }
 
 /**
- * The codes a server closes a socket with. The last three are refusals a
- * reconnect cannot cure, each named by the `error` frame sent just before.
+ * The codes a server closes a socket with. `comeBack` is the standard code for
+ * a server that restarts: it is stopping and expected back, or up but has this
+ * socket start over to be sent what it missed. Either way the client tries
+ * again soon. The last three are refusals a reconnect cannot cure, each named
+ * by the `error` frame sent just before.
  */
 export const SOCKET_CLOSE = {
+  comeBack: 1012,
   invalidMessage: 4000,
   protocol_mismatch: 4002,
   auth_failed: 4003,

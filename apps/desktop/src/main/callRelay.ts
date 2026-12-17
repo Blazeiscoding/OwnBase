@@ -1,4 +1,4 @@
-import { callRelaySchema, type CallRelay } from "@ownbase/server";
+import { callRelaySchema, type CallRelay } from "@ownbase/server/relay";
 import type { CallRelaySetting } from "@ownbase/protocol/desktop";
 import { DesktopError } from "../shared/desktopError.js";
 import { requireProtection, type CredentialProtector } from "./credentials.js";

@@ -1,7 +1,9 @@
-import Fastify from "fastify";
+import { Writable } from "node:stream";
+import Fastify, { type FastifyInstance } from "fastify";
 import { afterEach, describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { endpoint, json, type Role, type User } from "@ownbase/protocol";
+import { createHttp } from "../src/core/http.js";
 import { createRouter } from "../src/route.js";
 import { hashToken } from "../src/auth.js";
 
@@ -37,6 +39,12 @@ const declared = {
     whileLocked: true,
     answer: json<{ ok: true }>(),
   }),
+  broken: endpoint({
+    method: "GET",
+    path: "/api/test/broken/:id",
+    access: "member",
+    answer: json<{ ok: true }>(),
+  }),
 };
 
 const person = (id: string, role: Role) => ({ id, role }) as User;
@@ -52,12 +60,10 @@ afterEach(async () => {
   for (const app of apps.splice(0)) await app.close();
 });
 
-function server() {
-  const app = Fastify();
+function server(app: FastifyInstance = Fastify()) {
   apps.push(app);
   const { route } = createRouter({
     app,
-    log: app.log,
     sessionUser: (tokenHash) =>
       Object.entries(people).find(([token]) => hashToken(token) === tokenHash)?.[1] ?? null,
     mustChangePassword: (id) => id === "L",
@@ -68,6 +74,9 @@ function server() {
   route(declared.members, async ({ user, body }) => ({ id: user.id, count: body.count }));
   route(declared.admins, async () => ({ ok: true }));
   route(declared.password, async () => ({ ok: true }));
+  route(declared.broken, async () => {
+    throw new Error("the disk read failed");
+  });
   return app;
 }
 
@@ -124,6 +133,42 @@ describe("a declared route", () => {
         data: { error: "invalid_request" },
       });
     }
+  });
+});
+
+describe("a request that fails unexpectedly", () => {
+  it("answers with an id that finds its error in the log, in every run of the server", async () => {
+    const lines: string[] = [];
+    const stream = new Writable({
+      write(chunk, _encoding, done) {
+        lines.push(String(chunk));
+        done();
+      },
+    });
+    const ids: unknown[] = [];
+    for (let run = 0; run < 2; run++) {
+      const { app } = await createHttp({ logger: { stream }, maxFileSize: 1024 });
+      server(app);
+      const { status, data } = await call(app, "GET", "/api/test/broken/7", "member");
+      expect(status).toBe(500);
+      expect(data).toEqual({ error: "internal", requestId: expect.any(String) });
+      ids.push(data.requestId);
+    }
+    expect(new Set(ids).size).toBe(2);
+
+    const failures = lines
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .filter((line) => line.msg === "request failed");
+    expect(failures).toEqual(
+      ids.map((reqId) =>
+        expect.objectContaining({
+          reqId,
+          method: "GET",
+          route: "/api/test/broken/:id",
+          err: expect.objectContaining({ message: "the disk read failed" }),
+        }),
+      ),
+    );
   });
 });
 

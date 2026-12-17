@@ -14,6 +14,8 @@ import type { ServerContext } from "../core/context.js";
  * less, and the file is never damaged, but a power cut or a crash of the
  * computer itself can lose the commits since the last checkpoint. A crash of
  * the server alone loses nothing, and closing the database checkpoints it.
+ * What is lost may have reached people's apps, so each start with this on
+ * gives the event log a new id (`eventLogId`), and they start over from it.
  */
 export function applyFasterWrites(db: DatabaseSync, on: boolean): void {
   db.exec(`PRAGMA synchronous = ${on ? "NORMAL" : "FULL"}`);

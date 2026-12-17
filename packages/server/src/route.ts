@@ -1,10 +1,4 @@
-import type {
-  FastifyBaseLogger,
-  FastifyInstance,
-  FastifyReply,
-  FastifyRequest,
-  RouteOptions,
-} from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest, RouteOptions } from "fastify";
 import { ZodError, ZodType } from "zod";
 import {
   fillPath,
@@ -93,7 +87,6 @@ export type Route = <E extends Endpoint, H extends RouteHandler<E>>(
 
 export interface RouterOptions {
   app: FastifyInstance;
-  log: FastifyBaseLogger;
   sessionUser(tokenHash: string): User | null;
   mustChangePassword(userId: string): boolean;
   appForToken(tokenHash: string): App | null;
@@ -173,7 +166,7 @@ export function createRouter(opts: RouterOptions): Router {
     }
   });
 
-  app.setErrorHandler((err, _req, reply) => {
+  app.setErrorHandler((err, req, reply) => {
     if (err instanceof ZodError) {
       return reply.status(400).send({ error: "invalid_request", details: err.issues });
     }
@@ -192,8 +185,11 @@ export function createRouter(opts: RouterOptions): Router {
         message: "Send one file per upload, with nothing extra.",
       });
     }
+    // On the request's own logger, so the line carries the request's id, and
+    // the route by its pattern, since an address can hold a secret.
+    const failed = { err, method: req.method, route: req.routeOptions.url };
     if (isDiskFull(err)) {
-      opts.log.error(err);
+      req.log.error(failed, "the disk is full");
       return reply.status(507).send({
         error: "disk_full",
         message:
@@ -205,8 +201,8 @@ export function createRouter(opts: RouterOptions): Router {
         .status(fastifyErr.statusCode)
         .send({ error: "bad_request", message: fastifyErr.message });
     }
-    opts.log.error(err);
-    return reply.status(500).send({ error: "internal" });
+    req.log.error(failed, "request failed");
+    return reply.status(500).send({ error: "internal", requestId: req.id });
   });
 
   const signIn = (req: FastifyRequest, endpoint: EndpointSpec): User => {

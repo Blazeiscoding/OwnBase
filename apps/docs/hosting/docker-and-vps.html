@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=e9aa17b7c1" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=7ead0d22ab" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -277,7 +277,8 @@ on a real workspace: <code>-v</code> deletes both volumes.</p>
 <p><code>GET /api/admin/status</code>, signed in as the owner or an admin, says whether the
 server is keeping up: schema version, uptime, the database and its log on disk,
 attachment storage against its limit, free disk space, waiting and failed app
-deliveries (with the oldest waiting), queued, held and failed scheduled
+deliveries (with the oldest waiting), shared channels that cannot reach the
+other server and the changes waiting for it, queued, held and failed scheduled
 messages, how retention&#39;s last sweeps went, open connections, and how late the
 event loop ran over the last full minute. It is counts, sizes and times only:
 no message, file name, address, token or delivery error, so it can be pasted
@@ -299,6 +300,7 @@ between two readings an hour apart matters more than any one number.</p>
 <tr><td><strong>Free disk</strong></td><td>Comfortably more than the database and attachments together</td><td>Less than the next few weeks of growth, or less than one backup</td><td>Free space before the disk fills: a full disk stops every write, messages included. &quot;unknown&quot; means the system did not say</td></tr>
 <tr><td><strong>App deliveries</strong> waiting</td><td>0, or a few for a moment</td><td>The count, or how long the oldest has waited, keeps growing</td><td>A receiver is slow or not answering; deliveries to it wait in order. Check the app&#39;s endpoint. See <a href="/hosting/integration-delivery#integration-delivery">Integration delivery</a></td></tr>
 <tr><td><strong>App deliveries</strong> given up</td><td>0</td><td>Above 0</td><td>An endpoint used up its retries, and its queue was set aside with it. Repair the endpoint, then retry in <strong>Apps and integrations</strong>, which restores the queue in order. Kept seven days</td></tr>
+<tr><td><strong>Shared channels</strong></td><td>0 not reaching the other server; 0 changes waiting, or a few for a moment</td><td>One not reaching it, or a change waiting, for more than an hour</td><td>The other server is down or has moved. <strong>Workspace settings → Shared channels</strong> says which and why; tries go on, at least every 10 minutes. Also counted as background work</td></tr>
 <tr><td><strong>Scheduled messages</strong> queued</td><td>Messages people scheduled</td><td>—</td><td>Nothing; they send when due</td></tr>
 <tr><td><strong>Scheduled messages</strong> held for a retry</td><td>0</td><td>Above 0 for long</td><td>Each is waiting on something that may clear: an archived channel, a lost membership, a deactivated author. It is tried again a minute later, or as soon as that changes</td></tr>
 <tr><td><strong>Scheduled messages</strong> failed</td><td>0</td><td>Above 0</td><td>Terminal: the author sees it as <strong>Not sent</strong> under Scheduled and can reschedule it. Nothing retries it</td></tr>
@@ -348,6 +350,9 @@ is counted under <code>unmatched</code>.</p>
 <tr><td><code>ownbase_files_limit_bytes</code></td><td>The <code>--storage-limit-mb</code> limit, when one is set</td></tr>
 <tr><td><code>ownbase_file_removals{state}</code></td><td>Deleted attachments whose files are still to be removed: waiting, retrying, rejected</td></tr>
 <tr><td><code>ownbase_app_deliveries{state}</code></td><td>Events for apps waiting to be delivered, and given up on</td></tr>
+<tr><td><code>ownbase_shared_channels</code></td><td>Channels shared with other workspaces now</td></tr>
+<tr><td><code>ownbase_shared_channels_failing</code></td><td>Shared channels whose last try to reach the other server failed</td></tr>
+<tr><td><code>ownbase_shared_channel_changes_waiting</code></td><td>Changes in shared channels waiting to be sent to the other server</td></tr>
 <tr><td><code>ownbase_scheduled_messages{state}</code></td><td>Scheduled messages queued, held for a retry, and failed</td></tr>
 <tr><td><code>ownbase_backups_enabled</code></td><td>1 when the server takes backups on a timer</td></tr>
 <tr><td><code>ownbase_backup_last_success_age_seconds</code></td><td>Seconds since the last scheduled backup finished well; absent until one has</td></tr>
@@ -363,8 +368,9 @@ is counted under <code>unmatched</code>.</p>
 <p>The <a href="#reading-the-workspace-status">table above</a> says what is ordinary for each
 of these and what to do when it is not. Good first alerts:
 <code>ownbase_backup_last_success_age_seconds</code> past twice the time between backups,
-<code>ownbase_disk_free_bytes</code> below one backup&#39;s size, and
-<code>ownbase_app_deliveries{state=&quot;failed&quot;} &gt; 0</code>.</p>
+<code>ownbase_disk_free_bytes</code> below one backup&#39;s size,
+<code>ownbase_app_deliveries{state=&quot;failed&quot;} &gt; 0</code>, and
+<code>ownbase_shared_channels_failing &gt; 0</code> for an hour.</p>
 <h2 id="an-hour-of-steady-use">An hour of steady use<a class="doc-anchor" href="#an-hour-of-steady-use" aria-label="Link to An hour of steady use">#</a></h2>
 <p><code>scripts/measure-soak.mts</code> runs one server for a set time against scripted
 people who post, reply, edit, delete, react, upload and remove files, join and
