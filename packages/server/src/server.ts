@@ -319,7 +319,6 @@ async function startWorkspaceServer(
     ticketFor,
   } = createRouter({
     app,
-    log: app.log,
     sessionUser: (tokenHash) => store.accounts.getSessionUser(tokenHash),
     mustChangePassword: (userId) => store.accounts.mustChangePassword(userId),
     appForToken: (tokenHash) => store.apps.forToken(tokenHash),

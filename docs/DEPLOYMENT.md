@@ -648,7 +648,8 @@ on a real workspace: `-v` deletes both volumes.
 `GET /api/admin/status`, signed in as the owner or an admin, says whether the
 server is keeping up: schema version, uptime, the database and its log on disk,
 attachment storage against its limit, free disk space, waiting and failed app
-deliveries (with the oldest waiting), queued, held and failed scheduled
+deliveries (with the oldest waiting), shared channels that cannot reach the
+other server and the changes waiting for it, queued, held and failed scheduled
 messages, how retention's last sweeps went, open connections, and how late the
 event loop ran over the last full minute. It is counts, sizes and times only:
 no message, file name, address, token or delivery error, so it can be pasted
@@ -672,6 +673,7 @@ between two readings an hour apart matters more than any one number.
 | **Free disk**                           | Comfortably more than the database and attachments together                                                                           | Less than the next few weeks of growth, or less than one backup               | Free space before the disk fills: a full disk stops every write, messages included. "unknown" means the system did not say                                                                                             |
 | **App deliveries** waiting              | 0, or a few for a moment                                                                                                              | The count, or how long the oldest has waited, keeps growing                   | A receiver is slow or not answering; deliveries to it wait in order. Check the app's endpoint. See [Integration delivery](#integration-delivery)                                                                       |
 | **App deliveries** given up             | 0                                                                                                                                     | Above 0                                                                       | An endpoint used up its retries, and its queue was set aside with it. Repair the endpoint, then retry in **Apps and integrations**, which restores the queue in order. Kept seven days                                 |
+| **Shared channels**                     | 0 not reaching the other server; 0 changes waiting, or a few for a moment                                                             | One not reaching it, or a change waiting, for more than an hour               | The other server is down or has moved. **Workspace settings → Shared channels** says which and why; tries go on, at least every 10 minutes. Also counted as background work                                            |
 | **Scheduled messages** queued           | Messages people scheduled                                                                                                             | —                                                                             | Nothing; they send when due                                                                                                                                                                                            |
 | **Scheduled messages** held for a retry | 0                                                                                                                                     | Above 0 for long                                                              | Each is waiting on something that may clear: an archived channel, a lost membership, a deactivated author. It is tried again a minute later, or as soon as that changes                                                |
 | **Scheduled messages** failed           | 0                                                                                                                                     | Above 0                                                                       | Terminal: the author sees it as **Not sent** under Scheduled and can reschedule it. Nothing retries it                                                                                                                 |
@@ -727,6 +729,9 @@ is counted under `unmatched`.
 | `ownbase_files_limit_bytes`                            | The `--storage-limit-mb` limit, when one is set                                      |
 | `ownbase_file_removals{state}`                         | Deleted attachments whose files are still to be removed: waiting, retrying, rejected |
 | `ownbase_app_deliveries{state}`                        | Events for apps waiting to be delivered, and given up on                             |
+| `ownbase_shared_channels`                              | Channels shared with other workspaces now                                            |
+| `ownbase_shared_channels_failing`                      | Shared channels whose last try to reach the other server failed                      |
+| `ownbase_shared_channel_changes_waiting`               | Changes in shared channels waiting to be sent to the other server                    |
 | `ownbase_scheduled_messages{state}`                    | Scheduled messages queued, held for a retry, and failed                              |
 | `ownbase_backups_enabled`                              | 1 when the server takes backups on a timer                                           |
 | `ownbase_backup_last_success_age_seconds`              | Seconds since the last scheduled backup finished well; absent until one has          |
@@ -741,8 +746,9 @@ is counted under `unmatched`.
 The [table above](#reading-the-workspace-status) says what is ordinary for each
 of these and what to do when it is not. Good first alerts:
 `ownbase_backup_last_success_age_seconds` past twice the time between backups,
-`ownbase_disk_free_bytes` below one backup's size, and
-`ownbase_app_deliveries{state="failed"} > 0`.
+`ownbase_disk_free_bytes` below one backup's size,
+`ownbase_app_deliveries{state="failed"} > 0`, and
+`ownbase_shared_channels_failing > 0` for an hour.
 
 ### An hour of steady use
 
@@ -1583,6 +1589,10 @@ desktop app keeps the default floor when it hosts a workspace. If the database
 still finds the disk full, requests answer `507` with `disk_full` rather than a
 bare `500`, and the server's log says so.
 
+A request that fails for a reason the server did not expect answers `500` with
+`{"error": "internal", "requestId": "…"}`. Search the server's log for that id:
+the line `request failed` with the same `reqId` carries the error and the route.
+
 An attachment chosen and then thought better of would otherwise hold its bytes
 forever. Uploads never attached to a message are freed after 24 hours, tunable
 with `--abandoned-upload-hours` or `OWNBASE_ABANDONED_UPLOAD_HOURS`.
@@ -2088,7 +2098,8 @@ list and saved list immediately, and releases its attachments. Specifically:
   cannot be recalled, and one on its way out at that moment may still arrive as
   it was. See [Integration API contract](INTEGRATIONS.md#events).
 - **The request log** never held the text: the server logs methods, paths and
-  status codes, not bodies.
+  status codes, not bodies. Health checks and metrics scrapes are logged only
+  when they fail.
 - **Backups** taken before the deletion still contain the original text, in full.
   Nothing this server does reaches into a backup you have already made. If a
   deletion has to be permanent, the backups from before it have to go too.
@@ -2595,10 +2606,11 @@ transaction as the change, numbered in order, and sends them in batches of up
 to 100. The receiver applies them in that order and says how far it got. If
 the other server is down, changes wait and are tried again after 5 seconds,
 doubling to every 10 minutes. **Workspace settings → Shared channels** shows
-how many changes are waiting and the last error. Files and profile pictures are
-copied with signed requests, each within the receiving server's own file size
-limit and storage limit. A file that does not fit is left out, and the message
-says so.
+how many changes are waiting and the last error, and the
+[status](#reading-the-workspace-status) and the metrics count them. Files and
+profile pictures are copied with signed requests, each within the receiving
+server's own file size limit and storage limit. A file that does not fit is left
+out, and the message says so.
 
 What is not carried:
 

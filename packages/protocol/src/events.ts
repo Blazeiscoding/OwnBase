@@ -388,10 +388,14 @@ export interface ReadySnapshot {
 }
 
 /**
- * The codes a server closes a socket with. The last three are refusals a
- * reconnect cannot cure, each named by the `error` frame sent just before.
+ * The codes a server closes a socket with. `comeBack` is the standard code for
+ * a server that restarts: it is stopping and expected back, or up but has this
+ * socket start over to be sent what it missed. Either way the client tries
+ * again soon. The last three are refusals a reconnect cannot cure, each named
+ * by the `error` frame sent just before.
  */
 export const SOCKET_CLOSE = {
+  comeBack: 1012,
   invalidMessage: 4000,
   protocol_mismatch: 4002,
   auth_failed: 4003,

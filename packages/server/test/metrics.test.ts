@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Writable } from "node:stream";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
@@ -16,14 +17,14 @@ let directory: string | undefined;
 let base: string;
 const sockets: WebSocket[] = [];
 
-async function start(metricsToken?: string) {
+async function start(metricsToken?: string, logger: false | { stream: Writable } = false) {
   directory = mkdtempSync(join(tmpdir(), "ownbase-metrics-"));
   server = await createWorkspaceServer({
     dataDir: directory,
     host: "127.0.0.1",
     port: 0,
     mdns: false,
-    logger: false,
+    logger,
     rateLimits: false,
     ...(metricsToken === undefined ? {} : { metricsToken }),
   });
@@ -103,6 +104,50 @@ describe("the metrics address", () => {
     expect(right.status).toBe(200);
     expect(right.headers.get("content-type")).toBe("text/plain; version=0.0.4; charset=utf-8");
     expect(right.headers.get("cache-control")).toBe("no-store");
+  });
+});
+
+describe("the log of what is asked every few seconds", () => {
+  it("leaves out health checks and scrapes that work, and has those that fail", async () => {
+    const lines: string[] = [];
+    const stream = new Writable({
+      write(chunk, _encoding, done) {
+        lines.push(String(chunk));
+        done();
+      },
+    });
+    await start(TOKEN, { stream });
+    const health = () => fetch(`${base}/api/health`).then((response) => response.status);
+    expect(await health()).toBe(200);
+    expect((await scrape()).status).toBe(200);
+    expect((await scrape("another-token-altogether")).status).toBe(401);
+    vi.spyOn(server!.store.db, "prepare").mockImplementationOnce(() => {
+      throw new Error("the disk read failed");
+    });
+    expect(await health()).toBe(500);
+    // Any other request is logged as before.
+    expect((await fetch(`${base}/api/server-info`)).status).toBe(200);
+
+    const logged = () =>
+      lines
+        .map(
+          (line) =>
+            JSON.parse(line) as {
+              msg: string;
+              req?: { url: string };
+              res?: { statusCode: number };
+              err?: { message: string };
+            },
+        )
+        .filter((line) => line.req || line.res || line.err)
+        .map((line) => [line.msg, line.req?.url ?? line.err?.message ?? line.res?.statusCode]);
+    await expect.poll(logged).toEqual([
+      ["request completed", "/metrics"],
+      ["request failed", "the disk read failed"],
+      ["request completed", "/api/health"],
+      ["incoming request", "/api/server-info"],
+      ["request completed", 200],
+    ]);
   });
 });
 

@@ -45,6 +45,13 @@ export const HTTP_TIMEOUTS: HttpTimeouts = { requestMs: 330_000, idleMs: 120_000
 /** Node's own default, kept explicit since the headers come before anything is known. */
 const HEADERS_TIMEOUT_MS = 60_000;
 
+/**
+ * Asked every few seconds for as long as the server runs, by Docker's health
+ * check and by whatever collects the metrics. A line for each would bury the
+ * rest of the log, so only those that fail are logged.
+ */
+const QUIET_ROUTES = new Set(["/api/health", "/metrics"]);
+
 export interface Http {
   app: FastifyInstance;
   /**
@@ -58,6 +65,8 @@ export interface Http {
 
 /** The HTTP server, with everything every route shares and none of the routes. */
 export async function createHttp(opts: HttpOptions): Promise<Http> {
+  const started = Date.now().toString(36);
+  let requests = 0;
   const timeouts = { ...HTTP_TIMEOUTS, ...opts.timeouts };
   const app = Fastify({
     requestTimeout: timeouts.requestMs,
@@ -73,12 +82,16 @@ export async function createHttp(opts: HttpOptions): Promise<Http> {
     logger: opts.logger
       ? { ...LOGGER_OPTIONS, ...(typeof opts.logger === "object" ? opts.logger : {}) }
       : false,
+    // Fastify's own ids count up from 1 at every start, so one quoted from an
+    // answer could name a request in each run of the server.
+    genReqId: () => `${started}-${(requests += 1)}`,
     forceCloseConnections: true,
   });
 
   const runningHandlers = new Set<Promise<void>>();
   // Before any route, since it only applies to routes added after.
   app.addHook("onRoute", (route) => {
+    if (QUIET_ROUTES.has(route.url)) route.logLevel = "warn";
     const handler = route.handler;
     route.handler = function (req, reply) {
       const result = handler.call(this, req, reply) as unknown;
@@ -92,6 +105,10 @@ export async function createHttp(opts: HttpOptions): Promise<Http> {
       }
       return result as ReturnType<typeof handler>;
     };
+  });
+  app.addHook("onResponse", async (req, reply) => {
+    if (reply.statusCode >= 400 && QUIET_ROUTES.has(req.routeOptions.url ?? ""))
+      req.log.warn({ req, res: reply }, "request completed");
   });
   // The default allow-list is GET/HEAD/POST only, which silently breaks
   // reactions, edits, deletes, pins and saves in the browser.
