@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=66b7b43a57" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=1945090bb7" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -258,7 +258,8 @@ WantedBy=multi-user.target</code></pre>
 The server listens on <code>127.0.0.1</code> only, for a reverse proxy on the same machine,
 so <code>--trust-proxy</code> is safe: nothing else can reach it to forge the proxy&#39;s
 headers. The Caddy configuration in <a href="/hosting/behind-a-reverse-proxy#behind-a-reverse-proxy">Behind a reverse proxy</a>
-works as it is. The lines after <code>UMask</code> take away what a chat server never needs: reading
+works as it is, unless something else on the same name uses plain <code>http</code>: then
+leave out its <code>header</code> line. The lines after <code>UMask</code> take away what a chat server never needs: reading
 other users&#39; files, changing the kernel&#39;s settings, gaining privileges, and the
 system calls ordinary services do not make. <code>systemd-analyze security ownbase</code>
 rates the result and lists each setting it checked.</p>

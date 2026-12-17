@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=66b7b43a57" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=1945090bb7" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -182,8 +182,19 @@ uses the address the connection arrived on, which no header can change.</p>
 <pre tabindex="0"><code class="language-sh">ownbase-server --data /var/lib/ownbase/data --host 127.0.0.1 \
   --public-url https://chat.example.org --trust-proxy</code></pre>
 <pre tabindex="0"><code class="language-caddyfile">chat.example.org {
+    header Strict-Transport-Security max-age=31536000
     reverse_proxy 127.0.0.1:8543
 }</code></pre>
+<p>The <code>header</code> line tells each browser that has opened the workspace to use only
+HTTPS for <code>chat.example.org</code> for the next year, so a hostile network cannot show
+it a plain <code>http</code> page that asks for a password. It covers every port of that
+name. If anything else on the name uses plain <code>http</code>, such as
+<code>http://chat.example.org:8123</code>, leave the line out, or that will stop opening in
+those browsers. The server never sends this header itself, because it cannot
+know what else shares its name. To go back to plain <code>http</code>, first change the
+value to <code>max-age=0</code> and keep HTTPS running for a while: each browser forgets
+the rule the next time it opens the workspace, and one that never does keeps it
+for up to a year after its last visit.</p>
 <p>Caddy fetches the certificate, forwards WebSocket upgrades on its own and writes
 <code>X-Forwarded-For</code>, which <code>--trust-proxy</code> then lets the server read, so the
 <a href="/hosting/request-limits#request-limits">request limits</a> count each person&#39;s own address instead of the

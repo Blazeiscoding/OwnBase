@@ -34,6 +34,22 @@ export const SUSPENDED_PAGE = `<!doctype html>
  */
 export function caddyConfig(workspaces: HostedWorkspace[], opts: CaddyOptions): unknown {
   const host = (slug: string) => `${slug}.${opts.domain}`;
+  // Browsers then open the workspace's name over HTTPS only, so nobody on the
+  // way can show a plain HTTP page in its place. Not with Caddy's own
+  // certificates: it would take away the way past the browser's warning.
+  // Deferred, so it replaces what a server sends instead of joining it.
+  const httpsOnly =
+    opts.issuer === "acme"
+      ? [
+          {
+            handler: "headers",
+            response: {
+              set: { "Strict-Transport-Security": ["max-age=31536000"] },
+              deferred: true,
+            },
+          },
+        ]
+      : [];
   const routes = workspaces.flatMap((workspace): object[] => {
     if (workspace.state === "active")
       return [
@@ -41,6 +57,7 @@ export function caddyConfig(workspaces: HostedWorkspace[], opts: CaddyOptions): 
           "@id": `workspace-${workspace.slug}`,
           match: [{ host: [host(workspace.slug)] }],
           handle: [
+            ...httpsOnly,
             {
               handler: "reverse_proxy",
               upstreams: [{ dial: `127.0.0.1:${workspace.port}` }],
@@ -55,6 +72,7 @@ export function caddyConfig(workspaces: HostedWorkspace[], opts: CaddyOptions): 
           "@id": `workspace-${workspace.slug}`,
           match: [{ host: [host(workspace.slug)] }],
           handle: [
+            ...httpsOnly,
             {
               handler: "static_response",
               status_code: 503,
