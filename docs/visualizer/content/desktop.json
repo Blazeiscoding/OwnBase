@@ -58,6 +58,7 @@
       "details": [
         "Composes the hosting controller (hosting.ts) with cloudflared, the configured public address, the cloudflared installer, the call relay and the login item, and adds what only the app knows (backgroundAvailable, cloudflaredInstall) to the status, so the status has one source.",
         "Status reaches the window only as the hosting:changed push; no call returns it. hosting:status reads it once and looks again for cloudflared and the public address.",
+        "The server package loads with import() when the first workspace starts, so a launch that hosts nothing never loads it. What the relay form needs comes from @ownbase/server/relay, which has no Fastify.",
         "One quitting rule: while OwnBase quits, only calls that read or stop are answered, and the rest fail with the quitting code.",
         "One folder-picker helper for the four places the system's folder dialog is asked (backup, automatic backups, restore, restore over).",
         "Relay refusals carry a code naming the field, so the relay form marks the right one."
@@ -725,6 +726,15 @@
         "Also follows the static imports of the chunk that holds the call code and fails if one of them is zod, which a call joined from a page does not need."
       ],
       "concepts": ["tooling", "bundle budget"]
+    },
+    {
+      "path": "scripts/check-desktop-main.mjs",
+      "plain": "Makes sure the desktop app opens its window without first loading the server it can host with.",
+      "summary": "Fails if the built main process, or its backup worker, statically imports any package but Electron.",
+      "details": [
+        "Loading Fastify, ws, zod and Bonjour before the window took about 270 ms of every launch on 2026-12-17. The server now loads with import() when hosting starts, Bonjour once the window is created, and zod is bundled."
+      ],
+      "concepts": ["tooling", "startup"]
     },
     {
       "path": "scripts/static-imports.mjs",

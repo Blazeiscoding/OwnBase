@@ -24,7 +24,7 @@ import { existsSync } from "node:fs";
 import { statfs } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { Bonjour, type Service } from "bonjour-service";
+import type { Bonjour, Service } from "bonjour-service";
 import {
   DEEP_LINK_PROTOCOL,
   MDNS_SERVICE_TYPE,
@@ -390,7 +390,8 @@ nativeTheme.on("updated", paintWindow);
 
 // ---------- LAN discovery (mDNS browse) ----------
 
-const bonjour = new Bonjour();
+/** Null until the first window is on its way: the package loads only then. */
+let bonjour: Bonjour | null = null;
 const discovered = new Map<string, Service>();
 
 /** What the Join screen lists: each advertisement at an address a link can reach. */
@@ -427,7 +428,11 @@ function pickAddress(addresses: string[]): string | null {
   );
 }
 
-function startDiscovery(): void {
+async function startDiscovery(): Promise<void> {
+  const { Bonjour } = await import("bonjour-service");
+  // OwnBase quit meanwhile, and nothing would close this.
+  if (quitReady) return;
+  bonjour = new Bonjour();
   const browser = bonjour.find({ type: MDNS_SERVICE_TYPE });
   const seen = (service: Service) => {
     discovered.set(service.fqdn, service);
@@ -1375,7 +1380,7 @@ void app.whenReady().then(async () => {
     void hosting.startForLaunch().catch(() => {});
     createWindow();
   }
-  startDiscovery();
+  void startDiscovery();
   // A first look once the app has settled, then a check every hour of whether
   // it is time to look again (updates.ts decides; it looks every four hours).
   if (updateMode !== "none") {
@@ -1434,7 +1439,7 @@ function quitOwnBase(stopConfirmed: boolean, finish: () => void = () => app.quit
     quitReady = true;
     tray?.destroy();
     tray = null;
-    bonjour.destroy();
+    bonjour?.destroy();
     finish();
   })()
     .catch(async () => {
