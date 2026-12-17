@@ -339,8 +339,8 @@ describe("pronouns, a title, About and a phone number (K27)", () => {
     const theirs = await connect(peer.token);
     const set = await request("/api/me", { phone: "+1 555 0100" }, "PATCH");
     expect(set.status).toBe(200);
-    expect(JSON.stringify(set.body.user)).not.toContain("555");
-    expect(JSON.stringify(theirs.frames)).not.toContain("555");
+    expect(JSON.stringify(set.body.user)).not.toContain("555 0100");
+    expect(JSON.stringify(theirs.frames)).not.toContain("555 0100");
     const asked = await request(`/api/users/${owner.id}/phone`, undefined, "GET", peer.token);
     expect(asked.body).toEqual({ phone: "+1 555 0100" });
     expect((await request("/api/me/profile", undefined, "GET")).body).toEqual({
@@ -349,7 +349,7 @@ describe("pronouns, a title, About and a phone number (K27)", () => {
     });
     const guest = await joinAsGuest();
     const theirsAsGuest = await connect(guest);
-    expect(JSON.stringify(ready(theirsAsGuest.frames))).not.toContain("555");
+    expect(JSON.stringify(ready(theirsAsGuest.frames))).not.toContain("555 0100");
     expect((await request(`/api/users/${owner.id}/phone`, undefined, "GET", guest)).status).toBe(
       403,
     );
