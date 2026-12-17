@@ -2942,7 +2942,8 @@ The sign-in screen then has a "Sign in with" button. People who have an account 
 it once in Account settings, under Security. The owner can let the provider make
 accounts for people new to the workspace, only for verified addresses at the domains
 given when any are, and can require single sign-on, after which passwords sign in the
-owner alone.
+owner alone. Admins then sign in again, rather than give a password, when a change
+[asks them to confirm it's them](ADMIN.md#confirming-its-you).
 The desktop app signs in through the system's browser and comes back to itself.
 
 ### Single sign-on with SAML

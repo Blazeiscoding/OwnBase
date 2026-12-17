@@ -106,7 +106,10 @@ export class GifSearch {
       return answer instanceof ApiError
         ? {
             ok: false,
-            problem: "The test could not reach the workspace's server. Check your connection.",
+            problem:
+              answer.code === "confirm_cancelled"
+                ? ""
+                : "The test could not reach the workspace's server. Check your connection.",
           }
         : answer;
     }

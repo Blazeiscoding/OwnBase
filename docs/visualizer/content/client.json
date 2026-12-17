@@ -55,6 +55,7 @@
         "url() fills the path from the declaration with every id encoded and adds the query; every call gets the endpoint's declared timeout, combined with the caller's own cancellation.",
         "A Blob body is sent as itself with its own type, anything else as JSON. Every answer that is not a success is read into ApiError with its status, ErrorCode, message and Retry-After.",
         "upload uses XMLHttpRequest, the only browser API that reports an upload's progress; bytes reads files and pictures; postToWebhook sends no session, since a webhook's address is its whole authority.",
+        "A change refused with confirm_required asks whoever is here through confirm, once for all the requests refused together, then sends each again once. Someone who cancels gets confirm_cancelled, which failureText says nothing about.",
         "CallInput types each call's params, query and body from the declaration, so a call that leaves out a path id or sends the wrong body fails to compile."
       ],
       "concepts": ["HTTP client", "timeouts", "error codes", "untangle U2"]
@@ -2196,6 +2197,18 @@
         "The question itself is WorkspaceAddressDialog, fetched only when an address is new; until it arrives the gate keeps saying it is checking the address."
       ],
       "concepts": ["local-work admission", "explicit trust", "scope fencing", "Q02", "lazy chunk"]
+    },
+    {
+      "path": "packages/ui/src/components/ConfirmItsYou.tsx",
+      "plain": "Asks an owner or admin for their password before a risky change, when they signed in more than ten minutes ago.",
+      "summary": "The Confirm it's you dialog and what opens it, registered with client.account.confirmWith for owners and admins.",
+      "details": [
+        "It opens over whatever asked for the change, which waits under it: once the password is right the change goes through, and Cancel, Escape or leaving the workspace answers false, so the control goes back as it was.",
+        "A wrong password is said at the field and the dialog stays. The workspace and the account are named, since someone may be signed in to several.",
+        "An admin of a workspace that requires single sign-on gets no password field: Sign in with the provider again makes a new session, after a warning that the page opens again. One whose account is not linked yet is told how to link it. An owner is offered both.",
+        "Drawn by WorkspaceScreen as a chunk of its own, for administrators only."
+      ],
+      "concepts": ["recent sign-in", "lazy chunk", "stacked dialogs", "single sign-on"]
     },
     {
       "path": "packages/ui/src/components/WorkspaceAddressDialog.tsx",

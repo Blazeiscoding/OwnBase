@@ -76,6 +76,37 @@ Open the workspace's name at the top of the sidebar. Owners and admins see:
 Members see **Invite people** only when they may invite. You can also find
 these in the command palette.
 
+### Confirming it's you
+
+More than 10 minutes after signing in, OwnBase asks for your password before a
+change that could do harm in someone else's hands, such as at a computer you
+left unlocked. It asks in a small window over what you were doing, then makes
+the change and doesn't ask again for 10 minutes. **Cancel** leaves everything as
+it was.
+
+It asks before:
+
+- any change in **Workspace settings**, testing the GIF or AI service, and
+  downloading a copy;
+- changing someone's role, deactivating or reactivating them, resetting their
+  password or two-step sign-in, and transferring ownership;
+- creating or deleting an app, and changing its scopes, secrets, webhooks,
+  commands, subscriptions or addresses;
+- sharing a channel with another workspace, and accepting one.
+
+Everyday work never asks: inviting people, time outs, reported messages, deleting
+messages, user groups, and stopping a shared channel.
+
+Each device is asked on its own, and all of them are asked again after the
+server restarts or you change your password.
+
+If your workspace [requires single sign-on](DEPLOYMENT.md#single-sign-on),
+admins have no password to give. The window offers **Sign in with** your
+provider **again** instead, which opens the workspace afresh, so anything you
+typed and did not save is lost. The owner can use either. An admin whose account
+is not linked to the provider yet links it first, in **Account settings**, under
+**Security**.
+
 ## Workspace settings
 
 **Workspace settings** has these tabs: **General**, **Who can join**,

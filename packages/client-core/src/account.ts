@@ -1,4 +1,10 @@
-import type { ID, PushSubscriptionBody, SignInConnection, SignInMethod } from "@ownbase/protocol";
+import {
+  endpoints,
+  type ID,
+  type PushSubscriptionBody,
+  type SignInConnection,
+  type SignInMethod,
+} from "@ownbase/protocol";
 import { serverPath, type Api } from "./api.js";
 import { answerOf, doneOf } from "./answers.js";
 
@@ -25,6 +31,22 @@ export class AccountActions {
 
   changePassword(currentPassword: string, newPassword: string) {
     return doneOf(() => this.api.changePassword(currentPassword, newPassword));
+  }
+
+  /**
+   * Has `ask` show a prompt whenever a change needs the person to show it is
+   * them, as changing the workspace does ten minutes after signing in. It
+   * answers true once `confirmPassword` has gone through, and the change is
+   * sent again. The function returned stops it.
+   */
+  confirmWith(ask: () => Promise<boolean>): () => void {
+    this.api.confirmWith(ask);
+    return () => this.api.confirmWith(null);
+  }
+
+  /** Shows the server this is the account's owner, for the next ten minutes' changes. */
+  confirmPassword(password: string) {
+    return doneOf(() => this.api.call(endpoints.confirmPassword, { body: { password } }));
   }
 
   /**
@@ -106,7 +128,10 @@ export class AccountActions {
     return doneOf(() => this.api.resendEmailLink());
   }
 
-  /** The ways of signing in this account can link (P9), and whether each is linked. */
+  /**
+   * The ways of signing in this account can link (P9), whether each is
+   * linked, and whether passwords are kept for the owner alone.
+   */
   linkedSignIns() {
     return answerOf(async () => {
       const info = await this.api.serverInfo();
@@ -115,6 +140,7 @@ export class AccountActions {
         methods.map(async (m) => [m.id, await this.api.signInConnection(m.connect!)] as const),
       );
       return {
+        ownerPasswordsOnly: info.signIn?.passwords === "owner_only",
         methods,
         links: Object.fromEntries(states) as Record<string, SignInConnection>,
       };

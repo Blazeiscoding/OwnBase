@@ -146,6 +146,7 @@ export function AppsDialog({ onClose }: { onClose: () => void }) {
 
   async function create(e: React.SubmitEvent) {
     e.preventDefault();
+    if (busy) return;
     if (!name.trim()) {
       setCreateError("Name the app first, such as Deploy Bot.");
       nameInput.current?.focus();
@@ -171,7 +172,8 @@ export function AppsDialog({ onClose }: { onClose: () => void }) {
   async function replace(title: string, body: string, action: () => Promise<ApiError | null>) {
     if (!(await confirm({ title, body, confirmLabel: "Replace", destructive: true }))) return;
     setRotateError(null);
-    if (await action())
+    const failed = await action();
+    if (failed && failed.code !== "confirm_cancelled")
       setRotateError(
         "Could not confirm whether it was replaced. Check that the app still works before you try again.",
       );
@@ -214,6 +216,7 @@ export function AppsDialog({ onClose }: { onClose: () => void }) {
     );
 
   async function removeApp(a: AppDetail) {
+    if (busy) return;
     const go = await confirm({
       title: `Delete ${a.name}?`,
       body: "Its tokens and webhooks stop working.",
@@ -223,7 +226,8 @@ export function AppsDialog({ onClose }: { onClose: () => void }) {
     if (!go) return;
     setBusy(true);
     setRotateError(null);
-    if (await client.apps.remove(a.id))
+    const failed = await client.apps.remove(a.id);
+    if (failed && failed.code !== "confirm_cancelled")
       setRotateError(
         "Could not confirm whether the app was deleted. OwnBase is loading the list again. Check it before you try again.",
       );
@@ -240,6 +244,7 @@ export function AppsDialog({ onClose }: { onClose: () => void }) {
     });
     if (!go) return;
     const failed = await client.apps.removeWebhook(webhookId);
+    if (failed?.code === "confirm_cancelled") return;
     if (failed)
       toast({
         message: failureText(`Could not remove the webhook for #${room}.`, failed, "Try again."),
@@ -277,7 +282,11 @@ export function AppsDialog({ onClose }: { onClose: () => void }) {
           className={inputCls}
         />
         {/* Beside a template's own primary action, this one stays secondary. */}
-        <button type="submit" disabled={busy} className={buttonClass("secondary")}>
+        <button
+          type="submit"
+          aria-disabled={busy || undefined}
+          className={buttonClass("secondary")}
+        >
           Create
         </button>
       </form>
@@ -332,9 +341,9 @@ export function AppsDialog({ onClose }: { onClose: () => void }) {
                 New bot token
               </button>
               <button
-                disabled={busy}
+                aria-disabled={busy || undefined}
                 onClick={() => void removeApp(a)}
-                className="rounded px-2 py-1 text-[11px] text-ink-faint transition-colors hover:text-alert disabled:opacity-40"
+                className="rounded px-2 py-1 text-[11px] text-ink-faint transition-colors hover:text-alert aria-disabled:opacity-40"
               >
                 Delete
               </button>

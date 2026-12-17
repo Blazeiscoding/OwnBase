@@ -72,6 +72,11 @@ export class Api {
     return this.http.baseUrl;
   }
 
+  /** See `Transport.confirm`. */
+  confirmWith(ask: (() => Promise<boolean>) | null): void {
+    this.http.confirm = ask;
+  }
+
   /**
    * Calls any endpoint by its declaration. For a part of the app fetched
    * when first wanted, such as GIF search (K21), so its calls stay out of the

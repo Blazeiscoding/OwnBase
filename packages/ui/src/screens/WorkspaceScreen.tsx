@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { isRoom, type ID } from "@ownbase/protocol";
+import { isAdministrator, isRoom, type ID } from "@ownbase/protocol";
 import { TITLE_BAR_HEIGHT } from "@ownbase/protocol/desktop";
 import {
   WorkspaceClient,
@@ -153,6 +153,10 @@ const IncomingCall = lazy(() =>
 /** A form an app opens, which most sessions never see. */
 const ViewModal = lazy(() =>
   import("../components/ViewModal.js").then((module) => ({ default: module.ViewModal })),
+);
+/** Asks an owner or admin for their password before a change that needs it. */
+const ConfirmItsYou = lazy(() =>
+  import("../components/ConfirmItsYou.js").then((module) => ({ default: module.ConfirmItsYou })),
 );
 /** The video stage, shown only during a call with video. */
 const HuddleStage = lazy(() =>
@@ -929,6 +933,11 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
       <Suspense fallback={null}>
         <ViewModal />
       </Suspense>
+      {isAdministrator(self?.role) && (
+        <Courtesy>
+          <ConfirmItsYou />
+        </Courtesy>
+      )}
       {rungHere && (
         <ErrorBoundary fallback={<span hidden />}>
           <Suspense fallback={null}>

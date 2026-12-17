@@ -160,7 +160,8 @@ export function AiSettings() {
       model: model.trim(),
       ...(newKey ? { key: newKey } : {}),
     });
-    if (alive.current) setTested(answer);
+    // Without a reason, they chose not to confirm it was them.
+    if (alive.current) setTested(answer.ok || answer.problem ? answer : null);
   }
 
   async function save(event: React.SubmitEvent) {

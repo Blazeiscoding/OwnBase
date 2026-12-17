@@ -191,7 +191,7 @@ export function ChannelSharing({ channel }: { channel: Channel }) {
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
-          disabled={busy}
+          aria-disabled={busy || undefined}
           className={buttonClass(shown ? "secondary" : "primary")}
           onClick={() => void makeCode()}
         >

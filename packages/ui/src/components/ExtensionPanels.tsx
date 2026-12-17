@@ -171,7 +171,11 @@ function ExtensionPanelForm({
               {error}
             </p>
           )}
-          <button type="submit" className={buttonClass("primary")} disabled={busy}>
+          <button
+            type="submit"
+            className={buttonClass("primary")}
+            aria-disabled={busy || undefined}
+          >
             {busy ? "Saving…" : "Save"}
           </button>
         </form>
@@ -243,7 +247,7 @@ function PanelActions({
             type="button"
             className={buttonClass(at === 0 ? "secondary" : "quiet")}
             onClick={() => void press(action)}
-            disabled={busy !== null}
+            aria-disabled={busy !== null || undefined}
           >
             {action.label}
           </button>

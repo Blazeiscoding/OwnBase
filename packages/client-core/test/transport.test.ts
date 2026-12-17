@@ -73,6 +73,45 @@ describe("the client's REST transport", () => {
     });
   });
 
+  it("asks once who it is for the changes refused until then, and sends each again", async () => {
+    let confirmed = false;
+    const asked = serve(() =>
+      confirmed
+        ? ok({ name: "Rocket" })
+        : new Response(JSON.stringify({ error: "confirm_required", message: "Sign in again." }), {
+            status: 403,
+          }),
+    );
+    const api = new Api("http://host", "token");
+    const change = () => api.call(endpoints.renameWorkspace, { body: { name: "Rocket" } });
+    // Nobody here to ask: the server's own words stand.
+    await expect(change()).rejects.toMatchObject({
+      code: "confirm_required",
+      message: "Sign in again.",
+    });
+
+    const ask = vi.fn(async () => (await Promise.resolve(), (confirmed = true)));
+    api.confirmWith(ask);
+    asked.length = 0;
+    await expect(Promise.all([change(), change()])).resolves.toHaveLength(2);
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(asked).toHaveLength(4);
+    expect(asked[2]!.init.body).toBe(asked[0]!.init.body);
+
+    // One refused even so is refused, not asked about for ever.
+    confirmed = false;
+    ask.mockImplementation(async () => true);
+    asked.length = 0;
+    await expect(change()).rejects.toMatchObject({ code: "confirm_required" });
+    expect(asked).toHaveLength(2);
+
+    // Someone who would rather not sends nothing more.
+    ask.mockImplementation(async () => false);
+    asked.length = 0;
+    await expect(change()).rejects.toMatchObject({ code: "confirm_cancelled" });
+    expect(asked).toHaveLength(1);
+  });
+
   it("asks for nothing but a ticket before a download", async () => {
     const asked = serve(() => ok({ token: "a".repeat(64), expiresAt: 1 }));
     const url = await new Api("http://host", "token").downloadUrl("F/1");

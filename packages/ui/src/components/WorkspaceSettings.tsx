@@ -586,6 +586,7 @@ function CopySection() {
   if (!owner || !supported) return null;
 
   async function make() {
+    if (busy) return;
     setBusy(true);
     setError(null);
     setStarted(false);
@@ -600,6 +601,7 @@ function CopySection() {
   }
 
   async function download(ready: Extract<WorkspaceCopy, { state: "ready" }>) {
+    if (busy) return;
     setBusy(true);
     setError(null);
     const url = await client.admin.workspaceCopyUrl(ready.id);
@@ -656,7 +658,7 @@ function CopySection() {
           <button
             type="button"
             className={buttonClass("primary")}
-            disabled={busy}
+            aria-disabled={busy || undefined}
             onClick={() => void download(copy)}
           >
             Download
@@ -666,7 +668,7 @@ function CopySection() {
           <button
             type="button"
             className={buttonClass("secondary")}
-            disabled={busy}
+            aria-disabled={busy || undefined}
             onClick={() => void make()}
           >
             {copy ? "Make a new copy" : "Make a copy"}
