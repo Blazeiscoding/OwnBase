@@ -1583,6 +1583,10 @@ desktop app keeps the default floor when it hosts a workspace. If the database
 still finds the disk full, requests answer `507` with `disk_full` rather than a
 bare `500`, and the server's log says so.
 
+A request that fails for a reason the server did not expect answers `500` with
+`{"error": "internal", "requestId": "…"}`. Search the server's log for that id:
+the line `request failed` with the same `reqId` carries the error and the route.
+
 An attachment chosen and then thought better of would otherwise hold its bytes
 forever. Uploads never attached to a message are freed after 24 hours, tunable
 with `--abandoned-upload-hours` or `OWNBASE_ABANDONED_UPLOAD_HOURS`.

@@ -4,6 +4,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import cors from "@fastify/cors";
 import fastifyStatic from "@fastify/static";
 import multipart from "@fastify/multipart";
+import { ulid } from "../ids.js";
 import { LOGGER_OPTIONS } from "../redact.js";
 import { SECURITY_HEADERS } from "../securityHeaders.js";
 import { isMissingAsset, webCacheControl } from "../webClient.js";
@@ -73,6 +74,9 @@ export async function createHttp(opts: HttpOptions): Promise<Http> {
     logger: opts.logger
       ? { ...LOGGER_OPTIONS, ...(typeof opts.logger === "object" ? opts.logger : {}) }
       : false,
+    // Fastify's own ids count up from 1 at every start, so one quoted from an
+    // answer could name a request in each run of the server.
+    genReqId: () => ulid(),
     forceCloseConnections: true,
   });
 
