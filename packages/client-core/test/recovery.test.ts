@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCAL_WORK, reconnectWait } from "../src/workspace.js";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
+import { backupWorkspace, restoreWorkspace } from "@ownbase/server/backup";
 import { SEND_RETRY_WINDOW_MS } from "@ownbase/protocol";
 import { Api, ApiError, OUTBOX_LIMIT, WorkspaceClient } from "../src/index.js";
 import { timelineMessages } from "../src/messageCache.js";
@@ -112,6 +113,57 @@ describe("connection recovery", () => {
       expect(client.state.pending).toHaveLength(0);
     } finally {
       vi.unstubAllGlobals();
+    }
+  });
+
+  it("starts over when the server lost what it had sent and reused its seqs", async () => {
+    const root = mkdtempSync(join(tmpdir(), "ownbase-recovery-"));
+    const dataDir = join(root, "data");
+    const start = async (port: number) => {
+      server = await createWorkspaceServer({ dataDir, host: "127.0.0.1", port, mdns: false });
+    };
+    client.destroy();
+    await server.stop();
+    try {
+      await start(0);
+      const { port } = server;
+      const base = `http://127.0.0.1:${port}`;
+      const account = await new Api(base).register({
+        handle: "owner",
+        displayName: "Owner",
+        password: "password123",
+      });
+      memberToken = account.token;
+      owner = new Api(base, account.token);
+      client = new WorkspaceClient(base, account.token);
+      client.connect();
+      await expect.poll(() => client.state.status).toBe("online");
+      channelId = Object.values(client.state.channels).find((c) => c.name === "general")!.id;
+      await client.loadTimeline(channelId);
+      const texts = () => timelineMessages(client.state, channelId).map((m) => m.text);
+
+      const backupDir = join(root, "backup");
+      await backupWorkspace({ dataDir, out: backupDir });
+      await owner.sendMessage(channelId, { text: "lost by the server" });
+      await expect.poll(texts).toContain("lost by the server");
+      await disconnect();
+      const heard = client.state.lastSeq;
+
+      await server.stop();
+      await restoreWorkspace({ backupDir, dataDir });
+      await start(port);
+      // Past what this client heard, so its seq alone no longer gives it away.
+      await owner.sendMessage(channelId, { text: "said since" });
+      while (server.store.currentSeq() <= heard)
+        await owner.sendMessage(channelId, { text: "and more" });
+      reconnect();
+      await expect.poll(() => client.state.status).toBe("online");
+      await expect.poll(texts).toContain("said since");
+      expect(texts()).not.toContain("lost by the server");
+    } finally {
+      client.destroy();
+      await server.stop();
+      rmSync(root, { recursive: true, force: true });
     }
   });
 

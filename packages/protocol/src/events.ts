@@ -284,6 +284,12 @@ export interface ReadySnapshot {
   seq: number;
   /** Null replaces history; otherwise replay follows from this cursor. */
   replayFrom: number | null;
+  /**
+   * Which event log `seq` counts. Another than a client last heard means the
+   * server lost or went back on events it had sent, so the client replaces its
+   * history whatever `replayFrom` says. Absent from older servers.
+   */
+  logId?: string;
   self: User;
   users: User[];
   channels: Channel[];

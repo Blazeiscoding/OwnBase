@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=e9aa17b7c1" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=aa21df244f" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -404,7 +404,8 @@ the schema their name records, as this workspace, count towards the three; a cop
 that does not is left where it is for you to look at. If the copy cannot be written — most often a full disk — the server
 refuses to upgrade and changes nothing. The copy is the database only: attachments
 are not duplicated, since no migration touches them. To roll back with it, stop the
-server, put the copy in place of <code>workspace.db</code>, and start the previous release.
+server, put the copy in place of <code>workspace.db</code>, delete <code>event-log-id</code> beside it if
+there is one, so that apps load the older history afresh, and start the previous release.
 Everything written since the upgrade is lost with it — messages, accounts, settings.
 Attachments uploaded since then stay on disk with nothing pointing at them; a release
 that reconciles orphaned attachments frees them on start, and an older one leaves

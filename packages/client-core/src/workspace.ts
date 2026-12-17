@@ -164,6 +164,8 @@ export class WorkspaceClient {
    * already happened; everything above it is arriving as it is sent.
    */
   private connectedAtSeq = 0;
+  /** The event log `lastSeq` counts in, as the server last named it. */
+  private logId: string | undefined;
   private acknowledgedMessages = new Set<ID>();
   /** Pins, saves, votes, reactions, snoozes, notification choices and thread follows not yet answered. */
   private writes = new OptimisticWrites();
@@ -445,7 +447,9 @@ export class WorkspaceClient {
     for (const id of Object.keys(this.state.channels)) {
       if (!visible.has(id)) this.removeChannel(id);
     }
-    const reset = snap.replayFrom === null || this.state.lastSeq > snap.seq;
+    const otherLog = this.logId !== undefined && snap.logId !== this.logId;
+    this.logId = snap.logId;
+    const reset = snap.replayFrom === null || this.state.lastSeq > snap.seq || otherLog;
     if (reset) this.resetHistory();
     const users: Record<ID, User> = {};
     for (const u of snap.users) users[u.id] = u;

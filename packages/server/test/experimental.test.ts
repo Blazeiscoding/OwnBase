@@ -2,6 +2,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import WebSocket from "ws";
+import { PROTOCOL_VERSION } from "@ownbase/protocol";
+import { backupWorkspace, restoreWorkspace } from "../src/backups/backup.js";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 
 /**
@@ -54,6 +57,37 @@ const synchronous = () =>
   (server!.store.db.prepare("PRAGMA synchronous").get() as { synchronous: number }).synchronous;
 
 const PATH = "/api/admin/workspace/experimental";
+
+/** Which event log the server says its seqs count, as a connection is told. */
+async function logId(): Promise<string> {
+  const ws = new WebSocket(`${base.replace("http", "ws")}/ws`);
+  try {
+    return await new Promise((resolve, reject) => {
+      ws.on("open", () =>
+        ws.send(
+          JSON.stringify({
+            type: "hello",
+            token: owner.token,
+            lastSeq: null,
+            protocolVersion: PROTOCOL_VERSION,
+          }),
+        ),
+      );
+      ws.on("message", (data) => {
+        const frame = JSON.parse(String(data));
+        if (frame.type === "ready") resolve(frame.logId);
+      });
+      ws.once("error", reject);
+    });
+  } finally {
+    ws.terminate();
+  }
+}
+
+async function restart() {
+  await server!.stop();
+  await start();
+}
 
 beforeEach(async () => {
   dataDir = mkdtempSync(join(tmpdir(), "ownbase-experimental-"));
@@ -130,5 +164,43 @@ describe("experimental features", () => {
     await start();
     expect(synchronous()).toBe(2);
     expect((await request(PATH)).body).toEqual({ settings: { fasterWrites: false } });
+  });
+});
+
+describe("the event log's id", () => {
+  it("stays through a restart, which loses nothing", async () => {
+    const before = await logId();
+    expect(before).toMatch(/\S/);
+    await restart();
+    expect(await logId()).toBe(before);
+  });
+
+  it("is new at each start with faster writes, which may have lost commits a client heard", async () => {
+    const before = await logId();
+    await request(PATH, { fasterWrites: true }, "PUT");
+    await restart();
+    const after = await logId();
+    expect(after).not.toBe(before);
+    // The last start's losses still count once the switch is off.
+    await request(PATH, { fasterWrites: false }, "PUT");
+    await restart();
+    expect(await logId()).toBe(after);
+  });
+
+  it("is new once a backup is restored, whose seqs go on from where it was taken", async () => {
+    const before = await logId();
+    await server!.stop();
+    const out = mkdtempSync(join(tmpdir(), "ownbase-log-id-"));
+    let superseded: string | null = null;
+    try {
+      const backupDir = join(out, "backup");
+      await backupWorkspace({ dataDir, out: backupDir });
+      superseded = (await restoreWorkspace({ backupDir, dataDir })).supersededDir;
+      await start();
+      expect(await logId()).not.toBe(before);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+      if (superseded) rmSync(superseded, { recursive: true, force: true });
+    }
   });
 });

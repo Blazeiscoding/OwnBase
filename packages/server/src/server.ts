@@ -39,7 +39,7 @@ import { advertise, type MdnsHandle } from "./mdns.js";
 import { createMetrics } from "./metrics.js";
 import { registerMessages } from "./messages/feature.js";
 import { holdWorkspace, type WorkspaceHold } from "./core/ownership.js";
-import { workspaceDatabase } from "./core/workspaceFile.js";
+import { eventLogId, workspaceDatabase } from "./core/workspaceFile.js";
 import { registerPeople } from "./people/feature.js";
 import { registerPolls } from "./polls/feature.js";
 import { serverRelaySchema, type ServerRelay } from "./huddles/relay.js";
@@ -253,6 +253,7 @@ async function startWorkspaceServer(
   });
   const store = new Store(db);
   const { settings } = store;
+  const logId = eventLogId(opts.dataDir, settings.get("experimental").fasterWrites);
 
   const { app, runningHandlers } = await createHttp({
     logger: opts.logger,
@@ -417,6 +418,7 @@ async function startWorkspaceServer(
     ...ai.snapshot(),
     ...groups.snapshot(user),
     ...search.snapshot(user),
+    logId,
   }));
 
   await registerExtensions(ctx, { accounts, welcome });
