@@ -19,6 +19,7 @@ import {
   parseFilter,
   ScimError,
   type Attributes,
+  type Filter,
 } from "./scimResource.js";
 import { handleFrom } from "./sso.js";
 
@@ -241,20 +242,43 @@ export function provisioning(opts: { licensed: () => boolean; now?: () => number
       }
     }
     const previous = textOf(before?.attributes && attribute(before.attributes, "userName"));
+    const stored: Stored = { attributes, created: before?.created ?? now(), lastModified: now() };
+    // In this order, so the name kept in a person's row always finds them,
+    // even if the server stops in between.
+    store().set(nameKey(userName), user.id);
+    store().set(`scim:user:${user.id}`, JSON.stringify(stored));
     if (previous && previous.toLowerCase() !== userName.toLowerCase())
       store().delete(nameKey(previous));
-    const stored: Stored = { attributes, created: before?.created ?? now(), lastModified: now() };
-    store().set(`scim:user:${user.id}`, JSON.stringify(stored));
-    store().set(nameKey(userName), user.id);
     return updated;
   };
 
-  /** Everyone the provider may see, in the order they joined. */
-  const everyone = () =>
-    context!.users
-      .list()
-      .filter((user) => visible(user))
-      .sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1));
+  /**
+   * Those of `users` the provider may see, as SCIM shows them, in the order
+   * they joined. What is stored about each is read once.
+   */
+  const shown = (users: User[]): Attributes[] =>
+    users
+      .map((user) => ({ user, stored: storedOf(user.id) }))
+      .filter(({ user, stored }) => visible(user, stored))
+      .sort(({ user: a }, { user: b }) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))
+      .map(({ user, stored }) => resource(user, stored));
+
+  /**
+   * Who a filter could pick, for `matches` to decide. A provider asks
+   * `userName eq "x"` once for every person it checks or adds, so that one
+   * looks up the two who could have the name, as the provider's name for them
+   * or as their username. Any other filter reads everyone.
+   */
+  const candidates = (filter: Filter | null): User[] => {
+    const only = filter?.length === 1 ? filter[0]! : null;
+    if (only?.op !== "eq" || only.path.toLowerCase() !== "username") return context!.users.list();
+    if (typeof only.value !== "string") return [];
+    const id = store().get(nameKey(only.value.trim()));
+    const named = id ? context!.users.get(id) : null;
+    const byHandle = context!.users.byHandle(only.value);
+    // Both, when the provider's name for one is the username another has.
+    return [named, byHandle?.id === named?.id ? null : byHandle].filter((user) => user !== null);
+  };
 
   const counted = () =>
     store()
@@ -381,9 +405,7 @@ export function provisioning(opts: { licensed: () => boolean; now?: () => number
       const count = Math.min(PAGE_MAX, Math.max(0, number(query.count, 100)));
       const filter =
         typeof query.filter === "string" && query.filter.trim() ? parseFilter(query.filter) : null;
-      const all = everyone()
-        .map((user) => resource(user))
-        .filter((r) => !filter || matches(r, filter));
+      const all = shown(candidates(filter)).filter((r) => !filter || matches(r, filter));
       const page = all.slice(startIndex - 1, startIndex - 1 + count);
       return {
         body: {

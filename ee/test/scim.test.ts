@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { generateKeyPairSync, sign } from "node:crypto";
 import type { AuditEntry, SettingsPanel, User } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
@@ -507,6 +507,48 @@ describe("the SCIM address", () => {
       "member",
     ]);
     expect((await scim(token, "GET", `/Users/${guest.user.id}`)).status).toBe(404);
+  });
+
+  it("finds by userName who a read of everyone finds, reading only who could have it", async () => {
+    await start();
+    const { owner } = await people();
+    const token = await makeToken(owner);
+    const add = async (userName: string) =>
+      (await scim(token, "POST", "/Users", { userName, displayName: userName })).data.id as string;
+    const maya = await add("Maya@acme.test");
+    const leo = await add("leo@acme.test");
+    await scim(token, "PUT", `/Users/${leo}`, { userName: "Leonard", displayName: "Leo" });
+    const gone = await add("gone@acme.test");
+    await scim(token, "DELETE", `/Users/${gone}`);
+    // Someone joins with the username the provider calls Leo by.
+    const { data: joined } = await call("/api/auth/register", undefined, {
+      handle: "leonard",
+      displayName: "Another Leonard",
+      password: "password123",
+    });
+
+    const stored = vi.spyOn(server!.store, "getMeta");
+    const reads = () => {
+      const keys = stored.mock.calls.map(([key]) => key).filter((key) => /:scim:user:/.test(key));
+      stored.mockClear();
+      return keys.length;
+    };
+    const found = async (name: string) => {
+      const direct = (await scim(token, "GET", q(`userName eq "${name}"`))).data;
+      expect(reads(), name).toBeLessThanOrEqual(2);
+      // The same question put so that everyone is read for it, once each.
+      const read = (await scim(token, "GET", q(`userName eq "${name}" and userName pr`))).data;
+      expect(reads()).toBe(6);
+      expect(direct, name).toEqual(read);
+      return direct.Resources.map((r: { id: string }) => r.id);
+    };
+    expect(await found("MAYA@acme.test")).toEqual([maya]);
+    // The username a person was given is not their userName once the provider names them.
+    expect(await found("maya")).toEqual([]);
+    expect(await found("Member")).toHaveLength(1);
+    expect(await found("leonard")).toEqual([leo, joined.user.id]);
+    for (const name of ["leo@acme.test", "gone@acme.test", " member ", "nobody"])
+      expect(await found(name), name).toEqual([]);
   });
 });
 
