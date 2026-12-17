@@ -177,6 +177,8 @@ async function go(page: Page, hash: string) {
  */
 async function look(page: Page, name: string) {
   await page.evaluate(() => document.fonts.ready);
+  // A picture still being fetched is a box that says so, with no image in it yet.
+  await expect(page.getByText("loading…", { exact: true })).toHaveCount(0);
   await page.waitForFunction(() =>
     [...document.images].every((image) => image.complete && image.naturalWidth > 0),
   );
