@@ -104,6 +104,7 @@ import {
 import { SavedDownloads } from "./savedDownloads.js";
 import { contextMenuItems } from "./contextMenu.js";
 import { appMenuTemplate } from "./appMenu.js";
+import { devSwitches } from "./devSwitches.js";
 import { readerLocale, systemHourCycle } from "./regionalFormat.js";
 import { DOWNLOAD_PAGE, HOUR_MS, Updates, systemUpdates } from "./updates.js";
 import { WindowQuestions } from "./windowQuestions.js";
@@ -120,8 +121,12 @@ import {
 
 /** Set when the Release workflow built this copy (electron.vite.config.ts). */
 declare const __OWNBASE_RELEASE__: boolean | undefined;
+const isRelease = typeof __OWNBASE_RELEASE__ !== "undefined" && __OWNBASE_RELEASE__;
 
-const isDev = !!process.env.ELECTRON_RENDERER_URL;
+const { rendererUrl: devRendererUrl, fakeMedia } = devSwitches(process.env, {
+  packaged: app.isPackaged,
+  release: isRelease,
+});
 const appEnv = (name: string): string | undefined => process.env[`OWNBASE_${name}`];
 const isTest = appEnv("TEST") === "1";
 app.setName("OwnBase");
@@ -149,9 +154,8 @@ const unread = new UnreadIndicator(
   }),
 );
 /** The app's own page, as the main window loads it. */
-const rendererUrl = isDev
-  ? process.env.ELECTRON_RENDERER_URL!
-  : pathToFileURL(join(import.meta.dirname, "../renderer/index.html")).href;
+const rendererUrl =
+  devRendererUrl ?? pathToFileURL(join(import.meta.dirname, "../renderer/index.html")).href;
 const trustedRenderer = rendererUrlTrust(rendererUrl);
 /**
  * Tells the app's window something, and no other window (F09): what is
@@ -166,7 +170,6 @@ let quitReady = false;
 let quitTask: Promise<void> | null = null;
 
 /** The browser's fake microphone and camera stand in for real ones, for tests. */
-const fakeMedia = (isDev || isTest) && appEnv("TEST_MEDIA") === "1";
 if (fakeMedia) {
   app.commandLine.appendSwitch("remote-debugging-port", "9222");
   app.commandLine.appendSwitch("use-fake-device-for-media-stream");
@@ -233,7 +236,7 @@ app.on("open-url", (event, url) => {
   deliverDeepLink(url);
 });
 
-if (!isTest && isDev && process.platform === "win32") {
+if (!isTest && devRendererUrl && process.platform === "win32") {
   // In dev the executable is electron.exe, so the protocol must point at it
   // plus this project's entry, or Windows would launch a bare Electron.
   app.setAsDefaultProtocolClient(DEEP_LINK_PROTOCOL, process.execPath, [
@@ -575,8 +578,7 @@ const hosting = createHostingService({
  * .deb say one is out (systemUpdates in updates.ts).
  */
 const { mode: updateMode, feed: updateFeed } = ((): ReturnType<typeof systemUpdates> => {
-  const release = typeof __OWNBASE_RELEASE__ !== "undefined" && __OWNBASE_RELEASE__;
-  if (!app.isPackaged || !release || appEnv("RELEASE_GATE_REPORT") || isTest)
+  if (!app.isPackaged || !isRelease || appEnv("RELEASE_GATE_REPORT") || isTest)
     return { mode: "none", feed: null };
   return systemUpdates(process.platform, process.env);
 })();

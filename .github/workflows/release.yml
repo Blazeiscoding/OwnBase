@@ -10,8 +10,9 @@ name: Release
 # Published files are release assets, not Actions artifacts, so the checks'
 # artifact clean-up (ci.yml) cannot delete them; the artifacts carrying them
 # between these jobs are named release-*, which the clean-up leaves alone.
-# A pull request that changes the release itself runs everything but the
-# publishing, so the gates are proved before a real release depends on them.
+# A pull request that changes the release itself, or the desktop tests it runs
+# on what it built, runs everything but the publishing, so the gates are proved
+# before a real release depends on them.
 on:
   push:
     tags: ["v*"]
@@ -51,6 +52,7 @@ on:
       - ".github/actions/**"
       - "scripts/release-*"
       - "scripts/electron-cache-key.mjs"
+      - "tests/e2e/desktop.spec.ts"
 # Releases from main wait their turn rather than cancel one another: a run
 # stopped while publishing could leave a release with half its files. Of the
 # merges that pile up meanwhile, GitHub keeps only the newest waiting, so a

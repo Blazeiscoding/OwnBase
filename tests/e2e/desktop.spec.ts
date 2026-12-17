@@ -18,6 +18,13 @@ const PACKAGED =
       ? resolve("apps/desktop/release/linux-unpacked/ownbase")
       : resolve("apps/desktop/release/win-unpacked/OwnBase.exe");
 
+/**
+ * Chromium's fake microphone and camera, with OWNBASE_SYSTEM_MICROPHONE=0 so
+ * Windows' real ones stay out. Passed as arguments, not OWNBASE_TEST_MEDIA:
+ * the Release workflow runs these tests too, and a release ignores that.
+ */
+const FAKE_MEDIA = ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"];
+
 let launched: { app: ElectronApplication; data: string } | undefined;
 
 /** A call to the main process through the window's bridge, as the app's own page makes it. */
@@ -74,10 +81,11 @@ test("packaged Windows app boots with sandbox, hosts a workspace, serves the web
   const { ELECTRON_RUN_AS_NODE: _runAsNode, ...inherited } = process.env;
   const app = await electron.launch({
     executablePath: PACKAGED,
+    args: FAKE_MEDIA,
     env: {
       ...inherited,
       OWNBASE_TEST: "1",
-      OWNBASE_TEST_MEDIA: "1",
+      OWNBASE_SYSTEM_MICROPHONE: "0",
       OWNBASE_USER_DATA_DIR: data,
     },
   });
@@ -325,11 +333,11 @@ test("restarting offers to host the last workspace again instead of reconnecting
   const env = {
     ...inherited,
     OWNBASE_TEST: "1",
-    OWNBASE_TEST_MEDIA: "1",
+    OWNBASE_SYSTEM_MICROPHONE: "0",
     OWNBASE_USER_DATA_DIR: data,
   };
   const executablePath = PACKAGED;
-  let app = await electron.launch({ executablePath, env });
+  let app = await electron.launch({ executablePath, env, args: FAKE_MEDIA });
   const killTree = () => {
     const pid = app.process().pid;
     if (process.platform === "win32" && pid)
@@ -363,7 +371,7 @@ test("restarting offers to host the last workspace again instead of reconnecting
     await firstQuit;
 
     // Relaunch with the same profile: no reconnecting to a stopped server.
-    app = await electron.launch({ executablePath, env });
+    app = await electron.launch({ executablePath, env, args: FAKE_MEDIA });
     page = await app.firstWindow();
     await expect(page.getByText("Find your workspace", { exact: true })).toBeVisible();
     const resume = page.getByRole("region", { name: "Hosted on this computer" });
@@ -492,11 +500,12 @@ async function launchApp(prefix: string) {
   const env = {
     ...inherited,
     OWNBASE_TEST: "1",
-    OWNBASE_TEST_MEDIA: "1",
+    OWNBASE_SYSTEM_MICROPHONE: "0",
     OWNBASE_USER_DATA_DIR: data,
   };
   const app = await electron.launch({
     executablePath: PACKAGED,
+    args: FAKE_MEDIA,
     env,
     // On Linux, Playwright adds --no-sandbox unless told otherwise; the app
     // is tested as people start it, with Chromium's sandbox.
@@ -577,6 +586,7 @@ for (const closing of ["app quit", "tray quit", "stopped-hosting window close"] 
 
     app = await electron.launch({
       executablePath: PACKAGED,
+      args: FAKE_MEDIA,
       env: first.env,
     });
     launched = { app, data: first.data };
@@ -712,11 +722,11 @@ test("a workspace chosen to start with OwnBase starts when it opens, and at sign
   const env = {
     ...inherited,
     OWNBASE_TEST: "1",
-    OWNBASE_TEST_MEDIA: "1",
+    OWNBASE_SYSTEM_MICROPHONE: "0",
     OWNBASE_USER_DATA_DIR: data,
   };
   const executablePath = PACKAGED;
-  let app = await electron.launch({ executablePath, env });
+  let app = await electron.launch({ executablePath, env, args: FAKE_MEDIA });
   const killTree = () => {
     const pid = app.process().pid;
     if (process.platform === "win32" && pid)
@@ -842,13 +852,13 @@ test("a workspace chosen to start with OwnBase starts when it opens, and at sign
     await quitHosting(page);
 
     // Opened by the OS at sign-in: hosting starts, and no window opens.
-    app = await electron.launch({ executablePath, env, args: ["--hidden"] });
+    app = await electron.launch({ executablePath, env, args: ["--hidden", ...FAKE_MEDIA] });
     await expect.poll(() => named(hosted.port).catch(() => null)).toBe("Launch Test");
     expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(0);
     await quitHosting();
 
     // Opened by a person: the window opens, and hosting starts with it.
-    app = await electron.launch({ executablePath, env });
+    app = await electron.launch({ executablePath, env, args: FAKE_MEDIA });
     page = await app.firstWindow();
     await expect.poll(() => named(hosted.port).catch(() => null)).toBe("Launch Test");
     await expect(page.locator("textarea")).toBeVisible();

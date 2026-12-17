@@ -332,6 +332,17 @@
       "concepts": ["tray", "backup attention", "retry"]
     },
     {
+      "path": "apps/desktop/src/main/devSwitches.ts",
+      "plain": "Decides which developer and test settings the app listens to, so an installed OwnBase ignores them.",
+      "summary": "Reads the dev-page and fake-media environment switches, given whether the copy is packaged and whether it is a release.",
+      "details": [
+        "ELECTRON_RENDERER_URL, whose page index.ts trusts with the whole bridge, is honoured only when the app is not packaged.",
+        "OWNBASE_TEST_MEDIA, which turns on Chromium's fake devices and debugging port 9222, is ignored when __OWNBASE_RELEASE__ is set; other packaged builds keep it.",
+        "The Electron tests also run on release builds, so they pass Chromium's fake-device switches as launch arguments instead."
+      ],
+      "concepts": ["environment", "trusted renderer", "release build"]
+    },
+    {
       "path": "apps/desktop/src/main/releaseGate.ts",
       "plain": "Reports which version and settings folder the installed app really uses, so install and upgrade checks can trust it.",
       "summary": "Reports the actual launched app/profile to installation and upgrade validation.",
@@ -1016,6 +1027,15 @@
       "plain": "Confirms that messages waiting to send are saved correctly when changes arrive together.",
       "summary": "Checks native merge of pending-send additions/removals.",
       "details": ["Protects concurrent accepted work and envelope/tombstone semantics."],
+      "concepts": ["regression test", "desktop"]
+    },
+    {
+      "path": "apps/desktop/test/devSwitches.test.ts",
+      "plain": "Tests that an installed app ignores the developer and test settings.",
+      "summary": "Checks the dev page and fake media from source, in a packaged test build and in a release.",
+      "details": [
+        "With every variable set, only the unpackaged app takes the dev page, and a release takes neither."
+      ],
       "concepts": ["regression test", "desktop"]
     },
     {
