@@ -1288,20 +1288,29 @@
       "concepts": ["notify rule", "shared rule", "G09"]
     },
     {
+      "path": "packages/protocol/src/callRules.ts",
+      "plain": "The small rules both ends of a call share, including which side starts the call so both do not at once.",
+      "summary": "The kinds of ICE route, the least time between reactions, what counts as a reaction, and who sends the offer.",
+      "details": [
+        "shouldInitiateOffer uses user-ID ordering so two peers discovering each other do not both offer simultaneously.",
+        "It imports no zod, unlike huddle.ts, whose schemas these used to sit beside: joining the first call of a session loaded 92 kB of zod for them. scripts/check-web-bundle.mjs checks the built call code for it."
+      ],
+      "concepts": ["WebRTC", "offer tie-break", "bundle budget"]
+    },
+    {
       "path": "packages/protocol/src/huddle.ts",
-      "plain": "The shared rules for the messages that set up a huddle, including which side starts the call so both do not at once.",
-      "summary": "Describes peer-call signaling and deterministic offer ownership.",
+      "plain": "The shared shape of the messages that set up a huddle.",
+      "summary": "Describes peer-call signaling, call reports and ringing.",
       "details": [
         "Offer, answer, ICE and explicit camera/screen/muted/screenSound messages are plain serializable objects usable by both server and browser. They are zod schemas (huddleSignal, callReport) with the types derived from them, so the socket schema and the types cannot differ.",
         "screenSound is said, true or false, only by a client with a fourth slot for a share's sound, and tells the other side it may send there. A client from before that slot never says it, and is sent nothing on it, since it would take any fourth track for the person's microphone.",
         "view, in a media signal, says how tall its sender draws the camera and the share of the one it goes to, rounded to a few heights, and 0 for not drawn (E13b); that side then sends no bigger, or nothing. A server from before it strips the field, and the call is sized by its size alone.",
         "Explicit media flags distinguish an active camera from a silent negotiated slot; a receiver track's muted flag alone is not evidence that frames exist.",
-        "shouldInitiateOffer uses user-ID ordering so two peers discovering each other do not both offer simultaneously.",
         "HuddleState lists live participants. The protocol carries handshake/control state rather than audio or video bytes.",
-        "CallReport, CallCause, CandidateKind and CallLogEntry describe what a side saw of a connection and the server's call log, without addresses or SDP.",
+        "CallReport, CallCause and CallLogEntry describe what a side saw of a connection and the server's call log, without addresses or SDP.",
         "HuddleRing is a direct message's huddle ringing the people in it (E10): its caller, when it started and runs out, and who it still rings, who answered by joining and who declined."
       ],
-      "concepts": ["WebRTC", "offer tie-break", "media state"]
+      "concepts": ["WebRTC", "signaling", "media state"]
     },
     {
       "path": "packages/protocol/src/index.ts",
