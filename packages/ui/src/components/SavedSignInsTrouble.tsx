@@ -25,7 +25,7 @@ export function RestoreFailed(props: {
         </h1>
         <p role="alert" className="mt-3 text-sm leading-relaxed text-ink-dim">
           {props.desktop
-            ? "Unlock your computer's password store, or sign in to the computer account that saved them. Then press Try again. Your sign-ins are still on this device."
+            ? "Unlock your computer's password store, or sign in to the computer account that saved them. Then press Try again. If that does not help, restart OwnBase. Your sign-ins are still on this device."
             : "Your browser would not let OwnBase read what it saved. Nothing was deleted. Check that your browser lets this site store data, then press Try again."}
         </p>
         <div className="mt-7 flex flex-wrap justify-center gap-2">

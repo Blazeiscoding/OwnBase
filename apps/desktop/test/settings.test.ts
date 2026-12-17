@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SavedServer } from "@ownbase/client-core/savedSignIns";
 import type { CredentialProtector } from "../src/main/credentials.js";
+import { createProtector } from "../src/main/protector.js";
 import { createSettingsStorage } from "../src/main/settings.js";
+import { encrypt, fakeSafeStorage } from "./fakePasswordStore.js";
 
 /**
  * The desktop settings file and the saved sign-ins inside it, over a fake OS
@@ -28,14 +30,14 @@ function keyStore(key = 7): FakeKeyStore {
   const store: FakeKeyStore = {
     available: true,
     key,
-    isAvailable: () => store.available,
-    encryptString: (value: string) =>
+    isAvailable: async () => store.available,
+    encryptString: async (value: string) =>
       Buffer.from(Buffer.from(value, "utf8").map((byte) => byte ^ store.key)),
-    decryptString: (value: Buffer) => {
+    decryptString: async (value: Buffer) => {
       const text = Buffer.from(value.map((byte) => byte ^ store.key)).toString("utf8");
       // A different key yields bytes that are not the JSON that went in.
       if (!text.startsWith("[")) throw new Error("wrong key");
-      return text;
+      return { value: text, stale: false };
     },
   };
   return store;
@@ -92,7 +94,7 @@ describe("saved sign-ins in the settings file", () => {
     locked.available = false;
     const settings = createSettingsStorage(file, locked);
     await expect(settings.set("servers", [server])).rejects.toThrow(
-      "This computer's password store is locked or unavailable. Unlock it and try again.",
+      "This computer's password store is locked or unavailable. Unlock it and try again. If that does not help, restart OwnBase.",
     );
     expect(() => onDisk()).toThrow();
 
@@ -111,7 +113,7 @@ describe("saved sign-ins in the settings file", () => {
     // Another system account, or a reinstalled OS, has a different key.
     const elsewhere = createSettingsStorage(file, keyStore(9));
     await expect(elsewhere.get("servers")).rejects.toThrow(
-      "OwnBase could not unlock your saved sign-ins. Sign in to this computer with the account that saved them, then try again.",
+      "OwnBase could not unlock your saved sign-ins. Unlock this computer's password store, or sign in to this computer with the account that saved them, then restart OwnBase.",
     );
     await expect(elsewhere.set("servers", [{ ...server, token: "another" }])).rejects.toThrow(
       /could not unlock/,
@@ -155,6 +157,86 @@ describe("saved sign-ins in the settings file", () => {
       writeRaw({ servers: tampered });
       await expect(settings.get("servers")).rejects.toThrow(/invalid or use an unsupported format/);
     }
+  });
+});
+
+/**
+ * An earlier version saved these with Electron's older calls. On KDE only
+ * those can read them, and Electron 46 has them no more, so they are saved
+ * again while both are here.
+ */
+describe("sign-ins to be saved again", () => {
+  const OLDER = 9;
+  const protectedBy = (key: number) => ({
+    kind: "ownbase.saved-servers",
+    version: 1,
+    ciphertext: encrypt(JSON.stringify([server]), key).toString("base64"),
+  });
+  const over = (fake: ReturnType<typeof fakeSafeStorage>) =>
+    createSettingsStorage(file, createProtector(fake.storage, "linux"));
+
+  it("are saved with the newer calls the first time they are read, and need the older no more", async () => {
+    writeRaw({ theme: "light", servers: protectedBy(OLDER) });
+    const fake = fakeSafeStorage({ older: OLDER });
+    expect(await over(fake).get("servers")).toEqual([server]);
+    expect(JSON.parse(onDisk()).theme).toBe("light");
+    expect(await over(fake).get("servers")).toEqual([server]);
+    expect(fake.decryptString).toHaveBeenCalledOnce();
+    // Electron 46.
+    expect(await over(fakeSafeStorage({ older: null })).get("servers")).toEqual([server]);
+  });
+
+  it("can be replaced before anything has read them", async () => {
+    writeRaw({ servers: protectedBy(OLDER) });
+    const next = { ...server, token: "another" };
+    await over(fakeSafeStorage({ older: OLDER })).set("servers", [next]);
+    expect(await over(fakeSafeStorage({ older: null })).get("servers")).toEqual([next]);
+  });
+
+  it("are saved again when the password store has a better key for them", async () => {
+    writeRaw({ servers: protectedBy(5) });
+    expect(await over(fakeSafeStorage({ version: "v12" })).get("servers")).toEqual([server]);
+    expect(Buffer.from(JSON.parse(onDisk()).servers.ciphertext, "base64").toString()).toMatch(
+      /^v12/,
+    );
+  });
+
+  it.each([
+    // What Linux gives while no store answers: not protected.
+    ["nothing protects them", () => fakeSafeStorage({ older: OLDER, version: "v10" })],
+    [
+      "the file cannot be written",
+      () => (mkdirSync(`${file}.tmp`), fakeSafeStorage({ older: OLDER })),
+    ],
+  ])("are still given, and left as they were, when %s", async (_why, fake) => {
+    writeRaw({ servers: protectedBy(OLDER) });
+    const before = onDisk();
+    expect(await over(fake()).get("servers")).toEqual([server]);
+    expect(onDisk()).toBe(before);
+  });
+
+  it("never take the place of a change made while the password store is answering", async () => {
+    writeRaw({ count: 0, servers: protectedBy(OLDER) });
+    const fake = fakeSafeStorage({ older: OLDER });
+    // Each answer takes less time than the one before, so one not waited for comes too late.
+    let wait = 40;
+    const slow = fake.storage.encryptStringAsync;
+    fake.storage.encryptStringAsync = async (value) => {
+      await new Promise((done) => setTimeout(done, (wait /= 2)));
+      return slow(value);
+    };
+    const settings = over(fake);
+    const next = { ...server, token: "another" };
+    const count = () => settings.update("count", (now) => (now as number) + 1);
+    const [read] = await Promise.all([
+      settings.get("servers"),
+      count(),
+      settings.set("servers", [next]),
+      count(),
+    ]);
+    expect(read).toEqual([server]);
+    expect(await settings.get("servers")).toEqual([next]);
+    expect(await settings.get("count")).toBe(2);
   });
 });
 

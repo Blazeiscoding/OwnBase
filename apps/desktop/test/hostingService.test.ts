@@ -2,8 +2,11 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import type { CredentialProtector } from "../src/main/credentials.js";
 import { createHostingService, type FolderDialog } from "../src/main/hostingService.js";
+import { createProtector } from "../src/main/protector.js";
 import type { SettingsStorage } from "../src/main/settings.js";
+import { encrypt, fakeSafeStorage, openProtector } from "./fakePasswordStore.js";
 
 const serverPackage = vi.hoisted(() => ({ loaded: false }));
 vi.mock("@ownbase/server", async (original) => {
@@ -41,6 +44,7 @@ function service(
     background?: boolean;
     root?: string;
     settings?: SettingsStorage;
+    credentials?: CredentialProtector;
   } = {},
 ) {
   const root = options.root ?? mkdtempSync(join(tmpdir(), "ownbase-hosting-service-"));
@@ -48,11 +52,7 @@ function service(
   const onChange = vi.fn();
   const hosting = createHostingService({
     settings: options.settings ?? memorySettings(),
-    credentials: {
-      isAvailable: () => true,
-      encryptString: (value) => Buffer.from(value),
-      decryptString: (value) => value.toString(),
-    },
+    credentials: options.credentials ?? openProtector,
     dataRoot: join(root, "hosted"),
     cloudflaredFolder: join(root, "cloudflared"),
     webDistPath: join(root, "web"),
@@ -146,5 +146,70 @@ describe("the hosting service", () => {
       ["Restore", false],
       ["Back up here", true],
     ]);
+  });
+});
+
+/** The relay's secret as an earlier version saved it, which only Electron's older calls read on KDE. */
+describe("a call relay to be saved again", () => {
+  const relay = { kind: "cloudflare", keyId: "4c1b5e7f9a" };
+  const stored = {
+    kind: "ownbase.call-relay",
+    version: 1,
+    relay: "cloudflare",
+    keyId: "4c1b5e7f9a",
+    secret: encrypt("cf-turn-api-token", 9).toString("base64"),
+  };
+  const secretOf = async (settings: SettingsStorage) =>
+    ((await settings.get("callRelay")) as typeof stored).secret;
+
+  it("is, at launch, though nothing hosts or asks about it", async () => {
+    const settings = memorySettings();
+    await settings.set("callRelay", stored);
+    const { hosting } = service({
+      settings,
+      credentials: createProtector(fakeSafeStorage().storage, "linux"),
+    });
+    await hosting.renewRelay();
+    expect(await secretOf(settings)).toBe(encrypt("cf-turn-api-token", 5).toString("base64"));
+
+    // Where only the newer calls are left.
+    const { hosting: next } = service({
+      settings,
+      credentials: createProtector(fakeSafeStorage({ older: null }).storage, "linux"),
+    });
+    expect(await next.handlers["hosting:relay:get"](event)).toEqual(relay);
+  });
+
+  it("asks the password store nothing where there is no relay", async () => {
+    const isAvailable = vi.fn(async () => true);
+    const { hosting } = service({ credentials: { ...openProtector, isAvailable } });
+    await hosting.renewRelay();
+    expect(isAvailable).not.toHaveBeenCalled();
+  });
+
+  it("still works, and stays as it was, when it cannot be", async () => {
+    const settings = memorySettings();
+    await settings.set("callRelay", stored);
+    const { hosting } = service({
+      settings,
+      credentials: createProtector(fakeSafeStorage({ version: "v10" }).storage, "linux"),
+    });
+    expect(await hosting.handlers["hosting:relay:get"](event)).toEqual(relay);
+    expect(await settings.get("callRelay")).toEqual(stored);
+  });
+
+  it("leaves one saved in Manage hosting meanwhile alone", async () => {
+    const settings = memorySettings();
+    await settings.set("callRelay", stored);
+    const { storage } = fakeSafeStorage();
+    const encryptNow = storage.encryptStringAsync;
+    const chosen = { ...stored, keyId: "another" };
+    storage.encryptStringAsync = async (value) => {
+      await settings.set("callRelay", chosen);
+      return encryptNow(value);
+    };
+    const { hosting } = service({ settings, credentials: createProtector(storage, "linux") });
+    await hosting.renewRelay();
+    expect(await settings.get("callRelay")).toEqual(chosen);
   });
 });

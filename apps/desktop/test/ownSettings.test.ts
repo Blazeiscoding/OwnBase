@@ -2,14 +2,8 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { CredentialProtector } from "../src/main/credentials.js";
 import { createSettingsStorage, ownSettings } from "../src/main/settings.js";
-
-const protector: CredentialProtector = {
-  isAvailable: () => true,
-  encryptString: (value) => Buffer.from(value),
-  decryptString: (value) => value.toString(),
-};
+import { openProtector } from "./fakePasswordStore.js";
 
 /** The page's settings file and the main process's own, as an installed app keeps them. */
 function files(page: Record<string, unknown>) {
@@ -17,12 +11,12 @@ function files(page: Record<string, unknown>) {
   const pagePath = join(dir, "settings.json");
   const ownPath = join(dir, "app-settings.json");
   writeFileSync(pagePath, JSON.stringify(page));
-  const pageSettings = createSettingsStorage(pagePath, protector);
+  const pageSettings = createSettingsStorage(pagePath, openProtector);
   const read = (path: string) => JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
   return {
     page: pageSettings,
     own: () =>
-      ownSettings(createSettingsStorage(ownPath, protector), pageSettings, [
+      ownSettings(createSettingsStorage(ownPath, openProtector), pageSettings, [
         "hostedWorkspaces",
         "publicAddress",
       ]),
@@ -63,8 +57,8 @@ describe("the main process's own settings", () => {
     const pagePath = join(dir, "settings.json");
     writeFileSync(pagePath, "{ damaged");
     const own = ownSettings(
-      createSettingsStorage(join(dir, "app-settings.json"), protector),
-      createSettingsStorage(pagePath, protector),
+      createSettingsStorage(join(dir, "app-settings.json"), openProtector),
+      createSettingsStorage(pagePath, openProtector),
       ["publicAddress"],
     );
     // A plain read answers null, as every settings read does when its file

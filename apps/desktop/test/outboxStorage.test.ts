@@ -7,21 +7,15 @@ import {
   unwrapStoredOutbox,
   type StoredOutboxEntry,
 } from "@ownbase/client-core/outbox";
-import type { CredentialProtector } from "../src/main/credentials.js";
 import { mergeOutboxSetting } from "../src/main/outboxStorage.js";
 import { createSettingsStorage, type SettingsStorage } from "../src/main/settings.js";
+import { openProtector } from "./fakePasswordStore.js";
 
 /**
  * The outbox every window on one account shares, stored in the settings file.
  * A window's changes are merged in the main process, one at a time, so no
  * window can write over a send another has just stored.
  */
-const keys: CredentialProtector = {
-  isAvailable: () => true,
-  encryptString: (value) => Buffer.from(value, "utf8"),
-  decryptString: (value) => value.toString("utf8"),
-};
-
 const KEY = "local:v1:W1:U1:outbox";
 
 function entry(nonce: string, rev: number): StoredOutboxEntry {
@@ -42,7 +36,7 @@ let settings: SettingsStorage;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "ownbase-outbox-"));
-  settings = createSettingsStorage(join(dir, "settings.json"), keys);
+  settings = createSettingsStorage(join(dir, "settings.json"), openProtector);
 });
 
 afterEach(() => rmSync(dir, { recursive: true, force: true }));

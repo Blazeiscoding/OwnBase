@@ -20,29 +20,31 @@ const custom: CallRelay = {
 /** A key store whose "encryption" is reversible only with the same key. */
 function keyStore(key = 7, available = true): CredentialProtector {
   return {
-    isAvailable: () => available,
-    encryptString: (value) =>
+    isAvailable: async () => available,
+    encryptString: async (value) =>
       Buffer.from([key, ...Buffer.from(value, "utf8").map((byte) => byte ^ key)]),
-    decryptString: (value) => {
+    decryptString: async (value) => {
       if (value[0] !== key) throw new Error("wrong key");
-      return Buffer.from(value.subarray(1).map((byte) => byte ^ key)).toString("utf8");
+      const text = Buffer.from(value.subarray(1).map((byte) => byte ^ key)).toString("utf8");
+      return { value: text, stale: false };
     },
   };
 }
 
 describe("keeping the relay", () => {
-  it("keeps the secret encrypted and reads back the same relay", () => {
+  it("keeps the secret encrypted and reads back the same relay", async () => {
     for (const relay of [cloudflare, custom]) {
-      const stored = encodeRelay(relay, keyStore());
+      const stored = await encodeRelay(relay, keyStore());
       expect(JSON.stringify(stored)).not.toContain(
         relay.kind === "cloudflare" ? relay.apiToken : relay.credential,
       );
-      expect(decodeRelay(JSON.parse(JSON.stringify(stored)), keyStore())).toEqual(relay);
+      const read = await decodeRelay(JSON.parse(JSON.stringify(stored)), keyStore());
+      expect(read).toEqual({ relay, stale: false });
     }
   });
 
-  it("refuses to keep a secret without the OS key store, rather than in plain text", () => {
-    expect(() => encodeRelay(cloudflare, keyStore(7, false))).toThrow(
+  it("refuses to keep a secret without the OS key store, rather than in plain text", async () => {
+    await expect(encodeRelay(cloudflare, keyStore(7, false))).rejects.toThrow(
       /password store is locked or unavailable/,
     );
   });

@@ -2521,9 +2521,10 @@ desktop settings file can be retried without restarting the app.
 OwnBase encrypts the desktop app's saved sign-ins using Electron's
 [OS-backed safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage).
 Windows uses the current OS account's protection; macOS uses Keychain and Linux
-needs a Secret Service such as GNOME Keyring or KWallet. Linux's `basic_text`
-fallback is refused: without a secret store, a sign-in works but is not saved,
-the app says so, and the next start asks you to sign in again. On
+needs a Secret Service such as GNOME Keyring or KWallet. Without one, or when it
+does not answer, Linux would use a key anyone can look up, and OwnBase refuses
+that: a sign-in works but is not saved, the app says so, and the next start asks
+you to sign in again. On
 macOS, consistent application signing is needed for reliable Keychain behavior
 across updates. The alpha's Mac app is signed ad hoc, and each build's signature
 differs, so after an update macOS may ask for your password before OwnBase can
@@ -2535,7 +2536,13 @@ write. The original remains intact if encryption or replacement fails; it is
 still plaintext until migration succeeds. New credentials are never saved with
 a plaintext fallback. A failed save leaves the current session usable and shows
 Retry saving. Unlock the system key store and retry before closing if you want
-the new sign-in remembered.
+the new sign-in remembered. OwnBase asks the store for its key once each time it
+runs, so if that does not help, restart OwnBase and sign in again.
+
+Earlier versions used an older part of safeStorage, which on KDE keeps its key
+in another KWallet entry. OwnBase reads those sign-ins, and a saved call relay's
+secret, as it starts and saves them again the new way. If saving again fails, it
+leaves them as they were and tries at the next start.
 
 If saved sign-ins cannot be unlocked, the app offers Retry or a confirmed Forget
 saved sign-ins action. Forgetting removes only the saved sign-ins, so you can

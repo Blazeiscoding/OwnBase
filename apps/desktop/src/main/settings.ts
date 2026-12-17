@@ -132,12 +132,14 @@ export function createSettingsStorage(
   }
 
   /** Never copy legacy plaintext tokens to a newly written settings file. */
-  function protectExisting(settings: Record<string, unknown>): Record<string, unknown> {
+  async function protectExisting(
+    settings: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> {
     if (!Object.hasOwn(settings, SAVED_SIGN_INS_KEY)) return settings;
     if (Array.isArray(settings[SAVED_SIGN_INS_KEY])) {
       return {
         ...settings,
-        [SAVED_SIGN_INS_KEY]: encodeSavedServers(settings[SAVED_SIGN_INS_KEY], protector),
+        [SAVED_SIGN_INS_KEY]: await encodeSavedServers(settings[SAVED_SIGN_INS_KEY], protector),
       };
     }
     validateProtectedServers(settings[SAVED_SIGN_INS_KEY]);
@@ -160,13 +162,23 @@ export function createSettingsStorage(
           if (!Object.hasOwn(settings, key)) return options?.distinguishMissing ? undefined : null;
           if (key !== SAVED_SIGN_INS_KEY)
             return options?.distinguishMissing ? settings[key] : (settings[key] ?? null);
-          const servers = decodeSavedServers(settings[SAVED_SIGN_INS_KEY], protector);
+          const { servers, stale } = await decodeSavedServers(
+            settings[SAVED_SIGN_INS_KEY],
+            protector,
+          );
           if (
             Array.isArray(settings[SAVED_SIGN_INS_KEY]) &&
             settings[SAVED_SIGN_INS_KEY].length > 0
           ) {
             // Only release the decrypted credentials after migration has succeeded.
-            await write(protectExisting(settings));
+            await write(await protectExisting(settings));
+          } else if (stale) {
+            try {
+              const renewed = await encodeSavedServers(servers, protector);
+              await write({ ...settings, [SAVED_SIGN_INS_KEY]: renewed });
+            } catch {
+              // They are protected where they are and read for now: the next read tries again.
+            }
           }
           return servers;
         } catch (error) {
@@ -184,10 +196,11 @@ export function createSettingsStorage(
           // The renderer must never turn a failed restore into an automatic empty save.
           const forgetting = Array.isArray(value) && value.length === 0;
           if (!forgetting && Object.hasOwn(settings, SAVED_SIGN_INS_KEY))
-            decodeSavedServers(settings[SAVED_SIGN_INS_KEY], protector);
-          await write({ ...settings, [SAVED_SIGN_INS_KEY]: encodeSavedServers(value, protector) });
+            await decodeSavedServers(settings[SAVED_SIGN_INS_KEY], protector);
+          const encoded = await encodeSavedServers(value, protector);
+          await write({ ...settings, [SAVED_SIGN_INS_KEY]: encoded });
         } else {
-          await write({ ...protectExisting(settings), [key]: value });
+          await write({ ...(await protectExisting(settings)), [key]: value });
         }
       });
     },
@@ -197,7 +210,7 @@ export function createSettingsStorage(
           throw new Error("Invalid settings key.");
         const settings = await read();
         const value = change(Object.hasOwn(settings, key) ? settings[key] : null);
-        await write({ ...protectExisting(settings), [key]: value });
+        await write({ ...(await protectExisting(settings)), [key]: value });
         return value;
       });
     },

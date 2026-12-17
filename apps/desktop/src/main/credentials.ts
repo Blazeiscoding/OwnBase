@@ -1,10 +1,12 @@
 import { parseSavedServers, type SavedServer } from "@ownbase/client-core/savedSignIns";
 
-/** Electron's safeStorage adapter is supplied by the main process after app readiness. */
+/** The system's password store (protector.ts), usable once the app is ready. */
 export interface CredentialProtector {
-  isAvailable(): boolean;
-  encryptString(value: string): Buffer;
-  decryptString(value: Buffer): string;
+  isAvailable(): Promise<boolean>;
+  /** Resolves only to what reads back as `value`, so it may replace an older copy. */
+  encryptString(value: string): Promise<Buffer>;
+  /** `stale` asks for the value to be encrypted and saved again, while it can still be read. */
+  decryptString(value: Buffer): Promise<{ value: string; stale: boolean }>;
 }
 
 export interface ProtectedServers {
@@ -39,32 +41,36 @@ export function validateProtectedServers(value: unknown): ProtectedServers {
 }
 
 /** Refuses, with `refusal`, while the system's password store cannot protect a secret. */
-export function requireProtection(protector: CredentialProtector, refusal: string): void {
+export async function requireProtection(
+  protector: CredentialProtector,
+  refusal: string,
+): Promise<void> {
   let available = false;
   try {
-    available = protector.isAvailable();
+    available = await protector.isAvailable();
   } catch {
     // A locked or missing OS key store must not enable a plaintext fallback.
   }
   if (!available) throw new Error(refusal);
 }
 
+// The store is asked for its key once per run, so unlocking it may not be enough.
 const STORE_LOCKED =
-  "This computer's password store is locked or unavailable. Unlock it and try again.";
+  "This computer's password store is locked or unavailable. Unlock it and try again. If that does not help, restart OwnBase.";
 
-export function encodeSavedServers(
+export async function encodeSavedServers(
   value: unknown,
   protector: CredentialProtector,
-): ProtectedServers | [] {
+): Promise<ProtectedServers | []> {
   const servers = savedServers(value);
   if (servers.length === 0) return [];
-  requireProtection(protector, STORE_LOCKED);
+  await requireProtection(protector, STORE_LOCKED);
   let ciphertext: Buffer;
   try {
-    ciphertext = protector.encryptString(JSON.stringify(servers));
+    ciphertext = await protector.encryptString(JSON.stringify(servers));
   } catch {
     throw new Error(
-      "OwnBase could not protect your saved sign-ins. Unlock this computer's password store and try again.",
+      "OwnBase could not protect your saved sign-ins. Unlock this computer's password store and try again. If that does not help, restart OwnBase.",
     );
   }
   if (!Buffer.isBuffer(ciphertext) || ciphertext.length === 0)
@@ -76,18 +82,27 @@ export function encodeSavedServers(
   };
 }
 
-/** Legacy arrays are accepted here; the settings layer migrates them before returning them. */
-export function decodeSavedServers(value: unknown, protector: CredentialProtector): SavedServer[] {
-  if (Array.isArray(value)) return savedServers(value);
+/**
+ * Legacy arrays are accepted here; the settings layer migrates them before
+ * returning them. `stale` sign-ins are to be saved again.
+ */
+export async function decodeSavedServers(
+  value: unknown,
+  protector: CredentialProtector,
+): Promise<{ servers: SavedServer[]; stale: boolean }> {
+  if (Array.isArray(value)) return { servers: savedServers(value), stale: false };
   const envelope = validateProtectedServers(value);
-  requireProtection(protector, STORE_LOCKED);
+  await requireProtection(protector, STORE_LOCKED);
   let decrypted: unknown;
+  let stale: boolean;
   try {
-    decrypted = JSON.parse(protector.decryptString(Buffer.from(envelope.ciphertext, "base64")));
+    const read = await protector.decryptString(Buffer.from(envelope.ciphertext, "base64"));
+    decrypted = JSON.parse(read.value);
+    stale = read.stale;
   } catch {
     throw new Error(
-      "OwnBase could not unlock your saved sign-ins. Sign in to this computer with the account that saved them, then try again.",
+      "OwnBase could not unlock your saved sign-ins. Unlock this computer's password store, or sign in to this computer with the account that saved them, then restart OwnBase.",
     );
   }
-  return savedServers(decrypted);
+  return { servers: savedServers(decrypted), stale };
 }
