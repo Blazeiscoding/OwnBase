@@ -4,7 +4,6 @@ import Fastify, { type FastifyInstance } from "fastify";
 import cors from "@fastify/cors";
 import fastifyStatic from "@fastify/static";
 import multipart from "@fastify/multipart";
-import { ulid } from "../ids.js";
 import { LOGGER_OPTIONS } from "../redact.js";
 import { SECURITY_HEADERS } from "../securityHeaders.js";
 import { isMissingAsset, webCacheControl } from "../webClient.js";
@@ -66,6 +65,8 @@ export interface Http {
 
 /** The HTTP server, with everything every route shares and none of the routes. */
 export async function createHttp(opts: HttpOptions): Promise<Http> {
+  const started = Date.now().toString(36);
+  let requests = 0;
   const timeouts = { ...HTTP_TIMEOUTS, ...opts.timeouts };
   const app = Fastify({
     requestTimeout: timeouts.requestMs,
@@ -83,7 +84,7 @@ export async function createHttp(opts: HttpOptions): Promise<Http> {
       : false,
     // Fastify's own ids count up from 1 at every start, so one quoted from an
     // answer could name a request in each run of the server.
-    genReqId: () => ulid(),
+    genReqId: () => `${started}-${(requests += 1)}`,
     forceCloseConnections: true,
   });
 
