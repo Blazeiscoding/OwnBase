@@ -1,13 +1,5 @@
 import { randomBytes, X509Certificate } from "node:crypto";
-import {
-  generateServiceProviderMetadata,
-  SAML,
-  SamlStatusError,
-  ValidateInResponseTo,
-  type CacheItem,
-  type CacheProvider,
-  type Profile,
-} from "@node-saml/node-saml";
+import type { CacheItem, CacheProvider, Profile } from "@node-saml/node-saml";
 import type { SettingsPanel, SignInMethod } from "@ownbase/protocol";
 import type { ExtensionContext } from "@ownbase/server/extensions";
 import { HttpError } from "@ownbase/server/httpError";
@@ -50,6 +42,12 @@ import {
  * another site brings no SameSite=Lax cookie. So it is checked on arrival, then
  * finished by a GET in the browser that began, which does bring it.
  */
+
+/**
+ * node-saml with its XML and signature libraries, loaded at the first SAML
+ * request: every server starts with this file, and few use SAML.
+ */
+const nodeSaml = () => import("@node-saml/node-saml");
 
 /** Who signs people in, as the owner set it up. */
 export interface SamlSettings extends LinkSettings {
@@ -192,9 +190,9 @@ export function claimsOf(profile: Profile, issuer: string): Claims {
 }
 
 /** What went wrong, for the person signing in, from node-saml's refusal. */
-export function reasonFor(error: unknown): string {
+export async function reasonFor(error: unknown): Promise<string> {
   if (error instanceof SamlRefusal) return error.message;
-  if (error instanceof SamlStatusError)
+  if (error instanceof (await nodeSaml()).SamlStatusError)
     return "The sign-in service did not sign you in. Try again, or ask the workspace's owner.";
   const message = error instanceof Error ? error.message : "";
   if (/has already been received/.test(message))
@@ -295,8 +293,9 @@ export function samlSignOn(opts: {
   const entityId = () => `${base()}/api/saml/metadata`;
   const acsUrl = () => `${base()}/api/saml/acs`;
 
-  const samlFor = (s: SamlSettings, requestId?: string) =>
-    new SAML({
+  const samlFor = async (s: SamlSettings, requestId?: string) => {
+    const { SAML, ValidateInResponseTo } = await nodeSaml();
+    return new SAML({
       entryPoint: s.signInUrl,
       issuer: entityId(),
       callbackUrl: acsUrl(),
@@ -320,6 +319,7 @@ export function samlSignOn(opts: {
       disableRequestedAuthnContext: true,
       ...(requestId ? { generateUniqueId: () => requestId } : {}),
     });
+  };
 
   function register(given: ExtensionContext) {
     context = given;
@@ -335,7 +335,7 @@ export function samlSignOn(opts: {
       // The free edition shows no trace of it.
       if (!base() || (!opts.licensed() && !configured(settings())))
         return reply.code(404).header("content-type", "text/plain").send("Not found");
-      const xml = generateServiceProviderMetadata({
+      const xml = (await nodeSaml()).generateServiceProviderMetadata({
         issuer: entityId(),
         callbackUrl: acsUrl(),
         wantAssertionsSigned: true,
@@ -365,7 +365,7 @@ export function samlSignOn(opts: {
       // An xs:ID, which must not start with a digit.
       const requestId = `_${randomBytes(20).toString("hex")}`;
       const state = flow.open(reply, begun, { requestId, issuer: s.issuer });
-      return redirect(reply, await samlFor(s, requestId).getAuthorizeUrlAsync(state, {}));
+      return redirect(reply, await (await samlFor(s, requestId)).getAuthorizeUrlAsync(state, {}));
     });
 
     route(eeEndpoints.samlAcs, async ({ req, reply, body }) => {
@@ -389,7 +389,8 @@ export function samlSignOn(opts: {
           throw new SamlRefusal(
             "Single sign-on was set up again while you were signing in. Start again.",
           );
-        const { profile } = await samlFor(s).validatePostResponseAsync({
+        const saml = await samlFor(s);
+        const { profile } = await saml.validatePostResponseAsync({
           SAMLResponse: body.SAMLResponse,
         });
         if (!profile) throw new SamlRefusal("The sign-in service did not sign you in.");
@@ -400,7 +401,7 @@ export function samlSignOn(opts: {
           );
         claims = claimsOf(profile, s.issuer);
       } catch (error) {
-        const reason = reasonFor(error);
+        const reason = await reasonFor(error);
         given.log.warn(
           { why: error instanceof Error ? error.message.slice(0, 300) : "unknown" },
           `SAML sign-in refused: ${reason}`,

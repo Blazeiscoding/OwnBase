@@ -1,14 +1,16 @@
 // Fails when the script every visit to the client downloads grows past 750 kB,
 // or its stylesheets past 150 kB, so an addition that crosses either is a
-// decision rather than a warning scrolled past in a build log. Anything opened now and then belongs in a chunk of its
-// own, loaded on first use.
+// decision rather than a warning scrolled past in a build log. Anything opened
+// now and then belongs in a chunk of its own, loaded on first use. Also fails
+// when joining a call would load zod, which no part of a call in the client uses.
 //
 //   node scripts/check-web-bundle.mjs [built client directory...]
 //
 // Defaults to the browser client; the desktop app's renderer is
 // apps/desktop/out/renderer once it has been built.
-import { readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { basename, join } from "node:path";
+import { staticImports } from "./static-imports.mjs";
 
 /**
  * Bytes. Vite's 500 kB warning size left no room for features by October 2026,
@@ -26,6 +28,15 @@ const ENTRY_LIMIT = 750_000;
  * second copy of the Tailwind base.
  */
 const CSS_LIMIT = 150_000;
+
+/**
+ * In the call code (client-core's huddle.ts) and nowhere else in the client:
+ * it swaps a connection's track for another. A minifier keeps the name, as it
+ * is the browser's.
+ */
+const CALL_CODE = /\.replaceTrack\(/;
+/** The property zod keeps on every schema it builds, so only its own code names it. */
+const ZOD = /\b_zod\b/;
 
 const dirs = process.argv.slice(2);
 if (dirs.length === 0) dirs.push("apps/web/dist");
@@ -68,6 +79,26 @@ for (const dir of dirs) {
     failed = true;
   } else {
     console.log(cssLine);
+  }
+
+  const assets = join(dir, "assets");
+  const holding = (files, pattern) =>
+    files.filter((file) => pattern.test(readFileSync(file, "utf8")));
+  const scripts = readdirSync(assets)
+    .filter((file) => file.endsWith(".js"))
+    .map((file) => join(assets, file));
+  const calls = holding(scripts, CALL_CODE);
+  if (calls.length === 0 || holding(scripts, ZOD).length === 0) {
+    console.error(`${dir}: no chunk looks like the call code or zod, so this cannot compare them`);
+    failed = true;
+  }
+  for (const call of calls) {
+    const zod = holding(staticImports(call).files, ZOD);
+    if (zod.length === 0) continue;
+    console.error(
+      `Joining a call loads zod: ${basename(call)} imports ${zod.map((file) => basename(file)).join(", ")}. Import what it needs from a file with no schemas, as packages/protocol/src/callRules.ts is.`,
+    );
+    failed = true;
   }
 }
 if (failed) process.exit(1);

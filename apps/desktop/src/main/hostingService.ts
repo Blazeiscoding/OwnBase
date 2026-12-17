@@ -2,14 +2,8 @@ import { existsSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { DEFAULT_PORT } from "@ownbase/protocol";
 import type { HostingStatus } from "@ownbase/protocol/desktop";
-import {
-  cloudflareIceServers,
-  createWorkspaceServer,
-  isTurn,
-  RelayError,
-  type CallRelay,
-  type WorkspaceServer,
-} from "@ownbase/server";
+import type { createWorkspaceServer, WorkspaceServer } from "@ownbase/server";
+import { cloudflareIceServers, isTurn, RelayError, type CallRelay } from "@ownbase/server/relay";
 import {
   readStoppedIcon,
   readStoppedIconVersion,
@@ -111,6 +105,15 @@ export interface HostingServiceOptions {
   serverLog?(): NodeJS.WritableStream;
 }
 
+/**
+ * The server with Fastify and the rest of what it runs on, loaded when the
+ * first workspace starts: the window opens without it, and someone who never
+ * hosts never loads it. Any other value imported from "@ownbase/server" here
+ * would bring it all back to every launch (scripts/check-desktop-main.mjs).
+ */
+const startServer: typeof createWorkspaceServer = async (options) =>
+  (await import("@ownbase/server")).createWorkspaceServer(options);
+
 /** This computer's own IPv4 addresses with `port`, as teammates on its network reach it. */
 export function lanUrls(port: number): string[] {
   const out: string[] = [];
@@ -206,7 +209,7 @@ export function createHostingService(options: HostingServiceOptions) {
     onChange: () => options.onChange(),
     startServer: (request) =>
       startHostedServer(request, {
-        createServer: options.createServer ?? createWorkspaceServer,
+        createServer: options.createServer ?? startServer,
         webDistPath: options.webDistPath,
         savedRelay,
         relayServers,

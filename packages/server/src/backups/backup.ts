@@ -17,7 +17,7 @@ import {
 import { existsSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { z } from "zod";
+import * as z from "zod";
 import { SCHEMA_VERSION } from "../db.js";
 import {
   holdFolder,

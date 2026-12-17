@@ -5,7 +5,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
-import { z } from "zod";
+import * as z from "zod";
 import { endpoints, pageLink, workspaceNameSchema, type ServerInfo } from "@ownbase/protocol";
 import { LICENSE_ENV } from "@ownbase/ee/licenseEnv";
 import { CLOUD_ENV, envName, FLAGS, serverArgs } from "@ownbase/server/cliFlags";

@@ -67,6 +67,20 @@ export default defineConfig(
         "error",
         { considerDefaultExhaustiveForUnions: true },
       ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "ImportDeclaration[source.value='zod'] > :matches(ImportSpecifier[imported.name='z'], ImportDefaultSpecifier)",
+          message:
+            'Write import * as z from "zod". Its own z holds all of zod, so the single-file server would carry it in 64 languages (370 kB).',
+        },
+        {
+          selector: "ImportDeclaration[source.value='@node-saml/node-saml'][importKind='value']",
+          message:
+            "Import only types from node-saml here and load it with import() where it is used, or every server loads it as it starts.",
+        },
+      ],
     },
   },
   {

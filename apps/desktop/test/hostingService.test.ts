@@ -5,6 +5,21 @@ import { describe, expect, it, vi } from "vitest";
 import { createHostingService, type FolderDialog } from "../src/main/hostingService.js";
 import type { SettingsStorage } from "../src/main/settings.js";
 
+const serverPackage = vi.hoisted(() => ({ loaded: false }));
+vi.mock("@ownbase/server", async (original) => {
+  serverPackage.loaded = true;
+  const real = await original<typeof import("@ownbase/server")>();
+  return {
+    ...real,
+    // Never announced on the network of whoever runs the tests.
+    createWorkspaceServer: ((options) =>
+      real.createWorkspaceServer({
+        ...options,
+        mdns: false,
+      })) satisfies typeof real.createWorkspaceServer,
+  };
+});
+
 function memorySettings(): SettingsStorage {
   const values = new Map<string, unknown>();
   return {
@@ -20,12 +35,19 @@ function memorySettings(): SettingsStorage {
   };
 }
 
-function service(options: { chosen?: string | null; background?: boolean } = {}) {
-  const root = mkdtempSync(join(tmpdir(), "ownbase-hosting-service-"));
+function service(
+  options: {
+    chosen?: string | null;
+    background?: boolean;
+    root?: string;
+    settings?: SettingsStorage;
+  } = {},
+) {
+  const root = options.root ?? mkdtempSync(join(tmpdir(), "ownbase-hosting-service-"));
   const dialogs: FolderDialog[] = [];
   const onChange = vi.fn();
   const hosting = createHostingService({
-    settings: memorySettings(),
+    settings: options.settings ?? memorySettings(),
     credentials: {
       isAvailable: () => true,
       encryptString: (value) => Buffer.from(value),
@@ -62,6 +84,25 @@ describe("the hosting service", () => {
       backgroundAvailable: false,
       tunnelAvailable: false,
     });
+  });
+
+  it("loads the server only when hosting starts, the workspace chosen to start with OwnBase included", async () => {
+    const root = mkdtempSync(join(tmpdir(), "ownbase-hosting-service-"));
+    const settings = memorySettings();
+    const { hosting: first } = service({ root, settings });
+    await first.handlers["hosting:list"](event);
+    expect(serverPackage.loaded).toBe(false);
+
+    await first.handlers["hosting:start"](event, { workspaceName: "Rocket Team", port: 0 });
+    const { folder } = (await first.list()).workspaces[0]!;
+    await first.handlers["hosting:setStartOnLaunch"](event, folder);
+    await first.shutdown();
+
+    // The next launch.
+    const { hosting: next } = service({ root, settings });
+    await next.startForLaunch();
+    expect(next.status()).toMatchObject({ running: true, workspaceName: "Rocket Team" });
+    await next.shutdown();
   });
 
   it("while OwnBase quits, answers only what reads or stops, and refuses the rest", async () => {

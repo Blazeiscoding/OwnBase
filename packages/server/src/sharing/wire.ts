@@ -8,7 +8,7 @@ import {
   gifChoice,
   voiceNoteField,
 } from "@ownbase/protocol";
-import { z } from "zod";
+import * as z from "zod";
 
 /**
  * What two servers sharing a channel send each other (K32). Everything here

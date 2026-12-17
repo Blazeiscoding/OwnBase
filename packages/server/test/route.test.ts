@@ -1,7 +1,7 @@
 import { Writable } from "node:stream";
 import Fastify, { type FastifyInstance } from "fastify";
 import { afterEach, describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { endpoint, json, type Role, type User } from "@ownbase/protocol";
 import { createHttp } from "../src/core/http.js";
 import { createRouter } from "../src/route.js";
