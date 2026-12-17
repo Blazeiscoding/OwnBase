@@ -24,6 +24,7 @@ import {
 } from "./config.js";
 import { BackgroundWork } from "./core/background.js";
 import { createCommits } from "./core/commit.js";
+import { Confirmations } from "./core/confirmations.js";
 import { rationWith, type ServerContext } from "./core/context.js";
 import { createHttp } from "./core/http.js";
 import { Lifecycle } from "./core/lifecycle.js";
@@ -312,6 +313,7 @@ async function startWorkspaceServer(
   );
   lifecycle.hourly(() => background.maintain("events", () => pruneEventsTo(store.eventsCutoff())));
 
+  const confirmations = new Confirmations();
   const {
     route,
     signedIn: requireUser,
@@ -321,6 +323,7 @@ async function startWorkspaceServer(
     log: app.log,
     sessionUser: (tokenHash) => store.accounts.getSessionUser(tokenHash),
     mustChangePassword: (userId) => store.accounts.mustChangePassword(userId),
+    confirmedLately: (tokenHash) => confirmations.holds(tokenHash),
     appForToken: (tokenHash) => store.apps.forToken(tokenHash),
     appForAppLevelToken: (tokenHash) => store.apps.forAppLevelToken(tokenHash),
   });
@@ -336,6 +339,7 @@ async function startWorkspaceServer(
     route,
     requireUser,
     ticketFor,
+    confirmations,
     ration,
     limiter,
     recordEvent,

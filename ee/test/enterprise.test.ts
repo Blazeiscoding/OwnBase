@@ -6,9 +6,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
-import { PROTOCOL_VERSION, type ServerToClient, type User } from "@ownbase/protocol";
+import { PROTOCOL_VERSION, type Endpoint, type ServerToClient, type User } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { enterprise, type Enterprise } from "../src/enterprise.js";
+import {
+  complianceEndpoints,
+  eeEndpoints,
+  samlEndpoints,
+  scimEndpoints,
+} from "../src/endpoints.js";
 import { LICENSE_PREFIX, type LicenseClaims } from "../src/license.js";
 
 /**
@@ -174,6 +180,20 @@ describe("an Enterprise license in a running server", () => {
       "expired",
     );
   });
+});
+
+it("says of every change only an owner or admin makes whether their password is asked for", () => {
+  const table: Record<string, Endpoint | readonly Endpoint[]> = {
+    ...samlEndpoints,
+    ...scimEndpoints,
+    ...complianceEndpoints,
+    ...eeEndpoints,
+  };
+  const changes = Object.entries(table)
+    .flatMap(([name, declared]) => [declared].flat().map((e) => ({ name, ...(e as Endpoint) })))
+    .filter((e) => (e.access === "admin" || e.access === "owner") && e.method !== "GET");
+  expect(changes.length).toBeGreaterThan(0);
+  expect(changes.filter((e) => e.confirm !== true).map((e) => e.name)).toEqual([]);
 });
 
 describe("the command line with the Enterprise edition", () => {

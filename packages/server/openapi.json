@@ -458,6 +458,40 @@
         }
       }
     },
+    "/api/auth/confirm": {
+      "post": {
+        "operationId": "postAuthConfirm",
+        "tags": [
+          "auth"
+        ],
+        "summary": "Shows that whoever holds this session knows the account's password, for the changes that ask (`confirm`): the session may make them for the next ten minutes,…",
+        "description": "Shows that whoever holds this session knows the account's password, for the changes that ask (`confirm`): the session may make them for the next ten minutes, as it may after signing in. Where single sign-on is required, only the owner has a password to give; everyone else signs in again.\n\nNeeds an administrator or the owner.",
+        "x-access": "admin",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmPasswordBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/me/two-step": {
       "get": {
         "operationId": "getMeTwoStep",
@@ -3288,7 +3322,7 @@
           "admin"
         ],
         "summary": "A share code for a public or private channel, for an owner or admin of another workspace to paste.",
-        "description": "A share code for a public or private channel, for an owner or admin of another workspace to paste. It works once, for seven days; asking again for the same channel replaces a code nobody used. Needs this server's public address, which the other server reaches it on.\n\nNeeds an administrator or the owner.",
+        "description": "A share code for a public or private channel, for an owner or admin of another workspace to paste. It works once, for seven days; asking again for the same channel replaces a code nobody used. Needs this server's public address, which the other server reaches it on.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -3322,7 +3356,7 @@
           "admin"
         ],
         "summary": "Uses another workspace's share code: this server asks that one to share the channel, and makes this side's copy under the name given, with the caller as its…",
-        "description": "Uses another workspace's share code: this server asks that one to share the channel, and makes this side's copy under the name given, with the caller as its first member. Needs this server's public address too.\n\nNeeds an administrator or the owner.",
+        "description": "Uses another workspace's share code: this server asks that one to share the channel, and makes this side's copy under the name given, with the caller as its first member. Needs this server's public address too.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -3745,7 +3779,7 @@
           "admin"
         ],
         "summary": "Starts making a copy of the whole workspace for the owner to download, after checking the server has the disk space for it.",
-        "description": "Starts making a copy of the whole workspace for the owner to download, after checking the server has the disk space for it. A copy already being made is returned instead of a second one.\n\nNeeds the workspace owner.",
+        "description": "Starts making a copy of the whole workspace for the owner to download, after checking the server has the disk space for it. A copy already being made is returned instead of a second one.\n\nNeeds the workspace owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "owner",
         "security": [
           {
@@ -3769,7 +3803,7 @@
           "admin"
         ],
         "summary": "A one-time ticket for downloading the ready copy by a plain link.",
-        "description": "A one-time ticket for downloading the ready copy by a plain link.\n\nNeeds the workspace owner.",
+        "description": "A one-time ticket for downloading the ready copy by a plain link.\n\nNeeds the workspace owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "owner",
         "security": [
           {
@@ -3793,7 +3827,7 @@
           "admin"
         ],
         "summary": "The copy as one zip.",
-        "description": "The copy as one zip. A ticket stands in for the header a download in the browser cannot carry, and whoever spends it must still be the owner, signed in with the session that asked for it.\n\nNeeds the workspace owner.",
+        "description": "The copy as one zip. A ticket stands in for the header a download in the browser cannot carry, and whoever spends it must still be the owner, signed in with the session that asked for it.\n\nNeeds the workspace owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "owner",
         "security": [
           {
@@ -3860,7 +3894,7 @@
           "apps"
         ],
         "summary": "Makes an app with its own bot user.",
-        "description": "Makes an app with its own bot user. The answer holds its `xoxb-` bot token, which is shown this once, and the signing secret.\n\nNeeds an administrator or the owner.",
+        "description": "Makes an app with its own bot user. The answer holds its `xoxb-` bot token, which is shown this once, and the signing secret.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -3916,7 +3950,7 @@
           "apps"
         ],
         "summary": "What an app may do (E18c): Slack's scope names, replacing the whole list.",
-        "description": "What an app may do (E18c): Slack's scope names, replacing the whole list. Its tokens hold the new list from the next call; events already queued for it were let through under the old one and are still sent.\n\nLogged with what was added and taken away, which is what an operator looks for when an app starts or stops seeing something.\n\nNeeds an administrator or the owner.",
+        "description": "What an app may do (E18c): Slack's scope names, replacing the whole list. Its tokens hold the new list from the next call; events already queued for it were let through under the old one and are still sent.\n\nLogged with what was added and taken away, which is what an operator looks for when an app starts or stops seeing something.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -3960,7 +3994,7 @@
           "apps"
         ],
         "summary": "A new bot token, replacing every one the app had.",
-        "description": "A new bot token, replacing every one the app had. For a token that has leaked, and for an admin who closed the dialog before copying the one they were shown at creation, which is otherwise a working app nobody can use.\n\nLogged without the token: who replaced which app's credentials is what an operator wants to find afterwards.\n\nNeeds an administrator or the owner.",
+        "description": "A new bot token, replacing every one the app had. For a token that has leaked, and for an admin who closed the dialog before copying the one they were shown at creation, which is otherwise a working app nobody can use.\n\nLogged without the token: who replaced which app's credentials is what an operator wants to find afterwards.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -3994,7 +4028,7 @@
           "apps"
         ],
         "summary": "A new app-level token (`xapp-`) for Socket Mode, replacing the one the app had and closing the sockets opened with it.",
-        "description": "A new app-level token (`xapp-`) for Socket Mode, replacing the one the app had and closing the sockets opened with it. Shown this once and stored hashed. It opens sockets and nothing else.\n\nNeeds an administrator or the owner.",
+        "description": "A new app-level token (`xapp-`) for Socket Mode, replacing the one the app had and closing the sockets opened with it. Shown this once and stored hashed. It opens sockets and nothing else.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -4026,7 +4060,7 @@
           "apps"
         ],
         "summary": "Takes the app-level token away, and closes the sockets opened with it.",
-        "description": "Takes the app-level token away, and closes the sockets opened with it.\n\nNeeds an administrator or the owner.",
+        "description": "Takes the app-level token away, and closes the sockets opened with it.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -4060,7 +4094,7 @@
           "apps"
         ],
         "summary": "How the app is sent events, commands and button presses: posted to its URLs, or over sockets it opens (Socket Mode).",
-        "description": "How the app is sent events, commands and button presses: posted to its URLs, or over sockets it opens (Socket Mode). Going back to URLs is refused while a subscription or command has no URL, and the refusal names them.\n\nNeeds an administrator or the owner.",
+        "description": "How the app is sent events, commands and button presses: posted to its URLs, or over sockets it opens (Socket Mode). Going back to URLs is refused while a subscription or command has no URL, and the refusal names them.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -4104,7 +4138,7 @@
           "apps"
         ],
         "summary": "A new signing secret.",
-        "description": "A new signing secret. Every request signed from here on uses it, including event deliveries already waiting in the queue, which are signed when they are sent rather than when they were queued. The app refuses them until it has the new secret, which is the point when the old one has leaked.\n\nNeeds an administrator or the owner.",
+        "description": "A new signing secret. Every request signed from here on uses it, including event deliveries already waiting in the queue, which are signed when they are sent rather than when they were queued. The app refuses them until it has the new secret, which is the point when the old one has leaked.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -4138,7 +4172,7 @@
           "apps"
         ],
         "summary": "Deletes an app with its tokens, webhooks, commands and event subscriptions.",
-        "description": "Deletes an app with its tokens, webhooks, commands and event subscriptions. What its bot posted stays.\n\nNeeds an administrator or the owner.",
+        "description": "Deletes an app with its tokens, webhooks, commands and event subscriptions. What its bot posted stays.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -4172,7 +4206,7 @@
           "apps"
         ],
         "summary": "Makes an incoming webhook that posts to one channel as the app's bot, and adds the bot to that channel.",
-        "description": "Makes an incoming webhook that posts to one channel as the app's bot, and adds the bot to that channel. The URL is shown this once.\n\nNeeds an administrator or the owner.",
+        "description": "Makes an incoming webhook that posts to one channel as the app's bot, and adds the bot to that channel. The URL is shown this once.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -4216,7 +4250,7 @@
           "webhooks"
         ],
         "summary": "A new URL for an existing webhook.",
-        "description": "A new URL for an existing webhook. The secret is the whole of a webhook's authority, so a URL pasted somewhere public has to be replaceable without removing the webhook and choosing its channel again.\n\nNeeds an administrator or the owner.",
+        "description": "A new URL for an existing webhook. The secret is the whole of a webhook's authority, so a URL pasted somewhere public has to be replaceable without removing the webhook and choosing its channel again.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -4250,7 +4284,7 @@
           "webhooks"
         ],
         "summary": "Deletes an incoming webhook.",
-        "description": "Deletes an incoming webhook. Its URL stops working at once.\n\nNeeds an administrator or the owner.",
+        "description": "Deletes an incoming webhook. Its URL stops working at once.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -4431,7 +4465,7 @@
           "apps"
         ],
         "summary": "Gives an app a slash command, posted to its URL when someone types it.",
-        "description": "Gives an app a slash command, posted to its URL when someone types it. A name already taken, or built in, is refused.\n\nNeeds an administrator or the owner.",
+        "description": "Gives an app a slash command, posted to its URL when someone types it. A name already taken, or built in, is refused.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -4475,7 +4509,7 @@
           "commands"
         ],
         "summary": "Removes an app's slash command.",
-        "description": "Removes an app's slash command.\n\nNeeds an administrator or the owner.",
+        "description": "Removes an app's slash command.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -4741,7 +4775,7 @@
           "admin"
         ],
         "summary": "Change what someone can do, or take their access away.",
-        "description": "Change what someone can do, or take their access away.\n\nThe rules are about who may act on whom, and they are deliberately narrow: the owner is untouchable and cannot be locked out of their own server, an admin cannot demote or deactivate another admin (a workspace should not be losable to an argument between two of them), and nobody can act on themselves — an admin cannot quietly promote themselves to owner or lock themselves out by accident.\n\nNeeds an administrator or the owner.",
+        "description": "Change what someone can do, or take their access away.\n\nThe rules are about who may act on whom, and they are deliberately narrow: the owner is untouchable and cannot be locked out of their own server, an admin cannot demote or deactivate another admin (a workspace should not be losable to an argument between two of them), and nobody can act on themselves — an admin cannot quietly promote themselves to owner or lock themselves out by accident.\n\nNeeds an administrator or the owner. Refused with confirm_required when the body has role or deactivated unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -4785,7 +4819,7 @@
           "admin"
         ],
         "summary": "Password recovery where email cannot do it, because the server sends none or the person has no address there (G10): an admin issues a temporary password and…",
-        "description": "Password recovery where email cannot do it, because the server sends none or the person has no address there (G10): an admin issues a temporary password and reads it to the person over whatever channel they trust. It is shown once, all their sessions end, and they are expected to change it. Who may be reset is resettable's to say.\n\nNeeds an administrator or the owner.",
+        "description": "Password recovery where email cannot do it, because the server sends none or the person has no address there (G10): an admin issues a temporary password and reads it to the person over whatever channel they trust. It is shown once, all their sessions end, and they are expected to change it. Who may be reset is resettable's to say.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -4819,7 +4853,7 @@
           "admin"
         ],
         "summary": "Turns someone's two-step sign-in off, for one who lost their authenticator app and recovery codes (E11).",
-        "description": "Turns someone's two-step sign-in off, for one who lost their authenticator app and recovery codes (E11). Their devices stay signed in; their next sign-in asks for the password alone, and they can set it up again.\n\nNeeds an administrator or the owner.",
+        "description": "Turns someone's two-step sign-in off, for one who lost their authenticator app and recovery codes (E11). Their devices stay signed in; their next sign-in asks for the password alone, and they can set it up again.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -4921,7 +4955,7 @@
           "admin"
         ],
         "summary": "Hands the workspace to someone else.",
-        "description": "Hands the workspace to someone else. Only the owner can do it, and they become an admin rather than losing their access — a workspace with no owner is the state this whole area exists to prevent.\n\nNeeds the workspace owner.",
+        "description": "Hands the workspace to someone else. Only the owner can do it, and they become an admin rather than losing their access — a workspace with no owner is the state this whole area exists to prevent.\n\nNeeds the workspace owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "owner",
         "security": [
           {
@@ -4955,7 +4989,7 @@
           "admin"
         ],
         "summary": "The workspace's name, for its owner and admins.",
-        "description": "The workspace's name, for its owner and admins. The host renames it by the same rule, so the two cannot drift apart.\n\nNeeds an administrator or the owner.",
+        "description": "The workspace's name, for its owner and admins. The host renames it by the same rule, so the two cannot drift apart.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -4989,7 +5023,7 @@
           "admin"
         ],
         "summary": "Who may join, for its owner and admins: the stored choice every start keeps, and the same one the desktop host changes.",
-        "description": "Who may join, for its owner and admins: the stored choice every start keeps, and the same one the desktop host changes. Leaving guests allowed signs every guest out at once.\n\nNeeds an administrator or the owner.",
+        "description": "Who may join, for its owner and admins: the stored choice every start keeps, and the same one the desktop host changes. Leaving guests allowed signs every guest out at once.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -5023,7 +5057,7 @@
           "admin"
         ],
         "summary": "Link previews for new messages, on or off, for the owner and admins (E2).",
-        "description": "Link previews for new messages, on or off, for the owner and admins (E2). Turning them off adds none from then on; the previews messages already have stay, and their senders can remove them.\n\nNeeds an administrator or the owner.",
+        "description": "Link previews for new messages, on or off, for the owner and admins (E2). Turning them off adds none from then on; the previews messages already have stay, and their senders can remove them.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -5079,7 +5113,7 @@
           "admin"
         ],
         "summary": "Turns experimental features on or off, for the owner.",
-        "description": "Turns experimental features on or off, for the owner. Faster database writes takes effect at once and at every start after.\n\nNeeds the workspace owner.",
+        "description": "Turns experimental features on or off, for the owner. Faster database writes takes effect at once and at every start after.\n\nNeeds the workspace owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "owner",
         "security": [
           {
@@ -5135,7 +5169,7 @@
           "admin"
         ],
         "summary": "Turns GIFs on with a provider, changes how they are rated and loaded, or turns them off (K21).",
-        "description": "Turns GIFs on with a provider, changes how they are rated and loaded, or turns them off (K21). A key is kept on the server and never sent back.\n\nNeeds an administrator or the owner.",
+        "description": "Turns GIFs on with a provider, changes how they are rated and loaded, or turns them off (K21). A key is kept on the server and never sent back.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -5169,7 +5203,7 @@
           "admin"
         ],
         "summary": "Runs one search with these settings and says plainly whether it worked (K21).",
-        "description": "Runs one search with these settings and says plainly whether it worked (K21).\n\nNeeds an administrator or the owner.",
+        "description": "Runs one search with these settings and says plainly whether it worked (K21).\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -5225,7 +5259,7 @@
           "admin"
         ],
         "summary": "Turns AI on or off, or changes the model's address, name, key or features (K30).",
-        "description": "Turns AI on or off, or changes the model's address, name, key or features (K30). The key is kept on the server and never sent to any client.\n\nNeeds an administrator or the owner.",
+        "description": "Turns AI on or off, or changes the model's address, name, key or features (K30). The key is kept on the server and never sent to any client.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -5259,7 +5293,7 @@
           "admin"
         ],
         "summary": "Sends the model one small request with these settings and says plainly what came back (K30).",
-        "description": "Sends the model one small request with these settings and says plainly what came back (K30).\n\nNeeds an administrator or the owner.",
+        "description": "Sends the model one small request with these settings and says plainly what came back (K30).\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -5408,7 +5442,7 @@
           "admin"
         ],
         "summary": "Keeps adding custom emoji to the owner and admins, or opens it to every member (J12).",
-        "description": "Keeps adding custom emoji to the owner and admins, or opens it to every member (J12).\n\nNeeds an administrator or the owner.",
+        "description": "Keeps adding custom emoji to the owner and admins, or opens it to every member (J12).\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -5442,7 +5476,7 @@
           "admin"
         ],
         "summary": "Keeps creating channels, notifying a whole channel or inviting people to the owner and admins, or opens each to everyone again (K23).",
-        "description": "Keeps creating channels, notifying a whole channel or inviting people to the owner and admins, or opens each to everyone again (K23). Those left out stay as they are.\n\nNeeds an administrator or the owner.",
+        "description": "Keeps creating channels, notifying a whole channel or inviting people to the owner and admins, or opens each to everyone again (K23). Those left out stay as they are.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -5498,7 +5532,7 @@
           "admin"
         ],
         "summary": "Sets the workspace's message rules (K25), for the owner and admins.",
-        "description": "Sets the workspace's message rules (K25), for the owner and admins. The server checks every message and edit against them; owners and admins are not held to them, and apps only when the rules say so.\n\nNeeds an administrator or the owner.",
+        "description": "Sets the workspace's message rules (K25), for the owner and admins. The server checks every message and edit against them; owners and admins are not held to them, and apps only when the rules say so.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -5554,7 +5588,7 @@
           "admin"
         ],
         "summary": "Sets what the workspace sends each new member (K26), for the owner and admins.",
-        "description": "Sets what the workspace sends each new member (K26), for the owner and admins. It goes once, as a direct message from the workspace, to each member account made from then on: at its first sign-in, for one made by single sign-on or SCIM. Guests get none.\n\nNeeds an administrator or the owner.",
+        "description": "Sets what the workspace sends each new member (K26), for the owner and admins. It goes once, as a direct message from the workspace, to each member account made from then on: at its first sign-in, for one made by single sign-on or SCIM. Guests get none.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -5588,7 +5622,7 @@
           "admin"
         ],
         "summary": "Sets the workspace's icon, for the owner and admins, sent whole as the image itself.",
-        "description": "Sets the workspace's icon, for the owner and admins, sent whole as the image itself. The answer is its new version.\n\nNeeds an administrator or the owner.",
+        "description": "Sets the workspace's icon, for the owner and admins, sent whole as the image itself. The answer is its new version.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -5622,7 +5656,7 @@
           "admin"
         ],
         "summary": "Removes the icon, for the owner and admins; the workspace shows its coloured square again.",
-        "description": "Removes the icon, for the owner and admins; the workspace shows its coloured square again.\n\nNeeds an administrator or the owner.",
+        "description": "Removes the icon, for the owner and admins; the workspace shows its coloured square again.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -5871,7 +5905,7 @@
           "apps"
         ],
         "summary": "Where this app's button clicks are delivered.",
-        "description": "Where this app's button clicks are delivered. Verified the same way a subscription URL is: an endpoint that cannot echo the challenge has not agreed to receive anything, which is also what stops this server being aimed at an unrelated host.\n\nNeeds an administrator or the owner.",
+        "description": "Where this app's button clicks are delivered. Verified the same way a subscription URL is: an endpoint that cannot echo the challenge has not agreed to receive anything, which is also what stops this server being aimed at an unrelated host.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -5959,7 +5993,7 @@
           "apps"
         ],
         "summary": "Sends an app's events to a URL, once the URL has echoed Slack's `url_verification` challenge.",
-        "description": "Sends an app's events to a URL, once the URL has echoed Slack's `url_verification` challenge. Without event types it gets every kind.\n\nNeeds an administrator or the owner.",
+        "description": "Sends an app's events to a URL, once the URL has echoed Slack's `url_verification` challenge. Without event types it gets every kind.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -6003,7 +6037,7 @@
           "subscriptions"
         ],
         "summary": "Removes an event subscription, so its URL is sent no more events.",
-        "description": "Removes an event subscription, so its URL is sent no more events.\n\nNeeds an administrator or the owner.",
+        "description": "Removes an event subscription, so its URL is sent no more events.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -7997,6 +8031,19 @@
         "required": [
           "currentPassword",
           "newPassword"
+        ]
+      },
+      "ConfirmPasswordBody": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "password"
         ]
       },
       "TwoStepPasswordBody": {

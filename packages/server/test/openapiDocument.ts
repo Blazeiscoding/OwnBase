@@ -84,6 +84,13 @@ export function describedRoutes(): DescribedRoute[] {
     }));
 }
 
+/** When a route asks for a recent sign-in or password (`confirm`). */
+function confirmWords(confirm: EndpointSpec["confirm"]): string {
+  if (!confirm) return "";
+  const when = confirm === true ? "" : ` when the body has ${confirm.join(" or ")}`;
+  return `Refused with confirm_required${when} unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.`;
+}
+
 /** `CreateChannelBody` for `createChannelBody`, as a component's name. */
 const componentName = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
 
@@ -304,7 +311,11 @@ export function openApiDocument() {
       };
     }
 
-    const notes = [ACCESS_WORDS[route.access], guests ? "Guests may call it too." : ""]
+    const notes = [
+      ACCESS_WORDS[route.access],
+      guests ? "Guests may call it too." : "",
+      confirmWords(endpoint.confirm),
+    ]
       .filter(Boolean)
       .join(" ");
     paths[path] ??= {};

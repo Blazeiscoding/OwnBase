@@ -316,6 +316,7 @@
         "Bot routes find the app by its token (as a bearer header or a token field) and answer a missing one in Slack's shape; image routes read every body as bytes in a scope of their own.",
         "An onRoute hook refuses any /api/ or /hooks/ route added without a declaration, so a server that starts has every route in a table. ee registers its routes through the same route(), handed over in ExtensionContext.",
         "signedIn(req) checks the session again by the route's own access, for a handler that yields before it writes.",
+        "An endpoint declared confirm is refused with 403 confirm_required unless the session's person has shown who they are in the last ten minutes (Confirmations). A download opened by its ticket is not asked: getting the ticket was.",
         "A ticket route given ?download= is signed in by the ticket (DownloadTickets): only on GET, as the session that asked for it, by the same checks a header gets, with any refusal a 404. ticketFor issues one for the caller's session and the download's own path."
       ],
       "concepts": ["routing", "access control", "validation", "untangle U2", "download tickets"]
@@ -1756,6 +1757,18 @@
         "serverArgs builds a workspace server's arguments for ee/cloud, typed so only flags marked cloud can be passed."
       ],
       "concepts": ["CLI", "configuration", "single declaration"]
+    },
+    {
+      "path": "packages/server/src/core/confirmations.ts",
+      "plain": "Remembers who has shown in the last ten minutes that they are really them, so a risky change asks for the password again after that.",
+      "summary": "Confirmations: confirm, holds and drop by session hash, in memory, for CONFIRMED_FOR_MS (ten minutes, not extended by use).",
+      "details": [
+        "startSession confirms every new session, since each comes from a real sign-in; POST /api/auth/confirm does it again with the password, under the same per-handle limit as signing in; changing the password drops it.",
+        "The router asks holds() for an endpoint declared confirm, after the role check and before the body is validated, and refuses with 403 confirm_required. A list of fields there asks only for a body holding one of them, so letting someone invite people does not ask and changing their role does.",
+        "Nothing is stored, so a restart asks again. An ended session cannot pass the sign-in check before it, so its entry is only left to run out.",
+        "Where single sign-on is required an admin may not use a password, and signing in again makes a new, confirmed session."
+      ],
+      "concepts": ["recent sign-in", "stolen session", "sessions"]
     },
     {
       "path": "packages/server/src/core/context.ts",

@@ -9,6 +9,7 @@ import type { ServerOptions } from "../options.js";
 import type { Store } from "../store.js";
 import type { BackgroundWork } from "./background.js";
 import type { Commits } from "./commit.js";
+import type { Confirmations } from "./confirmations.js";
 import type { Lifecycle } from "./lifecycle.js";
 import type { Network } from "./network.js";
 import type { Settings } from "./settings.js";
@@ -31,6 +32,8 @@ export interface ServerContext {
   /** The signed-in caller, checked again, for a handler that yields before it writes. */
   requireUser(req: FastifyRequest): User;
   ticketFor: Router["ticketFor"];
+  /** Which sessions' people have lately shown who they are. */
+  confirmations: Confirmations;
   /** Spends one unit of a limit, or throws the 429 that says when to come back. */
   ration(name: keyof Limits, key: string): void;
   /** Null when rationing is off. */

@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -644,6 +644,36 @@ describe("single sign-on through an OpenID provider", () => {
     expect(
       (await call("/api/sso/redeem", undefined, { code: codeIn(back.location), verifier })).status,
     ).toBe(200);
+  });
+
+  it("lets an admin who may not use a password show who they are by signing in again", async () => {
+    await start();
+    const { owner, member } = await people();
+    await setUp(owner);
+    await linkAccount(member);
+    await call(`/api/admin/users/${member.user.id}`, owner.token, { role: "admin" }, "PATCH");
+    await call("/api/sso/settings", owner.token, { required: true }, "PUT");
+    const rename = (token: string) =>
+      call("/api/admin/workspace/name", token, { name: "Acme" }, "PUT");
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 11 * 60_000 });
+    try {
+      expect((await rename(member.token)).data.error).toBe("confirm_required");
+      expect(
+        (await call("/api/auth/confirm", member.token, { password: "password123" })).data.error,
+      ).toBe("sso_required");
+      const { back, verifier } = await signInWithSso();
+      const again = await call("/api/sso/redeem", undefined, {
+        code: codeIn(back.location),
+        verifier,
+      });
+      expect((await rename(again.data.token)).status).toBe(200);
+      // The owner's own settings here ask as well.
+      expect(
+        (await call("/api/sso/settings", owner.token, { required: false }, "PUT")).data.error,
+      ).toBe("confirm_required");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("after the license ends, still signs linked people in, and gives passwords back", async () => {

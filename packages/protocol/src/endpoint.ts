@@ -67,6 +67,14 @@ export interface EndpointSpec {
   /** Reachable by an account that must choose a new password first. */
   whileLocked?: true;
   /**
+   * Whether the caller must have shown within the last ten minutes that they
+   * are who they say, by signing in or with their password, so a session
+   * taken from them cannot make the change: always, or only when the JSON
+   * body has one of these fields. A change only the owner or admins can make
+   * says `false` when it does not ask.
+   */
+  confirm?: boolean | readonly string[];
+  /**
    * A one-time ticket in `?download=` stands in for the session, for a
    * browser navigation that cannot send one.
    */
