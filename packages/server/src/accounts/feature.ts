@@ -128,8 +128,8 @@ export function passwordRules(ctx: ServerContext) {
   /**
    * Whether this is the password of the account signed in here, asked before
    * its two-step sign-in or its email address changes, and before an admin
-   * changes the workspace, so a stolen session cannot change them. Guessable by whoever has the session, so rationed as
-   * signing in is.
+   * changes the workspace, so a stolen session cannot change them. Guessable
+   * by whoever has the session, so rationed as signing in is.
    */
   const confirmPassword = async (me: User, password: string): Promise<void> => {
     ration("authByHandle", me.handle.toLowerCase());
