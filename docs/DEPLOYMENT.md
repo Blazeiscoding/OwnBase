@@ -2091,7 +2091,8 @@ list and saved list immediately, and releases its attachments. Specifically:
   cannot be recalled, and one on its way out at that moment may still arrive as
   it was. See [Integration API contract](INTEGRATIONS.md#events).
 - **The request log** never held the text: the server logs methods, paths and
-  status codes, not bodies.
+  status codes, not bodies. Health checks and metrics scrapes are logged only
+  when they fail.
 - **Backups** taken before the deletion still contain the original text, in full.
   Nothing this server does reaches into a backup you have already made. If a
   deletion has to be permanent, the backups from before it have to go too.
