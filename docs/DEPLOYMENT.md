@@ -849,7 +849,8 @@ accounts. Place an HTTPS reverse proxy in front and set `--public-url` in the
 service's command, e.g. `https://chat.example.org`. WebSocket upgrades must be
 forwarded. For an internet deployment, bind the published chat port to localhost
 when the reverse proxy runs on the host. The Caddy configuration in
-[Behind a reverse proxy](#behind-a-reverse-proxy) works as it is.
+[Behind a reverse proxy](#behind-a-reverse-proxy) works as it is, unless something
+else on the same name uses plain `http`: then leave out its `header` line.
 
 ## A Linux server with systemd
 
@@ -964,7 +965,8 @@ The workspace lives in `/var/lib/ownbase/data` and the daily backups in
 The server listens on `127.0.0.1` only, for a reverse proxy on the same machine,
 so `--trust-proxy` is safe: nothing else can reach it to forge the proxy's
 headers. The Caddy configuration in [Behind a reverse proxy](#behind-a-reverse-proxy)
-works as it is. The lines after `UMask` take away what a chat server never needs: reading
+works as it is, unless something else on the same name uses plain `http`: then
+leave out its `header` line. The lines after `UMask` take away what a chat server never needs: reading
 other users' files, changing the kernel's settings, gaining privileges, and the
 system calls ordinary services do not make. `systemd-analyze security ownbase`
 rates the result and lists each setting it checked.
@@ -2325,9 +2327,21 @@ ownbase-server --data /var/lib/ownbase/data --host 127.0.0.1 \
 
 ```caddyfile
 chat.example.org {
+    header Strict-Transport-Security max-age=31536000
     reverse_proxy 127.0.0.1:8543
 }
 ```
+
+The `header` line tells each browser that has opened the workspace to use only
+HTTPS for `chat.example.org` for the next year, so a hostile network cannot show
+it a plain `http` page that asks for a password. It covers every port of that
+name. If anything else on the name uses plain `http`, such as
+`http://chat.example.org:8123`, leave the line out, or that will stop opening in
+those browsers. The server never sends this header itself, because it cannot
+know what else shares its name. To go back to plain `http`, first change the
+value to `max-age=0` and keep HTTPS running for a while: each browser forgets
+the rule the next time it opens the workspace, and one that never does keeps it
+for up to a year after its last visit.
 
 Caddy fetches the certificate, forwards WebSocket upgrades on its own and writes
 `X-Forwarded-For`, which `--trust-proxy` then lets the server read, so the
@@ -3208,7 +3222,9 @@ Everything lives in `/var/lib/ownbase`: `control.db` (the list), `workspaces/<sl
 server that stops on its own is started again after 1, 2, 5, 10, 30, then 60
 seconds; one that has run for a minute starts the waits over. Caddy only gets a
 certificate for an address the control plane says is a workspace's, so nobody can
-make it fetch certificates for names you do not host.
+make it fetch certificates for names you do not host. Caddy also tells browsers
+to use only HTTPS for each workspace's address for a year
+(`Strict-Transport-Security`), so serve nothing over plain `http` on those names.
 
 **Calls between networks.** Each workspace's server takes the call relay from the
 control plane's environment, in `/etc/ownbase/relay.env`. Either Cloudflare's
@@ -3234,7 +3250,8 @@ coturn's quotas count each member apart.
 **Trying it on one machine.** `--tls internal` makes Caddy use its own
 certificates instead, which nothing trusts unless told to. With
 `curl -k --resolve acme.example.com:443:127.0.0.1 https://acme.example.com/` the
-whole path answers without DNS.
+whole path answers without DNS. Caddy leaves out `Strict-Transport-Security` here,
+since it would stop a browser from letting you past the certificate warning.
 
 ## Current boundaries
 
