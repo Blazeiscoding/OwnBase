@@ -96,16 +96,34 @@ describe("Caddy's config", () => {
     const routes = loaded.apps.http.servers.workspaces.routes;
     expect(routes).toHaveLength(2);
     expect(routes[0].match).toEqual([{ host: ["acme.ownbase.test"] }]);
-    expect(routes[0].handle).toEqual([
-      { handler: "reverse_proxy", upstreams: [{ dial: "127.0.0.1:20001" }] },
-    ]);
+    expect(routes[0].handle.at(-1)).toEqual({
+      handler: "reverse_proxy",
+      upstreams: [{ dial: "127.0.0.1:20001" }],
+    });
     expect(routes[1].match).toEqual([{ host: ["paused.ownbase.test"] }]);
-    expect(routes[1].handle[0]).toMatchObject({
+    expect(routes[1].handle.at(-1)).toMatchObject({
       handler: "static_response",
       status_code: 503,
       body: SUSPENDED_PAGE,
     });
     expect(JSON.stringify(loaded)).not.toContain("gone.ownbase.test");
+  });
+
+  it("keeps browsers on HTTPS for active and paused workspaces, only with real certificates", () => {
+    const firstHandlers = (issuer: "acme" | "internal") =>
+      config(
+        [workspace({ slug: "acme" }), workspace({ slug: "paused", state: "suspended" })],
+        issuer,
+      ).apps.http.servers.workspaces.routes.map((route: any) => route.handle[0]);
+    const httpsOnly = {
+      handler: "headers",
+      response: { set: { "Strict-Transport-Security": ["max-age=31536000"] }, deferred: true },
+    };
+    expect(firstHandlers("acme")).toEqual([httpsOnly, httpsOnly]);
+    expect(firstHandlers("internal").map((h: any) => h.handler)).toEqual([
+      "reverse_proxy",
+      "static_response",
+    ]);
   });
 
   it("gets certificates on demand, for the names the control plane says exist", () => {
