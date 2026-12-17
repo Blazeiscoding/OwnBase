@@ -3,6 +3,7 @@ import {
   DISPLAY_NAME_MAX,
   HANDLE_MAX,
   handleSchema,
+  isAdministrator,
   pageLink,
   type Endpoint,
   type EndpointSpec,
@@ -691,9 +692,15 @@ export function signInFlow<Extra extends object>(opts: {
           : { connected: false };
       });
 
-      route(routes.connect, async ({ user: me }) => {
+      route(routes.connect, async ({ user: me, requireConfirmed }) => {
         if (me.role === "guest")
           throw new HttpError(403, "guest_not_allowed", "Guests sign in with their name alone.");
+        // A link is a way into the account that outlasts the session, so an
+        // owner or admin shows it is them first, as for any risky change. All
+        // but one who has no way to: an admin who may not use a password here
+        // and is linked to nothing yet, whose way to sign in again this is.
+        if (isAdministrator(me.role) && !(me.role !== "owner" && required() && !linkedTo(me.id)))
+          requireConfirmed();
         if (!opts.configured() || !base())
           throw new HttpError(409, "sso_off", "This workspace does not use single sign-on.");
         if (!opts.licensed())
@@ -708,7 +715,7 @@ export function signInFlow<Extra extends object>(opts: {
         return { url: `/api/${id}/start?link=${ticket}` };
       });
 
-      route(routes.disconnect, async ({ user: me }) => {
+      route(routes.disconnect, async ({ user: me, requireConfirmed }) => {
         // Without it they could not sign in again.
         if (me.role !== "owner" && required())
           throw new HttpError(
@@ -716,6 +723,7 @@ export function signInFlow<Extra extends object>(opts: {
             "sso_required",
             "This workspace requires single sign-on, so your account stays linked.",
           );
+        if (isAdministrator(me.role)) requireConfirmed();
         unlink(me.id);
         return { connected: false };
       });

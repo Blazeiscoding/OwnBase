@@ -676,6 +676,45 @@ describe("single sign-on through an OpenID provider", () => {
     }
   });
 
+  it("asks an owner or admin to show it is them before linking or unlinking, but not a member", async () => {
+    await start();
+    const { owner, member } = await people();
+    await setUp(owner);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 11 * 60_000 });
+    try {
+      // A link outlasts the session, so a session taken from the owner cannot add one.
+      expect((await call("/api/sso/connect", owner.token)).data.error).toBe("confirm_required");
+      const proved = await call("/api/auth/confirm", owner.token, { password: "password123" });
+      expect(proved.status).toBe(200);
+      await linkAccount(owner);
+      expect((await call("/api/sso/connect", member.token)).status).toBe(200);
+      vi.setSystemTime(Date.now() + 11 * 60_000);
+      expect((await call("/api/sso/connect", owner.token, undefined, "DELETE")).data.error).toBe(
+        "confirm_required",
+      );
+      expect((await call("/api/sso/connect", member.token, undefined, "DELETE")).status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("lets an admin who may not use a password and is linked to nothing link without asking", async () => {
+    await start();
+    const { owner, member } = await people();
+    await setUp(owner);
+    await call(`/api/admin/users/${member.user.id}`, owner.token, { role: "admin" }, "PATCH");
+    await call("/api/sso/settings", owner.token, { required: true }, "PUT");
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 11 * 60_000 });
+    try {
+      // Linking is the only way this admin can sign in again, so it cannot wait for a sign-in.
+      await linkAccount(member);
+      // Linked, they can sign in again, so linking anew asks.
+      expect((await call("/api/sso/connect", member.token)).data.error).toBe("confirm_required");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("after the license ends, still signs linked people in, and gives passwords back", async () => {
     await start(license({ expiresAt: NOW + 5 * DAY }));
     const { owner, member } = await people();

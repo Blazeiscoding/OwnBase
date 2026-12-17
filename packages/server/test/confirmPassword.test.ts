@@ -148,6 +148,31 @@ describe("changing the workspace", () => {
     // Someone who may not make the change at all is told so, not asked.
     expect((await rename(member.token)).data.error).toBe("admin_only");
   });
+
+  it("asks before deactivating someone from a report, not before removing their message", async () => {
+    await start();
+    const member = await register("maya");
+    const sam = await register("sam");
+    const general = server!.store.channels.byName("general")!.id;
+    const reported = async (text: string) => {
+      const sent = await call(`/api/channels/${general}/messages`, member.token, { text });
+      const id = sent.data.message.id as string;
+      const report = await call(`/api/messages/${id}/report`, sam.token, { reason: "spam" });
+      expect(report.status).toBe(200);
+      return id;
+    };
+    const resolve = (id: string, action: string) =>
+      call(`/api/admin/reports/${id}/resolve`, owner.token, { action });
+    const first = await reported("buy now");
+    const second = await reported("buy now, again");
+    minutesLater(11);
+    expect((await resolve(first, "remove")).status).toBe(200);
+    expect(await resolve(second, "deactivate")).toMatchObject(asked);
+    expect(server!.store.people.get(member.id)!.deactivated).toBe(false);
+    await confirm(owner.token);
+    expect((await resolve(second, "deactivate")).status).toBe(200);
+    expect(server!.store.people.get(member.id)!.deactivated).toBe(true);
+  });
 });
 
 it("sends an admin who may not use a password to sign in again, and still takes the owner's", async () => {

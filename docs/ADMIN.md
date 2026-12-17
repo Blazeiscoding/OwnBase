@@ -92,10 +92,14 @@ It asks before:
   password or two-step sign-in, and transferring ownership;
 - creating or deleting an app, and changing its scopes, secrets, webhooks,
   commands, subscriptions or addresses;
-- sharing a channel with another workspace, and accepting one.
+- sharing a channel with another workspace, and accepting one;
+- deactivating the author of a reported message;
+- linking or unlinking your own account to single sign-on, in **Account
+  settings**.
 
-Everyday work never asks: inviting people, time outs, reported messages, deleting
-messages, user groups, and stopping a shared channel.
+Everyday work never asks: inviting people, time outs, dismissing reports and
+removing reported messages, deleting messages, user groups, and stopping a
+shared channel.
 
 Each device is asked on its own, and all of them are asked again after the
 server restarts or you change your password.
@@ -105,7 +109,7 @@ admins have no password to give. The window offers **Sign in with** your
 provider **again** instead, which opens the workspace afresh, so anything you
 typed and did not save is lost. The owner can use either. An admin whose account
 is not linked to the provider yet links it first, in **Account settings**, under
-**Security**.
+**Security**, and isn't asked to confirm for that.
 
 ## Workspace settings
 
