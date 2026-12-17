@@ -728,6 +728,17 @@ export interface WorkspaceStatus {
   diskFreeBytes: number | null;
   /** App event deliveries: waiting, the oldest waiting since, and given up on. */
   deliveries: { waiting: number; oldestWaitingAt: number | null; failed: number };
+  /**
+   * Channels shared with other workspaces: how many, how many of those cannot
+   * reach the other server now, and the changes waiting to be sent to any of
+   * them, the oldest since. Absent from a server older than this.
+   */
+  sharedChannels?: {
+    active: number;
+    failing: number;
+    waiting: number;
+    oldestWaitingAt: number | null;
+  };
   /** Scheduled messages: due to send, held for a retry, and given up on. */
   scheduled: { queued: number; held: number; failed: number };
   /** Removing old history: off (retentionDays 0) or how its last sweeps went. */

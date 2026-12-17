@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import WebSocket from "ws";
 import { OutboundError, postToUrl } from "../src/outbound.js";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 import { APP_SCOPES } from "@ownbase/protocol";
@@ -196,6 +197,30 @@ describe("stopping while a request is still being worked on", () => {
     await new Promise((r) => setTimeout(r, 300));
     expect(app.abandoned).toBe(1);
     expect(failures).toEqual([]);
+  });
+});
+
+describe("the sockets open when the server stops", () => {
+  it("are told to come back, and one that does not answer holds nothing up", async () => {
+    const base = await start();
+    const open = () =>
+      new Promise<WebSocket>((resolve, reject) => {
+        const ws = new WebSocket(`${base.replace("http", "ws")}/ws`);
+        ws.once("open", () => resolve(ws));
+        ws.once("error", reject);
+      });
+    const listening = await open();
+    const told = new Promise<number>((resolve) => listening.once("close", resolve));
+    const silent = await open();
+    silent.on("error", () => {});
+    silent.pause();
+
+    const began = Date.now();
+    await server!.stop();
+    server = undefined;
+    expect(await told).toBe(1012);
+    expect(Date.now() - began).toBeLessThan(5000);
+    silent.terminate();
   });
 });
 

@@ -63,7 +63,7 @@ describe("redacting a url", () => {
           const base = "http://127.0.0.1:" + server.port;
           const statuses = [];
           for (const query of ["?%=fixture-value", "?%E0%A4=fixture-value", "?%bad", "?%74oken=fixture-value", ""]) {
-            const response = await fetch(base + "/api/health" + query, { signal: AbortSignal.timeout(3000) });
+            const response = await fetch(base + "/api/server-info" + query, { signal: AbortSignal.timeout(3000) });
             statuses.push(response.status);
             await response.text();
           }

@@ -101,6 +101,7 @@ export function registerAdmin(
         // Not every platform or mount answers; saying so beats a guess.
       }
     }
+    const shared = store.sharing.deliveries();
     return {
       serverVersion: SERVER_VERSION,
       schemaVersion: SCHEMA_VERSION,
@@ -116,6 +117,7 @@ export function registerAdmin(
       },
       diskFreeBytes,
       deliveries: store.deliveryCounts(),
+      sharedChannels: shared.counts,
       scheduled: store.scheduled.counts(),
       retention: {
         enabled: messages.retentionOn,
@@ -129,10 +131,11 @@ export function registerAdmin(
         appSockets: deps.appSockets(),
       },
       eventLoopDelayMs: lastMinuteDelay,
-      backgroundFailures: ctx.background.failures().map(([queue, failing]) => ({
-        queue,
-        ...failing,
-      })),
+      backgroundFailures: [
+        ...ctx.background.failures().map(([queue, failing]) => ({ queue, ...failing })),
+        // Counted together: the status names no channel or workspace.
+        ...(shared.failure ? [{ queue: "shared channels", ...shared.failure }] : []),
+      ],
       ...(extensions.length > 0
         ? {
             extensions: extensions.flatMap((extension) =>

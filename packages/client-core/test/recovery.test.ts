@@ -542,6 +542,42 @@ describe("the wait before connecting again", () => {
   });
 });
 
+describe("a server that restarts", () => {
+  it("has its clients back within about a second of being up, however long it took", async () => {
+    // Waits at their longest, so only the backoff decides when the next try is.
+    vi.spyOn(Math, "random").mockReturnValue(0.9999);
+    const dataDir = mkdtempSync(join(tmpdir(), "ownbase-restart-"));
+    const start = (port: number) =>
+      createWorkspaceServer({ dataDir, host: "127.0.0.1", port, mdns: false });
+    let restarting = await start(0);
+    const { port } = restarting;
+    const base = `http://127.0.0.1:${port}`;
+    const { token } = await new Api(base).register({
+      handle: "owner",
+      displayName: "Owner",
+      password: "password123",
+    });
+    const member = new WorkspaceClient(base, token);
+    try {
+      member.connect();
+      await expect.poll(() => member.state.status).toBe("online");
+
+      await restarting.stop();
+      await expect.poll(() => member.state.status).toBe("reconnecting");
+      // Down past the tries a growing backoff makes at 1 and 3 seconds; its next is at 7.
+      await new Promise((resolve) => setTimeout(resolve, 3500));
+      restarting = await start(port);
+      const upAt = Date.now();
+      await expect.poll(() => member.state.status, { timeout: 8000 }).toBe("online");
+      expect(Date.now() - upAt).toBeLessThan(2000);
+    } finally {
+      member.destroy();
+      await restarting.stop();
+      rmSync(dataDir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("sequence numbers with gaps in them", () => {
   it("replays across events it is not allowed to see", async () => {
     // A private room the member is not in. Its events take sequence numbers
