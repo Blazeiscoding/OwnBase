@@ -229,6 +229,7 @@ export function PeopleDialog({ onClose }: { onClose: () => void }) {
   }
 
   function beginAction(kind: Action, person: Person) {
+    if (busy) return;
     setAction({ kind, person });
     setTimeoutFor(3600);
     setTimeoutReason("");
@@ -563,7 +564,8 @@ export function PeopleDialog({ onClose }: { onClose: () => void }) {
                       <PersonMenu
                         person={person}
                         isOwner={isOwner}
-                        disabled={!!busy}
+                        // The one being changed keeps its button, for focus to stay on.
+                        disabled={!!busy && busy !== person.id}
                         onChange={(person, patch) => void change(person, patch)}
                         onBeginAction={beginAction}
                         onEndTimeout={(person) => void endTimeout(person)}

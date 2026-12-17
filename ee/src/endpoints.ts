@@ -184,6 +184,7 @@ export const complianceEndpoints = {
     method: "GET",
     path: "/api/compliance/export",
     access: "owner",
+    confirm: true,
     ticket: true,
     query: "downloadQuery",
     answer: bytes,

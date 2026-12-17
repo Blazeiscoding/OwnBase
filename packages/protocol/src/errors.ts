@@ -18,6 +18,7 @@ export const ERROR_CODES = [
   "auth_failed",
   "challenge_failed",
   "claim_required",
+  "confirm_required",
   "credentials_changed",
   "guest_account",
   "invalid_credentials",
@@ -263,6 +264,7 @@ export const ERROR_CODES = [
 
   // Made by the client when no answer explains a failure
   "avatar_unavailable",
+  "confirm_cancelled",
   "history_changed",
   "http_error",
   "invalid_response",

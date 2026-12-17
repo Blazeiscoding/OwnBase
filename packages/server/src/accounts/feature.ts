@@ -127,9 +127,9 @@ export function passwordRules(ctx: ServerContext) {
 
   /**
    * Whether this is the password of the account signed in here, asked before
-   * its two-step sign-in or its email address changes, so a stolen session
-   * cannot change them. Guessable by whoever has the session, so rationed as
-   * signing in is.
+   * its two-step sign-in or its email address changes, and before an admin
+   * changes the workspace, so a stolen session cannot change them. Guessable
+   * by whoever has the session, so rationed as signing in is.
    */
   const confirmPassword = async (me: User, password: string): Promise<void> => {
     ration("authByHandle", me.handle.toLowerCase());
@@ -169,6 +169,7 @@ export function registerAccounts(
   },
 ) {
   const { opts, store, settings, gateway, route, requireUser, ration, mutate, network } = ctx;
+  const { confirmations } = ctx;
   const extensions = opts.extensions ?? [];
   const {
     singleSignOnRequired,
@@ -213,6 +214,8 @@ export function registerAccounts(
   const startSession = (req: FastifyRequest, userId: ID, ttlMs?: number): string => {
     const { token, tokenHash } = newSessionToken();
     store.accounts.createSession(tokenHash, userId, network.deviceName(req), ttlMs);
+    // Only ever called for someone who has just shown who they are.
+    confirmations.confirm(tokenHash);
     return token;
   };
 
@@ -559,6 +562,20 @@ export function registerAccounts(
     for (const revoked of revokedSessions) {
       gateway.disconnectSession(revoked);
     }
+    // What this session showed was the old one.
+    confirmations.drop(keep);
+    return { ok: true };
+  });
+
+  route(endpoints.confirmPassword, async ({ req, user: me, body }) => {
+    if (!mayUsePassword(me.role))
+      throw new HttpError(
+        403,
+        "sso_required",
+        "This workspace takes passwords from its owner only. Sign in again with its single sign-on instead.",
+      );
+    await confirmPassword(me, body.password);
+    confirmations.confirm(hashToken(bearerToken(req)!));
     return { ok: true };
   });
 

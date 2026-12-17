@@ -66,6 +66,7 @@ export const rowButton =
  * so it is said in words instead of shown as it is.
  */
 export function reason(err: ApiError): string {
+  if (err.code === "confirm_cancelled") return "";
   const text = err.message && err.message !== err.code ? err.message : "";
   if (!text || !/\s/.test(text)) {
     if (err.code === "name_taken") return "An app already has that name. Choose another.";

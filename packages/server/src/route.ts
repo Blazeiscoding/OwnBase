@@ -89,6 +89,8 @@ export interface RouterOptions {
   app: FastifyInstance;
   sessionUser(tokenHash: string): User | null;
   mustChangePassword(userId: string): boolean;
+  /** Whether this session's person signed in, or gave their password, lately; see `Confirmations`. */
+  confirmedLately(tokenHash: string): boolean;
   appForToken(tokenHash: string): App | null;
   appForAppLevelToken(tokenHash: string): App | null;
 }
@@ -251,6 +253,27 @@ export function createRouter(opts: RouterOptions): Router {
     }
   };
 
+  /**
+   * Refuses a change that asks for proof (`confirm`) from a session without a
+   * recent one. The words are for an app too old to ask for the password
+   * itself: signing in again is the way through in every app, and the only
+   * one for an admin whose workspace takes no passwords but the owner's.
+   */
+  const requireConfirmed = (req: FastifyRequest, { confirm }: EndpointSpec): void => {
+    if (!confirm) return;
+    if (confirm !== true) {
+      const sent = (req.body ?? {}) as Record<string, unknown>;
+      if (!confirm.some((field) => sent[field] !== undefined)) return;
+    }
+    const sessionHash = sessionHashOf(req);
+    if (sessionHash && opts.confirmedLately(sessionHash)) return;
+    throw new HttpError(
+      403,
+      "confirm_required",
+      "This change needs a recent sign-in. Sign out, sign in again, then make it within 10 minutes.",
+    );
+  };
+
   const route: Route = (endpoint, handler) => {
     const query = schemaFor(endpoint.query);
     const body =
@@ -294,6 +317,8 @@ export function createRouter(opts: RouterOptions): Router {
             ticket !== undefined
               ? signInByTicket(req, reply, endpoint, ticket)
               : signIn(req, endpoint);
+          // A ticket was given to a session that had shown it.
+          if (ticket === undefined) requireConfirmed(req, endpoint);
         }
         const context = {
           req,

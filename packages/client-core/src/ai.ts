@@ -37,6 +37,7 @@ const SAID_BY_SERVER = new Set([
 
 /** Why a request to the workspace's AI failed, as a sentence to show. */
 export function aiProblem(error: ApiError, fallback: string): string {
+  if (error.code === "confirm_cancelled") return "";
   if (SAID_BY_SERVER.has(error.code) && /\s/.test(error.message)) return error.message;
   return refusalReason(error) ?? fallback;
 }

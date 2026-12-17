@@ -110,8 +110,43 @@ export class Transport {
     return signal ? AbortSignal.any([signal, timeout]) : timeout;
   }
 
-  /** Calls a JSON route. A Blob is sent as itself, with its own type; any other body as JSON. */
-  async json<E extends Endpoint>(endpoint: E, ...[input, opts]: CallArgs<E>): Promise<AnswerOf<E>> {
+  /**
+   * Asks whoever is here to show it is them: true once they have, false when
+   * they would rather not. Set by the interface; without it, a change the
+   * server wants that for is refused as anything else is.
+   */
+  confirm: (() => Promise<boolean>) | null = null;
+  private confirming: Promise<boolean> | null = null;
+  private confirmations = 0;
+
+  /**
+   * Calls a JSON route. One refused until the person shows it is them
+   * (`confirm_required`) asks, then sends the same request again, once.
+   * Requests refused together ask together, and one refused on its way while
+   * another asked is only sent again. Someone who would rather not gets
+   * `confirm_cancelled`, which nothing needs to be said about.
+   */
+  async json<E extends Endpoint>(endpoint: E, ...args: CallArgs<E>): Promise<AnswerOf<E>> {
+    const before = this.confirmations;
+    try {
+      return await this.send(endpoint, ...args);
+    } catch (error) {
+      if (!this.confirm || !(error instanceof ApiError) || error.code !== "confirm_required")
+        throw error;
+    }
+    if (before === this.confirmations) {
+      this.confirming ??= this.confirm().finally(() => (this.confirming = null));
+      if (!(await this.confirming)) throw new ApiError(403, "confirm_cancelled", "");
+      this.confirmations++;
+    }
+    return this.send(endpoint, ...args);
+  }
+
+  /** One request. A Blob is sent as itself, with its own type; any other body as JSON. */
+  private async send<E extends Endpoint>(
+    endpoint: E,
+    ...[input, opts]: CallArgs<E>
+  ): Promise<AnswerOf<E>> {
     const body = (input as { body?: unknown } | undefined)?.body;
     const file = typeof Blob !== "undefined" && body instanceof Blob ? body : null;
     const res = await fetch(this.url(endpoint, input), {

@@ -181,8 +181,10 @@ describe("the event log's id", () => {
     await restart();
     const after = await logId();
     expect(after).not.toBe(before);
+    // A restart asks for the password again before settings change.
+    await request("/api/auth/confirm", { password: "password123" }, "POST");
     // The last start's losses still count once the switch is off.
-    await request(PATH, { fasterWrites: false }, "PUT");
+    expect((await request(PATH, { fasterWrites: false }, "PUT")).status).toBe(200);
     await restart();
     expect(await logId()).toBe(after);
   });

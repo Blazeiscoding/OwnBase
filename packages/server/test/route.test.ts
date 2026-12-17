@@ -2,7 +2,7 @@ import { Writable } from "node:stream";
 import Fastify, { type FastifyInstance } from "fastify";
 import { afterEach, describe, expect, it } from "vitest";
 import * as z from "zod";
-import { endpoint, json, type Role, type User } from "@ownbase/protocol";
+import { bytes, endpoint, json, type Role, type User } from "@ownbase/protocol";
 import { createHttp } from "../src/core/http.js";
 import { createRouter } from "../src/route.js";
 import { hashToken } from "../src/auth.js";
@@ -32,6 +32,15 @@ const declared = {
     access: "admin",
     answer: json<{ ok: true }>(),
   }),
+  export: endpoint({
+    method: "GET",
+    path: "/api/test/export",
+    access: "admin",
+    confirm: true,
+    ticket: true,
+    query: "downloadQuery",
+    answer: bytes,
+  }),
   password: endpoint({
     method: "POST",
     path: "/api/test/password",
@@ -60,13 +69,14 @@ afterEach(async () => {
   for (const app of apps.splice(0)) await app.close();
 });
 
-function server(app: FastifyInstance = Fastify()) {
+function server(app: FastifyInstance = Fastify(), confirmed = true) {
   apps.push(app);
-  const { route } = createRouter({
+  const { route, ticketFor } = createRouter({
     app,
     sessionUser: (tokenHash) =>
       Object.entries(people).find(([token]) => hashToken(token) === tokenHash)?.[1] ?? null,
     mustChangePassword: (id) => id === "L",
+    confirmedLately: () => confirmed,
     appForToken: () => null,
     appForAppLevelToken: () => null,
   });
@@ -74,6 +84,8 @@ function server(app: FastifyInstance = Fastify()) {
   route(declared.members, async ({ user, body }) => ({ id: user.id, count: body.count }));
   route(declared.admins, async () => ({ ok: true }));
   route(declared.password, async () => ({ ok: true }));
+  route(declared.export, async ({ reply }) => reply.send({ ok: true }));
+  app.get("/ticket", async (req) => ticketFor(req, people.admin!, declared.export, {}));
   route(declared.broken, async () => {
     throw new Error("the disk read failed");
   });
@@ -123,6 +135,17 @@ describe("a declared route", () => {
       data: { error: "password_change_required" },
     });
     expect((await call(app, "POST", "/api/test/password", "locked")).status).toBe(200);
+  });
+
+  it("asks for a recent proof where it declares so, which the ticket for a download already had", async () => {
+    const app = server(Fastify(), false);
+    expect(await call(app, "GET", "/api/test/export", "admin")).toMatchObject({
+      status: 403,
+      data: { error: "confirm_required" },
+    });
+    expect((await call(app, "GET", "/api/test/export", "member")).data.error).toBe("admin_only");
+    const { token } = (await call(app, "GET", "/ticket", "admin")).data;
+    expect((await call(app, "GET", `/api/test/export?download=${String(token)}`)).status).toBe(200);
   });
 
   it("refuses a body its schema does not take, before the handler sees it", async () => {

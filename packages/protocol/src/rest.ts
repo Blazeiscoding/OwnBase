@@ -136,6 +136,9 @@ export const resolveReportBody = z.object({ action: z.enum(REPORT_RESOLUTIONS) }
 /** Proves it is this account's owner before its two-step sign-in changes (E11). */
 export const twoStepPasswordBody = z.object({ password: z.string().min(1).max(PASSWORD_MAX) });
 
+/** Proves it is this account's owner before a change that asks for it, see `EndpointSpec.confirm`. */
+export const confirmPasswordBody = z.object({ password: z.string().min(1).max(PASSWORD_MAX) });
+
 /** An email address as people type one; see `isEmailAddress`. */
 export const emailAddress = z
   .string()
