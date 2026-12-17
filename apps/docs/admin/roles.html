@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=7ead0d22ab" data-guide="admin">
+  <body class="docs-body" data-search="/search.json?v=0928d1df89" data-guide="admin">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -136,6 +136,7 @@
         <ul>
           <li class="toc-3"><a href="#channel-managers">Channel managers</a></li>
           <li class="toc-3"><a href="#where-the-admin-tools-are">Where the admin tools are</a></li>
+          <li class="toc-3"><a href="#confirming-its-you">Confirming it&#39;s you</a></li>
         </ul>
         <p class="docs-toc-foot"><a href="https://github.com/Blazeiscoding/OwnBase/edit/main/docs/ADMIN.md"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>Edit this page on GitHub</a></p>
       </aside>
@@ -200,6 +201,32 @@ workspace</li>
 </ul>
 <p>Members see <strong>Invite people</strong> only when they may invite. You can also find
 these in the command palette.</p>
+<h2 id="confirming-its-you">Confirming it&#39;s you<a class="doc-anchor" href="#confirming-its-you" aria-label="Link to Confirming it&#39;s you">#</a></h2>
+<p>More than 10 minutes after signing in, OwnBase asks for your password before a
+change that could do harm in someone else&#39;s hands, such as at a computer you
+left unlocked. It asks in a small window over what you were doing, then makes
+the change and doesn&#39;t ask again for 10 minutes. <strong>Cancel</strong> leaves everything as
+it was.</p>
+<p>It asks before:</p>
+<ul>
+<li>any change in <strong>Workspace settings</strong>, testing the GIF or AI service, and
+downloading a copy;</li>
+<li>changing someone&#39;s role, deactivating or reactivating them, resetting their
+password or two-step sign-in, and transferring ownership;</li>
+<li>creating or deleting an app, and changing its scopes, secrets, webhooks,
+commands, subscriptions or addresses;</li>
+<li>sharing a channel with another workspace, and accepting one.</li>
+</ul>
+<p>Everyday work never asks: inviting people, time outs, reported messages, deleting
+messages, user groups, and stopping a shared channel.</p>
+<p>Each device is asked on its own, and all of them are asked again after the
+server restarts or you change your password.</p>
+<p>If your workspace <a href="/hosting/an-enterprise-license#single-sign-on">requires single sign-on</a>,
+admins have no password to give. The window offers <strong>Sign in with</strong> your
+provider <strong>again</strong> instead, which opens the workspace afresh, so anything you
+typed and did not save is lost. The owner can use either. An admin whose account
+is not linked to the provider yet links it first, in <strong>Account settings</strong>, under
+<strong>Security</strong>.</p>
         </article>
         <nav class="docs-pager" aria-label="Pages"><a class="docs-prev" href="/admin/"><span>Previous</span>Overview</a><a class="docs-next" href="/admin/bringing-people-in"><span>Next</span>Bringing people in</a></nav>
         <p class="docs-edit"><a href="https://github.com/Blazeiscoding/OwnBase/edit/main/docs/ADMIN.md"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>Edit this page on GitHub</a></p>
