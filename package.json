@@ -49,6 +49,7 @@
       "@typescript-eslint/typescript-estree>minimatch": "^11.0.10",
       "app-builder-lib>minimatch": "^11.0.10",
       "cross-spawn@<7.1.0": "^7.1.2",
+      "semver@>=7.0.0 <7.8.6": "^7.8.6",
       "tar@<8.0.2": "^8.1.2"
     }
   }
