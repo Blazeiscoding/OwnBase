@@ -5,10 +5,11 @@ import type {
   ChannelType,
   ID,
   NotifyLevel,
+  NotifySchedule,
   SidebarSection,
 } from "@ownbase/protocol";
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
-import { oneOf, shape, type RowOf } from "../core/rows.js";
+import { oneOf, oneOfOrNull, shape, type RowOf } from "../core/rows.js";
 import { GUEST_SQL, IN_CHANNEL_TIMELINE, NAMES_ME, NOT_BLOCKED, UNREAD } from "../core/sqlRules.js";
 import { ulid } from "../ids.js";
 import { REPEAT_STOPPED } from "../scheduled/store.js";
@@ -74,6 +75,31 @@ const memberChannelRow = memberRow.pick("channel_id");
 const readSeqRow = shape({ last_read_seq: "number" });
 const perChannelRow = shape({ channel_id: "text", n: "number" });
 const notifyDefaultRow = shape({ notify_default: oneOf(NOTIFY_LEVELS) });
+const awaySettingsRow = notifyDefaultRow.with({
+  user_id: "text",
+  dnd_until: "number?",
+  time_zone: "text?",
+  notify_schedule: "text?",
+  // NULL for someone not in the conversation.
+  notify_level: oneOfOrNull(NOTIFY_LEVELS),
+  notify_chosen: "number?",
+  muted: "number?",
+  sender_blocked: "number",
+  thread_muted: "number",
+});
+
+/** One person's notify settings for a message, as `awaySettings` reads them. */
+export interface AwaySettings {
+  userId: ID;
+  /** Null when they are not in the conversation. */
+  prefs: Pick<ChannelPrefs, "notifyLevel" | "notifyChosen" | "muted"> | null;
+  notifyDefault: NotifyLevel;
+  senderBlocked: boolean;
+  threadMuted: boolean;
+  dndUntil: number | null;
+  timeZone: string | undefined;
+  schedule: NotifySchedule | null;
+}
 const sectionRow = shape({ id: "text", name: "text" });
 const idRow = shape({ id: "text" });
 const replyRow = shape({ seq: "number", broadcast: "number" });
@@ -535,6 +561,55 @@ export class ChannelStore {
       },
       { key: `prefs:${channelId}` },
     );
+  }
+
+  /**
+   * What the notify rule weighs about each of these people for one message
+   * in this conversation, in one read: what `prefs`, `notifyDefault`,
+   * `people.blockedIds`, `people.notifySchedule` and `threads.follow` say of
+   * each. Someone deactivated, or with no account, is left out.
+   */
+  awaySettings(
+    channelId: ID,
+    userIds: readonly ID[],
+    message: { userId: ID; threadRootId: ID | null },
+  ): AwaySettings[] {
+    return awaySettingsRow
+      .all(
+        this.db.prepare(
+          `SELECT u.id AS user_id, u.notify_default, u.dnd_until, u.time_zone, u.notify_schedule,
+             cm.notify_level, cm.notify_chosen, cm.muted,
+             EXISTS (SELECT 1 FROM user_blocks b WHERE b.user_id = u.id AND b.blocked_id = ?)
+               AS sender_blocked,
+             EXISTS (SELECT 1 FROM thread_follows f JOIN messages m ON m.id = f.root_id
+               WHERE f.user_id = u.id AND f.root_id = ? AND f.muted = 1
+                 AND m.deleted_at IS NULL AND m.thread_root_id IS NULL) AS thread_muted
+           FROM users u
+           LEFT JOIN channel_members cm ON cm.channel_id = ? AND cm.user_id = u.id
+           WHERE u.id IN (SELECT value FROM json_each(?)) AND u.deactivated = 0`,
+        ),
+        message.userId,
+        message.threadRootId,
+        channelId,
+        JSON.stringify(userIds),
+      )
+      .map((r) => ({
+        userId: r.user_id,
+        prefs:
+          r.notify_level === null
+            ? null
+            : {
+                notifyLevel: r.notify_level,
+                notifyChosen: r.notify_chosen === 1,
+                muted: r.muted === 1,
+              },
+        notifyDefault: r.notify_default,
+        senderBlocked: r.sender_blocked === 1,
+        threadMuted: r.thread_muted === 1,
+        dndUntil: r.dnd_until,
+        timeZone: r.time_zone || undefined,
+        schedule: r.notify_schedule ? (JSON.parse(r.notify_schedule) as NotifySchedule) : null,
+      }));
   }
 
   /** What this account's conversations notify about unless one is set on its own (v53). */

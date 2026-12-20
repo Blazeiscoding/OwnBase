@@ -75,6 +75,18 @@ export class GroupStore {
       .map((row) => row.group_id);
   }
 
+  /** The groups each of these people is in now, in one read; someone in none is left out. */
+  idsOfEach(userIds: readonly ID[]): Map<ID, ID[]> {
+    const rows = memberRow.all(
+      this.db.prepare(
+        `SELECT group_id, user_id FROM user_group_members
+         WHERE user_id IN (SELECT value FROM json_each(?))`,
+      ),
+      JSON.stringify(userIds),
+    );
+    return this.byGroup(rows.map((row) => [row.user_id, row.group_id]));
+  }
+
   /** "@handle" of each of these groups that still exists, in the order given. */
   handlesOf(ids: readonly ID[]): string[] {
     return ids.flatMap((id) => {
