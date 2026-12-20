@@ -55,6 +55,11 @@ export interface SignedIn {
   user: User;
   /** The password used was issued by someone else, and must be replaced first. */
   mustChangePassword?: boolean;
+  /**
+   * This device's id for the account (S3), after a sign-in with its password:
+   * kept on the device and sent with its later sign-ins to the same handle.
+   */
+  knownDevice?: string;
 }
 
 /**
@@ -77,8 +82,6 @@ export interface AppDetail extends App {
   webhooks: Webhook[];
   commands: SlashCommand[];
   subscriptions: EventSubscription[];
-  /** Readable by admins: apps need it to verify our signatures. */
-  signingSecret: string;
   /** Whether it has an app-level token for Socket Mode; the token itself is shown once. */
   hasAppToken: boolean;
   /** Socket Mode connections it has open now. */
@@ -1312,8 +1315,9 @@ export const endpoints = {
   }),
 
   /**
-   * Every app, newest first, with its webhooks, commands, event subscriptions
-   * and signing secret.
+   * Every app, newest first, with its webhooks, commands and event
+   * subscriptions. Not its signing secret: `revealSigningSecret` asks for it,
+   * with the password given again (S3).
    */
   listApps: endpoint({
     method: "GET",
@@ -1401,6 +1405,19 @@ export const endpoints = {
   replaceSigningSecret: endpoint({
     method: "POST",
     path: "/api/apps/:id/signing-secret",
+    access: "admin",
+    confirm: true,
+    answer: json<{ signingSecret: string }>(),
+  }),
+
+  /**
+   * An app's signing secret, which its code needs to check this server's
+   * signatures (S3). Asks for the password again, as replacing it does, and
+   * is logged: anyone who has it can sign requests as this workspace.
+   */
+  revealSigningSecret: endpoint({
+    method: "POST",
+    path: "/api/apps/:id/signing-secret/reveal",
     access: "admin",
     confirm: true,
     answer: json<{ signingSecret: string }>(),

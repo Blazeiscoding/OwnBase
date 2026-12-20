@@ -11,6 +11,14 @@ import { inputCls } from "./TextField.js";
 import { QrCode } from "./QrCode.js";
 import { Swap } from "./Motion.js";
 import { buttonClass } from "./Button.js";
+import {
+  NO_SECOND_STEP,
+  SecondStepField,
+  secondProofOf,
+  secondStepMissing,
+  secondStepRefused,
+  type SecondStep,
+} from "./SecondStepField.js";
 
 /** What needs the password first, and what its button says. */
 const PASSWORD_FOR = {
@@ -46,11 +54,15 @@ export function TwoStepSettings() {
   const [stage, setStage] = useState<Stage>({ step: "idle" });
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
+  /** Asked with the password once two-step sign-in is on (S3). */
+  const [second, setSecond] = useState<SecondStep>(NO_SECOND_STEP);
+  const [codeError, setCodeError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const alive = useRef(true);
   const field = useRef<HTMLInputElement>(null);
+  const codeField = useRef<HTMLInputElement>(null);
   const codesPanel = useRef<HTMLDivElement>(null);
   const clipboard = useCopy();
   // Guests have no password, so none of this either.
@@ -79,7 +91,9 @@ export function TwoStepSettings() {
     setStage(next);
     setPassword("");
     setCode("");
+    setSecond(NO_SECOND_STEP);
     setError(null);
+    setCodeError(null);
     setNotice(null);
   }
 
@@ -91,18 +105,30 @@ export function TwoStepSettings() {
       field.current?.focus();
       return;
     }
+    const { purpose } = stage;
+    // Setting it up is the one change made while it is off.
+    const proof = purpose === "setup" ? null : secondProofOf(second);
+    if (purpose !== "setup" && !proof) {
+      setCodeError(secondStepMissing(second));
+      codeField.current?.focus();
+      return;
+    }
     setBusy(true);
     setError(null);
-    const { purpose } = stage;
+    setCodeError(null);
     const answer =
       purpose === "setup"
         ? await client.account.startTwoStep(password)
         : purpose === "codes"
-          ? await client.account.newRecoveryCodes(password)
-          : await client.account.disableTwoStep(password);
+          ? await client.account.newRecoveryCodes(password, proof!)
+          : await client.account.disableTwoStep(password, proof!);
     if (!alive.current) return;
     setBusy(false);
-    if (answer instanceof ApiError) {
+    const aboutCode = answer instanceof ApiError ? secondStepRefused(answer, second) : null;
+    if (aboutCode) {
+      setCodeError(aboutCode);
+      codeField.current?.focus();
+    } else if (answer instanceof ApiError) {
       setError(accountError(answer));
       field.current?.focus();
     } else if (Array.isArray(answer)) {
@@ -245,6 +271,18 @@ export function TwoStepSettings() {
             maxLength={PASSWORD_MAX}
             readOnly={busy}
           />
+          {stage.purpose !== "setup" && (
+            <SecondStepField
+              ref={codeField}
+              value={second}
+              error={codeError}
+              busy={busy}
+              onChange={(next) => {
+                setSecond(next);
+                setCodeError(null);
+              }}
+            />
+          )}
           {error && (
             <p role="alert" className="text-sm text-alert">
               {error}

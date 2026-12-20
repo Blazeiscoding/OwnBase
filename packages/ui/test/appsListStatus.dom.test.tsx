@@ -34,7 +34,6 @@ const deployApp: AppDetail = {
   hasAppToken: false,
   sockets: 0,
   scopes: [],
-  signingSecret: "test-signing-secret-not-a-credential",
   webhooks: [],
   commands: [],
   subscriptions: [],

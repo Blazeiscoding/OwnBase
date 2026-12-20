@@ -10,9 +10,17 @@ import { TextField } from "./TextField.js";
 import { Swap } from "./Motion.js";
 import { buttonClass } from "./Button.js";
 import { useConfirm } from "./Confirm.js";
+import {
+  NO_SECOND_STEP,
+  SecondStepField,
+  secondProofOf,
+  secondStepMissing,
+  secondStepRefused,
+  type SecondStep,
+} from "./SecondStepField.js";
 
-/** Which field a mistake is about; null for one about neither. */
-type Mistake = { field: "email" | "password" | null; text: string };
+/** Which field a mistake is about; null for one about none of them. */
+type Mistake = { field: "email" | "password" | "code" | null; text: string };
 
 /**
  * The account's email address in Account settings, under Security (G10):
@@ -30,12 +38,16 @@ export function EmailSettings() {
   const [editing, setEditing] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  /** The account has two-step sign-in, so a code goes with the password (S3). */
+  const [twoStepOn, setTwoStepOn] = useState(false);
+  const [second, setSecond] = useState<SecondStep>(NO_SECOND_STEP);
   const [busy, setBusy] = useState(false);
   const [mistake, setMistake] = useState<Mistake | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const alive = useRef(true);
   const emailField = useRef<HTMLInputElement>(null);
   const passwordField = useRef<HTMLInputElement>(null);
+  const codeField = useRef<HTMLInputElement>(null);
   // Guests have no password to set, so no address to get one back with.
   const owned = !!self && selfMay({ self }, "twoStep");
 
@@ -76,13 +88,18 @@ export function EmailSettings() {
     setEditing(true);
     setEmail("");
     setPassword("");
+    setSecond(NO_SECOND_STEP);
     setMistake(null);
     setNotice(null);
+    void client.account.twoStep().then((found) => {
+      if (alive.current && !(found instanceof ApiError)) setTwoStepOn(found.enabled);
+    });
   }
 
   function wrong(field: Mistake["field"], text: string) {
     setMistake({ field, text });
-    (field === "password" ? passwordField : emailField).current?.focus();
+    const fields = { password: passwordField, code: codeField, email: emailField };
+    fields[field ?? "email"].current?.focus();
   }
 
   async function send(event: React.SubmitEvent) {
@@ -92,13 +109,18 @@ export function EmailSettings() {
     if (!isEmailAddress(typed))
       return wrong("email", "Enter an email address, such as maya@example.com.");
     if (!password) return wrong("password", "Enter your password.");
+    const proof = twoStepOn ? secondProofOf(second) : null;
+    if (twoStepOn && !proof) return wrong("code", secondStepMissing(second));
     setBusy(true);
     setMistake(null);
-    const failed = await client.account.setEmailAddress(typed, password);
+    const failed = await client.account.setEmailAddress(typed, password, proof ?? undefined);
     if (!alive.current) return;
     setBusy(false);
     if (failed) {
+      const aboutCode = secondStepRefused(failed, second);
+      if (aboutCode) setTwoStepOn(true);
       if (failed.code === "invalid_credentials") wrong("password", "That is not your password.");
+      else if (aboutCode) wrong("code", aboutCode);
       else wrong(null, accountError(failed));
       return;
     }
@@ -234,6 +256,18 @@ export function EmailSettings() {
             readOnly={busy}
             error={mistake?.field === "password" ? mistake.text : undefined}
           />
+          {twoStepOn && (
+            <SecondStepField
+              ref={codeField}
+              value={second}
+              error={mistake?.field === "code" ? mistake.text : undefined}
+              busy={busy}
+              onChange={(next) => {
+                setSecond(next);
+                if (mistake?.field === "code") setMistake(null);
+              }}
+            />
+          )}
           <div className="flex flex-wrap gap-2">
             {/* Secondary: Security's one primary is Update password, above it. */}
             <button

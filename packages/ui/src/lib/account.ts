@@ -20,6 +20,7 @@ export function accountError(error: ApiError): string {
     bots_have_no_password: "App accounts do not use passwords.",
     invalid_two_step_code:
       "That code is not right. Enter the one your authenticator app shows now.",
+    two_step_required: "Enter the code your authenticator app shows, too.",
     two_step_setup_expired: "Setting up took too long. Start again.",
     two_step_on: "Two-step sign-in is already on.",
     two_step_off: "Two-step sign-in was already off.",

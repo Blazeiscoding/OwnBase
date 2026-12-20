@@ -118,7 +118,7 @@ export function registerEmail(ctx: ServerContext) {
 
   route(endpoints.setEmailAddress, async ({ req, user: me, body }) => {
     requireMail();
-    await confirmPassword(req, me, body.password);
+    await confirmPassword(req, me, body);
     if (store.email.ownerOf(body.email)?.id === me.id) {
       ration("mailByClient", `user:${me.id}`);
       ration("mailByAddress", addressKey(body.email));

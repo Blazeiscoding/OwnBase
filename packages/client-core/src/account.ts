@@ -5,7 +5,7 @@ import {
   type SignInConnection,
   type SignInMethod,
 } from "@ownbase/protocol";
-import { serverPath, type Api } from "./api.js";
+import { serverPath, type Api, type SecondProof } from "./api.js";
 import { answerOf, doneOf } from "./answers.js";
 
 /**
@@ -44,9 +44,14 @@ export class AccountActions {
     return () => this.api.confirmWith(null);
   }
 
-  /** Shows the server this is the account's owner, for the next ten minutes' changes. */
-  confirmPassword(password: string) {
-    return doneOf(() => this.api.call(endpoints.confirmPassword, { body: { password } }));
+  /**
+   * Shows the server this is the account's owner, for the next ten minutes'
+   * changes. An account with two-step sign-in gives its `second` proof too (S3).
+   */
+  confirmPassword(password: string, second?: SecondProof) {
+    return doneOf(() =>
+      this.api.call(endpoints.confirmPassword, { body: { password, ...second } }),
+    );
   }
 
   /**
@@ -95,12 +100,12 @@ export class AccountActions {
     return answerOf(async () => (await this.api.enableTwoStep(code)).recoveryCodes);
   }
 
-  newRecoveryCodes(password: string) {
-    return answerOf(async () => (await this.api.newRecoveryCodes(password)).recoveryCodes);
+  newRecoveryCodes(password: string, second?: SecondProof) {
+    return answerOf(async () => (await this.api.newRecoveryCodes(password, second)).recoveryCodes);
   }
 
-  disableTwoStep(password: string) {
-    return doneOf(() => this.api.disableTwoStep(password));
+  disableTwoStep(password: string, second?: SecondProof) {
+    return doneOf(() => this.api.disableTwoStep(password, second));
   }
 
   /**
@@ -115,8 +120,8 @@ export class AccountActions {
   }
 
   /** Mails a link to confirm `email`, which counts once it is opened (G10). */
-  setEmailAddress(email: string, password: string) {
-    return doneOf(() => this.api.setEmailAddress(email, password));
+  setEmailAddress(email: string, password: string, second?: SecondProof) {
+    return doneOf(() => this.api.setEmailAddress(email, password, second));
   }
 
   removeEmailAddress() {

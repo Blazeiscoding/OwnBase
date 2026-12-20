@@ -645,6 +645,7 @@ export type AuditAction =
   | "app.deleted"
   | "app.token_replaced"
   | "app.signing_secret_replaced"
+  | "app.signing_secret_shown"
   | "app.interactivity_url_changed"
   | "app.scopes_changed"
   | "app.app_token_replaced"

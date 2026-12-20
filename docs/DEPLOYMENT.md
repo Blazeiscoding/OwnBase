@@ -2408,7 +2408,8 @@ network instead, so there `--trust-proxy` changes nothing: set `--public-url`
 alone, as the compose file's comments show, and the limits keyed on an address,
 such as sign-in attempts and opening a socket, are shared by every caller. One
 person guessing at an account's password then also holds up its owner's own
-sign-ins, since the server cannot tell the two apart.
+sign-ins on a device that has not signed in before, since the server cannot
+tell the two apart.
 
 The browser client is sent already compressed. The build writes a Brotli and a
 gzip copy of each script and stylesheet, and the server sends the one the browser
@@ -2475,8 +2476,13 @@ its tries is refused even with the right password. Trying to register a handle
 counts only against the network asking.
 
 Someone guessing from several networks at once can still use up the twenty, and
-new password sign-ins to that account then wait, its owner's included. Devices
-already signed in keep working, and single sign-on is not affected. Giving the
+new password sign-ins to that account then wait, except from a device that has
+signed in to it before. Each password sign-in gives the device an id, signed by
+the server for that account, which the device keeps and sends with its next
+sign-in to the same handle. With it, the device gets five tries of its own, then
+one a minute, in place of the handle's, so a stolen id guesses no faster than one
+network. Devices already signed in keep working, and single sign-on is not
+affected. Giving the
 password again while signed in, to confirm a change or set a new password, has a
 limit of its own for each session (five tries, then five a minute), which nobody
 outside can spend.
@@ -2623,8 +2629,8 @@ administrators under **People → Show recent changes**:
 - handing the workspace to a new owner;
 - recovering an account with `ownbase-server recover`, recorded as done by the host
   rather than by anyone signed in;
-- creating and deleting apps, replacing their bot token or signing secret, and
-  changing where their buttons and forms go;
+- creating and deleting apps, replacing their bot token or signing secret,
+  looking at their signing secret, and changing where their buttons and forms go;
 - adding, replacing and removing webhooks, slash commands and event subscriptions,
   and retrying failed deliveries;
 - creating and revoking invite codes, and granting or removing a member's

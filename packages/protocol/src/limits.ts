@@ -11,6 +11,10 @@ export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 256;
 export const STATUS_TEXT_MAX = 120;
 export const TWO_STEP_CODE_MAX = 16;
+/** Longest recovery code accepted, spaces and dashes included (E11). */
+export const RECOVERY_CODE_MAX = 32;
+/** Longest known-device id a sign-in may send (S3). */
+export const KNOWN_DEVICE_MAX = 128;
 export const CHANNEL_NAME_MAX = 80;
 export const CHANNEL_TOPIC_MAX = 250;
 export const CHANNEL_DESCRIPTION_MAX = 500;

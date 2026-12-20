@@ -1824,12 +1824,19 @@ describe("replacing an app's credentials", () => {
     expect(sent.headers["x-slack-signature"]).not.toBe(sign(created.signingSecret, ts, sent.body));
 
     // What an admin reads back is the secret now in use.
-    const listed = await api<{ apps: { id: string; signingSecret: string }[] }>("/api/apps", {
-      token: aliceToken,
-    });
-    expect(listed.data.apps.find((a) => a.id === created.id)!.signingSecret).toBe(
-      replaced.data.signingSecret,
+    const shown = await api<{ signingSecret: string }>(
+      `/api/apps/${created.id}/signing-secret/reveal`,
+      { method: "POST", token: aliceToken },
     );
+    expect(shown.data.signingSecret).toBe(replaced.data.signingSecret);
+  });
+
+  it("leaves signing secrets out of the app list (S3)", async () => {
+    const created = await newApp("Listed Bot");
+    const listed = await api<{ apps: object[] }>("/api/apps", { token: aliceToken });
+    expect(listed.data.apps.length).toBeGreaterThan(0);
+    for (const app of listed.data.apps) expect(app).not.toHaveProperty("signingSecret");
+    expect(JSON.stringify(listed.data)).not.toContain(created.signingSecret);
   });
 });
 

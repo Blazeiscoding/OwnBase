@@ -118,7 +118,6 @@ export function registerAppManagement(
       webhooks: store.apps.listWebhooks(a.id),
       commands: store.apps.listCommands(a.id),
       subscriptions: store.apps.listSubscriptions(a.id),
-      signingSecret: store.apps.signingSecret(a.id) ?? "",
       hasAppToken: store.apps.hasAppLevelToken(a.id),
       sockets: sockets.count(a.id),
     })),
@@ -245,6 +244,21 @@ export function registerAppManagement(
       });
     });
     req.log.info({ appId: target.id, by: me.id }, "app signing secret replaced");
+    return { signingSecret };
+  });
+
+  route(endpoints.revealSigningSecret, async ({ req, user: me, params }) => {
+    const target = store.apps.get(params.id);
+    const signingSecret = target && store.apps.signingSecret(target.id);
+    if (!target || !signingSecret) throw new HttpError(404, "not_found");
+    store.audit.record({
+      actorId: me.id,
+      action: "app.signing_secret_shown",
+      targetType: "app",
+      targetId: target.id,
+      details: { name: target.name },
+    });
+    req.log.info({ appId: target.id, by: me.id }, "app signing secret shown");
     return { signingSecret };
   });
 
