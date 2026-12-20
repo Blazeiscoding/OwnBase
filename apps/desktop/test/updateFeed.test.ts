@@ -62,11 +62,11 @@ describe("updateKeys", () => {
     const pasted = main.publicKey.export({ format: "der", type: "spki" }).toString("base64");
     expect(updateKeys([NO_KEY_YET, NO_KEY_YET])).toEqual([]);
     expect(updateKeys([pasted, NO_KEY_YET])).toHaveLength(1);
-    const rsa = generateKeyPairSync("rsa", { modulusLength: 1024 }).publicKey;
+    const x25519 = generateKeyPairSync("x25519").publicKey;
     for (const wrong of [
       pasted.slice(0, -4),
       "NO-KEY-YET",
-      rsa.export({ format: "der", type: "spki" }).toString("base64"),
+      x25519.export({ format: "der", type: "spki" }).toString("base64"),
     ])
       expect(() => updateKeys([wrong]), wrong).toThrow("is not an Ed25519 public key");
     // What this build ships parses: NO_KEY_YET, or keys the owner pasted.
