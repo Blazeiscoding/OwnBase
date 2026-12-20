@@ -141,6 +141,7 @@ resetPasswordWithLink    public                                  POST    /api/au
 resetTwoStep             admin   confirm                         POST    /api/admin/users/:id/two-step/reset
 resolveReport            admin   no confirm                      POST    /api/admin/reports/:id/resolve
 retrySubscription        admin   no confirm                      POST    /api/subscriptions/:id/retry
+revealSigningSecret      admin   confirm                         POST    /api/apps/:id/signing-secret/reveal
 revokeAppLevelToken      admin   confirm                         DELETE  /api/apps/:id/app-token
 revokeInvite             member                                  DELETE  /api/invites/:code
 revokeOtherSessions      member                                  DELETE  /api/auth/sessions
