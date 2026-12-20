@@ -320,7 +320,7 @@
         "Microphone recovery asks again for the chosen microphone, falling back to the system default after loss, replaces audio tracks for peers, and exposes micLost with device-change retry when no microphone is available.",
         "setMicrophone and setCamera change devices mid-call: the new device opens (asked for exactly) before the old one stops, so one that will not start rejects and leaves the call as it was. Once open it reaches every peer through replaceTrack on the fixed slot, with no renegotiation, keeping the mute choice. A counter per kind drops an older choice that finishes after a newer one. A camera that reports busy is retried with the current one closed, since a virtual camera built on the webcam (NVIDIA Broadcast over a USB camera, as tested) cannot start while the webcam is held; if it still will not start the previous camera is reopened, and failing that the camera is turned off and announced.",
         "N04 keeps the latest mute intent separate from a particular MediaStreamTrack. Adopting a delayed or replacement microphone applies the current choice, and captured streams arriving after destruction are stopped.",
-        "Remote speaking levels come from synchronization-source audio metadata; only the local microphone needs a Web Audio analyser. Samples run every 120 ms with a 500 ms hold, and publish to the UI only when speaking state changes. Someone who said they are muted is left out, since they send nothing and the browser goes on reporting their last packet for seconds.",
+        "Remote speaking levels come from synchronization-source audio metadata; only the local microphone needs a Web Audio analyser. Samples run every 120 ms with a 500 ms hold, and publish to the UI only when speaking state changes. Someone who said they are muted is left out, since they send nothing and the browser goes on reporting their last packet for seconds. state() keeps each peer's object while its fields are unchanged, and the peers array while none changed, so a flip gives the UI one new peer, and your own flip none.",
         "A screen is shared at the ScreenShareQuality asked for, 720p or 1080p (the cap, since a mesh encodes once per viewer) at 15, 30 or 60 frames a second, 1080p at 15 by default. It is hinted as detail, keeping text sharp and dropping frames when bandwidth runs short, except at 60, which is asked for motion.",
         "A share asks for its sound too where the browser can leave this call's own sound out of it (restrictOwnAudio, Chromium 141 and later: canShareScreenSound), with echo cancellation, noise suppression and gain off, which suit a voice and spoil music. The sound is kept only when its track says the call was left out, or it is another tab's; otherwise it is stopped and the share goes on without it, since sending everyone their own voices back is worse than no sound. It goes in a fourth slot of its own, so muting the microphone leaves it playing, it can end alone while the picture goes on, and it stops with the share.",
         "A client from before the fourth slot takes any track on it for the person's microphone, so the offerer adds it receive-only. The media signal's screenSound, said true or false, tells the other side this one has the slot. The first time the offerer has sound for someone who said so, it turns the slot both ways and offers again (openScreenSoundSlot); one opened while a setup was under way is offered once its answer arrives. The answerer's slot sends from the start. withStereoScreenSound marks each description from the other side so the fourth section's Opus is stereo at 96 kbps, since a browser describes mono at a voice's rate.",
@@ -612,7 +612,8 @@
       "details": [
         "Each list is a PagedList whose watch listens to the store for what makes it out of date: saved ids, pinned messages loaded and changedContent for pins, follows for threads, changedContent for any listed conversation, and for Activity mention counts, arrivals and removed history.",
         "ScheduledList reads the queue again on scheduledChanges; a cancel, reschedule or edit made here takes the place of any read in flight and patches the list from the server's answer.",
-        "followedThreads keeps each thread's unread count and newest reply beside its row; pinSummary gives a channel header its count and newest pin."
+        "followedThreads keeps each thread's unread count and newest reply beside its row; pinSummary gives a channel header its count and newest pin.",
+        "Each watch's Signature names the store maps it is written from (reads) beside the string it writes (write). While those maps are the same objects nothing is written out, so typing, presence or a draft costs an open list a few reference compares, not sorting and joining every channel and followed thread (about 320 µs to 1 µs for 200 channels and 300 threads)."
       ],
       "concepts": ["resources", "in-place refresh", "UX-08", "U6"]
     },
@@ -871,7 +872,8 @@
       "summary": "startNotifications subscribes to the client's message, messageDeleted and reminderDue events.",
       "details": [
         "A message on screen here (Navigation.onScreen) or in another focused window of this account is not news. The rest is judged by client-core's decideNotification; live ones notify at once, caught-up ones are held by CatchUpSummary and told once.",
-        "It also reads what reaches the conversation on screen to a screen reader, and a click on a notification opens its message through the same jump links use."
+        "It also reads what reaches the conversation on screen to a screen reader, and a click on a notification opens its message through the same jump links use.",
+        "Someone coming into or leaving the call plays its sound; a change that keeps the same people in the same order, such as someone starting to talk, is passed over before any set is built."
       ],
       "concepts": ["notifications"]
     },
@@ -2383,7 +2385,7 @@
         "Empty, it says how to start one and offers New message; a guest is told direct messages are for members. While the connection is down a line says the list may be out of date, and what this device knows stays listed.",
         "Someone away shows a ring rather than a filled dot (E9).",
         "Leaves out a one-to-one DM with someone blocked (E12).",
-        "Under each name, the last message and its time, \"You:\" before your own and a first name before one in a group, through notificationBody. useLatestDirectMessages reads GET /api/conversations/latest on opening and again 250 ms after a DM's channelLastSeq or changedContent moves; a 404 from an older server stops it asking, leaving the names alone."
+        "Under each name, the last message and its time, \"You:\" before your own and a first name before one in a group, through notificationBody. useLatestDirectMessages reads GET /api/conversations/latest on opening and again 250 ms after a DM's channelLastSeq or changedContent moves; a 404 from an older server stops it asking, leaving the names alone. Its selector, directSignature, keeps what it last wrote and writes again only when channels, memberships, channelLastSeq or changedContent is a new object, since it runs on every change of the store."
       ],
       "concepts": ["direct messages", "side panel", "live state", "UX-70"]
     },
@@ -3705,6 +3707,7 @@
       "summary": "Draws the call: gallery, spotlight with a row of people, presenting, and full screen.",
       "details": [
         "stageItems prioritizes screen shares then participants; bestFit tries column counts to find the largest 16:9 tiles for the actual container dimensions.",
+        "The stage draws again on every change of the call, but each tile in the gallery and in the row (GalleryTile, StripTile) is memoized and compared field by field (sameItem), so someone starting or stopping talking draws only their tile again: one of 20 rather than all 20.",
         "Video surfaces stay muted because HuddleAudio owns voices. Local self-video and remote camera/share streams display without opening a second media capture.",
         "Resize observation updates layout, and accessible tiles/actions expose focus, fullscreen and share controls. Lazy loading keeps the call out of initial conversation downloads until needed.",
         "It takes the conversation's column in the theme's colours (black in Onyx; White's grey with a white tile for each person) and goes dark in full screen in either theme (.call-dark): beside the chat on a wide window (the chat prop, with Chat in its header), over it otherwise. The header says where the call is and who is on the main view, with a Live tag for a share, and has Grid view, Chat and Hide call. The bottom bar holds HuddleControls, with Everyone else (the row under a spotlight) and Full screen beside them, or up in the header below 600 px wide.",

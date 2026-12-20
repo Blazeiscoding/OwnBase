@@ -155,6 +155,12 @@ export function startNotifications(options: NotificationOptions): () => void {
       const now = state.huddle;
       const was = before.huddle;
       if (!now || !was || now.channelId !== was.channelId || now.peers === was.peers) return;
+      // Someone starting or stopping talking changes their entry, not who is there.
+      if (
+        now.peers.length === was.peers.length &&
+        now.peers.every((peer, i) => peer.userId === was.peers[i]!.userId)
+      )
+        return;
       const ids = (peers: typeof now.peers) => new Set(peers.map((peer) => peer.userId));
       const [present, earlier] = [ids(now.peers), ids(was.peers)];
       const change = [...present].some((id) => !earlier.has(id))

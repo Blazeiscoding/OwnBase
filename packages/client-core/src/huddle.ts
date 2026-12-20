@@ -83,6 +83,12 @@ export interface HuddlePeer {
   reconnecting?: boolean;
 }
 
+/** Whether two of `state()`'s peers show the same, field by field. */
+function samePeer(a: HuddlePeer, b: HuddlePeer): boolean {
+  const keys = Object.keys(b) as (keyof HuddlePeer)[];
+  return keys.length === Object.keys(a).length && keys.every((key) => a[key] === b[key]);
+}
+
 /** How many lines a call keeps; the oldest go first. */
 const CALL_LOG_LIMIT = 400;
 /** How long a connection may take before the log says why not, and it tries again. */
@@ -271,6 +277,12 @@ export class HuddleSession {
   private acquiringCamera = false;
   private acquiringScreen = false;
   private peers = new Map<ID, Peer>();
+  /**
+   * What `state()` last gave out, so a peer whose fields are unchanged keeps
+   * its object, and the list keeps its array while none changed: one person
+   * starting to talk redraws their tile, not everyone's.
+   */
+  private shown: HuddlePeer[] = [];
   private connected = new Set<ID>();
   private mic: MicrophoneFeed | null = null;
   /** The person's latest choice, even while the microphone is being replaced. */
@@ -761,7 +773,19 @@ export class HuddleSession {
       ...(this.screenQuality ? { screenQuality: this.screenQuality } : {}),
       localCameraStream: this.localCameraStream,
       localScreenStream: this.localScreenStream,
-      peers: [...this.peers.entries()].map(([userId, peer]) => ({
+      peers: this.peerStates(),
+      speaking: this.speaking.has(this.selfId),
+      micLost: this.micLost,
+      talkingWhileMuted: this.talkingWhileMuted,
+      hands: this.hands,
+      reactions: this.reactions,
+    };
+  }
+
+  private peerStates(): HuddlePeer[] {
+    const before = new Map(this.shown.map((p) => [p.userId, p]));
+    const peers = [...this.peers.entries()].map(([userId, peer]): HuddlePeer => {
+      const next: HuddlePeer = {
         userId,
         audioStream: peer.audio,
         cameraStream: peer.cameraOn ? peer.camera : null,
@@ -773,13 +797,13 @@ export class HuddleSession {
         speaking: this.speaking.has(userId),
         trouble: this.connected.has(userId) ? null : peer.trouble,
         reconnecting: !this.connected.has(userId) && peer.everConnected,
-      })),
-      speaking: this.speaking.has(this.selfId),
-      micLost: this.micLost,
-      talkingWhileMuted: this.talkingWhileMuted,
-      hands: this.hands,
-      reactions: this.reactions,
-    };
+      };
+      const was = before.get(userId);
+      return was && samePeer(was, next) ? was : next;
+    });
+    const same = peers.length === this.shown.length && peers.every((p, i) => p === this.shown[i]);
+    if (!same) this.shown = peers;
+    return this.shown;
   }
 
   /**
