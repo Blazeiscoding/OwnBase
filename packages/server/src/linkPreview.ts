@@ -118,7 +118,7 @@ export function readPage(html: string, pageUrl: string): PageSummary | null {
   const meta = new Map<string, string>();
   for (const tag of head.matchAll(/<meta\b[^>]*>/gi)) {
     const attrs = attributes(tag[0]);
-    const key = (attrs.get("property") ?? attrs.get("name") ?? "").toLowerCase();
+    const key = decodeEntities(attrs.get("property") ?? attrs.get("name") ?? "").toLowerCase();
     const value = attrs.get("content");
     if (key && value !== undefined && !meta.has(key)) meta.set(key, value);
   }
@@ -153,13 +153,18 @@ export function readPage(html: string, pageUrl: string): PageSummary | null {
   return { title, description, siteName, imageUrl: image ? absolute(image, pageUrl) : null };
 }
 
+/**
+ * A tag's attributes as the page wrote them. Entities are left for clean(),
+ * which decodes every value once: decoded here too, a page writing about
+ * `&lt;b&gt;` would show `<b>`.
+ */
 function attributes(tag: string): Map<string, string> {
   const out = new Map<string, string>();
   for (const m of tag.matchAll(
     /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g,
   )) {
     const name = m[1]!.toLowerCase();
-    if (!out.has(name)) out.set(name, decodeEntities(m[2] ?? m[3] ?? m[4] ?? ""));
+    if (!out.has(name)) out.set(name, m[2] ?? m[3] ?? m[4] ?? "");
   }
   return out;
 }

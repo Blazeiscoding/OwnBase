@@ -679,6 +679,12 @@ ${extensions.map((extension) => `\n${extension.help.replace(/\n+$/, "")}\n`).joi
 
   console.log(`\n  OwnBase server v${SERVER_VERSION} is running`);
   console.log(`  Data: ${resolve(values.data)}`);
+  if (server.putBack) {
+    console.log(`  A restore here was cut off before it finished, so the workspace from`);
+    console.log(`  before it was put back from ${server.putBack}`);
+    console.log(`  The unfinished copy, in a .restoring- folder beside it, can be deleted.`);
+    console.log(`  Run the restore again to finish it.`);
+  }
   if (server.upgradeBackup) {
     console.log(`  Upgraded this workspace. The copy from before is at ${server.upgradeBackup}`);
   }
