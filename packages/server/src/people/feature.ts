@@ -214,7 +214,6 @@ export function registerPeople(ctx: ServerContext) {
 
   return {
     snapshot: (user: User) => ({
-      users: store.people.list(),
       friends: store.people.friends(user.id),
       blocked: store.people.blockedIds(user.id),
       notifySchedule: store.people.notifySchedule(user.id),

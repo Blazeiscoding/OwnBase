@@ -80,4 +80,23 @@ describe("the list of everyone", () => {
     db.exec("ROLLBACK");
     expect(store.people.list().map((user) => user.handle)).toEqual(["ana"]);
   });
+
+  it("is written as JSON once while nothing changes, and follows every write the list does", () => {
+    const ana = member("ana");
+    const json = store.people.listJson();
+    expect(JSON.parse(json)).toEqual(store.people.list());
+    expect(store.people.listJson()).toBe(json);
+    store.people.update(ana.id, { displayName: "Ana R" });
+    expect(JSON.parse(store.people.listJson())).toEqual(store.people.list());
+    expect(JSON.parse(store.people.listJson())[0].displayName).toBe("Ana R");
+    db.prepare("UPDATE users SET title = 'Chef' WHERE id = ?").run(ana.id);
+    expect(JSON.parse(store.people.listJson())[0].title).toBe("Chef");
+    db.exec("BEGIN");
+    member("ben");
+    expect(JSON.parse(store.people.listJson())).toHaveLength(2);
+    db.exec("ROLLBACK");
+    expect(
+      JSON.parse(store.people.listJson()).map((user: { handle: string }) => user.handle),
+    ).toEqual(["ana"]);
+  });
 });

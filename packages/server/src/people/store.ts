@@ -425,16 +425,31 @@ export class PeopleStore {
    */
   list(): User[] {
     if (this.db.isTransaction) return this.readList();
+    return this.kept().users.slice();
+  }
+
+  /**
+   * `list()` as the JSON a connect sends, kept with it: every connect wrote
+   * the same 420 kB again for 2,000 people, about 1.3 ms each, and a restart
+   * has everyone connect at once.
+   */
+  listJson(): string {
+    if (this.db.isTransaction) return JSON.stringify(this.readList());
+    const kept = this.kept();
+    return (kept.json ??= JSON.stringify(kept.users));
+  }
+
+  private kept(): { users: readonly User[]; json?: string } {
     const version = usersVersion(this.db);
     if (this.everyone?.version !== version)
       this.everyone = {
         version,
         users: this.readList().map((user) => Object.freeze(user)),
       };
-    return this.everyone.users.slice();
+    return this.everyone;
   }
 
-  private everyone: { version: string; users: readonly User[] } | null = null;
+  private everyone: { version: string; users: readonly User[]; json?: string } | null = null;
 
   private readList(): User[] {
     return userRow.all(this.db.prepare("SELECT * FROM users ORDER BY handle")).map(toUser);

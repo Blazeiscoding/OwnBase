@@ -41,11 +41,30 @@ export interface Client {
   idle?: boolean;
 }
 
-/** The startup snapshot without what the gateway itself knows: the features' slices. */
+/**
+ * The startup snapshot without what the gateway itself knows: the features'
+ * slices. Everyone comes apart, already written as JSON (`useSnapshot`).
+ */
 export type FeatureSnapshot = Omit<
   ReadySnapshot,
-  "type" | "seq" | "replayFrom" | "self" | "presence" | "huddles" | "huddleRings" | "serverTime"
+  | "type"
+  | "seq"
+  | "replayFrom"
+  | "self"
+  | "presence"
+  | "huddles"
+  | "huddleRings"
+  | "serverTime"
+  | "users"
 >;
+
+/**
+ * A snapshot written without its `users`, with them added from JSON written
+ * once for every connect. The snapshot always has keys, so it ends in `}`.
+ */
+function withUsers(snapshot: string, usersJson: string): string {
+  return `${snapshot.slice(0, -1)},"users":${usersJson}}`;
+}
 
 /** Queued past this, a socket's reader is too slow to keep: it is closed. */
 const SLOW_READER_BYTES = 2 * 1024 * 1024;
@@ -152,6 +171,9 @@ export class Gateway implements OutboxSink {
   private featureSnapshot: (user: User) => FeatureSnapshot = () => {
     throw new Error("the gateway was attached before the features gave their snapshot");
   };
+  private usersJson: () => string = () => {
+    throw new Error("the gateway was attached before the features gave their snapshot");
+  };
   private liveHuddles: Huddles | null = null;
   /** Upgrades to other paths, which the one listener hands on (J14). */
   private upgrades = new Map<string, UpgradeHandler>();
@@ -209,8 +231,14 @@ export class Gateway implements OutboxSink {
     }
   }
 
-  useSnapshot(snapshot: (user: User) => FeatureSnapshot): void {
+  /**
+   * What each feature adds to a connect's snapshot, and everyone in the
+   * workspace as JSON: the same for every connect, so it is written once
+   * while nobody changes rather than once per connect.
+   */
+  useSnapshot(snapshot: (user: User) => FeatureSnapshot, usersJson: () => string): void {
     this.featureSnapshot = snapshot;
+    this.usersJson = usersJson;
   }
 
   /** The huddles this gateway's sockets are in, given once, before `attach`. */
@@ -448,7 +476,7 @@ export class Gateway implements OutboxSink {
         }
         // Everything the handshake reads is read before this socket joins
         // fan-out, so a read that fails announces nobody online (F03).
-        const snapshot: ReadySnapshot = {
+        const snapshot: Omit<ReadySnapshot, "users"> = {
           type: "ready",
           seq: this.store.currentSeq(),
           replayFrom: null,
@@ -458,6 +486,7 @@ export class Gateway implements OutboxSink {
           serverTime: Date.now(),
           ...this.featureSnapshot(user),
         };
+        const users = this.usersJson();
         let missed =
           msg.lastSeq !== null && msg.lastSeq <= snapshot.seq
             ? replayFrames(this.store.eventsSince(msg.lastSeq, user.id))
@@ -466,12 +495,12 @@ export class Gateway implements OutboxSink {
         this.register(client);
         snapshot.presence = this.presenceMap();
         snapshot.replayFrom = missed === null ? null : msg.lastSeq;
-        let ready = JSON.stringify(snapshot);
+        let ready = withUsers(JSON.stringify(snapshot), users);
         // The snapshot is queued in the same turn as the replay, so it counts too.
         if (missed && Buffer.byteLength(ready) + missed.bytes > REPLAY_BYTES) {
           missed = null;
           snapshot.replayFrom = null;
-          ready = JSON.stringify(snapshot);
+          ready = withUsers(JSON.stringify(snapshot), users);
         }
         this.sendRaw(ws, ready);
         for (const frame of missed?.frames ?? []) this.sendRaw(ws, frame);
