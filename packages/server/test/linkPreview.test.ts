@@ -102,6 +102,15 @@ describe("what a page says about itself", () => {
       imageUrl: null,
     });
   });
+
+  it("decodes a page's entities once", () => {
+    // A page that writes about `&lt;b&gt;` means those characters, not a tag.
+    const summary = readPage(
+      page(`<meta property="og:title" content="Write &amp;lt;b&amp;gt; for bold">`),
+      "https://docs.example/",
+    );
+    expect(summary?.title).toBe("Write &lt;b&gt; for bold");
+  });
 });
 
 describe("fetching a preview through the guard", () => {
