@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, renameSync, rmSync } from "node:fs";
 import * as fsPromises from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -172,6 +172,34 @@ describe("a restore swapping folders", () => {
     expect(folderThen).toBe(false);
     expect(supersededDir).toBeNull();
     expect(handles(dataDir)).toEqual(["owner"]);
+  });
+
+  it("does not start an empty workspace where a restore was cut off", async () => {
+    // What a restore leaves when the power goes between its two moves: the
+    // workspace moved aside, the backup staged beside it, nothing at the path.
+    const aside = `${dataDir}.superseded-${Date.now()}`;
+    renameSync(dataDir, aside);
+    await restoreWorkspace({ backupDir, dataDir: `${dataDir}.restoring-cut` });
+
+    // The workspace from before the restore is put back and started.
+    const server = await createWorkspaceServer({
+      dataDir,
+      host: "127.0.0.1",
+      port: 0,
+      mdns: false,
+    });
+    const putBack = server.putBack;
+    await server.stop();
+    expect(putBack).toBe(aside);
+    expect(handles(dataDir)).toEqual(["later", "owner"]);
+
+    // With only a folder moved aside, which one to start is not clear: it
+    // says where that folder is and starts nothing.
+    rmSync(`${dataDir}.restoring-cut`, { recursive: true });
+    renameSync(dataDir, aside);
+    const refused = await tryStart();
+    expect((refused as Error).message).toContain(aside);
+    expect(existsSync(dataDir)).toBe(false);
   });
 
   it("puts the original back when the restored copy cannot be moved in, and lets go", async () => {

@@ -13,6 +13,7 @@ import {
 } from "@ownbase/protocol";
 import type { ExtensionContext } from "@ownbase/server/extensions";
 import { HttpError } from "@ownbase/server/httpError";
+import { randomInt, timingSafeEqual } from "node:crypto";
 import { randomToken, s256 } from "./oidc.js";
 
 /**
@@ -27,6 +28,10 @@ import { randomToken, s256 } from "./oidc.js";
 export const FLOW_MS = 10 * 60 * 1000;
 /** The code a sign-in comes back with, and the link to start linking, wait this long for their use. */
 export const CODE_MS = 2 * 60 * 1000;
+/** A code mailed before linking (S3) works this long, once. */
+export const MAILED_CODE_MS = 10 * 60 * 1000;
+/** Wrong codes one attempt to link takes before it is given up. */
+export const MAILED_CODE_TRIES = 5;
 /**
  * Sign-ins and codes waiting at once, at most: the oldest give way. Starting
  * one needs no account, so each start is rationed by the caller's address
@@ -93,6 +98,12 @@ export interface Reply {
   header(name: string, value: string): Reply;
   send(payload?: unknown): Reply;
 }
+/** "m•••@acme.com": enough to know which mailbox, without spelling it out. */
+const hideAddress = (email: string) => {
+  const at = email.lastIndexOf("@");
+  return at > 0 ? `${email[0]}•••${email.slice(at)}` : "your email address";
+};
+
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /**
@@ -363,6 +374,15 @@ export function signInFlow<Extra extends object>(opts: {
    * that page, in that browser, goes on to the provider.
    */
   const tickets = new Map<string, { userId: string; expiresAt: number; confirm?: string }>();
+  /**
+   * Codes mailed to an admin before linking (S3), by the SHA-256 of the
+   * attempt they were mailed for. `code` is the SHA-256 of the attempt and the
+   * code together: the attempt itself is not kept, so neither can be read back.
+   */
+  const mailed = new Map<
+    string,
+    { userId: string; code: string; tries: number; expiresAt: number }
+  >();
 
   const store = () => context!.storage;
   const base = () => context?.publicUrl();
@@ -669,6 +689,76 @@ export function signInFlow<Extra extends object>(opts: {
 
     register(given, routes) {
       context = given;
+
+      /** Mails a code for a new attempt to link, in place of any earlier one of theirs. */
+      const mailCode = async (me: User) => {
+        if (!given.email.on())
+          throw new HttpError(
+            403,
+            "email_off",
+            "To link, this workspace must email you a code, and it does not send email. Ask the owner of the workspace to help.",
+          );
+        prune(mailed);
+        for (const [key, held] of mailed) if (held.userId === me.id) mailed.delete(key);
+        const attempt = randomToken();
+        const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+        const key = s256(attempt);
+        mailed.set(key, {
+          userId: me.id,
+          code: s256(`${attempt}\n${code}`),
+          tries: 0,
+          expiresAt: now() + MAILED_CODE_MS,
+        });
+        let to: string | null;
+        try {
+          to = await given.email.sendCode(me.id, {
+            code,
+            purpose: `link your ${providerName()} account`,
+            minutes: MAILED_CODE_MS / 60_000,
+          });
+        } catch (error) {
+          mailed.delete(key);
+          throw error;
+        }
+        if (!to) {
+          mailed.delete(key);
+          throw new HttpError(
+            403,
+            "no_email_address",
+            "To link, this workspace must email you a code, and your account has no confirmed email address. Ask the owner of the workspace to help.",
+          );
+        }
+        return { emailed: hideAddress(to), attempt };
+      };
+
+      /** Uses up the code mailed for `attempt`, or refuses. */
+      const checkCode = (me: User, attempt: string, code: string) => {
+        const key = s256(attempt);
+        const held = mailed.get(key);
+        if (!held || held.userId !== me.id || held.expiresAt <= now())
+          throw new HttpError(
+            410,
+            "email_code_gone",
+            "This code no longer works. Press Link again to get a new one.",
+          );
+        const sent = Buffer.from(s256(`${attempt}\n${code}`));
+        if (!timingSafeEqual(sent, Buffer.from(held.code))) {
+          held.tries++;
+          if (held.tries < MAILED_CODE_TRIES)
+            throw new HttpError(
+              403,
+              "email_code_wrong",
+              "That code is not right. Check the email and try again.",
+            );
+          mailed.delete(key);
+          throw new HttpError(
+            410,
+            "email_code_gone",
+            "Too many wrong codes. Press Link again to get a new one.",
+          );
+        }
+        mailed.delete(key);
+      };
       const { route } = given;
 
       route(routes.redeem, async ({ req, body }) => {
@@ -692,15 +782,17 @@ export function signInFlow<Extra extends object>(opts: {
           : { connected: false };
       });
 
-      route(routes.connect, async ({ user: me, requireConfirmed }) => {
+      route(routes.connect, async ({ user: me, body, requireConfirmed }) => {
         if (me.role === "guest")
           throw new HttpError(403, "guest_not_allowed", "Guests sign in with their name alone.");
         // A link is a way into the account that outlasts the session, so an
-        // owner or admin shows it is them first, as for any risky change. All
-        // but one who has no way to: an admin who may not use a password here
-        // and is linked to nothing yet, whose way to sign in again this is.
-        if (isAdministrator(me.role) && !(me.role !== "owner" && required() && !linkedTo(me.id)))
-          requireConfirmed();
+        // owner or admin shows it is them first, as for any risky change. An
+        // admin who may not use a password here and is linked to nothing yet
+        // cannot sign in again to show it, since this is that way, so they
+        // show it with a code mailed to their address instead.
+        const byMail =
+          isAdministrator(me.role) && me.role !== "owner" && required() && !linkedTo(me.id);
+        if (isAdministrator(me.role) && !byMail) requireConfirmed();
         if (!opts.configured() || !base())
           throw new HttpError(409, "sso_off", "This workspace does not use single sign-on.");
         if (!opts.licensed())
@@ -709,6 +801,10 @@ export function signInFlow<Extra extends object>(opts: {
             "license_required",
             "Linking needs an Enterprise license with single sign-on.",
           );
+        if (byMail) {
+          if (body.attempt === undefined || body.code === undefined) return mailCode(me);
+          checkCode(me, body.attempt, body.code);
+        }
         prune(tickets);
         const ticket = randomToken();
         tickets.set(s256(ticket), { userId: me.id, expiresAt: now() + CODE_MS });

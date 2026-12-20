@@ -152,11 +152,16 @@ export class AccountActions {
     });
   }
 
-  /** The address that links this account to `method`, to open in a browser. */
-  linkSignInUrl(method: SignInMethod) {
-    return answerOf(async () => {
-      const { url } = await this.api.connectSignIn(method.connect!);
-      return `${this.api.baseUrl}${serverPath(url, { query: true })}`;
+  /**
+   * The address that links this account to `method`, to open in a browser.
+   * Where the server first mails a code (S3), where it went and the attempt
+   * to send back with it, as `proof`.
+   */
+  linkSignInUrl(method: SignInMethod, proof?: { attempt: string; code: string }) {
+    return answerOf(async (): Promise<string | { emailed: string; attempt: string }> => {
+      const answer = await this.api.connectSignIn(method.connect!, proof);
+      if (!("url" in answer)) return { emailed: answer.emailed, attempt: answer.attempt };
+      return `${this.api.baseUrl}${serverPath(answer.url, { query: true })}`;
     });
   }
 

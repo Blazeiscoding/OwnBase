@@ -4,7 +4,14 @@ import { hashPassword, hashToken } from "../auth.js";
 import type { ServerContext } from "../core/context.js";
 import { HttpError } from "../httpError.js";
 import { secretToken } from "../ids.js";
-import { accountName, addressTakenMail, confirmMail, inviteMail, resetMail } from "./mails.js";
+import {
+  accountName,
+  addressTakenMail,
+  codeMail,
+  confirmMail,
+  inviteMail,
+  resetMail,
+} from "./mails.js";
 import { Mailer, type Mail } from "./mailer.js";
 import { watchMissed } from "./missed.js";
 
@@ -293,8 +300,46 @@ export function registerEmail(ctx: ServerContext) {
     return { invite };
   });
 
+  /**
+   * Mails a code to a person's confirmed address (S3), for an extension, and
+   * waits for it to go: whoever asked is waiting to type it. Answers the
+   * address it went to, or null when there is nowhere to send it: the
+   * workspace sends no email, or the account has no confirmed address.
+   */
+  const sendCode = async (
+    userId: string,
+    input: { code: string; purpose: string; minutes: number },
+  ): Promise<string | null> => {
+    // An isolated copy is someone's look at a backup: it must not mail the real people.
+    if (!on() || opts.isolated) return null;
+    const account = store.people.get(userId);
+    const to = account && !account.deactivated ? store.email.addressOf(userId).email : null;
+    if (!account || !to) return null;
+    ration("mailByClient", `user:${userId}`);
+    ration("mailByAddress", addressKey(to));
+    try {
+      await mailer!.send(
+        codeMail({
+          to,
+          workspace: settings.get("workspaceName"),
+          who: accountName(account.displayName, account.handle),
+          ...input,
+        }),
+      );
+    } catch (err) {
+      log.warn({ err, via: mailer!.where }, "could not send a code by email");
+      throw new HttpError(
+        502,
+        "mail_failed",
+        "The workspace's mail server did not send the code. Try again later.",
+      );
+    }
+    return to;
+  };
+
   return {
     on,
+    sendCode,
     /** Where mail goes, without the password, for the host's start-up lines. */
     where: mailer?.where ?? null,
     /** Resolves once every mail asked for so far was sent or given up. */

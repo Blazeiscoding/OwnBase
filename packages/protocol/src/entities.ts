@@ -868,11 +868,19 @@ export interface SignInMethod {
   redeem: string;
   /**
    * For a signed-in person to link this way to their account: GET says
-   * whether it is linked (`SignInConnection`), POST answers `{ url }`, a path
-   * on this server to open in a browser, and DELETE unlinks.
+   * whether it is linked (`SignInConnection`), POST answers `ConnectSignIn`,
+   * and DELETE unlinks.
    */
   connect?: string;
 }
+
+/**
+ * What POST on a sign-in method's `connect` answers: `url`, a path on this
+ * server to open in a browser; or, where linking needs a code mailed to the
+ * person first (S3), where it went, partly hidden, and the attempt to send
+ * back with the code as `{ attempt, code }`.
+ */
+export type ConnectSignIn = { url: string } | { emailed: string; attempt: string };
 
 /** What GET on a sign-in method's `connect` says for the signed-in person. */
 export interface SignInConnection {

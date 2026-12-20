@@ -128,6 +128,29 @@ export function addressTakenMail(input: { to: string; workspace: string }): Mail
   );
 }
 
+/** A short code that shows the person asking is the one who reads this mailbox (S3). */
+export function codeMail(input: {
+  to: string;
+  workspace: string;
+  /** The account, as `accountName` writes it. */
+  who: string;
+  code: string;
+  /** What the code lets them do, to follow "to", such as "link your Okta account". */
+  purpose: string;
+  minutes: number;
+}): Mail {
+  return compose(
+    input.to,
+    `Your code for ${input.workspace}: ${input.code}`,
+    [
+      `Someone signed in as ${input.who} in ${input.workspace} asked for a code to ${input.purpose}.`,
+      `Your code is ${input.code}. It works once, for ${input.minutes} minutes.`,
+      `If this was not you, do not give the code to anyone, and tell the owner of ${input.workspace} at once: someone may be using your account.`,
+    ],
+    null,
+  );
+}
+
 export function inviteMail(input: {
   to: string;
   workspace: string;

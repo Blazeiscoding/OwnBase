@@ -408,6 +408,22 @@ describe("linking an account in Account settings", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Finish in the browser that opened");
   });
 
+  it("asks for the code the server mailed before it opens the provider", async () => {
+    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+    const { connect, user } = linked({ connected: false });
+    connect.mockResolvedValueOnce({ emailed: "m•••@acme.com", attempt: "attempt-1" });
+    await user.click(await screen.findByRole("button", { name: "Link Okta" }));
+    expect(await screen.findByText(/we sent to m•••@acme\.com/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Code from the email"), "123456");
+    await user.click(screen.getByRole("button", { name: "Link Okta" }));
+    await waitFor(() => expect(opened).toHaveBeenCalled());
+    expect(connect).toHaveBeenLastCalledWith("/api/sso/connect", {
+      attempt: "attempt-1",
+      code: "123456",
+    });
+    expect(screen.queryByLabelText("Code from the email")).toBeNull();
+  });
+
   it("opens nothing the server should not have sent", async () => {
     const opened = vi.spyOn(window, "open").mockReturnValue(null);
     const { connect, user } = linked({ connected: false });

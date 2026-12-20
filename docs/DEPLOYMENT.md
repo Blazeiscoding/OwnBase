@@ -584,6 +584,23 @@ plays as its file says, also when the device asks for reduced motion.
 `GET /api/health` checks the process and database. Docker's health status reports
 failures; the restart policy restarts exited processes, not merely unhealthy ones.
 
+### Checking the image
+
+Each release's image comes with signed build provenance: a Sigstore statement,
+kept with the repository's attestations, that the Release workflow built that
+digest from the release's commit. Check it before you run a new version:
+
+```sh
+gh attestation verify oci://ghcr.io/blazeiscoding/ownbase:0.2.0-alpha.5 --repo Blazeiscoding/OwnBase
+```
+
+It needs the GitHub CLI and pulls nothing. It fails for an image that no
+release run of this repository built, or one changed since. Use
+`oci://ghcr.io/blazeiscoding/ownbase@sha256:<digest>` with the digest from the
+release notes to check the exact image you will run, and pin that digest in the
+compose file (`image: ghcr.io/blazeiscoding/ownbase@sha256:<digest>`) so a
+moved tag cannot change it.
+
 ### Updating and backing up with Docker
 
 The compose file mounts a second volume, `ownbase-backups`, at `/backups` and
@@ -1955,7 +1972,9 @@ after every file of a release is there, and takes the release it names when
 that is newer. It looks when it starts and every four hours after, downloads in
 the background, and installs when you restart or quit, never during a call. It
 checks the download against the SHA-512 in that release's `latest.yml`, or
-`latest-linux.yml` for the AppImage, which replaces its own file. When
+`latest-linux.yml` for the AppImage, which replaces its own file. When the
+release's `latest.json` is signed, that SHA-512 must also match the signed one
+(see [Signed updates](#signed-updates)). When
 `dl.ownbase.site` cannot be reached there is no update that time; the app tries
 again a few hours later. Builds released before 15 November 2026 still look on
 GitHub, so they take one last update from there (or install from ownbase.site),
@@ -1968,6 +1987,43 @@ you ask it to. Builds made anywhere but the Release workflow never look.
 `~/.config/OwnBase` on Linux, or `$XDG_CONFIG_HOME/OwnBase` where that is set,
 and `~/Library/Application Support/OwnBase` on a Mac) says which version updated
 to which, and why one could not.
+
+### Signed updates
+
+This part is for maintainers. Without a signature, anyone who can write to the
+R2 bucket can ship code to every Windows and AppImage install, since the
+SHA-512 the app checks sits in the same bucket as the installer. So the
+Release workflow signs `latest.json`, and the app refuses an update whose
+signature does not check:
+
+- `latest.json` lists each file's size and SHA-512. The `feed` job signs its
+  bytes with an Ed25519 key into `latest.json.sig`, and `publish` uploads both
+  last. The app checks the signature with the public keys in
+  `apps/desktop/src/main/updateKey.ts`. It then compares the SHA-512 in
+  `latest.yml` (or `latest-linux.yml`) with the signed one before it downloads
+  anything. If either check fails, it refuses the update and writes why in
+  `updates.log`. It never falls back to an unsigned feed.
+- Make the keys with `node scripts/make-update-key.mjs <path outside the
+repository>`. It writes the private key there, never over an existing file
+  and never inside the repository. It prints the lines to paste into
+  `updateKey.ts`, and the `gh` commands that create the `release` environment
+  (main branch only) and store the private key in it as the secret
+  `UPDATE_SIGNING_KEY`. Run it again with `--backup` for a second key, and keep
+  that private key offline. If the main key is lost or leaks, the backup key
+  becomes the secret. Installs already trust it, so they keep updating.
+- The `feed` job refuses to sign when the secret is not the private half of a
+  key in `updateKey.ts`, since every install would then refuse the update.
+  Without the secret it signs nothing and says so in a notice.
+- This comes in two stages. In stage 1 (now), the app checks a signature
+  only when one exists. A release from before signing has none, so it still
+  updates. While `updateKey.ts` holds the placeholder `NO_KEY_YET`, the app
+  checks nothing, exactly as before. In stage 2, a later release refuses a
+  missing signature too (`verifyLatest` in
+  `apps/desktop/src/main/updateFeed.ts`). Installs older than stage 1 still
+  trust R2 alone until they update once, so say so in those release notes.
+- The Mac app and the `.deb` only link to the website, whose download is not
+  checked by the app. The release's `SHA256SUMS` and
+  `gh attestation verify <file> --repo Blazeiscoding/OwnBase` check those.
 
 ## Moving in from Slack
 

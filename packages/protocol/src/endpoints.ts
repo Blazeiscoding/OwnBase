@@ -29,6 +29,7 @@ import type {
   SettingsActionResult,
   SettingsPanel,
   SignInConnection,
+  ConnectSignIn,
   SharedFile,
   SidebarSection,
   SlashCommand,
@@ -2610,7 +2611,13 @@ export const extensionRoutes = {
   /** Whether the signed-in person has linked their account to this way of signing in. */
   signInConnection: { method: "GET", access: "member", answer: json<SignInConnection>() },
   /** Where to link it: a path on this server, opened in a browser. */
-  connectSignIn: { method: "POST", access: "guest", answer: json<{ url: string }>() },
+  connectSignIn: {
+    method: "POST",
+    access: "guest",
+    body: "connectSignInBody",
+    bodyOptional: true,
+    answer: json<ConnectSignIn>(),
+  },
   disconnectSignIn: { method: "DELETE", access: "member", answer: json<SignInConnection>() },
   /** A settings panel's values, as `{ [key]: value }`, for the owner. */
   saveSettings: {

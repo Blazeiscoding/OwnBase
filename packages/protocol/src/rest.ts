@@ -87,6 +87,15 @@ export const redeemSignInBody = z.object({
   verifier: z.string().max(256),
 });
 
+/**
+ * Linking a way of signing in with the code it mailed (S3): the attempt its
+ * first answer named, and the code from the mail. Left out, linking starts.
+ */
+export const connectSignInBody = z.object({
+  attempt: z.string().max(64).optional(),
+  code: z.string().trim().max(16).optional(),
+});
+
 /** A settings panel's values, by field key (P9). */
 export const settingsValuesBody = z.record(z.string().max(64), z.union([z.string(), z.boolean()]));
 
