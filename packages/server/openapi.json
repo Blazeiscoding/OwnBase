@@ -8159,8 +8159,7 @@
           }
         },
         "required": [
-          "email",
-          "password"
+          "email"
         ]
       },
       "EmailLinkBody": {

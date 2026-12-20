@@ -119,8 +119,12 @@ export class AccountActions {
     });
   }
 
-  /** Mails a link to confirm `email`, which counts once it is opened (G10). */
-  setEmailAddress(email: string, password: string, second?: SecondProof) {
+  /**
+   * Mails a link to confirm `email`, which counts once it is opened (G10).
+   * No password from an account that signs in by single sign-on alone: the
+   * workspace asks it to sign in again instead (P9).
+   */
+  setEmailAddress(email: string, password: string | undefined, second?: SecondProof) {
     return doneOf(() => this.api.setEmailAddress(email, password, second));
   }
 

@@ -687,6 +687,41 @@ describe("single sign-on through an OpenID provider", () => {
     }
   });
 
+  it("takes no old password for a new email address from someone it signs in, only a fresh sign-in", async () => {
+    const sink = await startSmtpSink();
+    try {
+      await start(license(), PUBLIC, false, {
+        mail: { smtpUrl: `smtp://127.0.0.1:${sink.port}`, from: "chat@acme.test" },
+      });
+      const { owner, member } = await people();
+      await setUp(owner);
+      await linkAccount(member);
+      await call("/api/sso/settings", owner.token, { required: true }, "PUT");
+      const setAddress = (token: string, body: object = {}) =>
+        call("/api/me/email", token, { email: "maya@acme.test", ...body });
+      // The address gets the codes that let an account be linked: a stolen
+      // session that knows the old password must not move it.
+      expect((await setAddress(member.token, { password: "password123" })).data.error).toBe(
+        "sso_required",
+      );
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 11 * 60_000 });
+      try {
+        expect((await setAddress(member.token)).data.error).toBe("confirm_required");
+        const { back, verifier } = await signInWithSso();
+        const again = await call("/api/sso/redeem", undefined, {
+          code: codeIn(back.location),
+          verifier,
+        });
+        expect(await setAddress(again.data.token)).toEqual({ status: 200, data: { ok: true } });
+      } finally {
+        vi.useRealTimers();
+      }
+      expect((await sink.mail(0)).to).toEqual(["maya@acme.test"]);
+    } finally {
+      await sink.stop();
+    }
+  });
+
   it("asks an owner or admin to show it is them before linking or unlinking, but not a member", async () => {
     await start();
     const { owner, member } = await people();
