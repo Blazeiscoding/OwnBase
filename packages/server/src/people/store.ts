@@ -58,6 +58,7 @@ const gettingStartedRow = shape({ getting_started_done: "number" });
 const notifyEmailRow = shape({ notify_email: "number" });
 const mailedMemberRow = shape({ user_id: "text", email: "text" });
 const keywordRow = shape({ keyword: "text", added_at: "number" });
+const userKeywordRow = shape({ user_id: "text", keyword: "text" });
 const phoneRow = shape({ phone: "text?" });
 const nextExpiryRow = shape({ next: "number?" });
 const avatarRow = shape({ type: "text", bytes: "bytes", avatar_version: "text?" });
@@ -328,6 +329,24 @@ export class PeopleStore {
 
   keywords(userId: ID): string[] {
     return this.keywordsAdded(userId).map((k) => k.keyword);
+  }
+
+  /** Each of these accounts' keywords in its order, in one read; one with none is left out. */
+  keywordsOfEach(userIds: readonly ID[]): Map<ID, string[]> {
+    const rows = userKeywordRow.all(
+      this.db.prepare(
+        `SELECT user_id, keyword FROM user_keywords
+         WHERE user_id IN (SELECT value FROM json_each(?)) ORDER BY user_id, position`,
+      ),
+      JSON.stringify(userIds),
+    );
+    const each = new Map<ID, string[]>();
+    for (const { user_id, keyword } of rows) {
+      const list = each.get(user_id);
+      if (list) list.push(keyword);
+      else each.set(user_id, [keyword]);
+    }
+    return each;
   }
 
   /**

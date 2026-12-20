@@ -1,43 +1,54 @@
 import {
   notifyDecision,
   type Channel,
+  type ID,
   type Message,
   type NotifyDecision,
-  type User,
 } from "@ownbase/protocol";
 import type { Store } from "./store.js";
 
 /**
- * Whether a new message would notify someone who has no connection open, by
- * the same rules the app applies: their level for the conversation, mutes,
- * blocks, Do Not Disturb, their notification hours and keywords. Web push and
- * the mail about what someone missed both ask this, so the two never differ.
+ * Whether a new message would notify each of these people, who have no
+ * connection open, by the same rules the app applies: their level for the
+ * conversation, mutes, blocks, Do Not Disturb, their notification hours and
+ * keywords. Web push and the mail about what someone missed both ask this,
+ * so the two never differ. What the rule weighs is read for everyone at once
+ * (a few statements, not several per person); someone deactivated, or with
+ * no account, gets no decision.
  */
-export function awayDecision(
+export function awayDecisions(
   store: Store,
-  user: User,
+  userIds: readonly ID[],
   message: Message,
   channel: Channel,
   now: number,
-): NotifyDecision {
-  const prefs = store.channels.prefs(message.channelId, user.id);
-  return notifyDecision({
-    selfId: user.id,
-    groupIds: store.groups.idsOf(user.id),
-    message,
-    senderBlocked: store.people.blockedIds(user.id).includes(message.userId),
-    channelType: prefs ? channel.type : null,
-    prefs: prefs ?? undefined,
-    notifyDefault: store.channels.notifyDefault(user.id),
-    threadMuted:
-      message.threadRootId !== null &&
-      store.threads.follow(user.id, message.threadRootId)?.muted === true,
-    dndUntil: user.dndUntil,
-    now,
-    // Nobody without an open connection is "here".
-    live: false,
-    schedule: store.people.notifySchedule(user.id),
-    timeZone: user.timeZone,
-    keywords: store.people.keywords(user.id),
-  });
+): Map<ID, NotifyDecision> {
+  const decisions = new Map<ID, NotifyDecision>();
+  if (userIds.length === 0) return decisions;
+  const settings = store.channels.awaySettings(message.channelId, userIds, message);
+  const groupIds = store.groups.idsOfEach(userIds);
+  const keywords = store.people.keywordsOfEach(userIds);
+  for (const person of settings) {
+    decisions.set(
+      person.userId,
+      notifyDecision({
+        selfId: person.userId,
+        groupIds: groupIds.get(person.userId) ?? [],
+        message,
+        senderBlocked: person.senderBlocked,
+        channelType: person.prefs ? channel.type : null,
+        prefs: person.prefs ?? undefined,
+        notifyDefault: person.notifyDefault,
+        threadMuted: message.threadRootId !== null && person.threadMuted,
+        dndUntil: person.dndUntil,
+        now,
+        // Nobody without an open connection is "here".
+        live: false,
+        schedule: person.schedule,
+        timeZone: person.timeZone,
+        keywords: keywords.get(person.userId) ?? [],
+      }),
+    );
+  }
+  return decisions;
 }
