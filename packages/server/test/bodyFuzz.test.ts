@@ -114,7 +114,10 @@ it.each(fuzzed)(
         const sent: unknown = JSON.parse(JSON.stringify(generated) ?? "null");
         const answer = await call(s.base, e.method, path, s.owner.token, sent, HANG_MS);
         expect(answer.status, answer.text).toBeLessThan(500);
-        if (!schema.safeParse(sent).success) {
+        // As route.ts reads it: an endpoint whose body is optional takes no
+        // body, which JSON's null is, as {}.
+        const read = sent === null && e.bodyOptional ? {} : sent;
+        if (!schema.safeParse(read).success) {
           expect(answer.status, `${name} took a body its schema refuses`).toBeGreaterThanOrEqual(
             400,
           );
