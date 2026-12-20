@@ -198,13 +198,21 @@ export function passwordRules(ctx: ServerContext) {
    * changes the workspace, so a stolen session cannot change them. An account
    * with two-step sign-in gives its second step too (S3), so a stolen session
    * with a phished password is not enough either. Guessable by whoever has
-   * the session, so rationed for that session.
+   * the session, so rationed for that session. Where single sign-on is
+   * required, only the owner's password is taken: anyone else's is an old
+   * one, which a stolen session may come with (P9).
    */
   const confirmPassword = async (
     req: FastifyRequest,
     me: User,
     proof: { password: string; code?: string; recoveryCode?: string },
   ): Promise<void> => {
+    if (!mayUsePassword(me.role))
+      throw new HttpError(
+        403,
+        "sso_required",
+        "This workspace takes passwords from its owner only. Sign in again with its single sign-on instead.",
+      );
     rationSession(req);
     const auth = store.people.authByHandle(me.handle);
     if (!auth) throw new HttpError(404, "user_not_found");
@@ -704,12 +712,6 @@ export function registerAccounts(
   });
 
   route(endpoints.confirmPassword, async ({ req, user: me, body }) => {
-    if (!mayUsePassword(me.role))
-      throw new HttpError(
-        403,
-        "sso_required",
-        "This workspace takes passwords from its owner only. Sign in again with its single sign-on instead.",
-      );
     await confirmPassword(req, me, body);
     confirmations.confirm(hashToken(bearerToken(req)!));
     return { ok: true };

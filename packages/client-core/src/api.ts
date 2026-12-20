@@ -272,7 +272,7 @@ export class Api {
   }
 
   /** Mails a link to confirm `email` for this account (G10). */
-  setEmailAddress(email: string, password: string, second?: SecondProof) {
+  setEmailAddress(email: string, password: string | undefined, second?: SecondProof) {
     return this.http.json(endpoints.setEmailAddress, { body: { email, password, ...second } });
   }
 

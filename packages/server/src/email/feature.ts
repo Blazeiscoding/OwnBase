@@ -116,9 +116,15 @@ export function registerEmail(ctx: ServerContext) {
     );
   };
 
-  route(endpoints.setEmailAddress, async ({ req, user: me, body }) => {
+  route(endpoints.setEmailAddress, async ({ req, user: me, body, requireConfirmed }) => {
     requireMail();
-    await confirmPassword(req, me, body);
+    const { password } = body;
+    // Signed in by single sign-on alone, they show it is them by signing in
+    // again: a password they send is refused, as an old one (P9).
+    if (password !== undefined) await confirmPassword(req, me, { ...body, password });
+    else if (mayUsePassword(me.role))
+      throw new HttpError(400, "invalid_request", "Enter your password.");
+    else requireConfirmed();
     if (store.email.ownerOf(body.email)?.id === me.id) {
       ration("mailByClient", `user:${me.id}`);
       ration("mailByAddress", addressKey(body.email));

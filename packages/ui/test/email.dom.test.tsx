@@ -265,6 +265,23 @@ describe("the email address in Account settings", () => {
     ).toBeVisible();
   });
 
+  it("takes no password from someone single sign-on signs in: the workspace asks them to sign in again", async () => {
+    const client = workspace(info({ signIn: { methods: [], passwords: "owner_only" } }));
+    vi.spyOn(client.api, "emailAddress").mockResolvedValue({
+      email: null,
+      verifiedAt: null,
+      pending: null,
+    });
+    const set = vi.spyOn(client.api, "setEmailAddress").mockResolvedValue({ ok: true });
+    settings(client);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Add email address" }));
+    await user.type(screen.getByLabelText("New email address"), "maya@example.test");
+    expect(screen.queryByLabelText("Your password")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Send link" }));
+    expect(set).toHaveBeenCalledWith("maya@example.test", undefined, undefined);
+  });
+
   it("ties each mistake to its field", async () => {
     const client = workspace(info());
     vi.spyOn(client.api, "emailAddress").mockResolvedValue({

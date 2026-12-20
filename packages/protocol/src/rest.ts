@@ -186,7 +186,8 @@ export const emailAddress = z
 export const setEmailBody = z
   .object({
     email: emailAddress,
-    password: z.string().min(1).max(PASSWORD_MAX),
+    /** Left out by an account that signs in by single sign-on alone, which signs in again instead (P9). */
+    password: z.string().min(1).max(PASSWORD_MAX).optional(),
     ...secondProof,
   })
   .refine(...oneProofAtMost);

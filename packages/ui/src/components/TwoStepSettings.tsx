@@ -7,6 +7,7 @@ import { accountError } from "../lib/account.js";
 import { useCopy } from "../lib/useCopy.js";
 import { saveText } from "../lib/download.js";
 import { settingMark } from "../lib/accountSections.js";
+import { useSsoOnly } from "../lib/ssoOnly.js";
 import { inputCls } from "./TextField.js";
 import { QrCode } from "./QrCode.js";
 import { Swap } from "./Motion.js";
@@ -67,6 +68,8 @@ export function TwoStepSettings() {
   const clipboard = useCopy();
   // Guests have no password, so none of this either.
   const owned = !!self && selfMay({ self }, "twoStep");
+  // Nor someone single sign-on signs in: their password signs them in nowhere.
+  const ssoOnly = useSsoOnly();
 
   const load = useCallback(async () => {
     const status = await client.account.twoStep();
@@ -169,7 +172,7 @@ export function TwoStepSettings() {
     } else field.current?.focus();
   }
 
-  if (!owned) return null;
+  if (!owned || ssoOnly) return null;
   const titleId = `${id}-title`;
   const codesText = stage.step === "codes" ? stage.codes.join("\n") : "";
 
