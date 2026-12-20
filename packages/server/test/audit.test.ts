@@ -124,6 +124,7 @@ describe("the administrative record", () => {
     const newToken = (await call(`/api/apps/${appId}/token`, owner.token, "POST")).data.token;
     const newSecret = (await call(`/api/apps/${appId}/signing-secret`, owner.token, "POST")).data
       .signingSecret;
+    await call(`/api/apps/${appId}/signing-secret/reveal`, owner.token, "POST");
     const channelId = server!.store.channels.byName("general")!.id;
     const hook = await call<{ webhook: { id: string }; url: string }>(
       `/api/apps/${appId}/webhooks`,
@@ -167,6 +168,7 @@ describe("the administrative record", () => {
       "app.created",
       "app.token_replaced",
       "app.signing_secret_replaced",
+      "app.signing_secret_shown",
       "webhook.created",
       "webhook.url_replaced",
       "webhook.deleted",

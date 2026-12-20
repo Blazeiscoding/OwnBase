@@ -3925,8 +3925,8 @@
         "tags": [
           "apps"
         ],
-        "summary": "Every app, newest first, with its webhooks, commands, event subscriptions and signing secret.",
-        "description": "Every app, newest first, with its webhooks, commands, event subscriptions and signing secret.\n\nNeeds an administrator or the owner.",
+        "summary": "Every app, newest first, with its webhooks, commands and event subscriptions.",
+        "description": "Every app, newest first, with its webhooks, commands and event subscriptions. Not its signing secret: `revealSigningSecret` asks for it, with the password given again (S3).\n\nNeeds an administrator or the owner.",
         "x-access": "admin",
         "security": [
           {
@@ -4139,6 +4139,40 @@
         ],
         "summary": "A new signing secret.",
         "description": "A new signing secret. Every request signed from here on uses it, including event deliveries already waiting in the queue, which are signed when they are sent rather than when they were queued. The app refuses them until it has the new secret, which is the point when the old one has leaked.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
+        "x-access": "admin",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/apps/{id}/signing-secret/reveal": {
+      "post": {
+        "operationId": "postAppsByIdSigningSecretReveal",
+        "tags": [
+          "apps"
+        ],
+        "summary": "An app's signing secret, which its code needs to check this server's signatures (S3).",
+        "description": "An app's signing secret, which its code needs to check this server's signatures (S3). Asks for the password again, as replacing it does, and is logged: anyone who has it can sign requests as this workspace.\n\nNeeds an administrator or the owner. Refused with confirm_required unless the session signed in, or gave its password to POST /api/auth/confirm, in the last 10 minutes.",
         "x-access": "admin",
         "security": [
           {
@@ -7988,6 +8022,11 @@
             "enum": [
               true
             ]
+          },
+          "knownDevice": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "required": [
@@ -8044,6 +8083,16 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 256
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16
+          },
+          "recoveryCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
           }
         },
         "required": [
@@ -8057,6 +8106,16 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 256
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16
+          },
+          "recoveryCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
           }
         },
         "required": [
@@ -8087,6 +8146,16 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 256
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16
+          },
+          "recoveryCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
           }
         },
         "required": [

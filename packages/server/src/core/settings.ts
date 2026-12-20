@@ -24,7 +24,7 @@ import {
   type WelcomeMessage,
 } from "@ownbase/protocol";
 import type { ExtensionStorage } from "../extensions.js";
-import { ulid } from "../ids.js";
+import { secretToken, ulid } from "../ids.js";
 import {
   ICON_META_KEYS,
   readStoredIcon,
@@ -196,6 +196,7 @@ interface SettingValues {
   experimental: ExperimentalSettings;
   claimCode: string | null;
   icon: WorkspaceIcon | null;
+  knownDeviceKey: string;
 }
 
 /** Every workspace setting, each declared once. */
@@ -316,6 +317,17 @@ export const SETTINGS: { [K in keyof SettingValues]: Setting<SettingValues[K]> }
     read: (row) => row("claim_code") || null,
     write: (code) => [["claim_code", code ?? ""]],
     fallback: null,
+  },
+  /**
+   * What the ids given to devices that sign in are signed with (S3), so a
+   * sign-in can tell one this workspace gave for that account from a made-up
+   * one. Made once and kept; replacing it makes every device a stranger again.
+   */
+  knownDeviceKey: {
+    read: (row) => row("known_device_key") || null,
+    write: (key) => [["known_device_key", key]],
+    fallback: () => secretToken(),
+    kept: true,
   },
   /** Rows that do not make a whole icon are read as none. */
   icon: {

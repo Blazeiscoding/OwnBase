@@ -255,6 +255,8 @@ export function describeAuditEntry(
       return `${actor} replaced ${possessive(app)} bot token`;
     case "app.signing_secret_replaced":
       return `${actor} replaced ${possessive(app)} signing secret`;
+    case "app.signing_secret_shown":
+      return `${actor} looked at ${possessive(app)} signing secret`;
     case "app.interactivity_url_changed":
       return d.cleared
         ? `${actor} turned off ${possessive(app)} buttons and forms`

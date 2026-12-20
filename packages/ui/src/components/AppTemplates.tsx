@@ -15,7 +15,7 @@ import {
   type AppTemplate,
 } from "../lib/appTemplates.js";
 import { type Channel, type ID, type SlashCommand } from "@ownbase/protocol";
-import { ApiError, type AppDetail } from "@ownbase/client-core";
+import { ApiError } from "@ownbase/client-core";
 import { useClient } from "../context.js";
 import { failureText } from "../lib/failure.js";
 import { TextField } from "./TextField.js";
@@ -23,7 +23,7 @@ import { Select } from "./Select.js";
 import { Swap } from "./Motion.js";
 import { buttonClass } from "./Button.js";
 import { useToast } from "./Toast.js";
-import { SecretRow } from "./appParts.js";
+import { SecretRow, type ShownApp } from "./appParts.js";
 
 /** A field's share of a template's row: it grows, and wraps to a line of its own when narrow. */
 const rowField = "min-w-0 flex-1 basis-40";
@@ -31,11 +31,11 @@ const rowField = "min-w-0 flex-1 basis-40";
 /** What each template's choices come to, shared so that one made in a template is ready in the next. */
 interface TemplateChoice {
   /** The app chosen to post as, or null for a new one. */
-  app: AppDetail | null;
+  app: ShownApp | null;
   newName: string;
   channel: Channel | null;
   /** The chosen app, made first when it is to be a new one. */
-  ensureApp: () => Promise<AppDetail | ApiError>;
+  ensureApp: () => Promise<ShownApp | ApiError>;
   /** The Post as field, with the new app's name beside it when there is one to name. */
   postAs: React.ReactNode;
   channelField: (label: string) => React.ReactNode;
@@ -49,11 +49,11 @@ interface TemplateChoice {
  * them, so a webhook made in one is ready in another.
  */
 export function AppTemplates(props: {
-  apps: AppDetail[];
+  apps: ShownApp[];
   rooms: Channel[];
   hookUrls: Record<ID, string>;
   /** Makes an app and shows it below with its one-time token. */
-  makeApp: (name: string) => Promise<AppDetail | ApiError>;
+  makeApp: (name: string) => Promise<ShownApp | ApiError>;
   makeWebhook: (appId: ID, channelId: ID) => Promise<string | ApiError>;
   onChanged: () => void;
 }) {
@@ -481,9 +481,11 @@ function CommandTemplate({
         code={commandExample(name, app?.signingSecret ?? null)}
         secret={app?.signingSecret}
       />
-      {!app && (
+      {(!app || !app.signingSecret) && (
         <p className="mt-2 text-[12px] text-ink-faint">
-          The example gets the app&rsquo;s signing secret once the app exists.
+          {app
+            ? "Reveal the app\u2019s signing secret below to put it in the example."
+            : "The example gets the app\u2019s signing secret once the app exists."}
         </p>
       )}
     </>

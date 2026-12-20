@@ -10,6 +10,7 @@ import { JoinScreen } from "../src/screens/JoinScreen.js";
 import { NavigationContext, Navigation } from "../src/lib/navigation.js";
 import { ClientContext } from "../src/context.js";
 import type { HostingStatus, Platform, SavedServer } from "../src/platform.js";
+import { KNOWN_DEVICES_KEY } from "../src/lib/knownDevices.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { workspaceParts } from "./workspaceParts.js";
 
@@ -54,16 +55,24 @@ const CODES = [
   "r7fm-9tah",
 ];
 
+/** What the platform keeps on this device, for the tests that look. */
+const kept = new Map<string, unknown>();
 const platform: Platform = {
   kind: "web",
-  storage: { get: async () => null, set: async () => {} },
+  storage: {
+    get: async <T,>(key: string) => (kept.get(key) as T | undefined) ?? null,
+    set: async (key, value) => void kept.set(key, value),
+  },
   notify: () => {},
 };
 
 // jsdom lays nothing out, so it has no scrolling to do.
 Element.prototype.scrollIntoView ??= () => {};
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  kept.clear();
+});
 
 /** Account settings at Security, over a client whose two-step calls answer from stubs. */
 function security(enabled = false, recoveryCodesLeft = 0) {
@@ -146,14 +155,15 @@ describe("setting two-step sign-in up", () => {
 });
 
 describe("two-step sign-in once on", () => {
-  it("warns when few recovery codes are left, and makes new ones with the password", async () => {
+  it("warns when few recovery codes are left, and makes new ones with the password and a code", async () => {
     const { api, section, user } = security(true, 2);
     expect(await section().findByText("2 recovery codes left.")).toHaveClass("text-alert");
     await user.click(section().getByRole("button", { name: "New recovery codes" }));
     expect(section().getByText(/old recovery codes stop working/)).toBeVisible();
     await user.type(section().getByLabelText("Current password"), "password123");
+    await user.type(section().getByLabelText("Code from your authenticator app"), "123456");
     await user.click(section().getByRole("button", { name: "Make new codes" }));
-    expect(api.codes).toHaveBeenCalledWith("password123");
+    expect(api.codes).toHaveBeenCalledWith("password123", { code: "123456" });
     expect(await section().findByRole("list", { name: "Recovery codes" })).toBeVisible();
     await user.click(section().getByRole("button", { name: "Done" }));
     expect(section().getByText("10 recovery codes left.")).not.toHaveClass("text-alert");
@@ -162,11 +172,13 @@ describe("two-step sign-in once on", () => {
     expect(section().getByLabelText("Current password")).toHaveValue("");
   });
 
-  it("turns off with the password, and says a wrong one was refused", async () => {
+  it("turns off with the password and a recovery code, and says a wrong password was refused", async () => {
     const { api, section, user } = security(true, 10);
     await user.click(await section().findByRole("button", { name: "Turn off" }));
     api.disable.mockRejectedValueOnce(new ApiError(403, "invalid_credentials"));
     await user.type(section().getByLabelText("Current password"), "not-it");
+    await user.click(section().getByRole("button", { name: "Use a recovery code instead" }));
+    await user.type(section().getByLabelText("Recovery code"), "abcd-efgh");
     await user.click(section().getByRole("button", { name: "Turn off two-step sign-in" }));
     expect(await section().findByRole("alert")).toHaveTextContent(
       "Your current password was not accepted.",
@@ -175,7 +187,7 @@ describe("two-step sign-in once on", () => {
       target: { value: "password123" },
     });
     await user.click(section().getByRole("button", { name: "Turn off two-step sign-in" }));
-    expect(api.disable).toHaveBeenLastCalledWith("password123");
+    expect(api.disable).toHaveBeenLastCalledWith("password123", { recoveryCode: "abcd-efgh" });
     expect(await section().findByRole("status")).toHaveTextContent(
       "Two-step sign-in is off. Your password alone signs you in.",
     );
@@ -309,6 +321,25 @@ describe("signing in with two-step sign-in", () => {
     expect(onConnected).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(onConnected).toHaveBeenCalledWith(expect.objectContaining({ handle: "sam" }));
+  });
+
+  it("sends the id this device was given for the handle, and keeps the one it gets (S3)", async () => {
+    kept.set(KNOWN_DEVICES_KEY, { [`${rocket.url} sam`]: "known-device-before" });
+    const { login, second, user } = await atSecondStep();
+    expect(login).toHaveBeenCalledWith(
+      expect.objectContaining({ knownDevice: "known-device-before" }),
+    );
+    second.mockResolvedValueOnce({
+      token: "test-token-not-a-credential",
+      user: sam,
+      recoveryCodesLeft: 10,
+      knownDevice: "known-device-now",
+    });
+    await user.type(screen.getByLabelText("Code"), "123456");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await vi.waitFor(() =>
+      expect(kept.get(KNOWN_DEVICES_KEY)).toEqual({ [`${rocket.url} sam`]: "known-device-now" }),
+    );
   });
 
   it("goes back to the password when the second step has expired", async () => {

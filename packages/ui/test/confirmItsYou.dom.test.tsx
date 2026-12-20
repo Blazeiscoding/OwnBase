@@ -34,11 +34,14 @@ const okta: SignInMethod = {
   connect: "/api/sso/connect",
 };
 const PASSWORD = "a-test-password";
+const CODE = "123456";
 
 let confirmed = false;
 let passwords: "everyone" | "owner_only" = "everyone";
 let methods: SignInMethod[] = [];
 let linked = true;
+/** The account has two-step sign-in (S3). */
+let twoStepOn = false;
 /** Each change the server let through. */
 let changed: unknown[] = [];
 
@@ -49,8 +52,12 @@ function answer(url: string, init: RequestInit): [number, unknown] {
     case "POST /api/auth/confirm":
       if ((body as { password: string }).password !== PASSWORD)
         return [401, { error: "invalid_credentials", message: "Wrong." }];
+      if (twoStepOn && (body as { code?: string }).code !== CODE)
+        return [403, { error: "invalid_two_step_code", message: "Wrong code." }];
       confirmed = true;
       return [200, { ok: true }];
+    case "GET /api/me/two-step":
+      return [200, { enabled: twoStepOn, recoveryCodesLeft: 10 }];
     case "GET /api/server-info":
       return [200, { name: "Rocket Team", signIn: { passwords, methods } }];
     case "GET /api/sso/connect":
@@ -72,6 +79,7 @@ beforeEach(() => {
   passwords = "everyone";
   methods = [];
   linked = true;
+  twoStepOn = false;
   changed = [];
   vi.stubGlobal(
     "fetch",
@@ -143,6 +151,27 @@ describe("confirming it's you", () => {
     await waitFor(() => expect(changed).toEqual([{ fasterWrites: true }]));
     expect(dialog).not.toBeInTheDocument();
     await waitFor(() => expect(box).toBeChecked());
+  });
+
+  it("asks an account with two-step sign-in for its code too, and sends both", async () => {
+    twoStepOn = true;
+    const { user, dialog } = await pressSwitch();
+    const code = await within(dialog).findByLabelText("Code from your authenticator app");
+    expect(dialog).toHaveTextContent(
+      "Changing Rocket Team needs your password and a code from your authenticator app.",
+    );
+    await user.type(within(dialog).getByLabelText("Password for @sam"), `${PASSWORD}{Enter}`);
+    expect(code).toHaveAccessibleDescription("Enter the code your app shows.");
+    expect(code).toHaveFocus();
+    await user.type(code, "000000{Enter}");
+    await waitFor(() =>
+      expect(code).toHaveAccessibleDescription(
+        "That code is not right. Enter the one your app shows now.",
+      ),
+    );
+    await user.clear(code);
+    await user.type(code, `${CODE}{Enter}`);
+    await waitFor(() => expect(changed).toEqual([{ fasterWrites: true }]));
   });
 
   it("closes alone on Escape, and the switch goes back without an error", async () => {

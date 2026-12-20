@@ -29,6 +29,14 @@ export interface Limits {
    */
   authByHandleAnywhere: LimitRule;
   /**
+   * Sign-in attempts from one known device (S3): one that signed in to the
+   * handle before, and sends the id it was given then. Spent in place of the
+   * two limits above, so guessing from many networks, which can use up the
+   * handle's, does not keep its owner out on their own device. As tight as
+   * one network's, so a stolen id guesses no faster than a stranger.
+   */
+  authByKnownDevice: LimitRule;
+  /**
    * Passwords given again by someone already signed in, to confirm a change or
    * set a new one, per session: guessing from outside cannot use it up, nor
    * can a stolen session use up the one on the person's other devices.
@@ -130,6 +138,7 @@ export const DEFAULT_LIMITS: Limits = {
   // One network refills slower than the handle's own limit, so it cannot hold that at empty.
   authByHandleAndNetwork: { burst: 5, perMinute: 1 },
   authByHandleAnywhere: { burst: 20, perMinute: 5 },
+  authByKnownDevice: { burst: 5, perMinute: 1 },
   authBySession: { burst: 5, perMinute: 5 },
   authByAddress: { burst: 40, perMinute: 60 },
   ssoByAddress: { burst: 200, perMinute: 200 },

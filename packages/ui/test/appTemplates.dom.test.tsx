@@ -53,7 +53,6 @@ const app = (over: Partial<AppDetail>): AppDetail => ({
   receive: "url",
   hasAppToken: false,
   sockets: 0,
-  signingSecret: SECRET,
   webhooks: [],
   commands: [],
   subscriptions: [],
@@ -103,7 +102,7 @@ function makesApp(client: WorkspaceClient, made: AppDetail) {
     },
     botUser: { ...owner, id: made.botUserId, handle: "webhook-bot", isBot: true },
     token: "test-bot-token-not-a-credential",
-    signingSecret: made.signingSecret,
+    signingSecret: SECRET,
   });
 }
 
@@ -179,8 +178,20 @@ describe("Apps and integrations' templates", () => {
     await user.selectOptions(within(panel).getByLabelText("Post as"), "Deploy Bot");
     expect(within(panel).queryByLabelText("New app name")).toBeNull();
 
-    // The example has the app's signing secret, dotted out on screen but copied whole.
+    // The app list leaves the signing secret out (S3): the example waits for
+    // it, and the app's own row asks for it.
     const example = within(panel).getByText(/Answers \/deploy for OwnBase/);
+    expect(example).toHaveTextContent("paste the app's signing secret here");
+    const reveal = vi
+      .spyOn(client.api, "revealSigningSecret")
+      .mockResolvedValue({ signingSecret: SECRET });
+    const secretRow = within(dialog).getByText("Signing secret").parentElement!;
+    expect(secretRow).not.toHaveTextContent(SECRET);
+    await user.click(within(secretRow).getByRole("button", { name: "Reveal" }));
+    expect(reveal).toHaveBeenCalledWith(deploy.id);
+    expect(secretRow).toHaveTextContent(SECRET);
+
+    // Then the example has it, dotted out on screen but copied whole.
     expect(example).not.toHaveTextContent(SECRET);
     await user.click(within(panel).getByRole("button", { name: "Copy" }));
     expect(await navigator.clipboard.readText()).toContain(`const signingSecret = "${SECRET}";`);

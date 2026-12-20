@@ -243,7 +243,8 @@ describe("the email address in Account settings", () => {
     await user.type(password, "password123");
     read.mockResolvedValue({ email: null, verifiedAt: null, pending: "maya@example.test" });
     await user.click(screen.getByRole("button", { name: "Send link" }));
-    expect(set).toHaveBeenCalledWith("maya@example.test", "password123");
+    // No code: this account has no two-step sign-in.
+    expect(set).toHaveBeenCalledWith("maya@example.test", "password123", undefined);
     const notice = await screen.findByRole("status");
     expect(notice).toHaveTextContent(
       "A link is on its way to maya@example.test. Open it to confirm the address.",

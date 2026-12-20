@@ -46,8 +46,14 @@ export class AppActions {
     return answerOf(async () => (await this.api.replaceAppToken(appId)).token);
   }
 
+  /** The new secret, which requests are signed with from now on. */
   replaceSigningSecret(appId: ID) {
-    return doneOf(() => this.api.replaceSigningSecret(appId));
+    return answerOf(async () => (await this.api.replaceSigningSecret(appId)).signingSecret);
+  }
+
+  /** The app's signing secret, after the password is given again (S3). */
+  revealSigningSecret(appId: ID) {
+    return answerOf(async () => (await this.api.revealSigningSecret(appId)).signingSecret);
   }
 
   /** The app-level token comes back once here; the app's open connections close. */

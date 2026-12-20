@@ -7,6 +7,14 @@ import { beginSingleSignOn } from "../lib/singleSignOn.js";
 import { buttonClass } from "./Button.js";
 import { Dialog } from "./Dialog.js";
 import { TextField } from "./TextField.js";
+import {
+  NO_SECOND_STEP,
+  SecondStepField,
+  secondProofOf,
+  secondStepMissing,
+  secondStepRefused,
+  type SecondStep,
+} from "./SecondStepField.js";
 
 /**
  * Asks an owner or admin to show it is them, when the workspace refuses a
@@ -56,15 +64,24 @@ function ConfirmItsYouDialog({ onAnswer }: { onAnswer: (confirmed: boolean) => v
   const aboutId = useId();
   const [ways, setWays] = useState<Ways | null>(null);
   const [password, setPassword] = useState("");
+  /** The account has two-step sign-in, so a code goes with the password (S3). */
+  const [twoStepOn, setTwoStepOn] = useState(false);
+  const [second, setSecond] = useState<SecondStep>(NO_SECOND_STEP);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [codeError, setCodeError] = useState<string | null>(null);
   const [ssoError, setSsoError] = useState<string | null>(null);
   /** The desktop app has opened the system's browser to sign in there. */
   const [away, setAway] = useState(false);
   const field = useRef<HTMLInputElement>(null);
+  const codeField = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
 
   const load = useCallback(async () => {
+    void client.account.twoStep().then((status) => {
+      // Without an answer the field comes if the workspace asks for it.
+      if (alive.current && !(status instanceof ApiError) && status.enabled) setTwoStepOn(true);
+    });
     const found = await client.account.linkedSignIns();
     // Without an answer the password is asked for, which most people have.
     if (!alive.current || found instanceof ApiError) return;
@@ -91,13 +108,28 @@ function ConfirmItsYouDialog({ onAnswer }: { onAnswer: (confirmed: boolean) => v
       field.current?.focus();
       return;
     }
+    const proof = twoStepOn ? secondProofOf(second) : null;
+    if (twoStepOn && !proof) {
+      setCodeError(secondStepMissing(second));
+      codeField.current?.focus();
+      return;
+    }
     setBusy(true);
     setError(null);
-    const failed = await client.account.confirmPassword(password);
+    setCodeError(null);
+    const failed = await client.account.confirmPassword(password, proof ?? undefined);
     if (!alive.current) return;
     setBusy(false);
     if (!failed) {
       onAnswer(true);
+      return;
+    }
+    const aboutCode = secondStepRefused(failed, second);
+    if (aboutCode) {
+      setTwoStepOn(true);
+      setCodeError(aboutCode);
+      codeField.current?.focus();
+      codeField.current?.select();
       return;
     }
     // Single sign-on became the only way in since this opened.
@@ -148,7 +180,7 @@ function ConfirmItsYouDialog({ onAnswer }: { onAnswer: (confirmed: boolean) => v
     >
       <p id={aboutId} className="text-sm text-ink-dim">
         {byPassword
-          ? `Changing ${name} needs your password. You won't be asked again for 10 minutes.`
+          ? `Changing ${name} needs your password${twoStepOn ? " and a code from your authenticator app" : ""}. You won't be asked again for 10 minutes.`
           : linked.length > 0
             ? `Changing ${name} needs a recent sign-in. Sign in again, then make the change within 10 minutes.`
             : names
@@ -180,6 +212,20 @@ function ConfirmItsYouDialog({ onAnswer }: { onAnswer: (confirmed: boolean) => v
               setError(null);
             }}
           />
+          {twoStepOn && (
+            <div className="mt-3">
+              <SecondStepField
+                ref={codeField}
+                value={second}
+                error={codeError}
+                busy={busy}
+                onChange={(next) => {
+                  setSecond(next);
+                  setCodeError(null);
+                }}
+              />
+            </div>
+          )}
           <div className="mt-4 flex justify-end gap-2">
             <button type="button" className={buttonClass("quiet")} onClick={() => onAnswer(false)}>
               Cancel

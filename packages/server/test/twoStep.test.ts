@@ -273,6 +273,7 @@ describe("signing in with two-step sign-in", () => {
 
     const replaced = await call("/api/me/two-step/recovery-codes", member.token, {
       password: "password123",
+      recoveryCode: recoveryCodes[2],
     });
     expect(replaced.data.recoveryCodes).toHaveLength(10);
     expect(replaced.data.recoveryCodes).not.toContain(secondCode);
@@ -286,13 +287,17 @@ describe("signing in with two-step sign-in", () => {
     expect(fresh.data.recoveryCodesLeft).toBe(9);
   });
 
-  it("turns off with the password, after which the password is enough", async () => {
-    await setUp(member.token);
+  it("turns off with the password and a code, after which the password is enough", async () => {
+    const { secret } = await setUp(member.token);
+    later(1);
+    const code = codeFor(secret, stepAt(now));
     expect(
-      (await call("/api/me/two-step/disable", member.token, { password: "wrong-one" })).status,
+      (await call("/api/me/two-step/disable", member.token, { password: "wrong-one", code }))
+        .status,
     ).toBe(403);
     expect(
-      (await call("/api/me/two-step/disable", member.token, { password: "password123" })).status,
+      (await call("/api/me/two-step/disable", member.token, { password: "password123", code }))
+        .status,
     ).toBe(200);
     const plain = await call("/api/auth/login", null, { handle: "maya", password: "password123" });
     expect(plain.data.token).toEqual(expect.any(String));
@@ -300,6 +305,28 @@ describe("signing in with two-step sign-in", () => {
       enabled: false,
       recoveryCodesLeft: 0,
     });
+  });
+});
+
+describe("confirming it is you with two-step sign-in (S3)", () => {
+  it("refuses a confirmation without the code on a two-step account", async () => {
+    const { secret } = await setUp(owner.token);
+    // Past the ten minutes a sign-in counts as having confirmed.
+    later(22);
+    const rename = () =>
+      call("/api/admin/workspace/name", owner.token, { name: "Moonbase" }, "PUT");
+    const confirm = (proof: object) =>
+      call("/api/auth/confirm", owner.token, { password: "password123", ...proof });
+    expect((await rename()).data.error).toBe("confirm_required");
+    expect(await confirm({})).toMatchObject({ status: 403, data: { error: "two_step_required" } });
+    expect((await confirm({ code: "000000" })).data.error).toBe("invalid_two_step_code");
+    expect((await rename()).data.error).toBe("confirm_required");
+    // Nor does the password alone turn the second step off, to confirm without it after.
+    expect(
+      (await call("/api/me/two-step/disable", owner.token, { password: "password123" })).data.error,
+    ).toBe("two_step_required");
+    expect((await confirm({ code: codeFor(secret, stepAt(now)) })).status).toBe(200);
+    expect((await rename()).status).toBe(200);
   });
 });
 

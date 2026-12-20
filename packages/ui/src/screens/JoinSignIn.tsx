@@ -25,6 +25,7 @@ import { Swap, useChanges } from "../components/Motion.js";
 import { beginSingleSignOn, redeemSingleSignOn } from "../lib/singleSignOn.js";
 import type { SignedOutFrom } from "../lib/signOut.js";
 import { ForgotPasswordForm, NewPasswordForm } from "./JoinRecovery.js";
+import { knownDeviceFor, rememberKnownDevice } from "../lib/knownDevices.js";
 
 /** How a sign-in came about, where it matters to what opens next. */
 export interface Connected {
@@ -51,7 +52,7 @@ export function AuthCard(props: {
   presetSsoCode?: string;
   /** From a mailed link to set a new password (G10). */
   resetToken?: string;
-  platform: Pick<Platform, "kind">;
+  platform: Pick<Platform, "kind" | "storage">;
   onBack: () => void;
   onConnected: (server: SavedServer, how?: Connected) => void;
 }) {
@@ -258,7 +259,15 @@ export function AuthCard(props: {
         mode === "guest"
           ? await api.joinAsGuest(displayName.trim())
           : mode === "login"
-            ? await api.login({ handle: handle.trim().toLowerCase(), password })
+            ? await api.login({
+                handle: handle.trim().toLowerCase(),
+                password,
+                knownDevice: await knownDeviceFor(
+                  platform.storage,
+                  props.url,
+                  handle.trim().toLowerCase(),
+                ),
+              })
             : await api.register({
                 handle: handle.trim().toLowerCase(),
                 displayName: displayName.trim() || handle.trim(),
@@ -267,6 +276,13 @@ export function AuthCard(props: {
                 ...(claimCode.trim() ? { claimCode: claimCode.trim() } : {}),
               });
       if (ticket !== attempt.current) return;
+      if ("knownDevice" in result)
+        void rememberKnownDevice(
+          platform.storage,
+          props.url,
+          result.user.handle,
+          result.knownDevice,
+        );
       if ("twoStep" in result) {
         setSecondStep({ challenge: result.twoStep.challenge });
         setUseRecovery(false);
@@ -336,6 +352,7 @@ export function AuthCard(props: {
         ...(useRecovery ? { recoveryCode: typed } : { code: typed }),
       });
       if (ticket !== attempt.current) return;
+      void rememberKnownDevice(platform.storage, props.url, result.user.handle, result.knownDevice);
       setSecondStep(null);
       if (result.mustChangePassword) {
         setMustReplace({ token: result.token, current: password });

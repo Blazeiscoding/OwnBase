@@ -1,23 +1,44 @@
 import { useState } from "react";
 import { useCopy } from "../lib/useCopy.js";
-import { ApiError } from "@ownbase/client-core";
+import { ApiError, type AppDetail } from "@ownbase/client-core";
 import { Swap } from "./Motion.js";
 
-/** A secret with a copy button. Bot tokens are shown once; others can be re-read. */
+/** An app as the admin screen shows it: with its signing secret once this session has it (S3). */
+export type ShownApp = AppDetail & { signingSecret?: string };
+
+/**
+ * A secret with a copy button. Bot tokens are shown once; others can be
+ * re-read. A signing secret the workspace has not sent yet is dotted out,
+ * and Reveal asks for it (S3).
+ */
 export function SecretRow({
   label,
   value,
   once,
+  onReveal,
   onReplace,
 }: {
   label: string;
-  value: string;
+  /** Undefined until `onReveal` has fetched it. */
+  value: string | undefined;
   once?: boolean;
+  /** Fetches a secret not yet sent; true once `value` will hold it. */
+  onReveal?: () => Promise<boolean>;
   /** Offered beside the copy button, for a secret that may have leaked. */
   onReplace?: () => void;
 }) {
   const { copy, label: copyLabel, copied } = useCopy();
   const [shown, setShown] = useState(false);
+  const [asking, setAsking] = useState(false);
+
+  async function reveal() {
+    if (value !== undefined || !onReveal) return setShown((v) => !v);
+    if (asking) return;
+    setAsking(true);
+    const got = await onReveal();
+    setAsking(false);
+    if (got) setShown(true);
+  }
   return (
     <div className="mt-2 rounded-lg border border-copper/40 bg-copper/10 p-2.5">
       <div className="mb-1 text-[12px] font-medium text-copper">
@@ -26,24 +47,27 @@ export function SecretRow({
       </div>
       <div className="flex items-center gap-2">
         <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink">
-          {once || shown ? value : "•".repeat(24)}
+          {value !== undefined && (once || shown) ? value : "•".repeat(24)}
         </code>
         {!once && (
           <button
-            onClick={() => setShown((v) => !v)}
+            onClick={() => void reveal()}
+            aria-disabled={asking || undefined}
             className="shrink-0 rounded px-2 py-1 text-[11px] text-ink-dim hover:bg-ink/[0.05] hover:text-ink"
           >
-            {shown ? "Hide" : "Reveal"}
+            {shown && value !== undefined ? "Hide" : "Reveal"}
           </button>
         )}
-        <button
-          onClick={() => void copy(value)}
-          className={`shrink-0 rounded px-2 py-1 text-[11px] hover:bg-ink/[0.05] hover:text-ink ${
-            copied && !copied.ok ? "text-alert" : "text-ink-dim"
-          }`}
-        >
-          <Swap text>{copyLabel("Copy", "Copied", "Copy failed")}</Swap>
-        </button>
+        {value !== undefined && (
+          <button
+            onClick={() => void copy(value)}
+            className={`shrink-0 rounded px-2 py-1 text-[11px] hover:bg-ink/[0.05] hover:text-ink ${
+              copied && !copied.ok ? "text-alert" : "text-ink-dim"
+            }`}
+          >
+            <Swap text>{copyLabel("Copy", "Copied", "Copy failed")}</Swap>
+          </button>
+        )}
         {onReplace && (
           <button
             onClick={onReplace}
