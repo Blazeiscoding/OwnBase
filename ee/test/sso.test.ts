@@ -6,6 +6,7 @@ import type { AuditEntry, ServerInfo, SettingsPanel, User } from "@ownbase/proto
 import { createWorkspaceServer, type ServerOptions, type WorkspaceServer } from "@ownbase/server";
 import { enterprise } from "../src/enterprise.js";
 import { LICENSE_PREFIX, type LicenseClaims } from "../src/license.js";
+import { linkIn, startSmtpSink } from "../../packages/server/test/smtpSink.js";
 
 /**
  * Single sign-on with OpenID Connect (P9), against a provider running in
@@ -237,8 +238,10 @@ async function start(
   text: string | null = license(),
   publicUrl: string | null = PUBLIC,
   rateLimits: ServerOptions["rateLimits"] = false,
+  more: Partial<ServerOptions> = {},
 ) {
   server = await createWorkspaceServer({
+    ...more,
     refusePrivateAddresses,
     dataDir: ":memory:",
     host: "127.0.0.1",
@@ -698,20 +701,57 @@ describe("single sign-on through an OpenID provider", () => {
     }
   });
 
-  it("lets an admin who may not use a password and is linked to nothing link without asking", async () => {
-    await start();
-    const { owner, member } = await people();
-    await setUp(owner);
-    await call(`/api/admin/users/${member.user.id}`, owner.token, { role: "admin" }, "PATCH");
-    await call("/api/sso/settings", owner.token, { required: true }, "PUT");
-    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 11 * 60_000 });
+  it("asks an admin who may not use a password and is linked to nothing for a code mailed to them", async () => {
+    const sink = await startSmtpSink();
     try {
-      // Linking is the only way this admin can sign in again, so it cannot wait for a sign-in.
-      await linkAccount(member);
-      // Linked, they can sign in again, so linking anew asks.
-      expect((await call("/api/sso/connect", member.token)).data.error).toBe("confirm_required");
+      await start(license(), PUBLIC, false, {
+        mail: { smtpUrl: `smtp://127.0.0.1:${sink.port}`, from: "chat@acme.test" },
+      });
+      const { owner, member } = await people();
+      await setUp(owner);
+      await call(`/api/admin/users/${member.user.id}`, owner.token, { role: "admin" }, "PATCH");
+      const require = (on: boolean) =>
+        call("/api/sso/settings", owner.token, { required: on }, "PUT");
+      await require(true);
+      // No address to mail: refused, never let through.
+      expect((await call("/api/sso/connect", member.token)).data.error).toBe("no_email_address");
+
+      await require(false);
+      await call("/api/me/email", member.token, {
+        email: "mem@acme.test",
+        password: "password123",
+      });
+      const confirmLink = linkIn(await sink.mail(0), PUBLIC);
+      await call("/api/auth/email/confirm", undefined, {
+        token: confirmLink.slice(confirmLink.lastIndexOf("/") + 1),
+      });
+      await require(true);
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 11 * 60_000 });
+      try {
+        // A stolen session cannot sign in again, so this is the proof asked for.
+        const asked = await call("/api/sso/connect", member.token);
+        expect(asked.data).toEqual({ emailed: "m•••@acme.test", attempt: expect.any(String) });
+        const code = /Your code is (\d{6})\./.exec((await sink.mail(1)).text)![1]!;
+        const { attempt } = asked.data;
+        const wrong = code === "000000" ? "111111" : "000000";
+        expect(
+          (await call("/api/sso/connect", member.token, { attempt, code: wrong })).data.error,
+        ).toBe("email_code_wrong");
+        const linking = await call("/api/sso/connect", member.token, { attempt, code });
+        expect(linking.data.url).toMatch(/^\/api\/sso\/start\?link=/);
+        const browser = new Browser();
+        const begun = await confirmed(browser, linking.data.url, member.user.handle);
+        expect((await browser.get(await throughProvider(browser, begun))).status).toBe(200);
+        expect(
+          (await call("/api/sso/connect", member.token, undefined, "GET")).data.connected,
+        ).toBe(true);
+        // Linked, they can sign in again, so linking anew asks for that instead.
+        expect((await call("/api/sso/connect", member.token)).data.error).toBe("confirm_required");
+      } finally {
+        vi.useRealTimers();
+      }
     } finally {
-      vi.useRealTimers();
+      await sink.stop();
     }
   });
 

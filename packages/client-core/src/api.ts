@@ -162,9 +162,13 @@ export class Api {
     );
   }
 
-  /** Where to link it: a path on this server, opened in a browser (P9). */
-  connectSignIn(path: string) {
-    return this.http.json(endpoint({ ...extensionRoutes.connectSignIn, path: serverPath(path) }));
+  /**
+   * Where to link it: a path on this server, opened in a browser (P9); or,
+   * where a code is mailed first (S3), where it went. `proof` sends it back.
+   */
+  connectSignIn(path: string, proof?: { attempt: string; code: string }) {
+    const route = endpoint({ ...extensionRoutes.connectSignIn, path: serverPath(path) });
+    return this.http.json(route, proof ? { body: proof } : undefined);
   }
 
   disconnectSignIn(path: string) {
