@@ -91,6 +91,8 @@ jobs:
         run: node --test scripts/check-product-name.test.mjs
       - name: Test the cache clean-up
         run: node --test scripts/clean-caches.test.mjs
+      - name: Test the entry report
+        run: node --test scripts/entry-report.test.mjs
       # On an atlas it builds from this checkout. The copy in docs/ is the
       # Atlas workflow's to rebuild, after the merge.
       - name: Test the project atlas generator
@@ -132,11 +134,21 @@ jobs:
       # typecheck can already build the web client through the CLI dependency.
       # Use Turbo here too, so all three artifacts build once and restore on hits.
       - run: pnpm build --concurrency=2
+      # Main's entry reports (scripts/entry-report.mjs), which Release saves
+      # after each merge that changes the app, so the bundle check below can
+      # say what grew. No exact match falls back to main's newest.
+      - name: Restore main's entry reports
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/main-entry
+          key: entry-modules-${{ github.event.pull_request.base.sha }}
+          restore-keys: entry-modules-
       # What every visit downloads stays under the size Vite warns about, in
       # the browser and in the desktop app, whose renderer builds here in a
-      # few seconds without Electron itself.
-      - run: node scripts/check-web-bundle.mjs
-      - run: node scripts/check-web-bundle.mjs apps/desktop/out/renderer
+      # few seconds without Electron itself. Each prints its largest modules,
+      # and what changed against main.
+      - run: node scripts/check-web-bundle.mjs --base "$RUNNER_TEMP/main-entry"
+      - run: node scripts/check-web-bundle.mjs --base "$RUNNER_TEMP/main-entry" apps/desktop/out/renderer
       # Nor does the desktop app load the server before its window opens.
       - run: node scripts/check-desktop-main.mjs
       # Every compressed copy the server may send in place of a file decodes

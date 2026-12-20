@@ -105,9 +105,10 @@ const SKIPPED_DIRS = new Set([
 // itself for a moment (`tsup.config.bundled_….mjs`, `vite.config.ts.timestamp-….mjs`,
 // `electron.vite.config.1790913675585.mjs`, and since electron-vite 6
 // `electron.vite.config.ts.1790913675585-9f3a2b.mjs`), which is exactly when a
-// build reads its own identity.
+// build reads its own identity. The clients' builds also write
+// entry-modules.json beside dist/ and out/ (scripts/entry-report.mjs).
 const SKIPPED_FILE =
-  /\.(test|spec)\.[cm]?[jt]sx?$|\.tsbuildinfo$|^\.DS_Store$|\.bundled_[^/]*\.[cm]?js$|\.timestamp-[^/]*\.[cm]?js$|\.config\.([cm]?[jt]s\.)?\d+(-[0-9a-f]+)?\.[cm]?js$/;
+  /\.(test|spec)\.[cm]?[jt]sx?$|\.tsbuildinfo$|^\.DS_Store$|\.bundled_[^/]*\.[cm]?js$|\.timestamp-[^/]*\.[cm]?js$|\.config\.([cm]?[jt]s\.)?\d+(-[0-9a-f]+)?\.[cm]?js$|^entry-modules\.json$/;
 
 function* files(dir) {
   if (!existsSync(dir)) return;

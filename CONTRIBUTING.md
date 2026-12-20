@@ -151,7 +151,9 @@ the ones tagged `@smoke`). Windows checks: `pnpm build:win`, then
 The script every visit to the client downloads has a 750 kB budget. After
 building, `node scripts/check-web-bundle.mjs` measures the browser client and
 `node scripts/check-web-bundle.mjs apps/desktop/out/renderer` the desktop
-renderer; CI runs both on Linux. A workspace package that others import declares
+renderer; CI runs both on Linux. Each lists the entry's largest modules, and in
+CI what changed against main, so a change that grows the entry names what grew.
+A workspace package that others import declares
 `"sideEffects": false`, or the bundler keeps every module in it, used or not.
 A view opened now and then loads with `lazy()` inside `LazyPanel` or
 `LazyDialog`, which say what is loading and offer a way out if it fails, and a
