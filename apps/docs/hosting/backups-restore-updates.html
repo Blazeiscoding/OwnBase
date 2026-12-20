@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=b6f5268eec" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=4e9c94b4b1" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -169,6 +169,7 @@
           <li class="toc-3"><a href="#encrypted-backups">Encrypted backups</a></li>
           <li class="toc-3"><a href="#a-copy-for-the-owner-to-download">A copy for the owner to download</a></li>
           <li class="toc-3"><a href="#updating-the-desktop-app">Updating the desktop app</a></li>
+          <li class="toc-3"><a href="#signed-updates">Signed updates</a></li>
         </ul>
         <p class="docs-toc-foot"><a href="https://github.com/Blazeiscoding/OwnBase/edit/main/docs/DEPLOYMENT.md"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>Edit this page on GitHub</a></p>
       </aside>
@@ -436,7 +437,9 @@ after every file of a release is there, and takes the release it names when
 that is newer. It looks when it starts and every four hours after, downloads in
 the background, and installs when you restart or quit, never during a call. It
 checks the download against the SHA-512 in that release&#39;s <code>latest.yml</code>, or
-<code>latest-linux.yml</code> for the AppImage, which replaces its own file. When
+<code>latest-linux.yml</code> for the AppImage, which replaces its own file. When the
+release&#39;s <code>latest.json</code> is signed, that SHA-512 must also match the signed one
+(see <a href="#signed-updates">Signed updates</a>). When
 <code>dl.ownbase.site</code> cannot be reached there is no update that time; the app tries
 again a few hours later. Builds released before 15 November 2026 still look on
 GitHub, so they take one last update from there (or install from ownbase.site),
@@ -449,6 +452,41 @@ you ask it to. Builds made anywhere but the Release workflow never look.
 <code>~/.config/OwnBase</code> on Linux, or <code>$XDG_CONFIG_HOME/OwnBase</code> where that is set,
 and <code>~/Library/Application Support/OwnBase</code> on a Mac) says which version updated
 to which, and why one could not.</p>
+<h2 id="signed-updates">Signed updates<a class="doc-anchor" href="#signed-updates" aria-label="Link to Signed updates">#</a></h2>
+<p>This part is for maintainers. Without a signature, anyone who can write to the
+R2 bucket can ship code to every Windows and AppImage install, since the
+SHA-512 the app checks sits in the same bucket as the installer. So the
+Release workflow signs <code>latest.json</code>, and the app refuses an update whose
+signature does not check:</p>
+<ul>
+<li><code>latest.json</code> lists each file&#39;s size and SHA-512. The <code>feed</code> job signs its
+bytes with an Ed25519 key into <code>latest.json.sig</code>, and <code>publish</code> uploads both
+last. The app checks the signature with the public keys in
+<code>apps/desktop/src/main/updateKey.ts</code>. It then compares the SHA-512 in
+<code>latest.yml</code> (or <code>latest-linux.yml</code>) with the signed one before it downloads
+anything. If either check fails, it refuses the update and writes why in
+<code>updates.log</code>. It never falls back to an unsigned feed.</li>
+<li>Make the keys with <code>node scripts/make-update-key.mjs &lt;path outside the repository&gt;</code>. It writes the private key there, never over an existing file
+and never inside the repository. It prints the lines to paste into
+<code>updateKey.ts</code>, and the <code>gh</code> commands that create the <code>release</code> environment
+(main branch only) and store the private key in it as the secret
+<code>UPDATE_SIGNING_KEY</code>. Run it again with <code>--backup</code> for a second key, and keep
+that private key offline. If the main key is lost or leaks, the backup key
+becomes the secret. Installs already trust it, so they keep updating.</li>
+<li>The <code>feed</code> job refuses to sign when the secret is not the private half of a
+key in <code>updateKey.ts</code>, since every install would then refuse the update.
+Without the secret it signs nothing and says so in a notice.</li>
+<li>This comes in two stages. In stage 1 (now), the app checks a signature
+only when one exists. A release from before signing has none, so it still
+updates. While <code>updateKey.ts</code> holds the placeholder <code>NO_KEY_YET</code>, the app
+checks nothing, exactly as before. In stage 2, a later release refuses a
+missing signature too (<code>verifyLatest</code> in
+<code>apps/desktop/src/main/updateFeed.ts</code>). Installs older than stage 1 still
+trust R2 alone until they update once, so say so in those release notes.</li>
+<li>The Mac app and the <code>.deb</code> only link to the website, whose download is not
+checked by the app. The release&#39;s <code>SHA256SUMS</code> and
+<code>gh attestation verify &lt;file&gt; --repo Blazeiscoding/OwnBase</code> check those.</li>
+</ul>
         </article>
         <nav class="docs-pager" aria-label="Pages"><a class="docs-prev" href="/hosting/notifications-while-the-browser-is-closed"><span>Previous</span>Notifications while the browser is closed</a><a class="docs-next" href="/hosting/moving-in-from-slack"><span>Next</span>Moving in from Slack</a></nav>
         <p class="docs-edit"><a href="https://github.com/Blazeiscoding/OwnBase/edit/main/docs/DEPLOYMENT.md"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>Edit this page on GitHub</a></p>
