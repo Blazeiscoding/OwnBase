@@ -4,12 +4,18 @@
 // now and then belongs in a chunk of its own, loaded on first use. Also fails
 // when joining a call would load zod, which no part of a call in the client uses.
 //
-//   node scripts/check-web-bundle.mjs [built client directory...]
+//   node scripts/check-web-bundle.mjs [--base <dir>] [built client directory...]
 //
 // Defaults to the browser client; the desktop app's renderer is
-// apps/desktop/out/renderer once it has been built.
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, join } from "node:path";
+// apps/desktop/out/renderer once it has been built. Beside each total it
+// prints the entry's largest modules, from the entry-modules.json the build
+// wrote at the app's root (scripts/entry-report.mjs). --base names a folder
+// holding main's copies of those reports at the same paths (apps/web/...),
+// which Checks restores from the Actions cache that Release fills on main;
+// then it also prints what changed against main, and which modules did.
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { basename, dirname, join, relative } from "node:path";
+import { REPORT, describeEntry } from "./entry-report.mjs";
 import { staticImports } from "./static-imports.mjs";
 
 /**
@@ -38,8 +44,36 @@ const CALL_CODE = /\.replaceTrack\(/;
 /** The property zod keeps on every schema it builds, so only its own code names it. */
 const ZOD = /\b_zod\b/;
 
-const dirs = process.argv.slice(2);
+const args = process.argv.slice(2);
+const baseAt = args.indexOf("--base");
+const base = baseAt >= 0 ? args.splice(baseAt, 2)[1] : null;
+const dirs = args;
 if (dirs.length === 0) dirs.push("apps/web/dist");
+
+/** The report the build of `dir` wrote, at the root of its app: the nearest folder up with a package.json. */
+function reportFor(dir) {
+  let app = dir;
+  while (!existsSync(join(app, "package.json")) && dirname(app) !== app) app = dirname(app);
+  return join(app, REPORT);
+}
+
+/**
+ * The lines about the entry's modules, or a note saying why there are none.
+ * @param {string} dir the built client
+ * @param {string[]} srcs the entry's files as the page names them
+ */
+function modulesOf(dir, srcs) {
+  const file = reportFor(dir);
+  if (!existsSync(file)) return [`  No ${file}, so no modules are listed.`];
+  const report = JSON.parse(readFileSync(file, "utf8"));
+  const names = srcs.map((src) => src.replace(/^\.?\//, "")).sort();
+  if (names.join() !== Object.keys(report.files).sort().join())
+    return [`  ${file} is from another build, so no modules are listed.`];
+  const baseFile = base && join(base, relative(process.cwd(), file));
+  const main = baseFile && existsSync(baseFile) ? JSON.parse(readFileSync(baseFile, "utf8")) : null;
+  if (base && !main) console.log(`  No ${baseFile} to compare with.`);
+  return describeEntry(report, main);
+}
 
 let failed = false;
 for (const dir of dirs) {
@@ -58,7 +92,8 @@ for (const dir of dirs) {
   const preloads = [
     ...html.matchAll(/<link\b[^>]*\brel="modulepreload"[^>]*\bhref="([^"]+)"/g),
   ].map((match) => match[1]);
-  const files = [...entries, ...preloads].map((src) => join(dir, src.replace(/^\.?\//, "")));
+  const srcs = [...entries, ...preloads];
+  const files = srcs.map((src) => join(dir, src.replace(/^\.?\//, "")));
   const size = files.reduce((total, file) => total + statSync(file).size, 0);
   const named = preloads.length > 0 ? `${files[0]} and ${preloads.length} more` : files[0];
   const line = `${named}: ${(size / 1000).toFixed(1)} kB of ${ENTRY_LIMIT / 1000} kB`;
@@ -68,6 +103,7 @@ for (const dir of dirs) {
   } else {
     console.log(line);
   }
+  for (const detail of modulesOf(dir, srcs)) console.log(detail);
 
   const sheets = [...html.matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*\bhref="([^"]+)"/g)].map(
     (match) => join(dir, match[1].replace(/^\.?\//, "")),

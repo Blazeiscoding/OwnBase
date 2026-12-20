@@ -199,6 +199,10 @@ jobs:
   # restore-keys and replays every task whose inputs it did not change. They
   # start cold and only save. OWNBASE_VERSION, which the server job sets,
   # would change the build hashes typecheck depends on; it is not set here.
+  # The first part also builds the two clients, as ci.yml's checks job does,
+  # and keeps main's entry reports for Checks to compare a pull request's
+  # with: the server job's builds carry the release's version, which changes
+  # the desktop renderer's code.
   unit:
     name: unit (${{ matrix.part }})
     needs: [plan]
@@ -214,7 +218,8 @@ jobs:
             run: >-
               pnpm typecheck --concurrency=2 &&
               pnpm exec turbo run test --filter=@ownbase/protocol --filter=@ownbase/client-core
-              --filter=@ownbase/desktop --filter=@ownbase/ee --filter=@ownbase/cloud --concurrency=2
+              --filter=@ownbase/desktop --filter=@ownbase/ee --filter=@ownbase/cloud --concurrency=2 &&
+              pnpm exec turbo run build --filter=@ownbase/web --filter=@ownbase/desktop --concurrency=2
           - part: server
             cache: unit-server
             run: pnpm exec turbo run test --filter=@ownbase/server --only
@@ -247,6 +252,21 @@ jobs:
         with:
           path: .turbo/cache
           key: turbo-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ matrix.cache }}-${{ github.sha }}
+      # At the paths the bundle check looks for them under --base. Keyed by
+      # commit, so the clean-up keeps only the newest.
+      - name: Collect the entry reports
+        if: github.ref == 'refs/heads/main' && matrix.cache == 'checks'
+        run: |
+          for app in web desktop; do
+            mkdir -p "$RUNNER_TEMP/main-entry/apps/$app"
+            cp "apps/$app/entry-modules.json" "$RUNNER_TEMP/main-entry/apps/$app/"
+          done
+      - name: Save the entry reports for pull requests
+        if: github.ref == 'refs/heads/main' && matrix.cache == 'checks'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/main-entry
+          key: entry-modules-${{ github.sha }}
 
   browser:
     name: browser (e2e ${{ matrix.shard }} of 3)

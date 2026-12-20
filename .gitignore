@@ -1,6 +1,8 @@
 node_modules/
 dist/
 out/
+# What each module adds to a client's entry, written by its build (scripts/entry-report.mjs).
+entry-modules.json
 .turbo/
 *.tsbuildinfo
 .env
