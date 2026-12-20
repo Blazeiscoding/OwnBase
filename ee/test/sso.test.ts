@@ -1,5 +1,12 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  generateKeyPairSync,
+  randomBytes,
+  sign,
+  type KeyObject,
+} from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { AuditEntry, ServerInfo, SettingsPanel, User } from "@ownbase/protocol";
@@ -7,6 +14,7 @@ import { createWorkspaceServer, type ServerOptions, type WorkspaceServer } from 
 import { enterprise } from "../src/enterprise.js";
 import { LICENSE_PREFIX, type LicenseClaims } from "../src/license.js";
 import { linkIn, startSmtpSink } from "../../packages/server/test/smtpSink.js";
+import { verifyIdToken } from "../src/oidc.js";
 
 /**
  * Single sign-on with OpenID Connect (P9), against a provider running in
@@ -938,5 +946,63 @@ describe("single sign-on through an OpenID provider", () => {
     const [panel] = (await call("/api/admin/extension-settings", owner.token, undefined, "GET"))
       .data.panels as SettingsPanel[];
     expect(panel!.problem).toContain("--public-url");
+  });
+});
+
+describe("the ID token's own checks", () => {
+  const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const expected = {
+    issuer: "https://id.example",
+    clientId: "ownbase-client",
+    nonce: "n-1",
+    now: NOW,
+    key: async () => keys.publicKey,
+  };
+  const claims = {
+    iss: expected.issuer,
+    aud: expected.clientId,
+    sub: "maya",
+    nonce: expected.nonce,
+    iat: NOW / 1000,
+    exp: NOW / 1000 + 300,
+  };
+  const token = (alg: string, body: object) => {
+    const signed = `${b64({ alg, kid: "k1" })}.${b64(body)}`;
+    const signature =
+      alg === "RS256"
+        ? sign("sha256", Buffer.from(signed), keys.privateKey)
+        : alg === "HS256"
+          ? // The old trick: the provider's public key used as a shared secret.
+            createHmac("sha256", keys.publicKey.export({ type: "spki", format: "pem" }))
+              .update(signed)
+              .digest()
+          : Buffer.alloc(0);
+    return `${signed}.${signature.toString("base64url")}`;
+  };
+
+  it("refuses a token for several apps that is not for this one, and one signed with none or HS256", async () => {
+    const cases: [string, string, RegExp][] = [
+      [
+        "for this app and another, given to the other",
+        token("RS256", { ...claims, aud: [expected.clientId, "other-app"], azp: "other-app" }),
+        /for another application/,
+      ],
+      ["signed with none", token("none", claims), /signed with none, which is not accepted/],
+      ["signed with HS256", token("HS256", claims), /signed with HS256, which is not accepted/],
+    ];
+    for (const [what, idToken, why] of cases) {
+      await expect(verifyIdToken(idToken, expected), what).rejects.toThrow(why);
+    }
+    // The same token, given to this app, passes: the refusals above are for what they say.
+    await expect(
+      verifyIdToken(
+        token("RS256", {
+          ...claims,
+          aud: [expected.clientId, "other-app"],
+          azp: expected.clientId,
+        }),
+        expected,
+      ),
+    ).resolves.toMatchObject({ sub: "maya" });
   });
 });

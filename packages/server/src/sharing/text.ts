@@ -17,6 +17,15 @@ import type { Store } from "../store.js";
 /** `<@X>` and `<@~X>`, as the wire carries mentions. */
 const WIRE_USER_MENTION = /<@(~?)([A-Za-z0-9_-]+)>/g;
 
+/**
+ * Words that read as written and do nothing: no mention, link or channel.
+ * Every token on the wire opens with `<`, and a name another server chose
+ * can hold any characters, so the angle brackets become look-alikes.
+ */
+function plainWords(text: string): string {
+  return escapeMrkdwn(text.replaceAll("<", "‹").replaceAll(">", "›"));
+}
+
 /** The other side's id for a person here, or plain words when they have none. */
 function personOut(store: Store, peer: string, userId: ID): string {
   const user = store.people.get(userId);
@@ -26,7 +35,7 @@ function personOut(store: Store, peer: string, userId: ID): string {
     const theirs = store.sharing.remoteId(peer, "user", userId);
     if (theirs) return `<@~${theirs}>`;
   }
-  return escapeMrkdwn(`@${user.displayName}`);
+  return plainWords(`@${user.displayName}`);
 }
 
 /** Words written here, as the other server of `peer` reads them. */
@@ -37,11 +46,11 @@ export function textOut(store: Store, peer: string, text: string): string {
     )
     .replace(CHANNEL_MENTION, (_whole, id: string) => {
       const channel = store.channels.get(id);
-      return channel && channel.name ? escapeMrkdwn(`#${channel.name}`) : "#a-channel";
+      return channel && channel.name ? plainWords(`#${channel.name}`) : "#a-channel";
     })
     .replace(GROUP_MENTION, (_whole, id: string, label: string | undefined) => {
       const group = store.groups.get(id);
-      return escapeMrkdwn(group ? `@${group.handle}` : (label ?? "@a-group"));
+      return plainWords(group ? `@${group.handle}` : (label ?? "@a-group"));
     })
     .replace(BROADCAST_MENTION, (whole, word: string) =>
       // Everyone here is not everyone there; the channel's people are.
@@ -62,7 +71,7 @@ export function textIn(store: Store, peer: string, text: string): string {
     })
     .replace(CHANNEL_MENTION, () => "#a-channel")
     .replace(GROUP_MENTION, (_whole, _id: string, label: string | undefined) =>
-      escapeMrkdwn(label ?? "@a-group"),
+      plainWords(label ?? "@a-group"),
     )
     .replace(BROADCAST_MENTION, (whole, word: string) =>
       word === "everyone" ? "@everyone" : whole,
