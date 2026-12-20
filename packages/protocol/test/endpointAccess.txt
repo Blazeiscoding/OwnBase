@@ -1,0 +1,218 @@
+acceptFriend             member                                  PUT     /api/friends/:id
+acceptSharedChannel      admin   confirm                         POST    /api/admin/shared-channels/accept
+activity                 guest                                   GET     /api/activity
+addCustomEmoji           member                                  POST    /api/emoji
+addPushSubscription      guest                                   PUT     /api/push/subscription
+addReaction              guest                                   PUT     /api/messages/:id/reactions/:emoji
+aiSettings               admin                                   GET     /api/admin/workspace/ai
+appsConnectionsOpen      app                                     POST    /api/apps.connections.open
+authTest                 bot                                     POST    /api/auth.test
+avatar                   guest                                   GET     /api/users/:id/avatar
+blockUser                guest                                   PUT     /api/me/blocks/:id
+callLog                  admin                                   GET     /api/admin/calls
+cancelReminder           guest                                   DELETE  /api/messages/:id/reminder
+cancelScheduled          member                                  DELETE  /api/scheduled/:id
+changePassword           member                                  POST    /api/auth/password
+channelMembers           guest                                   GET     /api/channels/:id/members
+chatPostMessage          bot                                     POST    /api/chat.postMessage
+checkResetLink           public                                  POST    /api/auth/password/reset/check
+closePoll                member                                  POST    /api/messages/:id/poll/close
+closeView                member                                  POST    /api/views/:id/close
+commandResponse          public                                  POST    /api/commands/response/:token
+confirmEmail             public                                  POST    /api/auth/email/confirm
+confirmPassword          admin   no confirm                      POST    /api/auth/confirm
+connectSignIn            guest                                   POST    (extension)
+copyDownloadToken        owner   confirm                         POST    /api/admin/copy/download-token
+copyFile                 owner   confirm                         GET     /api/admin/copy/:id
+createAccountFromGuest   guest                                   POST    /api/auth/guest/account
+createApp                admin   confirm                         POST    /api/apps
+createChannel            member                                  POST    /api/channels
+createCommand            admin   confirm                         POST    /api/apps/:id/commands
+createInvite             member                                  POST    /api/invites
+createSidebarSection     guest                                   POST    /api/sidebar-sections
+createSubscription       admin   confirm                         POST    /api/apps/:id/subscriptions
+createUserGroup          admin   no confirm                      POST    /api/admin/groups
+createWebhook            admin   confirm                         POST    /api/apps/:id/webhooks
+customEmoji              guest                                   GET     /api/emoji
+customEmojiPicture       guest                                   GET     /api/emoji/:id/picture
+deleteApp                admin   confirm                         DELETE  /api/apps/:id
+deleteCommand            admin   confirm                         DELETE  /api/commands/:id
+deleteMessage            guest                                   DELETE  /api/messages/:id
+deleteSidebarSection     guest                                   DELETE  /api/sidebar-sections/:id
+deleteSubscription       admin   confirm                         DELETE  /api/subscriptions/:id
+deleteUserGroup          admin   no confirm                      DELETE  /api/admin/groups/:id
+deleteWebhook            admin   confirm                         DELETE  /api/webhooks/:id
+disableTwoStep           member                                  POST    /api/me/two-step/disable
+disconnectSignIn         member                                  DELETE  (extension)
+editMessage              guest                                   PATCH   /api/messages/:id
+editScheduledMessage     member                                  PATCH   /api/scheduled/:id/text
+emailAddress             member                                  GET     /api/me/email
+emailInvite              member                                  POST    /api/invites/email
+enableTwoStep            member                                  POST    /api/me/two-step/enable
+experimentalSettings     owner                                   GET     /api/admin/workspace/experimental
+extensionSettings        owner                                   GET     /api/admin/extension-settings
+federationAccept         public                                  POST    /api/federation/v1/accept
+federationAvatar         public                                  GET     /api/federation/v1/links/:id/people/:userId/avatar
+federationEnd            public                                  POST    /api/federation/v1/links/:id/end
+federationEvents         public                                  POST    /api/federation/v1/links/:id/events
+federationFile           public                                  GET     /api/federation/v1/links/:id/files/:fileId
+federationVerify         public                                  POST    /api/federation/v1/links/:id/verify
+file                     guest                                   GET     /api/files/:id
+fileDownloadToken        guest                                   POST    /api/files/:id/download-token
+filePreview              guest                                   GET     /api/files/:id/preview
+forgotPassword           public                                  POST    /api/auth/password/forgot
+friends                  guest                                   GET     /api/friends
+getMessage               guest                                   GET     /api/channels/:id/messages/:messageId
+gifKey                   member                                  GET     /api/gifs/key
+gifMedia                 member                                  GET     /api/gifs/media
+gifSettings              admin                                   GET     /api/admin/workspace/gifs
+health                   public                                  GET     /api/health
+inviteMember             member                                  POST    /api/channels/:id/invite-member
+joinAsGuest              public                                  POST    /api/auth/guest
+joinChannel              guest                                   POST    /api/channels/:id/join
+keywords                 guest                                   GET     /api/me/keywords
+latestDirectMessages     member                                  GET     /api/conversations/latest
+leaveChannel             guest                                   POST    /api/channels/:id/leave
+listAllUsers             admin                                   GET     /api/admin/users
+listApps                 admin                                   GET     /api/apps
+listAudit                admin                                   GET     /api/admin/audit
+listChannels             guest                                   GET     /api/channels
+listCommands             guest                                   GET     /api/commands
+listFollowedThreads      guest                                   GET     /api/threads/followed
+listInvites              member                                  GET     /api/invites
+listMessages             guest                                   GET     /api/channels/:id/messages
+listMessagesAfter        guest                                   GET     /api/channels/:id/messages/after/:messageId
+listMessagesAround       guest                                   GET     /api/channels/:id/messages/around/:messageId
+listMessagesSince        guest                                   GET     /api/channels/:id/messages/since/:seq
+listPins                 guest                                   GET     /api/channels/:id/pins
+listReminders            guest                                   GET     /api/reminders
+listReports              admin                                   GET     /api/admin/reports
+listSaved                guest                                   GET     /api/saved
+listScheduled            guest                                   GET     /api/scheduled
+listSessions             member                                  GET     /api/auth/sessions
+listSharedChannels       admin                                   GET     /api/admin/shared-channels
+listSharedFiles          guest                                   GET     /api/files
+listUsers                guest                                   GET     /api/users
+login                    public                                  POST    /api/auth/login
+logout                   public                                  POST    /api/auth/logout
+makeWorkspaceCopy        owner   confirm                         POST    /api/admin/copy
+markRead                 guest                                   POST    /api/channels/:id/read
+markThreadRead           guest                                   POST    /api/messages/:id/thread/read
+markThreadUnread         guest                                   POST    /api/messages/:id/thread/unread
+markUnread               guest                                   POST    /api/channels/:id/unread
+me                       guest                                   GET     /api/me
+messageGif               guest                                   GET     /api/messages/:id/gif
+messageRules             admin                                   GET     /api/admin/workspace/message-rules
+myProfile                guest                                   GET     /api/me/profile
+myStorageUsage           member                                  GET     /api/me/storage
+newRecoveryCodes         member                                  POST    /api/me/two-step/recovery-codes
+notesAudio               guest                                   POST    /api/huddles/:id/notes/audio
+orderSidebarSections     guest                                   PUT     /api/sidebar-sections/order
+phone                    member                                  GET     /api/users/:id/phone
+pinMessage               member                                  PUT     /api/messages/:id/pin
+postToWebhook            public                                  POST    /hooks/:token
+previewImage             member                                  GET     /api/link-previews/:id/image
+pushKey                  guest                                   GET     /api/push/key
+reactionActivity         guest                                   GET     /api/activity/reactions
+readChannelRemovals      guest                                   POST    /api/activity/removals/read
+redeemSignIn             public                                  POST    (extension)
+register                 public                                  POST    /api/auth/register
+removeAvatar             member                                  DELETE  /api/me/avatar
+removeChannelMember      member                                  DELETE  /api/channels/:id/members/:userId
+removeCustomEmoji        member                                  DELETE  /api/emoji/:id
+removeEmailAddress       member                                  DELETE  /api/me/email
+removeFriend             member                                  DELETE  /api/friends/:id
+removeLinkPreview        member                                  DELETE  /api/link-previews/:id
+removePushSubscription   guest                                   DELETE  /api/push/subscription
+removeReaction           guest                                   DELETE  /api/messages/:id/reactions/:emoji
+removeWorkspaceIcon      admin   confirm                         DELETE  /api/admin/workspace/icon
+renameSidebarSection     guest                                   PATCH   /api/sidebar-sections/:id
+renameWorkspace          admin   confirm                         PUT     /api/admin/workspace/name
+replaceAppLevelToken     admin   confirm                         POST    /api/apps/:id/app-token
+replaceAppToken          admin   confirm                         POST    /api/apps/:id/token
+replaceSigningSecret     admin   confirm                         POST    /api/apps/:id/signing-secret
+replaceWebhookUrl        admin   confirm                         POST    /api/webhooks/:id/url
+reportMessage            guest                                   POST    /api/messages/:id/report
+requestFriend            member                                  POST    /api/friends/:id
+rescheduleMessage        member                                  PATCH   /api/scheduled/:id
+resendEmailLink          member                                  POST    /api/me/email/resend
+resetPassword            admin   confirm                         POST    /api/admin/users/:id/password
+resetPasswordWithLink    public                                  POST    /api/auth/password/reset
+resetTwoStep             admin   confirm                         POST    /api/admin/users/:id/two-step/reset
+resolveReport            admin   no confirm                      POST    /api/admin/reports/:id/resolve
+retrySubscription        admin   no confirm                      POST    /api/subscriptions/:id/retry
+revokeAppLevelToken      admin   confirm                         DELETE  /api/apps/:id/app-token
+revokeInvite             member                                  DELETE  /api/invites/:code
+revokeOtherSessions      member                                  DELETE  /api/auth/sessions
+revokeSession            member                                  DELETE  /api/auth/sessions/:id
+rtcConfig                guest                                   GET     /api/rtc-config
+runCommand               member                                  POST    /api/channels/:id/commands
+runMessageAction         member                                  POST    /api/messages/:id/actions
+saveMessage              guest                                   PUT     /api/messages/:id/save
+saveSettings             owner   confirm                         PUT     (extension)
+scheduleMessage          member                                  POST    /api/channels/:id/scheduled
+search                   guest                                   GET     /api/search
+searchGifs               member                                  GET     /api/gifs
+seeReactions             guest                                   POST    /api/activity/reactions/seen
+sendMessage              guest                                   POST    /api/channels/:id/messages
+serverInfo               public                                  GET     /api/server-info
+setAccessPolicy          admin   confirm                         PUT     /api/admin/workspace/access-policy
+setAiSettings            admin   confirm                         PUT     /api/admin/workspace/ai
+setAppReceive            admin   confirm                         PUT     /api/apps/:id/receive
+setAppScopes             admin   confirm                         PUT     /api/apps/:id/scopes
+setAvatar                member                                  PUT     /api/me/avatar
+setChannelManager        member                                  PATCH   /api/channels/:id/managers/:userId
+setChannelPrefs          guest                                   PATCH   /api/channels/:id/prefs
+setEmailAddress          member                                  POST    /api/me/email
+setEmojiAdding           admin   confirm                         PUT     /api/admin/workspace/emoji-adding
+setExperimentalSettings  owner   confirm                         PUT     /api/admin/workspace/experimental
+setGettingStarted        member                                  PUT     /api/me/getting-started
+setGifSettings           admin   confirm                         PUT     /api/admin/workspace/gifs
+setInteractivityUrl      admin   confirm                         PUT     /api/apps/:id/interactivity
+setKeywords              guest                                   PUT     /api/me/keywords
+setLinkPreviews          admin   confirm                         PUT     /api/admin/workspace/link-previews
+setMessageRules          admin   confirm                         PUT     /api/admin/workspace/message-rules
+setNotifyDefault         guest                                   PUT     /api/me/notify-default
+setNotifyEmail           guest                                   PUT     /api/me/notify-email
+setNotifySchedule        guest                                   PUT     /api/me/notify-schedule
+setReminder              guest                                   PUT     /api/messages/:id/reminder
+setThreadFollow          guest                                   PUT     /api/messages/:id/follow
+setThreadMute            guest                                   PUT     /api/messages/:id/mute
+setWelcomeMessage        admin   confirm                         PUT     /api/admin/workspace/welcome
+setWorkspaceIcon         admin   confirm                         PUT     /api/admin/workspace/icon
+setWorkspacePermissions  admin   confirm                         PUT     /api/admin/workspace/permissions
+settingsAction           owner   confirm                         POST    (extension)
+shareChannel             admin   confirm                         POST    /api/admin/shared-channels
+signInConnection         member                                  GET     (extension)
+signInSecondStep         public                                  POST    /api/auth/two-step
+startTwoStep             member                                  POST    /api/me/two-step
+stopRepeating            member                                  DELETE  /api/scheduled/:id/repeat
+stopSharedChannel        admin   no confirm                      DELETE  /api/admin/shared-channels/:id
+storageUsage             admin                                   GET     /api/storage
+submitView               member                                  POST    /api/views/:id/submit
+summarise                guest                                   POST    /api/ai/summary
+testAiSettings           admin   confirm                         POST    /api/admin/workspace/ai/test
+testGifSettings          admin   confirm                         POST    /api/admin/workspace/gifs/test
+threadHistory            guest                                   GET     /api/channels/:id/threads/:rootId
+timeOutUser              admin   no confirm                      PUT     /api/admin/users/:id/timeout
+transferOwnership        owner   confirm                         POST    /api/admin/users/:id/owner
+translate                guest                                   POST    /api/ai/translate
+twoStep                  member                                  GET     /api/me/two-step
+unblockUser              guest                                   DELETE  /api/me/blocks/:id
+unpinMessage             member                                  DELETE  /api/messages/:id/pin
+unreadSummary            guest                                   GET     /api/me/unread
+unsaveMessage            guest                                   DELETE  /api/messages/:id/save
+updateChannel            member                                  PATCH   /api/channels/:id
+updateMe                 guest                                   PATCH   /api/me
+updateUserAdmin          admin   confirm with role, deactivated  PATCH   /api/admin/users/:id
+updateUserGroup          admin   no confirm                      PATCH   /api/admin/groups/:id
+uploadFile               member                                  POST    /api/channels/:id/files
+uploadFilePreview        member                                  POST    /api/files/:id/preview
+viewsOpen                bot                                     POST    /api/views.open
+viewsPush                bot                                     POST    /api/views.push
+viewsUpdate              bot                                     POST    /api/views.update
+votePoll                 guest                                   PUT     /api/messages/:id/poll/votes
+welcomeMessage           admin                                   GET     /api/admin/workspace/welcome
+workspaceCopy            owner                                   GET     /api/admin/copy
+workspaceIcon            public                                  GET     /api/workspace/icon
+workspaceStatus          admin                                   GET     /api/admin/status

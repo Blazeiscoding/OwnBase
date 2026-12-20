@@ -153,10 +153,11 @@ An advisory published upstream turns every open pull request red at once. That i
 
 ## Weekly security scan
 
-`.github/workflows/security.yml` runs every Monday at 05:00 IST, by hand, and on a pull request that changes it. It has two jobs, each with a read-only token:
+`.github/workflows/security.yml` runs every Monday at 05:00 IST, by hand, and on a pull request that changes it. It has three jobs, each with a read-only token:
 
 - `audit` runs the same `pnpm audit --audit-level high` as Checks, so an advisory published in a week with no pull requests still shows. Handle a finding as [above](#what-the-audit-step-fails-on).
 - `image` builds the image from `docker/Dockerfile` for linux/amd64 and scans it with Trivy. It fails on a high or critical vulnerability that has a fixed version, in the base image's Alpine packages, its Node, or the npm packages bundled into the server; one with no fix yet is listed in the log and fails nothing. A finding in an npm package is fixed as an audit finding is. One in the base image is fixed by a newer `node:24-alpine`: a release rebuilds the image from the newest one, so merging any change that releases takes it.
+- `fuzz` runs `packages/server/test/bodyFuzz.test.ts` with `FUZZ_RUNS=5000`, a hundred times the bodies each pull request sends, from a seed that changes each run (`FUZZ_SEED`). A failure is a server that answered 500, hung, or took a body its schema refuses; the log names the endpoint, the seed and the body. Repeat it locally with `FUZZ_SEED=<seed> FUZZ_RUNS=5000 pnpm exec vitest run test/bodyFuzz.test.ts -t <endpoint>` in `packages/server`, then fix the handler or the schema.
 
 ## Code scanning
 
