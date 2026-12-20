@@ -12,6 +12,21 @@ import { bestFit, HuddleStage, stripSize } from "../src/components/HuddleStage.j
 import { useHuddleView } from "../src/lib/huddleView.js";
 import { accessibilityProblems } from "./accessibility.js";
 
+// Every tile without a camera draws its person's avatar once a render, so
+// counting avatars by person counts tile renders. It draws the real one.
+const drawn = vi.hoisted(() => new Map<string, number>());
+vi.mock("../src/components/Avatar.js", async (load) => {
+  const real = await load<typeof import("../src/components/Avatar.js")>();
+  return {
+    ...real,
+    Avatar: (props: Parameters<typeof real.Avatar>[0]) => {
+      const id = props.user?.id ?? "";
+      drawn.set(id, (drawn.get(id) ?? 0) + 1);
+      return real.Avatar(props);
+    },
+  };
+});
+
 /** Where call preferences are kept, as in the app. */
 const platform = webPlatform();
 
@@ -150,6 +165,27 @@ describe("the call", () => {
     expect(within(region()).getByRole("group", { name: "Huddle controls" })).toBeVisible();
     expect(control("Leave")).toBeVisible();
     expect(await accessibilityProblems(region())).toEqual([]);
+  });
+
+  it("draws again only the tile of whoever started or stopped talking", () => {
+    const ids = ["U_A", "U_B", "U_C", "U_D", "U_E"];
+    const { client } = stage({ peers: ids.map((id) => peer(id)) });
+    act(() =>
+      client.store.setState((s) => ({
+        users: { ...s.users, ...Object.fromEntries(ids.map((id) => [id, person(id, id)])) },
+      })),
+    );
+    drawn.clear();
+    act(() => {
+      const huddle = client.store.getState().huddle!;
+      client.store.setState({
+        huddle: {
+          ...huddle,
+          peers: huddle.peers.map((p) => (p.userId === "U_C" ? { ...p, speaking: true } : p)),
+        },
+      });
+    });
+    expect([...drawn.keys()]).toEqual(["U_C"]);
   });
 
   it("gives everyone a tile of the same size, and says whose camera or microphone is off", async () => {
