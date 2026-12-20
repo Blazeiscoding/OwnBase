@@ -443,7 +443,7 @@ async function startWorkspaceServer(
     logId,
   }));
 
-  await registerExtensions(ctx, { accounts, welcome });
+  await registerExtensions(ctx, { accounts, welcome, email });
   metrics?.serve({
     status: admin.status,
     liveSessions: () => store.accounts.liveSessions(),

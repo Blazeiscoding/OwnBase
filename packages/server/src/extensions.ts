@@ -145,6 +145,23 @@ export interface ExtensionContext {
   rationSignIn(req: FastifyRequest): void;
   /** How others reach this server, when it was told (--public-url). */
   publicUrl(): string | undefined;
+  email: {
+    /** Whether the workspace sends email (G10). */
+    on(): boolean;
+    /**
+     * Mails `code` to the person's confirmed address, to show the one asking
+     * reads that mailbox, and waits for it to go. `purpose` follows "a code
+     * to", such as "link your Okta account". Answers the address it went to,
+     * or null when there is nowhere to send it: the workspace sends no email,
+     * or the account has no confirmed address. Rationed as the server's own
+     * mail is (429), and refused with `mail_failed` when the mail server does
+     * not take it. Keep the code hashed, short-lived, for a few tries.
+     */
+    sendCode(
+      userId: ID,
+      input: { code: string; purpose: string; minutes: number },
+    ): Promise<string | null>;
+  };
   /** The administrative record (P12). */
   audit: {
     /**

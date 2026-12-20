@@ -261,6 +261,9 @@ export const ERROR_CODES = [
   "email_taken",
   "email_not_pending",
   "mail_failed",
+  "email_code_wrong",
+  "email_code_gone",
+  "no_email_address",
 
   // Made by the client when no answer explains a failure
   "avatar_unavailable",
