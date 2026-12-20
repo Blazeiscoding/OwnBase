@@ -34,6 +34,9 @@ FROM node:24-alpine
 # otherwise report against OwnBase.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
       /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
+# Alpine publishes fixes (busybox, ssl_client) before the node image is
+# rebuilt on them, so the image takes them here rather than waiting.
+RUN apk upgrade --no-cache
 RUN addgroup -S ownbase && adduser -S ownbase -G ownbase
 # /backups is where the compose file's backups volume goes (--backup-dir). A
 # named volume takes the owner of the folder it is mounted on the first time,
