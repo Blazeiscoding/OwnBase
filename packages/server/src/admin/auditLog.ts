@@ -93,7 +93,8 @@ export class AuditLog {
         ? 0
         : ((
             this.db.prepare("SELECT rowid AS at FROM audit_log WHERE id = ?").get(afterId) as
-              { at: number } | undefined
+              | { at: number }
+              | undefined
           )?.at ?? 0);
     const rows = this.db
       .prepare("SELECT * FROM audit_log WHERE rowid > ? ORDER BY rowid LIMIT ?")

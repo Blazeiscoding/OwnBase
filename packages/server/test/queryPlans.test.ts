@@ -201,7 +201,8 @@ describe("deleting messages", () => {
         const covered = indexes.some((index) => {
           if (index.partial) return false;
           const first = db.prepare(`PRAGMA index_info("${index.name}")`).get() as
-            { name: string } | undefined;
+            | { name: string }
+            | undefined;
           return first?.name === key.from;
         });
         if (!covered) unindexed.push(`${table}.${key.from}`);
