@@ -67,7 +67,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: 1
-      - run: pnpm exec prettier --check .
+      - run: pnpm format:check
       # The browser and desktop tests, their configs and the measurement
       # scripts belong to no workspace package, so they are checked here,
       # before anything expensive runs (REV-08).

@@ -52,7 +52,8 @@ export function createHostingLaunch(
    */
   let launchFolder: string | null | undefined;
   let launchError:
-    { message: string; part: "hosting" | "public-address"; folder: string | null } | undefined;
+    | { message: string; part: "hosting" | "public-address"; folder: string | null }
+    | undefined;
 
   /**
    * The workspace chosen to start with the app, or null when none was. A

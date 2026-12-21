@@ -58,7 +58,7 @@ const lines = [
   "",
   `Paste these two lines into apps/desktop/src/main/updateKey.ts, over the ${constant} line:`,
   "",
-  // Prettier's shape for it, so the format check passes as pasted.
+  // The formatter's shape for it, so the format check passes as pasted.
   `export const ${constant}: string =\n  "${spki}";`,
   "",
 ];

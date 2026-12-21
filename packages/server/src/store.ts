@@ -106,7 +106,8 @@ export class Store {
 
   getMeta(key: string): string | null {
     const row = this.db.prepare("SELECT value FROM meta WHERE key = ?").get(key) as
-      { value: string } | undefined;
+      | { value: string }
+      | undefined;
     return row?.value ?? null;
   }
 
@@ -134,7 +135,8 @@ export class Store {
    */
   canAccess(channelId: ID, userId: ID): boolean {
     const r = this.db.prepare("SELECT type FROM channels WHERE id = ?").get(channelId) as
-      { type: string } | undefined;
+      | { type: string }
+      | undefined;
     if (!r) return false;
     if (r.type === "public") return true;
     return this.channels.isMember(channelId, userId) && !this.people.isGuest(userId);

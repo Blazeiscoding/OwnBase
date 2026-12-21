@@ -24,9 +24,13 @@ The browser suite is one file, and Playwright splits shards by file unless `full
 
 Every job has a `timeout-minutes`, about two to three times its usual length, so a hung step fails the run instead of holding a runner for GitHub's default of six hours: 15 to 20 minutes for the Checks jobs above (each takes 2 to 4), 30 for each Desktop Windows half (about 4) and for the container image, 20 to 45 for the Release jobs (the Windows and Mac packaging jobs get the most), and 120 for the soak, which runs an hour by default. A job that has grown past its limit for a good reason gets a larger one in the same pull request, with the new measured time here.
 
+## Formatting
+
+The `checks` job runs `pnpm format:check`, which is oxfmt with `.oxfmtrc.json` (Prettier's options and output, at about 0.2 seconds for the repo against Prettier's 15–22). oxfmt is pinned to an exact version because its 0.x releases may change the output; take a new one by hand with `pnpm add -Dw -E oxfmt@<version>` and `pnpm format` in the same pull request. `.oxfmtrc.json` lists the generated files it leaves alone; their generators or tests check them instead.
+
 ## Lint
 
-The `lint` job runs `pnpm lint`: ESLint with only rules that catch bugs, configured in `eslint.config.mjs` at the root. Formatting stays prettier's and types stay tsc's.
+The `lint` job runs `pnpm lint`: ESLint with only rules that catch bugs, configured in `eslint.config.mjs` at the root. Formatting stays oxfmt's and types stay tsc's.
 
 - From typescript-eslint, with type information: `no-floating-promises`, `no-misused-promises`, `await-thenable`, `switch-exhaustiveness-check` and `no-deprecated`. A `default` branch counts as covering the cases it takes. `no-deprecated` reports a React, DOM, zod or Electron API marked deprecated when it is written, not when a major release removes it.
 - `no-restricted-syntax`, for two imports that cost every server: zod is imported as `import * as z`, so the bundle leaves out what nobody uses, and node-saml only for its types, since it loads at the first SAML request.
@@ -130,6 +134,8 @@ So before bumping a package by hand:
 3. If an urgent fix needs a release under seven days old, choose one:
    - Accept the stall. Dependabot fails until the release is seven days old at a Monday run, then recovers on its own.
    - Exempt that package from the cooldown in `.github/dependabot.yml` with `cooldown.exclude: ["<package>"]`, with a comment saying why and when to remove it.
+
+`pnpm-workspace.yaml` sets the same seven days for hand installs (`minimumReleaseAge: 10080`, in minutes), so `pnpm add` and `pnpm update` pick a release Dependabot's cutoff also accepts, and a release published in the last week is not installed while the registry may still pull it. It applies only when pnpm resolves versions: `pnpm install --frozen-lockfile` in CI installs what the lockfile names. pnpm re-resolves every direct dependency on `pnpm add`, so a package already pinned to a newer release fails that command with `ERR_PNPM_NO_MATCHING_VERSION` too. A release that has to go in younger than seven days gets an entry in `minimumReleaseAgeExclude` as `name@version`, with the date, the reason and the day it can come out (seven days after it was published). Remove entries past that day; they do no harm, but they hide the next exception. A pinned version is exempt only from this setting, not from Dependabot's cutoff, so step 3 above still applies.
 
 ### What the audit step fails on
 
