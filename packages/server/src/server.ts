@@ -427,21 +427,24 @@ async function startWorkspaceServer(
     files,
   });
 
-  gateway.useSnapshot((user) => ({
-    ...reminders.snapshot(user),
-    ...polls.snapshot(user),
-    ...saved.snapshot(user),
-    ...threads.snapshot(user),
-    ...channels.snapshot(user),
-    ...people.snapshot(user),
-    ...workspace.snapshot(user),
-    ...emoji.snapshot(),
-    ...gifs.snapshot(),
-    ...ai.snapshot(),
-    ...groups.snapshot(user),
-    ...search.snapshot(user),
-    logId,
-  }));
+  gateway.useSnapshot(
+    (user) => ({
+      ...reminders.snapshot(user),
+      ...polls.snapshot(user),
+      ...saved.snapshot(user),
+      ...threads.snapshot(user),
+      ...channels.snapshot(user),
+      ...people.snapshot(user),
+      ...workspace.snapshot(user),
+      ...emoji.snapshot(),
+      ...gifs.snapshot(),
+      ...ai.snapshot(),
+      ...groups.snapshot(user),
+      ...search.snapshot(user),
+      logId,
+    }),
+    () => store.people.listJson(),
+  );
 
   await registerExtensions(ctx, { accounts, welcome, email });
   metrics?.serve({
