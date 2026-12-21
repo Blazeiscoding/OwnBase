@@ -41,7 +41,8 @@ export interface ShareRequest extends DisplayMediaStreamOptions {
  */
 export function canShareScreenSound(): boolean {
   const supported = navigator.mediaDevices?.getSupportedConstraints?.() as
-    { restrictOwnAudio?: boolean } | undefined;
+    | { restrictOwnAudio?: boolean }
+    | undefined;
   return supported?.restrictOwnAudio === true;
 }
 

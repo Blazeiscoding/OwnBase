@@ -8,7 +8,7 @@
 
 <!-- What you ran and what you looked at, and anything left for later. -->
 
-- [ ] `pnpm exec prettier --check .` passes
+- [ ] `pnpm format:check` passes
 - [ ] New runtime files have an atlas entry (the Atlas workflow rebuilds the page after the merge)
 
 If something on screen changes, check these too.

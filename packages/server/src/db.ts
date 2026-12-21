@@ -1212,7 +1212,8 @@ function pruneUpgradeCopies(
 function metaValue(db: DatabaseSync, key: string): string | null {
   try {
     const row = db.prepare("SELECT value FROM meta WHERE key = ?").get(key) as
-      { value: string } | undefined;
+      | { value: string }
+      | undefined;
     return row?.value ?? null;
   } catch {
     return null;
