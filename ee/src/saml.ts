@@ -9,7 +9,6 @@ import {
   applyLinkSettings,
   CODE_MS,
   FLOW_MS,
-  linkFields,
   page,
   redirect,
   settingsChange,
@@ -348,20 +347,10 @@ export function samlSignOn(opts: {
     });
 
     route(eeEndpoints.samlStart, async ({ req, reply, query: q }) => {
-      const wait = flow.limited(reply, req);
-      if (wait) return wait;
+      const started = flow.start(reply, req, q);
+      if ("sent" in started) return started.sent;
+      const { begun } = started;
       const s = settings();
-      if (!configured(s) || !base())
-        return page(
-          reply,
-          404,
-          "Single sign-on is off",
-          "This workspace does not use single sign-on. Sign in with your password.",
-        );
-      const confirming = flow.confirmLink(reply, req, q);
-      if (confirming) return confirming;
-      const begun = flow.begin(q);
-      if ("refused" in begun) return page(reply, 400, "Start again", begun.refused);
       // An xs:ID, which must not start with a digit.
       const requestId = `_${randomBytes(20).toString("hex")}`;
       const state = flow.open(reply, begun, { requestId, issuer: s.issuer });
@@ -474,18 +463,7 @@ export function samlSignOn(opts: {
         save({ ...next, required: false });
         return { ok: true };
       }
-      if (!opts.licensed())
-        throw new HttpError(
-          403,
-          "license_required",
-          "Single sign-on needs an Enterprise license with SSO.",
-        );
-      if (!base())
-        throw new HttpError(
-          409,
-          "public_url_required",
-          "Give the server its public address first (--public-url): the provider sends people back to it.",
-        );
+      flow.mayTurnOn();
       if (!next.signInUrl || !next.certificates.length)
         throw new HttpError(
           400,
@@ -513,45 +491,16 @@ export function samlSignOn(opts: {
   }
 
   function settingsPanels(): SettingsPanel[] {
-    if (!context) return [];
-    const s = settings();
-    // As with OpenID Connect: nothing in the free edition unless it was set up already.
-    if (!opts.licensed() && !configured(s)) return [];
-    const linked = configured(s) ? flow.linkedCount() : 0;
-    const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
-    return [
-      {
+    return flow.panels(() => {
+      const s = settings();
+      return {
         id: "saml",
         title: "Single sign-on with SAML",
         description: base()
           ? `People sign in with your company's SAML identity provider, such as Okta, Microsoft Entra ID or AD FS. Add OwnBase there as a SAML application, with the entity ID ${entityId()} (also the address of this workspace's metadata) and the sign-in address (ACS) ${acsUrl()}. Then fill in what it gives you.`
           : "People sign in with your company's SAML identity provider, such as Okta, Microsoft Entra ID or AD FS.",
         save: "/api/saml/settings",
-        ...(!opts.licensed()
-          ? {
-              problem:
-                "Single sign-on needs an Enterprise license with SSO. People already linked can still sign in with it.",
-            }
-          : !base()
-            ? {
-                problem:
-                  "Give the server its public address first (--public-url): the provider sends people back to it.",
-              }
-            : {}),
-        ...(configured(s)
-          ? {
-              status: `${linked} of ${people(context.memberCount())} can sign in with ${flow.providerName()}.`,
-            }
-          : {}),
         fields: [
-          {
-            key: "name",
-            label: "Name on the button",
-            kind: "text",
-            value: s.name,
-            placeholder: "Okta",
-            help: "The sign-in screen says “Sign in with” and this.",
-          },
           {
             key: "signInUrl",
             label: "Sign-in address",
@@ -576,10 +525,9 @@ export function samlSignOn(opts: {
             placeholder: "-----BEGIN CERTIFICATE-----…",
             help: "Paste the whole certificate. For a second one while the provider changes it, add it after a comma.",
           },
-          ...linkFields(s),
         ],
-      },
-    ];
+      };
+    });
   }
 
   return {

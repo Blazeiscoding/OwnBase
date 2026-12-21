@@ -23,9 +23,6 @@ import { SearchStore } from "./search/store.js";
 import { SharingStore } from "./sharing/store.js";
 import { ThreadStore } from "./threads/store.js";
 
-/** How long a session survives without being used. */
-export const SESSION_TTL_MS = 30 * 24 * 3600_000;
-
 /** How many of the newest events are kept for clients catching up; see `pruneEvents`. */
 export const EVENTS_KEPT = 20_000;
 

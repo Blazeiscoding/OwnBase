@@ -33,7 +33,7 @@ import {
   translationTurns,
   type PromptLine,
 } from "./prompts.js";
-import type { StoredAi } from "./store.js";
+import { AI_SETTING, type StoredAi } from "./store.js";
 
 /** Where call notes go (K30b): the model that summarises, and the server that transcribes. */
 export interface NotesSetup {
@@ -59,7 +59,7 @@ const TEST_TIMEOUT_MS = 60_000;
 export function registerAi(ctx: ServerContext) {
   const { opts, store, settings, gateway, route, limiter, lifecycle } = ctx;
 
-  const stored = (): StoredAi => settings.get("ai");
+  const stored = (): StoredAi => settings.value(AI_SETTING);
 
   /** On with somewhere to send words. An isolated copy calls nothing outside. */
   const live = (ai: StoredAi) => !opts.isolated && ai.enabled && !!ai.address && !!ai.model;
@@ -215,7 +215,7 @@ export function registerAi(ctx: ServerContext) {
       transcriptionModel,
     };
     store.transaction(() => {
-      settings.set("ai", next);
+      settings.write(AI_SETTING, next);
       store.audit.record({
         actorId: me.id,
         action: "workspace.ai_changed",
