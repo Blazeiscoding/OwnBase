@@ -12,6 +12,7 @@ on:
       - "packages/protocol/**"
       - "packages/ui/**"
       - "tests/e2e/desktop.spec.ts"
+      - "tests/e2e/support/**"
       - "playwright.desktop.config.ts"
       - "tsconfig.automation.json"
       - "pnpm-lock.yaml"

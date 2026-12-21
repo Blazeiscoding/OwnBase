@@ -98,16 +98,16 @@ delete. It starts only when there is something to delete, since every job that
 starts counts as at least a minute of CI time.
 
 The browser and desktop suites run against built output rather than the sources:
-`tests/e2e/web.spec.ts` spawns `apps/server-cli/dist/`, and the desktop spec
+the web scenarios in `tests/e2e/web/` spawn `apps/server-cli/dist/`, and the desktop spec
 launches the packaged app. Each build writes a `build.json` naming the source it
 was built from, and both suites check it before they start: run against a build
 older than your checkout, they stop and name the command that rebuilds it,
 rather than quietly passing against the previous build (`node
 scripts/build-identity.mjs check web server desktop` asks the same). Each scenario
-in `web.spec.ts` gets a workspace of its own, a server on a free port with
+in `tests/e2e/web/` gets a workspace of its own, a server on a free port with
 fresh data, with Alice (the owner) and Bobby already registered; one tagged
 `@unowned` starts with nobody. So a scenario runs the same alone (`pnpm
-test:e2e tests/e2e/web.spec.ts:<line>`), in any order, and after another fails.
+test:e2e tests/e2e/web/calls.spec.ts:<line>`), in any order, and after another fails.
 
 Requests are rationed by default, keyed on the account where there is one. A
 test or script that seeds history by posting hundreds of messages in a loop is

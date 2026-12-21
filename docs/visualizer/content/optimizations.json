@@ -642,7 +642,7 @@
         "packages/server/src/server.ts",
         "scripts/check-web-precompressed.mjs",
         "packages/server/test/webClient.test.ts",
-        "tests/e2e/web.spec.ts"
+        "tests/e2e/web/messaging.spec.ts"
       ],
       "evidence": [
         {
@@ -954,7 +954,7 @@
         "packages/ui/src/lib/deviceStore.ts",
         "packages/ui/test/deviceStore.dom.test.ts",
         "packages/ui/test/deviceStoreRecovery.dom.test.tsx",
-        "tests/e2e/web.spec.ts"
+        "tests/e2e/web/drafts.spec.ts"
       ],
       "evidence": [
         {
