@@ -5,6 +5,7 @@ import {
   isUnread,
   notificationBody,
   selfMay,
+  type WorkspaceState,
 } from "@ownbase/client-core";
 import { isDirect, type Channel, type ID, type Message } from "@ownbase/protocol";
 import { useClient, useWorkspace } from "../context.js";
@@ -242,6 +243,26 @@ export function DirectMessagesPanel(props: {
 const LATEST_DELAY_MS = 250;
 
 /**
+ * Each direct conversation's newest message and content change, written out.
+ * It is read on every change of the store, so it is written again only when
+ * one of the maps it is written from is no longer the same object.
+ */
+const directSignature = (() => {
+  let last: { reads: unknown[]; value: string } | null = null;
+  return (s: WorkspaceState): string => {
+    const reads = [s.channels, s.memberships, s.channelLastSeq, s.changedContent];
+    if (last && reads.every((part, i) => part === last!.reads[i])) return last.value;
+    const value = Object.values(s.channels)
+      .filter((c) => isDirect(c.type) && c.id in s.memberships)
+      .map((c) => `${c.id}:${s.channelLastSeq[c.id] ?? 0}:${s.changedContent[c.id] ?? 0}`)
+      .sort()
+      .join(",");
+    last = { reads, value };
+    return value;
+  };
+})();
+
+/**
  * The newest message in each direct conversation, by conversation, read
  * while `active` and again (once a burst settles) whenever one of them gets a
  * message or has one edited or deleted. What was read stays on show while the
@@ -251,13 +272,7 @@ function useLatestDirectMessages(active: boolean): Record<ID, Message> {
   const client = useClient();
   const [latest, setLatest] = useState<Record<ID, Message>>({});
   const read = useRef(false);
-  const signature = useWorkspace((s) =>
-    Object.values(s.channels)
-      .filter((c) => isDirect(c.type) && c.id in s.memberships)
-      .map((c) => `${c.id}:${s.channelLastSeq[c.id] ?? 0}:${s.changedContent[c.id] ?? 0}`)
-      .sort()
-      .join(","),
-  );
+  const signature = useWorkspace(directSignature);
   useEffect(() => {
     if (!active) return;
     const controller = new AbortController();

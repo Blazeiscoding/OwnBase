@@ -88,7 +88,7 @@ describe("two-step sign-in on the client", () => {
     expect((await new Api(base, signed.token).me()).user.handle).toBe("maya");
   });
 
-  it("takes a recovery code in place of one, makes new ones, and turns off", async () => {
+  it("takes a recovery code in place of one, makes new ones, and turns off, each with a second step", async () => {
     const { api, recoveryCodes } = await withTwoStep("sam");
     const signed = await new Api(base).signInSecondStep({
       challenge: challengeOf(await new Api(base).login({ handle: "sam", password: "password123" })),
@@ -96,14 +96,16 @@ describe("two-step sign-in on the client", () => {
     });
     expect(signed.recoveryCodesLeft).toBe(9);
 
-    const { recoveryCodes: fresh } = await api.newRecoveryCodes("password123");
+    const { recoveryCodes: fresh } = await api.newRecoveryCodes("password123", {
+      recoveryCode: recoveryCodes[1]!,
+    });
     expect(fresh).toHaveLength(10);
     expect(await api.twoStep()).toEqual({ enabled: true, recoveryCodesLeft: 10 });
 
     await expect(api.disableTwoStep("wrong-one")).rejects.toMatchObject({
       code: "invalid_credentials",
     });
-    await api.disableTwoStep("password123");
+    await api.disableTwoStep("password123", { recoveryCode: fresh[0]! });
     const plain = await new Api(base).login({ handle: "sam", password: "password123" });
     expect("token" in plain).toBe(true);
   });

@@ -1,5 +1,6 @@
 import {
   createContext,
+  memo,
   useCallback,
   useContext,
   useEffect,
@@ -216,6 +217,20 @@ function describe(item: StageItem): string {
   if (item.connecting)
     parts.push(item.stuck ? "can't connect" : item.reconnecting ? "reconnecting" : "connecting");
   return parts.join(", ");
+}
+
+/**
+ * Whether two renders of a tile show the same. The items are made afresh each
+ * render, so they are compared field by field, the reactions one by one.
+ */
+function sameItem(a: StageItem, b: StageItem): boolean {
+  const keys = Object.keys(b) as (keyof StageItem)[];
+  if (keys.length !== Object.keys(a).length) return false;
+  return keys.every((key) => {
+    if (key !== "reactions") return a[key] === b[key];
+    const [x = [], y = []] = [a.reactions, b.reactions];
+    return x.length === y.length && x.every((r, i) => r === y[i]);
+  });
 }
 
 /** A tile's picture of someone else: whose, which, and how tall, in CSS pixels. */
@@ -584,21 +599,48 @@ function Gallery({
     >
       {items.map((item) => (
         <li key={item.key} style={{ width: fit.width, height: tileHeight }}>
-          <div
-            role="group"
-            aria-label={describe(item)}
-            className={`group/tile ${tileFrame(item)}`}
-            onDoubleClick={() => onPin(item.key)}
-          >
-            <TileBody item={item} height={tileHeight} />
-            <TileButton label={`Pin ${item.name}`} icon="pin" onClick={() => onPin(item.key)} />
-            {hasVolume(item) && <TileVolume item={item} />}
-          </div>
+          <GalleryTile item={item} height={tileHeight} onPin={onPin} />
         </li>
       ))}
     </ul>
   );
 }
+
+/** Tile props are equal when they show the same: a call redraws on every change in it. */
+type TileProps = { item: StageItem; height: number; onPin: (key: string) => void };
+const sameTile = (a: TileProps, b: TileProps) =>
+  a.height === b.height && a.onPin === b.onPin && sameItem(a.item, b.item);
+
+/** Someone in the gallery. Drawn again only when what it shows changes, not when someone else starts talking. */
+const GalleryTile = memo(function GalleryTile({ item, height, onPin }: TileProps) {
+  return (
+    <div
+      role="group"
+      aria-label={describe(item)}
+      className={`group/tile ${tileFrame(item)}`}
+      onDoubleClick={() => onPin(item.key)}
+    >
+      <TileBody item={item} height={height} />
+      <TileButton label={`Pin ${item.name}`} icon="pin" onClick={() => onPin(item.key)} />
+      {hasVolume(item) && <TileVolume item={item} />}
+    </div>
+  );
+}, sameTile);
+
+/** Someone in the row under the main view, drawn again only as GalleryTile is. */
+const StripTile = memo(function StripTile({ item, height, onPin }: TileProps) {
+  return (
+    <Tooltip label={`Show ${item.name} large`}>
+      <button
+        aria-label={`Pin ${describe(item)}`}
+        onClick={() => onPin(item.key)}
+        className={`group/tile ${tileFrame(item, "rounded-xl")} text-left outline-offset-2`}
+      >
+        <TileBody item={item} height={height} />
+      </button>
+    </Tooltip>
+  );
+}, sameTile);
 
 /** What you see while you share: your own screen shown full size would only show itself. */
 function Presenting({ item, width, height }: { item: StageItem; width: number; height: number }) {
@@ -759,15 +801,7 @@ function Spotlight({
                 className="shrink-0 snap-start"
                 style={{ width: thumb.width, height: thumb.height }}
               >
-                <Tooltip label={`Show ${item.name} large`}>
-                  <button
-                    aria-label={`Pin ${describe(item)}`}
-                    onClick={() => onPin(item.key)}
-                    className={`group/tile ${tileFrame(item, "rounded-xl")} text-left outline-offset-2`}
-                  >
-                    <TileBody item={item} height={thumb.height} />
-                  </button>
-                </Tooltip>
+                <StripTile item={item} height={thumb.height} onPin={onPin} />
               </li>
             ))}
           </ul>
@@ -918,6 +952,11 @@ export function HuddleStage({
   const [fullscreen, setFullscreen] = useState(false);
   /** Whether everyone else shows under the spotlight, in the call and in full screen. */
   const [strip, setStrip] = useState({ call: true, fullscreen: false });
+  // Kept, so a memoized tile is not drawn again for a new one.
+  const pin = useCallback((key: string) => {
+    setPinned(key);
+    setGrid(false);
+  }, []);
 
   useEffect(() => {
     const onChange = () =>
@@ -967,10 +1006,6 @@ export function HuddleStage({
   // A phone's width has no room beside the controls, so these go up into the header.
   const compact = area.width > 0 && area.width < 600;
 
-  const pin = (key: string) => {
-    setPinned(key);
-    setGrid(false);
-  };
   const toggleFullscreen = () => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
     else void stage.current?.requestFullscreen().catch(() => {});

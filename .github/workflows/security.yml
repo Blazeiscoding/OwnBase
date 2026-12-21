@@ -1,7 +1,8 @@
 name: Security scan
 # Once a week, whether or not anything merged: the dependency audit Checks
-# runs on every pull request, and a scan of the container image, which
-# nothing else scans. An advisory published on a quiet week shows here
+# runs on every pull request, a scan of the container image, which
+# nothing else scans, and the request-body fuzz at a hundred times its
+# pull-request depth. An advisory published on a quiet week shows here
 # instead of on the next pull request. It runs by hand too, and on a pull
 # request that changes this file, so a change to it is proved before it is
 # relied on. docs/CI.md ("Weekly security scan") says how to handle a
@@ -18,7 +19,7 @@ on:
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
-# Reading the repository is all either job does; neither uploads anything.
+# Reading the repository is all any job does; none uploads anything.
 permissions:
   contents: read
 jobs:
@@ -63,3 +64,30 @@ jobs:
           ignore-unfixed: true
           format: table
           exit-code: "1"
+
+  # packages/server/test/bodyFuzz.test.ts sends 50 generated bodies to each
+  # JSON endpoint on every pull request, always from the same seed. Here it
+  # sends 5000, from a seed that changes each run, so the weeks between them
+  # try bodies no pull request did. A failure prints its seed and the body;
+  # FUZZ_SEED and FUZZ_RUNS repeat it locally.
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+      - name: Fuzz request bodies
+        working-directory: packages/server
+        run: pnpm exec vitest run test/bodyFuzz.test.ts
+        env:
+          FUZZ_RUNS: "5000"
+          FUZZ_SEED: ${{ github.run_id }}

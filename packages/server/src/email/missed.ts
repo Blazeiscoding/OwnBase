@@ -1,6 +1,6 @@
 import { isDirect, type EventEnvelope, type ID } from "@ownbase/protocol";
 import type { ServerContext } from "../core/context.js";
-import { awayDecision } from "../notifyAway.js";
+import { awayDecisions } from "../notifyAway.js";
 import type { Mail } from "./mailer.js";
 import { missedMail } from "./mails.js";
 
@@ -127,11 +127,11 @@ export function watchMissed(
     const channel = store.channels.get(message.channelId);
     if (!channel) return;
     const now = Date.now();
-    for (const { userId } of store.people.mailedMembers(message.channelId)) {
-      if (userId === message.userId || gateway.isOnline(userId)) continue;
-      const user = store.people.get(userId);
-      if (!user) continue;
-      const decision = awayDecision(store, user, message, channel, now);
+    const away = store.people
+      .mailedMembers(message.channelId)
+      .map((member) => member.userId)
+      .filter((userId) => userId !== message.userId && !gateway.isOnline(userId));
+    for (const [userId, decision] of awayDecisions(store, away, message, channel, now)) {
       // Direct messages and what names them, not every message of a busy channel.
       if (!decision.notify || decision.reason === "all" || decision.reason === "broadcast")
         continue;

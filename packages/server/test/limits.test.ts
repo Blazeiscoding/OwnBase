@@ -287,8 +287,10 @@ describe("authentication limits", () => {
 describe("someone else trying a person's handle", () => {
   const HOME = "198.51.100.1";
   let owner = "";
+  /** The id the owner's device was given when it made the account (S3). */
+  let ownerDevice = "";
   const from = (address: string, path: string, body: object, token?: string) =>
-    call<{ error?: string; token: string }>(path, {
+    call<{ error?: string; token: string; knownDevice?: string }>(path, {
       token,
       headers: { "x-forwarded-for": address },
       body,
@@ -318,6 +320,7 @@ describe("someone else trying a person's handle", () => {
       claimCode: server!.claimCode,
     });
     owner = made.data.token;
+    ownerDevice = made.data.knownDevice!;
   }
   afterEach(() => {
     vi.useRealTimers();
@@ -349,6 +352,31 @@ describe("someone else trying a person's handle", () => {
     // Being refused cost this network nothing of its own: its one try is still there.
     vi.setSystemTime(Date.now() + 60_000);
     expect(await signIn(HOME, "password123")).toBe(200);
+  });
+
+  it("lets a known device sign in while the handle's limit is used up, and not a stranger (S3)", async () => {
+    await startWithOwner({
+      authByHandleAndNetwork: { burst: 1, perMinute: 0.001 },
+      authByHandleAnywhere: { burst: 2, perMinute: 0.001 },
+      authByKnownDevice: { burst: 2, perMinute: 0.001 },
+    });
+    const withDevice = async (address: string, knownDevice: string, password = "password123") =>
+      from(address, "/api/auth/login", { handle: "owner", password, knownDevice });
+    for (const network of [1, 2]) expect(await signIn(`203.0.113.${network}`)).toBe(401);
+    expect(await signIn("203.0.113.3")).toBe(429);
+    expect(await signIn(HOME, "password123")).toBe(429);
+    // A made-up id is a stranger's.
+    const [nonce] = ownerDevice.split(".");
+    expect((await withDevice(HOME, `${nonce}.${"A".repeat(43)}`)).status).toBe(429);
+
+    const known = await withDevice("203.0.113.9", ownerDevice);
+    expect(known.status).toBe(200);
+    expect(known.data.knownDevice).toBe(ownerDevice);
+    // Its signing in gives strangers nothing back.
+    expect(await signIn("203.0.113.4", "password123")).toBe(429);
+    // A stolen id guesses on its own small budget.
+    for (const status of [401, 401, 429])
+      expect((await withDevice("203.0.113.5", ownerDevice, "wrong-one")).status).toBe(status);
   });
 
   it("counts asking for the handle against whoever asks, never against its person", async () => {

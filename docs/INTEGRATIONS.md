@@ -20,7 +20,8 @@ An administrator creates an app under **Apps and integrations**. Each app gets:
 - a **bot token** (`xoxb-…`), shown once and stored only as a hash — **New bot
   token** replaces it;
 - a **signing secret**, used to sign every request this server makes to the app
-  — **Replace** beside it issues a new one;
+  — shown when the app is made, then hidden: **Reveal** beside it shows it again
+  after you confirm it's you, and **Replace** issues a new one;
 - any number of **incoming webhooks**, one per channel, each with a secret URL —
   **New URL** replaces one;
 - for an app on [Socket Mode](#socket-mode), an **app-level token** (`xapp-…`),

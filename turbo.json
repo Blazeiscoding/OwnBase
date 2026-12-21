@@ -15,8 +15,13 @@
     "build": {
       "dependsOn": ["^build"],
       "env": ["OWNBASE_VERSION"],
-      "inputs": ["$TURBO_DEFAULT$", "!test/**", "$TURBO_ROOT$/scripts/build-identity.mjs"],
-      "outputs": ["dist/**", "out/**"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!test/**",
+        "$TURBO_ROOT$/scripts/build-identity.mjs",
+        "$TURBO_ROOT$/scripts/entry-report.mjs"
+      ],
+      "outputs": ["dist/**", "out/**", "entry-modules.json"]
     },
     "typecheck": {
       "dependsOn": ["^build"]

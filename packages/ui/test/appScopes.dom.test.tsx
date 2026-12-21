@@ -37,7 +37,6 @@ const app = (over: Partial<AppDetail>): AppDetail => ({
   receive: "url",
   hasAppToken: false,
   sockets: 0,
-  signingSecret: "test-signing-secret-not-a-credential",
   webhooks: [],
   commands: [],
   subscriptions: [],

@@ -83,6 +83,11 @@ export interface WorkspaceServer {
   claimCode: string | null;
   /** The copy taken before this start upgraded the workspace, if it did. */
   upgradeBackup: string | null;
+  /**
+   * Where the workspace was put back from, when a restore was cut off between
+   * moving it aside and moving the restored copy in. Null on any other start.
+   */
+  putBack: string | null;
   /** Posts anything now due. Runs on a timer; exposed so tests need not wait. */
   flushScheduled: () => void;
   /**
@@ -244,7 +249,12 @@ async function startWorkspaceServer(
   const dbPath = opts.dataDir === ":memory:" ? ":memory:" : workspaceDatabase(opts.dataDir);
   // Before anything reads or changes the folder: a second server would keep
   // its own count of the attachments and run its own queue and clean-up.
-  if (opts.dataDir !== ":memory:") ownership.hold = holdWorkspace(opts.dataDir, "a server");
+  let putBack: string | null = null;
+  if (opts.dataDir !== ":memory:") {
+    const hold = holdWorkspace(opts.dataDir, "a server");
+    ownership.hold = hold;
+    putBack = hold.putBack;
+  }
   let upgradeBackup: string | null = null;
   const unprunedCopies: { file: string; error: Error }[] = [];
   const db = openDb(dbPath, undefined, {
@@ -264,6 +274,12 @@ async function startWorkspaceServer(
   });
   // Before any route, so every request is counted.
   const metrics = opts.metricsToken ? createMetrics(app, opts.metricsToken) : null;
+  if (putBack) {
+    app.log.warn(
+      { from: putBack },
+      "a restore here was cut off before it finished, so the workspace from before it was put back",
+    );
+  }
   if (upgradeBackup) {
     app.log.info({ file: upgradeBackup }, "backed up the workspace before upgrading it");
   }
@@ -430,7 +446,7 @@ async function startWorkspaceServer(
     () => store.people.listJson(),
   );
 
-  await registerExtensions(ctx, { accounts, welcome });
+  await registerExtensions(ctx, { accounts, welcome, email });
   metrics?.serve({
     status: admin.status,
     liveSessions: () => store.accounts.liveSessions(),
@@ -507,6 +523,7 @@ async function startWorkspaceServer(
     huddles: huddles.rooms,
     claimCode: settings.get("claimCode"),
     upgradeBackup,
+    putBack,
     flushScheduled: scheduledMessages.flush,
     flushFileDeletions: files.flushFileDeletions,
     expireAbandonedUploads: files.expireAbandonedUploads,

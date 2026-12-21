@@ -11,13 +11,12 @@ import {
   type Channel,
   type EventEnvelope,
   type Message,
-  type User,
 } from "@ownbase/protocol";
 import { hashToken } from "../auth.js";
 import type { ServerContext } from "../core/context.js";
 import { bearerToken } from "../core/network.js";
 import { HttpError } from "../httpError.js";
-import { awayDecision } from "../notifyAway.js";
+import { awayDecisions } from "../notifyAway.js";
 import { isPrivateAddress, OutboundError, postBytes } from "../outbound.js";
 import { PUSH_LIMITS, PushSender } from "./sender.js";
 import type { PushSubscription } from "./store.js";
@@ -134,7 +133,7 @@ export function registerPush(ctx: ServerContext) {
   };
 
   const deliver = (
-    user: User,
+    userId: string,
     kind: "message" | "reminder",
     message: Message,
     channel: Channel,
@@ -144,7 +143,7 @@ export function registerPush(ctx: ServerContext) {
     const from = nameOf(message.userId) ?? "Someone";
     const channelName = isDirect(channel.type) ? undefined : channel.name || undefined;
     const body = cutWords(notificationWords(message, labels));
-    for (const subscription of store.push.forUser(user.id)) {
+    for (const subscription of store.push.forUser(userId)) {
       const words = (kind === "message" ? notificationContent : reminderContent)(
         subscription.preview,
         { from, channelName, body, keyword },
@@ -166,19 +165,20 @@ export function registerPush(ctx: ServerContext) {
     const channel = store.channels.get(message.channelId);
     if (!channel) return;
     const now = Date.now();
+    // Someone with the app open is notified by it.
+    const away = store.push
+      .membersWithSubscriptions(message.channelId)
+      .filter((userId) => userId !== message.userId && !gateway.isOnline(userId));
+    const decisions = awayDecisions(store, away, message, channel, now);
     let recipients = 0;
-    for (const userId of store.push.membersWithSubscriptions(message.channelId)) {
+    for (const userId of away) {
       if (recipients >= limits.recipientsPerMessage) break;
-      // Someone with the app open is notified by it.
-      if (userId === message.userId || gateway.isOnline(userId)) continue;
-      const user = store.people.get(userId);
-      if (!user || user.deactivated) continue;
-      const decision = awayDecision(store, user, message, channel, now);
-      if (!decision.notify) continue;
+      const decision = decisions.get(userId);
+      if (!decision?.notify) continue;
       recipients++;
       if (!spaced(userId, message.channelId, now)) continue;
       const keyword = decision.reason === "keyword" ? decision.keyword : undefined;
-      deliver(user, "message", message, channel, `c:${message.channelId}`, keyword);
+      deliver(userId, "message", message, channel, `c:${message.channelId}`, keyword);
     }
   };
 
@@ -230,7 +230,7 @@ export function registerPush(ctx: ServerContext) {
       const schedule = store.people.notifySchedule(userId);
       if (!reminderNotifyDecision(user.dndUntil, Date.now(), schedule, user.timeZone).notify)
         return;
-      deliver(user, "reminder", message, channel, `r:${message.id}`);
+      deliver(userId, "reminder", message, channel, `r:${message.id}`);
     },
     /** Resolves once every push asked for so far has been sent or given up. */
     settled: () => sender.settled(),

@@ -1,11 +1,20 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  generateKeyPairSync,
+  randomBytes,
+  sign,
+  type KeyObject,
+} from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { AuditEntry, ServerInfo, SettingsPanel, User } from "@ownbase/protocol";
 import { createWorkspaceServer, type ServerOptions, type WorkspaceServer } from "@ownbase/server";
 import { enterprise } from "../src/enterprise.js";
 import { LICENSE_PREFIX, type LicenseClaims } from "../src/license.js";
+import { linkIn, startSmtpSink } from "../../packages/server/test/smtpSink.js";
+import { verifyIdToken } from "../src/oidc.js";
 
 /**
  * Single sign-on with OpenID Connect (P9), against a provider running in
@@ -237,8 +246,10 @@ async function start(
   text: string | null = license(),
   publicUrl: string | null = PUBLIC,
   rateLimits: ServerOptions["rateLimits"] = false,
+  more: Partial<ServerOptions> = {},
 ) {
   server = await createWorkspaceServer({
+    ...more,
     refusePrivateAddresses,
     dataDir: ":memory:",
     host: "127.0.0.1",
@@ -676,6 +687,41 @@ describe("single sign-on through an OpenID provider", () => {
     }
   });
 
+  it("takes no old password for a new email address from someone it signs in, only a fresh sign-in", async () => {
+    const sink = await startSmtpSink();
+    try {
+      await start(license(), PUBLIC, false, {
+        mail: { smtpUrl: `smtp://127.0.0.1:${sink.port}`, from: "chat@acme.test" },
+      });
+      const { owner, member } = await people();
+      await setUp(owner);
+      await linkAccount(member);
+      await call("/api/sso/settings", owner.token, { required: true }, "PUT");
+      const setAddress = (token: string, body: object = {}) =>
+        call("/api/me/email", token, { email: "maya@acme.test", ...body });
+      // The address gets the codes that let an account be linked: a stolen
+      // session that knows the old password must not move it.
+      expect((await setAddress(member.token, { password: "password123" })).data.error).toBe(
+        "sso_required",
+      );
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 11 * 60_000 });
+      try {
+        expect((await setAddress(member.token)).data.error).toBe("confirm_required");
+        const { back, verifier } = await signInWithSso();
+        const again = await call("/api/sso/redeem", undefined, {
+          code: codeIn(back.location),
+          verifier,
+        });
+        expect(await setAddress(again.data.token)).toEqual({ status: 200, data: { ok: true } });
+      } finally {
+        vi.useRealTimers();
+      }
+      expect((await sink.mail(0)).to).toEqual(["maya@acme.test"]);
+    } finally {
+      await sink.stop();
+    }
+  });
+
   it("asks an owner or admin to show it is them before linking or unlinking, but not a member", async () => {
     await start();
     const { owner, member } = await people();
@@ -698,20 +744,57 @@ describe("single sign-on through an OpenID provider", () => {
     }
   });
 
-  it("lets an admin who may not use a password and is linked to nothing link without asking", async () => {
-    await start();
-    const { owner, member } = await people();
-    await setUp(owner);
-    await call(`/api/admin/users/${member.user.id}`, owner.token, { role: "admin" }, "PATCH");
-    await call("/api/sso/settings", owner.token, { required: true }, "PUT");
-    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 11 * 60_000 });
+  it("asks an admin who may not use a password and is linked to nothing for a code mailed to them", async () => {
+    const sink = await startSmtpSink();
     try {
-      // Linking is the only way this admin can sign in again, so it cannot wait for a sign-in.
-      await linkAccount(member);
-      // Linked, they can sign in again, so linking anew asks.
-      expect((await call("/api/sso/connect", member.token)).data.error).toBe("confirm_required");
+      await start(license(), PUBLIC, false, {
+        mail: { smtpUrl: `smtp://127.0.0.1:${sink.port}`, from: "chat@acme.test" },
+      });
+      const { owner, member } = await people();
+      await setUp(owner);
+      await call(`/api/admin/users/${member.user.id}`, owner.token, { role: "admin" }, "PATCH");
+      const require = (on: boolean) =>
+        call("/api/sso/settings", owner.token, { required: on }, "PUT");
+      await require(true);
+      // No address to mail: refused, never let through.
+      expect((await call("/api/sso/connect", member.token)).data.error).toBe("no_email_address");
+
+      await require(false);
+      await call("/api/me/email", member.token, {
+        email: "mem@acme.test",
+        password: "password123",
+      });
+      const confirmLink = linkIn(await sink.mail(0), PUBLIC);
+      await call("/api/auth/email/confirm", undefined, {
+        token: confirmLink.slice(confirmLink.lastIndexOf("/") + 1),
+      });
+      await require(true);
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 11 * 60_000 });
+      try {
+        // A stolen session cannot sign in again, so this is the proof asked for.
+        const asked = await call("/api/sso/connect", member.token);
+        expect(asked.data).toEqual({ emailed: "m•••@acme.test", attempt: expect.any(String) });
+        const code = /Your code is (\d{6})\./.exec((await sink.mail(1)).text)![1]!;
+        const { attempt } = asked.data;
+        const wrong = code === "000000" ? "111111" : "000000";
+        expect(
+          (await call("/api/sso/connect", member.token, { attempt, code: wrong })).data.error,
+        ).toBe("email_code_wrong");
+        const linking = await call("/api/sso/connect", member.token, { attempt, code });
+        expect(linking.data.url).toMatch(/^\/api\/sso\/start\?link=/);
+        const browser = new Browser();
+        const begun = await confirmed(browser, linking.data.url, member.user.handle);
+        expect((await browser.get(await throughProvider(browser, begun))).status).toBe(200);
+        expect(
+          (await call("/api/sso/connect", member.token, undefined, "GET")).data.connected,
+        ).toBe(true);
+        // Linked, they can sign in again, so linking anew asks for that instead.
+        expect((await call("/api/sso/connect", member.token)).data.error).toBe("confirm_required");
+      } finally {
+        vi.useRealTimers();
+      }
     } finally {
-      vi.useRealTimers();
+      await sink.stop();
     }
   });
 
@@ -898,5 +981,63 @@ describe("single sign-on through an OpenID provider", () => {
     const [panel] = (await call("/api/admin/extension-settings", owner.token, undefined, "GET"))
       .data.panels as SettingsPanel[];
     expect(panel!.problem).toContain("--public-url");
+  });
+});
+
+describe("the ID token's own checks", () => {
+  const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const expected = {
+    issuer: "https://id.example",
+    clientId: "ownbase-client",
+    nonce: "n-1",
+    now: NOW,
+    key: async () => keys.publicKey,
+  };
+  const claims = {
+    iss: expected.issuer,
+    aud: expected.clientId,
+    sub: "maya",
+    nonce: expected.nonce,
+    iat: NOW / 1000,
+    exp: NOW / 1000 + 300,
+  };
+  const token = (alg: string, body: object) => {
+    const signed = `${b64({ alg, kid: "k1" })}.${b64(body)}`;
+    const signature =
+      alg === "RS256"
+        ? sign("sha256", Buffer.from(signed), keys.privateKey)
+        : alg === "HS256"
+          ? // The old trick: the provider's public key used as a shared secret.
+            createHmac("sha256", keys.publicKey.export({ type: "spki", format: "pem" }))
+              .update(signed)
+              .digest()
+          : Buffer.alloc(0);
+    return `${signed}.${signature.toString("base64url")}`;
+  };
+
+  it("refuses a token for several apps that is not for this one, and one signed with none or HS256", async () => {
+    const cases: [string, string, RegExp][] = [
+      [
+        "for this app and another, given to the other",
+        token("RS256", { ...claims, aud: [expected.clientId, "other-app"], azp: "other-app" }),
+        /for another application/,
+      ],
+      ["signed with none", token("none", claims), /signed with none, which is not accepted/],
+      ["signed with HS256", token("HS256", claims), /signed with HS256, which is not accepted/],
+    ];
+    for (const [what, idToken, why] of cases) {
+      await expect(verifyIdToken(idToken, expected), what).rejects.toThrow(why);
+    }
+    // The same token, given to this app, passes: the refusals above are for what they say.
+    await expect(
+      verifyIdToken(
+        token("RS256", {
+          ...claims,
+          aud: [expected.clientId, "other-app"],
+          azp: expected.clientId,
+        }),
+        expected,
+      ),
+    ).resolves.toMatchObject({ sub: "maya" });
   });
 });

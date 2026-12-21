@@ -199,6 +199,10 @@ jobs:
   # restore-keys and replays every task whose inputs it did not change. They
   # start cold and only save. OWNBASE_VERSION, which the server job sets,
   # would change the build hashes typecheck depends on; it is not set here.
+  # The first part also builds the two clients, as ci.yml's checks job does,
+  # and keeps main's entry reports for Checks to compare a pull request's
+  # with: the server job's builds carry the release's version, which changes
+  # the desktop renderer's code.
   unit:
     name: unit (${{ matrix.part }})
     needs: [plan]
@@ -214,7 +218,8 @@ jobs:
             run: >-
               pnpm typecheck --concurrency=2 &&
               pnpm exec turbo run test --filter=@ownbase/protocol --filter=@ownbase/client-core
-              --filter=@ownbase/desktop --filter=@ownbase/ee --filter=@ownbase/cloud --concurrency=2
+              --filter=@ownbase/desktop --filter=@ownbase/ee --filter=@ownbase/cloud --concurrency=2 &&
+              pnpm exec turbo run build --filter=@ownbase/web --filter=@ownbase/desktop --concurrency=2
           - part: server
             cache: unit-server
             run: pnpm exec turbo run test --filter=@ownbase/server --only
@@ -247,6 +252,21 @@ jobs:
         with:
           path: .turbo/cache
           key: turbo-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ matrix.cache }}-${{ github.sha }}
+      # At the paths the bundle check looks for them under --base. Keyed by
+      # commit, so the clean-up keeps only the newest.
+      - name: Collect the entry reports
+        if: github.ref == 'refs/heads/main' && matrix.cache == 'checks'
+        run: |
+          for app in web desktop; do
+            mkdir -p "$RUNNER_TEMP/main-entry/apps/$app"
+            cp "apps/$app/entry-modules.json" "$RUNNER_TEMP/main-entry/apps/$app/"
+          done
+      - name: Save the entry reports for pull requests
+        if: github.ref == 'refs/heads/main' && matrix.cache == 'checks'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/main-entry
+          key: entry-modules-${{ github.sha }}
 
   browser:
     name: browser (e2e ${{ matrix.shard }} of 3)
@@ -542,7 +562,7 @@ jobs:
           pattern: release-*
           path: release
           merge-multiple: true
-      - run: node --test scripts/release-manifest.test.mjs scripts/release-changes.test.mjs
+      - run: node --test scripts/release-manifest.test.mjs scripts/release-changes.test.mjs scripts/release-feed.test.mjs
       # The notes open with the pull requests merged since the release before.
       # The list is kept outside release/, where every file must be one a build
       # staged, and a release goes out without it rather than not at all.
@@ -558,17 +578,60 @@ jobs:
             echo "::warning::Could not list the pull requests since the release before; the notes leave out what changed."
           fi
           node scripts/release-manifest.mjs release --revision "$GITHUB_SHA" --tag "$TAG" --notes release/notes.md "${changes[@]}"
+      # dl.ownbase.site/latest.json as publish uploads it, with every file's
+      # size and SHA-512, in release/feed/, a folder, so it is not a release
+      # file. Written on every run, so a pull request proves it too; only a
+      # release from main signs and uploads it.
+      - name: Write the update feed
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: node scripts/release-feed.mjs write release --tag "$TAG"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-manifest
           path: |
             release/SHA256SUMS
             release/notes.md
+            release/feed/latest.json
           retention-days: 1
 
-  publish:
+  # Signs latest.json with OwnBase's update key, an Ed25519 key whose public
+  # half the desktop app holds (apps/desktop/src/main/updateKey.ts), so a
+  # write key to the R2 bucket alone can no longer ship code to every
+  # install. The private key is the secret UPDATE_SIGNING_KEY of the
+  # `release` environment, which only main may use, so this job runs only
+  # for a release from main, the only one that writes latest.json; it sees
+  # neither the R2 keys nor a token that can write. It refuses a signature
+  # the app's keys do not accept, and without the secret it signs nothing
+  # and says so (scripts/release-feed.mjs).
+  feed:
     needs: [manifest]
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'push' && github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-manifest
+          path: release
+      - name: Sign latest.json
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: node scripts/release-feed.mjs sign release/feed/latest.json --out signed/feed/latest.json.sig --keys apps/desktop/src/main/updateKey.ts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-feed
+          path: signed/
+          if-no-files-found: ignore
+          retention-days: 1
+
+  # A release from a tag or by hand has no feed job; one from main waits for
+  # it, and is not published when it fails.
+  publish:
+    needs: [manifest, feed]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.manifest.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.feed.result) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Only this job pushes the image, so only it may write packages. It alone
@@ -706,7 +769,10 @@ jobs:
       # so it is written last, once every file is on R2 and the release is
       # out: neither ever names a file that is not there yet. If this fails,
       # the release is on GitHub but installed apps keep the one before
-      # until the next release, which writes latest.json again.
+      # until the next release, which writes latest.json again. The feed job
+      # wrote and signed it; its signature goes up just before it, and when
+      # there is none the old one is removed first, since an old signature
+      # beside a new latest.json would make every install refuse it.
       - name: Name the release in dl.ownbase.site/latest.json
         if: github.event_name == 'push' && github.ref_type == 'branch'
         env:
@@ -725,22 +791,13 @@ jobs:
             exit 0
           fi
           s3() { aws s3 --endpoint-url "$ENDPOINT" "$@"; }
-          mapfile -t names < <(sed -E 's/^[0-9a-f]{64}  //' release/SHA256SUMS)
-          names+=(SHA256SUMS)
-          node -e '
-            const fs = require("node:fs");
-            const tag = process.env.TAG;
-            const files = {};
-            for (const name of process.argv.slice(1)) {
-              const key = name.replaceAll(" ", ".");
-              files[key] = {
-                url: `https://dl.ownbase.site/${tag}/${encodeURIComponent(key)}`,
-                size: fs.statSync(`release/${name}`).size,
-              };
-            }
-            fs.writeFileSync("latest.json", JSON.stringify({ tag, files }, null, 1));
-          ' "${names[@]}"
-          s3 cp latest.json "s3://$BUCKET/latest.json" --only-show-errors \
+          if [ -f release/feed/latest.json.sig ]; then
+            s3 cp release/feed/latest.json.sig "s3://$BUCKET/latest.json.sig" --only-show-errors \
+              --content-type text/plain --cache-control "public, max-age=60"
+          else
+            s3 rm "s3://$BUCKET/latest.json.sig" --only-show-errors
+          fi
+          s3 cp release/feed/latest.json "s3://$BUCKET/latest.json" --only-show-errors \
             --content-type application/json --cache-control "public, max-age=60"
           # The newest few releases stay; storage is the only part R2 bills.
           s3 ls "s3://$BUCKET/" | awk '$1 == "PRE" { sub("/$", "", $2); print $2 }' \

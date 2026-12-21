@@ -1,7 +1,16 @@
 import { DatabaseSync } from "node:sqlite";
-import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { hostname } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 /** Held by whichever process has the workspace open for writing. */
 export const WORKSPACE_LOCK = "workspace.lock";
@@ -33,6 +42,11 @@ export class WorkspaceInUseError extends Error {
     this.dataDir = dataDir;
     this.owner = owner;
   }
+}
+
+/** A restore stopped part-way, and which folder to start is the owner's call. */
+export class UnfinishedRestoreError extends Error {
+  readonly code = "unfinished_restore";
 }
 
 function describe(owner: WorkspaceOwner | null): string {
@@ -195,13 +209,68 @@ export function holdWorkspacePath(dataDir: string): WorkspacePathHold {
  *
  * Reading the workspace, as a backup does, needs no hold.
  */
-export function holdWorkspace(dataDir: string, purpose: string): WorkspaceHold {
+export function holdWorkspace(
+  dataDir: string,
+  purpose: string,
+): WorkspaceHold & { readonly putBack: string | null } {
   const path = holdWorkspacePath(dataDir);
   try {
-    return holdFolder(dataDir, purpose);
+    const putBack = finishCutOffRestore(resolve(dataDir));
+    return Object.assign(holdFolder(dataDir, purpose), { putBack });
   } finally {
     path.release();
   }
+}
+
+/**
+ * A restore moves the workspace aside to `<dir>.superseded-<time>`, then the
+ * copy it staged in `<dir>.restoring-*` to `<dir>`. Stopped between the two,
+ * by a crash or the power going, it leaves nothing at `<dir>`, and a start
+ * there would make a new, empty workspace: on a server others can reach, the
+ * first person to sign up would own it.
+ *
+ * When both folders are there, that is what happened, and the newest folder
+ * moved aside is the workspace from before: it is put back and its path
+ * returned, as if the restore had failed. A folder moved aside with no staged
+ * copy beside it is more likely left by a restore that finished, with the
+ * workspace taken away since, and a staged copy alone is a restore into a new
+ * folder that did not finish. In both, which to start is the owner's call,
+ * so nothing starts. A folder at `<dir>`, or nothing beside it, starts as before.
+ */
+function finishCutOffRestore(dir: string): string | null {
+  if (existsSync(dir)) return null;
+  const parent = dirname(dir);
+  const name = basename(dir);
+  let beside: string[];
+  try {
+    beside = readdirSync(parent);
+  } catch {
+    return null;
+  }
+  const asideAt = (entry: string) =>
+    entry.startsWith(`${name}.superseded-`) ? entry.slice(`${name}.superseded-`.length) : "";
+  const aside = beside
+    .filter((entry) => /^\d+$/.test(asideAt(entry)))
+    .sort((a, b) => Number(asideAt(b)) - Number(asideAt(a)));
+  const staged = beside.filter((entry) => entry.startsWith(`${name}.restoring-`));
+  const newest = aside[0];
+  if (newest && staged.length > 0) {
+    const from = join(parent, newest);
+    renameSync(from, dir);
+    return from;
+  }
+  if (newest)
+    throw new UnfinishedRestoreError(
+      `There is no workspace at ${dir}, but a restore moved one aside to ${join(parent, newest)}. ` +
+        `To go on with it, rename it to ${name}. To start a new, empty workspace, ` +
+        `move the ${name}.superseded- folders out of ${parent} first.`,
+    );
+  if (staged.length > 0)
+    throw new UnfinishedRestoreError(
+      `A restore into ${dir} did not finish. Its unfinished copy is at ${join(parent, staged[0]!)}. ` +
+        `Run the restore again, or delete the ${name}.restoring- folders to start a new, empty workspace.`,
+    );
+  return null;
 }
 
 /**

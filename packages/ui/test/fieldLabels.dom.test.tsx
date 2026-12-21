@@ -143,7 +143,6 @@ describe("account and administration dialogs", () => {
           hasAppToken: false,
           sockets: 0,
           scopes: [],
-          signingSecret: "test-signing-secret-not-a-credential",
           webhooks: [],
           commands: [],
           subscriptions: [],

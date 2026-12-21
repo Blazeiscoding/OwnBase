@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { PHONE_MAX, TITLE_MAX, oneLine, planMembers, registerBody } from "@ownbase/protocol";
 import { guardedFetch, OutboundError, postToUrl } from "./outbound.js";
 import type { Accounts } from "./accounts/feature.js";
+import type { Email } from "./email/feature.js";
 import { setDeactivated } from "./admin/members.js";
 import { hashPassword } from "./auth.js";
 import type { ServerContext } from "./core/context.js";
@@ -23,7 +24,12 @@ export async function registerExtensions(
   {
     accounts,
     welcome,
-  }: { accounts: Pick<Accounts, "makeMember" | "startSession">; welcome: Pick<Welcome, "greet"> },
+    email,
+  }: {
+    accounts: Pick<Accounts, "makeMember" | "startSession">;
+    welcome: Pick<Welcome, "greet">;
+    email: Pick<Email, "on" | "sendCode">;
+  },
 ) {
   const { opts, app, store, settings, route, mutate, network, lifecycle, ticketFor, ration } = ctx;
   const filesDir = opts.dataDir === ":memory:" ? null : join(opts.dataDir, "files");
@@ -120,6 +126,7 @@ export async function registerExtensions(
       },
       rationSignIn: (req) => ration("ssoByAddress", network.callerAddress(req)),
       publicUrl: () => network.publicUrl(),
+      email: { on: () => email.on() && !opts.isolated, sendCode: email.sendCode },
       audit: {
         record: ({ actorId, did, details }) =>
           store.audit.record({

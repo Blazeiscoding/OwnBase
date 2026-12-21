@@ -1,11 +1,12 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, minifySync, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { precompress } from "./precompress";
 import { clientEndpoints } from "../../packages/protocol/build/clientEndpoints.mjs";
 import { ARTIFACTS, buildIdentity } from "../../scripts/build-identity.mjs";
+import { REPORT, entryReport } from "../../scripts/entry-report.mjs";
 
 // Which source this build is (IMP-08): shown in diagnostics, and written
 // beside the build so tests can refuse a client older than the checkout.
@@ -27,7 +28,19 @@ export default defineConfig({
   // The call noise filter's model is bundled into its chunk as a data URL
   // (`?inline`), which Vite does for assets it knows; WebAssembly is not one.
   assetsInclude: ["**/*.wasm"],
-  plugins: [react(), tailwindcss(), clientEndpoints(), stampBuild, precompress()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    clientEndpoints(),
+    stampBuild,
+    // What each module adds to the entry, for scripts/check-web-bundle.mjs.
+    entryReport({
+      file: join(import.meta.dirname, REPORT),
+      revision: identity.revision,
+      minify: minifySync,
+    }),
+    precompress(),
+  ],
   build: {
     // kB, the entry budget scripts/check-web-bundle.mjs enforces.
     chunkSizeWarningLimit: 750,

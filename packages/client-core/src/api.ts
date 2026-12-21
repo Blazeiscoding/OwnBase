@@ -40,6 +40,12 @@ export { ApiError };
 export type { AppDetail, CommandHint, LoginResult, SignedIn } from "@ownbase/protocol";
 
 /**
+ * What an account with two-step sign-in gives with its password when it
+ * shows again that it is its owner (S3): a code from its app, or a recovery code.
+ */
+export type SecondProof = { code: string } | { recoveryCode: string };
+
+/**
  * A path the server gave for one of its own routes, with a query only where
  * `query` allows one. Anything else is refused before this client sends it a
  * session or opens it.
@@ -134,7 +140,7 @@ export class Api {
    * step (E11); an account with two-step sign-in then gets a challenge in
    * place of a session.
    */
-  login(body: { handle: string; password: string }) {
+  login(body: { handle: string; password: string; knownDevice?: string }) {
     return this.http.json(endpoints.login, { body: { ...body, twoStep: true } });
   }
 
@@ -162,9 +168,13 @@ export class Api {
     );
   }
 
-  /** Where to link it: a path on this server, opened in a browser (P9). */
-  connectSignIn(path: string) {
-    return this.http.json(endpoint({ ...extensionRoutes.connectSignIn, path: serverPath(path) }));
+  /**
+   * Where to link it: a path on this server, opened in a browser (P9); or,
+   * where a code is mailed first (S3), where it went. `proof` sends it back.
+   */
+  connectSignIn(path: string, proof?: { attempt: string; code: string }) {
+    const route = endpoint({ ...extensionRoutes.connectSignIn, path: serverPath(path) });
+    return this.http.json(route, proof ? { body: proof } : undefined);
   }
 
   disconnectSignIn(path: string) {
@@ -239,12 +249,12 @@ export class Api {
     return this.http.json(endpoints.enableTwoStep, { body: { code } });
   }
 
-  newRecoveryCodes(password: string) {
-    return this.http.json(endpoints.newRecoveryCodes, { body: { password } });
+  newRecoveryCodes(password: string, second?: SecondProof) {
+    return this.http.json(endpoints.newRecoveryCodes, { body: { password, ...second } });
   }
 
-  disableTwoStep(password: string) {
-    return this.http.json(endpoints.disableTwoStep, { body: { password } });
+  disableTwoStep(password: string, second?: SecondProof) {
+    return this.http.json(endpoints.disableTwoStep, { body: { password, ...second } });
   }
 
   /** Times someone out (K24), or with 0 seconds ends it; they hear `timeout`. */
@@ -262,8 +272,8 @@ export class Api {
   }
 
   /** Mails a link to confirm `email` for this account (G10). */
-  setEmailAddress(email: string, password: string) {
-    return this.http.json(endpoints.setEmailAddress, { body: { email, password } });
+  setEmailAddress(email: string, password: string | undefined, second?: SecondProof) {
+    return this.http.json(endpoints.setEmailAddress, { body: { email, password, ...second } });
   }
 
   removeEmailAddress() {
@@ -873,6 +883,11 @@ export class Api {
 
   replaceSigningSecret(appId: ID) {
     return this.http.json(endpoints.replaceSigningSecret, { params: { id: appId } });
+  }
+
+  /** The app's signing secret, which asks for the password again (S3). */
+  revealSigningSecret(appId: ID) {
+    return this.http.json(endpoints.revealSigningSecret, { params: { id: appId } });
   }
 
   /** A new `xapp-` token for Socket Mode, shown once; its connections close. */

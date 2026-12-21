@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=b6f5268eec" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=26f6b53eae" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -164,6 +164,7 @@
       <aside class="docs-toc" aria-label="On this page">
         <p class="docs-toc-title">On this page</p>
         <ul>
+          <li class="toc-3"><a href="#checking-the-image">Checking the image</a></li>
           <li class="toc-3"><a href="#updating-and-backing-up-with-docker">Updating and backing up with Docker</a></li>
           <li class="toc-3"><a href="#reading-the-workspace-status">Reading the workspace status</a></li>
           <li class="toc-3"><a href="#metrics-for-prometheus">Metrics for Prometheus</a></li>
@@ -231,6 +232,17 @@ cached for a year, since a name added again gets a new id. An animated picture
 plays as its file says, also when the device asks for reduced motion.
 <code>GET /api/health</code> checks the process and database. Docker&#39;s health status reports
 failures; the restart policy restarts exited processes, not merely unhealthy ones.</p>
+<h2 id="checking-the-image">Checking the image<a class="doc-anchor" href="#checking-the-image" aria-label="Link to Checking the image">#</a></h2>
+<p>Each release&#39;s image comes with signed build provenance: a Sigstore statement,
+kept with the repository&#39;s attestations, that the Release workflow built that
+digest from the release&#39;s commit. Check it before you run a new version:</p>
+<pre tabindex="0"><code class="language-sh">gh attestation verify oci://ghcr.io/blazeiscoding/ownbase:0.2.0-alpha.5 --repo Blazeiscoding/OwnBase</code></pre>
+<p>It needs the GitHub CLI and pulls nothing. It fails for an image that no
+release run of this repository built, or one changed since. Use
+<code>oci://ghcr.io/blazeiscoding/ownbase@sha256:&lt;digest&gt;</code> with the digest from the
+release notes to check the exact image you will run, and pin that digest in the
+compose file (<code>image: ghcr.io/blazeiscoding/ownbase@sha256:&lt;digest&gt;</code>) so a
+moved tag cannot change it.</p>
 <h2 id="updating-and-backing-up-with-docker">Updating and backing up with Docker<a class="doc-anchor" href="#updating-and-backing-up-with-docker" aria-label="Link to Updating and backing up with Docker">#</a></h2>
 <p>The compose file mounts a second volume, <code>ownbase-backups</code>, at <code>/backups</code> and
 passes <code>--backup-dir /backups</code>, so the server takes a verified backup there

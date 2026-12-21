@@ -18,7 +18,7 @@ import { CommandList } from "./AppCommands.js";
 import { SubscriptionList } from "./AppSubscriptions.js";
 import { scopeSummary, ScopePicker, AppScopes } from "./AppScopes.js";
 import { InteractivityUrl } from "./AppInteractivity.js";
-import { SecretRow } from "./appParts.js";
+import { SecretRow, type ShownApp } from "./appParts.js";
 
 /** What an integration can rely on from this server, and where it differs from Slack. */
 const INTEGRATION_CONTRACT_URL =
@@ -51,6 +51,8 @@ export function AppsDialog({ onClose }: { onClose: () => void }) {
    * only; the server never returns them again.
    */
   const [secrets, setSecrets] = useState<Record<string, string>>({});
+  /** Signing secrets this session was given or asked for (S3); the app list leaves them out. */
+  const [signingSecrets, setSigningSecrets] = useState<Record<string, string>>({});
   const [hookUrls, setHookUrls] = useState<Record<string, string>>({});
   const [rotateError, setRotateError] = useState<string | null>(null);
 
@@ -126,10 +128,11 @@ export function AppsDialog({ onClose }: { onClose: () => void }) {
    * stays visible even if the follow-up list request fails, and the admin can
    * still copy the token.
    */
-  async function makeApp(appName: string, appScopes: AppScope[]): Promise<AppDetail | ApiError> {
+  async function makeApp(appName: string, appScopes: AppScope[]): Promise<ShownApp | ApiError> {
     const r = await client.apps.create({ name: appName, scopes: appScopes });
     if (r instanceof ApiError) return r;
-    const shown: AppDetail = {
+    setSigningSecrets((s) => ({ ...s, [r.app.id]: r.signingSecret }));
+    const shown: ShownApp = {
       ...r.app,
       signingSecret: r.signingSecret,
       webhooks: [],
@@ -196,11 +199,29 @@ export function AppsDialog({ onClose }: { onClose: () => void }) {
       `Replace ${a.name}'s signing secret?`,
       "The app will reject requests from this workspace until it has the new one.",
       async () => {
-        const failed = await client.apps.replaceSigningSecret(a.id);
-        if (!failed) load();
-        return failed;
+        const secret = await client.apps.replaceSigningSecret(a.id);
+        if (secret instanceof ApiError) return secret;
+        setSigningSecrets((s) => ({ ...s, [a.id]: secret }));
+        load();
+        return null;
       },
     );
+
+  /** Asks for an app's signing secret, which asks for the password again (S3). */
+  async function revealSigningSecret(a: AppDetail): Promise<boolean> {
+    const secret = await client.apps.revealSigningSecret(a.id);
+    if (!alive.current) return false;
+    if (secret instanceof ApiError) {
+      if (secret.code !== "confirm_cancelled")
+        toast({ message: failureText("Could not show the signing secret.", secret, "Try again.") });
+      return false;
+    }
+    setSigningSecrets((s) => ({ ...s, [a.id]: secret }));
+    return true;
+  }
+  const shownApps: ShownApp[] | null =
+    apps?.map((a) => (signingSecrets[a.id] ? { ...a, signingSecret: signingSecrets[a.id] } : a)) ??
+    null;
 
   const replaceWebhookUrl = (a: AppDetail, webhookId: ID, channelName: string) =>
     replace(
@@ -352,7 +373,8 @@ export function AppsDialog({ onClose }: { onClose: () => void }) {
             {secrets[a.id] && <SecretRow label="Bot token" value={secrets[a.id]!} once />}
             <SecretRow
               label="Signing secret"
-              value={a.signingSecret}
+              value={signingSecrets[a.id]}
+              onReveal={() => revealSigningSecret(a)}
               onReplace={() => void replaceSigningSecret(a)}
             />
 
@@ -452,7 +474,7 @@ export function AppsDialog({ onClose }: { onClose: () => void }) {
       {hasApps && yours}
 
       <AppTemplates
-        apps={apps ?? []}
+        apps={shownApps ?? []}
         rooms={rooms}
         hookUrls={hookUrls}
         makeApp={(appName) => makeApp(appName, [...DEFAULT_APP_SCOPES])}

@@ -481,13 +481,18 @@ describe("HuddleSession", () => {
     vi.useFakeTimers();
     try {
       const { session } = makeSession("A");
-      session.syncParticipants(["A", "B"]);
+      session.syncParticipants(["A", "B", "C"]);
       const audioSlot = FakePeerConnection.instances[0]!.transceivers[0]!;
 
-      expect(session.state().peers[0]!.speaking).toBe(false);
+      const quiet = session.state();
+      expect(quiet.peers[0]!.speaking).toBe(false);
       audioSlot.receiver.level = 0.4;
       vi.advanceTimersByTime(200);
-      expect(session.state().peers[0]!.speaking).toBe(true);
+      const talking = session.state();
+      expect(talking.peers[0]!.speaking).toBe(true);
+      // Only the one who started talking is new, so only their tile is drawn again.
+      expect(talking.peers[1]).toBe(quiet.peers[1]);
+      expect(session.state().peers).toBe(talking.peers);
 
       // Silence holds the indicator briefly, so it does not strobe between words.
       audioSlot.receiver.level = 0;

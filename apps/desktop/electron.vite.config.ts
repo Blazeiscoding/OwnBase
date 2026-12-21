@@ -1,10 +1,12 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig } from "electron-vite";
+import { minifySync } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { ARTIFACTS, buildIdentity } from "../../scripts/build-identity.mjs";
 import { clientEndpoints } from "../../packages/protocol/build/clientEndpoints.mjs";
+import { REPORT, entryReport } from "../../scripts/entry-report.mjs";
 
 // Which source this build is (IMP-08): the hosted server and the window both
 // report it, and out/build.json goes into the package for tests to check.
@@ -51,8 +53,18 @@ export default defineConfig({
     define: { ...define, __OWNBASE_SURFACE__: JSON.stringify("desktop") },
     // As in the web build: the call noise filter's model goes in as a data URL.
     assetsInclude: ["**/*.wasm"],
-    // The endpoints table without the fields only the server reads.
-    plugins: [react(), tailwindcss(), clientEndpoints()],
+    // The endpoints table without the fields only the server reads, and what
+    // each module adds to the entry, for scripts/check-web-bundle.mjs.
+    plugins: [
+      react(),
+      tailwindcss(),
+      clientEndpoints(),
+      entryReport({
+        file: resolve(import.meta.dirname, REPORT),
+        revision: identity.revision,
+        minify: minifySync,
+      }),
+    ],
     // chunkSizeWarningLimit (kB) is the entry budget scripts/check-web-bundle.mjs enforces.
     build: {
       minify: true,

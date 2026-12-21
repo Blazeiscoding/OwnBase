@@ -243,7 +243,8 @@ describe("the email address in Account settings", () => {
     await user.type(password, "password123");
     read.mockResolvedValue({ email: null, verifiedAt: null, pending: "maya@example.test" });
     await user.click(screen.getByRole("button", { name: "Send link" }));
-    expect(set).toHaveBeenCalledWith("maya@example.test", "password123");
+    // No code: this account has no two-step sign-in.
+    expect(set).toHaveBeenCalledWith("maya@example.test", "password123", undefined);
     const notice = await screen.findByRole("status");
     expect(notice).toHaveTextContent(
       "A link is on its way to maya@example.test. Open it to confirm the address.",
@@ -262,6 +263,23 @@ describe("the email address in Account settings", () => {
         "maya@example.test isn't confirmed yet. Open the link sent to it within 24 hours.",
       ),
     ).toBeVisible();
+  });
+
+  it("takes no password from someone single sign-on signs in: the workspace asks them to sign in again", async () => {
+    const client = workspace(info({ signIn: { methods: [], passwords: "owner_only" } }));
+    vi.spyOn(client.api, "emailAddress").mockResolvedValue({
+      email: null,
+      verifiedAt: null,
+      pending: null,
+    });
+    const set = vi.spyOn(client.api, "setEmailAddress").mockResolvedValue({ ok: true });
+    settings(client);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Add email address" }));
+    await user.type(screen.getByLabelText("New email address"), "maya@example.test");
+    expect(screen.queryByLabelText("Your password")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Send link" }));
+    expect(set).toHaveBeenCalledWith("maya@example.test", undefined, undefined);
   });
 
   it("ties each mistake to its field", async () => {

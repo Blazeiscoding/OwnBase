@@ -5,7 +5,7 @@ import {
   type SignInConnection,
   type SignInMethod,
 } from "@ownbase/protocol";
-import { serverPath, type Api } from "./api.js";
+import { serverPath, type Api, type SecondProof } from "./api.js";
 import { answerOf, doneOf } from "./answers.js";
 
 /**
@@ -44,9 +44,14 @@ export class AccountActions {
     return () => this.api.confirmWith(null);
   }
 
-  /** Shows the server this is the account's owner, for the next ten minutes' changes. */
-  confirmPassword(password: string) {
-    return doneOf(() => this.api.call(endpoints.confirmPassword, { body: { password } }));
+  /**
+   * Shows the server this is the account's owner, for the next ten minutes'
+   * changes. An account with two-step sign-in gives its `second` proof too (S3).
+   */
+  confirmPassword(password: string, second?: SecondProof) {
+    return doneOf(() =>
+      this.api.call(endpoints.confirmPassword, { body: { password, ...second } }),
+    );
   }
 
   /**
@@ -95,12 +100,12 @@ export class AccountActions {
     return answerOf(async () => (await this.api.enableTwoStep(code)).recoveryCodes);
   }
 
-  newRecoveryCodes(password: string) {
-    return answerOf(async () => (await this.api.newRecoveryCodes(password)).recoveryCodes);
+  newRecoveryCodes(password: string, second?: SecondProof) {
+    return answerOf(async () => (await this.api.newRecoveryCodes(password, second)).recoveryCodes);
   }
 
-  disableTwoStep(password: string) {
-    return doneOf(() => this.api.disableTwoStep(password));
+  disableTwoStep(password: string, second?: SecondProof) {
+    return doneOf(() => this.api.disableTwoStep(password, second));
   }
 
   /**
@@ -114,9 +119,13 @@ export class AccountActions {
     });
   }
 
-  /** Mails a link to confirm `email`, which counts once it is opened (G10). */
-  setEmailAddress(email: string, password: string) {
-    return doneOf(() => this.api.setEmailAddress(email, password));
+  /**
+   * Mails a link to confirm `email`, which counts once it is opened (G10).
+   * No password from an account that signs in by single sign-on alone: the
+   * workspace asks it to sign in again instead (P9).
+   */
+  setEmailAddress(email: string, password: string | undefined, second?: SecondProof) {
+    return doneOf(() => this.api.setEmailAddress(email, password, second));
   }
 
   removeEmailAddress() {
@@ -147,11 +156,16 @@ export class AccountActions {
     });
   }
 
-  /** The address that links this account to `method`, to open in a browser. */
-  linkSignInUrl(method: SignInMethod) {
-    return answerOf(async () => {
-      const { url } = await this.api.connectSignIn(method.connect!);
-      return `${this.api.baseUrl}${serverPath(url, { query: true })}`;
+  /**
+   * The address that links this account to `method`, to open in a browser.
+   * Where the server first mails a code (S3), where it went and the attempt
+   * to send back with it, as `proof`.
+   */
+  linkSignInUrl(method: SignInMethod, proof?: { attempt: string; code: string }) {
+    return answerOf(async (): Promise<string | { emailed: string; attempt: string }> => {
+      const answer = await this.api.connectSignIn(method.connect!, proof);
+      if (!("url" in answer)) return { emailed: answer.emailed, attempt: answer.attempt };
+      return `${this.api.baseUrl}${serverPath(answer.url, { query: true })}`;
     });
   }
 

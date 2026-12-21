@@ -1,41 +1,83 @@
+import { createHash, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
   DOWNLOADS,
   FEED_FILE,
   LATEST,
+  LATEST_SIG,
   newerOnR2,
   readLatest,
   updaterFeed,
   type Updater,
 } from "../src/main/updateFeed.js";
+import {
+  NO_KEY_YET,
+  UPDATE_KEY_BACKUP,
+  UPDATE_KEY_MAIN,
+  updateKeys,
+} from "../src/main/updateKey.js";
 
-/** latest.json as the Release workflow writes it. */
+/** latest.json as the Release workflow writes it, with each file's SHA-512. */
 function latestJson(tag = "v0.2.0-alpha.22") {
   const version = tag.slice(1);
-  const files: Record<string, { url: string; size: number }> = {};
+  const files: Record<string, { url: string; size: number; sha512?: string }> = {};
   for (const name of [
     `OwnBase-Setup-${version}.exe`,
     `OwnBase-Setup-${version}.exe.blockmap`,
     "latest.yml",
     "SHA256SUMS",
   ])
-    files[name] = { url: `https://dl.ownbase.site/${tag}/${encodeURIComponent(name)}`, size: 10 };
+    files[name] = {
+      url: `https://dl.ownbase.site/${tag}/${encodeURIComponent(name)}`,
+      size: 10,
+      sha512: createHash("sha512").update(name).digest("base64"),
+    };
   return { tag, files };
 }
 
-/** A fetch that answers latest.json with `body`, and remembers every URL asked for. */
-function fakeFetch(body: unknown, status = 200) {
-  return vi.fn(async (_url: string, _init: RequestInit) =>
-    typeof body === "string"
+/** OwnBase's update key in these tests, and the offline one beside it. */
+const main = generateKeyPairSync("ed25519");
+const backup = generateKeyPairSync("ed25519");
+const KEYS = [main.publicKey, backup.publicKey];
+const NO_KEYS: KeyObject[] = [];
+const signed = (text: string, key = main.privateKey) =>
+  sign(null, Buffer.from(text), key).toString("base64");
+
+/**
+ * A fetch that answers latest.json with `body` and latest.json.sig with
+ * `sig` (404 when there is none), and remembers every URL asked for.
+ */
+function fakeFetch(body: unknown, status = 200, sig?: string) {
+  return vi.fn(async (url: string, _init: RequestInit) => {
+    if (url === LATEST_SIG)
+      return sig === undefined ? new Response("", { status: 404 }) : new Response(sig);
+    return typeof body === "string"
       ? new Response(body, { status })
-      : new Response(JSON.stringify(body), { status }),
-  );
+      : new Response(JSON.stringify(body), { status });
+  });
 }
 
+describe("updateKeys", () => {
+  it("takes NO_KEY_YET as no key, and refuses any other value that is not an Ed25519 key", () => {
+    const pasted = main.publicKey.export({ format: "der", type: "spki" }).toString("base64");
+    expect(updateKeys([NO_KEY_YET, NO_KEY_YET])).toEqual([]);
+    expect(updateKeys([pasted, NO_KEY_YET])).toHaveLength(1);
+    const x25519 = generateKeyPairSync("x25519").publicKey;
+    for (const wrong of [
+      pasted.slice(0, -4),
+      "NO-KEY-YET",
+      x25519.export({ format: "der", type: "spki" }).toString("base64"),
+    ])
+      expect(() => updateKeys([wrong]), wrong).toThrow("is not an Ed25519 public key");
+    // What this build ships parses: NO_KEY_YET, or keys the owner pasted.
+    expect(() => updateKeys([UPDATE_KEY_MAIN, UPDATE_KEY_BACKUP])).not.toThrow();
+  });
+});
+
 describe("newerOnR2", () => {
-  it("offers the release latest.json names when it is newer", async () => {
+  it("offers the release latest.json names when it is newer, asking for no signature with no key", async () => {
     const fetcher = fakeFetch(latestJson());
-    const release = await newerOnR2(fetcher, "0.2.0-alpha.1");
+    const release = await newerOnR2(fetcher, "0.2.0-alpha.1", NO_KEYS);
     expect(release?.version).toBe("0.2.0-alpha.22");
     expect(release?.base).toBe("https://dl.ownbase.site/v0.2.0-alpha.22/");
     expect(release?.files["OwnBase-Setup-0.2.0-alpha.22.exe"]?.url).toBe(
@@ -57,6 +99,60 @@ describe("newerOnR2", () => {
       throw new Error("net::ERR_NAME_NOT_RESOLVED");
     });
     await expect(newerOnR2(down, "0.2.0-alpha.1")).rejects.toThrow("ERR_NAME_NOT_RESOLVED");
+  });
+
+  it("takes a latest.json signed by either key, and one with no signature yet unsigned", async () => {
+    const text = JSON.stringify(latestJson());
+    for (const key of [main.privateKey, backup.privateKey]) {
+      const release = await newerOnR2(
+        fakeFetch(text, 200, signed(text, key)),
+        "0.2.0-alpha.1",
+        KEYS,
+      );
+      expect(release?.signed).toBe(true);
+      expect(release?.files["latest.yml"]?.sha512).toBe(latestJson().files["latest.yml"]!.sha512);
+    }
+    // Stage 1: a release from before the feed was signed still updates.
+    const unsigned = await newerOnR2(fakeFetch(text), "0.2.0-alpha.1", KEYS);
+    expect(unsigned).toMatchObject({ version: "0.2.0-alpha.22", signed: false });
+  });
+
+  it("refuses a signed latest.json changed after signing, or signed by another key", async () => {
+    const text = JSON.stringify(latestJson());
+    const sig = signed(text);
+    const changed = (change: (body: ReturnType<typeof latestJson>) => void) => {
+      const body = latestJson();
+      change(body);
+      return JSON.stringify(body);
+    };
+    const cases: [string, string, string][] = [
+      ["a changed tag", changed((body) => (body.tag = "v0.2.0-alpha.23")), sig],
+      ["a changed size", changed((body) => (body.files["latest.yml"]!.size = 11)), sig],
+      [
+        "a changed SHA-512",
+        changed(
+          (body) => (body.files["latest.yml"]!.sha512 = latestJson().files["SHA256SUMS"]!.sha512),
+        ),
+        sig,
+      ],
+      [
+        "an extra file",
+        changed(
+          (body) =>
+            (body.files["x.exe"] = {
+              ...body.files["latest.yml"]!,
+              url: `${DOWNLOADS}/v0.2.0-alpha.22/x.exe`,
+            }),
+        ),
+        sig,
+      ],
+      ["another key's signature", text, signed(text, generateKeyPairSync("ed25519").privateKey)],
+    ];
+    for (const [what, body, signature] of cases)
+      await expect(
+        newerOnR2(fakeFetch(body, 200, signature), "0.2.0-alpha.1", KEYS),
+        what,
+      ).rejects.toThrow(`${LATEST_SIG} does not match`);
   });
 });
 
@@ -91,7 +187,7 @@ describe("readLatest", () => {
 });
 
 /** A stand-in for electron-updater's updater that serves `feed` as its feed file. */
-function fakeUpdater(feed: { version: string; files: { url: string }[] }) {
+function fakeUpdater(feed: { version: string; files: { url: string; sha512?: string }[] }) {
   const updater = {
     setFeedURL: vi.fn(),
     checkForUpdates: vi.fn(async () => ({ isUpdateAvailable: true, updateInfo: feed })),
@@ -154,5 +250,29 @@ describe("updaterFeed", () => {
       );
       await expect(feed.check(), url).rejects.toThrow("which is not there");
     }
+  });
+
+  it("refuses, before downloading, a latest.yml whose SHA-512 is not the signed latest.json's", async () => {
+    const text = JSON.stringify(latestJson());
+    const installer = "OwnBase-Setup-0.2.0-alpha.22.exe";
+    const pinned = latestJson().files[installer]!.sha512!;
+    const feedFor = (sha512: string) => {
+      const fake = fakeUpdater({ version: "0.2.0-alpha.22", files: [{ url: installer, sha512 }] });
+      const feed = updaterFeed(
+        () => {},
+        fakeFetch(text, 200, signed(text)),
+        "0.2.0-alpha.1",
+        fake.make,
+        FEED_FILE.nsis,
+        KEYS,
+      );
+      return { feed, updater: fake.updater };
+    };
+    const swapped = feedFor(createHash("sha512").update("evil").digest("base64"));
+    await expect(swapped.feed.check()).rejects.toThrow(
+      `latest.yml gives ${installer} another SHA-512 than the signed ${LATEST}`,
+    );
+    expect(swapped.updater.downloadUpdate).not.toHaveBeenCalled();
+    expect(await feedFor(pinned).feed.check()).toBe("0.2.0-alpha.22");
   });
 });

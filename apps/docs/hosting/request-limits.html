@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=b6f5268eec" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=26f6b53eae" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -198,8 +198,13 @@ both counts, so signing in often is never held up, but a network that has used u
 its tries is refused even with the right password. Trying to register a handle
 counts only against the network asking.</p>
 <p>Someone guessing from several networks at once can still use up the twenty, and
-new password sign-ins to that account then wait, its owner&#39;s included. Devices
-already signed in keep working, and single sign-on is not affected. Giving the
+new password sign-ins to that account then wait, except from a device that has
+signed in to it before. Each password sign-in gives the device an id, signed by
+the server for that account, which the device keeps and sends with its next
+sign-in to the same handle. With it, the device gets five tries of its own, then
+one a minute, in place of the handle&#39;s, so a stolen id guesses no faster than one
+network. Devices already signed in keep working, and single sign-on is not
+affected. Giving the
 password again while signed in, to confirm a change or set a new password, has a
 limit of its own for each session (five tries, then five a minute), which nobody
 outside can spend.</p>

@@ -138,9 +138,10 @@
     {
       "path": "packages/server/src/notifyAway.ts",
       "plain": "Decides whether a new message would notify someone who does not have OwnBase open.",
-      "summary": "awayDecision: notifyDecision with the account's level, mutes, blocks, Do Not Disturb, notification hours and keywords, and live false, shared by Web Push and the mail about what someone missed.",
+      "summary": "awayDecisions: notifyDecision for each of a list of people, with their level, mutes, blocks, Do Not Disturb, notification hours and keywords, and live false, shared by Web Push and the mail about what someone missed.",
       "details": [
-        "One place for the inputs, so a push and a mail never disagree about what notifies."
+        "One place for the inputs, so a push and a mail never disagree about what notifies.",
+        "The inputs are read for everyone at once (server/DB-6): ChannelStore.awaySettings, GroupStore.idsOfEach and PeopleStore.keywordsOfEach, three statements per message instead of about nine per person. Someone deactivated gets no decision."
       ],
       "concepts": ["notifications"]
     },
@@ -1941,7 +1942,7 @@
       "summary": "Push routes, who a new message or due reminder pushes to, and the words of a push (G09).",
       "details": [
         "GET /api/push/key gives the server's public key; PUT and DELETE /api/push/subscription keep or drop this session's browser. An endpoint must be HTTPS on a public address, checked when it is kept, unless --allow-private-hooks.",
-        "After message.created events are published, on a later turn and off the request path, each member with a subscription and no open socket is run through protocol's notifyDecision; at most PUSH_LIMITS.recipientsPerMessage are pushed to, and one person gets one push per conversation per gapMs.",
+        "After message.created events are published, on a later turn and off the request path, each member with a subscription and no open socket is run through protocol's notifyDecision by awayDecisions, which reads all their settings in one go; at most PUSH_LIMITS.recipientsPerMessage are pushed to, and one person gets one push per conversation per gapMs.",
         "registerReminders calls reminderDue when a reminder comes due; it pushes with high urgency unless the person is online or in Do Not Disturb.",
         "pushWords mirrors the page's notificationContent and reminderContent for the device's preview choice; preview none says only New message. An isolated copy pushes to nobody."
       ],

@@ -61,46 +61,79 @@ function changedFor(key: "changedContent" | "removedHistory") {
       false);
 }
 
-/** A list a selector reads from the store: a change of what it reads is a reason to read again. */
-function changedSignature(select: (s: WorkspaceState) => string) {
-  return (now: WorkspaceState, before: WorkspaceState) => select(now) !== select(before);
+/**
+ * What a list shows, written out from the store, and the parts of the store
+ * it is written from: while those are the same objects, so is what it says.
+ */
+interface Signature {
+  reads: (s: WorkspaceState) => readonly unknown[];
+  write: (s: WorkspaceState) => string;
+}
+
+/**
+ * A change of what a list's signature says is a reason to read again. Most
+ * changes of the store, typing or presence, touch none of what it reads, so
+ * those are told apart by identity before anything is written out.
+ */
+function changedSignature({ reads, write }: Signature) {
+  return (now: WorkspaceState, before: WorkspaceState) => {
+    const was = reads(before);
+    return !reads(now).every((part, i) => part === was[i]) && write(now) !== write(before);
+  };
 }
 
 /** The pinned messages of a channel among those loaded here. */
-const pinnedLoaded = (channelId: ID) => (s: WorkspaceState) =>
-  timelineMessages(s, channelId)
-    .filter((m) => m.pinned)
-    .map((m) => m.id)
-    .join(",");
+const pinnedLoaded = (channelId: ID): Signature => ({
+  reads: (s) => [s.timelines[channelId], s.messages],
+  write: (s) =>
+    timelineMessages(s, channelId)
+      .filter((m) => m.pinned)
+      .map((m) => m.id)
+      .join(","),
+});
 
-const savedIds = (s: WorkspaceState) => Object.keys(s.saved).sort().join(",");
+const savedIds: Signature = {
+  reads: (s) => [s.saved],
+  write: (s) => Object.keys(s.saved).sort().join(","),
+};
 
 /** Following, unfollowing, reading and a new reply all change a followed thread's row. */
-const followedThreads = (s: WorkspaceState) =>
-  Object.values(s.threadFollows)
-    .filter((f) => f.following)
-    .map((f) => `${f.rootId}:${f.lastReadSeq}:${f.lastSeq}`)
-    .sort()
-    .join(",");
+const followedThreads: Signature = {
+  reads: (s) => [s.threadFollows],
+  write: (s) =>
+    Object.values(s.threadFollows)
+      .filter((f) => f.following)
+      .map((f) => `${f.rootId}:${f.lastReadSeq}:${f.lastSeq}`)
+      .sort()
+      .join(","),
+};
 
 /**
  * What arrived where Activity looks: in Unread, a new message in any
  * conversation joined or a new reply in a followed thread; in Threads, only
  * the reply.
  */
-const activityArrivals = (ask: ActivityAsk) => (s: WorkspaceState) =>
-  ask === "mentions"
-    ? ""
-    : [
-        ...(ask === "unread"
-          ? Object.entries(s.channelLastSeq)
-              .filter(([channelId]) => channelId in s.memberships)
-              .map(([channelId, seq]) => `${channelId}:${seq}`)
-          : []),
-        ...Object.values(s.threadFollows).map((f) => `${f.rootId}:${f.lastSeq}`),
-      ]
-        .sort()
-        .join(",");
+const activityArrivals = (ask: ActivityAsk): Signature => ({
+  reads: (s) =>
+    ask === "mentions"
+      ? []
+      : ask === "unread"
+        ? [s.channelLastSeq, s.memberships, s.threadFollows]
+        : [s.threadFollows],
+  write: (s) =>
+    ask === "mentions"
+      ? ""
+      : [
+          ...(ask === "unread"
+            ? Object.entries(s.channelLastSeq)
+                .filter(([channelId]) => channelId in s.memberships)
+                .map(([channelId, seq]) => `${channelId}:${seq}`)
+            : []),
+          ...Object.values(s.threadFollows).map((f) => `${f.rootId}:${f.lastSeq}`),
+        ]
+          .sort()
+          .join(","),
+});
 
 /**
  * The lists beside the conversations: saved and pinned messages, followed

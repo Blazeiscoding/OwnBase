@@ -80,9 +80,10 @@ these in the command palette.
 
 More than 10 minutes after signing in, OwnBase asks for your password before a
 change that could do harm in someone else's hands, such as at a computer you
-left unlocked. It asks in a small window over what you were doing, then makes
-the change and doesn't ask again for 10 minutes. **Cancel** leaves everything as
-it was.
+left unlocked. With two-step sign-in on, it asks for a code from your
+authenticator app too, or one of your recovery codes. It asks in a small window
+over what you were doing, then makes the change and doesn't ask again for 10
+minutes. **Cancel** leaves everything as it was.
 
 It asks before:
 
@@ -642,7 +643,9 @@ card then has:
 - **Slash commands**, **Event subscriptions** and **Interactivity**.
 
 Tokens, app-level tokens and webhook addresses show only once, so copy them
-before you close the window. Deleting an app stops its tokens and webhooks at
+before you close the window. The signing secret stays hidden until you press
+**Reveal** beside it, which asks you to confirm it's you, and the audit log
+notes who looked. Deleting an app stops its tokens and webhooks at
 once. What each part does is in
 [Setting up an app](INTEGRATIONS.md#setting-up-an-app), and replacing a leaked
 token is in [Replacing a leaked credential](DEPLOYMENT.md#replacing-a-leaked-credential).

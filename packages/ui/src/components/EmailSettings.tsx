@@ -6,13 +6,22 @@ import { useClient, useWorkspace } from "../context.js";
 import { accountError } from "../lib/account.js";
 import { settingMark } from "../lib/accountSections.js";
 import { onEmailConfirmed } from "../lib/emailLinks.js";
+import { useSsoOnly } from "../lib/ssoOnly.js";
 import { TextField } from "./TextField.js";
 import { Swap } from "./Motion.js";
 import { buttonClass } from "./Button.js";
 import { useConfirm } from "./Confirm.js";
+import {
+  NO_SECOND_STEP,
+  SecondStepField,
+  secondProofOf,
+  secondStepMissing,
+  secondStepRefused,
+  type SecondStep,
+} from "./SecondStepField.js";
 
-/** Which field a mistake is about; null for one about neither. */
-type Mistake = { field: "email" | "password" | null; text: string };
+/** Which field a mistake is about; null for one about none of them. */
+type Mistake = { field: "email" | "password" | "code" | null; text: string };
 
 /**
  * The account's email address in Account settings, under Security (G10):
@@ -30,14 +39,20 @@ export function EmailSettings() {
   const [editing, setEditing] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  /** The account has two-step sign-in, so a code goes with the password (S3). */
+  const [twoStepOn, setTwoStepOn] = useState(false);
+  const [second, setSecond] = useState<SecondStep>(NO_SECOND_STEP);
   const [busy, setBusy] = useState(false);
   const [mistake, setMistake] = useState<Mistake | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const alive = useRef(true);
   const emailField = useRef<HTMLInputElement>(null);
   const passwordField = useRef<HTMLInputElement>(null);
+  const codeField = useRef<HTMLInputElement>(null);
   // Guests have no password to set, so no address to get one back with.
   const owned = !!self && selfMay({ self }, "twoStep");
+  // Signed in by single sign-on alone, they sign in again instead of a password (P9).
+  const ssoOnly = useSsoOnly();
 
   const load = useCallback(async () => {
     const answer = await client.account.emailAddress();
@@ -76,13 +91,18 @@ export function EmailSettings() {
     setEditing(true);
     setEmail("");
     setPassword("");
+    setSecond(NO_SECOND_STEP);
     setMistake(null);
     setNotice(null);
+    void client.account.twoStep().then((found) => {
+      if (alive.current && !(found instanceof ApiError)) setTwoStepOn(found.enabled);
+    });
   }
 
   function wrong(field: Mistake["field"], text: string) {
     setMistake({ field, text });
-    (field === "password" ? passwordField : emailField).current?.focus();
+    const fields = { password: passwordField, code: codeField, email: emailField };
+    fields[field ?? "email"].current?.focus();
   }
 
   async function send(event: React.SubmitEvent) {
@@ -91,14 +111,25 @@ export function EmailSettings() {
     const typed = email.trim();
     if (!isEmailAddress(typed))
       return wrong("email", "Enter an email address, such as maya@example.com.");
-    if (!password) return wrong("password", "Enter your password.");
+    if (!ssoOnly && !password) return wrong("password", "Enter your password.");
+    const asked = twoStepOn && !ssoOnly;
+    const proof = asked ? secondProofOf(second) : null;
+    if (asked && !proof) return wrong("code", secondStepMissing(second));
     setBusy(true);
     setMistake(null);
-    const failed = await client.account.setEmailAddress(typed, password);
+    // Without a password, an old sign-in opens "Confirm it's you" first.
+    const failed = await client.account.setEmailAddress(
+      typed,
+      ssoOnly ? undefined : password,
+      proof ?? undefined,
+    );
     if (!alive.current) return;
     setBusy(false);
     if (failed) {
+      const aboutCode = secondStepRefused(failed, second);
+      if (aboutCode) setTwoStepOn(true);
       if (failed.code === "invalid_credentials") wrong("password", "That is not your password.");
+      else if (aboutCode) wrong("code", aboutCode);
       else wrong(null, accountError(failed));
       return;
     }
@@ -123,7 +154,9 @@ export function EmailSettings() {
   async function remove() {
     const go = await confirm({
       title: "Remove your email address?",
-      body: "If you forget your password, an admin of the workspace has to reset it for you.",
+      body: ssoOnly
+        ? "Mail from this workspace stops."
+        : "If you forget your password, an admin of the workspace has to reset it for you.",
       confirmLabel: "Remove",
       destructive: true,
     });
@@ -153,9 +186,13 @@ export function EmailSettings() {
       </h3>
       {(status.email || !waiting) && (
         <p className="mt-1 text-sm text-ink-dim">
-          {status.email
-            ? `${status.email}. If you forget your password, a link to set a new one goes here. Only you see it.`
-            : "Add one so that, if you forget your password, a link to set a new one can go to it. Only you see it."}
+          {ssoOnly
+            ? status.email
+              ? `${status.email}. Mail from this workspace goes here. Only you see it.`
+              : "Add one so mail from this workspace can go to it. Only you see it."
+            : status.email
+              ? `${status.email}. If you forget your password, a link to set a new one goes here. Only you see it.`
+              : "Add one so that, if you forget your password, a link to set a new one can go to it. Only you see it."}
         </p>
       )}
       {waiting && !editing && !notice && (
@@ -222,18 +259,32 @@ export function EmailSettings() {
             readOnly={busy}
             error={mistake?.field === "email" ? mistake.text : undefined}
           />
-          <TextField
-            ref={passwordField}
-            label="Your password"
-            hint="To check it's you."
-            type="password"
-            autoComplete="current-password"
-            maxLength={PASSWORD_MAX}
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            readOnly={busy}
-            error={mistake?.field === "password" ? mistake.text : undefined}
-          />
+          {!ssoOnly && (
+            <TextField
+              ref={passwordField}
+              label="Your password"
+              hint="To check it's you."
+              type="password"
+              autoComplete="current-password"
+              maxLength={PASSWORD_MAX}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              readOnly={busy}
+              error={mistake?.field === "password" ? mistake.text : undefined}
+            />
+          )}
+          {twoStepOn && !ssoOnly && (
+            <SecondStepField
+              ref={codeField}
+              value={second}
+              error={mistake?.field === "code" ? mistake.text : undefined}
+              busy={busy}
+              onChange={(next) => {
+                setSecond(next);
+                if (mistake?.field === "code") setMistake(null);
+              }}
+            />
+          )}
           <div className="flex flex-wrap gap-2">
             {/* Secondary: Security's one primary is Update password, above it. */}
             <button

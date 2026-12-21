@@ -13,6 +13,7 @@ import {
   type WorkspacePermissions,
 } from "@ownbase/protocol";
 import type { FastifyRequest } from "fastify";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import {
   hashPassword,
   hashToken,
@@ -82,7 +83,7 @@ export function requireInvitePermission(
  * under single sign-on, and a signed-in person giving theirs again.
  */
 export function passwordRules(ctx: ServerContext) {
-  const { opts, store, ration, rationAll, limiter, network } = ctx;
+  const { opts, store, settings, ration, rationAll, limiter, network } = ctx;
   const extensions = opts.extensions ?? [];
 
   /** Whether passwords are kept for the owner alone, an extension signing in everyone else (P9). */
@@ -104,9 +105,41 @@ export function passwordRules(ctx: ServerContext) {
     hashToken(bearerToken(req)!),
   ];
 
-  /** Spent by each try at signing in to `handle`, before anything says whether it is right. */
-  const rationSignIn = (req: FastifyRequest, handle: string): void =>
-    rationAll([fromNetwork(req, handle), fromAnywhere(handle)]);
+  const fromDevice = (device: KnownDevice): LimitKey => ["authByKnownDevice", device.nonce];
+
+  /** The workspace's mark on `nonce` for the account `userId`. */
+  const deviceMark = (nonce: string, userId: ID): Buffer =>
+    createHmac("sha256", settings.get("knownDeviceKey"))
+      .update(`known-device\n${userId}\n${nonce}`)
+      .digest();
+  /**
+   * A new id for the device signing in to `userId` now (S3): a random part,
+   * and the workspace's mark on it for that account. Nothing is stored; its
+   * later sign-ins send it back, and only the mark is checked.
+   */
+  const newKnownDevice = (userId: ID): KnownDevice => {
+    const nonce = secretToken();
+    return { id: `${nonce}.${deviceMark(nonce, userId).toString("base64url")}`, nonce };
+  };
+  /** `id` when it is one this workspace gave a device for `userId`, otherwise null. */
+  const knownDevice = (id: string | undefined, userId: ID | undefined): KnownDevice | null => {
+    if (!id || !userId) return null;
+    const [nonce, mark, ...rest] = id.split(".");
+    if (!nonce || !mark || rest.length) return null;
+    const expected = deviceMark(nonce, userId);
+    const given = Buffer.from(mark, "base64url");
+    return given.length === expected.length && timingSafeEqual(given, expected)
+      ? { id, nonce }
+      : null;
+  };
+
+  /**
+   * Spent by each try at signing in to `handle`, before anything says whether
+   * it is right. A known device spends its own limit in place of the handle's
+   * (S3), which strangers guessing from many networks may have used up.
+   */
+  const rationSignIn = (req: FastifyRequest, handle: string, device?: KnownDevice | null): void =>
+    rationAll(device ? [fromDevice(device)] : [fromNetwork(req, handle), fromAnywhere(handle)]);
   /**
    * Spent by each try at taking `handle` for a new account. No password of an
    * existing account is tried, so it leaves the limit everyone shares alone:
@@ -120,9 +153,16 @@ export function passwordRules(ctx: ServerContext) {
   /**
    * Clears what signing in to a handle has spent, here and everywhere. Called
    * once someone has shown the account is theirs, so their own tries, and
-   * their own mistakes before the right one, do not add up.
+   * their own mistakes before the right one, do not add up. A known device
+   * spent its own limit only (S3), so only that is cleared: what strangers
+   * spent of the handle's stays spent.
    */
-  const authSucceeded = (req: FastifyRequest, handle: string): void => {
+  const authSucceeded = (
+    req: FastifyRequest,
+    handle: string,
+    device?: KnownDevice | null,
+  ): void => {
+    if (device) return limiter?.forget(...fromDevice(device));
     limiter?.forget(...fromNetwork(req, handle));
     limiter?.forget(...fromAnywhere(handle));
   };
@@ -155,21 +195,61 @@ export function passwordRules(ctx: ServerContext) {
   /**
    * Whether this is the password of the account signed in here, asked before
    * its two-step sign-in or its email address changes, and before an admin
-   * changes the workspace, so a stolen session cannot change them. Guessable
-   * by whoever has the session, so rationed for that session.
+   * changes the workspace, so a stolen session cannot change them. An account
+   * with two-step sign-in gives its second step too (S3), so a stolen session
+   * with a phished password is not enough either. Guessable by whoever has
+   * the session, so rationed for that session. Where single sign-on is
+   * required, only the owner's password is taken: anyone else's is an old
+   * one, which a stolen session may come with (P9).
    */
   const confirmPassword = async (
     req: FastifyRequest,
     me: User,
-    password: string,
+    proof: { password: string; code?: string; recoveryCode?: string },
   ): Promise<void> => {
+    if (!mayUsePassword(me.role))
+      throw new HttpError(
+        403,
+        "sso_required",
+        "This workspace takes passwords from its owner only. Sign in again with its single sign-on instead.",
+      );
     rationSession(req);
     const auth = store.people.authByHandle(me.handle);
     if (!auth) throw new HttpError(404, "user_not_found");
-    const valid = await verifyPassword(password, auth.salt, auth.passwordHash);
+    const valid = await verifyPassword(proof.password, auth.salt, auth.passwordHash);
     if (!valid) throw new HttpError(403, "invalid_credentials", "That is not your password.");
+    const second = store.accounts.twoStep(auth.id);
+    if (second.secret) {
+      if (proof.code === undefined && proof.recoveryCode === undefined)
+        throw new HttpError(
+          403,
+          "two_step_required",
+          "Enter the code your authenticator app shows, too.",
+        );
+      let passed = false;
+      if (proof.code !== undefined) {
+        const step = checkCode(second.secret, proof.code, Date.now(), second.step);
+        if (step !== null) {
+          store.accounts.useTwoStepStep(auth.id, step);
+          passed = true;
+        }
+      } else {
+        passed = store.accounts.useRecoveryCode(
+          auth.id,
+          hashToken(normalRecoveryCode(proof.recoveryCode!)),
+        );
+      }
+      if (!passed)
+        throw new HttpError(
+          403,
+          "invalid_two_step_code",
+          proof.code !== undefined
+            ? "That code is not right. Enter the one your authenticator app shows now."
+            : "That recovery code is not right, or has been used.",
+        );
+    }
     sessionConfirmed(req);
-    await upgradeHash(auth.id, auth, password);
+    await upgradeHash(auth.id, auth, proof.password);
   };
 
   return {
@@ -183,7 +263,15 @@ export function passwordRules(ctx: ServerContext) {
     sessionConfirmed,
     upgradeHash,
     confirmPassword,
+    newKnownDevice,
+    knownDevice,
   };
+}
+
+/** An id a device was given for its sign-ins to one account (S3), and the random part limits key on. */
+interface KnownDevice {
+  id: string;
+  nonce: string;
 }
 
 /** Accounts: joining, signing in and out, two-step sign-in, passwords, sessions, guests and invites. */
@@ -217,6 +305,8 @@ export function registerAccounts(
     sessionConfirmed,
     upgradeHash,
     confirmPassword,
+    newKnownDevice,
+    knownDevice,
   } = passwordRules(ctx);
   ctx.lifecycle.hourly(() =>
     ctx.background.maintain("sessions", () => store.accounts.pruneSessions()),
@@ -351,7 +441,7 @@ export function registerAccounts(
     // account mistyping its own password twice should not then be locked out.
     authSucceeded(req, body.handle);
     welcome.greet(user.id);
-    return { token, user };
+    return { token, user, knownDevice: newKnownDevice(user.id).id };
   });
 
   route(endpoints.joinAsGuest, async ({ req, body }) => {
@@ -416,7 +506,7 @@ export function registerAccounts(
     for (const tokenHash of revoked) gateway.disconnectSession(tokenHash);
     authSucceeded(req, body.handle);
     welcome.greet(user.id);
-    return { token, user };
+    return { token, user, knownDevice: newKnownDevice(user.id).id };
   });
 
   route(endpoints.login, async ({ req, body }) => {
@@ -424,8 +514,9 @@ export function registerAccounts(
     // protecting from many machines, and an address from many accounts.
     const from = network.callerAddress(req);
     ration("authByAddress", from);
-    rationSignIn(req, body.handle);
     const auth = store.people.authByHandle(body.handle);
+    const device = knownDevice(body.knownDevice, auth?.id);
+    rationSignIn(req, body.handle, device);
     // A guest has no password: it resumes its session or joins again. Without
     // an account with a password, the same work is done anyway, so the time
     // the refusal takes does not say whether the handle exists.
@@ -475,24 +566,37 @@ export function registerAccounts(
         passwordHash: latest.passwordHash,
         expiresAt: now + TWO_STEP_CHALLENGE_MS,
         tries: 0,
+        device,
       });
       return { twoStep: { challenge, expiresAt: now + TWO_STEP_CHALLENGE_MS } };
     }
-    authSucceeded(req, auth.handle);
+    authSucceeded(req, auth.handle, device);
     const token = startSession(req, auth.id);
     welcome.greet(auth.id);
     const { passwordHash: _p, salt: _s, ...user } = latest;
-    return { token, user, mustChangePassword: store.accounts.mustChangePassword(auth.id) };
+    return {
+      token,
+      user,
+      mustChangePassword: store.accounts.mustChangePassword(auth.id),
+      knownDevice: (device ?? newKnownDevice(auth.id)).id,
+    };
   });
 
   /**
    * Sign-ins waiting on their second step (E11), by their challenge's hash:
-   * whose, with the password they gave, until when, and how many wrong codes
-   * so far. In memory: a restart asks for the password again.
+   * whose, with the password they gave, until when, how many wrong codes so
+   * far, and the known device they came from (S3). In memory: a restart asks
+   * for the password again.
    */
   const twoStepChallenges = new Map<
     string,
-    { userId: ID; passwordHash: string; expiresAt: number; tries: number }
+    {
+      userId: ID;
+      passwordHash: string;
+      expiresAt: number;
+      tries: number;
+      device: KnownDevice | null;
+    }
   >();
 
   route(endpoints.signInSecondStep, async ({ req, body }) => {
@@ -515,7 +619,7 @@ export function registerAccounts(
       twoStepChallenges.delete(key);
       throw expired();
     }
-    rationSignIn(req, auth.handle);
+    rationSignIn(req, auth.handle, held.device);
     const second = store.accounts.twoStep(auth.id);
     let passed = second.secret === null; // Reset meanwhile: the password is enough again.
     if (!passed && body.code !== undefined) {
@@ -551,7 +655,7 @@ export function registerAccounts(
     twoStepChallenges.delete(key);
     // Required since the first step (P9).
     if (!mayUsePassword(auth.role)) throw ssoRequired("signs people in");
-    authSucceeded(req, auth.handle);
+    authSucceeded(req, auth.handle, held.device);
     const token = startSession(req, auth.id);
     welcome.greet(auth.id);
     const { passwordHash: _p, salt: _s, ...user } = auth;
@@ -560,6 +664,7 @@ export function registerAccounts(
       user,
       mustChangePassword: store.accounts.mustChangePassword(auth.id),
       recoveryCodesLeft: store.accounts.twoStep(auth.id).codesLeft,
+      knownDevice: (held.device ?? newKnownDevice(auth.id)).id,
     };
   });
 
@@ -607,13 +712,7 @@ export function registerAccounts(
   });
 
   route(endpoints.confirmPassword, async ({ req, user: me, body }) => {
-    if (!mayUsePassword(me.role))
-      throw new HttpError(
-        403,
-        "sso_required",
-        "This workspace takes passwords from its owner only. Sign in again with its single sign-on instead.",
-      );
-    await confirmPassword(req, me, body.password);
+    await confirmPassword(req, me, body);
     confirmations.confirm(hashToken(bearerToken(req)!));
     return { ok: true };
   });
@@ -627,9 +726,10 @@ export function registerAccounts(
   });
 
   route(endpoints.startTwoStep, async ({ req, user: me, body }) => {
-    await confirmPassword(req, me, body.password);
+    // First: once it is on, the password alone is not enough to say so (S3).
     if (store.accounts.twoStep(me.id).secret)
       throw new HttpError(409, "two_step_on", "Two-step sign-in is already on.");
+    await confirmPassword(req, me, body);
     const secret = newTwoStepSecret();
     twoStepSetups.set(me.id, { secret, expiresAt: Date.now() + TWO_STEP_SETUP_MS });
     return { secret, uri: otpauthUri(secret, settings.get("workspaceName"), me.handle) };
@@ -662,7 +762,7 @@ export function registerAccounts(
   });
 
   route(endpoints.newRecoveryCodes, async ({ req, user: me, body }) => {
-    await confirmPassword(req, me, body.password);
+    await confirmPassword(req, me, body);
     if (!store.accounts.twoStep(me.id).secret)
       throw new HttpError(409, "two_step_off", "Two-step sign-in is off.");
     const recoveryCodes = newRecoveryCodes();
@@ -676,7 +776,7 @@ export function registerAccounts(
   });
 
   route(endpoints.disableTwoStep, async ({ req, user: me, body }) => {
-    await confirmPassword(req, me, body.password);
+    await confirmPassword(req, me, body);
     store.transaction(() => store.accounts.disableTwoStep(me.id));
     return { ok: true };
   });

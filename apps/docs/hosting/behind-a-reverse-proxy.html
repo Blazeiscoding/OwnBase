@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=b6f5268eec" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=26f6b53eae" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -204,7 +204,8 @@ network instead, so there <code>--trust-proxy</code> changes nothing: set <code>
 alone, as the compose file&#39;s comments show, and the limits keyed on an address,
 such as sign-in attempts and opening a socket, are shared by every caller. One
 person guessing at an account&#39;s password then also holds up its owner&#39;s own
-sign-ins, since the server cannot tell the two apart.</p>
+sign-ins on a device that has not signed in before, since the server cannot
+tell the two apart.</p>
 <p>The browser client is sent already compressed. The build writes a Brotli and a
 gzip copy of each script and stylesheet, and the server sends the one the browser
 accepts, with <code>Vary: Accept-Encoding</code>. Files under <code>/assets/</code> are named by their

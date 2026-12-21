@@ -1,5 +1,7 @@
+import { verify, type KeyObject } from "node:crypto";
 import type { AppUpdater } from "electron-updater";
 import { appendLog } from "./appLog.js";
+import { UPDATE_KEYS } from "./updateKey.js";
 import { isOffered, type InstallFeed } from "./updates.js";
 
 /**
@@ -13,6 +15,14 @@ export const DOWNLOADS = "https://dl.ownbase.site";
  * that release's files are all there, so a version it names can be downloaded.
  */
 export const LATEST = `${DOWNLOADS}/latest.json`;
+/**
+ * latest.json's Ed25519 signature, in base64, by a key in updateKey.ts. The
+ * Release workflow's `feed` job writes it, and publish uploads it just before
+ * latest.json. Each is cached for a minute, so a look in the minute a release
+ * goes out can read one new and one old: that look refuses, and the next one
+ * takes the release.
+ */
+export const LATEST_SIG = `${LATEST}.sig`;
 
 /**
  * Writes a line to the update log, which says which version updated to
@@ -34,18 +44,58 @@ export interface R2Release {
   version: string;
   /** The folder holding its files, ending in a slash. */
   base: string;
-  /** Each file by name, as GitHub names it too. */
-  files: Record<string, { url: string; size: number }>;
+  /**
+   * Each file by name, as GitHub names it too, with its SHA-512 in base64
+   * when latest.json is signed.
+   */
+  files: Record<string, { url: string; size: number; sha512?: string }>;
+  /** Whether latest.json's signature checked, so its SHA-512s pin the files. */
+  signed: boolean;
 }
 
 const TAG = /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?$/;
+const SHA512 = /^[A-Za-z0-9+/]{86}==$/;
+
+/**
+ * latest.json's text, parsed (null when it is not JSON), once its signature
+ * checks with one of `keys`; an error when it does not, and no fallback to
+ * taking it unsigned. Stage 1 of two: when there is no signature, or this
+ * build has no key yet (updateKey.ts), it is taken unsigned, as before
+ * signing existed, so releases from before the feed was signed still update.
+ * Stage 2, once every release on R2 is signed, refuses a missing signature
+ * too: there, `sig === null` with keys throws like a signature that fails.
+ */
+export function verifyLatest(
+  bodyText: string,
+  sig: string | null,
+  keys: readonly KeyObject[] = UPDATE_KEYS,
+): { body: unknown; signed: boolean } {
+  let body: unknown = null;
+  try {
+    body = JSON.parse(bodyText);
+  } catch {}
+  if (keys.length === 0 || sig === null) return { body, signed: false };
+  const data = Buffer.from(bodyText, "utf8");
+  const signature = Buffer.from(sig.trim(), "base64");
+  const checks = (key: KeyObject) => {
+    try {
+      return verify(null, data, key, signature);
+    } catch {
+      return false;
+    }
+  };
+  if (!keys.some(checks))
+    throw new Error(`${LATEST_SIG} does not match ${LATEST} with OwnBase's update key.`);
+  return { body, signed: true };
+}
 
 /**
  * latest.json, checked, or an error saying what is wrong with it. It comes
  * from the network, so its tag must look like a version and every file must
- * be in that tag's folder on dl.ownbase.site, over HTTPS.
+ * be in that tag's folder on dl.ownbase.site, over HTTPS. A signed one must
+ * give every file's SHA-512, which is what the signature vouches for.
  */
-export function readLatest(body: unknown): R2Release {
+export function readLatest(body: unknown, signed = false): R2Release {
   const latest = body as { tag?: unknown; files?: unknown } | null;
   if (typeof latest?.tag !== "string" || !TAG.test(latest.tag))
     throw new Error(`${LATEST} names no version.`);
@@ -55,7 +105,11 @@ export function readLatest(body: unknown): R2Release {
     throw new Error(`${LATEST} lists no files for ${tag}.`);
   const files: R2Release["files"] = {};
   for (const [name, file] of Object.entries(latest.files as Record<string, unknown>)) {
-    const { url, size } = (file ?? {}) as { url?: unknown; size?: unknown };
+    const { url, size, sha512 } = (file ?? {}) as {
+      url?: unknown;
+      size?: unknown;
+      sha512?: unknown;
+    };
     let href = "";
     try {
       href = typeof url === "string" ? new URL(url).href : "";
@@ -63,27 +117,53 @@ export function readLatest(body: unknown): R2Release {
     // URL resolves "..", so a file outside the tag's folder does not start with it.
     if (!href.startsWith(base)) throw new Error(`${LATEST} lists ${name} outside ${base}.`);
     if (typeof size !== "number") throw new Error(`${LATEST} gives no size for ${name}.`);
-    files[name] = { url: href, size };
+    if (!signed) {
+      files[name] = { url: href, size };
+      continue;
+    }
+    if (typeof sha512 !== "string" || !SHA512.test(sha512))
+      throw new Error(`${LATEST} gives no SHA-512 for ${name}.`);
+    files[name] = { url: href, size, sha512 };
   }
-  return { tag, version: tag.slice(1), base, files };
+  return { tag, version: tag.slice(1), base, files, signed };
+}
+
+/**
+ * latest.json.sig's text, or null when R2 has none (a release from before
+ * the feed was signed). Never asked for while this build has no key.
+ */
+async function signatureOnR2(
+  fetcher: (url: string, init: RequestInit) => Promise<Response>,
+): Promise<string | null> {
+  const response = await fetcher(LATEST_SIG, {
+    headers: { Accept: "text/plain" },
+    redirect: "error",
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`${LATEST_SIG} answered ${response.status}.`);
+  return response.text();
 }
 
 /**
  * The release latest.json names, when this copy may take it, or null. An
- * error when R2 cannot be reached or latest.json is wrong: then there is no
- * update this time, and the caller logs why. Nothing falls back to GitHub.
+ * error when R2 cannot be reached, latest.json is wrong or its signature does
+ * not check: then there is no update this time, and the caller logs why.
+ * Nothing falls back to GitHub, or to an unsigned feed once one is signed.
  */
 export async function newerOnR2(
   fetcher: (url: string, init: RequestInit) => Promise<Response>,
   current: string,
+  keys: readonly KeyObject[] = UPDATE_KEYS,
 ): Promise<R2Release | null> {
   const response = await fetcher(LATEST, {
     headers: { Accept: "application/json" },
     redirect: "error",
   });
   if (!response.ok) throw new Error(`${LATEST} answered ${response.status}.`);
-  const body: unknown = await response.json().catch(() => null);
-  const release = readLatest(body);
+  const text = await response.text();
+  const sig = keys.length > 0 ? await signatureOnR2(fetcher) : null;
+  const { body, signed } = verifyLatest(text, sig, keys);
+  const release = readLatest(body, signed);
   return isOffered(release.version, current) ? release : null;
 }
 
@@ -134,8 +214,10 @@ export const FEED_FILE = { nsis: "latest.yml", appImage: "latest-linux.yml" } as
  * reads the feed file electron-builder wrote beside the package (latest.yml,
  * or latest-linux.yml) and a block map for a smaller download, beside the
  * installer or inside the AppImage. Neither is code signed, so what it
- * downloads is checked only against the SHA-512 in that feed, fetched over
- * HTTPS from dl.ownbase.site.
+ * downloads is checked against the SHA-512 in that feed, fetched over HTTPS
+ * from dl.ownbase.site. When latest.json is signed, that feed's SHA-512 of
+ * every file must be the signed one before anything is downloaded, so the
+ * signature covers the installer too.
  */
 export function updaterFeed(
   log: (message: string, error?: unknown) => void,
@@ -143,6 +225,7 @@ export function updaterFeed(
   current: string,
   makeUpdater: () => Promise<Updater> = nsisUpdater,
   feedFile: string = FEED_FILE.nsis,
+  keys: readonly KeyObject[] = UPDATE_KEYS,
 ): InstallFeed & { quitAndInstall: () => void } {
   let installOnQuit = true;
   let loaded: Promise<Updater> | null = null;
@@ -162,7 +245,7 @@ export function updaterFeed(
     }));
   return {
     check: async () => {
-      const release = await newerOnR2(fetcher, current);
+      const release = await newerOnR2(fetcher, current, keys);
       if (!release) return null;
       const made = await load();
       made.setFeedURL({ provider: "generic", url: release.base });
@@ -170,10 +253,20 @@ export function updaterFeed(
       const info = result?.updateInfo;
       if (!result?.isUpdateAvailable || info?.version !== release.version)
         throw new Error(`${release.base}${feedFile} is for ${info?.version ?? "nothing"}.`);
-      // Plain names of files latest.json lists, so the download stays in that folder.
-      for (const { url } of info.files)
+      // With no files electron-updater would take the feed's `path`, which the
+      // loop below never sees.
+      if (release.signed && info.files.length === 0)
+        throw new Error(`${release.base}${feedFile} lists no files.`);
+      // Plain names of files latest.json lists, so the download stays in that
+      // folder. downloadUpdate checks the download against this same sha512.
+      for (const { url, sha512 } of info.files) {
         if (!/^[\w.-]+$/.test(url) || !Object.hasOwn(release.files, url))
           throw new Error(`${release.base}${feedFile} names ${url}, which is not there.`);
+        if (release.signed && sha512 !== release.files[url]!.sha512)
+          throw new Error(
+            `${release.base}${feedFile} gives ${url} another SHA-512 than the signed ${LATEST}.`,
+          );
+      }
       return release.version;
     },
     download: async (progress) => {

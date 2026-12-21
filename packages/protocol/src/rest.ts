@@ -52,8 +52,10 @@ import {
   HANDLE_CHARS,
   HANDLE_MAX,
   HANDLE_MIN,
+  KNOWN_DEVICE_MAX,
   PASSWORD_MAX,
   PASSWORD_MIN,
+  RECOVERY_CODE_MAX,
   SEARCH_WORDS_MAX,
   STATUS_TEXT_MAX,
   TWO_STEP_CODE_MAX,
@@ -85,6 +87,15 @@ export const redeemSignInBody = z.object({
   verifier: z.string().max(256),
 });
 
+/**
+ * Linking a way of signing in with the code it mailed (S3): the attempt its
+ * first answer named, and the code from the mail. Left out, linking starts.
+ */
+export const connectSignInBody = z.object({
+  attempt: z.string().max(64).optional(),
+  code: z.string().trim().max(16).optional(),
+});
+
 /** A settings panel's values, by field key (P9). */
 export const settingsValuesBody = z.record(z.string().max(64), z.union([z.string(), z.boolean()]));
 
@@ -112,14 +123,35 @@ export const loginBody = z.object({
    * sign-in is refused to one that does not say so, which could not finish.
    */
   twoStep: z.literal(true).optional(),
+  /**
+   * The id this device was given when it last signed in to this handle (S3).
+   * A right one spends a budget of its own in place of the handle's, which
+   * guessing from many networks can use up.
+   */
+  knownDevice: z.string().min(1).max(KNOWN_DEVICE_MAX).optional(),
 });
+
+/**
+ * The second proof an account with two-step sign-in gives with its password
+ * when it shows again that it is its owner (S3): a code from its app, or one
+ * of its recovery codes. Other accounts give neither.
+ */
+const secondProof = {
+  code: z.string().min(1).max(TWO_STEP_CODE_MAX).optional(),
+  recoveryCode: z.string().min(1).max(RECOVERY_CODE_MAX).optional(),
+};
+const oneProofAtMost = [
+  (body: { code?: string; recoveryCode?: string }) =>
+    body.code === undefined || body.recoveryCode === undefined,
+  { error: "a code or a recovery code, not both" },
+] as const;
 
 /** The second step of signing in (E11): the first step's challenge, and a code or a recovery code. */
 export const twoStepSignInBody = z
   .object({
     challenge: z.string().min(1).max(128),
     code: z.string().min(1).max(TWO_STEP_CODE_MAX).optional(),
-    recoveryCode: z.string().min(1).max(32).optional(),
+    recoveryCode: z.string().min(1).max(RECOVERY_CODE_MAX).optional(),
   })
   .refine((body) => (body.code === undefined) !== (body.recoveryCode === undefined), {
     error: "a code or a recovery code",
@@ -134,10 +166,14 @@ export const reportMessageBody = z.object({
 export const resolveReportBody = z.object({ action: z.enum(REPORT_RESOLUTIONS) });
 
 /** Proves it is this account's owner before its two-step sign-in changes (E11). */
-export const twoStepPasswordBody = z.object({ password: z.string().min(1).max(PASSWORD_MAX) });
+export const twoStepPasswordBody = z
+  .object({ password: z.string().min(1).max(PASSWORD_MAX), ...secondProof })
+  .refine(...oneProofAtMost);
 
 /** Proves it is this account's owner before a change that asks for it, see `EndpointSpec.confirm`. */
-export const confirmPasswordBody = z.object({ password: z.string().min(1).max(PASSWORD_MAX) });
+export const confirmPasswordBody = z
+  .object({ password: z.string().min(1).max(PASSWORD_MAX), ...secondProof })
+  .refine(...oneProofAtMost);
 
 /** An email address as people type one; see `isEmailAddress`. */
 export const emailAddress = z
@@ -147,10 +183,14 @@ export const emailAddress = z
   .refine(isEmailAddress, "an email address");
 
 /** An address for this account, with its password (G10): a stolen session cannot add one. */
-export const setEmailBody = z.object({
-  email: emailAddress,
-  password: z.string().min(1).max(PASSWORD_MAX),
-});
+export const setEmailBody = z
+  .object({
+    email: emailAddress,
+    /** Left out by an account that signs in by single sign-on alone, which signs in again instead (P9). */
+    password: z.string().min(1).max(PASSWORD_MAX).optional(),
+    ...secondProof,
+  })
+  .refine(...oneProofAtMost);
 
 /** The token from a link that was emailed (G10). */
 export const emailLinkBody = z.object({ token: z.string().min(1).max(128) });
