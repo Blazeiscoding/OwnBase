@@ -94,6 +94,7 @@ import {
 } from "./loginItem.js";
 import { isWindowTheme, themeOfAppearance, windowColours } from "./windowTheme.js";
 import { MIN_WINDOW_SIZE, WINDOW_PLACE_KEY, placeToOpen, placeToSave } from "./windowPlace.js";
+import { guardWindow } from "./windowSecurity.js";
 import {
   ZOOM_KEY,
   nextZoomLevel,
@@ -1144,12 +1145,6 @@ function createWindow(): void {
     }
   });
 
-  // Huddles need the microphone, screen share needs display capture, and
-  // notifications need their own permission: refused, the renderer's
-  // Notification reports "denied" and never shows. A huddle's stage goes full
-  // screen; refused, its request never settles and the stage stays put.
-  // Grant those to our own renderer; refuse everything else.
-  const allowed = new Set(["media", "display-capture", "notifications", "fullscreen"]);
   // Electron asks where to save and then says nothing, so the window says
   // where it went and offers Show in folder.
   const windowSession = mainWindow.webContents.session;
@@ -1159,38 +1154,13 @@ function createWindow(): void {
       savedDownloads.track(item, (file) => push("file:saved", file)),
     );
   }
-  mainWindow.webContents.session.setPermissionRequestHandler(
-    (wc, permission, callback, details) => {
-      callback(
-        wc === mainWindow?.webContents &&
-          details.isMainFrame &&
-          trustedRenderer(details.requestingUrl) &&
-          allowed.has(permission),
-      );
-    },
-  );
-  mainWindow.webContents.session.setPermissionCheckHandler((wc, permission, _origin, details) => {
-    return (
-      wc === mainWindow?.webContents &&
-      trustedRenderer(details.requestingUrl ?? wc.getURL()) &&
-      allowed.has(permission)
-    );
-  });
-  // The window chose what to share in its own picker just before asking, so
-  // no system picker is shown: the request shares that choice, or nothing.
-  // Its sound goes only when the page asked for it and the picker allowed it.
-  // On a Wayland desktop the system's picker opens when the screens are
-  // asked for, and hands back only the one chosen there, or none.
-  mainWindow.webContents.session.setDisplayMediaRequestHandler((request, callback) => {
-    if (!request.frame || !trustedRenderer(request.frame.url)) return callback({});
-    if (!systemPicker) return callback(screenChoice.take(request.audioRequested) ?? {});
-    desktopCapturer.getSources({ types: ["screen", "window"] }).then(
-      ([chosen]) => callback(chosen ? { video: chosen } : {}),
-      () => callback({}),
-    );
-  });
-  mainWindow.webContents.on("will-navigate", (event) => {
-    event.preventDefault();
+  // Permissions, screen shares and navigation (windowSecurity.ts).
+  guardWindow(windowSession, mainWindow.webContents, {
+    window: () => mainWindow?.webContents,
+    trusted: trustedRenderer,
+    systemPicker,
+    takeScreenChoice: (audioRequested) => screenChoice.take(audioRequested),
+    shareableSources: () => desktopCapturer.getSources({ types: ["screen", "window"] }),
   });
 
   // Ctrl and =, - or 0, or Ctrl and the mouse wheel, zoom as in a browser
