@@ -6,6 +6,18 @@ packages:
   # The hosting control plane (P7), under ee/LICENSE too.
   - ee/cloud
 
+# A hand `pnpm add` or `pnpm update` takes only releases at least seven days
+# old (in minutes), the same cooldown Dependabot keeps (.github/dependabot.yml).
+# A bad release is usually caught and pulled within that week, and a version
+# that passes here also passes Dependabot's cutoff. An urgent fix newer than
+# that goes in minimumReleaseAgeExclude as `name@version`, with the date and
+# why, and comes out once it is a week old. See docs/CI.md, "the cooldown trap".
+minimumReleaseAge: 10080
+minimumReleaseAgeExclude:
+  # 2026-12-21: #637's endpoint tests use fast-check 5, published 12-17.
+  # Remove after 2026-12-24.
+  - fast-check@5.0.1
+
 onlyBuiltDependencies:
   - electron
   - electron-winstaller

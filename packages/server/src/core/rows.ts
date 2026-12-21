@@ -7,7 +7,13 @@ import type { SQLInputValue, SQLOutputValue, StatementSync } from "node:sqlite";
  * its reader expects fails at that read instead of passing a wrong value on.
  */
 export type Column =
-  "text" | "text?" | "number" | "number?" | "bytes" | "bytes?" | Words<string, boolean>;
+  | "text"
+  | "text?"
+  | "number"
+  | "number?"
+  | "bytes"
+  | "bytes?"
+  | Words<string, boolean>;
 
 /** A text column that holds one of a fixed set of words; see `oneOf`. */
 export interface Words<V extends string, Nullable extends boolean = false> {

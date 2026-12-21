@@ -478,7 +478,8 @@ export class SharingStore {
   /** The workspace a remote person comes from, by its id. */
   peerOf(userId: ID): string | null {
     const row = this.db.prepare("SELECT remote_peer FROM users WHERE id = ?").get(userId) as
-      { remote_peer: string | null } | undefined;
+      | { remote_peer: string | null }
+      | undefined;
     return row?.remote_peer ?? null;
   }
 

@@ -402,7 +402,8 @@ async function infraDump(browser: Cdp): Promise<Record<string, Record<string, nu
   const result: Record<string, Record<string, number>> = {};
   for (const e of events) {
     const allocators = e.args?.dumps?.allocators as
-      Record<string, { attrs?: Record<string, { value?: string; units?: string }> }> | undefined;
+      | Record<string, { attrs?: Record<string, { value?: string; units?: string }> }>
+      | undefined;
     if (e.ph !== "v" || !allocators) continue;
     const process = (result[`${names.get(e.pid) ?? "?"} ${e.pid}`] ??= {});
     const bytes = (name: string) => {

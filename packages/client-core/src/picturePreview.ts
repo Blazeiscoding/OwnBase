@@ -36,7 +36,10 @@ export async function makePicturePreview(file: Blob, smallBytes: number): Promis
     const h = Math.max(1, Math.round(height * scale));
     const canvas = canvasOf(w, h);
     const context = canvas?.getContext("2d") as
-      CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null | undefined;
+      | CanvasRenderingContext2D
+      | OffscreenCanvasRenderingContext2D
+      | null
+      | undefined;
     if (!canvas || !context) return null;
     context.imageSmoothingQuality = "high";
     context.drawImage(picture, 0, 0, w, h);
