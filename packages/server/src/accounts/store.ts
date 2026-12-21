@@ -11,7 +11,10 @@ import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { countOf, oneOfOrNull, shape, type RowOf } from "../core/rows.js";
 import { inviteCode, ulid } from "../ids.js";
 import { mayInvite, ROLES, toUser, userRow } from "../people/store.js";
-import { SESSION_TTL_MS, type Store } from "../store.js";
+import type { Store } from "../store.js";
+
+/** How long a session survives without being used. */
+export const SESSION_TTL_MS = 30 * 24 * 3600_000;
 
 const twoStepRow = shape({
   two_step_secret: "text?",

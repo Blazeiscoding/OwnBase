@@ -9,6 +9,7 @@ import {
   type EndpointSpec,
   type extensionRoutes,
   type SettingsField,
+  type SettingsPanel,
   type User,
 } from "@ownbase/protocol";
 import type { ExtensionContext } from "@ownbase/server/extensions";
@@ -315,6 +316,31 @@ export interface SignInFlow<Extra> {
     req: Request,
     query: { link?: string | undefined; confirm?: string | undefined },
   ): R | null;
+  /**
+   * The start route's first steps: the attempt rationed, refused while it is
+   * off, the link confirmed, then `begin`. Either the page already sent, or
+   * how the sign-in began.
+   */
+  start<R extends Reply>(
+    reply: R,
+    req: Request,
+    query: {
+      link?: string | undefined;
+      confirm?: string | undefined;
+      client?: string | undefined;
+      challenge?: string | undefined;
+    },
+  ): { sent: R } | { begun: Begun };
+  /** Before saving settings that turn it on: refuses without the license or a public address. */
+  mayTurnOn(): void;
+  /**
+   * The owner's settings panel: none in the free edition unless it was set up
+   * already, else `make`'s with the license or address problem, who can sign
+   * in, the name on the button first and who gets in last.
+   */
+  panels(
+    make: () => Pick<SettingsPanel, "id" | "title" | "description" | "save" | "fields">,
+  ): SettingsPanel[];
   /** What the start was asked for: a link ticket, or the client and its challenge. */
   begin(query: {
     link?: string | undefined;
@@ -589,7 +615,7 @@ export function signInFlow<Extra extends object>(opts: {
     return redirect(reply, pageLink(base()!, { kind: "sso", code }));
   }
 
-  return {
+  const self: SignInFlow<Extra> = {
     context: () => context,
     base,
     providerName,
@@ -629,6 +655,87 @@ export function signInFlow<Extra extends object>(opts: {
           label: `Link to @${me.handle}`,
         },
       );
+    },
+
+    start(reply, req, q) {
+      const wait = self.limited(reply, req);
+      if (wait) return { sent: wait };
+      if (!opts.configured() || !base())
+        return {
+          sent: page(
+            reply,
+            404,
+            "Single sign-on is off",
+            "This workspace does not use single sign-on. Sign in with your password.",
+          ),
+        };
+      const confirming = self.confirmLink(reply, req, q);
+      if (confirming) return { sent: confirming };
+      const begun = self.begin(q);
+      if ("refused" in begun) return { sent: page(reply, 400, "Start again", begun.refused) };
+      return { begun };
+    },
+
+    mayTurnOn() {
+      if (!opts.licensed())
+        throw new HttpError(
+          403,
+          "license_required",
+          "Single sign-on needs an Enterprise license with SSO.",
+        );
+      if (!base())
+        throw new HttpError(
+          409,
+          "public_url_required",
+          "Give the server its public address first (--public-url): the provider sends people back to it.",
+        );
+    },
+
+    panels(make) {
+      if (!context) return [];
+      // Without the license feature this build is the free edition, unless single
+      // sign-on was set up already: its owner still sees it, and can turn it off.
+      if (!opts.licensed() && !opts.configured()) return [];
+      const s = opts.settings();
+      const linked = opts.configured() ? linkedCount() : 0;
+      const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
+      const { id: panelId, title, description, save, fields } = make();
+      return [
+        {
+          id: panelId,
+          title,
+          description,
+          save,
+          ...(!opts.licensed()
+            ? {
+                problem:
+                  "Single sign-on needs an Enterprise license with SSO. People already linked can still sign in with it.",
+              }
+            : !base()
+              ? {
+                  problem:
+                    "Give the server its public address first (--public-url): the provider sends people back to it.",
+                }
+              : {}),
+          ...(opts.configured()
+            ? {
+                status: `${linked} of ${people(context.memberCount())} can sign in with ${providerName()}.`,
+              }
+            : {}),
+          fields: [
+            {
+              key: "name",
+              label: "Name on the button",
+              kind: "text",
+              value: s.name,
+              placeholder: "Okta",
+              help: "The sign-in screen says “Sign in with” and this.",
+            },
+            ...fields,
+            ...linkFields(s),
+          ],
+        },
+      ];
     },
 
     begin(q) {
@@ -825,4 +932,5 @@ export function signInFlow<Extra extends object>(opts: {
       });
     },
   };
+  return self;
 }

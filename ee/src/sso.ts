@@ -15,7 +15,6 @@ import {
 } from "./oidc.js";
 import {
   applyLinkSettings,
-  linkFields,
   page,
   redirect,
   settingsChange,
@@ -147,20 +146,10 @@ export function singleSignOn(opts: {
     });
 
     route(eeEndpoints.ssoStart, async ({ req, reply, query: q }) => {
-      const wait = flow.limited(reply, req);
-      if (wait) return wait;
+      const started = flow.start(reply, req, q);
+      if ("sent" in started) return started.sent;
+      const { begun } = started;
       const s = settings();
-      if (!configured(s) || !base())
-        return page(
-          reply,
-          404,
-          "Single sign-on is off",
-          "This workspace does not use single sign-on. Sign in with your password.",
-        );
-      const confirming = flow.confirmLink(reply, req, q);
-      if (confirming) return confirming;
-      const begun = flow.begin(q);
-      if ("refused" in begun) return page(reply, 400, "Start again", begun.refused);
       let found: Provider;
       try {
         found = await providerFor(s.issuer);
@@ -282,18 +271,7 @@ export function singleSignOn(opts: {
         save({ ...next, required: false });
         return { ok: true };
       }
-      if (!opts.licensed())
-        throw new HttpError(
-          403,
-          "license_required",
-          "Single sign-on needs an Enterprise license with SSO.",
-        );
-      if (!base())
-        throw new HttpError(
-          409,
-          "public_url_required",
-          "Give the server its public address first (--public-url): the provider sends people back to it.",
-        );
+      flow.mayTurnOn();
       if (!next.clientId || !next.clientSecret)
         throw new HttpError(
           400,
@@ -313,44 +291,14 @@ export function singleSignOn(opts: {
   }
 
   function settingsPanels(): SettingsPanel[] {
-    if (!context) return [];
-    const s = settings();
-    // Without the license feature this build is the free edition, unless single
-    // sign-on was set up already: its owner still sees it, and can turn it off.
-    if (!opts.licensed() && !configured(s)) return [];
-    const linked = configured(s) ? flow.linkedCount() : 0;
-    const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
-    return [
-      {
+    return flow.panels(() => {
+      const s = settings();
+      return {
         id: "sso",
         title: "Single sign-on",
         description: `People sign in with your company's OpenID Connect provider, such as Okta, Microsoft Entra ID, Google Workspace or Keycloak. Register OwnBase there as a web application with the sign-in redirect address ${base() ? callbackUrl() : "<public address>/api/sso/callback"}, then fill in what it gives you.`,
         save: "/api/sso/settings",
-        ...(!opts.licensed()
-          ? {
-              problem:
-                "Single sign-on needs an Enterprise license with SSO. People already linked can still sign in with it.",
-            }
-          : !base()
-            ? {
-                problem:
-                  "Give the server its public address first (--public-url): the provider sends people back to it.",
-              }
-            : {}),
-        ...(configured(s)
-          ? {
-              status: `${linked} of ${people(context.memberCount())} can sign in with ${flow.providerName()}.`,
-            }
-          : {}),
         fields: [
-          {
-            key: "name",
-            label: "Name on the button",
-            kind: "text",
-            value: s.name,
-            placeholder: "Okta",
-            help: "The sign-in screen says “Sign in with” and this.",
-          },
           {
             key: "issuer",
             label: "Issuer",
@@ -367,10 +315,9 @@ export function singleSignOn(opts: {
             value: "",
             isSet: !!s.clientSecret,
           },
-          ...linkFields(s),
         ],
-      },
-    ];
+      };
+    });
   }
 
   return {
