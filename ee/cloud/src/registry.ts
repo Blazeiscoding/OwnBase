@@ -113,7 +113,8 @@ export class Registry {
 
   get(slug: string): HostedWorkspace | null {
     const row = this.db.prepare("SELECT * FROM workspaces WHERE slug = ?").get(slug) as
-      Row | undefined;
+      | Row
+      | undefined;
     return row ? fromRow(row) : null;
   }
 

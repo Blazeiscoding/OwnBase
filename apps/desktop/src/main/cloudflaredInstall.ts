@@ -161,7 +161,8 @@ function pickAsset(release: unknown, name: string): { url: string; size: number;
   const assets = (release as { assets?: unknown } | null)?.assets;
   const asset = Array.isArray(assets)
     ? (assets.find((entry) => (entry as { name?: unknown })?.name === name) as
-        { browser_download_url?: unknown; size?: unknown; digest?: unknown } | undefined)
+        | { browser_download_url?: unknown; size?: unknown; digest?: unknown }
+        | undefined)
     : undefined;
   const sha256 =
     typeof asset?.digest === "string" ? /^sha256:([0-9a-f]{64})$/.exec(asset.digest)?.[1] : null;

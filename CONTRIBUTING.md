@@ -43,7 +43,7 @@ packaged Windows app, whose minutes count twice, ran on every pull request. So:
   pnpm store and Chromium caches that pull requests restore, since a pull
   request can only use caches made on `main`.
 - A pull request that changes only documentation starts nothing. Run
-  `pnpm format` and `pnpm exec prettier --check .` before pushing it.
+  `pnpm format` before pushing it (`pnpm format:check` is what CI runs).
 
 Push a branch when it is ready rather than after every commit: each push starts
 a run, and a newer run for the same pull request cancels the older one only

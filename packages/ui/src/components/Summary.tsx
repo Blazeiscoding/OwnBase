@@ -49,7 +49,9 @@ export function linkedText(summary: AiSummary, serverUrl: string): string {
 }
 
 type State =
-  { kind: "asking" } | { kind: "done"; summary: AiSummary } | { kind: "failed"; problem: string };
+  | { kind: "asking" }
+  | { kind: "done"; summary: AiSummary }
+  | { kind: "failed"; problem: string };
 
 /**
  * A summary for this person alone (K30): asked for once it is shown, with

@@ -93,7 +93,8 @@ function stripped(devices: CallDevices): CallDevices {
 export function useSpeaker(element: RefObject<HTMLMediaElement | null>, speakerId: string): void {
   useEffect(() => {
     const media = element.current as
-      (HTMLMediaElement & { setSinkId?: (id: string) => Promise<void> }) | null;
+      | (HTMLMediaElement & { setSinkId?: (id: string) => Promise<void> })
+      | null;
     // A speaker unplugged since it was chosen leaves the sound where it was.
     void media?.setSinkId?.(speakerId).catch(() => {});
   }, [element, speakerId]);
