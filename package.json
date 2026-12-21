@@ -21,7 +21,8 @@
     "docs:build": "node scripts/generate-docs-site.mjs",
     "docs:check": "node scripts/generate-docs-site.mjs --check",
     "docs:test": "node --test scripts/generate-docs-site.test.mjs",
-    "format": "prettier --write .",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "lint": "eslint --cache --cache-strategy content --cache-location node_modules/.cache/eslint/ .",
     "typecheck:automation": "tsc -p tsconfig.automation.json",
     "visualizer:build": "node scripts/generate-project-visualizer.mjs",
@@ -38,7 +39,7 @@
     "eslint": "^9.39.5",
     "eslint-plugin-jsx-a11y": "^6.10.2",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "prettier": "^3.10.2",
+    "oxfmt": "0.83.0",
     "turbo": "^2.11.14",
     "typescript": "^5.9.2",
     "typescript-eslint": "^8.75.0"

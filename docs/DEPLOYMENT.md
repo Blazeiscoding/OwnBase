@@ -2004,7 +2004,7 @@ signature does not check:
   anything. If either check fails, it refuses the update and writes why in
   `updates.log`. It never falls back to an unsigned feed.
 - Make the keys with `node scripts/make-update-key.mjs <path outside the
-repository>`. It writes the private key there, never over an existing file
+  repository>`. It writes the private key there, never over an existing file
   and never inside the repository. It prints the lines to paste into
   `updateKey.ts`, and the `gh` commands that create the `release` environment
   (main branch only) and store the private key in it as the secret

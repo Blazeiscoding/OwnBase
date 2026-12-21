@@ -118,7 +118,8 @@ export type Result<C extends Channel> = ReturnType<Calls[C]>;
 
 /** How every call is answered: what it resolves to, or why it failed. */
 export type Reply<C extends Channel> =
-  { ok: true; value: Result<C> } | { ok: false; error: DesktopFailure };
+  | { ok: true; value: Result<C> }
+  | { ok: false; error: DesktopFailure };
 
 /** What the preload puts on `window.ownbase`. */
 export interface OwnBaseBridge {

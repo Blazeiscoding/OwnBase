@@ -1,4 +1,4 @@
-// Only rules that catch bugs: formatting is prettier's, and types are tsc's.
+// Only rules that catch bugs: formatting is oxfmt's, and types are tsc's.
 // The typed rules read each file's own package tsconfig (projectService).
 import { defineConfig } from "eslint/config";
 import jsxA11y from "eslint-plugin-jsx-a11y";
@@ -8,7 +8,7 @@ import tseslint from "typescript-eslint";
 export default defineConfig(
   {
     ignores: [
-      // What .prettierignore lists: generated files and build output.
+      // What .oxfmtrc.json's ignorePatterns lists: generated files and build output.
       "pnpm-lock.yaml",
       "docs/**",
       "apps/docs/**",

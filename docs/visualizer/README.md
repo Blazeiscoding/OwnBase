@@ -85,7 +85,7 @@ rest of a file's explanation stays technical, since that view is for reading
 code.
 
 ```sh
-pnpm exec prettier --write scripts/generate-project-visualizer.mjs scripts/serve-project-visualizer.mjs docs/visualizer
+pnpm exec oxfmt scripts/generate-project-visualizer.mjs scripts/serve-project-visualizer.mjs docs/visualizer
 pnpm visualizer:build
 pnpm visualizer:check
 pnpm visualizer:test
@@ -110,7 +110,7 @@ checkout's base commit and an aggregate input SHA-256. It does not claim that
 local modifications belong to the base commit. Runtime inputs are always the
 actual current files, not an older commit's source. The page embeds source as
 escaped JSON and renders text safely; it never executes embedded application
-code. The generated HTML is intentionally excluded from Prettier because its
+code. The generated HTML is intentionally excluded from the formatter because its
 embedded source and data are deterministic generator output.
 
 The page embeds the Latin subsets of Onest and Geist Mono from the web app's

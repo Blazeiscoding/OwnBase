@@ -22,7 +22,14 @@ import yaml from "refractor/yaml";
 
 /** The colours a code block draws: one theme variable each. */
 type SyntaxKind =
-  "comment" | "keyword" | "string" | "number" | "name" | "punctuation" | "added" | "removed";
+  | "comment"
+  | "keyword"
+  | "string"
+  | "number"
+  | "name"
+  | "punctuation"
+  | "added"
+  | "removed";
 
 /**
  * Each colour's class, here rather than where blocks are drawn, so that

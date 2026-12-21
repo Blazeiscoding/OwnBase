@@ -1372,7 +1372,7 @@
       "plain": "Lists the parts of the project, such as the apps and shared code, so they can use each other.",
       "summary": "Declares the app/package workspace graph.",
       "details": [
-        "Workspace relationships let shared source feed web, desktop and server packaging; install policy changes are global task/identity inputs."
+        "Workspace relationships let shared source feed web, desktop and server packaging; install policy changes are global task/identity inputs. minimumReleaseAge keeps hand installs to releases at least seven days old, matching Dependabot's cooldown."
       ],
       "concepts": ["configuration", "build/deployment"]
     },
@@ -1440,11 +1440,11 @@
       "concepts": ["configuration", "build/deployment"]
     },
     {
-      "path": ".prettierrc",
+      "path": ".oxfmtrc.json",
       "plain": "The project's rules for how code is laid out on the page, so every file looks the same.",
-      "summary": "Defines repository formatting conventions.",
+      "summary": "Configures oxfmt, the repository formatter, and the files it leaves alone.",
       "details": [
-        "Formatting is checked independently of task cache results; this controls presentation, not runtime behavior."
+        "Formatting is checked independently of task cache results; this controls presentation, not runtime behavior. Its ignore list names generated files, which their generators and tests check instead."
       ],
       "concepts": ["configuration", "build/deployment"]
     },

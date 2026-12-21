@@ -543,7 +543,8 @@ const hosting = createHostingService({
       title,
       buttonLabel,
       properties: (create ? ["openDirectory", "createDirectory"] : ["openDirectory"]) as (
-        "openDirectory" | "createDirectory"
+        | "openDirectory"
+        | "createDirectory"
       )[],
     };
     const owner = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
