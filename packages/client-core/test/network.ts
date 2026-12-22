@@ -120,7 +120,8 @@ export function network(options: { offline?: boolean } = {}): Network {
     }
     override send(data: string | ArrayBufferLike | Blob | ArrayBufferView): void {
       const line = lines.find((l) => l.socket === this)!;
-      if (sending(line, data)) super.send(data);
+      // TS 7's DOM types take only ArrayBuffer-backed views here.
+      if (sending(line, data)) super.send(data as Parameters<WebSocket["send"]>[0]);
     }
   }
 

@@ -1399,7 +1399,8 @@
       "plain": "The shared settings for how strictly the code is checked for mistakes across the project.",
       "summary": "Sets the common TypeScript compiler policy.",
       "details": [
-        "Shared strictness and module settings apply across runtime projects; changes invalidate relevant build/cache identities."
+        "Shared strictness and module settings apply across runtime projects; changes invalidate relevant build/cache identities.",
+        "It names TypeScript 7's two changed defaults so 5.9 and 7 read it alike: types is [\"node\"] (7 no longer loads every @types package) and noUncheckedSideEffectImports is off."
       ],
       "concepts": ["configuration", "build/deployment"]
     },
