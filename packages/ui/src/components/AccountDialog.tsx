@@ -93,7 +93,6 @@ export function AccountDialog({
   /** Told when someone chooses another section, so the address can follow. */
   onSectionChange?: (section: AccountSection) => void;
 }) {
-  const client = useClient();
   const platform = usePlatform();
   // Updates are the desktop app's own; the browser has none.
   const shown = (id: AccountSection) => id !== "updates" || !!platform.updates;
@@ -108,118 +107,14 @@ export function AccountDialog({
   const [saved, markSaved, clearSaved] = useSavedNote();
   const self = useWorkspace((s) => s.self);
   const composer = useComposerPreferences();
-  const alive = useRef(true);
-  const loadVersion = useRef(0);
-  const [sessions, setSessions] = useState<SessionInfo[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  // Loaded as the window opens, so Devices shows the list at once.
+  const devices = useSignedInDevices();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  /** A password change or a sign-out on its way; either holds the other back. */
   const [busy, setBusy] = useState(false);
-  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
-  const confirmationPanel = useRef<HTMLElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (confirmation) {
-      confirmationPanel.current?.focus();
-      confirmationPanel.current?.scrollIntoView({ block: "nearest" });
-    }
-  }, [confirmation]);
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [repeatPassword, setRepeatPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-
-  const load = useCallback(async () => {
-    const version = ++loadVersion.current;
-    setLoading(true);
-    const result = await client.account.sessions();
-    if (!alive.current || version !== loadVersion.current) return;
-    setLoading(false);
-    if (result instanceof ApiError) {
-      setLoadError(
-        result.code === "unauthorized"
-          ? accountError(result)
-          : failureText("Could not load signed-in devices.", result, "Try again."),
-      );
-      return;
-    }
-    setSessions(result);
-    setLoaded(true);
-    setLoadError(null);
-  }, [client]);
-  useEffect(() => {
-    alive.current = true;
-    void load();
-    return () => {
-      alive.current = false;
-    };
-  }, [load]);
-
-  async function changePassword(event: React.SubmitEvent) {
-    event.preventDefault();
-    if (busy) return;
-    setError(null);
-    setNotice(null);
-    if (newPassword !== repeatPassword) {
-      setError("The new passwords do not match.");
-      return;
-    }
-    if (newPassword === currentPassword) {
-      setError("Choose a different password from your current one.");
-      return;
-    }
-    setBusy(true);
-    const failed = await client.account.changePassword(currentPassword, newPassword);
-    if (!alive.current) return;
-    if (failed) {
-      setError(accountError(failed));
-      setBusy(false);
-      return;
-    }
-    setCurrentPassword("");
-    setNewPassword("");
-    setRepeatPassword("");
-    setNotice("Password changed. Your other devices are signed out. This device stays signed in.");
-    setSessions((current) => current.filter((session) => session.current));
-    await load();
-    if (alive.current) setBusy(false);
-  }
-
-  async function confirm() {
-    if (!confirmation || busy) return;
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const failed =
-        confirmation.kind === "device"
-          ? await client.account.signOutDevice(confirmation.session.id)
-          : await client.account.signOutOtherDevices();
-      if (!alive.current) return;
-      if (failed) {
-        setError(accountError(failed));
-        return;
-      }
-      setNotice(
-        confirmation.kind === "device"
-          ? "That device has been signed out."
-          : "Your other devices have been signed out.",
-      );
-      setSessions((current) =>
-        current.filter((session) =>
-          confirmation.kind === "device" ? session.id !== confirmation.session.id : session.current,
-        ),
-      );
-      setConfirmation(null);
-      await load();
-    } catch (err) {
-      if (alive.current) setError(accountError(failureOf(err)));
-    } finally {
-      if (alive.current) setBusy(false);
-    }
-  }
+  const said = { busy, setBusy, setError, setNotice };
 
   function choose(wanted: AccountSection) {
     const next = shown(wanted) ? wanted : "profile";
@@ -229,7 +124,6 @@ export function AccountDialog({
     // What was said, or about to be confirmed, belongs to the section it came from.
     setError(null);
     setNotice(null);
-    setConfirmation(null);
     clearSaved();
   }
 
@@ -296,11 +190,6 @@ export function AccountDialog({
   chooseRef.current = choose;
   useEffect(() => chooseRef.current(initialSection), [initialSection]);
 
-  const otherSessions = sessions.filter((session) => !session.current);
-  const askToConfirm = (value: Confirmation) => {
-    setConfirmation(value);
-    setError(null);
-  };
   const results = query.trim() ? findSettings(query).filter((s) => shown(s.section)) : null;
   return (
     <SavedContext.Provider value={markSaved}>
@@ -432,71 +321,7 @@ export function AccountDialog({
         {section === "calls" && <VoiceVideoSettings />}
         {section === "security" && (
           <>
-            <section {...settingMark("password")} aria-labelledby="account-password-title">
-              <h3 id="account-password-title" className="font-semibold">
-                Change password
-              </h3>
-              <p className="mb-3 mt-1 text-sm text-ink-dim">
-                Changing your password signs out your other devices.
-              </p>
-              <form onSubmit={(event) => void changePassword(event)}>
-                <fieldset disabled={busy || confirmation !== null} className="space-y-3">
-                  <label className="block text-sm">
-                    Current password
-                    <input
-                      className={`${inputCls} mt-1`}
-                      type={showPassword ? "text" : "password"}
-                      autoComplete="current-password"
-                      value={currentPassword}
-                      onChange={(e) => setCurrentPassword(e.target.value)}
-                      required
-                      maxLength={PASSWORD_MAX}
-                    />
-                  </label>
-                  <label className="block text-sm">
-                    New password
-                    <input
-                      className={`${inputCls} mt-1`}
-                      type={showPassword ? "text" : "password"}
-                      autoComplete="new-password"
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      required
-                      minLength={8}
-                      maxLength={PASSWORD_MAX}
-                      aria-describedby="account-password-hint"
-                    />
-                  </label>
-                  <p id="account-password-hint" className="text-xs text-ink-faint">
-                    Use at least {PASSWORD_MIN} characters. A long, unique password is best.
-                  </p>
-                  <label className="block text-sm">
-                    Confirm new password
-                    <input
-                      className={`${inputCls} mt-1`}
-                      type={showPassword ? "text" : "password"}
-                      autoComplete="new-password"
-                      value={repeatPassword}
-                      onChange={(e) => setRepeatPassword(e.target.value)}
-                      required
-                      minLength={8}
-                      maxLength={PASSWORD_MAX}
-                    />
-                  </label>
-                  <label className="flex items-center gap-2 text-sm text-ink-dim">
-                    <input
-                      type="checkbox"
-                      checked={showPassword}
-                      onChange={(e) => setShowPassword(e.target.checked)}
-                    />
-                    Show passwords
-                  </label>
-                  <button className={buttonClass("primary")} type="submit">
-                    {busy && !confirmation ? "Saving…" : "Update password"}
-                  </button>
-                </fieldset>
-              </form>
-            </section>
+            <PasswordSection {...said} devices={devices} />
             <EmailSettings />
             <TwoStepSettings />
             <LinkedSignIns />
@@ -513,133 +338,348 @@ export function AccountDialog({
                 Switching workspaces keeps you signed in. Signing out removes this device's saved
                 sign-in.
               </p>
-              <SignOutButton disabled={busy || confirmation !== null} />
+              <SignOutButton disabled={busy} />
             </section>
           </>
         )}
-        {section === "devices" && (
-          <section {...settingMark("devices")} aria-labelledby="account-devices-title">
-            <div className="flex items-center justify-between gap-3">
-              <h3 id="account-devices-title" className="font-semibold">
-                Signed-in devices
-              </h3>
-              <button
-                className={buttonClass("secondary")}
-                disabled={busy || loading}
-                onClick={() => void load()}
-              >
-                Refresh
-              </button>
-            </div>
-            <p className="mt-1 text-sm text-ink-dim">
-              Each sign-in shows as its own row. Sign out of any you no longer use.
-            </p>
-            <ListStatus
-              className="mt-3"
-              loading={loading}
-              placeholder={!loaded}
-              loadingLabel="Loading devices…"
-              error={loadError}
-              onRetry={() => void load()}
-              empty={
-                loaded && !loadError && sessions.length === 0
-                  ? "No signed-in devices found. Press Refresh to check again."
-                  : null
-              }
-            />
-            <ul
-              aria-label="Signed-in devices"
-              className="mt-3 divide-y divide-edge"
-              aria-busy={loading}
-            >
-              {sessions.map((session) => (
-                <li key={session.id} className="flex flex-wrap items-center gap-3 py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium">
-                      {deviceLabel(session.userAgent)}{" "}
-                      {session.current && (
-                        <span className="ml-1 text-xs text-online">This device</span>
-                      )}
-                    </p>
-                    {/* Said as the rest of the app says times, with the exact
-                          one on hover, rather than to the second twice over. */}
-                    <p className="mt-1 text-xs text-ink-faint">
-                      {session.current ? (
-                        "Active now"
-                      ) : (
-                        <span title={formatFull(session.lastSeenAt)}>
-                          Last active <When at={session.lastSeenAt} />
-                        </span>
-                      )}
-                      {" · "}
-                      <span title={formatFull(session.createdAt)}>
-                        signed in <When at={session.createdAt} />
-                      </span>
-                    </p>
-                  </div>
-                  {!session.current && (
-                    <button
-                      className={buttonClass("secondary")}
-                      disabled={busy || confirmation !== null}
-                      aria-label={`Sign out ${deviceLabel(session.userAgent)}, signed in ${formatWhen(session.createdAt)}`}
-                      onClick={() => askToConfirm({ kind: "device", session })}
-                    >
-                      Sign out
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-            {otherSessions.length > 0 && (
-              <button
-                className={buttonClass("secondary", "mt-3")}
-                disabled={busy || confirmation !== null}
-                onClick={() => askToConfirm({ kind: "others" })}
-              >
-                Sign out all other devices
-              </button>
-            )}
-          </section>
-        )}
+        {section === "devices" && <DevicesSection {...said} devices={devices} />}
         {section === "storage" && <YourUploads onOpenMessage={onOpenMessage} />}
         {section === "updates" && <UpdateSettings />}
-        {confirmation && (
-          <section
-            ref={confirmationPanel}
-            tabIndex={-1}
-            aria-label="Confirm sign out"
-            className="mt-4 rounded-xl border border-alert/40 bg-ground p-4"
-          >
-            <h3 className="font-semibold">
-              {confirmation.kind === "others"
-                ? "Sign out your other devices?"
-                : `Sign out ${deviceLabel(confirmation.session.userAgent)}?`}
-            </h3>
-            <p className="mt-2 text-sm text-ink-dim">
-              {confirmation.kind === "others"
-                ? "They will need to sign in again. This device stays signed in."
-                : "It will need to sign in again. This device stays signed in."}
-            </p>
-            <div className="mt-4 flex flex-wrap justify-end gap-2">
-              <button
-                className={buttonClass("secondary")}
-                disabled={busy}
-                onClick={() => setConfirmation(null)}
-              >
-                Cancel
-              </button>
-              <button
-                className={buttonClass("primary")}
-                disabled={busy}
-                onClick={() => void confirm()}
-              >
-                {busy ? "Signing out…" : "Confirm sign out"}
-              </button>
-            </div>
-          </section>
-        )}
       </SettingsWindow>
     </SavedContext.Provider>
+  );
+}
+
+/** What a section that signs devices out says above the sections, and the busy flag they share. */
+interface Said {
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
+  setError: (error: string | null) => void;
+  setNotice: (notice: string | null) => void;
+}
+
+/** This account's signed-in devices, loaded again on Refresh and after a change. */
+function useSignedInDevices() {
+  const client = useClient();
+  /** The window is still open. */
+  const alive = useRef(true);
+  const loadVersion = useRef(0);
+  const [sessions, setSessions] = useState<SessionInfo[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const version = ++loadVersion.current;
+    setLoading(true);
+    const result = await client.account.sessions();
+    if (!alive.current || version !== loadVersion.current) return;
+    setLoading(false);
+    if (result instanceof ApiError) {
+      setLoadError(
+        result.code === "unauthorized"
+          ? accountError(result)
+          : failureText("Could not load signed-in devices.", result, "Try again."),
+      );
+      return;
+    }
+    setSessions(result);
+    setLoaded(true);
+    setLoadError(null);
+  }, [client]);
+  useEffect(() => {
+    alive.current = true;
+    void load();
+    return () => {
+      alive.current = false;
+    };
+  }, [load]);
+
+  return { alive, sessions, setSessions, loaded, loading, loadError, load };
+}
+
+type SignedInDevices = ReturnType<typeof useSignedInDevices>;
+
+/** Security's Change password, which signs out the other devices. */
+function PasswordSection(props: Said & { devices: SignedInDevices }) {
+  const { busy, setBusy, setError, setNotice, devices } = props;
+  const { alive } = devices;
+  const client = useClient();
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [repeatPassword, setRepeatPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+
+  async function changePassword(event: React.SubmitEvent) {
+    event.preventDefault();
+    if (busy) return;
+    setError(null);
+    setNotice(null);
+    if (newPassword !== repeatPassword) {
+      setError("The new passwords do not match.");
+      return;
+    }
+    if (newPassword === currentPassword) {
+      setError("Choose a different password from your current one.");
+      return;
+    }
+    setBusy(true);
+    const failed = await client.account.changePassword(currentPassword, newPassword);
+    if (!alive.current) return;
+    if (failed) {
+      setError(accountError(failed));
+      setBusy(false);
+      return;
+    }
+    setCurrentPassword("");
+    setNewPassword("");
+    setRepeatPassword("");
+    setNotice("Password changed. Your other devices are signed out. This device stays signed in.");
+    devices.setSessions((current) => current.filter((session) => session.current));
+    await devices.load();
+    if (alive.current) setBusy(false);
+  }
+
+  return (
+    <section {...settingMark("password")} aria-labelledby="account-password-title">
+      <h3 id="account-password-title" className="font-semibold">
+        Change password
+      </h3>
+      <p className="mb-3 mt-1 text-sm text-ink-dim">
+        Changing your password signs out your other devices.
+      </p>
+      <form onSubmit={(event) => void changePassword(event)}>
+        <fieldset disabled={busy} className="space-y-3">
+          <label className="block text-sm">
+            Current password
+            <input
+              className={`${inputCls} mt-1`}
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              required
+              maxLength={PASSWORD_MAX}
+            />
+          </label>
+          <label className="block text-sm">
+            New password
+            <input
+              className={`${inputCls} mt-1`}
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              required
+              minLength={8}
+              maxLength={PASSWORD_MAX}
+              aria-describedby="account-password-hint"
+            />
+          </label>
+          <p id="account-password-hint" className="text-xs text-ink-faint">
+            Use at least {PASSWORD_MIN} characters. A long, unique password is best.
+          </p>
+          <label className="block text-sm">
+            Confirm new password
+            <input
+              className={`${inputCls} mt-1`}
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              value={repeatPassword}
+              onChange={(e) => setRepeatPassword(e.target.value)}
+              required
+              minLength={8}
+              maxLength={PASSWORD_MAX}
+            />
+          </label>
+          <label className="flex items-center gap-2 text-sm text-ink-dim">
+            <input
+              type="checkbox"
+              checked={showPassword}
+              onChange={(e) => setShowPassword(e.target.checked)}
+            />
+            Show passwords
+          </label>
+          <button className={buttonClass("primary")} type="submit">
+            {busy ? "Saving…" : "Update password"}
+          </button>
+        </fieldset>
+      </form>
+    </section>
+  );
+}
+
+/** Devices: every signed-in device, with Sign out for each and for all the others. */
+function DevicesSection(props: Said & { devices: SignedInDevices }) {
+  const { busy, setBusy, setError, setNotice, devices } = props;
+  const { alive, sessions, loaded, loading, loadError, load } = devices;
+  const client = useClient();
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const confirmationPanel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (confirmation) {
+      confirmationPanel.current?.focus();
+      confirmationPanel.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [confirmation]);
+
+  async function confirm() {
+    if (!confirmation || busy) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const failed =
+        confirmation.kind === "device"
+          ? await client.account.signOutDevice(confirmation.session.id)
+          : await client.account.signOutOtherDevices();
+      if (!alive.current) return;
+      if (failed) {
+        setError(accountError(failed));
+        return;
+      }
+      setNotice(
+        confirmation.kind === "device"
+          ? "That device has been signed out."
+          : "Your other devices have been signed out.",
+      );
+      devices.setSessions((current) =>
+        current.filter((session) =>
+          confirmation.kind === "device" ? session.id !== confirmation.session.id : session.current,
+        ),
+      );
+      setConfirmation(null);
+      await load();
+    } catch (err) {
+      if (alive.current) setError(accountError(failureOf(err)));
+    } finally {
+      if (alive.current) setBusy(false);
+    }
+  }
+
+  const otherSessions = sessions.filter((session) => !session.current);
+  const askToConfirm = (value: Confirmation) => {
+    setConfirmation(value);
+    setError(null);
+  };
+  return (
+    <>
+      <section {...settingMark("devices")} aria-labelledby="account-devices-title">
+        <div className="flex items-center justify-between gap-3">
+          <h3 id="account-devices-title" className="font-semibold">
+            Signed-in devices
+          </h3>
+          <button
+            className={buttonClass("secondary")}
+            disabled={busy || loading}
+            onClick={() => void load()}
+          >
+            Refresh
+          </button>
+        </div>
+        <p className="mt-1 text-sm text-ink-dim">
+          Each sign-in shows as its own row. Sign out of any you no longer use.
+        </p>
+        <ListStatus
+          className="mt-3"
+          loading={loading}
+          placeholder={!loaded}
+          loadingLabel="Loading devices…"
+          error={loadError}
+          onRetry={() => void load()}
+          empty={
+            loaded && !loadError && sessions.length === 0
+              ? "No signed-in devices found. Press Refresh to check again."
+              : null
+          }
+        />
+        <ul
+          aria-label="Signed-in devices"
+          className="mt-3 divide-y divide-edge"
+          aria-busy={loading}
+        >
+          {sessions.map((session) => (
+            <li key={session.id} className="flex flex-wrap items-center gap-3 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium">
+                  {deviceLabel(session.userAgent)}{" "}
+                  {session.current && <span className="ml-1 text-xs text-online">This device</span>}
+                </p>
+                {/* Said as the rest of the app says times, with the exact
+                      one on hover, rather than to the second twice over. */}
+                <p className="mt-1 text-xs text-ink-faint">
+                  {session.current ? (
+                    "Active now"
+                  ) : (
+                    <span title={formatFull(session.lastSeenAt)}>
+                      Last active <When at={session.lastSeenAt} />
+                    </span>
+                  )}
+                  {" · "}
+                  <span title={formatFull(session.createdAt)}>
+                    signed in <When at={session.createdAt} />
+                  </span>
+                </p>
+              </div>
+              {!session.current && (
+                <button
+                  className={buttonClass("secondary")}
+                  disabled={busy || confirmation !== null}
+                  aria-label={`Sign out ${deviceLabel(session.userAgent)}, signed in ${formatWhen(session.createdAt)}`}
+                  onClick={() => askToConfirm({ kind: "device", session })}
+                >
+                  Sign out
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {otherSessions.length > 0 && (
+          <button
+            className={buttonClass("secondary", "mt-3")}
+            disabled={busy || confirmation !== null}
+            onClick={() => askToConfirm({ kind: "others" })}
+          >
+            Sign out all other devices
+          </button>
+        )}
+      </section>
+      {confirmation && (
+        <section
+          ref={confirmationPanel}
+          tabIndex={-1}
+          aria-label="Confirm sign out"
+          className="mt-4 rounded-xl border border-alert/40 bg-ground p-4"
+        >
+          <h3 className="font-semibold">
+            {confirmation.kind === "others"
+              ? "Sign out your other devices?"
+              : `Sign out ${deviceLabel(confirmation.session.userAgent)}?`}
+          </h3>
+          <p className="mt-2 text-sm text-ink-dim">
+            {confirmation.kind === "others"
+              ? "They will need to sign in again. This device stays signed in."
+              : "It will need to sign in again. This device stays signed in."}
+          </p>
+          <div className="mt-4 flex flex-wrap justify-end gap-2">
+            <button
+              className={buttonClass("secondary")}
+              disabled={busy}
+              onClick={() => setConfirmation(null)}
+            >
+              Cancel
+            </button>
+            <button
+              className={buttonClass("primary")}
+              disabled={busy}
+              onClick={() => void confirm()}
+            >
+              {busy ? "Signing out…" : "Confirm sign out"}
+            </button>
+          </div>
+        </section>
+      )}
+    </>
   );
 }
 

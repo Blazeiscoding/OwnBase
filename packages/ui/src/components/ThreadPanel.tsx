@@ -18,6 +18,7 @@ import { ReplyQuote } from "./ReplyQuote.js";
 import { PendingPoll } from "./Polls.js";
 import { Lightbox, PendingAttachments } from "./Attachments.js";
 import { Icon } from "./Icon.js";
+import { PanelShell } from "./PanelShell.js";
 import { Tooltip } from "./Tooltip.js";
 import { ListStatus } from "./ListStatus.js";
 import type { ReadingPosition } from "../lib/route.js";
@@ -234,109 +235,102 @@ export function ThreadPanel({
   }, [replies, page?.loaded, page?.loading, pending.length, targetId]);
 
   return (
-    <aside
-      ref={panel}
-      aria-label="Thread"
-      className="flex w-[380px] max-w-full shrink-0 flex-col border-l border-edge"
-    >
-      <header className="flex h-12 shrink-0 items-center gap-1 pl-4 pr-2 shadow-[0_1px_0_var(--color-edge)]">
-        <h2 className="flex min-w-0 flex-1 items-baseline gap-2 text-[15px] font-semibold">
-          Thread{" "}
-          {where && (
-            <span className="truncate text-[13px] font-normal text-ink-faint">{where}</span>
-          )}
-        </h2>
-        {root && (
-          <Tooltip
-            label={
-              follows
-                ? "Stop following. New replies will no longer show in Threads."
-                : "Follow to see new replies in Threads"
-            }
-            side="bottom"
-          >
-            <button
-              onClick={() =>
-                void client.setThreadFollow(rootId, !follows).then((error) => {
-                  if (error)
-                    toast({
-                      message: failureText(
-                        follows ? "Could not stop following." : "Could not follow this thread.",
-                        error,
-                      ),
-                    });
-                })
-              }
-              aria-pressed={follows}
-              className={`mr-1 flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-medium transition-colors ${
+    <PanelShell
+      label="Thread"
+      focus={{ panel }}
+      title="Thread "
+      place={where || null}
+      actions={
+        <>
+          {root && (
+            <Tooltip
+              label={
                 follows
-                  ? "border-transparent bg-ink/[0.07] text-ink-dim hover:text-ink"
-                  : "border-edge text-ink-faint hover:bg-ink/[0.05] hover:text-ink"
-              }`}
-            >
-              <Icon name={follows ? "bell" : "plus"} size={12} />
-              {follows ? "Following" : "Follow"}
-            </button>
-          </Tooltip>
-        )}
-        {root && (
-          <Tooltip
-            label={
-              muted
-                ? "Muted. Replies notify you only if they mention you."
-                : "Mute so replies notify you only if they mention you, even after you reply"
-            }
-            side="bottom"
-          >
-            <button
-              onClick={() =>
-                void client.setThreadMute(rootId, !muted).then((error) => {
-                  if (error)
-                    toast({
-                      message: failureText(
-                        muted ? "Could not unmute this thread." : "Could not mute this thread.",
-                        error,
-                      ),
-                    });
-                })
+                  ? "Stop following. New replies will no longer show in Threads."
+                  : "Follow to see new replies in Threads"
               }
-              aria-label="Mute thread"
-              aria-pressed={muted}
-              className={`mr-1 flex size-7 items-center justify-center rounded-full transition-colors ${
-                muted
-                  ? "bg-ink/[0.07] text-ink"
-                  : "text-ink-faint hover:bg-ink/[0.05] hover:text-ink"
-              }`}
+              side="bottom"
             >
-              <Icon name="bellOff" size={14} />
-            </button>
-          </Tooltip>
-        )}
-        {root && summaries && (
-          <Menu
-            label="Thread options"
-            tooltip="More"
-            items={[
-              {
-                id: "summarise",
-                label: "Summarise thread",
-                icon: "sparkles",
-                onSelect: () => setSummary({ rootId, asked: Date.now() }),
-              },
-            ]}
-            triggerClassName="touch-target flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-faint transition-colors hover:bg-ink/[0.06] hover:text-ink aria-expanded:text-ink"
-            triggerContent={<Icon name="dots" size={16} strokeWidth={2} />}
-            triggerLabel="Thread options"
-          />
-        )}
-        <button
-          onClick={onClose}
-          aria-label="Close thread"
-          className="touch-target flex size-8 items-center justify-center rounded-lg text-ink-faint transition-colors hover:bg-ink/[0.06] hover:text-ink"
-        >
-          <Icon name="close" size={16} />
-        </button>
-      </header>
+              <button
+                onClick={() =>
+                  void client.setThreadFollow(rootId, !follows).then((error) => {
+                    if (error)
+                      toast({
+                        message: failureText(
+                          follows ? "Could not stop following." : "Could not follow this thread.",
+                          error,
+                        ),
+                      });
+                  })
+                }
+                aria-pressed={follows}
+                className={`mr-1 flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-medium transition-colors ${
+                  follows
+                    ? "border-transparent bg-ink/[0.07] text-ink-dim hover:text-ink"
+                    : "border-edge text-ink-faint hover:bg-ink/[0.05] hover:text-ink"
+                }`}
+              >
+                <Icon name={follows ? "bell" : "plus"} size={12} />
+                {follows ? "Following" : "Follow"}
+              </button>
+            </Tooltip>
+          )}
+          {root && (
+            <Tooltip
+              label={
+                muted
+                  ? "Muted. Replies notify you only if they mention you."
+                  : "Mute so replies notify you only if they mention you, even after you reply"
+              }
+              side="bottom"
+            >
+              <button
+                onClick={() =>
+                  void client.setThreadMute(rootId, !muted).then((error) => {
+                    if (error)
+                      toast({
+                        message: failureText(
+                          muted ? "Could not unmute this thread." : "Could not mute this thread.",
+                          error,
+                        ),
+                      });
+                  })
+                }
+                aria-label="Mute thread"
+                aria-pressed={muted}
+                className={`mr-1 flex size-7 items-center justify-center rounded-full transition-colors ${
+                  muted
+                    ? "bg-ink/[0.07] text-ink"
+                    : "text-ink-faint hover:bg-ink/[0.05] hover:text-ink"
+                }`}
+              >
+                <Icon name="bellOff" size={14} />
+              </button>
+            </Tooltip>
+          )}
+          {root && summaries && (
+            <Menu
+              label="Thread options"
+              tooltip="More"
+              items={[
+                {
+                  id: "summarise",
+                  label: "Summarise thread",
+                  icon: "sparkles",
+                  onSelect: () => setSummary({ rootId, asked: Date.now() }),
+                },
+              ]}
+              triggerClassName="touch-target flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-faint transition-colors hover:bg-ink/[0.06] hover:text-ink aria-expanded:text-ink"
+              triggerContent={<Icon name="dots" size={16} strokeWidth={2} />}
+              triggerLabel="Thread options"
+            />
+          )}
+        </>
+      }
+      closeLabel="Close thread"
+      onClose={onClose}
+      touchClose
+    >
       {summary?.rootId === rootId && summaries && (
         <div className="max-h-[45%] shrink-0 overflow-y-auto">
           <Suspense
@@ -478,7 +472,7 @@ export function ThreadPanel({
           onClose={() => setLightbox(null)}
         />
       )}
-    </aside>
+    </PanelShell>
   );
 }
 
