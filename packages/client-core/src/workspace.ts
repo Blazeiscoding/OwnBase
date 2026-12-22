@@ -40,7 +40,18 @@ import { AppActions } from "./apps.js";
 import { Calls } from "./calls.js";
 import { Commands } from "./commands.js";
 import { Lists } from "./lists.js";
-import { MessageActions, withSaved } from "./messageActions.js";
+import { directoryEvents, joined } from "./directoryEvents.js";
+import {
+  handlerFor,
+  handlerTable,
+  type AllDurableHandlers,
+  type AllEphemeralHandlers,
+  type DurableHandler,
+  type EphemeralHandler,
+  type EphemeralHandlers,
+} from "./eventHandlers.js";
+import { MessageActions } from "./messageActions.js";
+import { messageEvents } from "./messageEvents.js";
 import { Modals } from "./modals.js";
 import { LocalLedger } from "./localWork.js";
 import { FileCache, picturePreviewKey, previewImageKey } from "./fileCache.js";
@@ -66,7 +77,7 @@ import { OptimisticWrites } from "./optimisticWrites.js";
 import { Preferences } from "./preferences.js";
 import { ReadMarks } from "./readMarks.js";
 import { Sender, type SendAnswer } from "./sender.js";
-import { pollChoicesKey, serverPollChoices, type PollDraft } from "./polls.js";
+import type { PollDraft } from "./polls.js";
 import type { CallLogLine, CallView, PushToTalk, ScreenShareQuality } from "./huddle.js";
 import type { MicrophoneSettings, NoiseFilter, OpenSystemMicrophone } from "./devices.js";
 
@@ -170,6 +181,10 @@ export class WorkspaceClient {
   private acknowledgedMessages = new Set<ID>();
   /** Pins, saves, votes, reactions, snoozes, notification choices and thread follows not yet answered. */
   private writes = new OptimisticWrites();
+  /** What each kind of durable event changes, from the modules that own it. */
+  private readonly durable: ReadonlyMap<string, DurableHandler>;
+  /** What each kind of ephemeral event changes, from the modules that own it. */
+  private readonly ephemeral: ReadonlyMap<string, EphemeralHandler>;
 
   constructor(
     public readonly baseUrl: string,
@@ -202,6 +217,28 @@ export class WorkspaceClient {
       () => this.stopped,
     );
     this.calls = new Calls(this.api, this.store, (msg) => this.sendSocket(msg));
+    this.durable = handlerTable({
+      ...messageEvents({
+        arrived: (s, patch, message) => this.arrived(s, patch, message),
+        events: this.events,
+        connectedAtSeq: () => this.connectedAtSeq,
+        messageActions: this.messageActions,
+        writes: this.writes,
+        files: this.files,
+        history: this.history,
+      }),
+      ...directoryEvents(this.writes),
+    } satisfies AllDurableHandlers);
+    this.ephemeral = handlerTable({
+      ...this.settings.ephemeral,
+      ...this.preferences.ephemeral,
+      ...this.readMarks.ephemeral,
+      ...this.messageActions.ephemeral,
+      ...this.calls.ephemeral,
+      ...this.commands.ephemeral,
+      ...this.modals.ephemeral,
+      ...this.ownEphemeral(),
+    } satisfies AllEphemeralHandlers);
     // A session that has ended keeps nothing it downloaded (F07).
     this.store.subscribe((now, before) => {
       if (now.status !== before.status && isSignedOut(now.status)) this.files.invalidateAll();
@@ -472,13 +509,12 @@ export class WorkspaceClient {
 
     this.store.setState((prev) => ({
       status: "connecting",
-      workspaceName: snap.workspaceName,
+      // Each module reads its own part, as its events change it later.
+      ...this.settings.fromSnapshot(snap),
+      ...this.preferences.fromSnapshot(snap),
+      ...this.calls.fromSnapshot(snap),
       workspaceId: snap.workspaceId,
       clockSkewMs: snap.serverTime - Date.now(),
-      sidebarSections: snap.sidebarSections,
-      notifyDefault: snap.notifyDefault,
-      notifySchedule: snap.notifySchedule,
-      notifyEmail: snap.notifyEmail,
       reminders: Object.fromEntries(
         snap.reminders.map((reminder) => [reminder.messageId, reminder]),
       ),
@@ -501,16 +537,8 @@ export class WorkspaceClient {
           this.writes.isPending({ kind: "poll", messageId }),
         ),
       ),
-      accessPolicy: snap.accessPolicy,
-      linkPreviews: snap.linkPreviews,
       gifs: snap.gifs,
-      ai: snap.ai,
-      iconVersion: snap.iconVersion,
-      customEmoji: Object.fromEntries(snap.customEmoji.map((emoji) => [emoji.name, emoji])),
-      emojiAddingAdminsOnly: snap.emojiAddingAdminsOnly,
-      workspacePermissions: snap.workspacePermissions,
       timeout: snap.timeout ?? null,
-      userGroups: Object.fromEntries(snap.userGroups.map((group) => [group.id, group])),
       // Whatever was said while this client was away was not heard.
       scheduledChanges: prev.scheduledChanges + 1,
       self: snap.self,
@@ -524,9 +552,6 @@ export class WorkspaceClient {
       threadFollows,
       mentionCounts: snap.mentionCounts,
       saved,
-      huddles: snap.huddles,
-      rings: Object.fromEntries(snap.huddleRings.map((ring) => [ring.channelId, ring])),
-      huddleNotes: Object.fromEntries((snap.huddleNotes ?? []).map((n) => [n.channelId, n])),
       friends: snap.friends,
       blocked: snap.blocked,
       keywords: snap.keywords,
@@ -676,154 +701,11 @@ export class WorkspaceClient {
     };
     /** The server's word on writes of this device's, told once the event is applied. */
     const heard: (() => void)[] = [];
-    switch (event.type) {
-      case "message.created": {
-        const message = { ...event.message, seq };
-        if (!s.channels[message.channelId]) break;
-        this.arrived(s, patch, message);
-        if (message.userId !== s.self?.id)
-          this.events.emit("message", message, { live: seq > this.connectedAtSeq });
-        break;
-      }
-      case "message.updated": {
-        // Previews found or removed are not an edit: nothing quoting the
-        // message changes, and Activity has nothing new to show (E2). Nor are
-        // a poll's votes (E6).
-        if (!event.previewsOnly && !event.pollOnly) changed(event.message.channelId);
-        if (event.pollOnly && !event.message.poll?.anonymous) {
-          const messageId = event.message.id;
-          const mine = serverPollChoices(event.message, s.self?.id, null);
-          this.messageActions.settlePollPick(s, patch, messageId, mine);
-          heard.push(() => this.writes.heard({ kind: "poll", messageId }, pollChoicesKey(mine)));
-        }
-        break;
-      }
-      case "history.removed": {
-        this.files.invalidateRoots(event.channelId, event.rootIds);
-        const gone = new Set(event.rootIds);
-        const threadFollows = { ...s.threadFollows };
-        const saved = { ...s.saved };
-        for (const rootId of gone) {
-          delete threadFollows[rootId];
-          delete saved[rootId];
-          this.history.forgetThread(rootId);
-        }
-        patch.threadFollows = threadFollows;
-        patch.saved = saved;
-        // Their reminders went with them on the server.
-        patch.reminders = Object.fromEntries(
-          Object.entries(s.reminders).filter(
-            ([messageId, reminder]) =>
-              !gone.has(messageId) && !(reminder.threadRootId && gone.has(reminder.threadRootId)),
-          ),
-        );
-        patch.removedHistory = { ...s.removedHistory, [event.channelId]: seq };
-        changed(event.channelId);
-        break;
-      }
-      case "message.deleted": {
-        changed(event.channelId);
-        this.events.emit("messageDeleted", event.messageId);
-        if (s.pollChoices[event.messageId]) {
-          const { [event.messageId]: _gone, ...pollChoices } = s.pollChoices;
-          patch.pollChoices = pollChoices;
-        }
-        if (s.pollPicks[event.messageId]) {
-          const { [event.messageId]: _gone, ...pollPicks } = s.pollPicks;
-          patch.pollPicks = pollPicks;
-        }
-        // Its files go with it, whether or not its history is still loaded (F07).
-        this.files.invalidateMessage(event.messageId);
-        break;
-      }
-      case "reaction.added":
-      case "reaction.removed": {
-        if (event.userId !== s.self?.id) break;
-        const key = { kind: "reaction", messageId: event.messageId, emoji: event.emoji } as const;
-        heard.push(() => this.writes.heard(key, event.type === "reaction.added"));
-        break;
-      }
-      case "pin.added":
-      case "pin.removed": {
-        changed(event.channelId);
-        const pinned = event.type === "pin.added";
-        heard.push(() => this.writes.heard({ kind: "pin", messageId: event.messageId }, pinned));
-        break;
-      }
-      case "channel.created":
-      case "channel.updated": {
-        if (inSnapshot) break;
-        patch.channels = { ...s.channels, [event.channel.id]: event.channel };
-        if (
-          event.type === "channel.created" &&
-          event.channel.memberIds?.includes(s.self?.id ?? "")
-        ) {
-          patch.memberships = { ...s.memberships, [event.channel.id]: 0 };
-          patch.repliesRead = joined(s.repliesRead, event.channel.id, seq);
-        }
-        break;
-      }
-      case "member.joined": {
-        if (inSnapshot) break;
-        patch.memberChanges = { ...s.memberChanges, [event.channelId]: seq };
-        if (event.userId === s.self?.id) {
-          // Joined with what was there read, as the server keeps it.
-          patch.memberships = {
-            ...s.memberships,
-            [event.channelId]: s.memberships[event.channelId] ?? seq,
-          };
-          if (!(event.channelId in s.memberships))
-            patch.repliesRead = joined(s.repliesRead, event.channelId, seq);
-        }
-        const ch = s.channels[event.channelId];
-        if (ch?.memberIds && !ch.memberIds.includes(event.userId)) {
-          patch.channels = {
-            ...s.channels,
-            [ch.id]: { ...ch, memberIds: [...ch.memberIds, event.userId] },
-          };
-        }
-        break;
-      }
-      case "member.left": {
-        if (inSnapshot) break;
-        patch.memberChanges = { ...s.memberChanges, [event.channelId]: seq };
-        if (event.userId === s.self?.id) {
-          changed(event.channelId);
-          const { [event.channelId]: _gone, ...rest } = s.memberships;
-          patch.memberships = rest;
-          const { [event.channelId]: _floor, ...repliesRead } = s.repliesRead;
-          patch.repliesRead = repliesRead;
-          // Notification settings belong to the membership, which a rejoin
-          // starts afresh, and a choice still being saved has nowhere to go.
-          const { [event.channelId]: _prefs, ...prefs } = s.prefs;
-          const { [event.channelId]: _write, ...prefsWrites } = s.prefsWrites;
-          patch.prefs = prefs;
-          patch.prefsWrites = prefsWrites;
-          this.writes.forget({ kind: "prefs", channelId: event.channelId });
-        }
-        const ch = s.channels[event.channelId];
-        if (ch?.memberIds) {
-          patch.channels = {
-            ...s.channels,
-            [ch.id]: { ...ch, memberIds: ch.memberIds.filter((id) => id !== event.userId) },
-          };
-        }
-        break;
-      }
-      case "user.joined":
-      case "user.updated": {
-        if (inSnapshot) break;
-        const user = event.user;
-        patch.users = { ...s.users, [user.id]: user };
-        if (user.id === s.self?.id) {
-          patch.self = user;
-          heard.push(() => this.writes.heard({ kind: "dnd" }, user.dndUntil));
-        }
-        break;
-      }
-      default:
-        unhandled(event);
-    }
+    handlerFor(this.durable, event)(event, s, patch, seq, {
+      inSnapshot,
+      changed,
+      heard: (tell) => heard.push(tell),
+    });
     if (isMessageEvent(event)) {
       const message = { ...envelope, event };
       Object.assign(
@@ -837,68 +719,51 @@ export class WorkspaceClient {
   }
 
   private applyEphemeral(event: EphemeralEvent): void {
-    const s = this.store.getState();
-    switch (event.type) {
-      case "friends":
-        this.store.setState({ friends: event.friends });
-        break;
-      case "blocks":
-        this.store.setState({ blocked: event.blocked });
-        break;
-      case "keywords":
-        this.store.setState({ keywords: event.keywords });
-        break;
-      case "gettingStarted":
-        this.store.setState({ gettingStartedDone: event.done });
-        break;
-      case "reports":
-        this.store.setState({ openReports: event.open });
-        break;
-      case "workspace.renamed":
-        this.store.setState({ workspaceName: event.workspaceName, workspaceRenamedBy: event.by });
-        break;
-      case "workspace.accessPolicy":
-        this.store.setState({ accessPolicy: event.accessPolicy });
-        break;
-      case "workspace.linkPreviews":
-        this.store.setState({ linkPreviews: event.enabled });
-        break;
-      case "workspace.gifs":
-        this.store.setState({ gifs: event.gifs });
+    const patch = handlerFor(this.ephemeral, event)(event, this.store.getState());
+    if (patch) this.store.setState(patch);
+  }
+
+  /**
+   * The ephemeral events that change what this client keeps itself: who
+   * the account is close to, what it can see, its reminders, reactions and
+   * typing, rather than one module's part.
+   */
+  private ownEphemeral(): EphemeralHandlers<
+    | "friends"
+    | "blocks"
+    | "keywords"
+    | "gettingStarted"
+    | "reports"
+    | "workspace.gifs"
+    | "timeout"
+    | "channel.access"
+    | "presence"
+    | "mentions"
+    | "reminder"
+    | "reminder.removed"
+    | "channel.removal"
+    | "reactions.changed"
+    | "reactions.seen"
+    | "scheduled"
+    | "typing"
+  > {
+    const set = (patch: Partial<WorkspaceState>) => this.store.setState(patch);
+    return {
+      friends: (event) => ({ friends: event.friends }),
+      blocks: (event) => ({ blocked: event.blocked }),
+      keywords: (event) => ({ keywords: event.keywords }),
+      gettingStarted: (event) => ({ gettingStartedDone: event.done }),
+      reports: (event) => ({ openReports: event.open }),
+      "workspace.gifs": (event) => {
+        set({ gifs: event.gifs });
         // /gif is listed only while GIFs are on.
         void this.commands.loadCommands();
-        break;
-      case "workspace.ai":
-        this.store.setState({ ai: event.ai });
-        break;
-      case "workspace.icon":
-        this.store.setState({ iconVersion: event.iconVersion });
-        break;
-      case "emoji.added":
-        this.settings.keepEmoji(event.emoji);
-        break;
-      case "emoji.removed":
-        this.settings.forgetEmoji(event.id, event.name);
-        break;
-      case "workspace.emojiAdding":
-        this.store.setState({ emojiAddingAdminsOnly: event.adminsOnly });
-        break;
-      case "workspace.permissions":
-        this.store.setState({ workspacePermissions: event.permissions });
-        break;
-      case "timeout":
-        this.store.setState({ timeout: event.timeout });
-        break;
-      case "userGroup.saved":
-        this.settings.keepGroup(event.group);
-        break;
-      case "userGroup.deleted":
-        this.settings.forgetGroup(event.id);
-        break;
-      case "channel.access": {
+      },
+      timeout: (event) => ({ timeout: event.timeout }),
+      "channel.access": (event, s) => {
         if (!event.channel) {
           this.removeChannel(event.channelId);
-          break;
+          return;
         }
         const memberships = { ...s.memberships };
         const repliesRead = { ...s.repliesRead };
@@ -915,7 +780,7 @@ export class WorkspaceClient {
           delete prefsWrites[event.channelId];
           this.writes.forget({ kind: "prefs", channelId: event.channelId });
         }
-        this.store.setState({
+        set({
           channels: { ...s.channels, [event.channelId]: event.channel },
           memberships,
           repliesRead,
@@ -924,170 +789,36 @@ export class WorkspaceClient {
         });
         if (event.membership)
           this.writes.heard({ kind: "prefs", channelId: event.channelId }, event.membership.prefs);
-        break;
-      }
-      case "presence":
-        this.store.setState({ presence: { ...s.presence, [event.userId]: event.presence } });
-        break;
-      case "huddle.participants": {
-        const huddles = { ...s.huddles };
-        if (event.userIds.length > 0) huddles[event.channelId] = event.userIds;
-        else delete huddles[event.channelId];
-        this.store.setState({ huddles });
-        this.calls.participantsChanged(event);
-        break;
-      }
-      case "huddle.ring": {
-        // Over once it rings nobody; the server forgets it then too.
-        const rings = { ...s.rings };
-        const before = rings[event.ring.channelId];
-        if (event.ring.ringing.length > 0) rings[event.ring.channelId] = event.ring;
-        else delete rings[event.ring.channelId];
-        const message = this.calls.ringNoticeFor(before, event.ring);
-        this.store.setState({
-          rings,
-          ...(message
-            ? { ringNotice: { channelId: event.ring.channelId, message, at: Date.now() } }
-            : {}),
-        });
-        break;
-      }
-      case "huddle.ask.refused":
-        this.calls.askRefused(event);
-        break;
-      case "huddle.notes": {
-        const huddleNotes = { ...s.huddleNotes };
-        if (event.notes) huddleNotes[event.channelId] = event.notes;
-        else delete huddleNotes[event.channelId];
-        this.store.setState({ huddleNotes });
-        this.calls.notesChanged();
-        break;
-      }
-      case "huddle.moved":
-        this.calls.moved(event);
-        break;
-      case "huddle.join.result": {
-        this.calls.joinResult(event);
-        break;
-      }
-      case "huddle.signal":
-        this.calls.signal(event);
-        break;
-      case "huddle.react":
-        this.calls.reacted(event);
-        break;
-      case "channel.read":
-        this.readMarks.channelRead(event);
-        break;
-      case "prefs":
-        // What this or another device saved; a choice still being saved from
-        // here stays on top until its own answer comes back.
-        if (!this.writes.heard({ kind: "prefs", channelId: event.channelId }, event.prefs))
-          this.store.setState({ prefs: { ...s.prefs, [event.channelId]: event.prefs } });
-        break;
-      case "saved":
-        if (!this.writes.heard({ kind: "save", messageId: event.messageId }, event.saved))
-          this.store.setState({ saved: withSaved(s.saved, event.messageId, event.saved) });
-        break;
-      case "mentions":
-        this.store.setState({ mentionCounts: event.counts });
-        break;
-      case "channel.unread":
-        this.readMarks.channelUnread(event);
-        break;
-      case "thread.follow":
-        this.readMarks.applyThreadFollow(event.state);
-        break;
-      case "reminder": {
+      },
+      presence: (event, s) => ({ presence: { ...s.presence, [event.userId]: event.presence } }),
+      mentions: (event) => ({ mentionCounts: event.counts }),
+      reminder: (event, s) => {
         const known = s.reminders[event.reminder.messageId];
-        this.store.setState({
-          reminders: { ...s.reminders, [event.reminder.messageId]: event.reminder },
-        });
+        set({ reminders: { ...s.reminders, [event.reminder.messageId]: event.reminder } });
         // Told once as it comes due; the same reminder told again is not news.
         if (event.message && event.reminder.dueAt !== null && known?.dueAt !== event.reminder.dueAt)
           this.events.emit("reminderDue", event.reminder, event.message);
-        break;
-      }
-      case "reminder.removed": {
-        if (!s.reminders[event.messageId]) break;
+      },
+      "reminder.removed": (event, s) => {
+        if (!s.reminders[event.messageId]) return;
         const { [event.messageId]: _gone, ...reminders } = s.reminders;
-        this.store.setState({ reminders });
-        break;
-      }
-      case "channel.removal":
-        this.store.setState({
-          channelRemovals: { ...s.channelRemovals, [event.removal.id]: event.removal },
-        });
-        break;
-      case "channel.removals.read":
-        this.readMarks.forgetRemovals(event.ids);
-        break;
-      case "reactions.changed":
-        this.store.setState({
-          reactionActivity: {
-            ...s.reactionActivity,
-            unseen: event.unseen,
-            revision: s.reactionActivity.revision + 1,
-          },
-        });
-        break;
-      case "reactions.seen":
-        this.reactionsSeen(event);
-        break;
-      case "notify.default":
-        if (!this.writes.heard({ kind: "notifyDefault" }, event.level))
-          this.store.setState({ notifyDefault: event.level });
-        break;
-      case "notify.schedule":
-        if (!this.writes.heard({ kind: "notifySchedule" }, event.schedule))
-          this.store.setState({ notifySchedule: event.schedule });
-        break;
-      case "notify.email":
-        if (!this.writes.heard({ kind: "notifyEmail" }, event.on))
-          this.store.setState({ notifyEmail: event.on });
-        break;
-      case "sidebar.sections":
-        // A reorder of this device's still on its way is not undone by an older word.
-        if (!this.writes.heard({ kind: "sectionOrder" }, event.sections))
-          this.store.setState({ sidebarSections: event.sections });
-        break;
-      case "poll.choices": {
-        const pollChoices = { ...s.pollChoices };
-        if (event.choices.length > 0) pollChoices[event.messageId] = event.choices;
-        else delete pollChoices[event.messageId];
-        const patch: Partial<WorkspaceState> = { pollChoices };
-        this.messageActions.settlePollPick(s, patch, event.messageId, event.choices);
-        this.store.setState(patch);
-        this.writes.heard(
-          { kind: "poll", messageId: event.messageId },
-          pollChoicesKey(event.choices),
-        );
-        break;
-      }
-      case "scheduled":
-        this.store.setState({ scheduledChanges: s.scheduledChanges + 1 });
-        break;
-      case "ephemeral.message":
-        this.commands.addEphemeral({
-          id: event.id,
-          channelId: event.channelId,
-          userId: event.userId,
-          text: event.text,
-          createdAt: event.createdAt,
-        });
-        break;
-      case "view.open": {
-        // The server says what is open now, bottom first.
-        const { stack } = event;
-        this.store.setState({ modal: stack.at(-1)!, modalsBelow: stack.slice(0, -1) });
-        break;
-      }
-      case "view.close":
-        this.modals.forgetModals(event.viewIds);
-        break;
-      case "typing":
-        if (event.userId === s.self?.id) break;
-        this.store.setState({
+        return { reminders };
+      },
+      "channel.removal": (event, s) => ({
+        channelRemovals: { ...s.channelRemovals, [event.removal.id]: event.removal },
+      }),
+      "reactions.changed": (event, s) => ({
+        reactionActivity: {
+          ...s.reactionActivity,
+          unseen: event.unseen,
+          revision: s.reactionActivity.revision + 1,
+        },
+      }),
+      "reactions.seen": (event) => this.reactionsSeen(event),
+      scheduled: (_event, s) => ({ scheduledChanges: s.scheduledChanges + 1 }),
+      typing: (event, s) => {
+        if (event.userId === s.self?.id) return;
+        return {
           typing: {
             ...s.typing,
             [event.channelId]: {
@@ -1095,11 +826,9 @@ export class WorkspaceClient {
               [event.userId]: Date.now() + TYPING_SHOWN_FOR_MS,
             },
           },
-        });
-        break;
-      default:
-        unhandled(event);
-    }
+        };
+      },
+    };
   }
 
   private sweepTyping(): void {
@@ -2015,14 +1744,6 @@ export class WorkspaceClient {
       return channel;
     });
   }
-}
-
-/**
- * `repliesRead` after joining a channel at `seq`: its replies until then are
- * not this account's to catch up on, as the server counts them on joining.
- */
-function joined(repliesRead: Record<ID, number>, channelId: ID, seq: number) {
-  return { ...repliesRead, [channelId]: seq };
 }
 
 /**

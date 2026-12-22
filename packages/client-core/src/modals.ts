@@ -3,6 +3,7 @@ import type { StoreApi } from "zustand/vanilla";
 import { answerOf } from "./answers.js";
 import { ApiError, type Api } from "./api.js";
 import type { WorkspaceState } from "./workspaceState.js";
+import type { EphemeralHandlers } from "./eventHandlers.js";
 
 /** The forms apps open for this person, a stack of them, shown top first. */
 export class Modals {
@@ -10,6 +11,13 @@ export class Modals {
     private readonly api: Api,
     private readonly store: StoreApi<WorkspaceState>,
   ) {}
+
+  /** Apps' forms opened and closed by the server. */
+  readonly ephemeral: EphemeralHandlers<"view.open" | "view.close"> = {
+    // The server says what is open now, bottom first.
+    "view.open": ({ stack }) => ({ modal: stack.at(-1)!, modalsBelow: stack.slice(0, -1) }),
+    "view.close": (event) => this.forgetModals(event.viewIds),
+  };
 
   private get state(): WorkspaceState {
     return this.store.getState();
