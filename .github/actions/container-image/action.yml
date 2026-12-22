@@ -28,6 +28,10 @@ runs:
       with:
         platforms: arm64
     - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      with:
+        # Deleting the builder took six seconds at the end of the job, on a
+        # runner that is thrown away.
+        cleanup: false
     # Timestamps from the commit, not the clock, so the second build below
     # makes the very amd64 image the first one tested.
     - name: Date the image by its commit
@@ -41,6 +45,8 @@ runs:
     # build and up to minutes of export. The builds in this job share the
     # builder's own cache, which is what the second build and the reuse test
     # use.
+    # No build summary: for each build it uploaded a record of it as an
+    # artifact nobody read, two seconds and artifact storage every time.
     - name: Build for linux/amd64 and load it to test
       uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
       with:
@@ -57,6 +63,8 @@ runs:
         sbom: false
         tags: ownbase:local
         load: true
+      env:
+        DOCKER_BUILD_SUMMARY: "false"
     - name: Smoke test
       shell: bash
       run: node tests/docker-smoke.mjs
@@ -92,6 +100,8 @@ runs:
         provenance: false
         sbom: false
         outputs: type=oci,dest=${{ steps.where.outputs.archive }}
+      env:
+        DOCKER_BUILD_SUMMARY: "false"
     - name: Check the archive holds the tested image
       id: check
       shell: bash

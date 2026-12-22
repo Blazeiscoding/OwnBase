@@ -31,6 +31,9 @@ on:
       - "scripts/check-web-precompressed*.mjs"
       - ".github/workflows/desktop.yml"
       - ".github/actions/setup/**"
+      # Unit tests: Checks runs them, and nothing packaged is built from them.
+      - "!packages/*/test/**"
+      - "!apps/*/test/**"
       - "!**/*.md"
   workflow_dispatch:
     inputs:
@@ -44,17 +47,12 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  # The packaged app's scenarios take most of the time, so two jobs each
-  # package the app and run half of them side by side. Only the second builds
-  # the installer when one is wanted; both test the unpacked executable.
+  # One job packages the app and runs every scenario, one at a time. Two
+  # workers side by side failed two runs in three: both apps host a workspace
+  # on this one machine, and one took the port the other was coming back to.
   windows:
-    name: windows (${{ matrix.shard }} of 2)
     runs-on: windows-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -93,10 +91,10 @@ jobs:
       - name: Typecheck tests and scripts
         run: pnpm typecheck:automation
       - name: Package unpacked app
-        if: steps.packaging.outputs.installer == 'false' || matrix.shard != 2
+        if: steps.packaging.outputs.installer == 'false'
         run: pnpm --filter @ownbase/desktop package --win --dir
       - name: Package app and installer
-        if: steps.packaging.outputs.installer == 'true' && matrix.shard == 2
+        if: steps.packaging.outputs.installer == 'true'
         run: pnpm --filter @ownbase/desktop package --win
       - run: node scripts/check-web-bundle.mjs apps/desktop/out/renderer
       # No workspace database, attachment, log or collected workspace source
@@ -104,12 +102,9 @@ jobs:
       - run: node scripts/check-desktop-archive.mjs apps/desktop/release/win-unpacked/resources/app.asar
       # The client a hosted workspace serves, with its compressed copies (REV-13).
       - run: node scripts/check-web-precompressed.mjs apps/desktop/release/win-unpacked/resources/web
-      # Both modes produce the unpacked executable these tests launch. The Mac
-      # and Linux scenarios would skip themselves here, but Playwright counts a
-      # skipped test when it splits the file, so they are left out up front;
-      # the list reporter prints how long each scenario took, to keep the two
-      # halves even (desktop.spec.ts keeps the long ones apart).
-      - run: pnpm test:desktop --grep-invert "packaged (Mac|Linux) app" --reporter=list --shard=${{ matrix.shard }}/2
+      # Both modes produce the unpacked executable these tests launch. The list
+      # reporter prints how long each scenario took.
+      - run: pnpm test:desktop --reporter=list
 
   # The Linux app, unpacked, tested under a virtual display with Chromium's
   # own sandbox. The release's linux job packages the AppImage and the .deb
