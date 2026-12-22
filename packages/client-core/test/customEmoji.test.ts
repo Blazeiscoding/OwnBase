@@ -1,5 +1,6 @@
 import { crc32, deflateSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { endpoints } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, WorkspaceClient } from "../src/index.js";
 
@@ -75,21 +76,27 @@ const picture = () => new Blob([png()], { type: "image/png" });
  */
 describe("custom emoji", () => {
   it("follow what anyone adds and removes", async () => {
-    const added = await member.addCustomEmoji("party-parrot", picture());
+    const added = await member.settings.addCustomEmoji("party-parrot", picture());
     if (added instanceof Error) throw added;
     // The adder's own list has it at once, the others when told.
     expect(member.state.customEmoji["party-parrot"]).toEqual(added);
     await expect.poll(() => ownerElsewhere.state.customEmoji["party-parrot"]).toEqual(added);
 
-    expect(await ownerElsewhere.removeCustomEmoji(added)).toBeNull();
+    expect(await ownerElsewhere.settings.removeCustomEmoji(added)).toBeNull();
     expect(ownerElsewhere.state.customEmoji).toEqual({});
     await expect.poll(() => member.state.customEmoji).toEqual({});
   });
 
   it("keep a name added again after an old removal is heard", async () => {
-    const first = await owner.addCustomEmoji("again", picture());
-    await owner.removeCustomEmoji(first.emoji.id);
-    const second = await owner.addCustomEmoji("again", picture());
+    const first = await owner.call(endpoints.addCustomEmoji, {
+      query: { name: "again" },
+      body: picture(),
+    });
+    await owner.call(endpoints.removeCustomEmoji, { params: { id: first.emoji.id } });
+    const second = await owner.call(endpoints.addCustomEmoji, {
+      query: { name: "again" },
+      body: picture(),
+    });
     await expect.poll(() => member.state.customEmoji.again?.id).toBe(second.emoji.id);
   });
 });

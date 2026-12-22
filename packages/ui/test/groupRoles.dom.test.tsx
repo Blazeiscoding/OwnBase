@@ -3,6 +3,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
 import {
+  endpoints,
   DEFAULT_WORKSPACE_PERMISSIONS,
   type Channel,
   type User,
@@ -22,6 +23,7 @@ import { writeRoute } from "../src/lib/route.js";
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { AppNotices } from "./workspaceParts.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * User groups as roles (K33): a permission or an announcement channel can
@@ -112,11 +114,11 @@ function client(self: User, permissions: Partial<WorkspacePermissions> = {}) {
 describe("Workspace settings, Permissions", () => {
   it("offers owners, admins and chosen groups, saved as groups are ticked", async () => {
     const workspace = client(maya);
-    const save = vi
-      .spyOn(workspace.api, "setWorkspacePermissions")
-      .mockImplementation(async (patch) => ({
+    const save = spyOnEndpoint(workspace.api, endpoints.setWorkspacePermissions).mockImplementation(
+      async ({ body: patch }) => ({
         permissions: { ...workspace.state.workspacePermissions, ...patch },
-      }));
+      }),
+    );
     render(
       <PlatformContext.Provider value={platform}>
         <ClientContext.Provider value={workspace}>
@@ -141,7 +143,7 @@ describe("Workspace settings, Permissions", () => {
       name: "Groups that can create public channels",
     });
     await user.click(within(picker).getByRole("checkbox", { name: "@leads" }));
-    expect(save).toHaveBeenCalledWith({ createPublicChannels: { groups: [leads.id] } });
+    expect(save).toHaveBeenCalledWith({ body: { createPublicChannels: { groups: [leads.id] } } });
     await waitFor(() =>
       expect(workspace.state.workspacePermissions.createPublicChannels).toEqual({
         groups: [leads.id],
@@ -152,7 +154,7 @@ describe("Workspace settings, Permissions", () => {
 
     // Unticking the last keeps it to owners and admins, with the choice still open.
     await user.click(within(picker).getByRole("checkbox", { name: "@leads" }));
-    expect(save).toHaveBeenLastCalledWith({ createPublicChannels: "admins" });
+    expect(save).toHaveBeenLastCalledWith({ body: { createPublicChannels: "admins" } });
     await waitFor(() =>
       expect(workspace.state.workspacePermissions.createPublicChannels).toBe("admins"),
     );
@@ -258,7 +260,7 @@ describe("the Groups window", () => {
   it("gives a new group a colour and default channels", async () => {
     const { workspace, user } = groupsWindow();
     const create = vi
-      .spyOn(workspace, "createUserGroup")
+      .spyOn(workspace.settings, "createUserGroup")
       .mockResolvedValue({ ...leads, id: "G_NEW", handle: "design" });
     await user.click(screen.getByRole("button", { name: "New group" }));
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Design");

@@ -2,23 +2,15 @@ import {
   endpoint,
   endpoints,
   extensionRoutes,
-  type AccessPolicy,
   type Endpoint,
-  type WorkspacePermissions,
-  type ChannelPrefsBody,
   type CreateChannelBody,
-  type CreateUserGroupBody,
   type ID,
-  type NotifyLevel,
-  type NotifySchedule,
   type RegisterBody,
   type ReportReason,
   type ScheduleMessageBody,
   type SearchSort,
   type SendMessageBody,
   type UpdateChannelBody,
-  type UpdateMeBody,
-  type UpdateUserGroupBody,
 } from "@ownbase/protocol";
 import { ApiError, Transport, type CallArgs } from "./transport.js";
 import { descriptionOf } from "./describedPicture.js";
@@ -228,46 +220,9 @@ export class Api {
     });
   }
 
-  /**
-   * Renames the workspace, for its owner and admins. Everyone signed in hears
-   * `workspace.renamed`.
-   */
-  renameWorkspace(name: string) {
-    return this.http.json(endpoints.renameWorkspace, { body: { name } });
-  }
-
-  /**
-   * Changes who may join, for the owner and admins. Leaving guests allowed signs
-   * every guest out. Everyone signed in hears `workspace.accessPolicy`.
-   */
-  setAccessPolicy(accessPolicy: AccessPolicy) {
-    return this.http.json(endpoints.setAccessPolicy, { body: { accessPolicy } });
-  }
-
-  /**
-   * Turns link previews on or off for new messages, for the owner and admins
-   * (E2). Everyone signed in hears `workspace.linkPreviews`.
-   */
-  setLinkPreviews(enabled: boolean) {
-    return this.http.json(endpoints.setLinkPreviews, { body: { enabled } });
-  }
-
   /** Takes a preview off the sender's own message, for good. */
   removeLinkPreview(id: ID) {
     return this.http.json(endpoints.removeLinkPreview, { params: { id } });
-  }
-
-  /**
-   * Sets the workspace's icon, for the owner and admins: a PNG, JPEG or WebP
-   * image of at most `WORKSPACE_ICON_MAX_BYTES`, sent as itself. Everyone
-   * signed in hears `workspace.icon`.
-   */
-  setWorkspaceIcon(image: Blob) {
-    return this.http.json(endpoints.setWorkspaceIcon, { body: image });
-  }
-
-  removeWorkspaceIcon() {
-    return this.http.json(endpoints.removeWorkspaceIcon);
   }
 
   /**
@@ -281,10 +236,6 @@ export class Api {
 
   me() {
     return this.http.json(endpoints.me);
-  }
-
-  updateMe(body: UpdateMeBody) {
-    return this.http.json(endpoints.updateMe, { body });
   }
 
   myProfile() {
@@ -304,46 +255,8 @@ export class Api {
     return this.http.json(endpoints.removeAvatar);
   }
 
-  /**
-   * Adds a custom emoji (J12): a PNG, GIF or WebP picture of at most
-   * `CUSTOM_EMOJI_MAX_BYTES`, sent as itself. Everyone hears `emoji.added`.
-   */
-  addCustomEmoji(name: string, image: Blob) {
-    return this.http.json(endpoints.addCustomEmoji, { query: { name }, body: image });
-  }
-
-  removeCustomEmoji(id: ID) {
-    return this.http.json(endpoints.removeCustomEmoji, { params: { id } });
-  }
-
-  /** Makes a user group (J13), for admins. Everyone but guests hears `userGroup.saved`. */
-  createUserGroup(body: CreateUserGroupBody) {
-    return this.http.json(endpoints.createUserGroup, { body });
-  }
-
-  /** Renames a user group or replaces who is in it, for admins. */
-  updateUserGroup(id: ID, body: UpdateUserGroupBody) {
-    return this.http.json(endpoints.updateUserGroup, { params: { id }, body });
-  }
-
-  deleteUserGroup(id: ID) {
-    return this.http.json(endpoints.deleteUserGroup, { params: { id } });
-  }
-
-  /**
-   * Keeps what is named to the owner and admins, or opens it to everyone
-   * (K23). Everyone signed in hears `workspace.permissions`.
-   */
-  setWorkspacePermissions(patch: Partial<WorkspacePermissions>) {
-    return this.http.json(endpoints.setWorkspacePermissions, { body: patch });
-  }
-
   setGettingStarted(done: boolean) {
     return this.http.json(endpoints.setGettingStarted, { body: { done } });
-  }
-
-  setEmojiAdding(adminsOnly: boolean) {
-    return this.http.json(endpoints.setEmojiAdding, { body: { adminsOnly } });
   }
 
   /** A custom emoji's picture, by its id, which the browser may keep. */
@@ -536,33 +449,9 @@ export class Api {
     return this.http.json(endpoints.scheduleMessage, { params: { id: channelId }, body });
   }
 
-  setChannelPrefs(channelId: ID, body: ChannelPrefsBody) {
-    return this.http.json(endpoints.setChannelPrefs, { params: { id: channelId }, body });
-  }
-
-  setNotifyDefault(level: NotifyLevel) {
-    return this.http.json(endpoints.setNotifyDefault, { body: { level } });
-  }
-
-  setNotifyEmail(on: boolean) {
-    return this.http.json(endpoints.setNotifyEmail, { body: { on } });
-  }
-
-  setNotifySchedule(schedule: NotifySchedule | null) {
-    return this.http.json(endpoints.setNotifySchedule, { body: { schedule } });
-  }
-
   /** What waits in this workspace, for a device showing another one. */
   unreadSummary() {
     return this.http.json(endpoints.unreadSummary);
-  }
-
-  pinMessage(id: ID) {
-    return this.http.json(endpoints.pinMessage, { params: { id } });
-  }
-
-  unpinMessage(id: ID) {
-    return this.http.json(endpoints.unpinMessage, { params: { id } });
   }
 
   listPins(channelId: ID, signal?: AbortSignal, cursor?: string, limit = 30) {
@@ -571,31 +460,6 @@ export class Api {
       { params: { id: channelId }, query: { limit, cursor } },
       { signal },
     );
-  }
-
-  saveMessage(id: ID) {
-    return this.http.json(endpoints.saveMessage, { params: { id } });
-  }
-
-  unsaveMessage(id: ID) {
-    return this.http.json(endpoints.unsaveMessage, { params: { id } });
-  }
-
-  /** Adds a section at the end of this account's sidebar (E8). */
-  createSidebarSection(name: string) {
-    return this.http.json(endpoints.createSidebarSection, { body: { name } });
-  }
-
-  renameSidebarSection(id: ID, name: string) {
-    return this.http.json(endpoints.renameSidebarSection, { params: { id }, body: { name } });
-  }
-
-  deleteSidebarSection(id: ID) {
-    return this.http.json(endpoints.deleteSidebarSection, { params: { id } });
-  }
-
-  orderSidebarSections(ids: ID[]) {
-    return this.http.json(endpoints.orderSidebarSections, { body: { ids } });
   }
 
   markUnread(channelId: ID, seq: number) {
@@ -673,30 +537,12 @@ export class Api {
     return this.http.postToWebhook(endpoints.postToWebhook, url, payload);
   }
 
-  /** Every command that can be typed here, built-ins included. */
-  listCommands() {
-    return this.http.json(endpoints.listCommands);
-  }
-
   /** Presses a button an app put on a message. */
   runMessageAction(messageId: ID, actionId: string) {
     return this.http.json(endpoints.runMessageAction, {
       params: { id: messageId },
       body: { actionId },
     });
-  }
-
-  /**
-   * Sends a filled-in modal; field errors come back keyed by block id. Once
-   * accepted, `closedViewIds` names the forms that closed (E18b).
-   */
-  submitView(viewId: ID, values: Record<string, Record<string, string | string[]>>) {
-    return this.http.json(endpoints.submitView, { params: { id: viewId }, body: { values } });
-  }
-
-  /** Closes a modal and any stacked on it, for the person's other devices. */
-  closeView(viewId: ID) {
-    return this.http.json(endpoints.closeView, { params: { id: viewId } });
   }
 
   /**

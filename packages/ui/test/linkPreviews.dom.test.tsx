@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient, previewImageKey } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, LinkPreview, Message, User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import { ConfirmProvider } from "../src/components/Confirm.js";
@@ -10,6 +11,7 @@ import { ToastProvider } from "../src/components/Toast.js";
 import { WorkspaceSettings } from "../src/components/WorkspaceSettings.js";
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /** Link previews (E2): the cards under a message, and turning them off. */
 const person = (id: string, displayName: string, role: User["role"] = "member"): User => ({
@@ -170,9 +172,9 @@ describe("a message's link previews", () => {
 describe("turning link previews off", () => {
   function settings(state: { linkPreviews?: boolean | null } = {}) {
     const client = workspace(sam, state);
-    const change = vi
-      .spyOn(client.api, "setLinkPreviews")
-      .mockImplementation(async (enabled) => ({ enabled }));
+    const change = spyOnEndpoint(client.api, endpoints.setLinkPreviews).mockImplementation(
+      async ({ body: { enabled } }) => ({ enabled }),
+    );
     render(
       <PlatformContext.Provider value={platform}>
         <ClientContext.Provider value={client}>
@@ -193,7 +195,7 @@ describe("turning link previews off", () => {
     });
     expect(box).toBeChecked();
     await user.click(box);
-    expect(change).toHaveBeenCalledWith(false);
+    expect(change).toHaveBeenCalledWith({ body: { enabled: false } });
     await waitFor(() => expect(client.state.linkPreviews).toBe(false));
     expect(box).not.toBeChecked();
     expect(await within(dialog).findByText("Saved")).toBeVisible();

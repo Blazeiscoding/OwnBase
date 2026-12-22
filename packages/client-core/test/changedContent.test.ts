@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { endpoints } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, WorkspaceClient } from "../src/index.js";
 
@@ -56,7 +57,7 @@ describe("what changed in a conversation", () => {
 
     // Vitest hands expect.poll's callback an options object, which `changed`
     // would take for a channel id, so each poll calls it with none.
-    await owner.pinMessage(message.id);
+    await owner.call(endpoints.pinMessage, { params: { id: message.id } });
     await expect.poll(() => changed()).toBeGreaterThan(0);
     const pinned = changed();
 

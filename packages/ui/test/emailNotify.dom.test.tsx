@@ -38,7 +38,9 @@ function open(address: EmailAddressInfo, sendsEmail = true) {
   spyOnEndpoint(client.api, endpoints.listSessions).mockResolvedValue({ sessions: [] });
   spyOnEndpoint(client.api, endpoints.serverInfo).mockResolvedValue({ email: sendsEmail } as never);
   spyOnEndpoint(client.api, endpoints.emailAddress).mockResolvedValue(address);
-  const save = vi.spyOn(client.api, "setNotifyEmail").mockImplementation(async (on) => ({ on }));
+  const save = spyOnEndpoint(client.api, endpoints.setNotifyEmail).mockImplementation(
+    async ({ body: { on } }) => ({ on }),
+  );
   const parts = workspaceParts(client, { shell: { platform: testPlatform("desktop") } });
   render(
     parts.wrap(
@@ -62,7 +64,7 @@ describe("Notifications → By email", () => {
     expect(within(dialog).getByText(/sent to sam@example\.test/)).toBeInTheDocument();
 
     await userEvent.setup().click(choice);
-    expect(save).toHaveBeenCalledWith(true);
+    expect(save).toHaveBeenCalledWith({ body: { on: true } });
     expect(client.state.notifyEmail).toBe(true);
     expect(choice).toBeChecked();
     expect(await accessibilityProblems(dialog)).toEqual([]);
