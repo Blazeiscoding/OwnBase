@@ -19,6 +19,7 @@ export function UnreadOnIconSetting() {
       <label className="mt-3 flex cursor-pointer items-center gap-2.5 text-sm has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-copper">
         <input
           type="checkbox"
+          // oxlint-disable-next-line jsx-a11y/role-has-required-aria-props -- a checkbox's checked state is its aria-checked; oxlint does not know that
           role="switch"
           className="sr-only"
           checked={show}

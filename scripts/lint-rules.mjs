@@ -1,6 +1,6 @@
-// OwnBase's own lint rules, as an ESLint plugin (eslint.config.mjs loads it
-// as "ownbase"). Each rule uses only the parts of ESLint's rule API that
-// oxlint's JavaScript plugins also offer.
+// OwnBase's own lint rules, as an ESLint-style plugin that oxlint loads as
+// "ownbase" (.oxlintrc.json's jsPlugins). They use only the parts of ESLint's
+// rule API that oxlint's JavaScript plugins offer.
 import allowances from "./test-sleep-allowances.mjs";
 
 const SLEEP =
@@ -114,7 +114,61 @@ const noRealSleep = {
   },
 };
 
+// zod's own `z` export (and its default) holds all of zod, locales included,
+// so the single-file server would carry it in 64 languages (370 kB). The
+// namespace import lets the bundler leave out what nobody uses.
+const zodNamespace = {
+  meta: {
+    type: "problem",
+    docs: { description: 'Import zod as `import * as z from "zod"`' },
+    schema: [],
+    messages: {
+      zod: 'Write import * as z from "zod". Its own z holds all of zod, so the single-file server would carry it in 64 languages (370 kB).',
+    },
+  },
+  create(context) {
+    return {
+      ImportDeclaration(node) {
+        if (node.source.value !== "zod") return;
+        for (const s of node.specifiers) {
+          const whole =
+            s.type === "ImportDefaultSpecifier" ||
+            (s.type === "ImportSpecifier" && (s.imported.name ?? s.imported.value) === "z");
+          if (whole) context.report({ node: s, messageId: "zod" });
+        }
+      },
+    };
+  },
+};
+
+// node-saml loads at the first SAML request, with import() where it is used.
+// A value import anywhere else would load it as every server starts.
+const nodeSamlTypesOnly = {
+  meta: {
+    type: "problem",
+    docs: { description: "Import only types from node-saml" },
+    schema: [],
+    messages: {
+      saml: "Import only types from node-saml here and load it with import() where it is used, or every server loads it as it starts.",
+    },
+  },
+  create(context) {
+    return {
+      ImportDeclaration(node) {
+        // Only `import type`: under verbatimModuleSyntax, `import { type X }`
+        // stays in the output as `import {}`, which still loads the module.
+        if (node.source.value === "@node-saml/node-saml" && node.importKind !== "type")
+          context.report({ node, messageId: "saml" });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "ownbase" },
-  rules: { "no-real-sleep": noRealSleep },
+  rules: {
+    "no-real-sleep": noRealSleep,
+    "zod-namespace-import": zodNamespace,
+    "node-saml-types-only": nodeSamlTypesOnly,
+  },
 };

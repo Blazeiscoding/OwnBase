@@ -168,7 +168,7 @@ jobs:
             "[.artifacts[] | select(.workflow_run.id != $GITHUB_RUN_ID and (.expired | not) and (.name | startswith(\"release-\") | not)) | .id] | join(\" \")")
           echo "ids=$ids" >> "$GITHUB_OUTPUT"
 
-  # ESLint with type information (G11): forgotten awaits, promises handed to
+  # oxlint with type information (G11): forgotten awaits, promises handed to
   # something that ignores them, hook rules and common accessibility mistakes.
   # The typed rules read each package's tsconfig, so nothing is built first.
   lint:
