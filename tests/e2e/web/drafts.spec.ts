@@ -11,6 +11,25 @@ import { deviceValues, deviceValue, savedToken, launchProfile } from "../support
 
 eachScenarioHasAWorkspace();
 
+/**
+ * An init script that keeps from a page what other tabs save, however it would
+ * hear: a broadcast, a storage event, or reading again when its window gains
+ * focus. Two tabs type "at once" only while neither has heard of the other's
+ * save; on a busy machine the first save could arrive before the second tab
+ * was typed in, whose words then rightly replace a draft it knew. With
+ * `later`, a page without broadcasts hears until it gets a "go-deaf" event.
+ */
+const deafToOtherTabs = (later?: "later") => {
+  let deaf = !later;
+  window.addEventListener("go-deaf", () => (deaf = true));
+  if (deaf) BroadcastChannel.prototype.addEventListener = () => {};
+  // Added before the app's own listeners, so these run first.
+  for (const type of ["storage", "focus"])
+    window.addEventListener(type, (event) => {
+      if (deaf) event.stopImmediatePropagation();
+    });
+};
+
 test("a send the composer let go of, and the drafts saved, outlast the browser being killed (F01)", async () => {
   const profile = mkdtempSync(join(tmpdir(), "ownbase-profile-"));
   let running: Awaited<ReturnType<typeof launchProfile>> | null = null;
@@ -32,6 +51,7 @@ test("a send the composer let go of, and the drafts saved, outlast the browser b
 
     // Two tabs change one draft at once; both texts are stored.
     const second = await running.open();
+    await second.addInitScript(deafToOtherTabs);
     await second.goto(base);
     await composer(first, "general").fill("Words from the first tab");
     await composer(second, "general").fill("Words from the second tab");
@@ -58,6 +78,8 @@ test("a send the composer let go of, and the drafts saved, outlast the browser b
     running = await launchProfile(profile);
     const reopened = await running.open();
     await reopened.goto(base);
+    // The app opens the last conversation by itself first.
+    await expect(reopened.getByRole("textbox", { name: /^Message #/ })).toBeVisible();
     await reopened
       .getByRole("navigation")
       .getByRole("button", { name: /^#\s*general\b/ })
@@ -107,10 +129,11 @@ test("unsent words outlast two tabs typing at once, and a tab closed straight af
     expect((await deviceValues(first)).legacy).toEqual({});
 
     const second = await context.newPage();
+    await second.addInitScript(deafToOtherTabs);
     await second.goto(base);
     await expect(composer(second)).toBeVisible();
-    // Typed in both before either is saved: each change is made from the
-    // empty draft, so neither tab's words may be lost to the other's.
+    // Each change is made from the empty draft, so neither tab's words may be
+    // lost to the other's.
     await composer(first).fill("Words from the first tab");
     await composer(second).fill("Words from the second tab");
     const both = /Words from the (first|second) tab\n\nWords from the (first|second) tab/;
@@ -165,6 +188,7 @@ test("database failure keeps saved work private and retries without an empty fal
   await firstChoices.getByRole("radio", { name: /^Nothing about it/ }).click();
   await expect(firstChoices.getByRole("radio", { name: /^Nothing about it/ })).toBeChecked();
   const second = await context.newPage();
+  await second.addInitScript(deafToOtherTabs, "later" as const);
   await second.goto(base);
   const secondChoices = await notifications(second);
   await expect(secondChoices.getByRole("radio", { name: /^Nothing about it/ })).toBeChecked();
@@ -174,6 +198,7 @@ test("database failure keeps saved work private and retries without an empty fal
   await expect(firstChoices.getByRole("radio", { name: /^Nothing about it/ })).toBeChecked();
   await page.keyboard.press("Escape");
   await second.keyboard.press("Escape");
+  await second.evaluate(() => window.dispatchEvent(new Event("go-deaf")));
   await composer(page).fill("First window's saved words");
   await composer(second).fill("Second window's saved words");
   const both =
