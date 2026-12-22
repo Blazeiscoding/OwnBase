@@ -3,6 +3,14 @@ import type { DurableHandlers, DurableOf, DurableStep } from "./eventHandlers.js
 import type { OptimisticWrites } from "./optimisticWrites.js";
 import type { WorkspaceState } from "./workspaceState.js";
 
+type Handler<E> = (
+  event: E,
+  s: WorkspaceState,
+  patch: Partial<WorkspaceState>,
+  seq: number,
+  step: DurableStep,
+) => void;
+
 /**
  * Channels, who is in them, and people, as their events change them. The
  * snapshot a connection begins with already says how they are now, so an
@@ -105,14 +113,6 @@ export function directoryEvents(
  * `repliesRead` after joining a channel at `seq`: its replies until then are
  * not this account's to catch up on, as the server counts them on joining.
  */
-type Handler<E> = (
-  event: E,
-  s: WorkspaceState,
-  patch: Partial<WorkspaceState>,
-  seq: number,
-  step: DurableStep,
-) => void;
-
 export function joined(repliesRead: Record<ID, number>, channelId: ID, seq: number) {
   return { ...repliesRead, [channelId]: seq };
 }

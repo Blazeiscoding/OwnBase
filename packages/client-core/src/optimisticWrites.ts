@@ -97,7 +97,6 @@ interface Entry<V, P> {
   shown: V;
 }
 
-/** Why a write was not sent: its client had been closed. */
 /**
  * The patch that shows what the server now has, unless a write of this
  * device's about it is out or failed: then `writes` keeps showing that.
@@ -111,6 +110,7 @@ export function unlessWriting<P>(
   return writes.heard(key, value) ? undefined : patch;
 }
 
+/** Why a write was not sent: its client had been closed. */
 export const CLOSED = new ApiError(0, "aborted", "The workspace client was closed.");
 
 /**
