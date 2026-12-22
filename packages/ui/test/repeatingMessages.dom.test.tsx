@@ -8,7 +8,7 @@ import type {
   ScheduledMessage,
   User,
 } from "@ownbase/protocol";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { Composer } from "../src/components/Composer.js";
 import { ScheduledPanel } from "../src/components/ScheduledPanel.js";
 import { ClientContext, PlatformContext } from "../src/context.js";
@@ -74,9 +74,9 @@ function workspace() {
     channels: { [design.id]: design },
     status: "online",
   });
-  const schedule = vi
-    .spyOn(client.api, "scheduleMessage")
-    .mockImplementation(async (channelId, body) => ({ scheduled: scheduledFrom(channelId, body) }));
+  const schedule = spyOnEndpoint(client.api, endpoints.scheduleMessage).mockImplementation(
+    async ({ params: { id: channelId }, body }) => ({ scheduled: scheduledFrom(channelId, body) }),
+  );
   return { client, schedule };
 }
 
@@ -126,7 +126,7 @@ describe("Send later's Repeat choice", () => {
     await user.click(within(popover).getByRole("button", { name: /^Schedule for .*2099 at / }));
 
     await waitFor(() => expect(schedule).toHaveBeenCalledOnce());
-    const [, body] = schedule.mock.calls[0]!;
+    const [{ body }] = schedule.mock.calls[0]!;
     expect(body.sendAt).toBe(new Date("2099-01-05T09:00").getTime());
     expect(body.repeat).toEqual({
       every: "weekday",
@@ -187,8 +187,8 @@ describe("/remind", () => {
 
     await user.click(within(check).getByRole("button", { name: "Schedule" }));
     await waitFor(() => expect(schedule).toHaveBeenCalledOnce());
-    const [channelId, body] = schedule.mock.calls[0]!;
-    expect(channelId).toBe(design.id);
+    const [{ params, body }] = schedule.mock.calls[0]!;
+    expect(params.id).toBe(design.id);
     expect(body).toMatchObject({
       text: "Standup notes",
       repeat: { every: "weekday", time: "09:00", timeZone: deviceZone(), until: null },

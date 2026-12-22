@@ -89,10 +89,10 @@ describe("the default for what notifies", () => {
     expect(laptop.state.notifyDefault).toBe("mentions");
     expect(laptop.state.prefs[general]).toMatchObject({ notifyChosen: false });
 
-    expect(await laptop.setNotifyDefault("all")).toBeNull();
+    expect(await laptop.preferences.setNotifyDefault("all")).toBeNull();
     expect(laptop.state.notifyDefault).toBe("all");
     await until(phone, (s) => s.notifyDefault === "all", "the phone hearing of it");
-    await laptop.setNotifyDefault("mentions");
+    await laptop.preferences.setNotifyDefault("mentions");
     await until(phone, (s) => s.notifyDefault === "mentions", "the change back");
   });
 });

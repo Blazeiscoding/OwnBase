@@ -101,10 +101,10 @@ describe("clearing private answers", () => {
   it("dismisses one answer, then the notice of those let go", () => {
     const { client: c, receive } = client();
     for (let i = 1; i <= perConversation + 1; i++) receive(answer("C1", `E${i}`));
-    c.dismissEphemeral("C1", "E2");
+    c.commands.dismissEphemeral("C1", "E2");
     expect(c.state.ephemerals.C1!.map((e) => e.id)).not.toContain("E2");
     expect(c.state.ephemeralsDropped).toEqual({ C1: 1 });
-    c.dismissDroppedEphemerals("C1");
+    c.commands.dismissDroppedEphemerals("C1");
     expect(c.state.ephemeralsDropped).toEqual({});
     expect(c.state.ephemerals.C1).toHaveLength(perConversation - 1);
   });

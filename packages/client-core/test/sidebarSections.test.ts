@@ -71,26 +71,26 @@ describe("sidebar sections on the client", () => {
     const phone = await online();
     expect(laptop.state.sidebarSections).toEqual([]);
 
-    const work = await made(laptop.createSidebarSection("  Work "));
+    const work = await made(laptop.preferences.createSidebarSection("  Work "));
     expect(work).toEqual({ id: expect.any(String), name: "Work" });
     expect(names(laptop.state)).toEqual(["Work"]);
     await until(phone, (s) => names(s).join() === "Work", "the phone to hear it");
     // A device signing in now has it from the start.
     expect(names((await online()).state)).toEqual(["Work"]);
 
-    expect(await laptop.renameSidebarSection(work.id, "Projects")).toBeNull();
+    expect(await laptop.preferences.renameSidebarSection(work.id, "Projects")).toBeNull();
     expect(names(laptop.state)).toEqual(["Projects"]);
     await until(phone, (s) => names(s).join() === "Projects", "the rename");
 
     // A conversation moved in shows there at once, and on the other device.
     const general = Object.values(laptop.state.channels).find((c) => c.name === "general")!;
     // Resolves with a refusal rather than rejecting; what shows meanwhile is checked.
-    void laptop.setChannelPrefs(general.id, { sectionId: work.id, starred: false });
+    void laptop.preferences.setChannelPrefs(general.id, { sectionId: work.id, starred: false });
     expect(laptop.state.prefs[general.id]?.sectionId).toBe(work.id);
     await until(phone, (s) => s.prefs[general.id]?.sectionId === work.id, "the move");
 
     // Deleting the section lets it go, here and there.
-    expect(await laptop.deleteSidebarSection(work.id)).toBeNull();
+    expect(await laptop.preferences.deleteSidebarSection(work.id)).toBeNull();
     expect(laptop.state.sidebarSections).toEqual([]);
     await until(
       phone,

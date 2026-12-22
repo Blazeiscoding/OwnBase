@@ -410,7 +410,7 @@ export function JumpToLatestBar({ channelId, onJump }: { channelId: ID; onJump?:
   function jump() {
     if (busy) return;
     onJump?.();
-    void client.jumpToLatest(channelId);
+    void client.history.jumpToLatest(channelId);
   }
   if (!anchored) return null;
   return (

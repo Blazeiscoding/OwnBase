@@ -350,7 +350,7 @@ export function Sidebar(props: {
         id: "read",
         label: "Mark as read",
         icon: "check",
-        onSelect: () => client.markRead(ch.id, lastSeq(ch.id), { explicit: true }),
+        onSelect: () => client.readMarks.markRead(ch.id, lastSeq(ch.id), { explicit: true }),
       });
     const isStarred = prefs[ch.id]?.starred === true;
     const star = starItem(client, toast, conversation, isStarred);
@@ -490,7 +490,7 @@ export function Sidebar(props: {
     const order = (to: number) => {
       const ids = list.map((s) => s.id).filter((id) => id !== section.id);
       ids.splice(to, 0, section.id);
-      void client.orderSidebarSections(ids).then((error) => {
+      void client.preferences.orderSidebarSections(ids).then((error) => {
         if (error)
           toast({
             message: failureText("Could not move that section. The order did not change.", error),
@@ -541,7 +541,7 @@ export function Sidebar(props: {
         destructive: true,
       });
       if (!sure) return;
-      const error = await client.deleteSidebarSection(section.id);
+      const error = await client.preferences.deleteSidebarSection(section.id);
       if (error) toast({ message: failureText("Could not delete that section.", error) });
     }
   }
@@ -873,10 +873,13 @@ export function Sidebar(props: {
             onClose={() => setNaming(null)}
             onSubmit={async (name) => {
               if (naming.mode === "rename") {
-                const error = await client.renameSidebarSection(naming.section.id, name);
+                const error = await client.preferences.renameSidebarSection(
+                  naming.section.id,
+                  name,
+                );
                 return error && failureText("Could not rename the section.", error);
               }
-              const made = await client.createSidebarSection(name);
+              const made = await client.preferences.createSidebarSection(name);
               if (made instanceof ApiError)
                 return sections.length >= SIDEBAR_SECTIONS_MAX
                   ? `A sidebar keeps at most ${SIDEBAR_SECTIONS_MAX} sections. Delete one to make another.`
@@ -1396,7 +1399,7 @@ function SnoozedNotice({ until }: { until: number }) {
       <span className="min-w-0 flex-1 text-[12px] text-ink-dim">Paused until {resumesAt}</span>
       <button
         onClick={() =>
-          void client.snoozeNotifications(null).then((error) => {
+          void client.preferences.snoozeNotifications(null).then((error) => {
             if (error) toast({ message: failureText("Could not resume notifications.", error) });
           })
         }
@@ -1422,7 +1425,7 @@ function SnoozeControl() {
         label: o.label,
         section: index === 0 ? "Pause notifications" : undefined,
         onSelect: () =>
-          void client.snoozeNotificationsUntil(o.until()).then((error) => {
+          void client.preferences.snoozeNotificationsUntil(o.until()).then((error) => {
             if (error) toast({ message: failureText("Could not pause notifications.", error) });
           }),
       }))}

@@ -3,11 +3,12 @@ import { act, screen, within } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { ApiError, WorkspaceClient } from "@ownbase/client-core";
-import { DEFAULT_CHANNEL_PREFS, type Channel, type User } from "@ownbase/protocol";
+import { endpoints, DEFAULT_CHANNEL_PREFS, type Channel, type User } from "@ownbase/protocol";
 import { ClientContext } from "../src/context.js";
 import { ChannelDetailsDialog } from "../src/components/ChannelDetailsDialog.js";
 import { ToastProvider } from "../src/components/Toast.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Channel details: each change that cannot be undone by a click asks first,
@@ -192,10 +193,9 @@ describe("channel details", () => {
 describe("notification settings", () => {
   it("says when a level was not saved, shows what the workspace has, and tries again", async () => {
     const { client, dialog, user } = details();
-    const save = vi
-      .spyOn(client.api, "setChannelPrefs")
+    const save = spyOnEndpoint(client.api, endpoints.setChannelPrefs)
       .mockRejectedValueOnce(new Error("offline"))
-      .mockImplementation(async (_id, body) => ({
+      .mockImplementation(async ({ body }) => ({
         prefs: { ...DEFAULT_CHANNEL_PREFS, notifyChosen: true, ...body },
       }));
     await user.click(dialog.getByRole("tab", { name: "Notifications" }));
@@ -207,9 +207,12 @@ describe("notification settings", () => {
     expect(nothing).not.toBeChecked();
 
     await user.click(within(alert).getByRole("button", { name: "Try again" }));
-    expect(save).toHaveBeenLastCalledWith("C_DESIGN", {
-      notifyLevel: "nothing",
-      notifyChosen: true,
+    expect(save).toHaveBeenLastCalledWith({
+      params: { id: "C_DESIGN" },
+      body: {
+        notifyLevel: "nothing",
+        notifyChosen: true,
+      },
     });
     await vi.waitFor(() => expect(dialog.queryByRole("alert")).toBeNull());
     expect(nothing).toBeChecked();
@@ -234,9 +237,11 @@ describe("the account's default, in a channel's notifications (v53)", () => {
         },
       }),
     );
-    const save = vi.spyOn(client.api, "setChannelPrefs").mockImplementation(async (_id, body) => ({
-      prefs: { ...DEFAULT_CHANNEL_PREFS, notifyChosen: true, ...body },
-    }));
+    const save = spyOnEndpoint(client.api, endpoints.setChannelPrefs).mockImplementation(
+      async ({ body }) => ({
+        prefs: { ...DEFAULT_CHANNEL_PREFS, notifyChosen: true, ...body },
+      }),
+    );
     await user.click(dialog.getByRole("tab", { name: "Notifications" }));
     const radios = dialog.getAllByRole("radio").map((r) => r.closest("label")!.textContent);
     expect(radios[0]).toMatch(/^Use my defaultNow: every message\./);
@@ -245,13 +250,19 @@ describe("the account's default, in a channel's notifications (v53)", () => {
     expect(dialog.getByRole("radio", { name: /Direct messages and mentions/ })).not.toBeChecked();
 
     await user.click(dialog.getByRole("radio", { name: /^Nothing/ }));
-    expect(save).toHaveBeenLastCalledWith("C_DESIGN", {
-      notifyLevel: "nothing",
-      notifyChosen: true,
+    expect(save).toHaveBeenLastCalledWith({
+      params: { id: "C_DESIGN" },
+      body: {
+        notifyLevel: "nothing",
+        notifyChosen: true,
+      },
     });
     await vi.waitFor(() => expect(dialog.getByRole("radio", { name: /^Nothing/ })).toBeChecked());
     await user.click(dialog.getByRole("radio", { name: /Use my default/ }));
-    expect(save).toHaveBeenLastCalledWith("C_DESIGN", { notifyChosen: false });
+    expect(save).toHaveBeenLastCalledWith({
+      params: { id: "C_DESIGN" },
+      body: { notifyChosen: false },
+    });
     await vi.waitFor(() =>
       expect(dialog.getByRole("radio", { name: /Use my default/ })).toBeChecked(),
     );

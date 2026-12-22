@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ApiError, WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, FileMeta, ForwardReference, Message, User } from "@ownbase/protocol";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { MessageEditor } from "../src/components/MessageEditor.js";
@@ -10,6 +11,7 @@ import { ConfirmProvider } from "../src/components/Confirm.js";
 import { ToastProvider } from "../src/components/Toast.js";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import type { Platform } from "../src/platform.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 const platform: Platform = {
   kind: "web",
@@ -68,9 +70,9 @@ const kept = (client: WorkspaceClient) => {
 function renderEditor(message = original) {
   const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
   client.store.setState({ self: sam, users: { [sam.id]: sam }, status: "online" });
-  const edit = vi
-    .spyOn(client.api, "editMessage")
-    .mockImplementation(async (_id, text) => ({ message: { ...message, text } }));
+  const edit = spyOnEndpoint(client.api, endpoints.editMessage).mockImplementation(
+    async ({ body: { text } }) => ({ message: { ...message, text } }),
+  );
   const onClose = vi.fn();
   const view = render(
     <PlatformContext.Provider value={platform}>
@@ -101,7 +103,10 @@ describe("editing a message", () => {
     expect(kept(client)).toEqual({ text: "  Ship it on Monday  ", base: "Ship it on Friday" });
     await user.keyboard("{Enter}");
     // Saved over the words it started from, and only over those.
-    expect(edit).toHaveBeenCalledWith("M1", "Ship it on Monday", "Ship it on Friday");
+    expect(edit).toHaveBeenCalledWith({
+      params: { id: "M1" },
+      body: { text: "Ship it on Monday", expectedText: "Ship it on Friday" },
+    });
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     expect(client.state.drafts).not.toHaveProperty([draftKey]);
   });
@@ -227,7 +232,10 @@ describe("an edit the server refuses because the message changed first", () => {
       "This message changed while you were editing.",
     );
     await user.click(screen.getByRole("button", { name: "Save my version" }));
-    expect(edit).toHaveBeenLastCalledWith("M1", "Ship it on Friday (mine)", "Ship it on Thursday");
+    expect(edit).toHaveBeenLastCalledWith({
+      params: { id: "M1" },
+      body: { text: "Ship it on Friday (mine)", expectedText: "Ship it on Thursday" },
+    });
   });
 
   it("is not a conflict when the change is this edit, saved though its answer was lost", async () => {
@@ -251,9 +259,9 @@ describe("an edit picked up after a restart", () => {
     const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
     client.store.setState({ self: sam, users: { [sam.id]: sam }, status: "online" });
     client.setDraft(draftKey, value);
-    const edit = vi
-      .spyOn(client.api, "editMessage")
-      .mockImplementation(async (_id, text) => ({ message: { ...message, text } }));
+    const edit = spyOnEndpoint(client.api, endpoints.editMessage).mockImplementation(
+      async ({ body: { text } }) => ({ message: { ...message, text } }),
+    );
     render(
       <PlatformContext.Provider value={platform}>
         <ClientContext.Provider value={client}>

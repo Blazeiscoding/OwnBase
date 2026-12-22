@@ -1,3 +1,4 @@
+import { endpoints } from "@ownbase/protocol";
 import type { ID, RepeatRule, ScheduleMessageBody, ScheduledMessage } from "@ownbase/protocol";
 import { failureOf, fileRefusal } from "./answers.js";
 import {
@@ -181,9 +182,12 @@ export class ScheduledSends {
     message: { text: string; sendAt: number; repeat: RepeatRule },
   ): Promise<{ ok: true; scheduled: ScheduledMessage } | { ok: false; reason: string }> {
     try {
-      const { scheduled } = await this.client.api.scheduleMessage(channelId, {
-        nonce: newNonce(),
-        ...message,
+      const { scheduled } = await this.client.api.call(endpoints.scheduleMessage, {
+        params: { id: channelId },
+        body: {
+          nonce: newNonce(),
+          ...message,
+        },
       });
       return { ok: true, scheduled };
     } catch (error) {
@@ -216,7 +220,10 @@ export class ScheduledSends {
     body: ScheduleMessageBody,
   ): Promise<(ScheduleAnswer & { ok: true }) | { ok: false; error: ApiError }> {
     try {
-      const { scheduled } = await this.client.api.scheduleMessage(channelId, body);
+      const { scheduled } = await this.client.api.call(endpoints.scheduleMessage, {
+        params: { id: channelId },
+        body,
+      });
       // Kept until here, so a request whose answer is lost can be asked again.
       await writeWorkspaceStorage(this.host, key, null);
       return { ok: true, scheduled, request: body };

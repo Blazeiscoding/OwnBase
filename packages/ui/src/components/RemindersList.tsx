@@ -56,7 +56,7 @@ export function RemindersList({ onJump }: { onJump: (channelId: ID, messageId: I
   function change(item: ReminderItem, at: Date) {
     setChanging(null);
     const when = at.getTime();
-    void client.setReminder(item.message.id, when).then((error) =>
+    void client.messages.setReminder(item.message.id, when).then((error) =>
       toast(
         !error
           ? { message: `Reminder set for ${formatReminderTime(when)}.`, kind: "success" }
@@ -68,7 +68,7 @@ export function RemindersList({ onJump }: { onJump: (channelId: ID, messageId: I
     );
   }
   function finish(item: ReminderItem) {
-    void client.cancelReminder(item.message.id).then((error) => {
+    void client.messages.cancelReminder(item.message.id).then((error) => {
       if (error)
         toast({
           message: failureText("Could not remove that reminder.", error),

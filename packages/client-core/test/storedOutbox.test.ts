@@ -13,7 +13,8 @@ import {
   outboxRevision,
   type StoredOutboxEntry,
 } from "../src/outbox.js";
-import { SEND_RETRY_WINDOW_MS } from "@ownbase/protocol";
+import { endpoints, SEND_RETRY_WINDOW_MS } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * The outbox every window on one account writes. Each writes only its own
@@ -172,8 +173,8 @@ describe("an outbox put back after a restart", () => {
   it("sends each conversation's in the order written, one at a time", async () => {
     const client = signedIn();
     const answers: { text: string; answer: () => void }[] = [];
-    vi.spyOn(client.api, "sendMessage").mockImplementation(
-      (_channelId, body) =>
+    spyOnEndpoint(client.api, endpoints.sendMessage).mockImplementation(
+      ({ body }) =>
         new Promise((resolve) => {
           answers.push({ text: body.text, answer: () => resolve({ message: {} as never }) });
         }),
@@ -207,7 +208,7 @@ describe("a refusal another window was given", () => {
   it("stops this window's send and waits for Retry, whatever this window then hears", async () => {
     const client = signedIn();
     let fail = () => {};
-    const sendMessage = vi.spyOn(client.api, "sendMessage").mockImplementation(
+    const sendMessage = spyOnEndpoint(client.api, endpoints.sendMessage).mockImplementation(
       () =>
         new Promise((_resolve, reject) => {
           fail = () => reject(new TypeError("Failed to fetch"));
@@ -244,7 +245,7 @@ describe("a refusal another window was given", () => {
           uploaded = () => resolve({ file: { id: "F1" } as never });
         }),
     );
-    const sendMessage = vi.spyOn(client.api, "sendMessage");
+    const sendMessage = spyOnEndpoint(client.api, endpoints.sendMessage);
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:preview");
     client.send("C1", "with a file", { files: [new File(["x"], "x.txt", { type: "text/plain" })] });
     const nonce = client.state.pending[0]!.nonce;

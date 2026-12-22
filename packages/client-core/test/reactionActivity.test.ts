@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { endpoints } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, WorkspaceClient, unreadEverywhere } from "../src/index.js";
 
@@ -44,7 +45,10 @@ afterEach(async () => {
 async function myMessage(text: string) {
   const { channel } = await owner.createChannel({ type: "public", name: "design" });
   await mine.joinChannel(channel.id);
-  const { message } = await mine.sendMessage(channel.id, { text });
+  const { message } = await mine.call(endpoints.sendMessage, {
+    params: { id: channel.id },
+    body: { text },
+  });
   return message;
 }
 
@@ -54,7 +58,7 @@ describe("reactions to my messages", () => {
     expect(client.state.reactionActivity.unseen).toBe(0);
     expect(unreadEverywhere(client.state).reactions).toBe(0);
 
-    await owner.addReaction(message.id, "🎉");
+    await owner.call(endpoints.addReaction, { params: { id: message.id, emoji: "🎉" } });
     await expect.poll(() => client.state.reactionActivity.unseen).toBe(1);
     await expect.poll(() => other.state.reactionActivity.unseen).toBe(1);
     expect(unreadEverywhere(client.state).reactions).toBe(1);
@@ -71,11 +75,11 @@ describe("reactions to my messages", () => {
     const close = list.open();
     try {
       await expect.poll(() => list.current.items).toEqual([]);
-      await owner.addReaction(message.id, "🎉");
+      await owner.call(endpoints.addReaction, { params: { id: message.id, emoji: "🎉" } });
       await expect
         .poll(() => list.current.items?.map((row) => [row.id, row.emoji, row.count]))
         .toEqual([[`${message.id}:🎉`, "🎉", 1]]);
-      await owner.removeReaction(message.id, "🎉");
+      await owner.call(endpoints.removeReaction, { params: { id: message.id, emoji: "🎉" } });
       await expect.poll(() => list.current.items).toEqual([]);
     } finally {
       close();

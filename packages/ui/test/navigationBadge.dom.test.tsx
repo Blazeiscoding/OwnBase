@@ -68,7 +68,7 @@ function workspace() {
     status: "online",
   });
   writeRoute(client.baseUrl, { channelId: general.id, threadRootId: null }, "replace");
-  vi.spyOn(client, "loadTimeline").mockResolvedValue();
+  vi.spyOn(client.history, "loadTimeline").mockResolvedValue();
   const platform: Platform = {
     kind: "web",
     storage: { get: async () => null, set: async () => {} },

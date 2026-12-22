@@ -3,6 +3,7 @@ import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
 import { readStoredDrafts } from "@ownbase/client-core/drafts";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, User } from "@ownbase/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Composer } from "../src/components/Composer.js";
@@ -10,6 +11,7 @@ import { DraftPersistence } from "../src/components/DraftPersistence.js";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import { type Platform } from "../src/platform.js";
 import { sharedDevice } from "./sharedDevice.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Drafts in several windows open on one account (RECHECK-04). Each window
@@ -55,7 +57,7 @@ function signedIn() {
     channels: { [design.id]: design, [launch.id]: launch },
     status: "online",
   });
-  vi.spyOn(client.api, "sendMessage").mockImplementation(() => new Promise(() => {}));
+  spyOnEndpoint(client.api, endpoints.sendMessage).mockImplementation(() => new Promise(() => {}));
   return client;
 }
 

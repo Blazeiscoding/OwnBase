@@ -193,12 +193,12 @@ export function useTimelineScroll({
       const container = scroller.current;
       const anchor = kind === "older" && container ? topAnchor(container) : null;
       if (kind === "newer") {
-        void client.loadNewer(channelId);
+        void client.history.loadNewer(channelId);
         return;
       }
       const ticket = {};
       if (kind === "initial") opening.ticket = ticket;
-      const load = client.loadTimeline(channelId, {
+      const load = client.history.loadTimeline(channelId, {
         older: kind === "older",
         // More missed than one page holds opens at the first of them, not the newest.
         unreadAfter: kind === "initial" && !scroll.place ? readBoundary.current.seq : undefined,
@@ -445,7 +445,7 @@ export function useTimelineScroll({
       document.visibilityState !== "visible"
     )
       return;
-    client.readLoadedTail(channelId);
+    client.readMarks.readLoadedTail(channelId);
   }, [readActive, client, channelId, scroll]);
 
   // Do not acknowledge a newer socket watermark until its history is on screen.

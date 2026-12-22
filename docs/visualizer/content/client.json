@@ -29,7 +29,7 @@
       "plain": "Turns each thing you do, like signing in, searching or uploading a file, into a request to the server and reads its answer.",
       "summary": "Api: call for any REST endpoint in the endpoint table, and methods for the calls that do more than send it.",
       "details": [
-        "call(endpoint, input) sends any entry of endpoints through the Transport, typed by the table, so no path, response shape or timeout is written here. Parts of the client call it directly rather than through a method of their own per endpoint; since code-health item 2 (December 2026) AdminActions, AppActions, AccountActions and Lists do, and the one-line methods they used are gone. serverInfo stays, for the join screen, which asks a server before there is a client. The methods left are older one-line ones still to go the same way, and those that do more: tickets, uploads, extension routes, sign-in.",
+        "call(endpoint, input) sends any entry of endpoints through the Transport, typed by the table, so no path, response shape or timeout is written here. Parts of the client call it directly rather than through a method of their own per endpoint; since code-health item 2 (December 2026) AdminActions, AppActions, AccountActions, Lists, WorkspaceSettings, Preferences, Modals and Commands do, and the one-line methods they used are gone. serverInfo stays, for the join screen, which asks a server before there is a client. The methods left are older one-line ones still to go the same way, and those that do more: tickets, uploads, extension routes, sign-in.",
         "Routes an extension offers (sign-in with another service, settings panels) are called at the path the server gave, checked by serverPath, with the shape extensionRoutes declares.",
         "downloadUrl and workspaceCopyUrl ask for a one-time ticket and build the address with it, so a native download carries no session token; nothing is asked of /api/server-info first.",
         "uploadFile sends a form through the transport's upload, which reports progress; postToWebhook posts to a webhook's own URL without the session, as any other tool would (UX-63).",
@@ -65,11 +65,11 @@
       "plain": "The heart of the app engine, which keeps you connected to one workspace, holds the app's copy of it and sends your messages.",
       "summary": "Coordinates one live workspace connection, applies what the server says to the local state the UI renders, and hands each kind of work to a part it owns.",
       "details": [
-        "Since G12 the client keeps the socket, the ready snapshot, the event and ephemeral reducers, typing, drafts and profile changes itself, and owns ten parts it hands the rest to: workspaceState.ts (the store's shape), commands.ts, modals.ts, calls.ts, workspaceSettings.ts, preferences.ts, messageActions.ts, readMarks.ts, sender.ts and historyLoader.ts. Each part gets the api, the store and what else it needs passed in; none is public. The UI still calls only WorkspaceClient, whose methods for those parts are one-line calls into them, so its public face did not change.",
+        "Since G12 the client keeps the socket, the ready snapshot, typing, drafts and profile changes itself, and owns ten parts it hands the rest to: workspaceState.ts (the store's shape), commands.ts, modals.ts, calls.ts, workspaceSettings.ts, preferences.ts, messageActions.ts, readMarks.ts, sender.ts and historyLoader.ts. Each part gets the api, the store and what else it needs passed in. Since code-health item 2 the UI calls a part itself, as client.messages, client.readMarks, client.history, client.settings, client.preferences, client.modals and client.commands beside client.admin, client.apps, client.account and client.lists, so an action is written once rather than again as a one-line method here. The sender and the calls are still private, reached through the client's own methods.",
         "A huddle goes on through a dropped socket: holdHuddle keeps the session (its media does not pass through the socket) and only a refusal that will not stop ends it. On the next ready snapshot resumeHuddle asks to go on with huddle.join: if the snapshot still lists this device in the room, every peer connection stays; if not, it closes its peers and dials again once let in. A refused rejoin, or huddle.moved from the server, ends the call and sets huddleEnded with the reason, which useHuddleEndedNotice shows once.",
         "WorkspaceClient combines Api, FileCache and a Zustand store. The store holds authenticated identity, users, channels, memberships, read cursors, loaded history, drafts, pending sends, app replies, forms and huddle state.",
         "The WebSocket hello includes the session token, protocol version and last observed event sequence. Ready snapshots and replay events rebuild the replica; reconnect delay grows up to 30 seconds, and each wait is a random part of it so clients do not all return at once. Authentication, forced-password and protocol refusals stop ordinary reconnect loops.",
-        "Server messages are handled by exhaustive switches. An error while applying an event is a fault in this client: it is reported, and the connection starts over from a whole snapshot rather than asking for what it missed, which would replay the same event and fail again in a loop (U3).",
+        "Events from the server go through one table per kind, durable and ephemeral, merged in the constructor from each part's own handlers (eventHandlers.ts, messageEvents.ts, directoryEvents.ts and the ephemeral maps of calls.ts, workspaceSettings.ts, preferences.ts, readMarks.ts, messageActions.ts, commands.ts and modals.ts), as the server's event registry is split by feature. The table's type asks for every kind, so an event without a handler does not compile. ownEphemeral keeps the few that change what the client holds itself: friends, blocks, keywords, reminders, presence, typing, reactions seen and channel access. applyReady takes the snapshot's settings, preferences and calls from those parts' fromSnapshot. An error while applying an event is a fault in this client: it is reported, and the connection starts over from a whole snapshot rather than asking for what it missed, which would replay the same event and fail again in a loop (U3).",
         "onIncomingMessage, onMessageDeleted and onReminderDue run through tellApp, which reports a hook's failure to the console and lets the event apply. Before, a hook that threw (Android's Chrome throws from a page's new Notification) stopped the event and was taken for a bad message from the server, which closed the socket, so every message that should have notified cost a reconnect.",
         "History requests carry identity and snapshot watermarks so late HTTP pages can be reconciled with socket events. Identical loads share work; superseded, revoked or evicted history requests are aborted. A timeline holds at most 300 messages and inactive history is bounded by a 20-entry cache limit. loadTimeline({ unreadAfter }) asks GET /messages/since/:seq, in the same request ticket, when the whole newest page is unread and older ones exist, and keeps the newest page from a server without it (X3).",
         "send creates a random request nonce and an optimistic PendingMessage, uploads files, posts the message and reconciles the response or socket echo by nonce. The outbox accepts up to 50 waiting sends per account. A known server refusal waits for deliberate Retry; an uncertain outcome can retry the same nonce.",
@@ -120,7 +120,7 @@
     {
       "path": "packages/client-core/src/commands.ts",
       "plain": "Runs slash commands and keeps the private answers they give, only on this screen.",
-      "summary": "Commands loads the / hint list, runs a server command and keeps private answers within limits.",
+      "summary": "Commands (client.commands) loads the / hint list, runs a server command and keeps private answers within limits.",
       "details": [
         "runCommand posts the command; anything it says comes back over the socket as an ephemeral. A command that fails outright adds a local note in plain words.",
         "keepEphemeral keeps at most 20 answers per conversation, 100 and about 400,000 characters across the workspace, cuts one answer past 40,000 characters, and counts what it lets go so the conversation can say so (REV-04).",
@@ -131,7 +131,7 @@
     {
       "path": "packages/client-core/src/modals.ts",
       "plain": "Keeps the forms an app opens for you, one on top of another, and sends or closes them.",
-      "summary": "Modals holds the form stack an app opened and submits or dismisses it.",
+      "summary": "Modals (client.modals) holds the form stack an app opened and submits or dismisses it.",
       "details": [
         "The server says what is open, bottom first; forgetModals takes closed forms off and shows the one left on top.",
         "dismissModal and dismissAllModals tell the server so the person's other devices follow; the app is told nothing, as in Slack.",
@@ -154,7 +154,7 @@
     {
       "path": "packages/client-core/src/workspaceSettings.ts",
       "plain": "Changes what the workspace keeps for everyone in it, such as its name, icon, custom emoji and user groups.",
-      "summary": "WorkspaceSettings changes workspace-wide settings and keeps the store's copy as the server answers.",
+      "summary": "WorkspaceSettings (client.settings) changes workspace-wide settings and keeps the store's copy as the server answers.",
       "details": [
         "renameWorkspace, setAccessPolicy, setLinkPreviews, setWorkspaceIcon, removeWorkspaceIcon and setEmojiAdding show what the server kept as soon as it answers, rather than when the event arrives.",
         "Custom emoji (J12) and user groups (J13) are kept by name and by id; keepEmoji and forgetEmoji, keepGroup and forgetGroup are also what their events call, and forgetEmoji leaves a name that already belongs to a newer emoji."
@@ -162,9 +162,42 @@
       "concepts": ["workspace settings", "custom emoji", "user groups", "G12"]
     },
     {
+      "path": "packages/client-core/src/eventHandlers.ts",
+      "plain": "Describes how the app engine hands each kind of news from the server to the part that deals with it.",
+      "summary": "The client's event tables: a handler per durable and per ephemeral event kind, each table checked to cover every kind, and the lookup of the one for an event.",
+      "details": [
+        "An ephemeral handler gets the event and the state as it was, and may return a patch, which the client applies for it; one that must do something after the state changes sets it itself.",
+        "A durable handler gets the event, the state, the patch it adds to and the event's seq, plus a DurableStep: whether the event is already in the snapshot this connection began with, changed(channelId) to mark a conversation's content changed, and heard(tell) to run something once the patch is applied. The state, patch and seq are passed on their own rather than in DurableStep, which keeps the handlers small in the entry bundle.",
+        "AllDurableHandlers and AllEphemeralHandlers ask for every kind in the protocol, so a new event without a handler does not compile.",
+        "handlerTable turns the merged handlers into a Map, and handlerFor looks an event's kind up there, so a kind named like something every object has, such as toString, is unknown and throws like any other."
+      ],
+      "concepts": ["event handlers", "code health"]
+    },
+    {
+      "path": "packages/client-core/src/messageEvents.ts",
+      "plain": "Handles news about messages: new ones, edits, deletions, reactions, pins and history taken away.",
+      "summary": "Durable handlers for message.created, message.updated, message.deleted, history.removed, reactions and pins, besides what the message cache applies to every message event.",
+      "details": [
+        "message.created runs the client's arrived step (badges, Activity, mentions) and tells the app of a message from someone else, live only when it came after this connection began.",
+        "message.updated marks the conversation's content changed unless only previews or votes changed (E2, E6), and settles a vote made here once the server's choices match.",
+        "history.removed drops the files, follows, saves, reminders and loaded threads that went with it; message.deleted drops its files and poll choices and tells the app. Reactions and pins of this account's tell OptimisticWrites what the server now has, once the patch is applied."
+      ],
+      "concepts": ["event handlers", "messages", "optimistic writes", "code health"]
+    },
+    {
+      "path": "packages/client-core/src/directoryEvents.ts",
+      "plain": "Handles news about channels, who is in them, and people.",
+      "summary": "Durable handlers for channel.created, channel.updated, member.joined, member.left, user.joined and user.updated, skipped for events the connection's snapshot already holds.",
+      "details": [
+        "Joining a channel starts with its replies read up to then, as the server counts them (joined); leaving drops the read cursor, notification choices and any choice still being saved for it.",
+        "memberChanges records the seq of each join or leave so views that list a channel's members ask again (UX-23); a user.updated for this account replaces self and tells OptimisticWrites the server's do-not-disturb."
+      ],
+      "concepts": ["event handlers", "channels", "members", "code health"]
+    },
+    {
       "path": "packages/client-core/src/preferences.ts",
       "plain": "Saves this account's own choices: its sidebar sections and what notifies it.",
-      "summary": "Preferences holds sidebar sections, per-conversation notification choices, snoozing and the notify default.",
+      "summary": "Preferences (client.preferences) holds sidebar sections, per-conversation notification choices, snoozing and the notify default.",
       "details": [
         "Each choice shows at once and is saved through OptimisticWrites. A refused notification choice is kept in prefsWrites to try again, unless a later choice already replaced it.",
         "orderSidebarSections shows the new order at once; a refusal shows the list the server last told this device (E8).",
@@ -175,7 +208,7 @@
     {
       "path": "packages/client-core/src/messageActions.ts",
       "plain": "Does what you do to a message, such as reacting, voting, pinning, saving it or setting a reminder, and shows it at once.",
-      "summary": "MessageActions holds reactions, votes, pins, saves, reminders and taking a link preview off.",
+      "summary": "MessageActions (client.messages) holds reactions, votes, pins, saves, reminders and taking a link preview off.",
       "details": [
         "toggleReaction, vote, togglePin, toggleSaved and removeLinkPreview go through OptimisticWrites: shown at once, put back and answered with the server's refusal when it refuses.",
         "pollPicks holds choices made here that the server has not been heard to have; settlePollPick lets one go once the server's choices match (E6).",
@@ -186,11 +219,11 @@
     {
       "path": "packages/client-core/src/readMarks.ts",
       "plain": "Remembers how far you have read each conversation and thread, and tells the server, even after a dropped connection.",
-      "summary": "ReadMarks holds read cursors, marks unread, thread follows and reading removal notes.",
+      "summary": "ReadMarks (client.readMarks) holds read cursors, marks unread, thread follows and reading removal notes.",
       "details": [
         "markRead raises the cursor at once and sends the largest pending cursor per conversation, retrying every five seconds and on reconnect. A conversation marked unread is held so looking at it does not read it again; leaving it lifts the hold.",
         "A thread's cursor lives in its follow record, so follow, mute, mark unread and read share one write per thread, sent in the order chosen (Q09). A failed mark unread rolls back only while it is still the latest for its conversation (Q10).",
-        "channelRead and channelUnread are what the client's channel.read and channel.unread cases run; readyCursor keeps a read still on its way over an older snapshot."
+        "ephemeral holds its handlers for channel.read, channel.unread, thread.follow and channel.removals.read; readyCursor keeps a read still on its way over an older snapshot."
       ],
       "concepts": ["read cursors", "thread follows", "Q09", "Q10", "G12"]
     },
@@ -208,7 +241,7 @@
     {
       "path": "packages/client-core/src/historyLoader.ts",
       "plain": "Loads older and newer messages of conversations and threads as you scroll, and lets go of the ones you have not looked at lately.",
-      "summary": "HistoryLoader loads timeline and thread pages, replays events onto them and evicts the least recently seen.",
+      "summary": "HistoryLoader (client.history) loads timeline and thread pages, replays events onto them and evicts the least recently seen.",
       "details": [
         "Each conversation accepts only its newest requested window; the one it replaces stops its transfer (REV-05). Identical requests share one load.",
         "Events that arrive while a page is out are held (at most 2,000) and replayed onto it; too many fail the page so it can be asked again.",
@@ -564,7 +597,7 @@
       "details": [
         "serverPollChoices reads what the server has as this account's choices: from each option's voterIds, or for an anonymous poll from the choices it told this account alone.",
         "shownPoll lays a pick still on its way over the server's poll, moving that account's vote between options, its face and the count of voters, and says what is chosen. Once the server's poll has the pick, the two agree and nothing moves.",
-        "pollChoicesKey writes a set of choices as one comparable value, which is what WorkspaceClient.vote sends through choose and compares echoes with."
+        "pollChoicesKey writes a set of choices as one comparable value, which is what client.messages.vote sends through choose and compares echoes with."
       ],
       "concepts": ["polls", "optimistic state", "anonymity"]
     },
@@ -1345,7 +1378,7 @@
       "plain": "The names of the three notification levels, shared by the account's default in Settings and a conversation's own choice in its details.",
       "summary": "NOTIFY_LEVELS and notifyLevelLabel (v53).",
       "details": [
-        "NOTIFY_LEVELS words Every message, Direct messages and mentions, and Nothing. Account settings > Notifications offers them as Notify me about (client.setNotifyDefault); a channel's details add Use my default above them, chosen while ChannelPrefs.notifyChosen is false.",
+        "NOTIFY_LEVELS words Every message, Direct messages and mentions, and Nothing. Account settings > Notifications offers them as Notify me about (client.preferences.setNotifyDefault); a channel's details add Use my default above them, chosen while ChannelPrefs.notifyChosen is false.",
         "Which one counts for a message is effectiveNotifyLevel in the protocol: a conversation's own level once chosen, else the account's default, else mentions on a server without one."
       ],
       "concepts": ["notifications", "v53"]
@@ -1942,7 +1975,7 @@
       "summary": "Builds Star/Unstar and Mute/Unmute menu items over a conversation's preferences, and reports a refusal with Try again.",
       "details": [
         "starItem and muteItem name a choice by what it does now: Star channel, Unstar conversation, Mute channel, Unmute conversation. The sidebar row's More menu and the conversation's ⋯ menu share them.",
-        "Both save through WorkspaceClient.setChannelPrefs, so the choice shows at once, reaches the server in order with any other choice for that conversation, and reaches the account's other devices as a prefs event. saved waits until nothing for that conversation is being saved and says whether this choice was refused.",
+        "Both save through client.preferences.setChannelPrefs, so the choice shows at once, reaches the server in order with any other choice for that conversation, and reaches the account's other devices as a prefs event. saved waits until nothing for that conversation is being saved and says whether this choice was refused.",
         "A refusal puts back what the workspace has and shows a notice with Try again, since the row that made the choice may have moved by then. Star is offered only for a conversation this account is in, on a server that keeps stars (WorkspaceState.stars), because an older one would drop it without saying so.",
         "moveConversation puts a conversation in a section, or back with null, unstarring it; moveItems builds a menu's Move to group (E8)."
       ],
@@ -2411,7 +2444,7 @@
         "Pins are channel-specific, Saved spans readable conversations, and Threads represents followed conversations with unread counts and opens the thread rather than a single message. Saved refreshes on the saved set, Threads on follow state including each thread's lastSeq, so a new reply shows at once.",
         "Since Q08 PinsPanel also passes its channel's changedContent marker in refreshKey, so a pin, edit or deletion outside the loaded timeline is seen.",
         "keep hides a row this device already knows no longer belongs, before the list is read again. remove gives each row one action that takes it out, shown on hover or focus and always where there is no hover, as Activity's and Drafts' are. Focus then goes to the next row's Open button, or the heading when none is left, and the row drops the second click of a double-click (dropRepeatClick), since the next row's button slides up under the pointer. SavedPanel uses both: Remove from Saved unsaves at once with an Undo notice, and a refusal puts the row back with Try again.",
-        "PinsPanel uses them too: Unpin from channel (not for guests) goes through client.togglePin with Undo, and a refusal puts the row back.",
+        "PinsPanel uses them too: Unpin from channel (not for guests) goes through client.messages.togglePin with Undo, and a refusal puts the row back.",
         "ThreadsPanel's rows say \"3 replies\" (jumpLabel) and, through itemFooter, the thread's newest reply from FollowedThread.latestReply: who, when and its first two lines."
       ],
       "concepts": [
@@ -2863,7 +2896,7 @@
       "details": [
         "Each card names the site, links the title to the page (only an http or https address becomes a link, opened in a new tab without a referrer), and shows up to three lines of description.",
         "The picture comes from the server through FileCache under previewImageKey, never from the site. One at least 400 pixels wide and wider than 1.3 to 1 sits under the words in a box of its own proportions, so nothing jumps while it loads; a smaller one is a 72 pixel square beside them. A picture that cannot be loaded leaves nothing.",
-        "The sender sees Remove on each card, which calls WorkspaceClient.removeLinkPreview and says so in a toast if the server refuses."
+        "The sender sees Remove on each card, which calls client.messages.removeLinkPreview and says so in a toast if the server refuses."
       ],
       "concepts": ["link previews", "server-fetched images", "stable layout"]
     },
@@ -3231,12 +3264,12 @@
       "details": [
         "Drawn in the same SettingsWindow as Account settings, its sections (General, Who can join) on the left as tabs and the open one on the right. It loads on first use, so it adds nothing to the entry chunk.",
         "General has the workspace's name in a TextField with Save. Save is never disabled: sent empty or with a tab or line break, the field says what is wrong and takes the cursor; a server refusal lands under the field too. While nothing is typed, a rename made elsewhere replaces what the field shows. Once something is typed, a rename made elsewhere stops the next Save: the field names who renamed it (workspaceRenamedBy) and to what, and Save again keeps this name.",
-        "Who can join is a radio group of the three policies, each with a plain explanation, saved the moment one is chosen through WorkspaceClient.setAccessPolicy. The title row says \"Saved\" for two seconds through savedNote. A failed change shows what the server has and says why.",
+        "Who can join is a radio group of the three policies, each with a plain explanation, saved the moment one is chosen through client.settings.setAccessPolicy. The title row says \"Saved\" for two seconds through savedNote. A failed change shows what the server has and says why.",
         "While guests are allowed a line says that choosing either other rule signs every guest out. When guests have joined, leaving guest_allowed asks first with useConfirm, since signed-out guests have to join again.",
         "When this desktop app hosts the workspace on screen (hostedHere), Who can join says that Open to all in Manage hosting chooses who can join for the public link, and that Manage hosting shows and changes the same setting while the link is open.",
         "On a server without ReadySnapshot.workspaceSettings it shows the name, offers neither control, and says the workspace is changed where it is hosted.",
-        "General starts with the workspace icon (UX-60): the current icon or its square, Upload icon, which opens a hidden file input from the keyboard or a touch, and Remove, which asks nothing since uploading again puts it back. A chosen picture goes through prepareIcon and WorkspaceClient.setWorkspaceIcon at once, says Saved, and a refusal is said under the buttons, described by Upload icon, which takes focus. Neither button is ever disabled; aria-disabled marks one while its request runs. A server without ReadySnapshot.workspaceIcon gets no icon part.",
-        "General ends with Link previews (E2): one checkbox, saved the moment it changes through WorkspaceClient.setLinkPreviews, with a plain note that the server reads pages so no device contacts the site, that private addresses are never read, and that turning it off keeps previews already shown. A server without previews leaves it out.",
+        "General starts with the workspace icon (UX-60): the current icon or its square, Upload icon, which opens a hidden file input from the keyboard or a touch, and Remove, which asks nothing since uploading again puts it back. A chosen picture goes through prepareIcon and client.settings.setWorkspaceIcon at once, says Saved, and a refusal is said under the buttons, described by Upload icon, which takes focus. Neither button is ever disabled; aria-disabled marks one while its request runs. A server without ReadySnapshot.workspaceIcon gets no icon part.",
+        "General ends with Link previews (E2): one checkbox, saved the moment it changes through client.settings.setLinkPreviews, with a plain note that the server reads pages so no device contacts the site, that private addresses are never read, and that turning it off keeps previews already shown. A server without previews leaves it out.",
         "Storage (F13) draws WorkspaceStorage: the whole workspace's use, limit and largest file size, which only the owner and admins can read."
       ],
       "concepts": ["workspace settings", "join policy", "check on send", "UX-60"]
