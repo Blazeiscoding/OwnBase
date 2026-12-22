@@ -75,8 +75,8 @@ function timeline(
     ...held({ timelines: window ? { [general.id]: window } : {} }),
     status: "online",
   });
-  const load = vi.spyOn(client, "loadTimeline").mockResolvedValue(undefined);
-  vi.spyOn(client, "markRead").mockImplementation(() => {});
+  const load = vi.spyOn(client.history, "loadTimeline").mockResolvedValue(undefined);
+  vi.spyOn(client.readMarks, "markRead").mockImplementation(() => {});
   const platform: Platform = {
     kind: "web",
     storage: { get: async () => null, set: async () => {} },

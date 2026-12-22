@@ -200,7 +200,7 @@ export function ActivityPanel({
 
   /** Reads notes of removals, saying so if the server could not be told. */
   function readRemovals(ids: ID[]) {
-    void client.readChannelRemovals(ids).then((error) => {
+    void client.readMarks.readChannelRemovals(ids).then((error) => {
       if (error)
         toast({
           message: failureText("Could not mark that read.", error),
@@ -235,8 +235,8 @@ export function ActivityPanel({
    */
   function markRead(message: Message) {
     if (message.threadRootId && !message.broadcast)
-      client.markThreadRead(message.threadRootId, { explicit: true, through: message });
-    else client.markRead(message.channelId, message.seq, { explicit: true });
+      client.readMarks.markThreadRead(message.threadRootId, { explicit: true, through: message });
+    else client.readMarks.markRead(message.channelId, message.seq, { explicit: true });
   }
 
   /**
@@ -450,7 +450,7 @@ export function ActivityPanel({
                             keepFocusFrom(row);
                             markRead(message);
                           }}
-                          onSave={() => void client.toggleSaved(message.id)}
+                          onSave={() => void client.messages.toggleSaved(message.id)}
                         />
                       ))}
                     </ul>

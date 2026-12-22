@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, Message, ThreadFollow, User } from "@ownbase/protocol";
 import { ClientContext, OpenMessageContext, PlatformContext } from "../src/context.js";
 import type { Platform } from "../src/platform.js";
@@ -11,6 +12,7 @@ import { ConfirmProvider } from "../src/components/Confirm.js";
 import { ToastProvider } from "../src/components/Toast.js";
 import { held } from "./heldMessages.js";
 import { pointAtMessage } from "./pointAt.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /** Muting a thread (E3): from its header, and from its first message in the channel. */
 const person = (id: string, displayName: string): User => ({
@@ -92,10 +94,9 @@ function workspace(following = true) {
       threads: { [root.id]: [] },
     }),
   });
-  vi.spyOn(client, "loadThread").mockResolvedValue(undefined);
-  const setThreadMute = vi
-    .spyOn(client.api, "setThreadMute")
-    .mockImplementation(async (rootId, muted) => ({
+  vi.spyOn(client.history, "loadThread").mockResolvedValue(undefined);
+  const setThreadMute = spyOnEndpoint(client.api, endpoints.setThreadMute).mockImplementation(
+    async ({ params: { id: rootId }, body: { muted } }) => ({
       state: {
         ...follow,
         rootId,
@@ -103,7 +104,8 @@ function workspace(following = true) {
         revision: Date.now(),
         ...(muted ? { muted: true as const } : {}),
       },
-    }));
+    }),
+  );
   return { client, root, setThreadMute, user: userEvent.setup() };
 }
 
@@ -152,12 +154,18 @@ describe("muting a thread from its panel", () => {
     expect(screen.getByRole("button", { name: "Following" })).toBeVisible();
 
     await user.click(toggle);
-    expect(setThreadMute).toHaveBeenLastCalledWith(root.id, true);
+    expect(setThreadMute).toHaveBeenLastCalledWith({
+      params: { id: root.id },
+      body: { muted: true },
+    });
     expect(toggle).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Follow" })).toHaveAttribute("aria-pressed", "false");
 
     await user.click(toggle);
-    expect(setThreadMute).toHaveBeenLastCalledWith(root.id, false);
+    expect(setThreadMute).toHaveBeenLastCalledWith({
+      params: { id: root.id },
+      body: { muted: false },
+    });
     expect(toggle).toHaveAttribute("aria-pressed", "false");
 
     // The header has it, so the thread's first message there does not.
@@ -187,14 +195,20 @@ describe("muting a thread from its first message", () => {
     const { menu, items } = await open();
     expect(items).toContain("Mute thread");
     await user.click(within(menu).getByRole("menuitem", { name: "Mute thread" }));
-    expect(setThreadMute).toHaveBeenLastCalledWith(root.id, true);
+    expect(setThreadMute).toHaveBeenLastCalledWith({
+      params: { id: root.id },
+      body: { muted: true },
+    });
     expect(screen.getByRole("button", { name: "2 replies, muted" })).toBeVisible();
 
     const again = await open();
     expect(again.items).toContain("Unmute thread");
     expect(again.items).not.toContain("Mute thread");
     await user.click(within(again.menu).getByRole("menuitem", { name: "Unmute thread" }));
-    expect(setThreadMute).toHaveBeenLastCalledWith(root.id, false);
+    expect(setThreadMute).toHaveBeenLastCalledWith({
+      params: { id: root.id },
+      body: { muted: false },
+    });
     expect(screen.getByRole("button", { name: "2 replies" })).toBeVisible();
   });
 });

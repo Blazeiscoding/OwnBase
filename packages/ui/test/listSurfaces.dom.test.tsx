@@ -207,7 +207,7 @@ describe("a conversation's timeline", () => {
     listMessages.mockRejectedValueOnce(new Error("offline"));
     await act(async () => {
       (client as unknown as { resetHistory(): void }).resetHistory();
-      await client.loadTimeline("C_GENERAL");
+      await client.history.loadTimeline("C_GENERAL");
     });
     expect(within(history).getByRole("alert")).toHaveTextContent(
       "Could not load this conversation. Retry",

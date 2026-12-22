@@ -2,12 +2,14 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, ID, Message, User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import { WorkspaceScreen } from "../src/screens/WorkspaceScreen.js";
 import { writeRoute } from "../src/lib/route.js";
 import type { Platform } from "../src/platform.js";
 import { AppNotices } from "./workspaceParts.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * The conversation's header (UX-23): its name, a search field, who is in it,
@@ -93,11 +95,11 @@ async function workspace(
     { channelId: opts.channelId ?? general.id, threadRootId: null },
     "replace",
   );
-  vi.spyOn(client, "loadTimeline").mockResolvedValue();
+  vi.spyOn(client.history, "loadTimeline").mockResolvedValue();
   const members = vi
     .spyOn(client.api, "channelMembers")
     .mockResolvedValue({ memberIds: opts.members ?? [owner.id, maya.id] });
-  const pins = vi.spyOn(client.api, "listPins").mockResolvedValue({
+  const pins = spyOnEndpoint(client.api, endpoints.listPins).mockResolvedValue({
     messages: opts.pins ?? [],
     nextCursor: null,
     total: opts.total ?? opts.pins?.length ?? 0,
@@ -218,7 +220,10 @@ describe("the pinned line", () => {
     const { client, pins } = await workspace({ pins: [pinned], total: 2 });
     const bar = await screen.findByRole("button", { name: "2 pinned: Standup moves to 10:30" });
     // One pin is all it needs, with the count.
-    expect(pins).toHaveBeenCalledWith(general.id, expect.anything(), undefined, 1);
+    expect(pins).toHaveBeenCalledWith(
+      { params: { id: general.id }, query: { limit: 1 } },
+      { signal: expect.anything() },
+    );
 
     await user.click(bar);
     expect(await screen.findByRole("complementary", { name: "Pinned" })).toBeInTheDocument();

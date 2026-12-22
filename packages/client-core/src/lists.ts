@@ -179,7 +179,11 @@ export class Lists {
     const pinned = changedSignature(pinnedLoaded(channelId));
     return new PagedList<Message>(
       async (cursor, signal) => {
-        const page = await this.api.listPins(channelId, signal, cursor);
+        const page = await this.api.call(
+          endpoints.listPins,
+          { params: { id: channelId }, query: { limit: 30, cursor } },
+          { signal },
+        );
         return { items: page.messages, nextCursor: page.nextCursor };
       },
       {
@@ -197,7 +201,11 @@ export class Lists {
   /** How many messages a channel has pinned and the newest of them, for its header. */
   pinSummary(channelId: ID, signal?: AbortSignal) {
     return answerOf(async () => {
-      const page = await this.api.listPins(channelId, signal, undefined, 1);
+      const page = await this.api.call(
+        endpoints.listPins,
+        { params: { id: channelId }, query: { limit: 1 } },
+        { signal },
+      );
       return { total: page.total, newest: page.messages[0] };
     });
   }
@@ -257,7 +265,11 @@ export class Lists {
     const arrived = changedSignature(activityArrivals(ask));
     return new PagedList<Message>(
       async (cursor, signal) => {
-        const page = await this.api.activity(ask, { cursor, signal });
+        const page = await this.api.call(
+          endpoints.activity,
+          { query: { mode: ask, cursor } },
+          { signal },
+        );
         return { items: page.messages, nextCursor: page.nextCursor };
       },
       {
@@ -281,7 +293,11 @@ export class Lists {
   reactionActivity(): PagedList<ReactionActivityRow> {
     return new PagedList<ReactionActivityRow>(
       async (cursor, signal) => {
-        const page = await this.api.reactionActivity({ cursor, signal });
+        const page = await this.api.call(
+          endpoints.reactionActivity,
+          { query: { cursor } },
+          { signal },
+        );
         if (!cursor) {
           const { seenAt, unseen } = page;
           this.store.setState((s) =>

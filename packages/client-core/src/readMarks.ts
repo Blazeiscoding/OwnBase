@@ -1,3 +1,4 @@
+import { endpoints } from "@ownbase/protocol";
 import type {
   ChannelRemoval,
   EphemeralEvent,
@@ -18,6 +19,9 @@ import type { EphemeralHandlers } from "./eventHandlers.js";
  * How far this account has read: each conversation's cursor, and each
  * thread's, which the server keeps in the thread's follow record with whether
  * it is followed or muted. Removal notes in Activity are read here too.
+ *
+ * The screens mark, follow and mute through `client.readMarks`. Starting,
+ * stopping, flushing, forgetting and focusing are `WorkspaceClient`'s own to call.
  */
 export class ReadMarks {
   constructor(
@@ -63,6 +67,10 @@ export class ReadMarks {
   private readRequests = new Map<ID, AbortController>();
   private readRetryTimer: ReturnType<typeof setInterval> | null = null;
 
+  /**
+   * Marks a channel read through the newest of its history loaded here; not
+   * while its timeline is anchored away from the newest, which is not on screen.
+   */
   readLoadedTail(channelId: ID): void {
     const timeline = this.state.timelines[channelId];
     if (!timeline?.loaded || timeline.hasMoreNewer) return;
@@ -137,6 +145,7 @@ export class ReadMarks {
     });
   }
 
+  /** Follows a thread or stops, shown at once; other devices get the echo. */
   setThreadFollow(rootId: ID, following: boolean): Promise<ApiError | null> {
     const before = this.state.threadFollows[rootId];
     if (before?.following === following) return Promise.resolve(null);
@@ -153,10 +162,15 @@ export class ReadMarks {
         lastSeq: Math.max(before?.lastSeq ?? 0, tail),
         revision: (before?.revision ?? 0) + 1,
       },
-      () => this.api.setThreadFollow(rootId, following),
+      () =>
+        this.api.call(endpoints.setThreadFollow, { params: { id: rootId }, body: { following } }),
     );
   }
 
+  /**
+   * Mutes a thread or lifts its mute, shown at once. Muting unfollows it, and
+   * lifting a mute leaves it unfollowed; neither reads it.
+   */
   setThreadMute(rootId: ID, muted: boolean): Promise<ApiError | null> {
     const before = this.state.threadFollows[rootId];
     if ((before?.muted === true) === muted) return Promise.resolve(null);
@@ -172,10 +186,16 @@ export class ReadMarks {
         revision: (before?.revision ?? 0) + 1,
         ...(muted ? { muted: true as const } : {}),
       },
-      () => this.api.setThreadMute(rootId, muted),
+      () => this.api.call(endpoints.setThreadMute, { params: { id: rootId }, body: { muted } }),
     );
   }
 
+  /**
+   * Reads notes that someone removed this account from channels, which clears
+   * them from Activity at once and from this account's other devices once the
+   * server has it. If it could not be told, the notes are back, and this
+   * resolves with why.
+   */
   async readChannelRemovals(ids: ID[]): Promise<ApiError | null> {
     const taken = ids
       .map((id) => this.state.channelRemovals[id])
@@ -184,7 +204,9 @@ export class ReadMarks {
     for (const removal of taken) this.readingRemovals.add(removal.id);
     this.forgetRemovals(taken.map((removal) => removal.id));
     try {
-      await this.api.readChannelRemovals(taken.map((removal) => removal.id));
+      await this.api.call(endpoints.readChannelRemovals, {
+        body: { ids: taken.map((removal) => removal.id) },
+      });
       return null;
     } catch (error) {
       this.store.setState((s) => ({
@@ -208,6 +230,14 @@ export class ReadMarks {
     });
   }
 
+  /**
+   * Marks a thread read up to its loaded tail. This is the only cursor that
+   * reading a thread moves: the channel's stays put, so unseen channel
+   * messages and mentions stay unread. A thread you do not follow keeps its
+   * cursor too, without following it. `through`, a reply named from outside
+   * the thread such as in Activity, reads it up to that reply instead, loaded
+   * or not. A read waits for no follow or mute: it moves only the cursor.
+   */
   markThreadRead(
     rootId: ID,
     opts: { explicit?: boolean; through?: Pick<Message, "channelId" | "seq"> } = {},
@@ -233,7 +263,13 @@ export class ReadMarks {
       { kind: "threadRead", rootId },
       next,
       this.threadSpec<ThreadFollow>(rootId, {
-        send: async (read) => (await this.api.markThreadRead(rootId, read.lastReadSeq)).state,
+        send: async (read) =>
+          (
+            await this.api.call(endpoints.markThreadRead, {
+              params: { id: rootId },
+              body: { seq: read.lastReadSeq },
+            })
+          ).state,
       }),
     );
   }
@@ -250,6 +286,12 @@ export class ReadMarks {
     return seq;
   }
 
+  /**
+   * `explicit` marks someone actually asking for this, rather than the visible
+   * timeline acknowledging itself. Only the former overrides a deliberate
+   * unread, so looking at a conversation cannot undo one but choosing to read
+   * it can.
+   */
   markRead(
     channelId: ID,
     seq = this.state.channelLastSeq[channelId] ?? 0,
@@ -265,6 +307,11 @@ export class ReadMarks {
     this.flushReads();
   }
 
+  /**
+   * Leaves a message and everything after it unread. Any acknowledgement
+   * already on its way is abandoned first, so it cannot land afterwards and
+   * undo this.
+   */
   markUnread(channelId: ID, seq: number): void {
     if (!(channelId in this.state.memberships) || !Number.isSafeInteger(seq) || seq < 1) return;
     this.readRequests.get(channelId)?.abort();
@@ -278,7 +325,7 @@ export class ReadMarks {
     const mark = { seq, before: earlier && cursor === earlier.seq - 1 ? earlier.before : cursor };
     this.unreadMarks.set(channelId, mark);
     this.store.setState((s) => ({ memberships: { ...s.memberships, [channelId]: seq - 1 } }));
-    void this.api.markUnread(channelId, seq).then(
+    void this.api.call(endpoints.markUnread, { params: { id: channelId }, body: { seq } }).then(
       () => {
         const latest = this.unreadMarks.get(channelId);
         if (latest === mark) this.unreadMarks.delete(channelId);
@@ -300,6 +347,7 @@ export class ReadMarks {
     );
   }
 
+  /** The same for one thread, which also follows it. */
   markThreadUnread(rootId: ID, seq: number): void {
     if (!Number.isSafeInteger(seq) || seq < 1) return;
     const before = this.state.threadFollows[rootId];
@@ -318,7 +366,7 @@ export class ReadMarks {
         // As the server holds it: against the channel's cursor as it is now.
         ...(channelRead === undefined ? {} : { unreadHold: channelRead }),
       },
-      () => this.api.markThreadUnread(rootId, seq),
+      () => this.api.call(endpoints.markThreadUnread, { params: { id: rootId }, body: { seq } }),
     ).then((error) => {
       if (error) this.threadReadHold.delete(rootId);
     });
@@ -343,7 +391,11 @@ export class ReadMarks {
       const controller = new AbortController();
       this.readRequests.set(channelId, controller);
       void this.api
-        .markRead(channelId, seq, controller.signal)
+        .call(
+          endpoints.markRead,
+          { params: { id: channelId }, body: { seq } },
+          { signal: controller.signal },
+        )
         .then((result) => {
           if (
             controller.signal.aborted ||

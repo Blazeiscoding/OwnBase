@@ -70,10 +70,10 @@ describe("notes of removals", () => {
     });
     await expect.poll(() => unreadRemovalCount(other.state)).toBe(1);
 
-    expect(await client.readChannelRemovals([note!.id])).toBeNull();
+    expect(await client.readMarks.readChannelRemovals([note!.id])).toBeNull();
     expect(client.state.channelRemovals).toEqual({});
     await expect.poll(() => unreadRemovalCount(other.state)).toBe(0);
     // Read again, as another device did first: nothing to do.
-    expect(await client.readChannelRemovals([note!.id])).toBeNull();
+    expect(await client.readMarks.readChannelRemovals([note!.id])).toBeNull();
   });
 });

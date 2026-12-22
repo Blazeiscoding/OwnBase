@@ -277,28 +277,31 @@ const MessageRow = memo(function MessageRow({
   const reactedWith = (emoji: string) =>
     !!selfId && message.reactions.some((g) => g.emoji === emoji && g.userIds.includes(selfId));
   function react(emoji: string) {
-    reportRefusal("That reaction did not go through.", () => client.toggleReaction(message, emoji));
+    reportRefusal("That reaction did not go through.", () =>
+      client.messages.toggleReaction(message, emoji),
+    );
   }
   function toggleSaved() {
     // Trying again repeats this intent, whatever the state is by then.
     const save = !isSaved;
     reportRefusal(
       save ? "Could not save that for later." : "Could not remove that from Saved.",
-      () => client.toggleSaved(message.id, save),
+      () => client.messages.toggleSaved(message.id, save),
     );
   }
   function markUnread() {
     // Inside a thread this is the thread's own unread state, and the root
     // shown at the top of the panel is itself the thread.
-    if (inThread) client.markThreadUnread(message.threadRootId ?? message.id, message.seq);
-    else client.markUnread(message.channelId, message.seq);
+    if (inThread)
+      client.readMarks.markThreadUnread(message.threadRootId ?? message.id, message.seq);
+    else client.readMarks.markUnread(message.channelId, message.seq);
     // The row in the sidebar does not show it for the open conversation, so say so.
     toast({ message: "Marked unread from here.", kind: "success" });
   }
   function remind(at: Date) {
     setReminding(false);
     const when = at.getTime();
-    void client.setReminder(message.id, when).then((error) =>
+    void client.messages.setReminder(message.id, when).then((error) =>
       toast(
         !error
           ? { message: `Reminder set for ${formatReminderTime(when)}.`, kind: "success" }
@@ -310,7 +313,7 @@ const MessageRow = memo(function MessageRow({
     );
   }
   function finishReminder() {
-    void client.cancelReminder(message.id).then((error) => {
+    void client.messages.cancelReminder(message.id).then((error) => {
       if (error)
         toast({
           message: failureText("Could not remove that reminder.", error),
@@ -321,7 +324,7 @@ const MessageRow = memo(function MessageRow({
   function togglePin() {
     reportRefusal(
       message.pinned ? "Could not unpin that message." : "Could not pin that message.",
-      () => client.togglePin(message),
+      () => client.messages.togglePin(message),
     );
   }
   /** Typing carries on in the message box once the editor has gone. */
@@ -404,7 +407,7 @@ const MessageRow = memo(function MessageRow({
     toggleThreadMute: () =>
       reportRefusal(
         threadMuted ? "Could not unmute that thread." : "Could not mute that thread.",
-        () => client.setThreadMute(message.id, !threadMuted),
+        () => client.readMarks.setThreadMute(message.id, !threadMuted),
       ),
     togglePin,
     edit: () => setEditing(true),

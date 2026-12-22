@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
+import { endpoints } from "@ownbase/protocol";
 import type { Message } from "@ownbase/protocol";
 import {
   Api,
@@ -55,7 +56,7 @@ async function online(token = aliceToken) {
   client.connect();
   await until(client, (s) => s.status === "online", "connection");
   const general = Object.values(client.state.channels).find((c) => c.name === "general")!;
-  await client.loadTimeline(general.id);
+  await client.history.loadTimeline(general.id);
   return { client, general };
 }
 
@@ -82,10 +83,13 @@ async function asked(
 ) {
   const api = new Api(base, token);
   return (
-    await api.sendMessage(channelId, {
-      text: question,
-      nonce: `poll-${++nonce}`,
-      poll: { options, ...rules },
+    await api.call(endpoints.sendMessage, {
+      params: { id: channelId },
+      body: {
+        text: question,
+        nonce: `poll-${++nonce}`,
+        poll: { options, ...rules },
+      },
     })
   ).message;
 }
@@ -150,7 +154,10 @@ describe("polls on the client", () => {
     const changedBefore = bob.client.state.changedContent[message.channelId];
     const aliceId = alice.client.state.self!.id;
 
-    const voted = alice.client.vote(held(alice.client, message.channelId, message.id)!, [1]);
+    const voted = alice.client.messages.vote(
+      held(alice.client, message.channelId, message.id)!,
+      [1],
+    );
     // Shown before the server answers.
     expect(shown(alice.client, message).mine).toEqual([1]);
     expect(counts(alice.client, message)).toEqual([0, 1, 0]);
@@ -175,8 +182,8 @@ describe("polls on the client", () => {
 
     // Choices made quickly go in order, and the last one stands.
     const latest = held(alice.client, message.channelId, message.id)!;
-    const first = alice.client.vote(latest, [0]);
-    const second = alice.client.vote(latest, [2]);
+    const first = alice.client.messages.vote(latest, [0]);
+    const second = alice.client.messages.vote(latest, [2]);
     expect(shown(alice.client, message).mine).toEqual([2]);
     expect(await Promise.all([first, second])).toEqual([null, null]);
     await until(alice.client, (s) => !s.pollPicks[message.id], "the last pick to settle");
@@ -196,7 +203,10 @@ describe("polls on the client", () => {
     });
     onTestFinished(stop);
 
-    const voted = alice.client.vote(held(alice.client, message.channelId, message.id)!, [0]);
+    const voted = alice.client.messages.vote(
+      held(alice.client, message.channelId, message.id)!,
+      [0],
+    );
     expect(counts(alice.client, message)).toEqual([1, 0]);
     expect(await voted).toBeNull();
     await until(
@@ -223,7 +233,7 @@ describe("polls on the client", () => {
 
     // Taking it back is heard on her other device too.
     expect(
-      await alice.client.vote(held(alice.client, message.channelId, message.id)!, []),
+      await alice.client.messages.vote(held(alice.client, message.channelId, message.id)!, []),
     ).toBeNull();
     await until(phone.client, (s) => !s.pollChoices![message.id], "the phone to hear it");
     await until(phone.client, () => counts(phone.client, message)[0] === 0, "the count");
@@ -238,11 +248,13 @@ describe("polls on the client", () => {
     await until(bob.client, () => !!held(bob.client, message.channelId, message.id), "it");
 
     expect(
-      await alice.client.closePoll(held(alice.client, message.channelId, message.id)!),
+      await alice.client.messages.closePoll(held(alice.client, message.channelId, message.id)!),
     ).toMatchObject({
       code: "not_your_message",
     });
-    expect(await bob.client.closePoll(held(bob.client, message.channelId, message.id)!)).toBeNull();
+    expect(
+      await bob.client.messages.closePoll(held(bob.client, message.channelId, message.id)!),
+    ).toBeNull();
     expect(held(bob.client, message.channelId, message.id)!.poll!.closedAt).toEqual(
       expect.any(Number),
     );
@@ -260,7 +272,7 @@ describe("polls on the client", () => {
         },
       },
     }));
-    const voted = alice.client.vote(stale, [0]);
+    const voted = alice.client.messages.vote(stale, [0]);
     expect(shown(alice.client, message).mine).toEqual([0]);
     expect(await voted).toBeInstanceOf(ApiError);
     expect(alice.client.state.pollPicks[message.id]).toBeUndefined();

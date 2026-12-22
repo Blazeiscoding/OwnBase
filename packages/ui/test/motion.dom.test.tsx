@@ -170,7 +170,7 @@ describe("messages arriving", () => {
       status: "online",
       ...timeline([message(1), message(2)]),
     });
-    vi.spyOn(client, "loadTimeline").mockResolvedValue(undefined);
+    vi.spyOn(client.history, "loadTimeline").mockResolvedValue(undefined);
     render(
       <ToastProvider>
         <ConfirmProvider>

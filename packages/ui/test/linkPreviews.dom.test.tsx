@@ -150,7 +150,7 @@ describe("a message's link previews", () => {
     cleanup();
 
     const { client, user } = shown(message(), priya);
-    const remove = vi.spyOn(client, "removeLinkPreview").mockResolvedValue(null);
+    const remove = vi.spyOn(client.messages, "removeLinkPreview").mockResolvedValue(null);
     await user.click(screen.getByRole("button", { name: "Remove the preview of Launch day" }));
     expect(remove).toHaveBeenCalledWith(expect.objectContaining({ id: "M_1" }), "P_LAUNCH");
   });
