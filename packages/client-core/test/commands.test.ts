@@ -1,4 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,7 +20,7 @@ function signedIn() {
   const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
   clients.push(client);
   client.store.setState({ self: sam, users: { U_SAM: sam } });
-  const run = vi.spyOn(client.api, "runCommand").mockResolvedValue({ ok: true });
+  const run = spyOnEndpoint(client.api, endpoints.runCommand).mockResolvedValue({ ok: true });
   return { client, run };
 }
 
@@ -47,7 +49,10 @@ describe("a slash command typed as a message", () => {
       commands: [{ command: "remind", description: "", usageHint: "", builtin: false }],
     });
     expect(client.send("C1", "/remind me in 5 minutes")).toEqual({ kind: "command" });
-    expect(run).toHaveBeenCalledWith("C1", { text: "/remind me in 5 minutes" });
+    expect(run).toHaveBeenCalledWith({
+      params: { id: "C1" },
+      body: { text: "/remind me in 5 minutes" },
+    });
   });
 
   it("is an ordinary message when it carries files, or is a path", () => {

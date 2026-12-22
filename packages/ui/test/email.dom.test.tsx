@@ -13,6 +13,8 @@ import { JoinScreen } from "../src/screens/JoinScreen.js";
 import { parseDeepLink } from "../src/lib/deeplink.js";
 import type { Platform, SavedServer } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Email in the app (G10): "Forgot your password?" and the mailed link that
@@ -63,7 +65,7 @@ afterEach(() => {
 });
 
 function joinScreen(given: ServerInfo, opts: { resetToken?: string; saved?: SavedServer[] } = {}) {
-  vi.spyOn(Api.prototype, "serverInfo").mockResolvedValue(given);
+  spyOnEndpoint(Api.prototype, endpoints.serverInfo).mockResolvedValue(given);
   render(
     <PlatformContext.Provider value={shell}>
       <JoinScreen
@@ -89,7 +91,7 @@ function workspace(given: ServerInfo) {
     workspaceName: "Rocket Team",
     accessPolicy: "account_required",
   });
-  vi.spyOn(client.api, "serverInfo").mockResolvedValue(given);
+  spyOnEndpoint(client.api, endpoints.serverInfo).mockResolvedValue(given);
   return client;
 }
 
@@ -218,9 +220,11 @@ describe("the email address in Account settings", () => {
 
   it("is not there, and says nothing, when the workspace cannot be asked", async () => {
     const client = workspace(info());
-    vi.mocked(client.api.serverInfo).mockRejectedValue(new ApiError(0, "network_error"));
+    const serverInfo = spyOnEndpoint(client.api, endpoints.serverInfo).mockRejectedValue(
+      new ApiError(0, "network_error"),
+    );
     settings(client);
-    await waitFor(() => expect(client.api.serverInfo).toHaveBeenCalled());
+    await waitFor(() => expect(serverInfo).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(screen.queryByRole("heading", { name: "Email address" })).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
@@ -228,10 +232,14 @@ describe("the email address in Account settings", () => {
 
   it("is added with the password, and waits for its link to be opened", async () => {
     const client = workspace(info());
-    const read = vi
-      .spyOn(client.api, "emailAddress")
-      .mockResolvedValue({ email: null, verifiedAt: null, pending: null });
-    const set = vi.spyOn(client.api, "setEmailAddress").mockResolvedValue({ ok: true });
+    const read = spyOnEndpoint(client.api, endpoints.emailAddress).mockResolvedValue({
+      email: null,
+      verifiedAt: null,
+      pending: null,
+    });
+    const set = spyOnEndpoint(client.api, endpoints.setEmailAddress).mockResolvedValue({
+      ok: true,
+    });
     settings(client);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Add email address" }));
@@ -244,7 +252,9 @@ describe("the email address in Account settings", () => {
     read.mockResolvedValue({ email: null, verifiedAt: null, pending: "maya@example.test" });
     await user.click(screen.getByRole("button", { name: "Send link" }));
     // No code: this account has no two-step sign-in.
-    expect(set).toHaveBeenCalledWith("maya@example.test", "password123", undefined);
+    expect(set).toHaveBeenCalledWith({
+      body: { email: "maya@example.test", password: "password123" },
+    });
     const notice = await screen.findByRole("status");
     expect(notice).toHaveTextContent(
       "A link is on its way to maya@example.test. Open it to confirm the address.",
@@ -267,31 +277,35 @@ describe("the email address in Account settings", () => {
 
   it("takes no password from someone single sign-on signs in: the workspace asks them to sign in again", async () => {
     const client = workspace(info({ signIn: { methods: [], passwords: "owner_only" } }));
-    vi.spyOn(client.api, "emailAddress").mockResolvedValue({
+    spyOnEndpoint(client.api, endpoints.emailAddress).mockResolvedValue({
       email: null,
       verifiedAt: null,
       pending: null,
     });
-    const set = vi.spyOn(client.api, "setEmailAddress").mockResolvedValue({ ok: true });
+    const set = spyOnEndpoint(client.api, endpoints.setEmailAddress).mockResolvedValue({
+      ok: true,
+    });
     settings(client);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Add email address" }));
     await user.type(screen.getByLabelText("New email address"), "maya@example.test");
     expect(screen.queryByLabelText("Your password")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Send link" }));
-    expect(set).toHaveBeenCalledWith("maya@example.test", undefined, undefined);
+    expect(set).toHaveBeenCalledWith({
+      body: { email: "maya@example.test", password: undefined },
+    });
   });
 
   it("ties each mistake to its field", async () => {
     const client = workspace(info());
-    vi.spyOn(client.api, "emailAddress").mockResolvedValue({
+    spyOnEndpoint(client.api, endpoints.emailAddress).mockResolvedValue({
       email: null,
       verifiedAt: null,
       pending: null,
     });
-    const set = vi
-      .spyOn(client.api, "setEmailAddress")
-      .mockRejectedValue(new ApiError(403, "invalid_credentials", "That is not your password."));
+    const set = spyOnEndpoint(client.api, endpoints.setEmailAddress).mockRejectedValue(
+      new ApiError(403, "invalid_credentials", "That is not your password."),
+    );
     settings(client);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Add email address" }));
@@ -328,7 +342,7 @@ describe("sending an invite by email", () => {
 
   it("sends an invite of its own, and ties a mistake to the field", async () => {
     const client = workspace(info());
-    const send = vi.spyOn(client.api, "emailInvite").mockResolvedValue({
+    const send = spyOnEndpoint(client.api, endpoints.emailInvite).mockResolvedValue({
       invite: {
         code: "WXYZ6789",
         createdBy: "U_MAYA",
@@ -352,7 +366,7 @@ describe("sending an invite by email", () => {
 
     await user.type(field, "sam@example.test");
     await user.click(screen.getByRole("button", { name: "Send invite" }));
-    expect(send).toHaveBeenCalledWith("sam@example.test");
+    expect(send).toHaveBeenCalledWith({ body: { email: "sam@example.test" } });
     expect(await screen.findByText("Invite sent to sam@example.test.")).toBeVisible();
     expect(onSent).toHaveBeenCalledTimes(1);
     expect(field).not.toHaveAttribute("aria-invalid");

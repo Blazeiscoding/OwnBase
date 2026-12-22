@@ -8,6 +8,8 @@ import { ClientContext } from "../src/context.js";
 import { AppsDialog } from "../src/components/AppsDialog.js";
 import { ConfirmProvider } from "../src/components/Confirm.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 const owner: User = {
   id: "U_SAM",
@@ -72,7 +74,7 @@ afterEach(() => {
 describe("Apps list status", () => {
   it("puts the workspace's own apps first once there are any, the ways to add one after", async () => {
     const { client, renderDialog } = appsDialog();
-    vi.spyOn(client.api, "listApps").mockResolvedValue({ apps: [deployApp] });
+    spyOnEndpoint(client.api, endpoints.listApps).mockResolvedValue({ apps: [deployApp] });
     const dialog = renderDialog();
     await within(dialog).findAllByText("Deploy Bot");
     const yours = within(dialog).getByRole("heading", { name: "Your apps" });
@@ -83,8 +85,7 @@ describe("Apps list status", () => {
   it("reports a failed first load without claiming there are no apps, then retries to an empty list", async () => {
     const { client, user, renderDialog } = appsDialog();
     const retryLoad = deferred<{ apps: AppDetail[] }>();
-    const listApps = vi
-      .spyOn(client.api, "listApps")
+    const listApps = spyOnEndpoint(client.api, endpoints.listApps)
       .mockRejectedValueOnce(new Error("offline"))
       .mockImplementationOnce(() => retryLoad.promise);
     const dialog = renderDialog();

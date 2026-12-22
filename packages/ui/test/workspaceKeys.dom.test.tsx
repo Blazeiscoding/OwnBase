@@ -8,6 +8,8 @@ import { writeRoute } from "../src/lib/route.js";
 import type { Platform } from "../src/platform.js";
 import type { OtherWorkspace } from "../src/components/Sidebar.js";
 import { AppNotices } from "./workspaceParts.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * In the desktop app Ctrl/Cmd+1–9 open the workspace at that place on the
@@ -71,7 +73,10 @@ function workspace(kind: Platform["kind"]) {
   });
   writeRoute(client.baseUrl, { channelId: general.id, threadRootId: null }, "replace");
   vi.spyOn(client, "loadTimeline").mockResolvedValue();
-  vi.spyOn(client.api, "listSaved").mockResolvedValue({ messages: [], nextCursor: null });
+  spyOnEndpoint(client.api, endpoints.listSaved).mockResolvedValue({
+    messages: [],
+    nextCursor: null,
+  });
   const platform: Platform = {
     kind,
     storage: { get: async () => null, set: async () => {} },

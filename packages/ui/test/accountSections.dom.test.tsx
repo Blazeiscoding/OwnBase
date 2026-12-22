@@ -7,6 +7,8 @@ import { AccountDialog, type AccountSection } from "../src/components/AccountDia
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { workspaceParts } from "./workspaceParts.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 const sam: User = {
   id: "U_SAM",
@@ -46,8 +48,8 @@ function settings(
 ) {
   const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
   client.store.setState({ self: sam, users: { [sam.id]: sam }, status: "online" });
-  vi.spyOn(client.api, "listSessions").mockResolvedValue({ sessions });
-  vi.spyOn(client.api, "myStorageUsage").mockResolvedValue({
+  spyOnEndpoint(client.api, endpoints.listSessions).mockResolvedValue({ sessions });
+  spyOnEndpoint(client.api, endpoints.myStorageUsage).mockResolvedValue({
     fileCount: 0,
     usedBytes: 0,
     largest: [],
