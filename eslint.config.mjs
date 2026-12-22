@@ -4,6 +4,7 @@ import { defineConfig } from "eslint/config";
 import jsxA11y from "eslint-plugin-jsx-a11y";
 import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
+import ownbase from "./scripts/lint-rules.mjs";
 
 export default defineConfig(
   {
@@ -33,6 +34,7 @@ export default defineConfig(
       "@typescript-eslint": tseslint.plugin,
       "react-hooks": reactHooks,
       "jsx-a11y": jsxA11y,
+      ownbase,
     },
   },
   {
@@ -99,6 +101,17 @@ export default defineConfig(
         tsconfigRootDir: import.meta.dirname,
       },
     },
+  },
+  {
+    // A sleep in a test makes it slow and, under load, flaky (the flake hunts
+    // of November found clock reads behind several). Each one left has a
+    // disable comment saying why it waits.
+    files: [
+      "**/test/**/*.{ts,tsx,mts,mjs}",
+      "**/*.test.{ts,tsx,mts,mjs}",
+      "tests/**/*.{ts,tsx,mts,mjs}",
+    ],
+    rules: { "ownbase/no-real-sleep": "error" },
   },
   {
     // Where React is. Elsewhere a function named `use` is not a hook. Hooks
