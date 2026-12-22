@@ -44,6 +44,7 @@ permissions:
   contents: read
 jobs:
   analyze:
+    name: analyze
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -52,6 +53,12 @@ jobs:
       security-events: write
       # The CodeQL action reads the run's own status through this.
       actions: read
+    # Always this one value. CodeQL names the overlay database main caches after
+    # the job's id and matrix, so a pull request that changes either finds none
+    # and analyses everything (138 seconds, not about 70).
+    strategy:
+      matrix:
+        language: [javascript-typescript]
     # Both languages, one after the other: the workflows' own analysis takes
     # half a minute, a third of it setting up, so a runner of its own was one
     # more job in the queue for little. Each has its own `init`. Given both at
@@ -77,10 +84,10 @@ jobs:
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         if: ${{ !cancelled() }}
         with:
-          languages: javascript-typescript
+          languages: ${{ matrix.language }}
           build-mode: none
           config-file: ./.github/codeql/config.yml
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         if: ${{ !cancelled() }}
         with:
-          category: /language:javascript-typescript
+          category: /language:${{ matrix.language }}
