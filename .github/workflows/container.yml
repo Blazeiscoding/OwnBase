@@ -29,6 +29,10 @@ on:
       - "scripts/build-identity.mjs"
       - ".github/actions/container-image/**"
       - ".github/workflows/container.yml"
+      # Unit tests: Checks runs them, and the image holds nothing of them.
+      - "!packages/*/test/**"
+      - "!apps/*/test/**"
+      - "!ee/test/**"
       - "!**/*.md"
   workflow_dispatch:
 concurrency:
