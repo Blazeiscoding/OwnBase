@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, Message, User } from "@ownbase/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { PinsPanel } from "../src/components/MessageListPanel.js";
@@ -8,6 +9,7 @@ import { ClientContext, PlatformContext } from "../src/context.js";
 import type { Platform } from "../src/platform.js";
 import { ToastProvider } from "../src/components/Toast.js";
 import { ApiError } from "@ownbase/client-core";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * The Pinned panel holds its own copy of a conversation's pinned messages. A
@@ -120,16 +122,20 @@ describe("the Pinned panel", () => {
       messages: [pinned("M1", "House rules", 2), pinned("M2", "Release dates", 3)],
       nextCursor: null,
     }));
-    const pin = vi.spyOn(client.api, "pinMessage").mockResolvedValue(undefined as never);
-    const unpin = vi.spyOn(client.api, "unpinMessage").mockResolvedValue(undefined as never);
+    const pin = spyOnEndpoint(client.api, endpoints.pinMessage).mockResolvedValue(
+      undefined as never,
+    );
+    const unpin = spyOnEndpoint(client.api, endpoints.unpinMessage).mockResolvedValue(
+      undefined as never,
+    );
     const row = (await within(panel).findByText("House rules")).closest("li")!;
     await user.click(within(row).getByRole("button", { name: "Unpin from channel" }));
     expect(within(panel).queryByText("House rules")).toBeNull();
     expect(within(panel).getByText("Release dates")).toBeTruthy();
-    await waitFor(() => expect(unpin).toHaveBeenCalledWith("M1"));
+    await waitFor(() => expect(unpin).toHaveBeenCalledWith({ params: { id: "M1" } }));
     await user.click(await screen.findByRole("button", { name: "Undo" }));
     await within(panel).findByText("House rules");
-    await waitFor(() => expect(pin).toHaveBeenCalledWith("M1"));
+    await waitFor(() => expect(pin).toHaveBeenCalledWith({ params: { id: "M1" } }));
   });
 
   it("puts a message back when unpinning it is refused", async () => {
@@ -138,7 +144,9 @@ describe("the Pinned panel", () => {
       messages: [pinned("M1", "House rules", 2)],
       nextCursor: null,
     }));
-    vi.spyOn(client.api, "unpinMessage").mockRejectedValue(new ApiError(403, "guest_restricted"));
+    spyOnEndpoint(client.api, endpoints.unpinMessage).mockRejectedValue(
+      new ApiError(403, "guest_restricted"),
+    );
     const row = (await within(panel).findByText("House rules")).closest("li")!;
     await user.click(within(row).getByRole("button", { name: "Unpin from channel" }));
     expect(await screen.findByText("Could not unpin that message.")).toBeTruthy();

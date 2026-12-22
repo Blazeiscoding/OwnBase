@@ -1,4 +1,5 @@
 import {
+  endpoints,
   DEFAULT_CHANNEL_PREFS,
   type ChannelPrefs,
   type ID,
@@ -78,9 +79,15 @@ export class Preferences {
     return this.isStopped();
   }
 
+  /**
+   * Adds a section to this account's sidebar, last, and gives it once the
+   * server has it; the refusal instead, such as at the limit (E8).
+   */
   createSidebarSection(name: string): Promise<SidebarSection | ApiError> {
     return answerOf(async () => {
-      const { section, sections } = await this.api.createSidebarSection(name);
+      const { section, sections } = await this.api.call(endpoints.createSidebarSection, {
+        body: { name },
+      });
       this.keepSections(sections);
       return section;
     });
@@ -88,21 +95,33 @@ export class Preferences {
 
   renameSidebarSection(id: ID, name: string): Promise<ApiError | null> {
     return doneOf(async () =>
-      this.keepSections((await this.api.renameSidebarSection(id, name)).sections),
+      this.keepSections(
+        (await this.api.call(endpoints.renameSidebarSection, { params: { id }, body: { name } }))
+          .sections,
+      ),
     );
   }
 
+  /** Deletes one of this account's sections; its conversations go back where they would be. */
   deleteSidebarSection(id: ID): Promise<ApiError | null> {
     return doneOf(async () =>
-      this.keepSections((await this.api.deleteSidebarSection(id)).sections),
+      this.keepSections(
+        (await this.api.call(endpoints.deleteSidebarSection, { params: { id } })).sections,
+      ),
     );
   }
 
+  /**
+   * Puts this account's sections in a new order, shown at once. A refusal,
+   * such as a section added on another device meanwhile, shows the list the
+   * server last told this one.
+   */
   orderSidebarSections(ids: ID[]): Promise<ApiError | null> {
     return this.writes.write<SidebarSection[], ID[]>({ kind: "sectionOrder" }, ids, {
       read: () => this.state.sidebarSections,
       show: (sidebarSections) => this.store.setState({ sidebarSections }),
-      send: async (order) => (await this.api.orderSidebarSections(order)).sections,
+      send: async (order) =>
+        (await this.api.call(endpoints.orderSidebarSections, { body: { ids: order } })).sections,
       apply: (sections, order) => {
         const byId = new Map(sections.map((section) => [section.id, section]));
         return order.flatMap((id) => byId.get(id) ?? []);
@@ -116,6 +135,12 @@ export class Preferences {
       this.store.setState({ sidebarSections: sections });
   }
 
+  /**
+   * Shows a notification choice for one channel at once, then saves it. If
+   * the server refuses, the channel shows what the server has, and the
+   * choice is kept in `prefsWrites` to try again, unless a later choice has
+   * already replaced it: an earlier request failing never undoes a later one.
+   */
   setChannelPrefs(channelId: ID, patch: Partial<ChannelPrefs>): Promise<ApiError | null> {
     // A level chosen here is this conversation's own from now on, as the
     // server will say; shown so at once.
@@ -124,6 +149,7 @@ export class Preferences {
     return this.writes.write({ kind: "prefs", channelId }, patch, this.prefsSpec(channelId));
   }
 
+  /** Tries again to save the notification choice for a channel that failed. */
   retryChannelPrefs(channelId: ID): void {
     void this.writes.retry({ kind: "prefs", channelId });
   }
@@ -139,7 +165,13 @@ export class Preferences {
           else delete prefsWrites[channelId];
           return { prefs: { ...s.prefs, [channelId]: prefs }, prefsWrites };
         }),
-      send: async (change) => (await this.api.setChannelPrefs(channelId, change)).prefs,
+      send: async (change) =>
+        (
+          await this.api.call(endpoints.setChannelPrefs, {
+            params: { id: channelId },
+            body: change,
+          })
+        ).prefs,
       merge: (earlier, later) => ({ ...earlier, ...later }),
       apply: (prefs, change) => ({ ...prefs, ...change }),
       unreplaced: (change, replacement) => {
@@ -154,10 +186,18 @@ export class Preferences {
     };
   }
 
+  /** Snooze notifications for `minutes`, or pass null to clear Do Not Disturb. */
   snoozeNotifications(minutes: number | null): Promise<ApiError | null> {
     return this.snoozeNotificationsUntil(minutes === null ? null : Date.now() + minutes * 60_000);
   }
 
+  /**
+   * Pause notifications until an epoch ms time; null resumes them now. The
+   * server ends with the latest snooze chosen here, whatever order the
+   * requests reach it in; if that one is refused, only the snooze goes back,
+   * to what the server last said, and the rest of the profile is left as it
+   * now is.
+   */
   snoozeNotificationsUntil(dndUntil: number | null): Promise<ApiError | null> {
     if (!this.state.self) return Promise.resolve(notConnected());
     return this.writes.write({ kind: "dnd" }, dndUntil, {
@@ -168,28 +208,40 @@ export class Preferences {
           const self = { ...s.self, dndUntil: until };
           return { self, users: { ...s.users, [self.id]: self } };
         }),
-      send: async (until) => (await this.api.updateMe({ dndUntil: until })).user.dndUntil,
+      send: async (until) =>
+        (await this.api.call(endpoints.updateMe, { body: { dndUntil: until } })).user.dndUntil,
     });
   }
 
+  /**
+   * What conversations notify about unless one was set on its own (v53),
+   * shown at once; put back when the server refused, resolving with why.
+   */
   setNotifyDefault(level: NotifyLevel): Promise<ApiError | null> {
     if (!this.state.self) return Promise.resolve(notConnected());
     return this.writes.write<NotifyLevel>({ kind: "notifyDefault" }, level, {
       read: () => this.state.notifyDefault,
       show: (notifyDefault) => this.store.setState({ notifyDefault }),
-      send: async (chosen) => (await this.api.setNotifyDefault(chosen)).level,
+      send: async (chosen) =>
+        (await this.api.call(endpoints.setNotifyDefault, { body: { level: chosen } })).level,
     });
   }
 
+  /** Whether this account is mailed about direct messages and mentions it missed. */
   setNotifyEmail(on: boolean): Promise<ApiError | null> {
     if (!this.state.self) return Promise.resolve(notConnected());
     return this.writes.write<boolean>({ kind: "notifyEmail" }, on, {
       read: () => this.state.notifyEmail,
       show: (notifyEmail) => this.store.setState({ notifyEmail }),
-      send: async (chosen) => (await this.api.setNotifyEmail(chosen)).on,
+      send: async (chosen) =>
+        (await this.api.call(endpoints.setNotifyEmail, { body: { on: chosen } })).on,
     });
   }
 
+  /**
+   * The hours this account allows notifications (K12), or null for always,
+   * shown at once; put back when the server refused, resolving with why.
+   */
   setNotifySchedule(schedule: NotifySchedule | null): Promise<ApiError | null> {
     if (!this.state.self) return Promise.resolve(notConnected());
     // Boxed, because the writes take a null change for none at all.
@@ -200,7 +252,12 @@ export class Preferences {
       {
         read: () => this.state.notifySchedule,
         show: (notifySchedule) => this.store.setState({ notifySchedule }),
-        send: async (chosen) => (await this.api.setNotifySchedule(chosen.schedule)).schedule,
+        send: async (chosen) =>
+          (
+            await this.api.call(endpoints.setNotifySchedule, {
+              body: { schedule: chosen.schedule },
+            })
+          ).schedule,
         apply: (_, change) => change.schedule,
         same: (a, b) => JSON.stringify(a) === JSON.stringify(b),
       },

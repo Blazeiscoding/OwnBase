@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
+import { endpoints } from "@ownbase/protocol";
 import type { EventEnvelope, Message } from "@ownbase/protocol";
 import { Api, WorkspaceClient } from "../src/index.js";
 import { threadReplies, threadRootMessage, timelineMessages } from "../src/messageCache.js";
 import { network } from "./network.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 const net = network();
 
@@ -130,7 +132,7 @@ describe("timeline snapshot reconciliation", () => {
       await owner.editMessage(root.id, "edited while history was on its way", root.text);
       await owner.deleteMessage(gone.id);
       await owner.addReaction(root.id, "yes");
-      await owner.pinMessage(root.id);
+      await owner.call(endpoints.pinMessage, { params: { id: root.id } });
       await owner.sendMessage(channelId, { text: "quiet reply", threadRootId: root.id });
       const live = (await owner.sendMessage(channelId, { text: "live arrival" })).message;
       await caughtUp();
@@ -199,10 +201,9 @@ describe("timeline snapshot reconciliation", () => {
     await history.captured;
     const pinRelease = deferred<void>();
     releases.push(() => pinRelease.resolve());
-    const pin = client.api.pinMessage.bind(client.api);
-    vi.spyOn(client.api, "pinMessage").mockImplementation(async (...args) => {
+    spyOnEndpoint(client.api, endpoints.pinMessage).mockImplementation(async (input) => {
       await pinRelease.promise;
-      return pin(...args);
+      return (Api.prototype.call.bind(client.api) as Api["call"])(endpoints.pinMessage, input);
     });
     const pinning = client.togglePin(timelineMessages(client.state, channelId)[0]!);
     expect(timelineMessages(client.state, channelId)[0]?.pinned).toBe(true);

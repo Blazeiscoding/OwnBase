@@ -120,11 +120,11 @@ describe("link previews on the client", () => {
     expect(after.changedContent[general.id]).toBe(changedBefore);
 
     // Alice is the workspace's owner: the first to register.
-    expect(await client.setLinkPreviews(false)).toBeNull();
+    expect(await client.settings.setLinkPreviews(false)).toBeNull();
     expect(client.state.linkPreviews).toBe(false);
     const other = await online(bobToken);
     await until(other.client, (s) => s.linkPreviews === false, "the setting reaching Bob");
-    await client.setLinkPreviews(true);
+    await client.settings.setLinkPreviews(true);
     await until(other.client, (s) => s.linkPreviews === true, "the setting back on");
   });
 

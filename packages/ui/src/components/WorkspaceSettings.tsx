@@ -185,7 +185,7 @@ function IconSection() {
     setProblem(null);
     let refused: unknown;
     try {
-      refused = await client.setWorkspaceIcon(await prepareIcon(file));
+      refused = await client.settings.setWorkspaceIcon(await prepareIcon(file));
     } catch (problem) {
       refused = problem;
     }
@@ -203,7 +203,7 @@ function IconSection() {
     if (busy) return;
     setBusy("removing");
     setProblem(null);
-    const refused = await client.removeWorkspaceIcon();
+    const refused = await client.settings.removeWorkspaceIcon();
     if (!alive.current) return;
     setBusy(null);
     if (refused) {
@@ -343,7 +343,7 @@ function NameSection() {
       return;
     }
     setBusy(true);
-    const kept = await client.renameWorkspace(next);
+    const kept = await client.settings.renameWorkspace(next);
     if (!alive.current) return;
     setBusy(false);
     if (kept instanceof ApiError) {
@@ -403,7 +403,7 @@ function PreviewsSection() {
     const ticket = ++request.current;
     setChoosing(enabled);
     setError(null);
-    const refused = await client.setLinkPreviews(enabled);
+    const refused = await client.settings.setLinkPreviews(enabled);
     if (!alive.current || ticket !== request.current) return;
     setChoosing(null);
     if (!refused) saved();
@@ -464,7 +464,7 @@ function EmojiAddingSection() {
     const ticket = ++request.current;
     setChoosing(adminsOnly);
     setError(null);
-    const refused = await client.setEmojiAdding(adminsOnly);
+    const refused = await client.settings.setEmojiAdding(adminsOnly);
     if (!alive.current || ticket !== request.current) return;
     setChoosing(null);
     if (!refused) saved();
@@ -717,7 +717,7 @@ function JoiningSection({ hostedHere }: { hostedHere: boolean }) {
     const ticket = ++request.current;
     setChoosing(next);
     setError(null);
-    const refused = await client.setAccessPolicy(next);
+    const refused = await client.settings.setAccessPolicy(next);
     if (!alive.current || ticket !== request.current) return;
     setChoosing(null);
     if (!refused) saved();
@@ -830,7 +830,7 @@ function PermissionsSection() {
     const ticket = ++request.current;
     setChoosing((now) => ({ ...now, [id]: holders }));
     setError(null);
-    const refused = await client.setWorkspacePermissions({ [id]: holders });
+    const refused = await client.settings.setWorkspacePermissions({ [id]: holders });
     if (!alive.current) return;
     setChoosing(({ [id]: _kept, ...rest }) => rest);
     // Kept with a group, the choice shows from what the workspace says.

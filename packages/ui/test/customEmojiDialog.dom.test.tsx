@@ -2,11 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { CustomEmoji, User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import { ConfirmProvider } from "../src/components/Confirm.js";
 import { CustomEmojiDialog } from "../src/components/CustomEmojiDialog.js";
 import type { Platform } from "../src/platform.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /** The Custom emoji window (J12): adding, the list, and removing with a question first. */
 const person = (id: string, displayName: string, role: User["role"]): User => ({
@@ -94,7 +96,9 @@ const png = (name: string) => new File([new Uint8Array(8)], name, { type: "image
 describe("removing a custom emoji (E1)", () => {
   it("asks first, naming what it does to messages, and says when it is done", async () => {
     const { client, dialog, user } = open("admin");
-    const remove = vi.spyOn(client.api, "removeCustomEmoji").mockResolvedValue({ ok: true });
+    const remove = spyOnEndpoint(client.api, endpoints.removeCustomEmoji).mockResolvedValue({
+      ok: true,
+    });
 
     await user.click(within(dialog).getByRole("button", { name: "Remove :shipit:" }));
     let question = await screen.findByRole("dialog", { name: "Remove :shipit:?" });
@@ -107,7 +111,7 @@ describe("removing a custom emoji (E1)", () => {
     await user.click(within(dialog).getByRole("button", { name: "Remove :shipit:" }));
     question = await screen.findByRole("dialog", { name: "Remove :shipit:?" });
     await user.click(within(question).getByRole("button", { name: "Remove emoji" }));
-    expect(remove).toHaveBeenCalledWith("E_SHIP");
+    expect(remove).toHaveBeenCalledWith({ params: { id: "E_SHIP" } });
     await waitFor(() =>
       expect(within(dialog).getByRole("status")).toHaveTextContent(":shipit: was removed."),
     );
@@ -149,8 +153,8 @@ describe("adding a custom emoji", () => {
   it("says what was added and how to use it, and marks the new row (E7)", async () => {
     pictures();
     const { client, dialog, user } = open();
-    vi.spyOn(client.api, "addCustomEmoji").mockImplementation(async (name) => ({
-      emoji: emoji("E_NEW", name, "U_SAM"),
+    spyOnEndpoint(client.api, endpoints.addCustomEmoji).mockImplementation(async ({ query }) => ({
+      emoji: emoji("E_NEW", query!.name, "U_SAM"),
     }));
     choose(dialog, png("Party Parrot.png"));
     const name = within(dialog).getByRole("textbox", { name: "Name" });
