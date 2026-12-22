@@ -28,6 +28,10 @@ Every job has a `timeout-minutes`, about two to three times its usual length, so
 
 The `checks` job runs `pnpm format:check`, which is oxfmt with `.oxfmtrc.json` (Prettier's options and output, at about 0.2 seconds for the repo against Prettier's 15–22). oxfmt is pinned to an exact version because its 0.x releases may change the output; take a new one by hand with `pnpm add -Dw -E oxfmt@<version>` and `pnpm format` in the same pull request. `.oxfmtrc.json` lists the generated files it leaves alone; their generators or tests check them instead.
 
+## Type checks
+
+Every package's `typecheck` runs `tsc --noEmit` from TypeScript 7, the native compiler: about 8 seconds for `pnpm typecheck --force` on a 12-thread PC, against 38 with TypeScript 5.9 (6.3 against 68.7 seconds for the ten projects one after another). Each package depends on `typescript` 7. The root keeps `typescript` 5.9 because typescript-eslint needs a version below 6.1 and the atlas generator uses its parser API; the root's own check, `pnpm typecheck:automation`, runs 7 from `node_modules/typescript7`. `tsconfig.base.json` names two defaults 7 changed, `types: ["node"]` and `noUncheckedSideEffectImports: false`, so both versions read it the same way. Before the switch, the same planted errors (26 errors with 14 codes: assignability, missing members and modules, implicit any, possibly undefined or null, unused locals, exhaustive switches, type-only imports, JSX props, checkJs) gave the same codes on the same lines in both.
+
 ## Lint
 
 The `lint` job runs `pnpm lint`: ESLint with only rules that catch bugs, configured in `eslint.config.mjs` at the root. Formatting stays oxfmt's and types stay tsc's.
