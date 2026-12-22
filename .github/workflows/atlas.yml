@@ -44,16 +44,9 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24
-          cache: pnpm
       # The atlas generator parses with TypeScript and embeds the web app's
       # fonts. The docs generator needs nothing installed.
-      - run: pnpm install --frozen-lockfile
-        env:
-          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+      - uses: ./.github/actions/setup
       - name: Check whether the docs pages follow this commit
         id: docs
         run: |

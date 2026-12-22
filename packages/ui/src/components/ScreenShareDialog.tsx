@@ -412,6 +412,7 @@ function SoundSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) =>
     <label className="flex h-[38px] cursor-pointer items-center gap-2.5 self-end rounded-lg pr-1 text-[13px] font-medium has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-copper">
       <input
         type="checkbox"
+        // oxlint-disable-next-line jsx-a11y/role-has-required-aria-props -- a checkbox's checked state is its aria-checked; oxlint does not know that
         role="switch"
         checked={on}
         onChange={(event) => onChange(event.target.checked)}
