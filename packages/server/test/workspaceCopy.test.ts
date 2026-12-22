@@ -9,8 +9,9 @@ import { fileURLToPath } from "node:url";
 import type { WorkspaceCopy } from "@ownbase/protocol";
 import { restoreWorkspace, verifyBackup } from "../src/backups/backup.js";
 import { WorkspaceCopies, withBackupFolder } from "../src/backups/workspaceCopy.js";
-import { createWorkspaceServer, type ServerOptions, type WorkspaceServer } from "../src/server.js";
-import { removeDir, tempDir } from "./harness.js";
+import type { ServerOptions, WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /** Free space the server is told it has, or null for the disk's own answer. */
 const disk = vi.hoisted(() => ({ free: null as number | null }));
@@ -34,29 +35,17 @@ let base: string;
 const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
 
 async function start(extra: Partial<ServerOptions> = {}) {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir,
     copiesDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
     workspaceName: "Copied",
+    rateLimits: {},
     ...extra,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
-async function api(path: string, token?: string, method = "GET", body?: unknown) {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, body: (await response.json()) as any };
-}
+const api = (path: string, token?: string, method = "GET", body?: unknown) =>
+  harness.request(base, path, { body, method, token });
 
 /** An owner, an admin and a member, a message with a file, and the owner's token. */
 async function populate() {

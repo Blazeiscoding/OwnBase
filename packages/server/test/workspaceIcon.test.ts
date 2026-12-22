@@ -8,8 +8,9 @@ import {
   type ReadySnapshot,
   type ServerToClient,
 } from "@ownbase/protocol";
-import { createWorkspaceServer, type ServerOptions, type WorkspaceServer } from "../src/server.js";
-import { closeSockets, removeDir, tempDir } from "./harness.js";
+import type { ServerOptions, WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 // The announcement on the local network, caught here rather than sent.
 const announced = vi.hoisted(() => [] as Array<{ name: string; iconVersion: string | null }>);
@@ -127,30 +128,13 @@ const SVG = Buffer.from(
 
 async function start(opts: Partial<ServerOptions> = {}) {
   dataDir ??= tempDir("workspace-icon");
-  server = await createWorkspaceServer({
-    dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-    logger: false,
-    ...opts,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  ({ server, base } = await startServer({ dataDir, ...opts }));
   return server;
 }
 
 async function call(method: string, path: string, token?: string, body?: unknown) {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await response.text();
-  return { status: response.status, data: (text ? JSON.parse(text) : {}) as any };
+  const { status, body: data } = await harness.request(base, path, { body, method, token });
+  return { status, data };
 }
 
 /** Sends `bytes` as the icon, saying they are `type`. */
