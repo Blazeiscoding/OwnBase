@@ -6,7 +6,6 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
-  useReducer,
   useRef,
   useState,
 } from "react";
@@ -30,11 +29,7 @@ import { Swap } from "./Motion.js";
 import { PendingStatus } from "./PendingStatus.js";
 import { usePendingNonces, usePendingSend } from "../lib/pendingSends.js";
 import { useRovingMessages } from "../lib/useRovingMessages.js";
-import {
-  rememberReadingPosition,
-  rememberedReadingPosition,
-  type ReadingPosition,
-} from "../lib/route.js";
+import { useTimelineScroll } from "../lib/useTimelineScroll.js";
 import { useToday } from "../lib/today.js";
 import { noteUnreadFrom } from "../lib/ai.js";
 import { NavigationContext } from "../lib/navigation.js";
@@ -50,31 +45,12 @@ const LazyDroppedEphemerals = lazy(() =>
 
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 
-interface Anchor {
-  id: string;
-  /** Distance from the top of the viewport to the top of that row. */
-  offset: number;
-}
-
-/** The first row reaching into the viewport, and where it currently sits. */
-function topAnchor(el: HTMLElement): Anchor | null {
-  for (const row of el.querySelectorAll<HTMLElement>("[data-mid]")) {
-    if (row.offsetTop + row.offsetHeight > el.scrollTop) {
-      return { id: row.dataset.mid!, offset: row.offsetTop - el.scrollTop };
-    }
-  }
-  return null;
-}
-
-/** Puts that row back where it was, whatever changed around it. */
-function restoreAnchor(el: HTMLElement, anchor: Anchor | null): void {
-  if (!anchor) return;
-  const row = el.querySelector<HTMLElement>(`[data-mid="${CSS.escape(anchor.id)}"]`);
-  if (row) el.scrollTop = row.offsetTop - anchor.offset;
-}
-
-/** The red New line above the first unread message. */
-const NEW_LINE = '[role="separator"][aria-label="New messages"]';
+/** Load older and Load newer, at either end of what is loaded. */
+const PAGE_BUTTON =
+  "mx-auto my-2 block rounded-full border border-edge px-3 py-1 text-[12px] font-medium text-ink-dim transition-colors hover:bg-ink/[0.04] hover:text-ink disabled:opacity-40";
+/** The first steps a conversation's beginning offers. */
+const INTRO_BUTTON =
+  "flex h-8 items-center gap-2 rounded-full border border-edge px-3 text-[13px] font-medium text-ink-dim transition-colors hover:bg-ink/[0.04] hover:text-ink";
 
 interface Props {
   channelId: ID;
@@ -113,22 +89,6 @@ export const MessageTimeline = memo(function MessageTimeline({
   // Marked unread from a message here: the New line moves up to it at once.
   const readCursor = useWorkspace((s) => s.memberships[channelId] ?? 0);
   if (readCursor < readBoundary.current.seq) readBoundary.current.seq = readCursor;
-  const scroller = useRef<HTMLDivElement>(null);
-  const pinnedToBottom = useRef(true);
-  /**
-   * Scrolled up from the newest, and how many have come in since, which the
-   * pill at the bottom offers to go down to (Slack's "New messages").
-   */
-  const [away, setAway] = useState<{ newer: number } | null>(null);
-  /** The New line is above what is on screen, so the pill at the top offers it. */
-  const [unreadAbove, setUnreadAbove] = useState(false);
-  /** The conversation whose first load has finished, and whose opening place is settled. */
-  const initialLoaded = useRef<ID | null>(null);
-  const placedUnread = useRef<ID | null>(null);
-  /** The opening load this view is waiting for, until another conversation opens. */
-  const opening = useRef<object | null>(null);
-  /** The top message as older ones load above it, put back after each render. */
-  const historyAnchor = useRef<Anchor | null>(null);
   // Going to the newest is shown by its own pill, not by the list.
   const status = useWorkspace((s) => s.timelineStatus[channelId]);
   const loadingHistory = status?.loading === "latest" ? null : (status?.loading ?? null);
@@ -153,95 +113,8 @@ export const MessageTimeline = memo(function MessageTimeline({
     },
     [client, channelId],
   );
-  const highlightRef = useRef<HTMLDivElement>(null);
-  const lastScrollTop = useRef(0);
-  /** Suppresses paging while a jump's programmatic scroll settles. */
-  const settlingJump = useRef(false);
-  /**
-   * Where Back, Forward or a reload says this conversation was being read,
-   * waiting for its message to render before the view goes back there.
-   */
-  const pendingPosition = useRef<ReadingPosition | null>(null);
-  /**
-   * Renders again, so a position just read is put back once its message is
-   * on screen. Setting the ref renders nothing, and the history request's
-   * own state can end where it began within one render: a conversation held
-   * here answers before React renders, and that render then commits nothing.
-   * The first load ending needs it too, for the view to go to the New line.
-   */
-  const [, lookForPosition] = useReducer((renders: number) => renders + 1, 0);
-  /** Where this conversation is being read now, noted as the reader scrolls. */
-  const reading = useRef<{ channelId: ID; position: ReadingPosition | null } | null>(null);
-  const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const noteReading = useCallback(
-    (flush: boolean) => {
-      if (noteTimer.current !== null) clearTimeout(noteTimer.current);
-      noteTimer.current = null;
-      const write = () => {
-        noteTimer.current = null;
-        const now = reading.current;
-        if (now) rememberReadingPosition(client.baseUrl, now.channelId, now.position);
-      };
-      if (flush) write();
-      else noteTimer.current = setTimeout(write, 200);
-    },
-    [client],
-  );
-
-  const requestHistory = useCallback(
-    (kind: "initial" | "older" | "newer") => {
-      const loading = client.state.timelineStatus[channelId]?.loading;
-      if (kind !== "initial" && loading && loading !== "latest") return;
-      const container = scroller.current;
-      const anchor = kind === "older" && container ? topAnchor(container) : null;
-      if (kind === "newer") {
-        void client.history.loadNewer(channelId);
-        return;
-      }
-      const ticket = {};
-      if (kind === "initial") opening.current = ticket;
-      const load = client.history.loadTimeline(channelId, {
-        older: kind === "older",
-        // More missed than one page holds opens at the first of them, not the newest.
-        unreadAfter:
-          kind === "initial" && !pendingPosition.current ? readBoundary.current.seq : undefined,
-      });
-      if (anchor && client.state.timelineStatus[channelId]?.loading === "older")
-        historyAnchor.current = anchor;
-      if (kind === "initial")
-        void load.then(() => {
-          if (opening.current === ticket && client.state.timelines[channelId]?.loaded) {
-            initialLoaded.current = channelId;
-            // The rows have drawn already, so the New line is placed by this render.
-            lookForPosition();
-          }
-        });
-    },
-    [client, channelId],
-  );
-
-  useEffect(() => {
-    historyAnchor.current = null;
-    setAway(null);
-    setUnreadAbove(false);
-    // A jump anchors the view. Arriving by Back, Forward or a reload returns
-    // to where the conversation was being read; anything else tails the newest.
-    if (!highlightMessageId) {
-      const position = rememberedReadingPosition(client.baseUrl, channelId);
-      pendingPosition.current = position;
-      pinnedToBottom.current = position === null;
-      if (position) lookForPosition();
-      requestHistory("initial");
-    } else {
-      pendingPosition.current = null;
-    }
-    return () => {
-      opening.current = null;
-    };
-  }, [client, channelId, highlightMessageId, requestHistory]);
 
   const items = useWorkspace((s) => timelineMessages(s, channelId));
-  const newestId = items.at(-1)?.id;
   const deletedEdits = placeDeletedEdits(useDeletedEdits(channelId, items), items);
   // Where the New line goes is known only with something already read loaded
   // above it, or nothing older at all: otherwise the first unread may be
@@ -267,6 +140,31 @@ export const MessageTimeline = memo(function MessageTimeline({
   const summaries = useWorkspace((s) => s.ai?.summaries === true);
   const nav = useContext(NavigationContext);
 
+  // Where the view scrolls, and when it pages in more (useTimelineScroll).
+  const {
+    scroller,
+    content,
+    highlightRef,
+    onScroll,
+    away,
+    unreadAbove,
+    toNewest,
+    toFirstUnread,
+    requestHistory,
+  } = useTimelineScroll({
+    channelId,
+    readActive,
+    highlightMessageId,
+    readBoundary,
+    timeline,
+    loadingHistory,
+    historyError,
+    items,
+    pending: channelPending.length,
+    firstUnread,
+    selfId,
+  });
+
   // A message that comes in while the reader is at the newest rises into
   // place, and one of yours, already shown faded as it went, brightens. Not a
   // page of history, another conversation, or a crowd caught up at once.
@@ -286,37 +184,6 @@ export const MessageTimeline = memo(function MessageTimeline({
     };
   });
 
-  // Sending brings you down to what you sent, as Discord and Slack do: a reply
-  // to something far up would otherwise land out of sight, and stay unread.
-  const sends = useRef(channelPending.length);
-  useLayoutEffect(() => {
-    if (channelPending.length > sends.current) pinnedToBottom.current = true;
-    sends.current = channelPending.length;
-  }, [channelPending.length]);
-
-  // Keep the view pinned to the newest message unless the user scrolled up.
-  // An anchored view must never be yanked to the bottom: that both loses the
-  // jumped-to message and reads as a scroll-to-bottom, which pages forward.
-  useLayoutEffect(() => {
-    const el = scroller.current;
-    if (!el || !pinnedToBottom.current) return;
-    if (highlightMessageId || timeline?.hasMoreNewer) return;
-    el.scrollTop = el.scrollHeight;
-  }, [
-    items.length,
-    newestId,
-    channelPending.length,
-    channelId,
-    highlightMessageId,
-    timeline?.hasMoreNewer,
-  ]);
-
-  // A new message is not the only thing that moves the bottom out of view.
-  // Opening a side panel or resizing the window changes the scroller's size,
-  // and messages rewrapping to the new width, or a reaction added to the last
-  // one, change the size of what it holds. Neither runs the effect above, so a
-  // reader at the bottom would find the newest message under the composer.
-  const content = useRef<HTMLDivElement>(null);
   const roving = useRovingMessages(content);
   // Another conversation fades in rather than snapping, as Discord's does;
   // not for anyone who asked for less motion.
@@ -328,249 +195,7 @@ export const MessageTimeline = memo(function MessageTimeline({
     if (!el || typeof el.animate !== "function") return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: "ease-out" });
-  }, [channelId]);
-  useEffect(() => {
-    const el = scroller.current;
-    const inner = content.current;
-    if (!el || !inner || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
-      if (!pinnedToBottom.current || highlightMessageId || timeline?.hasMoreNewer) return;
-      el.scrollTop = el.scrollHeight;
-    });
-    observer.observe(el);
-    observer.observe(inner);
-    return () => observer.disconnect();
-  }, [highlightMessageId, timeline?.hasMoreNewer]);
-
-  // Opening a conversation with more unread than fits starts at the New line,
-  // as Slack does, rather than at the newest with the first unread far above.
-  // Once, after its first load; not after a jump or a remembered place.
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- waits for the first load, known only from refs, so it runs after every render; placedUnread makes it act once per conversation
-  useLayoutEffect(() => {
-    const el = scroller.current;
-    if (!el || placedUnread.current === channelId || initialLoaded.current !== channelId) return;
-    placedUnread.current = channelId;
-    // A window opened at the first unread is not the newest, and is placed too.
-    if (highlightMessageId || pendingPosition.current) return;
-    // Never read here, as someone who has just joined: all of it is "new",
-    // and the place to start is the newest, not the top of its history.
-    if (readBoundary.current.seq === 0) return;
-    const line = el.querySelector<HTMLElement>(NEW_LINE);
-    if (!line) return;
-    const box = el.getBoundingClientRect();
-    const at = line.getBoundingClientRect();
-    // Above the newest, or below the top of a window opened on what was missed.
-    if (at.top >= box.top && at.bottom <= box.bottom) return;
-    el.scrollTop += at.top - box.top - 12;
-    pinnedToBottom.current = false;
-    lastScrollTop.current = el.scrollTop;
-    setAway({ newer: 0 });
-  });
-
-  // Messages that come in while the reader is scrolled up are counted for the pill.
-  const newestSeen = useRef<{ channelId: ID; id?: ID } | null>(null);
-  useEffect(() => {
-    const newest = newestId;
-    const before = newestSeen.current;
-    newestSeen.current = { channelId, id: newest };
-    if (!before || before.channelId !== channelId || !before.id || !newest) return;
-    if (pinnedToBottom.current || timeline?.hasMoreNewer) return;
-    const since = before.id;
-    const fresh = items.filter((m) => m.id > since && m.userId !== selfId).length;
-    if (fresh > 0) setAway((was) => ({ newer: (was?.newer ?? 0) + fresh }));
-  }, [channelId, newestId, items, selfId, timeline?.hasMoreNewer]);
-
-  /** The conversation whose New line has been on screen; its pill is not offered again. */
-  const lineSeen = useRef<ID | null>(null);
-  const checkUnreadAbove = useCallback(
-    (el: HTMLElement) => {
-      const line = el.querySelector<HTMLElement>(NEW_LINE);
-      const box = el.getBoundingClientRect();
-      const at = line?.getBoundingClientRect();
-      if (at && at.bottom >= box.top + 4 && at.top <= box.bottom) lineSeen.current = channelId;
-      const above = !!at && at.bottom < box.top + 4 && lineSeen.current !== channelId;
-      setUnreadAbove((was) => (was === above ? was : above));
-    },
-    [channelId],
-  );
-  useEffect(() => {
-    if (scroller.current) checkUnreadAbove(scroller.current);
-  }, [channelId, firstUnread, items.length, checkUnreadAbove]);
-
-  const smooth = (): ScrollBehavior =>
-    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-  function toNewest() {
-    const el = scroller.current;
-    if (!el) return;
-    pinnedToBottom.current = true;
-    setAway(null);
-    el.scrollTo({ top: el.scrollHeight, behavior: smooth() });
-  }
-  function toFirstUnread() {
-    const el = scroller.current;
-    const line = el?.querySelector<HTMLElement>(NEW_LINE);
-    if (!el || !line) return;
-    const offset = line.getBoundingClientRect().top - el.getBoundingClientRect().top;
-    el.scrollTo({ top: el.scrollTop + offset - 12, behavior: smooth() });
-  }
-
-  // Live messages arriving in a long-running channel eventually trim the oldest
-  // ones off the top. That removes content above the viewport, which would
-  // slide everything up by exactly the height that vanished. Give it back.
-  const lastFirstId = useRef<ID | null>(null);
-  const lastChannel = useRef<ID | null>(null);
-  const lastScrollHeight = useRef(0);
-  useLayoutEffect(() => {
-    const el = scroller.current;
-    if (!el) return;
-    const firstId = items[0]?.id ?? null;
-    // Message ids sort lexicographically, so a *later* first id means the top
-    // was trimmed, while an earlier one means older messages were prepended.
-    // Comparing across a channel switch would be meaningless.
-    const trimmedTop =
-      lastChannel.current === channelId &&
-      lastFirstId.current !== null &&
-      firstId !== null &&
-      firstId > lastFirstId.current;
-    if (trimmedTop && !pinnedToBottom.current && loadingHistory !== "older") {
-      el.scrollTop -= lastScrollHeight.current - el.scrollHeight;
-    }
-    lastFirstId.current = firstId;
-    lastChannel.current = channelId;
-    lastScrollHeight.current = el.scrollHeight;
-  });
-
-  // Restore after React commits both the rows and the loading indicator. Doing
-  // this before removing the indicator shifts the reader by its height.
-  useLayoutEffect(() => {
-    const saved = historyAnchor.current;
-    if (saved && scroller.current) restoreAnchor(scroller.current, saved);
-    if (loadingHistory === null) historyAnchor.current = null;
-  });
-
-  // Bring the jumped-to message into view once it has rendered. After the
-  // effects above, which move the scroller for rows trimmed or loaded.
-  useLayoutEffect(() => {
-    if (!highlightMessageId) return;
-    pinnedToBottom.current = false;
-    settlingJump.current = true;
-    highlightRef.current?.scrollIntoView({ block: "center" });
-    // The browser sends the scroll events this causes a frame or more later,
-    // and none says they are over; until then they are not the reader's.
-    const settle = setTimeout(() => {
-      settlingJump.current = false;
-      lastScrollTop.current = scroller.current?.scrollTop ?? 0;
-    }, 500);
-    return () => clearTimeout(settle);
-  }, [highlightMessageId, items.length]);
-
-  // The scroller is reused across channels, so its position carries over.
-  useEffect(() => {
-    lastScrollTop.current = scroller.current?.scrollTop ?? 0;
-  }, [channelId]);
-
-  // Put the reader back where this entry says, once that message is on
-  // screen. If the conversation has loaded without it, read from the newest.
-  useLayoutEffect(() => {
-    const position = pendingPosition.current;
-    const el = scroller.current;
-    if (!position || !el) return;
-    if (el.querySelector(`[data-mid="${CSS.escape(position.messageId)}"]`)) {
-      pendingPosition.current = null;
-      restoreAnchor(el, { id: position.messageId, offset: position.offset });
-      pinnedToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
-      lastScrollTop.current = el.scrollTop;
-      return;
-    }
-    if (timeline?.loaded && loadingHistory === null) {
-      pendingPosition.current = null;
-      pinnedToBottom.current = true;
-      el.scrollTop = el.scrollHeight;
-    }
-  });
-
-  // What was noted last is written before leaving the conversation, or the page.
-  useEffect(() => {
-    const flush = () => noteReading(true);
-    window.addEventListener("pagehide", flush);
-    return () => {
-      window.removeEventListener("pagehide", flush);
-      flush();
-    };
-  }, [client, channelId, noteReading]);
-
-  const readVisibleTail = useCallback(() => {
-    if (
-      !readActive ||
-      !pinnedToBottom.current ||
-      !document.hasFocus() ||
-      document.visibilityState !== "visible"
-    )
-      return;
-    client.readMarks.readLoadedTail(channelId);
-  }, [readActive, client, channelId]);
-
-  // Do not acknowledge a newer socket watermark until its history is on screen.
-  useEffect(() => {
-    readVisibleTail();
-    window.addEventListener("focus", readVisibleTail);
-    document.addEventListener("visibilitychange", readVisibleTail);
-    return () => {
-      window.removeEventListener("focus", readVisibleTail);
-      document.removeEventListener("visibilitychange", readVisibleTail);
-    };
-  }, [
-    client,
-    channelId,
-    items.length,
-    newestId,
-    timeline?.hasMoreNewer,
-    timeline?.loaded,
-    timeline?.readThroughSeq,
-    readActive,
-    readVisibleTail,
-  ]);
-
-  function onScroll() {
-    const el = scroller.current;
-    if (!el) return;
-    pinnedToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
-    readVisibleTail();
-    // A screen or more up, the pill offers the way back down; at the bottom it goes.
-    const farUp = el.scrollHeight - el.scrollTop - el.clientHeight > el.clientHeight;
-    if (pinnedToBottom.current) setAway((was) => (was ? null : was));
-    else if (farUp) setAway((was) => was ?? { newer: 0 });
-    checkUnreadAbove(el);
-    // Not while a position waits to be put back: that would overwrite it.
-    if (!pendingPosition.current) {
-      const anchor = pinnedToBottom.current ? null : topAnchor(el);
-      reading.current = {
-        channelId,
-        position: anchor ? { messageId: anchor.id, offset: anchor.offset } : null,
-      };
-      noteReading(false);
-    }
-
-    // Page forward only when the user actively scrolls down to the bottom of
-    // an anchored view — otherwise a window shorter than the viewport would
-    // cascade through every page back to the tail on its own.
-    const scrolledDown = el.scrollTop > lastScrollTop.current + 1;
-    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-    lastScrollTop.current = el.scrollTop;
-    if (
-      scrolledDown &&
-      atBottom &&
-      !settlingJump.current &&
-      timeline?.hasMoreNewer &&
-      !historyError
-    ) {
-      requestHistory("newer");
-    }
-
-    if (el.scrollTop < 400 && timeline?.hasMore && !historyError) {
-      requestHistory("older");
-    }
-  }
+  }, [channelId, content]);
 
   return (
     <div
@@ -649,7 +274,7 @@ export const MessageTimeline = memo(function MessageTimeline({
         />
         {timeline?.hasMore && (
           <button
-            className="mx-auto my-2 block rounded-full border border-edge px-3 py-1 text-[12px] font-medium text-ink-dim transition-colors hover:bg-ink/[0.04] hover:text-ink disabled:opacity-40"
+            className={PAGE_BUTTON}
             disabled={loadingHistory !== null}
             onClick={() => requestHistory("older")}
           >
@@ -723,7 +348,7 @@ export const MessageTimeline = memo(function MessageTimeline({
         ))}
         {timeline?.hasMoreNewer && (
           <button
-            className="mx-auto my-2 block rounded-full border border-edge px-3 py-1 text-[12px] font-medium text-ink-dim transition-colors hover:bg-ink/[0.04] hover:text-ink disabled:opacity-40"
+            className={PAGE_BUTTON}
             disabled={loadingHistory !== null}
             onClick={() => requestHistory("newer")}
           >
@@ -924,10 +549,7 @@ function ChannelIntro({
       {/* The picture and the name open the profile too, but nothing says so. */}
       {person && openPerson && (
         <div className="mt-4 flex flex-wrap gap-2">
-          <button
-            onClick={openPerson}
-            className="flex h-8 items-center gap-2 rounded-full border border-edge px-3 text-[13px] font-medium text-ink-dim transition-colors hover:bg-ink/[0.04] hover:text-ink"
-          >
+          <button onClick={openPerson} className={INTRO_BUTTON}>
             <Icon name="user" size={14} />
             View profile
           </button>
@@ -936,19 +558,13 @@ function ChannelIntro({
       {empty && room && (onInvite || onDetails) && (
         <div className="mt-4 flex flex-wrap gap-2">
           {onInvite && (
-            <button
-              onClick={onInvite}
-              className="flex h-8 items-center gap-2 rounded-full border border-edge px-3 text-[13px] font-medium text-ink-dim transition-colors hover:bg-ink/[0.04] hover:text-ink"
-            >
+            <button onClick={onInvite} className={INTRO_BUTTON}>
               <Icon name="userPlus" size={14} />
               Invite people
             </button>
           )}
           {onDetails && !channel.description && (
-            <button
-              onClick={onDetails}
-              className="flex h-8 items-center gap-2 rounded-full border border-edge px-3 text-[13px] font-medium text-ink-dim transition-colors hover:bg-ink/[0.04] hover:text-ink"
-            >
+            <button onClick={onDetails} className={INTRO_BUTTON}>
               <Icon name="edit" size={14} />
               Add a description
             </button>
