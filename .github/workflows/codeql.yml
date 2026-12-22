@@ -44,7 +44,7 @@ permissions:
   contents: read
 jobs:
   analyze:
-    name: analyze (${{ matrix.language }})
+    name: analyze
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -53,17 +53,41 @@ jobs:
       security-events: write
       # The CodeQL action reads the run's own status through this.
       actions: read
+    # Always this one value. CodeQL names the overlay database main caches after
+    # the job's id and matrix, so a pull request that changes either finds none
+    # and analyses everything (138 seconds, not about 70).
     strategy:
-      fail-fast: false
       matrix:
-        language: [javascript-typescript, actions]
+        language: [javascript-typescript]
+    # Both languages, one after the other: the workflows' own analysis takes
+    # half a minute, a third of it setting up, so a runner of its own was one
+    # more job in the queue for little. Each has its own `init`. Given both at
+    # once, CodeQL would drop the overlay database that lets a pull request
+    # analyse only what it changed, since the actions language has none.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # A database and a results folder of its own, so the second analysis
+      # neither replaces this one's database nor uploads its results again.
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          languages: actions
+          build-mode: none
+          config-file: ./.github/codeql/config.yml
+          db-location: ${{ runner.temp }}/codeql-actions
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          category: /language:actions
+          output: ${{ runner.temp }}/codeql-actions-results
+      # Runs whatever became of the first, as two jobs did. On main this takes
+      # four minutes to a pull request's one and a half: it analyses everything
+      # and caches the overlay database the pull requests start from.
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        if: ${{ !cancelled() }}
         with:
           languages: ${{ matrix.language }}
           build-mode: none
           config-file: ./.github/codeql/config.yml
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        if: ${{ !cancelled() }}
         with:
           category: /language:${{ matrix.language }}

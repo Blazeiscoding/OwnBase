@@ -21,7 +21,7 @@ inputs:
     default: "false"
   task-cache:
     description: >-
-      The job's name in its Turbo task-cache key (checks, unit-server-1, ...).
+      The job's name in its Turbo task-cache key (checks, unit-server, ...).
       Empty: no task cache.
     default: ""
 outputs:
@@ -34,7 +34,25 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+    - if: runner.os != 'Windows'
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+    # On Windows that action took 15 to 19 seconds: it installs pnpm with npm,
+    # then has that pnpm install itself again, all on the runner's slow C:
+    # drive. Corepack comes with the image's Node. It downloads the version
+    # package.json names once, checks its signature, and keeps it on D:, where
+    # the runner's temporary folder is. The commands it writes there run on
+    # the Node set up below, not on the image's own.
+    - if: runner.os == 'Windows'
+      name: Set up pnpm with Corepack
+      shell: bash
+      run: |
+        export COREPACK_HOME="$RUNNER_TEMP\corepack"
+        echo "COREPACK_HOME=$COREPACK_HOME" >> "$GITHUB_ENV"
+        bin="$RUNNER_TEMP\pnpm-bin"
+        mkdir -p "$bin"
+        corepack enable --install-directory "$bin" pnpm
+        echo "$bin" >> "$GITHUB_PATH"
+        "$bin\pnpm" --version
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
       id: node
       with:

@@ -216,7 +216,7 @@ try {
     "Bounded test workers must not change the dependency's web-build hash",
   );
   const boundedHashes = hashes(undefined, { VITEST_MAX_WORKERS: "2" });
-  const differentWorkers = hashes(undefined, { VITEST_MAX_WORKERS: "3" });
+  const differentWorkers = hashes(undefined, { VITEST_MAX_WORKERS: "4" });
   for (const [task, hash] of boundedHashes) {
     if (task.endsWith("#test")) {
       assert.notEqual(differentWorkers.get(task), hash, `Worker limits must invalidate ${task}`);

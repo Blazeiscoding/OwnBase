@@ -252,30 +252,24 @@ jobs:
       matrix:
         include:
           - part: typecheck and the rest
-            cache: checks
+            workers: "2"
             run: >-
               pnpm typecheck --concurrency=2 &&
               pnpm exec turbo run test --filter=@ownbase/protocol --filter=@ownbase/client-core
               --filter=@ownbase/desktop --filter=@ownbase/ee --filter=@ownbase/cloud --concurrency=2 &&
               pnpm exec turbo run build --filter=@ownbase/web --filter=@ownbase/desktop --concurrency=2
-          - part: server 1 of 2
-            cache: unit-server-1
-            run: pnpm exec turbo run test --filter=@ownbase/server --only -- --shard=1/2
-          - part: server 2 of 2
-            cache: unit-server-2
-            run: pnpm exec turbo run test --filter=@ownbase/server --only -- --shard=2/2
-          - part: ui 1 of 2
-            cache: unit-ui-1
-            run: pnpm exec turbo run test --filter=@ownbase/ui --only -- --shard=1/2
-          - part: ui 2 of 2
-            cache: unit-ui-2
-            run: pnpm exec turbo run test --filter=@ownbase/ui --only -- --shard=2/2
+          - part: server
+            workers: "4"
+            run: pnpm exec turbo run test --filter=@ownbase/server --only
+          - part: ui
+            workers: "4"
+            run: pnpm exec turbo run test --filter=@ownbase/ui --only
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup
       - run: ${{ matrix.run }}
         env:
-          VITEST_MAX_WORKERS: "2"
+          VITEST_MAX_WORKERS: ${{ matrix.workers }}
 
   # Keeps main's Turbo task cache, which a new pull request's first Checks run
   # restores to replay every task whose inputs it did not change: ci.yml runs
@@ -328,15 +322,11 @@ jobs:
 
   # The browser suite on the packed server, when plan asks for the tests.
   browser:
-    name: browser (e2e ${{ matrix.shard }} of 3)
+    name: browser (chromium)
     needs: [plan, server]
     if: needs.plan.outputs.tests != 'skip'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup
@@ -351,7 +341,7 @@ jobs:
           mkdir -p apps/server-cli/dist
           tar -xzf release/ownbase-server-*.tar.gz -C apps/server-cli/dist
       - uses: ./.github/actions/browsers
-      - run: pnpm test:e2e --project=chromium --shard=${{ matrix.shard }}/3
+      - run: pnpm test:e2e --project=chromium --workers=2
 
   windows:
     needs: [plan]
