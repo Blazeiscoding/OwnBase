@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Writable } from "node:stream";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
-import { removeDir, tempDir } from "./harness.js";
+import type { WorkspaceServer } from "../src/server.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * GET /metrics for whoever keeps the server running (G15): there only when
@@ -17,16 +17,11 @@ const sockets: WebSocket[] = [];
 
 async function start(metricsToken?: string, logger: false | { stream: Writable } = false) {
   directory = tempDir("metrics");
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: directory,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
     logger,
-    rateLimits: false,
     ...(metricsToken === undefined ? {} : { metricsToken }),
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
 afterEach(async () => {

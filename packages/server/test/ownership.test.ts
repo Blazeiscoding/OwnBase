@@ -6,21 +6,15 @@ import { join } from "node:path";
 import { backupWorkspace, restoreWorkspace } from "../src/backups/backup.js";
 import { WORKSPACE_PATH_LOCK, WorkspaceInUseError } from "../src/core/ownership.js";
 import { listAccounts } from "../src/recover.js";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
-import { removeDir, tempDir } from "./harness.js";
+import type { WorkspaceServer } from "../src/server.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 let root: string;
 let dataDir: string;
 const running: WorkspaceServer[] = [];
 
 async function start(dir = dataDir, extra: { maxStorageBytes?: number; port?: number } = {}) {
-  const server = await createWorkspaceServer({
-    dataDir: dir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    ...extra,
-  });
+  const { server } = await startServer({ dataDir: dir, rateLimits: {}, ...extra });
   running.push(server);
   return server;
 }

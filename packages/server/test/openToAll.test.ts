@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { type WorkspaceServer } from "../src/index.js";
+import type { WorkspaceServer } from "../src/index.js";
 import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**

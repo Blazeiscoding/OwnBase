@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { MyStorageUsage } from "@ownbase/protocol";
 import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
 import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
@@ -28,15 +29,7 @@ async function call<T = any>(path: string, token: string, method = "GET", body?:
   return { status: res.status, data: (text.startsWith("{") ? JSON.parse(text) : text) as T };
 }
 
-async function register(handle: string): Promise<Account> {
-  const res = await fetch(`${base}/api/auth/register`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ handle, displayName: handle, password: "password123" }),
-  });
-  const made = (await res.json()) as { token: string; user: { id: string } };
-  return { token: made.token, id: made.user.id };
-}
+const register = (handle: string): Promise<Account> => harness.register(base, handle);
 
 /** Uploads `bytes` of filler to a conversation and sends it in a message; gives the message id. */
 async function share(who: Account, channelId: string, bytes: number, name: string) {

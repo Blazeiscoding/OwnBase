@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
 import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
 import { closeSockets, startServer } from "./harness.js";
 
 /**
@@ -36,15 +37,7 @@ async function call<T = any>(path: string, token: string | null, method = "GET",
   };
 }
 
-async function register(handle: string): Promise<Account> {
-  const made = await call<{ token: string; user: { id: string } }>(
-    "/api/auth/register",
-    null,
-    "POST",
-    { handle, displayName: handle, password: "password123" },
-  );
-  return { token: made.data.token, id: made.data.user.id };
-}
+const register = (handle: string): Promise<Account> => harness.register(base, handle);
 
 async function connect(token: string) {
   const ws = new WebSocket(base.replace("http", "ws") + "/ws");

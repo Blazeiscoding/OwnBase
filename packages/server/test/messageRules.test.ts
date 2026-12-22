@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_MESSAGE_RULES, type MessageRules } from "@ownbase/protocol";
 import { listedWordIn } from "../src/messages/contentRules.js";
 import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
 import { startServer } from "./harness.js";
 
 /**
@@ -30,15 +31,7 @@ async function call<T = any>(path: string, token: string | null, method = "GET",
   return { status: res.status, data: (text.startsWith("{") ? JSON.parse(text) : text) as T };
 }
 
-async function register(handle: string): Promise<Account> {
-  const made = await call<{ token: string; user: { id: string } }>(
-    "/api/auth/register",
-    null,
-    "POST",
-    { handle, displayName: handle, password: "password123" },
-  );
-  return { token: made.data.token, id: made.data.user.id };
-}
+const register = (handle: string): Promise<Account> => harness.register(base, handle);
 
 const setRules = (token: string, rules: Partial<MessageRules>) =>
   call<{ rules: MessageRules }>("/api/admin/workspace/message-rules", token, "PUT", {

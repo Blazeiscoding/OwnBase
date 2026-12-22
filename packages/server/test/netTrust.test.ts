@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/index.js";
+import type { WorkspaceServer } from "../src/index.js";
 import { isLoopbackOrigin, originFromConnection, resolveClientAddress } from "../src/netTrust.js";
 import { APP_SCOPES } from "@ownbase/protocol";
 import { removeDir, startServer, tempDir } from "./harness.js";
@@ -187,16 +187,13 @@ describe("the url handed to an app", () => {
     headers: Record<string, string>,
   ) {
     dataDir = tempDir("origin");
-    server = await createWorkspaceServer({
+    const { server: started, base } = await startServer({
       dataDir,
-      host: "127.0.0.1",
-      port: 0,
-      mdns: false,
-      logger: false,
+      rateLimits: {},
       allowPrivateHooks: true,
       ...opts,
     });
-    const base = `http://127.0.0.1:${server.port}`;
+    server = started;
     const reg = await fetch(`${base}/api/auth/register`, {
       method: "POST",
       headers: { "content-type": "application/json" },
