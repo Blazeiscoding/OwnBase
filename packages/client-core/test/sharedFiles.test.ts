@@ -64,7 +64,10 @@ describe("shared files on the client", () => {
       });
       const { file } = (await uploaded.json()) as { file: { id: string } };
       fileIds.push(file.id);
-      await api.sendMessage(general.id, { text: "", fileIds: [file.id] });
+      await api.call(endpoints.sendMessage, {
+        params: { id: general.id },
+        body: { text: "", fileIds: [file.id] },
+      });
     }
 
     const all = await client.api.call(endpoints.listSharedFiles, { query: { limit: 30 } });

@@ -210,7 +210,7 @@ async function workspaceIn(self: User, channelId: string) {
   }));
   const workspace = client(self);
   writeRoute(workspace.baseUrl, { channelId, threadRootId: null }, "replace");
-  vi.spyOn(workspace, "loadTimeline").mockResolvedValue();
+  vi.spyOn(workspace.history, "loadTimeline").mockResolvedValue();
   vi.spyOn(workspace.api, "channelMembers").mockResolvedValue({ memberIds: [maya.id, sam.id] });
   render(
     <PlatformContext.Provider value={platform}>

@@ -106,7 +106,7 @@ describe("WorkspaceClient", () => {
     client.connect();
     await until(client, (s) => s.status === "online");
     const general = Object.values(client.state.channels).find((c) => c.name === "general")!;
-    await client.loadTimeline(general.id);
+    await client.history.loadTimeline(general.id);
 
     client.send(general.id, "optimistic hello");
     // Visible as pending before any round trip.
@@ -130,19 +130,22 @@ describe("WorkspaceClient", () => {
     client.connect();
     await until(client, (s) => s.status === "online");
     const general = Object.values(client.state.channels).find((c) => c.name === "general")!;
-    await client.loadTimeline(general.id);
+    await client.history.loadTimeline(general.id);
     const seqBefore = client.state.lastSeq;
 
     // Bob posts while this client is offline.
     client.destroy();
-    await new Api(base, bobToken).sendMessage(general.id, { text: "you missed this" });
+    await new Api(base, bobToken).call(endpoints.sendMessage, {
+      params: { id: general.id },
+      body: { text: "you missed this" },
+    });
 
     const reconnected = new WorkspaceClient(base, aliceToken);
     // Resume from the earlier seq, the way a returning client would.
     reconnected.store.setState({ lastSeq: seqBefore });
     reconnected.connect();
     await until(reconnected, (s) => s.status === "online");
-    await reconnected.loadTimeline(general.id);
+    await reconnected.history.loadTimeline(general.id);
     await until(
       reconnected,
       (s) => (timelineMessages(s, general.id) ?? []).some((m) => m.text === "you missed this"),
@@ -159,7 +162,10 @@ describe("WorkspaceClient", () => {
     const seqBefore = client.state.lastSeq;
     client.destroy();
     const bob = new Api(base, bobToken);
-    await bob.sendMessage(general.id, { text: "sent while you were away" });
+    await bob.call(endpoints.sendMessage, {
+      params: { id: general.id },
+      body: { text: "sent while you were away" },
+    });
 
     const reconnected = new WorkspaceClient(base, aliceToken);
     const heard: [string, boolean][] = [];
@@ -167,7 +173,10 @@ describe("WorkspaceClient", () => {
     reconnected.store.setState({ lastSeq: seqBefore });
     reconnected.connect();
     await until(reconnected, (s) => s.status === "online");
-    await bob.sendMessage(general.id, { text: "sent while you are here" });
+    await bob.call(endpoints.sendMessage, {
+      params: { id: general.id },
+      body: { text: "sent while you are here" },
+    });
     await until(reconnected, () => heard.length === 2, "the live message");
     // Notifications and the screen reader's new-message log both rely on this.
     expect(heard).toEqual([
@@ -188,14 +197,17 @@ describe("WorkspaceClient", () => {
     client.connect();
     await until(client, (s) => s.status === "online");
     const general = Object.values(client.state.channels).find((c) => c.name === "general")!;
-    await client.loadTimeline(general.id);
+    await client.history.loadTimeline(general.id);
     const statuses: string[] = [];
     const unsubscribe = client.store.subscribe((s) => {
       if (statuses.at(-1) !== s.status) statuses.push(s.status);
     });
     onTestFinished(unsubscribe);
 
-    await new Api(base, bobToken).sendMessage(general.id, { text: "told or not" });
+    await new Api(base, bobToken).call(endpoints.sendMessage, {
+      params: { id: general.id },
+      body: { text: "told or not" },
+    });
     await until(
       client,
       (s) => (timelineMessages(s, general.id) ?? []).some((m) => m.text === "told or not"),
@@ -212,9 +224,12 @@ describe("WorkspaceClient", () => {
     client.connect();
     await until(client, (s) => s.status === "online");
     const general = Object.values(client.state.channels).find((c) => c.name === "general")!;
-    await client.loadTimeline(general.id);
+    await client.history.loadTimeline(general.id);
 
-    const { message } = await client.api.sendMessage(general.id, { text: "mark me up" });
+    const { message } = await client.api.call(endpoints.sendMessage, {
+      params: { id: general.id },
+      body: { text: "mark me up" },
+    });
     await until(
       client,
       (s) => (timelineMessages(s, general.id) ?? []).some((m) => m.id === message.id),
@@ -225,32 +240,34 @@ describe("WorkspaceClient", () => {
       (timelineMessages(s, general.id) ?? []).find((m) => m.id === message.id);
 
     // Bob reacts; the reaction shows up here.
-    await new Api(base, bobToken).addReaction(message.id, "🎯");
+    await new Api(base, bobToken).call(endpoints.addReaction, {
+      params: { id: message.id, emoji: "🎯" },
+    });
     const reacted = await until(client, (s) => (find(s)?.reactions.length ?? 0) > 0, "reaction");
     expect(find(reacted)!.reactions[0]).toEqual({ emoji: "🎯", userIds: [bobId] });
 
     // Alice adds hers: shown at once, and still there once the server has it.
     const aliceId = client.state.self!.id;
-    const reacting = client.toggleReaction(find(client.state)!, "🎯");
+    const reacting = client.messages.toggleReaction(find(client.state)!, "🎯");
     expect(find(client.state)!.reactions).toEqual([{ emoji: "🎯", userIds: [bobId, aliceId] }]);
     expect(await reacting).toBeNull();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(find(client.state)!.reactions).toEqual([{ emoji: "🎯", userIds: [bobId, aliceId] }]);
 
-    const pinning = client.togglePin(find(client.state)!);
+    const pinning = client.messages.togglePin(find(client.state)!);
     expect(find(client.state)!.pinned).toBe(true); // optimistic
     expect(await pinning).toBeNull();
     await until(client, (s) => find(s)!.pinned, "pin confirmed");
 
-    expect(await client.toggleSaved(message.id)).toBeNull();
+    expect(await client.messages.toggleSaved(message.id)).toBeNull();
     await until(client, (s) => !!s.saved[message.id], "saved");
 
     // Trying a save again repeats it, rather than flipping a state that has
     // since changed and undoing what the person asked for.
-    expect(await client.toggleSaved(message.id, true)).toBeNull();
+    expect(await client.messages.toggleSaved(message.id, true)).toBeNull();
     expect(client.state.saved[message.id]).toBe(true);
 
-    expect(await client.toggleSaved(message.id)).toBeNull();
+    expect(await client.messages.toggleSaved(message.id)).toBeNull();
     await until(client, (s) => !s.saved[message.id], "unsaved");
     client.destroy();
   });
@@ -260,9 +277,12 @@ describe("WorkspaceClient", () => {
     client.connect();
     await until(client, (s) => s.status === "online");
     const general = Object.values(client.state.channels).find((c) => c.name === "general")!;
-    await client.loadTimeline(general.id);
+    await client.history.loadTimeline(general.id);
 
-    const { message } = await client.api.sendMessage(general.id, { text: "refuse me" });
+    const { message } = await client.api.call(endpoints.sendMessage, {
+      params: { id: general.id },
+      body: { text: "refuse me" },
+    });
     await until(
       client,
       (s) => (timelineMessages(s, general.id) ?? []).some((m) => m.id === message.id),
@@ -273,17 +293,17 @@ describe("WorkspaceClient", () => {
 
     // A refusal that only reverted would leave whoever asked with no sign
     // anything happened beyond the control quietly flipping back.
-    for (const endpoint of [endpoints.pinMessage, endpoints.unpinMessage, endpoints.saveMessage])
+    const { pinMessage, unpinMessage, saveMessage, addReaction } = endpoints;
+    for (const endpoint of [pinMessage, unpinMessage, saveMessage, addReaction])
       spyOnEndpoint(client.api, endpoint).mockRejectedValue(new Error("offline"));
-    client.api.addReaction = () => Promise.reject(new Error("offline"));
 
-    expect(await client.togglePin(find())).toBeInstanceOf(ApiError);
+    expect(await client.messages.togglePin(find())).toBeInstanceOf(ApiError);
     expect(find().pinned).toBe(wasPinned);
 
-    expect(await client.toggleSaved(message.id)).toBeInstanceOf(ApiError);
+    expect(await client.messages.toggleSaved(message.id)).toBeInstanceOf(ApiError);
     expect(client.state.saved[message.id]).toBeUndefined();
 
-    const reacting = client.toggleReaction(find(), "\u{1F3AF}");
+    const reacting = client.messages.toggleReaction(find(), "\u{1F3AF}");
     expect(find().reactions).toEqual([{ emoji: "\u{1F3AF}", userIds: [client.state.self!.id] }]);
     expect(await reacting).toMatchObject({ code: "network_error" });
     expect(find().reactions).toEqual([]);
@@ -296,10 +316,13 @@ describe("WorkspaceClient", () => {
     await until(client, (s) => s.status === "online");
     const general = Object.values(client.state.channels).find((c) => c.name === "general")!;
 
-    await new Api(base, bobToken).sendMessage(general.id, { text: "unread ping" });
+    await new Api(base, bobToken).call(endpoints.sendMessage, {
+      params: { id: general.id },
+      body: { text: "unread ping" },
+    });
     await until(client, (s) => isUnread(s, general.id), "unread flag");
 
-    client.markRead(general.id);
+    client.readMarks.markRead(general.id);
     expect(isUnread(client.state, general.id)).toBe(false);
     client.destroy();
   });
@@ -307,7 +330,10 @@ describe("WorkspaceClient", () => {
   it("keeps a message that arrives while the first page is on its way", async () => {
     const api = new Api(base, aliceToken);
     const { channel } = await api.createChannel({ type: "public", name: "first-page-race" });
-    await api.sendMessage(channel.id, { text: "before anyone looked" });
+    await api.call(endpoints.sendMessage, {
+      params: { id: channel.id },
+      body: { text: "before anyone looked" },
+    });
     const bob = new Api(base, bobToken);
     await bob.joinChannel(channel.id);
 
@@ -326,13 +352,25 @@ describe("WorkspaceClient", () => {
       await released;
       return page;
     };
-    const loading = client.loadTimeline(channel.id);
+    const loading = client.history.loadTimeline(channel.id);
     await new Promise((resolve) => setTimeout(resolve, 50));
-    const { message: late } = await bob.sendMessage(channel.id, { text: "posted meanwhile" });
-    const { message: gone } = await bob.sendMessage(channel.id, { text: "deleted meanwhile" });
-    const { message: edited } = await bob.sendMessage(channel.id, { text: "first draft" });
-    await bob.editMessage(edited.id, "edited meanwhile", edited.text);
-    await bob.deleteMessage(gone.id);
+    const { message: late } = await bob.call(endpoints.sendMessage, {
+      params: { id: channel.id },
+      body: { text: "posted meanwhile" },
+    });
+    const { message: gone } = await bob.call(endpoints.sendMessage, {
+      params: { id: channel.id },
+      body: { text: "deleted meanwhile" },
+    });
+    const { message: edited } = await bob.call(endpoints.sendMessage, {
+      params: { id: channel.id },
+      body: { text: "first draft" },
+    });
+    await bob.call(endpoints.editMessage, {
+      params: { id: edited.id },
+      body: { text: "edited meanwhile", expectedText: edited.text },
+    });
+    await bob.call(endpoints.deleteMessage, { params: { id: gone.id } });
     await until(
       client,
       (s) => (s.channelLastSeq[channel.id] ?? 0) >= edited.seq,
@@ -355,7 +393,10 @@ describe("WorkspaceClient", () => {
     const api = new Api(base, aliceToken);
     const { channel } = await api.createChannel({ type: "public", name: "scrollback" });
     for (let i = 0; i < 400; i++) {
-      await api.sendMessage(channel.id, { text: `history ${i}` });
+      await api.call(endpoints.sendMessage, {
+        params: { id: channel.id },
+        body: { text: `history ${i}` },
+      });
     }
 
     const client = new WorkspaceClient(base, aliceToken);
@@ -364,23 +405,23 @@ describe("WorkspaceClient", () => {
     await until(client, (s) => s.status === "online");
     const window = () => client.state.timelines[channel.id]!;
 
-    await client.loadTimeline(channel.id);
+    await client.history.loadTimeline(channel.id);
     expect(window().ids).toHaveLength(50);
 
     // Five more pages fill the window exactly; nothing has been dropped yet.
-    for (let i = 0; i < 5; i++) await client.loadTimeline(channel.id, { older: true });
+    for (let i = 0; i < 5; i++) await client.history.loadTimeline(channel.id, { older: true });
     expect(window().ids).toHaveLength(300);
     expect(window().hasMoreNewer).toBe(false);
 
     // Past that, the newest end goes and is marked pageable again.
     const newestBefore = window().ids[299]!;
-    await client.loadTimeline(channel.id, { older: true });
+    await client.history.loadTimeline(channel.id, { older: true });
     expect(window().ids).toHaveLength(300);
     expect(window().hasMoreNewer).toBe(true);
     expect(window().ids[299]! < newestBefore).toBe(true);
 
     // Paging back down trades the other end, and stays bounded either way.
-    await client.loadNewer(channel.id);
+    await client.history.loadNewer(channel.id);
     expect(window().ids).toHaveLength(300);
     expect(window().hasMore).toBe(true);
   }, 60_000);

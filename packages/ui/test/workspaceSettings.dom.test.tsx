@@ -109,7 +109,7 @@ async function workspaceAs(role: User["role"]) {
   const self = person("U_SAM", "Sam Rivera", role);
   const workspace = client(self);
   writeRoute(workspace.baseUrl, { channelId: general.id, threadRootId: null }, "replace");
-  vi.spyOn(workspace, "loadTimeline").mockResolvedValue();
+  vi.spyOn(workspace.history, "loadTimeline").mockResolvedValue();
   render(
     <PlatformContext.Provider value={platform}>
       <ClientContext.Provider value={workspace}>

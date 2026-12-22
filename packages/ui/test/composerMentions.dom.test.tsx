@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, Message, User } from "@ownbase/protocol";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { Composer } from "../src/components/Composer.js";
@@ -9,6 +10,7 @@ import { MessageEditor } from "../src/components/MessageEditor.js";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import type { Platform } from "../src/platform.js";
 import { QUEUED } from "./sendAnswers.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * A message box shows mentions as names, while what it sends, saves and
@@ -214,9 +216,9 @@ describe("a mention in a message being edited", () => {
 
   function renderEditor() {
     const { client } = workspace();
-    const edit = vi
-      .spyOn(client.api, "editMessage")
-      .mockImplementation(async (_id, text) => ({ message: { ...message, text } }));
+    const edit = spyOnEndpoint(client.api, endpoints.editMessage).mockImplementation(
+      async ({ body: { text } }) => ({ message: { ...message, text } }),
+    );
     const view = render(
       <PlatformContext.Provider value={platform}>
         <ClientContext.Provider value={client}>
@@ -246,7 +248,10 @@ describe("a mention in a message being edited", () => {
       base: message.text,
     });
     await user.keyboard("{Enter}");
-    expect(edit).toHaveBeenCalledWith("M1", `Ship it <@${sadia.id}> <!here> today`, message.text);
+    expect(edit).toHaveBeenCalledWith({
+      params: { id: "M1" },
+      body: { text: `Ship it <@${sadia.id}> <!here> today`, expectedText: message.text },
+    });
   });
 });
 

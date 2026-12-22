@@ -3,6 +3,7 @@ import { resolveObjectURL } from "node:buffer";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import { endpoints } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, WorkspaceClient } from "../src/index.js";
 import { FileCache } from "../src/fileCache.js";
@@ -83,15 +84,19 @@ afterEach(async () => {
 describe("cached attachments (F07)", () => {
   it("lets a deleted message's file go, and tells an open preview", async () => {
     const file = await upload(general, "words that were deleted");
-    const message = (await owner.sendMessage(general, { text: "see attached", fileIds: [file.id] }))
-      .message;
-    await client.loadTimeline(general);
+    const message = (
+      await owner.call(endpoints.sendMessage, {
+        params: { id: general },
+        body: { text: "see attached", fileIds: [file.id] },
+      })
+    ).message;
+    await client.history.loadTimeline(general);
     const cached = await client.files.get(file.id);
     expect(await resolveObjectURL(cached)!.text()).toBe("words that were deleted");
     const told = vi.fn();
     client.files.onInvalidate(told);
 
-    await owner.deleteMessage(message.id);
+    await owner.call(endpoints.deleteMessage, { params: { id: message.id } });
     await expect.poll(() => client.files.peek(file.id)).toBeUndefined();
     expect(told).toHaveBeenCalledWith(file.id);
     expect(resolveObjectURL(cached)).toBeUndefined();
@@ -103,19 +108,25 @@ describe("cached attachments (F07)", () => {
     await owner.inviteMember(channel.id, memberId);
     await expect.poll(() => client.state.channels[channel.id]).toBeTruthy();
     const file = await upload(channel.id, "formerly private");
-    await owner.sendMessage(channel.id, { text: "private attachment", fileIds: [file.id] });
-    await client.loadTimeline(channel.id);
+    await owner.call(endpoints.sendMessage, {
+      params: { id: channel.id },
+      body: { text: "private attachment", fileIds: [file.id] },
+    });
+    await client.history.loadTimeline(channel.id);
     await client.files.get(file.id);
     const kept = await upload(general, "still readable");
-    await owner.sendMessage(general, { text: "public attachment", fileIds: [kept.id] });
-    await client.loadTimeline(general);
+    await owner.call(endpoints.sendMessage, {
+      params: { id: general },
+      body: { text: "public attachment", fileIds: [kept.id] },
+    });
+    await client.history.loadTimeline(general);
     const keptUrl = await client.files.get(kept.id);
 
     // Reading twenty other conversations evicts this one's history, as browsing would.
     for (let i = 0; i < 20; i++) {
       const other = (await owner.createChannel({ type: "public", name: `room-${i}` })).channel;
       await expect.poll(() => client.state.channels[other.id]).toBeTruthy();
-      await client.loadTimeline(other.id);
+      await client.history.loadTimeline(other.id);
     }
     expect(client.state.timelines[channel.id]).toBeUndefined();
     expect(client.files.peek(file.id)).toBeTruthy();
@@ -129,8 +140,11 @@ describe("cached attachments (F07)", () => {
 
   it("lets everything go when the session ends", async () => {
     const file = await upload(general, "signed out");
-    await owner.sendMessage(general, { text: "attachment", fileIds: [file.id] });
-    await client.loadTimeline(general);
+    await owner.call(endpoints.sendMessage, {
+      params: { id: general },
+      body: { text: "attachment", fileIds: [file.id] },
+    });
+    await client.history.loadTimeline(general);
     await client.files.get(file.id);
     client.store.setState({ status: "auth_failed" });
     expect(client.files.peek(file.id)).toBeUndefined();
@@ -139,23 +153,33 @@ describe("cached attachments (F07)", () => {
   it("revokes retained root and reply files after actual history eviction and retention", async () => {
     const rootFile = await upload(general, "expired root bytes");
     const replyFile = await upload(general, "expired reply bytes");
-    const root = (await owner.sendMessage(general, { text: "old root", fileIds: [rootFile.id] }))
-      .message;
-    const reply = (
-      await owner.sendMessage(general, {
-        text: "old reply",
-        threadRootId: root.id,
-        fileIds: [replyFile.id],
+    const root = (
+      await owner.call(endpoints.sendMessage, {
+        params: { id: general },
+        body: { text: "old root", fileIds: [rootFile.id] },
       })
     ).message;
-    await client.loadTimeline(general);
-    await client.loadThread(root.id, general);
+    const reply = (
+      await owner.call(endpoints.sendMessage, {
+        params: { id: general },
+        body: {
+          text: "old reply",
+          threadRootId: root.id,
+          fileIds: [replyFile.id],
+        },
+      })
+    ).message;
+    await client.history.loadTimeline(general);
+    await client.history.loadThread(root.id, general);
     const rootUrl = await client.files.get(rootFile.id);
     const replyUrl = await client.files.get(replyFile.id);
     twoDaysLater();
     const recentFile = await upload(general, "recent authorized bytes");
     const recent = (
-      await owner.sendMessage(general, { text: "recent message", fileIds: [recentFile.id] })
+      await owner.call(endpoints.sendMessage, {
+        params: { id: general },
+        body: { text: "recent message", fileIds: [recentFile.id] },
+      })
     ).message;
     await expect
       .poll(() =>
@@ -168,9 +192,14 @@ describe("cached attachments (F07)", () => {
       const channel = (await owner.createChannel({ type: "public", name: `retention-room-${i}` }))
         .channel;
       await expect.poll(() => client.state.channels[channel.id]).toBeTruthy();
-      await client.loadTimeline(channel.id);
-      const newRoot = (await owner.sendMessage(channel.id, { text: "a recent root" })).message;
-      await client.loadThread(newRoot.id, channel.id);
+      await client.history.loadTimeline(channel.id);
+      const newRoot = (
+        await owner.call(endpoints.sendMessage, {
+          params: { id: channel.id },
+          body: { text: "a recent root" },
+        })
+      ).message;
+      await client.history.loadThread(newRoot.id, channel.id);
     }
     expect(client.state.timelines[general]).toBeUndefined();
     expect(client.state.threadPages[root.id]).toBeUndefined();
@@ -193,11 +222,14 @@ describe("cached attachments (F07)", () => {
   it("revalidates a deleted file obtained without loaded message history", async () => {
     const file = await upload(general, "unknown owner bytes");
     const message = (
-      await owner.sendMessage(general, { text: "searchable attachment", fileIds: [file.id] })
+      await owner.call(endpoints.sendMessage, {
+        params: { id: general },
+        body: { text: "searchable attachment", fileIds: [file.id] },
+      })
     ).message;
     expect((await client.api.search("searchable")).messages[0]!.files[0]!.id).toBe(file.id);
     const url = await client.files.get(file.id);
-    await owner.deleteMessage(message.id);
+    await owner.call(endpoints.deleteMessage, { params: { id: message.id } });
     await expect.poll(() => client.files.peek(file.id)).toBeUndefined();
     expect(resolveObjectURL(url)).toBeUndefined();
   });
