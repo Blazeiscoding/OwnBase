@@ -71,7 +71,7 @@ export function NotifyScheduleSettings() {
 
   const save = (next: NotifySchedule | null) => {
     setFailed(null);
-    void client.setNotifySchedule(next).then((error) => {
+    void client.preferences.setNotifySchedule(next).then((error) => {
       if (!error) saved();
       else setFailed(failureText("Your schedule was not saved.", error, "Try again."));
     });

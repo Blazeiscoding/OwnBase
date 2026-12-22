@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, WorkspaceClient } from "../src/index.js";
 import { APP_SCOPES } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 interface AppPayload {
   type: string;
@@ -144,9 +145,9 @@ describe("app form ownership across real socket pushes and callbacks (N05)", () 
     async (outcome) => {
       const a = await open("App A", "/app-A");
       holdPath = "/app-A";
-      const submitting = client.submitModal({ details: { value: "Words for A" } }, a.viewId);
+      const submitting = client.modals.submitModal({ details: { value: "Words for A" } }, a.viewId);
       await expect.poll(() => held.length).toBe(1);
-      client.dismissModal(a.viewId);
+      client.modals.dismissModal(a.viewId);
       const b = await open("App B", "/app-B");
       expect(a.appId).not.toBe(b.appId);
       held[0]!.end(
@@ -156,7 +157,9 @@ describe("app form ownership across real socket pushes and callbacks (N05)", () 
       );
       expect(await submitting).toMatchObject({ ok: outcome === "success" });
       expect(client.state.modal?.id).toBe(b.viewId);
-      expect(await client.submitModal({ details: { value: "Words for B" } }, b.viewId)).toEqual({
+      expect(
+        await client.modals.submitModal({ details: { value: "Words for B" } }, b.viewId),
+      ).toEqual({
         ok: true,
         closedViewIds: [b.viewId],
       });
@@ -172,14 +175,16 @@ describe("app form ownership across real socket pushes and callbacks (N05)", () 
   it("an event handler carrying the replaced view ID cannot submit or dismiss the new view", async () => {
     const a = await open("App A", "/app-A");
     const b = await open("App B", "/app-B");
-    const submission = vi.spyOn(client.api, "submitView");
-    expect(await client.submitModal({ details: { value: "Stale A answers" } }, a.viewId)).toEqual({
+    const submission = spyOnEndpoint(client.api, endpoints.submitView);
+    expect(
+      await client.modals.submitModal({ details: { value: "Stale A answers" } }, a.viewId),
+    ).toEqual({
       ok: false,
       errors: {},
       message: "This form is no longer available.",
     });
     expect(submission).not.toHaveBeenCalled();
-    client.dismissModal(a.viewId);
+    client.modals.dismissModal(a.viewId);
     expect(client.state.modal?.id).toBe(b.viewId);
     expect(
       received.filter(
@@ -210,21 +215,21 @@ describe("a stack of app forms (E18b)", () => {
     await expect.poll(() => other.state.status).toBe("online");
     try {
       answer = () => JSON.stringify({ response_action: "push", view: confirm });
-      const result = await client.submitModal({ details: { value: "Ship it" } }, a.viewId);
+      const result = await client.modals.submitModal({ details: { value: "Ship it" } }, a.viewId);
       expect(result).toEqual({ ok: true, closedViewIds: [] });
       await expect.poll(() => client.state.modal?.title).toBe("Are you sure?");
       expect(client.state.modalsBelow.map((view) => view.id)).toEqual([a.viewId]);
       await expect.poll(() => other.state.modal?.title).toBe("Are you sure?");
 
       // Back to the form under it, here and on the other device.
-      client.dismissModal();
+      client.modals.dismissModal();
       expect(client.state.modal?.id).toBe(a.viewId);
       expect(client.state.modalsBelow).toEqual([]);
       await expect.poll(() => other.state.modal?.id).toBe(a.viewId);
       expect(other.state.modalsBelow).toEqual([]);
 
       // And all of them closed at once.
-      client.dismissAllModals();
+      client.modals.dismissAllModals();
       expect(client.state.modal).toBeNull();
       await expect.poll(() => other.state.modal).toBeNull();
     } finally {

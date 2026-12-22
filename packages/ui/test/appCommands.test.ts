@@ -1,8 +1,9 @@
 import { ApiError, WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, User } from "@ownbase/protocol";
 import { describe, expect, it, vi } from "vitest";
-import { offeredCommands } from "@ownbase/protocol";
+import { endpoints, offeredCommands } from "@ownbase/protocol";
 import { runAppCommand } from "../src/lib/appCommands.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 const person = (id: string, displayName: string) => ({ id, displayName }) as unknown as User;
 const channel = (id: string, type: Channel["type"], name: string) =>
@@ -41,25 +42,27 @@ describe("the commands the app runs", () => {
 
   it("set and clear a status, its emoji apart from its words", async () => {
     const client = workspace();
-    const updateMe = vi
-      .spyOn(client.api, "updateMe")
-      .mockImplementation(
-        async (body) => ({ user: { ...person("U_SAM", "Sam"), ...body } }) as never,
-      );
+    const updateMe = spyOnEndpoint(client.api, endpoints.updateMe).mockImplementation(
+      async ({ body }) => ({ user: { ...person("U_SAM", "Sam"), ...body } }) as never,
+    );
     expect(await runAppCommand("status", "🌴 On holiday", { client, channelId: "C1" })).toEqual({
       ok: true,
       said: "Your status is now 🌴 On holiday.",
     });
     expect(updateMe).toHaveBeenLastCalledWith({
-      statusEmoji: "🌴",
-      statusText: "On holiday",
-      statusExpiresAt: null,
+      body: {
+        statusEmoji: "🌴",
+        statusText: "On holiday",
+        statusExpiresAt: null,
+      },
     });
     await runAppCommand("status", "clear", { client, channelId: "C1" });
     expect(updateMe).toHaveBeenLastCalledWith({
-      statusEmoji: "",
-      statusText: "",
-      statusExpiresAt: null,
+      body: {
+        statusEmoji: "",
+        statusText: "",
+        statusExpiresAt: null,
+      },
     });
     expect((await runAppCommand("status", "", { client, channelId: "C1" })).ok).toBe(false);
   });
@@ -81,7 +84,7 @@ describe("the commands the app runs", () => {
 
   it("say so when the server does not take a mute", async () => {
     const client = workspace();
-    vi.spyOn(client, "setChannelPrefs").mockResolvedValue(
+    vi.spyOn(client.preferences, "setChannelPrefs").mockResolvedValue(
       new ApiError(0, "network_error", "offline"),
     );
     const muting = await runAppCommand("mute", "", { client, channelId: "C1" });

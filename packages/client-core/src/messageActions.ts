@@ -1,3 +1,4 @@
+import { endpoints } from "@ownbase/protocol";
 import type { ID, Message } from "@ownbase/protocol";
 import type { StoreApi } from "zustand/vanilla";
 import { doneOf, failureOf, notConnected } from "./answers.js";
@@ -151,7 +152,9 @@ export class MessageActions {
       show: (pinned) =>
         this.showOnMessage(message.id, (m) => (m.pinned === pinned ? m : { ...m, pinned })),
       send: async (pinned) => {
-        await (pinned ? this.api.pinMessage(message.id) : this.api.unpinMessage(message.id));
+        await (pinned
+          ? this.api.call(endpoints.pinMessage, { params: { id: message.id } })
+          : this.api.call(endpoints.unpinMessage, { params: { id: message.id } }));
       },
     });
   }
@@ -164,7 +167,9 @@ export class MessageActions {
           !!s.saved[messageId] === on ? {} : { saved: withSaved(s.saved, messageId, on) },
         ),
       send: async (on) => {
-        await (on ? this.api.saveMessage(messageId) : this.api.unsaveMessage(messageId));
+        await (on
+          ? this.api.call(endpoints.saveMessage, { params: { id: messageId } })
+          : this.api.call(endpoints.unsaveMessage, { params: { id: messageId } }));
       },
     });
   }

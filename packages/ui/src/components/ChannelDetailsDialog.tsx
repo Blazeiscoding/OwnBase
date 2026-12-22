@@ -794,7 +794,7 @@ function NotificationSettings({ channelId }: { channelId: ID }) {
             Your notification choice was not saved. This shows the setting the workspace still has.{" "}
             <button
               type="button"
-              onClick={() => client.retryChannelPrefs(channelId)}
+              onClick={() => client.preferences.retryChannelPrefs(channelId)}
               className="font-medium text-ink underline decoration-ink-faint/60 hover:decoration-ink"
             >
               Try again
@@ -823,7 +823,7 @@ function NotificationSettings({ channelId }: { channelId: ID }) {
               checked={isChosen(level.value)}
               // A refused choice shows beside the channel with a retry (prefsWrites).
               onChange={() =>
-                void client.setChannelPrefs(
+                void client.preferences.setChannelPrefs(
                   channelId,
                   level.value === "default"
                     ? { notifyChosen: false }

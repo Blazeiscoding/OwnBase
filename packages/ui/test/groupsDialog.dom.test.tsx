@@ -68,7 +68,7 @@ describe("making a group", () => {
   it("adds people by search, offers no apps, and lets one be taken out again", async () => {
     const { client, user } = groupsWindow();
     const create = vi
-      .spyOn(client, "createUserGroup")
+      .spyOn(client.settings, "createUserGroup")
       .mockResolvedValue({ ...design, handle: "design", memberIds: [priya.id] });
     await user.click(screen.getByRole("button", { name: "New group" }));
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Design");
@@ -99,7 +99,7 @@ describe("making a group", () => {
 
   it("says a handle is taken as it is typed, and sends nothing", async () => {
     const { client, user } = groupsWindow([design]);
-    const create = vi.spyOn(client, "createUserGroup");
+    const create = vi.spyOn(client.settings, "createUserGroup");
     await user.click(screen.getByRole("button", { name: "New group" }));
     const handle = screen.getByRole("textbox", { name: "Handle" });
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Alex");
@@ -125,7 +125,7 @@ describe("making a group", () => {
 describe("the list of groups", () => {
   it("shows how many each holds and opens one to change who is in it", async () => {
     const { client, user } = groupsWindow([design]);
-    const update = vi.spyOn(client, "updateUserGroup").mockResolvedValue(design);
+    const update = vi.spyOn(client.settings, "updateUserGroup").mockResolvedValue(design);
     await user.click(screen.getByRole("button", { name: /^Edit ?Design.*@design.*2 people/ }));
     const form = dialog("Edit @design");
     expect(screen.getByRole("textbox", { name: "Handle" })).toHaveValue("design");
@@ -144,7 +144,7 @@ describe("the list of groups", () => {
 
   it("deletes from the row's menu, asking first and saying how many it holds", async () => {
     const { client, user } = groupsWindow([design]);
-    const remove = vi.spyOn(client, "deleteUserGroup").mockResolvedValue(null);
+    const remove = vi.spyOn(client.settings, "deleteUserGroup").mockResolvedValue(null);
     await user.click(screen.getByRole("button", { name: "Actions for @design" }));
     await user.click(screen.getByRole("menuitem", { name: "Delete group" }));
     const ask = await screen.findByRole("dialog", { name: "Delete @design?" });

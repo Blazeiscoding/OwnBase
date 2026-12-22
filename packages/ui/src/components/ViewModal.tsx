@@ -204,13 +204,13 @@ function AppForm(props: {
   /** Back to the form under this one, or closed when there is none. */
   function close() {
     alive.current = false;
-    client.dismissModal(view.id);
+    client.modals.dismissModal(view.id);
   }
 
   /** The dialog's own close: every form in the stack. */
   function closeAll() {
     alive.current = false;
-    client.dismissAllModals();
+    client.modals.dismissAllModals();
   }
 
   async function submit(e: React.SubmitEvent) {
@@ -224,7 +224,7 @@ function AppForm(props: {
     for (const field of view.fields) {
       payload[field.blockId] = { ...payload[field.blockId], [field.actionId]: answerOf(field) };
     }
-    const result = await client.submitModal(payload, view.id);
+    const result = await client.modals.submitModal(payload, view.id);
     submitting.current = false;
     if (!alive.current) return;
     setBusy(false);

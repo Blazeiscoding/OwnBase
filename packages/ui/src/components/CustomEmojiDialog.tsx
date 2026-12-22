@@ -77,7 +77,7 @@ export function CustomEmojiDialog({ onClose }: { onClose: () => void }) {
     setRemoving(emoji.id);
     setProblem(null);
     setDone("");
-    const refused = await client.removeCustomEmoji(emoji);
+    const refused = await client.settings.removeCustomEmoji(emoji);
     setRemoving(null);
     if (refused) {
       setProblem(failureText(`${name} was not removed.`, refused, "Try again."));
@@ -230,7 +230,7 @@ function AddEmojiForm({ onAdded }: { onAdded: (name: string) => void }) {
     if (Object.hasOwn(custom, chosen))
       return nameRefused(`:${chosen}: is already in this workspace. Choose another name.`);
     setBusy(true);
-    const answer = await client.addCustomEmoji(chosen, picture.blob);
+    const answer = await client.settings.addCustomEmoji(chosen, picture.blob);
     setBusy(false);
     if (answer instanceof ApiError) {
       if (answer.code === "emoji_name_taken")
