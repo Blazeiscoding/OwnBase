@@ -74,8 +74,8 @@ export default {
   "packages/server/test/scheduledBackups.test.ts": { count: 1, why: NOTHING_HAPPENS },
   "packages/server/test/scheduledQueue.test.ts": { count: 1, why: NOTHING_HAPPENS },
   "packages/server/test/server.test.ts": {
-    count: 4,
-    why: `the scheduler's real poll (2.1 s); ${NOTHING_HAPPENS}`,
+    count: 3,
+    why: NOTHING_HAPPENS,
   },
   "packages/server/test/shutdown.test.ts": {
     count: 2,
