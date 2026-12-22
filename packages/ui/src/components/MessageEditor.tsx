@@ -2,19 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MESSAGE_TEXT_MAX, isRoom, type Message } from "@ownbase/protocol";
 import { refusalReason } from "@ownbase/client-core";
 import { useClient, useWorkspace } from "../context.js";
-import {
-  FormattingToolbar,
-  formatLink,
-  formatQuote,
-  linkShortcut,
-  quoteShortcut,
-  type FormattingToolbarHandle,
-  formatList,
-  formatText,
-  formattingShortcut,
-  listShortcut,
-  type ListKind,
-} from "./FormattingToolbar.js";
+import { FormattingToolbar, useFormatting } from "./FormattingToolbar.js";
 import { Mrkdwn } from "./Mrkdwn.js";
 import { MentionTags } from "./MentionTags.js";
 import { insideCodeBlock, isImeKey, linkOverSelection, pasteRich } from "../lib/textInput.js";
@@ -96,34 +84,9 @@ export function MessageEditor({ message, onClose }: { message: Message; onClose:
     room,
   });
 
-  function format(marker: string, placeholder: string, block = false) {
-    if (!box.current || saving.current) return;
-    const { start, end } = field.selection();
-    const next = formatText(draft, start, end, marker, placeholder, block);
-    field.edit(next.text, next.selectionStart, next.selectionEnd);
-  }
-
-  function list(kind: ListKind) {
-    if (!box.current || saving.current) return;
-    const { start, end } = field.selection();
-    const next = formatList(draft, start, end, kind);
-    field.edit(next.text, next.selectionStart, next.selectionEnd);
-  }
-
-  function quote() {
-    if (!box.current || saving.current) return;
-    const { start, end } = field.selection();
-    const next = formatQuote(draft, start, end);
-    field.edit(next.text, next.selectionStart, next.selectionEnd);
-  }
-
-  function link(url: string) {
-    if (!box.current || saving.current) return;
-    const { start, end } = field.selection();
-    const next = formatLink(draft, start, end, url);
-    field.edit(next.text, next.selectionStart, next.selectionEnd);
-  }
-  const toolbar = useRef<FormattingToolbarHandle>(null);
+  const formatting = useFormatting(draft, box, field, (text, start, end) => {
+    if (!saving.current) field.edit(text, start, end);
+  });
 
   function cancel() {
     if (saving.current) return;
@@ -208,12 +171,8 @@ export function MessageEditor({ message, onClose }: { message: Message; onClose:
           className="min-w-0 overflow-hidden rounded-lg border border-copper/60 bg-ground"
         >
           <FormattingToolbar
-            ref={toolbar}
-            onFormat={format}
-            onLink={link}
-            onQuote={quote}
+            {...formatting.toolbarProps}
             onLinkDone={() => box.current?.focus()}
-            onList={list}
             onInsert={(emoji) => {
               const next = field.replaceSelection(emoji);
               field.edit(next.stored, next.caret);
@@ -265,35 +224,12 @@ export function MessageEditor({ message, onClose }: { message: Message; onClose:
                 if (isImeKey(e.nativeEvent)) return;
                 if (suggestions.keyDown(e)) return;
                 field.onKeyDown(e);
-                if ((e.ctrlKey || e.metaKey) && !e.altKey) {
-                  const marker = formattingShortcut(e.key, e.shiftKey);
-                  if (marker) {
-                    e.preventDefault();
-                    format(marker, "text");
-                    return;
-                  }
-                  const listed = listShortcut(e);
-                  if (listed) {
-                    e.preventDefault();
-                    list(listed);
-                    return;
-                  }
-                  if (quoteShortcut(e)) {
-                    e.preventDefault();
-                    quote();
-                    return;
-                  }
-                  if (linkShortcut(e)) {
-                    e.preventDefault();
-                    toolbar.current?.openLink();
-                    return;
-                  }
-                  // Saves from anywhere, a code block included, as it sends in the composer.
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    if (!changedElsewhere) void save();
-                    return;
-                  }
+                if (formatting.onKeyDown(e)) return;
+                // Ctrl/Cmd+Enter saves from anywhere, a code block included, as it sends in the composer.
+                if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === "Enter") {
+                  e.preventDefault();
+                  if (!changedElsewhere) void save();
+                  return;
                 }
                 if (
                   e.key === "Enter" &&
