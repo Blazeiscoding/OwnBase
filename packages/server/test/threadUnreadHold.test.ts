@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { startServer } from "./harness.js";
 
 /**
  * Marking a thread unread at a reply also sent to the channel, after the
@@ -15,38 +17,15 @@ let owner: { token: string; id: string };
 let reader: { token: string; id: string };
 let general: string;
 
-async function call(token: string, path: string, method = "GET", body?: unknown) {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      authorization: `Bearer ${token}`,
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, body: (await response.json()) as any };
-}
+const call = (token: string, path: string, method = "GET", body?: unknown) =>
+  harness.request(base, path, { body, method, token });
 
-async function register(handle: string) {
-  const response = await fetch(`${base}/api/auth/register`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ handle, displayName: handle, password: "password123" }),
-  });
-  const { token, user } = (await response.json()) as { token: string; user: { id: string } };
-  return { token, id: user.id };
-}
+const register = (handle: string) => harness.register(base, handle);
 
 beforeEach(async () => {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    logger: false,
-    rateLimits: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   owner = await register("owner");
   reader = await register("reader");
   general = server.store.channels.byName("general")!.id;

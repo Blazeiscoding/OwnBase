@@ -1,9 +1,8 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RepeatRule } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Repeating scheduled messages (K14): each send queues the next by the rule,
@@ -17,14 +16,9 @@ let base: string;
 let dataDir: string;
 
 async function start() {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
 async function stop() {
@@ -34,36 +28,19 @@ async function stop() {
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
-  dataDir = mkdtempSync(join(tmpdir(), "ownbase-repeat-"));
+  dataDir = tempDir("repeat");
 });
 
 afterEach(async () => {
   await stop();
   vi.useRealTimers();
-  rmSync(dataDir, { recursive: true, force: true });
+  removeDir(dataDir);
 });
 
-async function request(path: string, token: string, body?: unknown, method = "POST") {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      authorization: `Bearer ${token}`,
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, body: (await response.json()) as any };
-}
+const request = (path: string, token: string, body?: unknown, method = "POST") =>
+  harness.request(base, path, { body, method, token });
 
-async function register(handle: string) {
-  const res = await fetch(`${base}/api/auth/register`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ handle, displayName: handle, password: "password123" }),
-  });
-  const body = (await res.json()) as { token: string; user: { id: string } };
-  return { token: body.token, id: body.user.id };
-}
+const register = (handle: string) => harness.register(base, handle);
 
 const at = (iso: string) => Date.parse(iso);
 const iso = (instant: number) => new Date(instant).toISOString();

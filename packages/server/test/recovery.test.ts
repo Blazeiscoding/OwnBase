@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import { listAccounts, recoverAccount } from "../src/recover.js";
+import * as harness from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 let server: WorkspaceServer | undefined;
 let dataDir: string;
@@ -15,27 +14,15 @@ let peerToken: string;
 let peerId: string;
 const sockets: WebSocket[] = [];
 
-async function api(path: string, token?: string, method = "GET", body?: unknown) {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, body: (await response.json()) as any };
-}
+const api = (path: string, token?: string, method = "GET", body?: unknown) =>
+  harness.request(base, path, { body, method, token });
 
 async function start() {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
     workspaceName: "Recovery",
-  });
-  base = `http://127.0.0.1:${server.port}`;
+    rateLimits: {},
+  }));
 }
 
 async function stop() {
@@ -63,7 +50,7 @@ async function connectFrames(token: string): Promise<ServerToClient[]> {
 }
 
 beforeEach(async () => {
-  dataDir = mkdtempSync(join(tmpdir(), "ownbase-recover-"));
+  dataDir = tempDir("recover");
   await start();
   const owner = await api("/api/auth/register", undefined, "POST", {
     handle: "owner",
@@ -81,9 +68,9 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await stop();
-  rmSync(dataDir, { recursive: true, force: true });
+  removeDir(dataDir);
 });
 
 describe("password someone else chose", () => {

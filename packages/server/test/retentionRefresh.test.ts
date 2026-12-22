@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * What connected readers hear when retention removes old conversation
@@ -21,17 +20,11 @@ let base: string;
 const sockets: WebSocket[] = [];
 
 beforeEach(async () => {
-  directory = mkdtempSync(join(tmpdir(), "ownbase-retention-refresh-"));
-  server = await createWorkspaceServer({
+  directory = tempDir("retention-refresh");
+  ({ server, base } = await startServer({
     dataDir: directory,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    logger: false,
     retentionDays: 1,
-    rateLimits: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 });
 
 afterEach(async () => {
@@ -39,7 +32,7 @@ afterEach(async () => {
   for (const ws of sockets.splice(0)) ws.close();
   await server?.stop();
   server = undefined;
-  rmSync(directory, { recursive: true, force: true });
+  removeDir(directory);
 });
 
 async function call(token: string, path: string, method = "GET", body?: unknown) {
@@ -54,15 +47,7 @@ async function call(token: string, path: string, method = "GET", body?: unknown)
   return (await response.json()) as any;
 }
 
-async function register(handle: string) {
-  const response = await fetch(`${base}/api/auth/register`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ handle, displayName: handle, password: "password123" }),
-  });
-  const { token, user } = (await response.json()) as { token: string; user: { id: string } };
-  return { token, id: user.id };
-}
+const register = (handle: string) => harness.register(base, handle);
 
 /** A reader's socket, and every frame it has had since its snapshot. */
 async function connect(token: string, lastSeq: number | null = null) {

@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import WebSocket from "ws";
-import { PROTOCOL_VERSION, type ServerToClient, type User } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { ServerToClient, User } from "@ownbase/protocol";
+import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * A status that clears itself (UX-61): set with an end, the server clears it
@@ -14,51 +13,21 @@ const servers: WorkspaceServer[] = [];
 const sockets: WebSocket[] = [];
 const folders: string[] = [];
 afterEach(async () => {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   for (const server of servers.splice(0)) await server.stop();
-  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+  for (const folder of folders.splice(0)) removeDir(folder);
 });
 
 async function start(dataDir = ":memory:") {
-  const server = await createWorkspaceServer({ dataDir, host: "127.0.0.1", port: 0, mdns: false });
+  const { server, base } = await startServer({ dataDir, rateLimits: {} });
   servers.push(server);
-  const base = `http://127.0.0.1:${server.port}`;
-  const call = async (path: string, token: string, body?: unknown, method = "POST") => {
-    const response = await fetch(base + path, {
-      method,
-      headers: {
-        authorization: `Bearer ${token}`,
-        ...(body === undefined ? {} : { "content-type": "application/json" }),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    return { status: response.status, body: (await response.json()) as any };
-  };
-  const register = async (handle: string) => {
-    const response = await fetch(`${base}/api/auth/register`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ handle, displayName: handle, password: "password123" }),
-    });
-    const created = (await response.json()) as any;
-    return { token: created.token as string, id: created.user.id as string };
-  };
+  const call = (path: string, token: string, body?: unknown, method = "POST") =>
+    harness.request(base, path, { body, method, token });
+  const register = (handle: string) => harness.register(base, handle);
   return { server, base, call, register };
 }
 
-async function listen(base: string, token: string) {
-  const ws = new WebSocket(base.replace("http", "ws") + "/ws");
-  sockets.push(ws);
-  const frames: ServerToClient[] = [];
-  ws.on("message", (data) => frames.push(JSON.parse(String(data)) as ServerToClient));
-  ws.on("open", () =>
-    ws.send(
-      JSON.stringify({ type: "hello", token, lastSeq: null, protocolVersion: PROTOCOL_VERSION }),
-    ),
-  );
-  await expect.poll(() => frames.some((f) => f.type === "ready")).toBe(true);
-  return frames;
-}
+const listen = (base: string, token: string) => harness.connect(base, token, sockets);
 
 const updates = (frames: ServerToClient[], userId: string): User[] =>
   frames.flatMap((f) =>
@@ -100,7 +69,7 @@ describe("a status that clears itself", () => {
   });
 
   it("clears as the server starts a status that ended while it was stopped", async () => {
-    const folder = mkdtempSync(join(tmpdir(), "ownbase-status-"));
+    const folder = tempDir("status");
     folders.push(folder);
     const first = await start(folder);
     const owner = await first.register("owner");

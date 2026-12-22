@@ -1,5 +1,3 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -9,7 +7,9 @@ import {
   type SharedFile,
   type VoiceNote,
 } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Voice messages (K20): an audio upload marked with its length and waveform,
@@ -25,18 +25,8 @@ let general: string;
 const waveform = Array.from({ length: VOICE_WAVEFORM_POINTS }, (_, i) => (i * 7) % 101);
 const voice: VoiceNote = { durationMs: 20_000, waveform };
 
-async function request(path: string, body?: unknown, method = "POST") {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      authorization: `Bearer ${owner.token}`,
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await response.text();
-  return { status: response.status, body: (text ? JSON.parse(text) : {}) as any };
-}
+const request = (path: string, body?: unknown, method = "POST") =>
+  harness.request(base, path, { body, method, token: owner.token });
 
 async function upload(name: string, type: string, voiceField?: string) {
   const form = new FormData();
@@ -62,17 +52,11 @@ async function send(fileId: string) {
 }
 
 beforeEach(async () => {
-  root = mkdtempSync(join(tmpdir(), "ownbase-voice-"));
+  root = tempDir("voice");
   dataDir = join(root, "data");
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-    logger: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   const made = await fetch(`${base}/api/auth/register`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -86,7 +70,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await server?.stop();
   server = undefined;
-  rmSync(root, { recursive: true, force: true });
+  removeDir(root);
 });
 
 describe("voice messages", () => {

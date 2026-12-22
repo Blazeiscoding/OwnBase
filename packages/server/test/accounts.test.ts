@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import * as auth from "../src/auth.js";
+import { startServer } from "./harness.js";
 
 let server: WorkspaceServer;
 let base: string;
@@ -34,13 +35,10 @@ const login = (handle = "owner", password = "password123") =>
   request("/api/auth/login", undefined, "POST", { handle, password });
 
 beforeEach(async () => {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+    rateLimits: {},
+  }));
 });
 afterEach(async () => {
   vi.restoreAllMocks();

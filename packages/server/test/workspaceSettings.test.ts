@@ -1,7 +1,4 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
@@ -12,11 +9,9 @@ import {
   type ReadySnapshot,
   type ServerToClient,
 } from "@ownbase/protocol";
-import {
-  createWorkspaceServer,
-  type WorkspaceChange,
-  type WorkspaceServer,
-} from "../src/server.js";
+import type { WorkspaceChange, WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Workspace settings (UX-60): the owner and admins rename the workspace and
@@ -30,40 +25,23 @@ let base = "";
 const sockets: WebSocket[] = [];
 
 afterEach(async () => {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server?.stop();
   server = undefined;
   const folder = dataDir;
   dataDir = undefined;
-  if (folder) rmSync(folder, { recursive: true, force: true });
+  if (folder) removeDir(folder);
 });
 
 async function start(opts: { workspaceName?: string; accessPolicy?: AccessPolicy } = {}) {
-  dataDir ??= mkdtempSync(join(tmpdir(), "ownbase-workspace-settings-"));
-  server = await createWorkspaceServer({
-    dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-    logger: false,
-    ...opts,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  dataDir ??= tempDir("workspace-settings");
+  ({ server, base } = await startServer({ dataDir, ...opts }));
   return server;
 }
 
 async function call(method: string, path: string, token?: string, body?: unknown) {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await response.text();
-  return { status: response.status, data: (text ? JSON.parse(text) : {}) as any };
+  const { status, body: data } = await harness.request(base, path, { body, method, token });
+  return { status, data };
 }
 
 async function register(handle: string): Promise<Person> {

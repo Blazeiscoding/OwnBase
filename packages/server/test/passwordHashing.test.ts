@@ -2,6 +2,8 @@ import { scryptSync } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 import * as auth from "../src/auth.js";
+import * as harness from "./harness.js";
+import { startServer } from "./harness.js";
 
 /**
  * Stored hashes name the cost that made them (H03): old ones without a name
@@ -12,17 +14,8 @@ let server: WorkspaceServer;
 let base: string;
 let owner: { token: string; user: { id: string; handle: string } };
 
-async function request(path: string, token?: string, method = "GET", body?: unknown) {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, body: (await response.json()) as any };
-}
+const request = (path: string, token?: string, method = "GET", body?: unknown) =>
+  harness.request(base, path, { body, method, token });
 const login = (handle = "owner", password = "password123") =>
   request("/api/auth/login", undefined, "POST", { handle, password });
 const stored = () => server.store.people.authByHandle("owner")!;
@@ -41,13 +34,10 @@ function storeBareHash(password: string) {
 }
 
 beforeEach(async () => {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+    rateLimits: {},
+  }));
   owner = (
     await request("/api/auth/register", undefined, "POST", {
       handle: "owner",

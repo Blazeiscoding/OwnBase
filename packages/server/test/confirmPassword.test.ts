@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { endpoints, extensionRoutes, type EndpointSpec } from "@ownbase/protocol";
 import type { ServerExtension } from "../src/extensions.js";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { startServer } from "./harness.js";
 
 /**
  * Changing the workspace asks an owner or admin for a recent sign-in or their
@@ -25,39 +27,16 @@ async function start(
     extensions?: ServerExtension[];
   } = {},
 ) {
-  server = await createWorkspaceServer({
-    dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-    logger: false,
-    ...options,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  ({ server, base } = await startServer({ dataDir: ":memory:", ...options }));
   owner = await register("owner");
 }
 
 async function call(path: string, token: string | null, body?: unknown, method = "POST") {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, data: (await response.json()) as any };
+  const { status, body: data } = await harness.request(base, path, { body, method, token });
+  return { status, data };
 }
 
-async function register(handle: string): Promise<Account> {
-  const { data } = await call("/api/auth/register", null, {
-    handle,
-    displayName: handle,
-    password: "password123",
-  });
-  return { token: data.token, id: data.user.id };
-}
+const register = (handle: string): Promise<Account> => harness.register(base, handle);
 const signIn = async (handle: string, password = "password123") =>
   (await call("/api/auth/login", null, { handle, password })).data.token as string;
 const confirm = (token: string, password = "password123") =>

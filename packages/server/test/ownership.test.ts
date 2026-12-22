@@ -1,26 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, symlinkSync } from "node:fs";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { backupWorkspace, restoreWorkspace } from "../src/backups/backup.js";
 import { WORKSPACE_PATH_LOCK, WorkspaceInUseError } from "../src/core/ownership.js";
 import { listAccounts } from "../src/recover.js";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 let root: string;
 let dataDir: string;
 const running: WorkspaceServer[] = [];
 
 async function start(dir = dataDir, extra: { maxStorageBytes?: number; port?: number } = {}) {
-  const server = await createWorkspaceServer({
-    dataDir: dir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    ...extra,
-  });
+  const { server } = await startServer({ dataDir: dir, rateLimits: {}, ...extra });
   running.push(server);
   return server;
 }
@@ -31,13 +25,13 @@ async function stop(server: WorkspaceServer) {
 }
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "ownbase-ownership-"));
+  root = tempDir("ownership");
   dataDir = join(root, "workspace");
 });
 
 afterEach(async () => {
   await Promise.all(running.splice(0).map((server) => server.stop()));
-  rmSync(root, { recursive: true, force: true });
+  removeDir(root);
 });
 
 describe("one workspace folder, one server", () => {
