@@ -44,7 +44,9 @@ function longFunctions(dir, paths) {
       maxBuffer: 1 << 28,
     });
     if (run.error) throw run.error;
-    return JSON.parse(run.stdout).diagnostics.map((d) => {
+    // A file that does not parse is `pnpm lint`'s to report.
+    const long = JSON.parse(run.stdout).diagnostics.filter((d) => d.code?.includes("max-lines"));
+    return long.map((d) => {
       const [, name = "(unnamed)", lines] =
         /^The (?:.*?)(?:`([^`]+)` )?has too many lines \((\d+)\)/.exec(d.message) ?? [];
       if (!lines) throw new Error(`oxlint's message changed: ${d.message}`);
