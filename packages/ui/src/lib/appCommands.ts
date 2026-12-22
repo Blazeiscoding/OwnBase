@@ -157,7 +157,7 @@ export async function runAppCommand(
     }
     case "mute":
     case "unmute": {
-      const error = await client.setChannelPrefs(channelId, { muted: name === "mute" });
+      const error = await client.preferences.setChannelPrefs(channelId, { muted: name === "mute" });
       if (error) {
         const failure =
           name === "mute" ? `${cap(where)} was not muted.` : `${cap(where)} is still muted.`;

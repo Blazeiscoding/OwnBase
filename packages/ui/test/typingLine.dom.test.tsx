@@ -81,8 +81,8 @@ describe("the typing line", () => {
       }),
       status: "online",
     });
-    vi.spyOn(client, "loadTimeline").mockResolvedValue(undefined);
-    vi.spyOn(client, "markRead").mockImplementation(() => {});
+    vi.spyOn(client.history, "loadTimeline").mockResolvedValue(undefined);
+    vi.spyOn(client.readMarks, "markRead").mockImplementation(() => {});
     const platform: Platform = {
       kind: "web",
       storage: { get: async () => null, set: async () => {} },

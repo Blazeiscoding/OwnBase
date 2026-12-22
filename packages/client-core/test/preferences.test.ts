@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
+import { endpoints } from "@ownbase/protocol";
 import type { ChannelPrefs } from "@ownbase/protocol";
 import { Api, WorkspaceClient, ApiError } from "../src/index.js";
 import { timelineMessages } from "../src/messageCache.js";
 import { network } from "./network.js";
+import { pastSpies, spyOnEndpoint } from "./endpointSpy.js";
 
 const net = network();
 
@@ -54,12 +56,12 @@ afterEach(async () => {
 function holdNextPrefsRequest() {
   let fail = () => {};
   let pass = () => {};
-  const real = client.api.setChannelPrefs.bind(client.api);
-  vi.spyOn(client.api, "setChannelPrefs").mockImplementationOnce(
-    (id, body) =>
+  const real = pastSpies(client.api, endpoints.setChannelPrefs);
+  spyOnEndpoint(client.api, endpoints.setChannelPrefs).mockImplementationOnce(
+    (input) =>
       new Promise((resolve, reject) => {
         fail = () => reject(new Error("offline"));
-        pass = () => void real(id, body).then(resolve, reject);
+        pass = () => void real(input).then(resolve, reject);
       }),
   );
   return { fail: () => fail(), pass: () => pass() };
@@ -75,8 +77,8 @@ describe("a notification choice for a channel", () => {
   it("keeps a later choice when an earlier one fails", async () => {
     expect(shown()?.notifyLevel).toBe("mentions");
     const first = holdNextPrefsRequest();
-    void client.setChannelPrefs(channelId, { notifyLevel: "all" });
-    void client.setChannelPrefs(channelId, { notifyLevel: "nothing" });
+    void client.preferences.setChannelPrefs(channelId, { notifyLevel: "all" });
+    void client.preferences.setChannelPrefs(channelId, { notifyLevel: "nothing" });
     expect(shown()?.notifyLevel).toBe("nothing");
 
     // The first request fails after the second was chosen. It used to put
@@ -89,7 +91,7 @@ describe("a notification choice for a channel", () => {
 
   it("shows what the server has after a refusal, and keeps the choice to try again", async () => {
     const refused = holdNextPrefsRequest();
-    void client.setChannelPrefs(channelId, { muted: true });
+    void client.preferences.setChannelPrefs(channelId, { muted: true });
     expect(shown()?.muted).toBe(true);
     refused.fail();
 
@@ -98,7 +100,7 @@ describe("a notification choice for a channel", () => {
       .toEqual({ saving: false, failed: { muted: true } });
     expect(shown()?.muted).toBe(false);
 
-    client.retryChannelPrefs(channelId);
+    client.preferences.retryChannelPrefs(channelId);
     expect(shown()?.muted).toBe(true);
     await expect.poll(() => stored()?.muted).toBe(true);
     await expect.poll(() => client.state.prefsWrites[channelId]).toBeUndefined();
@@ -107,15 +109,18 @@ describe("a notification choice for a channel", () => {
 
   it("sends nothing more from a closed client, so its replacement's choice stands (REV-11)", async () => {
     const first = holdNextPrefsRequest();
-    const sent = vi.spyOn(client.api, "setChannelPrefs");
-    void client.setChannelPrefs(channelId, { notifyLevel: "all" });
-    void client.setChannelPrefs(channelId, { muted: true });
+    const sent = spyOnEndpoint(client.api, endpoints.setChannelPrefs);
+    void client.preferences.setChannelPrefs(channelId, { notifyLevel: "all" });
+    void client.preferences.setChannelPrefs(channelId, { muted: true });
     client.destroy();
     const replacement = new WorkspaceClient(base, memberToken);
     replacement.connect();
     try {
       await expect.poll(() => replacement.state.status).toBe("online");
-      void replacement.setChannelPrefs(channelId, { muted: false, notifyLevel: "nothing" });
+      void replacement.preferences.setChannelPrefs(channelId, {
+        muted: false,
+        notifyLevel: "nothing",
+      });
       await expect
         .poll(() => stored())
         .toEqual({
@@ -142,13 +147,13 @@ describe("a notification choice for a channel", () => {
     await expect.poll(() => client.state.memberships[channel.id]).toBeDefined();
 
     let fail = () => {};
-    vi.spyOn(client.api, "setChannelPrefs").mockImplementationOnce(
+    spyOnEndpoint(client.api, endpoints.setChannelPrefs).mockImplementationOnce(
       () =>
         new Promise((_resolve, reject) => {
           fail = () => reject(new Error("offline"));
         }),
     );
-    void client.setChannelPrefs(channel.id, { muted: true });
+    void client.preferences.setChannelPrefs(channel.id, { muted: true });
     await elsewhere.leaveChannel(channel.id);
     await expect.poll(() => client.state.prefs[channel.id]).toBeUndefined();
 
@@ -164,7 +169,7 @@ describe("a star on a conversation", () => {
   it("shows at once and is saved", async () => {
     expect(shown()?.starred).toBe(false);
     const held = holdNextPrefsRequest();
-    void client.setChannelPrefs(channelId, { starred: true });
+    void client.preferences.setChannelPrefs(channelId, { starred: true });
     expect(shown()?.starred).toBe(true);
     held.pass();
     await expect.poll(() => stored()?.starred).toBe(true);
@@ -183,7 +188,7 @@ describe("a star on a conversation", () => {
 describe("Do Not Disturb", () => {
   it("keeps a later snooze when an earlier one fails, and nothing else in the profile moves", async () => {
     let fail = () => {};
-    vi.spyOn(client.api, "updateMe").mockImplementationOnce(
+    spyOnEndpoint(client.api, endpoints.updateMe).mockImplementationOnce(
       () =>
         new Promise((_resolve, reject) => {
           fail = () => reject(new Error("offline"));
@@ -191,8 +196,8 @@ describe("Do Not Disturb", () => {
     );
     const soon = Date.now() + 60_000;
     const later = Date.now() + 3_600_000;
-    void client.snoozeNotificationsUntil(soon);
-    void client.snoozeNotificationsUntil(later);
+    void client.preferences.snoozeNotificationsUntil(soon);
+    void client.preferences.snoozeNotificationsUntil(later);
     expect(client.state.self?.dndUntil).toBe(later);
 
     // The later one waits for the first, and goes once it has failed.
@@ -210,25 +215,28 @@ describe("Do Not Disturb", () => {
  * has, not to the opposite of the last choice.
  */
 describe("choices that reach the server out of order, or not at all", () => {
-  type Held = "pinMessage" | "unpinMessage" | "saveMessage" | "unsaveMessage" | "updateMe";
-  /** Holds the next call to `method` until the test forwards it to the server, or fails it. */
-  function holdNext(method: Held) {
+  type Held = "pinMessage" | "unpinMessage" | "saveMessage" | "unsaveMessage";
+  /** Holds the next call to `endpoint` until the test forwards it to the server, or fails it. */
+  function holdNext(endpoint: Held) {
     let forward = () => {};
     let fail = () => {};
-    const real = (client.api[method] as (...args: unknown[]) => Promise<unknown>).bind(client.api);
-    vi.spyOn(client.api, method).mockImplementationOnce(
-      ((...args: unknown[]) =>
+    const real = pastSpies(client.api, endpoints[endpoint]);
+    spyOnEndpoint(client.api, endpoints[endpoint]).mockImplementationOnce(
+      (input) =>
         new Promise((resolve, reject) => {
-          forward = () => void real(...args).then(resolve, reject);
+          forward = () => void real(input).then(resolve, reject);
           fail = () => reject(new Error("offline"));
-        })) as never,
+        }),
     );
     return { forward: () => forward(), fail: () => fail() };
   }
 
   async function postedMessage() {
-    await client.loadTimeline(channelId);
-    const { message } = await owner.sendMessage(channelId, { text: "choose", nonce: "choose" });
+    await client.history.loadTimeline(channelId);
+    const { message } = await owner.call(endpoints.sendMessage, {
+      params: { id: channelId },
+      body: { text: "choose", nonce: "choose" },
+    });
     await expect
       .poll(() => timelineMessages(client.state, channelId).some((m) => m.id === message.id))
       .toBe(true);
@@ -237,15 +245,17 @@ describe("choices that reach the server out of order, or not at all", () => {
   const shownPinned = (id: string) =>
     timelineMessages(client.state, channelId).find((m) => m.id === id)!.pinned;
   const serverPinned = async (id: string) =>
-    (await owner.listPins(channelId)).messages.some((m) => m.id === id);
+    (
+      await owner.call(endpoints.listPins, { params: { id: channelId }, query: { limit: 30 } })
+    ).messages.some((m) => m.id === id);
   const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
   it("sends an unpin only once the pin before it is answered, and ends unpinned (GL-13)", async () => {
     const message = await postedMessage();
     const pin = holdNext("pinMessage");
-    const unpin = vi.spyOn(client.api, "unpinMessage");
-    void client.togglePin(message);
-    const unpinning = client.togglePin({ ...message, pinned: true });
+    const unpin = spyOnEndpoint(client.api, endpoints.unpinMessage);
+    void client.messages.togglePin(message);
+    const unpinning = client.messages.togglePin({ ...message, pinned: true });
     await settle();
     // Nothing else goes out while the pin is unanswered.
     expect(unpin).not.toHaveBeenCalled();
@@ -259,10 +269,10 @@ describe("choices that reach the server out of order, or not at all", () => {
 
   it("goes back to not pinned when both a pin and the unpin after it fail", async () => {
     const message = await postedMessage();
-    vi.spyOn(client.api, "pinMessage").mockRejectedValueOnce(new Error("offline"));
-    vi.spyOn(client.api, "unpinMessage").mockRejectedValueOnce(new Error("offline"));
-    const pinning = client.togglePin(message);
-    const unpinning = client.togglePin({ ...message, pinned: true });
+    spyOnEndpoint(client.api, endpoints.pinMessage).mockRejectedValueOnce(new Error("offline"));
+    spyOnEndpoint(client.api, endpoints.unpinMessage).mockRejectedValueOnce(new Error("offline"));
+    const pinning = client.messages.togglePin(message);
+    const unpinning = client.messages.togglePin({ ...message, pinned: true });
     expect(await Promise.all([pinning, unpinning])).toEqual([
       expect.any(ApiError),
       expect.any(ApiError),
@@ -274,9 +284,9 @@ describe("choices that reach the server out of order, or not at all", () => {
 
   it("shows what the server kept when the pin lands and the unpin after it fails", async () => {
     const message = await postedMessage();
-    vi.spyOn(client.api, "unpinMessage").mockRejectedValueOnce(new Error("offline"));
-    expect(await client.togglePin(message)).toBeNull();
-    expect(await client.togglePin({ ...message, pinned: true })).toBeInstanceOf(ApiError);
+    spyOnEndpoint(client.api, endpoints.unpinMessage).mockRejectedValueOnce(new Error("offline"));
+    expect(await client.messages.togglePin(message)).toBeNull();
+    expect(await client.messages.togglePin({ ...message, pinned: true })).toBeInstanceOf(ApiError);
     expect(shownPinned(message.id)).toBe(true);
     expect(await serverPinned(message.id)).toBe(true);
   });
@@ -284,8 +294,8 @@ describe("choices that reach the server out of order, or not at all", () => {
   it("does not let the echo of an earlier choice flip the screen while a later one is unanswered", async () => {
     const message = await postedMessage();
     const unpin = holdNext("unpinMessage");
-    await client.togglePin(message);
-    const unpinning = client.togglePin({ ...message, pinned: true });
+    await client.messages.togglePin(message);
+    const unpinning = client.messages.togglePin({ ...message, pinned: true });
     // The pin's own echo arrives now; the unpin is still unanswered.
     await settle();
     expect(shownPinned(message.id)).toBe(false);
@@ -299,7 +309,7 @@ describe("choices that reach the server out of order, or not at all", () => {
   it("ends on the latest choice after reconnecting while it was unanswered", async () => {
     const message = await postedMessage();
     const pin = holdNext("pinMessage");
-    const pinning = client.togglePin(message);
+    const pinning = client.messages.togglePin(message);
     net.drop(memberToken);
     await expect.poll(() => client.state.status).toBe("reconnecting");
     net.networkBack();

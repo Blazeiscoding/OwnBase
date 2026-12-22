@@ -2,7 +2,14 @@ import { vi, type Mock } from "vitest";
 import type { AnswerOf, Endpoint } from "@ownbase/protocol";
 import type { Api, CallArgs } from "../src/index.js";
 
-type Call<E extends Endpoint> = (...args: CallArgs<E>) => Promise<AnswerOf<E>>;
+/** A call's input as a test reads it: its ids as strings, and its body or query there. */
+type Read<I> = {
+  [K in keyof I]-?: K extends "params" ? { [P in keyof I[K]]: string } : NonNullable<I[K]>;
+};
+type Call<E extends Endpoint> = (
+  input: Read<NonNullable<CallArgs<E>[0]>>,
+  opts?: CallArgs<E>[1],
+) => Promise<AnswerOf<E>>;
 type AnyCall = (this: Api, endpoint: Endpoint, ...args: unknown[]) => Promise<unknown>;
 
 interface Routed {
@@ -40,4 +47,13 @@ export function spyOnEndpoint<E extends Endpoint>(api: Api, endpoint: E): Mock<C
   }) as unknown as Mock<Call<E>>;
   route.spies.set(endpoint, spy);
   return spy;
+}
+
+/** Calls one endpoint past any spy on it, for a stub that hands on to the server. */
+export function pastSpies<E extends Endpoint>(api: Api, endpoint: E): Call<E> {
+  const call = Object.getPrototypeOf(api).call as Api["call"];
+  return (input, opts) =>
+    call.apply(api, [endpoint, input, opts] as unknown as Parameters<Api["call"]>) as ReturnType<
+      Call<E>
+    >;
 }

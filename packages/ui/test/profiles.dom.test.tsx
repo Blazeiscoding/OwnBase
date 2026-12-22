@@ -3,7 +3,7 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
-import { currentZoneName, type Channel, type User } from "@ownbase/protocol";
+import { endpoints, currentZoneName, type Channel, type User } from "@ownbase/protocol";
 import { ClientContext } from "../src/context.js";
 import { Avatar } from "../src/components/Avatar.js";
 import { ProfileDialog, ProfileForm } from "../src/components/ProfileDialog.js";
@@ -12,6 +12,7 @@ import { AccountMenu } from "../src/components/Sidebar.js";
 import { useIdleReport } from "../src/lib/idle.js";
 import { renderPart } from "./workspaceParts.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 vi.mock("../src/lib/iconImage.js", async (original) => ({
   ...(await original<typeof import("../src/lib/iconImage.js")>()),
@@ -133,17 +134,19 @@ describe("away by hand", () => {
 
   it("is set from the account menu, and set back from it", async () => {
     const { client, user } = workspace();
-    const updateMe = vi.spyOn(client.api, "updateMe").mockImplementation(async (body) => ({
-      user: { ...sam, ...(body.away ? { away: true as const } : {}) },
-    }));
+    const updateMe = spyOnEndpoint(client.api, endpoints.updateMe).mockImplementation(
+      async ({ body }) => ({
+        user: { ...sam, ...(body.away ? { away: true as const } : {}) },
+      }),
+    );
     menu(client);
     await user.click(screen.getByRole("button", { name: /your account$/ }));
     await user.click(screen.getByRole("menuitem", { name: "Set yourself away" }));
-    expect(updateMe).toHaveBeenCalledWith({ away: true });
+    expect(updateMe).toHaveBeenCalledWith({ body: { away: true } });
     await waitFor(() => expect(client.state.self?.away).toBe(true));
     await user.click(screen.getByRole("button", { name: /your account$/ }));
     await user.click(screen.getByRole("menuitem", { name: "Set yourself active" }));
-    expect(updateMe).toHaveBeenLastCalledWith({ away: false });
+    expect(updateMe).toHaveBeenLastCalledWith({ body: { away: false } });
   });
 });
 
@@ -160,9 +163,11 @@ describe("your profile in settings", () => {
       const { avatarVersion: _gone, ...user } = now();
       return { user };
     });
-    const updateMe = vi.spyOn(client.api, "updateMe").mockImplementation(async (body) => ({
-      user: { ...now(), timeZone: body.timeZone ?? undefined },
-    }));
+    const updateMe = spyOnEndpoint(client.api, endpoints.updateMe).mockImplementation(
+      async ({ body }) => ({
+        user: { ...now(), timeZone: body.timeZone ?? undefined },
+      }),
+    );
     const { container } = shown(
       client,
       <ToastProvider>
@@ -182,12 +187,14 @@ describe("your profile in settings", () => {
     const zone = screen.getByRole("combobox", { name: "Time zone" });
     expect(zone).toHaveValue("Asia/Kolkata");
     await user.selectOptions(zone, "Asia/Tokyo");
-    expect(updateMe).toHaveBeenLastCalledWith({ timeZone: "Asia/Tokyo" });
+    expect(updateMe).toHaveBeenLastCalledWith({ body: { timeZone: "Asia/Tokyo" } });
     expect(await screen.findByText("Time zone saved.")).toBeInTheDocument();
     // This device's own zone, a press away.
     await user.click(screen.getByRole("button", { name: "Use it" }));
     expect(updateMe).toHaveBeenLastCalledWith({
-      timeZone: currentZoneName(Intl.DateTimeFormat().resolvedOptions().timeZone),
+      body: {
+        timeZone: currentZoneName(Intl.DateTimeFormat().resolvedOptions().timeZone),
+      },
     });
     expect(await accessibilityProblems(container)).toEqual([]);
   });
@@ -198,13 +205,15 @@ describe("your profile in settings", () => {
     process.env.TZ = "Asia/Calcutta";
     try {
       const { client, user } = workspace({ self: { ...sam, timeZone: "Europe/London" } });
-      const updateMe = vi.spyOn(client.api, "updateMe").mockImplementation(async (body) => ({
-        user: { ...client.state.self!, timeZone: body.timeZone ?? undefined },
-      }));
+      const updateMe = spyOnEndpoint(client.api, endpoints.updateMe).mockImplementation(
+        async ({ body }) => ({
+          user: { ...client.state.self!, timeZone: body.timeZone ?? undefined },
+        }),
+      );
       shown(client, <ProfileForm />);
       expect(screen.getByText(/This device is in Asia\/Kolkata\./)).toBeInTheDocument();
       await user.click(screen.getByRole("button", { name: "Use it" }));
-      expect(updateMe).toHaveBeenLastCalledWith({ timeZone: "Asia/Kolkata" });
+      expect(updateMe).toHaveBeenLastCalledWith({ body: { timeZone: "Asia/Kolkata" } });
       // Its zone now, by either name: nothing more to offer.
       await waitFor(() => expect(screen.queryByRole("button", { name: "Use it" })).toBeNull());
       const zone = screen.getByRole("combobox", { name: "Time zone" });

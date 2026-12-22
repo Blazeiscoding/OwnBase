@@ -2,10 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, ChannelPrefs, SidebarSection, User } from "@ownbase/protocol";
 import { Sidebar } from "../src/components/Sidebar.js";
 import { renderPart } from "./workspaceParts.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Sidebar sections (E8): an account's own, between Starred and Channels, each
@@ -83,29 +85,30 @@ function workspace(
     status: "online",
     workspaceName: "Rocket Team",
   });
-  const sent = vi.spyOn(client.api, "setChannelPrefs").mockImplementation(async (id, body) => ({
-    prefs: { ...plain, ...client.state.prefs[id], ...body } as ChannelPrefs,
-  }));
+  const sent = spyOnEndpoint(client.api, endpoints.setChannelPrefs).mockImplementation(
+    async ({ params: { id }, body }) => ({
+      prefs: { ...plain, ...client.state.prefs[id], ...body } as ChannelPrefs,
+    }),
+  );
   const keep = (sections: SidebarSection[]) => ({ sections });
-  const created = vi.spyOn(client.api, "createSidebarSection").mockImplementation(async (name) => {
-    const section = { id: `S_${name.toUpperCase()}`, name };
-    return { section, ...keep([...client.state.sidebarSections!, section]) };
-  });
-  const renamed = vi
-    .spyOn(client.api, "renameSidebarSection")
-    .mockImplementation(async (id, name) =>
-      keep(client.state.sidebarSections!.map((s) => (s.id === id ? { ...s, name } : s))),
-    );
-  const deleted = vi
-    .spyOn(client.api, "deleteSidebarSection")
-    .mockImplementation(async (id) =>
-      keep(client.state.sidebarSections!.filter((s) => s.id !== id)),
-    );
-  const ordered = vi
-    .spyOn(client.api, "orderSidebarSections")
-    .mockImplementation(async (ids) =>
-      keep(ids.map((id) => client.state.sidebarSections!.find((s) => s.id === id)!)),
-    );
+  const created = spyOnEndpoint(client.api, endpoints.createSidebarSection).mockImplementation(
+    async (input) => {
+      const { name } = input!.body!;
+      const section = { id: `S_${name.toUpperCase()}`, name };
+      return { section, ...keep([...client.state.sidebarSections!, section]) };
+    },
+  );
+  const renamed = spyOnEndpoint(client.api, endpoints.renameSidebarSection).mockImplementation(
+    async ({ params: { id }, body }) =>
+      keep(client.state.sidebarSections!.map((s) => (s.id === id ? { ...s, ...body } : s))),
+  );
+  const deleted = spyOnEndpoint(client.api, endpoints.deleteSidebarSection).mockImplementation(
+    async ({ params: { id } }) => keep(client.state.sidebarSections!.filter((s) => s.id !== id)),
+  );
+  const ordered = spyOnEndpoint(client.api, endpoints.orderSidebarSections).mockImplementation(
+    async (input) =>
+      keep(input!.body!.ids.map((id) => client.state.sidebarSections!.find((s) => s.id === id)!)),
+  );
   renderPart(client, <Sidebar />, { channelId: general.id });
   return { client, sent, created, renamed, deleted, ordered, user: userEvent.setup() };
 }
@@ -187,14 +190,20 @@ describe("moving a conversation", () => {
       "-1",
     );
     await user.click(within(menu).getByRole("menuitem", { name: "Move to Work" }));
-    expect(sent).toHaveBeenLastCalledWith(launch.id, { sectionId: work.id, starred: false });
+    expect(sent).toHaveBeenLastCalledWith({
+      params: { id: launch.id },
+      body: { sectionId: work.id, starred: false },
+    });
     expect(rows("Work")).toEqual(["launch"]);
     expect(rows("Starred")).toBeNull();
 
     const inWork = await rowMenu(user, "launch");
     expect(within(inWork).queryByRole("menuitem", { name: "Move to Work" })).toBeNull();
     await user.click(within(inWork).getByRole("menuitem", { name: "Remove from Work" }));
-    expect(sent).toHaveBeenLastCalledWith(launch.id, { sectionId: null, starred: false });
+    expect(sent).toHaveBeenLastCalledWith({
+      params: { id: launch.id },
+      body: { sectionId: null, starred: false },
+    });
     expect(rows("Channels")).toEqual(["design", "general", "launch"]);
   });
 
@@ -217,7 +226,10 @@ describe("moving a conversation", () => {
     };
 
     drag(design.id, "Reading");
-    expect(sent).toHaveBeenLastCalledWith(design.id, { sectionId: reading.id, starred: false });
+    expect(sent).toHaveBeenLastCalledWith({
+      params: { id: design.id },
+      body: { sectionId: reading.id, starred: false },
+    });
     expect(rows("Reading")).toEqual(["design"]);
     // Dropped again where it already is, it asks nothing.
     const asked = sent.mock.calls.length;
@@ -227,12 +239,17 @@ describe("moving a conversation", () => {
 
     drag(design.id, "Starred");
     // Sent once the move before it is answered: one request about a conversation at a time.
-    await waitFor(() => expect(sent).toHaveBeenLastCalledWith(design.id, { starred: true }));
+    await waitFor(() =>
+      expect(sent).toHaveBeenLastCalledWith({ params: { id: design.id }, body: { starred: true } }),
+    );
     await waitFor(() => expect(rows("Starred")).toEqual(["design", "launch"]));
 
     drag(launch.id, "Channels");
     await waitFor(() =>
-      expect(sent).toHaveBeenLastCalledWith(launch.id, { sectionId: null, starred: false }),
+      expect(sent).toHaveBeenLastCalledWith({
+        params: { id: launch.id },
+        body: { sectionId: null, starred: false },
+      }),
     );
     expect(rows("Channels")).toContain("launch");
 
@@ -266,7 +283,7 @@ describe("a section's own menu", () => {
       }),
     );
     await waitFor(() => expect(places()).not.toContain("Work"));
-    expect(deleted).toHaveBeenCalledWith(work.id);
+    expect(deleted).toHaveBeenCalledWith({ params: { id: work.id } });
     expect(rows("Channels")).toContain("design");
     expect(rows("Direct messages")).toContain("Maya");
   });

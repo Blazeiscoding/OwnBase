@@ -56,7 +56,7 @@ function settings(
     maxFileBytes: 10_000_000,
     workspaceRoom: null,
   });
-  const updateMe = vi.spyOn(client.api, "updateMe").mockResolvedValue({ user: sam });
+  const updateMe = spyOnEndpoint(client.api, endpoints.updateMe).mockResolvedValue({ user: sam });
   const platform: Platform = {
     kind,
     storage: { get: async () => null, set: async () => {} },
@@ -116,14 +116,16 @@ describe("account settings, a section at a time", () => {
     await user.type(within(dialog).getByLabelText("Status text"), "Heads down");
     await user.click(within(dialog).getByRole("button", { name: "Save profile" }));
     expect(updateMe).toHaveBeenCalledWith({
-      displayName: "Sam Rivera",
-      statusEmoji: "",
-      statusText: "Heads down",
-      // Typed, it stays until changed.
-      statusExpiresAt: null,
-      pronouns: "",
-      about: "",
-      title: "",
+      body: {
+        displayName: "Sam Rivera",
+        statusEmoji: "",
+        statusText: "Heads down",
+        // Typed, it stays until changed.
+        statusExpiresAt: null,
+        pronouns: "",
+        about: "",
+        title: "",
+      },
     });
     // In a notice over the dialog, which stays open.
     expect(await screen.findByText("Profile saved.")).toBeVisible();
@@ -149,7 +151,7 @@ describe("the notifications section", () => {
     vi.setSystemTime(new Date(2026, 8, 26, 14, 0));
     const { client, dialog, user } = settings("notifications");
     const snooze = vi
-      .spyOn(client, "snoozeNotificationsUntil")
+      .spyOn(client.preferences, "snoozeNotificationsUntil")
       .mockImplementation(async (until) => {
         client.store.setState({ self: { ...sam, dndUntil: until } });
         return null;
@@ -183,8 +185,7 @@ describe("the account's default for what notifies (v53)", () => {
     const { client, dialog } = settings("notifications");
     act(() => client.store.setState({ notifyDefault: "mentions" }));
     const user = userEvent.setup();
-    const save = vi
-      .spyOn(client.api, "setNotifyDefault")
+    const save = spyOnEndpoint(client.api, endpoints.setNotifyDefault)
       .mockResolvedValueOnce({ level: "all" })
       .mockRejectedValueOnce(new Error("offline"));
     const group = within(dialog).getByRole("group", { name: "Notify me about" });
@@ -193,7 +194,7 @@ describe("the account's default for what notifies (v53)", () => {
     ).toBeChecked();
 
     await user.click(within(group).getByRole("radio", { name: /Every message/ }));
-    expect(save).toHaveBeenLastCalledWith("all");
+    expect(save).toHaveBeenLastCalledWith({ body: { level: "all" } });
     expect(within(group).getByRole("radio", { name: /Every message/ })).toBeChecked();
 
     await user.click(within(group).getByRole("radio", { name: /^Nothing/ }));

@@ -2,11 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, User } from "@ownbase/protocol";
 import { Sidebar, type HostingEntry, type OtherWorkspace } from "../src/components/Sidebar.js";
 import { statusUntil } from "../src/lib/status.js";
 import { renderPart } from "./workspaceParts.js";
 import { accessibilityProblems, drawnText } from "./accessibility.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 const sam: User = {
   id: "U_SAM",
@@ -159,19 +161,21 @@ describe("the account menu", () => {
 
   it("sets a common status for as long as it usually lasts in two clicks, and clears it the same way", async () => {
     const { user, client } = sidebar({ admin: false });
-    const updateMe = vi
-      .spyOn(client.api, "updateMe")
-      .mockImplementation(async (body) => ({ user: { ...sam, ...body } as User }));
+    const updateMe = spyOnEndpoint(client.api, endpoints.updateMe).mockImplementation(
+      async ({ body }) => ({ user: { ...sam, ...body } as User }),
+    );
     await accountMenu(user);
     const before = Date.now();
     await user.click(
       screen.getByRole("menuitem", { name: "Set status: In a meeting, for 1 hour" }),
     );
-    const ends = updateMe.mock.calls[0]![0].statusExpiresAt!;
+    const ends = updateMe.mock.calls[0]![0].body.statusExpiresAt!;
     expect(updateMe).toHaveBeenCalledWith({
-      statusEmoji: "💬",
-      statusText: "In a meeting",
-      statusExpiresAt: expect.any(Number),
+      body: {
+        statusEmoji: "💬",
+        statusText: "In a meeting",
+        statusExpiresAt: expect.any(Number),
+      },
     });
     // An hour from the click (UX-61).
     expect(ends - before).toBeGreaterThanOrEqual(3_600_000);
@@ -206,9 +210,11 @@ describe("the account menu", () => {
       }),
     );
     expect(updateMe).toHaveBeenLastCalledWith({
-      statusEmoji: "",
-      statusText: "",
-      statusExpiresAt: null,
+      body: {
+        statusEmoji: "",
+        statusText: "",
+        statusExpiresAt: null,
+      },
     });
   });
 });
@@ -307,9 +313,9 @@ describe("pausing notifications", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(now);
     const { client, user } = sidebar({ admin: false });
-    vi.spyOn(client.api, "updateMe").mockImplementation(async (body) => ({
-      user: { ...client.state.self!, ...body } as User,
-    }));
+    const updateMe = spyOnEndpoint(client.api, endpoints.updateMe).mockImplementation(
+      async ({ body }) => ({ user: { ...client.state.self!, ...body } as User }),
+    );
     const morning = new Date(2026, 8, 26, 9, 0);
     const time = morning.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
@@ -317,7 +323,7 @@ describe("pausing notifications", () => {
     await user.click(screen.getByRole("menuitem", { name: `Until tomorrow at ${time}` }));
 
     expect(client.state.self?.dndUntil).toBe(morning.getTime());
-    expect(client.api.updateMe).toHaveBeenCalledWith({ dndUntil: morning.getTime() });
+    expect(updateMe).toHaveBeenCalledWith({ body: { dndUntil: morning.getTime() } });
     expect(screen.getByText(`Paused until tomorrow at ${time}`)).toBeInTheDocument();
   });
 });

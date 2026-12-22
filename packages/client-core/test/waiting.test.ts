@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { endpoints } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, WorkspaceClient, waitsForAttention } from "../src/index.js";
 // What waits for an account is said twice: by the server, in SQL, for the
@@ -44,13 +45,16 @@ afterEach(async () => {
 
 async function readAll(channelId: string) {
   const last = client.state.channelLastSeq[channelId] ?? 0;
-  client.markRead(channelId, last);
+  client.readMarks.markRead(channelId, last);
   await expect.poll(() => client.state.memberships[channelId] ?? 0).toBeGreaterThanOrEqual(last);
 }
 
 /** Posts as the owner and waits until this device has heard of it. */
 async function ownerPosts(channelId: string, text: string) {
-  const { message } = await owner.sendMessage(channelId, { text, nonce: text });
+  const { message } = await owner.call(endpoints.sendMessage, {
+    params: { id: channelId },
+    body: { text, nonce: text },
+  });
   await expect.poll(() => client.state.channelLastSeq[channelId] ?? 0).toBe(message.seq);
 }
 
@@ -72,10 +76,16 @@ describe("what waits for this account", () => {
     await bothSay(true);
 
     // Muted: still unread, but nothing asks for attention.
-    await member.setChannelPrefs(general, { muted: true });
+    await member.call(endpoints.setChannelPrefs, {
+      params: { id: general },
+      body: { muted: true },
+    });
     await expect.poll(() => client.state.prefs[general]?.muted).toBe(true);
     await bothSay(false);
-    await member.setChannelPrefs(general, { muted: false });
+    await member.call(endpoints.setChannelPrefs, {
+      params: { id: general },
+      body: { muted: false },
+    });
     await expect.poll(() => client.state.prefs[general]?.muted).toBe(false);
     await bothSay(true);
     await readAll(general);
@@ -97,7 +107,10 @@ describe("what waits for this account", () => {
     await ownerPosts(dm.id, "Hi");
     await bothSay(true);
     const closedAt = client.state.channelLastSeq[dm.id]!;
-    await member.setChannelPrefs(dm.id, { hiddenSeq: closedAt });
+    await member.call(endpoints.setChannelPrefs, {
+      params: { id: dm.id },
+      body: { hiddenSeq: closedAt },
+    });
     await expect.poll(() => client.state.prefs[dm.id]?.hiddenSeq).toBe(closedAt);
     await bothSay(false);
     await ownerPosts(dm.id, "Still there?");

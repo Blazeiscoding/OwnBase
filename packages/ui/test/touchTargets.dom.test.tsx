@@ -85,7 +85,7 @@ function workspace() {
       threads: { [root.id]: [] },
     }),
   });
-  vi.spyOn(client, "loadThread").mockResolvedValue(undefined);
+  vi.spyOn(client.history, "loadThread").mockResolvedValue(undefined);
   return client;
 }
 

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { endpoints } from "@ownbase/protocol";
 import type { ScheduledMessage, User } from "@ownbase/protocol";
 import { ApiError, ScheduledSends, WorkspaceClient } from "../src/index.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 const sam: User = {
   id: "U_SAM",
@@ -62,8 +64,7 @@ function setup() {
 describe("scheduling a message", () => {
   it("asks again with the same request when the answer was lost, so it is scheduled once", async () => {
     const { client, kept, sends } = setup();
-    const schedule = vi
-      .spyOn(client.api, "scheduleMessage")
+    const schedule = spyOnEndpoint(client.api, endpoints.scheduleMessage)
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
       .mockResolvedValueOnce({ scheduled: queued("Ship it") });
     const place = { channelId: "C1" };
@@ -76,7 +77,7 @@ describe("scheduling a message", () => {
 
     const checked = await sends.check(place, (saved as { request: never }).request);
     expect(checked).toMatchObject({ ok: true, scheduled: { id: "S1" } });
-    expect(schedule.mock.calls[1]![1].nonce).toBe(schedule.mock.calls[0]![1].nonce);
+    expect(schedule.mock.calls[1]![0].body.nonce).toBe(schedule.mock.calls[0]![0].body.nonce);
     expect(kept.size).toBe(0);
   });
 
@@ -85,7 +86,7 @@ describe("scheduling a message", () => {
     const upload = vi
       .spyOn(client.api, "uploadFile")
       .mockResolvedValue({ file: { id: "F1" } } as never);
-    vi.spyOn(client.api, "scheduleMessage")
+    spyOnEndpoint(client.api, endpoints.scheduleMessage)
       .mockRejectedValueOnce(new ApiError(500, "http_error"))
       .mockResolvedValueOnce({ scheduled: queued("") });
     const file = new File(["1,2,3"], "numbers.csv", { type: "text/csv" });

@@ -38,7 +38,7 @@ export function ScheduleNotice({ schedule }: { schedule: NotifySchedule }) {
       </span>
       <button
         onClick={() =>
-          void client
+          void client.preferences
             .setNotifySchedule({ ...schedule, onUntil: Date.now() + 60 * 60_000 })
             .then((error) => {
               if (error) toast({ message: failureText("Could not turn notifications on.", error) });

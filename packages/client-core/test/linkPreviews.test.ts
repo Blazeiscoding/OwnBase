@@ -3,9 +3,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
+import { endpoints } from "@ownbase/protocol";
 import type { Message } from "@ownbase/protocol";
 import { Api, WorkspaceClient, previewImageKey, type WorkspaceState } from "../src/index.js";
 import { timelineMessages } from "../src/messageCache.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Link previews on the client (E2): a message's previews arrive after it,
@@ -53,7 +55,7 @@ async function online(token = aliceToken) {
   client.connect();
   await until(client, (s) => s.status === "online", "connection");
   const general = Object.values(client.state.channels).find((c) => c.name === "general")!;
-  await client.loadTimeline(general.id);
+  await client.history.loadTimeline(general.id);
   return { client, general };
 }
 
@@ -100,8 +102,11 @@ describe("link previews on the client", () => {
     const { client, general } = await online();
     expect(client.state.linkPreviews).toBe(true);
     const bob = new Api(base, bobToken);
-    const { message } = await bob.sendMessage(general.id, {
-      text: "https://news.example/one/slow",
+    const { message } = await bob.call(endpoints.sendMessage, {
+      params: { id: general.id },
+      body: {
+        text: "https://news.example/one/slow",
+      },
     });
     const before = await until(client, () => !!held(client, general.id, message.id), "the message");
     const changedBefore = before.changedContent[general.id];
@@ -120,18 +125,21 @@ describe("link previews on the client", () => {
     expect(after.changedContent[general.id]).toBe(changedBefore);
 
     // Alice is the workspace's owner: the first to register.
-    expect(await client.setLinkPreviews(false)).toBeNull();
+    expect(await client.settings.setLinkPreviews(false)).toBeNull();
     expect(client.state.linkPreviews).toBe(false);
     const other = await online(bobToken);
     await until(other.client, (s) => s.linkPreviews === false, "the setting reaching Bob");
-    await client.setLinkPreviews(true);
+    await client.settings.setLinkPreviews(true);
     await until(other.client, (s) => s.linkPreviews === true, "the setting back on");
   });
 
   it("go at once when their sender removes one, and come back if the server refuses", async () => {
     const { client, general } = await online();
-    const { message } = await client.api.sendMessage(general.id, {
-      text: "https://news.example/two",
+    const { message } = await client.api.call(endpoints.sendMessage, {
+      params: { id: general.id },
+      body: {
+        text: "https://news.example/two",
+      },
     });
     const state = await until(
       client,
@@ -141,17 +149,17 @@ describe("link previews on the client", () => {
     const shown = timelineMessages(state, general.id).find((m) => m.id === message.id)!;
     const preview = shown.previews![0]!;
 
-    const refusal = vi
-      .spyOn(client.api, "removeLinkPreview")
-      .mockRejectedValueOnce(new Error("offline"));
-    const refused = client.removeLinkPreview(shown, preview.id);
+    const refusal = spyOnEndpoint(client.api, endpoints.removeLinkPreview).mockRejectedValueOnce(
+      new Error("offline"),
+    );
+    const refused = client.messages.removeLinkPreview(shown, preview.id);
     expect(held(client, general.id, message.id)!.previews).toEqual([]);
     expect(await refused).toMatchObject({ code: "network_error", message: "offline" });
     expect(held(client, general.id, message.id)!.previews).toEqual([preview]);
     refusal.mockRestore();
 
     expect(
-      await client.removeLinkPreview(held(client, general.id, message.id)!, preview.id),
+      await client.messages.removeLinkPreview(held(client, general.id, message.id)!, preview.id),
     ).toBeNull();
     // The server's own word, which may already be here, leaves it out.
     expect(held(client, general.id, message.id)!.previews ?? []).toEqual([]);
@@ -159,8 +167,11 @@ describe("link previews on the client", () => {
 
   it("hold a preview's picture like a file, and let it go with its message", async () => {
     const { client, general } = await online();
-    const { message } = await client.api.sendMessage(general.id, {
-      text: "https://news.example/three",
+    const { message } = await client.api.call(endpoints.sendMessage, {
+      params: { id: general.id },
+      body: {
+        text: "https://news.example/three",
+      },
     });
     await until(
       client,
@@ -184,14 +195,17 @@ describe("link previews on the client", () => {
     expect(Buffer.from(await blob.arrayBuffer())).toEqual(PICTURE);
 
     // Another message going leaves it be: it is known to be this one's.
-    const { message: other } = await client.api.sendMessage(general.id, { text: "Unrelated" });
+    const { message: other } = await client.api.call(endpoints.sendMessage, {
+      params: { id: general.id },
+      body: { text: "Unrelated" },
+    });
     await until(client, () => !!held(client, general.id, other.id), "the other message");
-    await client.api.deleteMessage(other.id);
+    await client.api.call(endpoints.deleteMessage, { params: { id: other.id } });
     await until(client, () => !held(client, general.id, other.id), "the other deletion");
     expect(client.files.peek(key)).toBe("blob:preview");
 
     const gone = new Promise<string>((resolve) => client.files.onInvalidate(resolve));
-    await client.api.deleteMessage(message.id);
+    await client.api.call(endpoints.deleteMessage, { params: { id: message.id } });
     expect(await gone).toBe(key);
     expect(client.files.peek(key)).toBeUndefined();
     client.files.release(key);

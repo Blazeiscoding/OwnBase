@@ -1,5 +1,7 @@
 import {
   firstRepeat,
+  mayPostGif,
+  mayPostPoll,
   MESSAGE_TEXT_MAX,
   type App,
   type AppScope,
@@ -190,6 +192,175 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
     if (!text.trim() && !carriesMore) throw new HttpError(400, "empty_message");
   };
 
+  /**
+   * What the poster may not post at all, whatever the conversation: a guest
+   * makes no polls and sends no GIFs, as with uploads; and a message has
+   * words, or files, a forward or a GIF to carry instead.
+   */
+  const validateInput = (userId: ID, input: PostInput): void => {
+    const role = store.people.get(userId)?.role;
+    if (input.poll && !mayPostPoll(role))
+      throw new HttpError(
+        403,
+        "guest_not_allowed",
+        "Guests cannot make polls. Create an account to make one.",
+      );
+    if (input.gif && !mayPostGif(role))
+      throw new HttpError(
+        403,
+        "guest_not_allowed",
+        "Guests cannot send GIFs. Create an account to send one.",
+      );
+    requireText(input.text, input.fileIds.length > 0 || !!input.forwardFromId || !!input.gif);
+  };
+
+  /** What a retry with the same nonce must ask for again to get the same message back. */
+  const requestHashOf = (input: PostInput): string =>
+    hashToken(
+      JSON.stringify([
+        input.channelId,
+        input.text,
+        input.threadRootId,
+        input.broadcast ?? false,
+        [...input.fileIds].sort(),
+        // Absent unless it answers something, so a request recorded before still matches.
+        ...(input.replyToId ? [input.replyToId, input.replyPing ?? false] : []),
+        ...(input.forwardFromId ? [{ forward: input.forwardFromId }] : []),
+        ...(input.poll ? [{ poll: input.poll }] : []),
+        ...(input.gif ? [{ gif: input.gif.url }] : []),
+      ]),
+    );
+
+  /**
+   * The message an earlier request with this nonce posted, for a retry, or
+   * null to post it now. Refuses a nonce used for something else, or for a
+   * message since removed.
+   */
+  const replayByNonce = (userId: ID, input: PostInput, requestHash: string): Message | null => {
+    if (input.nonce === null) return null;
+    const previous = store.messages.request(userId, input.nonce);
+    if (previous) {
+      const existing = store.messages.get(previous.messageId);
+      if (!existing) throw new HttpError(409, "message_deleted");
+      if (
+        (previous.requestHash !== null && previous.requestHash !== requestHash) ||
+        existing.channelId !== input.channelId ||
+        existing.threadRootId !== input.threadRootId
+      ) {
+        throw new HttpError(409, "nonce_conflict");
+      }
+      return existing;
+    }
+    // Posted once, then removed with the workspace's older history.
+    if (store.messages.requestPurged(userId, input.nonce))
+      throw new HttpError(
+        409,
+        "message_deleted",
+        "This was already sent, and has since been removed with older messages.",
+      );
+    return null;
+  };
+
+  /**
+   * The workspace's rules for who posts where (K23) and what a message may
+   * say (K25): refuses, or returns why to flag it for an admin, or null. A
+   * call's note is the server's, and the other workspace of a shared channel
+   * held its own people to its own rules (K32).
+   */
+  const checkRules = (
+    poster: Poster,
+    userId: ID,
+    channel: Channel,
+    input: PostInput,
+  ): string | null => {
+    if (input.call || poster.kind === "remote") return null;
+    checkPostingRules(store, {
+      poster,
+      userId,
+      channel,
+      inThread: input.threadRootId !== null,
+      threadRootId: input.threadRootId,
+      alsoToChannel: input.broadcast ?? false,
+      text: input.text,
+      when: input.scheduledId ? "scheduled" : "now",
+    });
+    return checkMessageContent(store, {
+      poster,
+      userId,
+      text: input.poll ? [input.text, ...input.poll.options].join("\n") : input.text,
+    });
+  };
+
+  /** Where a poll may go, and what it may carry. */
+  const requirePollFits = (channel: Channel, input: PostInput): void => {
+    if (!input.poll) return;
+    // The other workspace of a shared channel would see only its words (K32).
+    if (channel.sharing && !channel.sharing.ended)
+      throw new HttpError(
+        400,
+        "bad_poll",
+        "Polls aren't available in channels shared with another workspace yet.",
+      );
+    // A poll is a question and its choices; files or a forward would be a second message.
+    if (input.fileIds.length > 0 || input.forwardFromId)
+      throw new HttpError(400, "bad_poll", "A poll cannot carry files or a forwarded message.");
+  };
+
+  /**
+   * The message a reply answers, or null to post it as an ordinary one. A
+   * reply answers something in its own conversation: in a channel, what the
+   * channel shows; in a thread, its first message or another reply. Deleted
+   * since it was chosen, it still goes and says so; removed with older
+   * history, it goes as an ordinary message.
+   */
+  const resolveReplyTarget = (channel: Channel, input: PostInput) => {
+    const target = input.replyToId ? store.messages.replyTarget(input.replyToId) : null;
+    if (
+      target &&
+      (target.channelId !== channel.id ||
+        (input.threadRootId
+          ? input.replyToId !== input.threadRootId && target.threadRootId !== input.threadRootId
+          : target.threadRootId !== null && !target.broadcast))
+    )
+      throw new HttpError(400, "bad_reply_target");
+    return target;
+  };
+
+  /**
+   * The message a forward passes on, or null for none. A forward passes on
+   * something its sender can read now, wherever it is. A forward with
+   * nothing of its own passes on what it forwards instead, so a message
+   * forwarded twice still shows itself rather than an empty card.
+   */
+  const resolveForward = (userId: ID, forwardFromId: ID | null | undefined): ID | null => {
+    if (!forwardFromId) return null;
+    const readable = (id: ID) => {
+      const found = store.messages.forwardSource(id);
+      return found && !found.deleted && store.canAccess(found.channelId, userId) ? found : null;
+    };
+    const picked = readable(forwardFromId);
+    if (!picked)
+      throw new HttpError(404, "message_not_found", "That message is no longer there to forward.");
+    // One whose original its sender cannot read, or that is gone, has
+    // nothing to pass on: its own card is all it shows.
+    const source =
+      picked.bare && picked.forwardedFromId ? readable(picked.forwardedFromId) : picked;
+    if (!source)
+      throw new HttpError(
+        409,
+        "forward_unavailable",
+        "What that message forwards is private or deleted, so it cannot be passed on.",
+      );
+    return source.id;
+  };
+
+  /**
+   * Posting, in one transaction, in this order: where it goes, what it is,
+   * a retry of an earlier request, the workspace's rules, a poll's limits,
+   * the thread and the message it answers, joining a public channel, the
+   * files and the forward; then the message, its poll, its files, the
+   * request it answers and any flag for an admin.
+   */
   const post = (input: PostInput): Message => {
     const { poster } = input;
     if (poster.kind === "bot" && !poster.app.scopes.includes("chat:write"))
@@ -207,99 +378,14 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
 
     const message = mutateAudited({ userId, channelId: input.channelId }, (record) => {
       const channel = writableChannel(poster, input.channelId);
-      // As with uploads: a guest takes part, and votes, but does not make polls.
-      if (input.poll && store.people.get(userId)?.role === "guest")
-        throw new HttpError(
-          403,
-          "guest_not_allowed",
-          "Guests cannot make polls. Create an account to make one.",
-        );
-      if (input.gif && store.people.get(userId)?.role === "guest")
-        throw new HttpError(
-          403,
-          "guest_not_allowed",
-          "Guests cannot send GIFs. Create an account to send one.",
-        );
-      requireText(input.text, input.fileIds.length > 0 || !!input.forwardFromId || !!input.gif);
-      const requestHash = hashToken(
-        JSON.stringify([
-          input.channelId,
-          input.text,
-          input.threadRootId,
-          input.broadcast ?? false,
-          [...input.fileIds].sort(),
-          // Absent unless it answers something, so a request recorded before still matches.
-          ...(input.replyToId ? [input.replyToId, input.replyPing ?? false] : []),
-          ...(input.forwardFromId ? [{ forward: input.forwardFromId }] : []),
-          ...(input.poll ? [{ poll: input.poll }] : []),
-          ...(input.gif ? [{ gif: input.gif.url }] : []),
-        ]),
-      );
-      if (input.nonce !== null) {
-        const previous = store.messages.request(userId, input.nonce);
-        if (previous) {
-          const existing = store.messages.get(previous.messageId);
-          if (!existing) throw new HttpError(409, "message_deleted");
-          if (
-            (previous.requestHash !== null && previous.requestHash !== requestHash) ||
-            existing.channelId !== input.channelId ||
-            existing.threadRootId !== input.threadRootId
-          ) {
-            throw new HttpError(409, "nonce_conflict");
-          }
-          return existing;
-        }
-        // Posted once, then removed with the workspace's older history.
-        if (store.messages.requestPurged(userId, input.nonce))
-          throw new HttpError(
-            409,
-            "message_deleted",
-            "This was already sent, and has since been removed with older messages.",
-          );
-      }
-      // The other workspace held its own people to its own rules (K32).
-      let flagged: string | null = null;
-      if (!input.call && poster.kind !== "remote") {
-        checkPostingRules(store, {
-          poster,
-          userId,
-          channel,
-          inThread: input.threadRootId !== null,
-          threadRootId: input.threadRootId,
-          alsoToChannel: input.broadcast ?? false,
-          text: input.text,
-          when: input.scheduledId ? "scheduled" : "now",
-        });
-        flagged = checkMessageContent(store, {
-          poster,
-          userId,
-          text: input.poll ? [input.text, ...input.poll.options].join("\n") : input.text,
-        });
-      }
-      // The other workspace of a shared channel would see only its words (K32).
-      if (input.poll && channel.sharing && !channel.sharing.ended)
-        throw new HttpError(
-          400,
-          "bad_poll",
-          "Polls aren't available in channels shared with another workspace yet.",
-        );
-      // A poll is a question and its choices; files or a forward would be a second message.
-      if (input.poll && (input.fileIds.length > 0 || input.forwardFromId))
-        throw new HttpError(400, "bad_poll", "A poll cannot carry files or a forwarded message.");
+      validateInput(userId, input);
+      const requestHash = requestHashOf(input);
+      const replayed = replayByNonce(userId, input, requestHash);
+      if (replayed) return replayed;
+      const flagged = checkRules(poster, userId, channel, input);
+      requirePollFits(channel, input);
       requireThreadRoot(channel, input.threadRootId);
-      // A reply answers something in its own conversation: in a channel, what
-      // the channel shows; in a thread, its first message or another reply.
-      // Deleted since it was chosen, it still goes and says so; removed with
-      // older history, it goes as an ordinary message.
-      const target = input.replyToId ? store.messages.replyTarget(input.replyToId) : null;
-      if (
-        target &&
-        (target.channelId !== channel.id ||
-          (input.threadRootId
-            ? input.replyToId !== input.threadRootId && target.threadRootId !== input.threadRootId
-            : target.threadRootId !== null && !target.broadcast))
-      )
-        throw new HttpError(400, "bad_reply_target");
+      const target = resolveReplyTarget(channel, input);
       if (channel.type === "public" && !store.channels.isMember(channel.id, userId)) {
         store.channels.addMember(channel.id, userId);
         record({ type: "member.joined", channelId: channel.id, userId });
@@ -311,34 +397,7 @@ export function createPosting({ store, mutate, ration, queuePreviews }: PostingD
           "attachments_scheduled",
           "One of these files is part of a scheduled message. Cancel that message to use it here.",
         );
-      // A forward passes on something its sender can read now, wherever it is.
-      // A forward with nothing of its own passes on what it forwards instead,
-      // so a message forwarded twice still shows itself rather than an empty card.
-      let forwardedFromId: ID | null = null;
-      if (input.forwardFromId) {
-        const readable = (id: ID) => {
-          const found = store.messages.forwardSource(id);
-          return found && !found.deleted && store.canAccess(found.channelId, userId) ? found : null;
-        };
-        const picked = readable(input.forwardFromId);
-        if (!picked)
-          throw new HttpError(
-            404,
-            "message_not_found",
-            "That message is no longer there to forward.",
-          );
-        // One whose original its sender cannot read, or that is gone, has
-        // nothing to pass on: its own card is all it shows.
-        const source =
-          picked.bare && picked.forwardedFromId ? readable(picked.forwardedFromId) : picked;
-        if (!source)
-          throw new HttpError(
-            409,
-            "forward_unavailable",
-            "What that message forwards is private or deleted, so it cannot be passed on.",
-          );
-        forwardedFromId = source.id;
-      }
+      const forwardedFromId = resolveForward(userId, input.forwardFromId);
       const createdId = store.messages.create({
         channelId: input.channelId,
         userId,

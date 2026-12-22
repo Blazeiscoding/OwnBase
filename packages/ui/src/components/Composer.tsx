@@ -11,6 +11,8 @@ import {
 import {
   broadcastsIn,
   isRoom,
+  mayPostGif,
+  mayPostPoll,
   MESSAGE_TEXT_MAX,
   offeredCommands,
   parseCommand,
@@ -163,7 +165,8 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   /** In an announcement channel only its managers send a reply to the channel too (K23). */
   const mayPostInChannel = useWorkspace((s) => selfMayPostIn(s, channelId));
   // A guest writes, but does not upload, schedule or run an app's commands.
-  const guest = useWorkspace((s) => s.self?.role === "guest");
+  const role = useWorkspace((s) => s.self?.role);
+  const guest = role === "guest";
   /** Shared with another workspace now (K32), whose people would see only a poll's words. */
   const shared = useWorkspace((s) => {
     const sharing = s.channels[channelId]?.sharing;
@@ -474,7 +477,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
 
   /** A command the app runs itself (U4); /poll opens the poll window, its words the question. */
   function runInApp(name: InAppCommandName, args: string) {
-    if (guest) {
+    if (name === "poll" ? !mayPostPoll(role) : guest) {
       setSendRefusal(
         name === "poll"
           ? "Guests cannot make polls. Create an account to make one."
@@ -914,7 +917,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
                   icon: "attach",
                   onSelect: () => filePicker.current?.click(),
                 },
-                ...(shared
+                ...(shared || !mayPostPoll(role)
                   ? []
                   : [
                       {
@@ -933,7 +936,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
             placement="inline"
             onLinkDone={() => box.current?.focus()}
             onInsert={insertEmoji}
-            onGif={guest ? undefined : sendGif}
+            onGif={mayPostGif(role) ? sendGif : undefined}
             preview={preview}
             onTogglePreview={() => stage((now) => ({ preview: !now.preview }))}
           />

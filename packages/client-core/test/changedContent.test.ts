@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { endpoints } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, WorkspaceClient } from "../src/index.js";
 
@@ -44,27 +45,36 @@ const changed = (channelId = general) => client.state.changedContent[channelId] 
 
 describe("what changed in a conversation", () => {
   it("is not moved by a new message, which changes nothing already there", async () => {
-    const { message } = await owner.sendMessage(general, { text: "Hello", nonce: "one" });
+    const { message } = await owner.call(endpoints.sendMessage, {
+      params: { id: general },
+      body: { text: "Hello", nonce: "one" },
+    });
     await expect.poll(() => client.state.channelLastSeq[general]).toBe(message.seq);
     expect(changed()).toBe(0);
   });
 
   it("moves when a message is pinned, edited or deleted, with none of its history loaded", async () => {
-    const { message } = await owner.sendMessage(general, { text: "Original", nonce: "one" });
+    const { message } = await owner.call(endpoints.sendMessage, {
+      params: { id: general },
+      body: { text: "Original", nonce: "one" },
+    });
     await expect.poll(() => client.state.channelLastSeq[general]).toBe(message.seq);
     expect(client.state.timelines[general]?.loaded ?? false).toBe(false);
 
     // Vitest hands expect.poll's callback an options object, which `changed`
     // would take for a channel id, so each poll calls it with none.
-    await owner.pinMessage(message.id);
+    await owner.call(endpoints.pinMessage, { params: { id: message.id } });
     await expect.poll(() => changed()).toBeGreaterThan(0);
     const pinned = changed();
 
-    await owner.editMessage(message.id, "Edited", message.text);
+    await owner.call(endpoints.editMessage, {
+      params: { id: message.id },
+      body: { text: "Edited", expectedText: message.text },
+    });
     await expect.poll(() => changed()).toBeGreaterThan(pinned);
     const edited = changed();
 
-    await owner.deleteMessage(message.id);
+    await owner.call(endpoints.deleteMessage, { params: { id: message.id } });
     await expect.poll(() => changed()).toBeGreaterThan(edited);
   });
 });
@@ -73,7 +83,10 @@ describe("who is in a conversation", () => {
   const moved = () => client.state.memberChanges[general] ?? 0;
 
   it("moves when someone joins or leaves, and not for a message", async () => {
-    const { message } = await owner.sendMessage(general, { text: "Hello", nonce: "one" });
+    const { message } = await owner.call(endpoints.sendMessage, {
+      params: { id: general },
+      body: { text: "Hello", nonce: "one" },
+    });
     await expect.poll(() => client.state.channelLastSeq[general]).toBe(message.seq);
     expect(moved()).toBe(0);
 
