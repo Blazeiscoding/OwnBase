@@ -1748,16 +1748,111 @@
     },
     {
       "path": "packages/server/src/cli/run.ts",
-      "plain": "Starts the server on its own and runs the host's backup, restore and account recovery commands.",
-      "summary": "runServerCli: parses flags, runs operator commands, or starts the standalone server.",
+      "plain": "Starts the server on its own, or runs one of the host's commands such as backup, restore or account recovery.",
+      "summary": "runServerCli: parses the command line, prints --help, then hands the command to its own file or starts the server.",
       "details": [
         "Takes the build's command-line extensions as an argument, so an extension can never be registered after the command line has read its flags.",
-        "Parses flags/environment through the flag table, validates startup values, locates the built web client and chooses LAN or isolated loopback hosting.",
-        "Dispatches backup, verify-backup, restore and local account recovery commands before ordinary server startup.",
-        "Verification prints the consequences of starting a backup: app callbacks, queued messages, accepted sessions and host settings that must be configured again.",
-        "--name, --invite-only and --access-policy set up a new workspace only; on an owned workspace the start prints one line for each flag that disagrees (keptSettingsNotes)."
+        "COMMANDS maps each command word to its file under cli/commands/; with no word it starts the server (commands/start.ts). An unknown word is refused.",
+        "One place refuses bad input: a ConfigError from any command or from the start options is printed by refuse() without a stack trace, exit code 1; an unknown or malformed flag exits 2."
       ],
       "concepts": ["CLI", "self-hosting", "operator workflow"]
+    },
+    {
+      "path": "packages/server/src/cli/args.ts",
+      "plain": "Reads the words and flags someone typed after ownbase-server.",
+      "summary": "parseCommandLine: node:util parseArgs over the flag table plus the build's extension flags; CliValues, CliInputs and CommandContext types.",
+      "details": [
+        "Extension flags are spread first and the server's own after, so the server's own keep their types and cannot be replaced.",
+        "CliInputs are what the command line reads besides its flags (environment, files), passed in so the start options can be read without touching the process."
+      ],
+      "concepts": ["CLI", "configuration"]
+    },
+    {
+      "path": "packages/server/src/cli/refuse.ts",
+      "plain": "Says what was wrong with what someone typed, and stops.",
+      "summary": "refuse(message, {code, plain}): prints to stderr with a blank line and indent (or plain) and exits; messageOf for thrown values.",
+      "details": [
+        "The command line's one way of refusing input, so a bad flag reads the same whichever flag it was."
+      ],
+      "concepts": ["CLI", "error handling"]
+    },
+    {
+      "path": "packages/server/src/cli/startOptions.ts",
+      "plain": "Checks every setting the server starts with, before anything starts.",
+      "summary": "parseStartOptions(values, inputs): the ServerOptions the command line and environment give, throwing ConfigError for the first wrong one; parseBackupEncryption for the backup passphrase.",
+      "details": [
+        "Starts nothing and reads the environment and files only through CliInputs, so it can be tested without spawning a process.",
+        "Numbers go through config.ts's parsers: parseNonNegativeNumber for megabytes and hours, parseWholeNumber for days, counts and backup intervals.",
+        "Scheduled and offsite backups: --backup-every-hours, --backup-keep and --backup-offsite need --backup-dir; the offsite keys come from the environment only, so they are not in a process list.",
+        "Checks run in the order the flags were always checked, so the first problem reported is the same as before the split."
+      ],
+      "concepts": ["CLI", "configuration", "validation"]
+    },
+    {
+      "path": "packages/server/src/cli/commands/start.ts",
+      "plain": "Starts the server and says where to reach it and how it was set up.",
+      "summary": "startCommand: parseStartOptions, then the build's extensions, then createWorkspaceServer; prints addresses, backups, retention, email and the claim code; stops on SIGINT/SIGTERM.",
+      "details": [
+        "Scheduled backups and owner copies run in a child process (backupInChildProcess) so a backup never holds up chat.",
+        "--name, --invite-only and --access-policy set up a new workspace only; on an owned workspace the start prints one line for each flag that disagrees (keptSettingsNotes).",
+        "An isolated copy listens on loopback unless --host says otherwise, and its LAN addresses are not printed."
+      ],
+      "concepts": ["CLI", "self-hosting"]
+    },
+    {
+      "path": "packages/server/src/cli/commands/help.ts",
+      "plain": "The text ownbase-server --help prints.",
+      "summary": "printHelp: usage lines, the flag table's help (flagsHelp), the sections on claiming, backups, encryption, recovery, Slack import/export and call relays, then each extension's help.",
+      "details": [
+        "The options part comes from the flag table (flags.ts), so a flag and its help are declared once. An extension's help ends with its own text, trailing newlines trimmed."
+      ],
+      "concepts": ["CLI", "documentation"]
+    },
+    {
+      "path": "packages/server/src/cli/commands/backup.ts",
+      "plain": "Copies a workspace into a new folder, or one encrypted file, from the command line.",
+      "summary": "backupCommand: backupWorkspace into --out (with .encrypted added when a passphrase is set) and a summary of what was copied.",
+      "details": [
+        "With a backup passphrase set, --out is one file ending in .encrypted; a failure is printed without a stack trace and exits 1."
+      ],
+      "concepts": ["backup", "CLI"]
+    },
+    {
+      "path": "packages/server/src/cli/commands/restore.ts",
+      "plain": "Checks a backup, or puts one back in place of a workspace, from the command line.",
+      "summary": "restoreCommand: verify-backup and restore through withAnyBackupFolder, so a folder, a downloaded zip or an encrypted backup all work.",
+      "details": [
+        "Verification prints the consequences of starting a backup: app callbacks, queued messages, accepted sessions and host settings that must be configured again.",
+        "Restore keeps the previous data directory renamed rather than deleting it."
+      ],
+      "concepts": ["backup", "restore", "CLI"]
+    },
+    {
+      "path": "packages/server/src/cli/commands/recover.ts",
+      "plain": "Gets an owner back into a workspace nobody can sign in to.",
+      "summary": "recoverCommand: lists accounts, or issues a temporary password for --handle (and --make-owner) through recover.ts.",
+      "details": [
+        "Needs the workspace file and the server stopped, so it gives away nothing reading the file did not; a new password is required at the next sign-in."
+      ],
+      "concepts": ["account recovery", "CLI"]
+    },
+    {
+      "path": "packages/server/src/cli/commands/importSlack.ts",
+      "plain": "Makes a new workspace from a Slack export.",
+      "summary": "importSlackCommand: importSlack into a new or empty --data, then counts, what was left out, custom emoji to add and the owner's temporary password.",
+      "details": [
+        "A failure in a folder that was new or empty says nothing from the import was kept."
+      ],
+      "concepts": ["Slack import", "CLI"]
+    },
+    {
+      "path": "packages/server/src/cli/commands/export.ts",
+      "plain": "Writes a workspace out in Slack's export format.",
+      "summary": "exportCommand: exportWorkspace to --to (public channels, or --everything), then counts and what was left out.",
+      "details": [
+        "Can run while the server does. No passwords, sessions or keys are written; the zip holds the files too."
+      ],
+      "concepts": ["export", "CLI"]
     },
     {
       "path": "packages/server/src/cli/flags.ts",
@@ -2789,7 +2884,7 @@
             "packages/server/src/backups/encryption.ts",
             "packages/server/src/backups/sealed.ts",
             "packages/server/src/config.ts",
-            "packages/server/src/cli/run.ts"
+            "packages/server/src/cli/startOptions.ts"
           ],
           "detail": "OWNBASE_BACKUP_PASSPHRASE or --backup-passphrase-file, never a CLI value. backupWorkspace({encryption}) seals the verified capture and reads it back before publishing <name>.encrypted; the child process gets the passphrase in its environment only when asked. The owner's download stays plain."
         },
