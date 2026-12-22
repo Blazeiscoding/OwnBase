@@ -1,35 +1,34 @@
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { DatabaseSync } from "node:sqlite";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 import { parseIceServers } from "../src/huddles/rtc.js";
 import { openDbAtVersion } from "../src/db.js";
 import { APP_SCOPES } from "@ownbase/protocol";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 let server: WorkspaceServer | undefined;
 let directory: string | undefined;
 afterEach(async () => {
   await server?.stop();
   server = undefined;
-  if (directory) rmSync(directory, { recursive: true, force: true });
+  if (directory) removeDir(directory);
   directory = undefined;
 });
 
 async function start(maxFileSize?: number) {
-  directory = mkdtempSync(join(tmpdir(), "ownbase-product-"));
-  server = await createWorkspaceServer({
+  directory = tempDir("product");
+  const { server: started, base } = await startServer({
     dataDir: directory,
-    port: 0,
-    host: "127.0.0.1",
-    mdns: false,
+    rateLimits: {},
     accessPolicy: "invite_only",
     maxFileSize,
     iceServers: [{ urls: "turn:relay.example.org:3478", username: "team", credential: "secret" }],
   });
-  return `http://127.0.0.1:${server.port}`;
+  server = started;
+  return base;
 }
 async function request(base: string, path: string, token?: string, method = "GET", body?: unknown) {
   const res = await fetch(base + path, {
@@ -165,13 +164,10 @@ describe("self-hosted product", () => {
       200,
     );
     await server!.stop();
-    server = await createWorkspaceServer({
+    ({ server, base } = await startServer({
       dataDir: directory!,
-      port: 0,
-      host: "127.0.0.1",
-      mdns: false,
-    });
-    base = `http://127.0.0.1:${server.port}`;
+      rateLimits: {},
+    }));
     expect((await request(base, "/api/friends", owner.token)).data.friends[0].status).toBe(
       "accepted",
     );

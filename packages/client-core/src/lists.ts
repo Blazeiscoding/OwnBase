@@ -1,3 +1,4 @@
+import { endpoints } from "@ownbase/protocol";
 import type {
   EditScheduledBody,
   FileKind,
@@ -151,7 +152,11 @@ export class Lists {
   saved(): PagedList<Message> {
     return new PagedList<Message>(
       async (cursor, signal) => {
-        const page = await this.api.listSaved(cursor, signal);
+        const page = await this.api.call(
+          endpoints.listSaved,
+          { query: { limit: 30, cursor } },
+          { signal },
+        );
         return { items: page.messages, nextCursor: page.nextCursor };
       },
       {
@@ -229,7 +234,11 @@ export class Lists {
   files(filter: FileFilter): PagedList<SharedFileRow> {
     return new PagedList<SharedFileRow>(
       async (cursor, signal) => {
-        const page = await this.api.listSharedFiles(filter, cursor, signal);
+        const page = await this.api.call(
+          endpoints.listSharedFiles,
+          { query: { limit: 30, ...filter, cursor } },
+          { signal },
+        );
         return {
           items: page.files.map((f) => ({ ...f, id: f.file.id })),
           nextCursor: page.nextCursor,
@@ -361,7 +370,11 @@ export class ScheduledList {
     this.request = controller;
     this.set({ loading: true, failed: false });
     try {
-      const { scheduled } = await this.api.listScheduled(controller.signal);
+      const { scheduled } = await this.api.call(
+        endpoints.listScheduled,
+        {},
+        { signal: controller.signal },
+      );
       if (!controller.signal.aborted) this.set({ items: scheduled });
     } catch {
       if (!controller.signal.aborted) this.set({ failed: true });
@@ -376,7 +389,7 @@ export class ScheduledList {
   /** Calls one back. A refusal leaves the list unchanged. */
   cancel(id: ID): Promise<ApiError | null> {
     return this.change(async () => {
-      await this.api.cancelScheduled(id);
+      await this.api.call(endpoints.cancelScheduled, { params: { id } });
       return this.state.items?.filter((item) => item.id !== id) ?? null;
     });
   }
@@ -384,7 +397,10 @@ export class ScheduledList {
   /** Requeues one for `sendAt`; a past time sends it on the next flush. */
   reschedule(id: ID, sendAt: number): Promise<ApiError | null> {
     return this.change(async () => {
-      const { scheduled } = await this.api.rescheduleMessage(id, sendAt);
+      const { scheduled } = await this.api.call(endpoints.rescheduleMessage, {
+        params: { id },
+        body: { sendAt },
+      });
       return (
         this.state.items
           ?.map((item) => (item.id === id ? scheduled : item))
@@ -396,7 +412,7 @@ export class ScheduledList {
   /** Makes a repeating one send once more, at its time, and then no more. */
   stopRepeating(id: ID): Promise<ApiError | null> {
     return this.change(async () => {
-      const { scheduled } = await this.api.stopRepeating(id);
+      const { scheduled } = await this.api.call(endpoints.stopRepeating, { params: { id } });
       return this.state.items?.map((item) => (item.id === id ? scheduled : item)) ?? null;
     });
   }
@@ -404,7 +420,10 @@ export class ScheduledList {
   /** With `expectedText`, refused as `scheduled_changed` if the words are no longer those. */
   edit(id: ID, body: EditScheduledBody): Promise<ApiError | null> {
     return this.change(async () => {
-      const { scheduled } = await this.api.editScheduledMessage(id, body);
+      const { scheduled } = await this.api.call(endpoints.editScheduledMessage, {
+        params: { id },
+        body,
+      });
       return this.state.items?.map((item) => (item.id === id ? scheduled : item)) ?? null;
     });
   }

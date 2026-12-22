@@ -17,6 +17,8 @@ import type { Platform } from "../src/platform.js";
 import { accessibilityProblems, drawnText } from "./accessibility.js";
 import { held } from "./heldMessages.js";
 import { AppNotices } from "./workspaceParts.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /** Drafts (E5): every unsent draft on this device, newest first, opened where it was written. */
 const person = (id: string, displayName: string): User => ({
@@ -268,7 +270,7 @@ describe("opening a draft from the Drafts panel", () => {
     vi.spyOn(client, "loadTimeline").mockResolvedValue();
     vi.spyOn(client, "loadThread").mockResolvedValue();
     const jump = vi.spyOn(client, "jumpToMessage").mockResolvedValue(null);
-    vi.spyOn(client.api, "listScheduled").mockResolvedValue({ scheduled: [queued] });
+    spyOnEndpoint(client.api, endpoints.listScheduled).mockResolvedValue({ scheduled: [queued] });
     render(
       tree(
         client,

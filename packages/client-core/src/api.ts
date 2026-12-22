@@ -4,30 +4,18 @@ import {
   extensionRoutes,
   type AccessPolicy,
   type Endpoint,
-  type WelcomeMessage,
-  type MessageRules,
-  type AppReceive,
   type WorkspacePermissions,
-  type AppScope,
   type ChannelPrefsBody,
   type CreateChannelBody,
-  type CreateCommandBody,
-  type CreateSubscriptionBody,
   type CreateUserGroupBody,
-  type CreateInviteBody,
-  type EditScheduledBody,
-  type FileKind,
   type ID,
   type NotifyLevel,
   type NotifySchedule,
-  type PushSubscriptionBody,
   type RegisterBody,
   type ReportReason,
-  type ReportResolution,
   type ScheduleMessageBody,
   type SearchSort,
   type SendMessageBody,
-  type TimeoutSeconds,
   type UpdateChannelBody,
   type UpdateMeBody,
   type UpdateUserGroupBody,
@@ -97,18 +85,6 @@ export class Api {
     return this.http.bytes(endpoint, ...args);
   }
 
-  serverInfo() {
-    return this.http.json(endpoints.serverInfo);
-  }
-
-  storageUsage(signal?: AbortSignal) {
-    return this.http.json(endpoints.storageUsage, {}, { signal });
-  }
-
-  myStorageUsage(signal?: AbortSignal) {
-    return this.http.json(endpoints.myStorageUsage, {}, { signal });
-  }
-
   /** An address that downloads the file once, within a minute, by a browser's navigation. */
   async downloadUrl(fileId: ID): Promise<string> {
     const issued = await this.http.json(endpoints.fileDownloadToken, { params: { id: fileId } });
@@ -116,6 +92,11 @@ export class Api {
       params: { id: fileId },
       query: { download: ticket(issued) },
     });
+  }
+
+  /** What a server says about itself; the join screen asks it before signing in. */
+  serverInfo() {
+    return this.call(endpoints.serverInfo);
   }
 
   rtcConfig() {
@@ -183,11 +164,6 @@ export class Api {
     );
   }
 
-  /** The panels the server's extensions add to Workspace settings, for the owner (P9). */
-  extensionSettings() {
-    return this.http.json(endpoints.extensionSettings);
-  }
-
   /** Saves a panel's values where it says, as `{ [key]: value }`. */
   saveExtensionSettings(path: string, values: Record<string, string | boolean>) {
     const route = endpoint({ ...extensionRoutes.saveSettings, path: serverPath(path) });
@@ -203,86 +179,12 @@ export class Api {
     return this.http.json(endpoints.joinAsGuest, { body: { displayName } });
   }
 
-  /**
-   * Keeps a guest's identity as an account. Every guest session ends,
-   * this one included; the token returned replaces it.
-   */
-  createAccountFromGuest(body: { handle: string; password: string }) {
-    return this.http.json(endpoints.createAccountFromGuest, { body });
-  }
-
   logout() {
     return this.http.json(endpoints.logout);
   }
 
   changePassword(currentPassword: string, newPassword: string) {
     return this.http.json(endpoints.changePassword, { body: { currentPassword, newPassword } });
-  }
-
-  listSessions() {
-    return this.http.json(endpoints.listSessions);
-  }
-
-  revokeSession(id: ID) {
-    return this.http.json(endpoints.revokeSession, { params: { id } });
-  }
-
-  revokeOtherSessions() {
-    return this.http.json(endpoints.revokeOtherSessions);
-  }
-
-  /** Whether this account asks for a code at sign-in, and how many recovery codes it has left (E11). */
-  twoStep() {
-    return this.http.json(endpoints.twoStep);
-  }
-
-  /**
-   * Starts setting two-step sign-in up (E11): a new key, and the address an
-   * authenticator app scans for it. Nothing changes until a code from it is
-   * given to `enableTwoStep`.
-   */
-  startTwoStep(password: string) {
-    return this.http.json(endpoints.startTwoStep, { body: { password } });
-  }
-
-  enableTwoStep(code: string) {
-    return this.http.json(endpoints.enableTwoStep, { body: { code } });
-  }
-
-  newRecoveryCodes(password: string, second?: SecondProof) {
-    return this.http.json(endpoints.newRecoveryCodes, { body: { password, ...second } });
-  }
-
-  disableTwoStep(password: string, second?: SecondProof) {
-    return this.http.json(endpoints.disableTwoStep, { body: { password, ...second } });
-  }
-
-  /** Times someone out (K24), or with 0 seconds ends it; they hear `timeout`. */
-  timeOutUser(userId: ID, body: { seconds: TimeoutSeconds | 0; reason?: string }) {
-    return this.http.json(endpoints.timeOutUser, { params: { id: userId }, body });
-  }
-
-  resetTwoStep(userId: ID) {
-    return this.http.json(endpoints.resetTwoStep, { params: { id: userId } });
-  }
-
-  /** This account's email address (G10), confirmed and waiting. */
-  emailAddress() {
-    return this.http.json(endpoints.emailAddress);
-  }
-
-  /** Mails a link to confirm `email` for this account (G10). */
-  setEmailAddress(email: string, password: string | undefined, second?: SecondProof) {
-    return this.http.json(endpoints.setEmailAddress, { body: { email, password, ...second } });
-  }
-
-  removeEmailAddress() {
-    return this.http.json(endpoints.removeEmailAddress);
-  }
-
-  /** Mails a new link to the address waiting to be confirmed (G10). */
-  resendEmailLink() {
-    return this.http.json(endpoints.resendEmailLink);
   }
 
   /** Opens a mailed link that confirms an address (G10). No sign-in needed. */
@@ -324,20 +226,6 @@ export class Api {
       params: { id: messageId },
       body: { reason, ...(note.trim() ? { note: note.trim() } : {}) },
     });
-  }
-
-  /** The reported messages waiting for an admin (E12). Admins only. */
-  listReports() {
-    return this.http.json(endpoints.listReports);
-  }
-
-  /** Settles a reported message: dismissed, removed, or removed with its author deactivated (E12). Admins only. */
-  resolveReport(messageId: ID, action: ReportResolution) {
-    return this.http.json(endpoints.resolveReport, { params: { id: messageId }, body: { action } });
-  }
-
-  resetPassword(userId: ID) {
-    return this.http.json(endpoints.resetPassword, { params: { id: userId } });
   }
 
   /**
@@ -389,10 +277,6 @@ export class Api {
    */
   workspaceIcon(version: string, signal?: AbortSignal) {
     return this.http.bytes(endpoints.workspaceIcon, { query: { v: version } }, { signal });
-  }
-
-  transferOwnership(userId: ID) {
-    return this.http.json(endpoints.transferOwnership, { params: { id: userId } });
   }
 
   me() {
@@ -452,22 +336,6 @@ export class Api {
    */
   setWorkspacePermissions(patch: Partial<WorkspacePermissions>) {
     return this.http.json(endpoints.setWorkspacePermissions, { body: patch });
-  }
-
-  welcomeMessage() {
-    return this.http.json(endpoints.welcomeMessage);
-  }
-
-  messageRules() {
-    return this.http.json(endpoints.messageRules);
-  }
-
-  setMessageRules(rules: MessageRules) {
-    return this.http.json(endpoints.setMessageRules, { body: rules });
-  }
-
-  setWelcomeMessage(welcome: WelcomeMessage) {
-    return this.http.json(endpoints.setWelcomeMessage, { body: welcome });
   }
 
   setGettingStarted(done: boolean) {
@@ -668,28 +536,6 @@ export class Api {
     return this.http.json(endpoints.scheduleMessage, { params: { id: channelId }, body });
   }
 
-  listScheduled(signal?: AbortSignal) {
-    return this.http.json(endpoints.listScheduled, {}, { signal });
-  }
-
-  cancelScheduled(id: ID) {
-    return this.http.json(endpoints.cancelScheduled, { params: { id } });
-  }
-
-  /** Requeues a held or failed message. A past time sends it on the next flush. */
-  rescheduleMessage(id: ID, sendAt: number) {
-    return this.http.json(endpoints.rescheduleMessage, { params: { id }, body: { sendAt } });
-  }
-
-  editScheduledMessage(id: ID, body: EditScheduledBody) {
-    return this.http.json(endpoints.editScheduledMessage, { params: { id }, body });
-  }
-
-  /** The send already waiting still goes, once. */
-  stopRepeating(id: ID) {
-    return this.http.json(endpoints.stopRepeating, { params: { id } });
-  }
-
   setChannelPrefs(channelId: ID, body: ChannelPrefsBody) {
     return this.http.json(endpoints.setChannelPrefs, { params: { id: channelId }, body });
   }
@@ -704,18 +550,6 @@ export class Api {
 
   setNotifySchedule(schedule: NotifySchedule | null) {
     return this.http.json(endpoints.setNotifySchedule, { body: { schedule } });
-  }
-
-  pushKey() {
-    return this.http.json(endpoints.pushKey);
-  }
-
-  addPushSubscription(body: PushSubscriptionBody) {
-    return this.http.json(endpoints.addPushSubscription, { body });
-  }
-
-  removePushSubscription() {
-    return this.http.json(endpoints.removePushSubscription);
   }
 
   /** What waits in this workspace, for a device showing another one. */
@@ -747,10 +581,6 @@ export class Api {
     return this.http.json(endpoints.unsaveMessage, { params: { id } });
   }
 
-  listSaved(cursor?: string, signal?: AbortSignal) {
-    return this.http.json(endpoints.listSaved, { query: { limit: 30, cursor } }, { signal });
-  }
-
   /** Adds a section at the end of this account's sidebar (E8). */
   createSidebarSection(name: string) {
     return this.http.json(endpoints.createSidebarSection, { body: { name } });
@@ -766,19 +596,6 @@ export class Api {
 
   orderSidebarSections(ids: ID[]) {
     return this.http.json(endpoints.orderSidebarSections, { body: { ids } });
-  }
-
-  /** A page of the files shared in conversations this account can read (E7). */
-  listSharedFiles(
-    filter: { kind?: FileKind; userId?: ID; channelId?: ID; q?: string },
-    cursor?: string,
-    signal?: AbortSignal,
-  ) {
-    return this.http.json(
-      endpoints.listSharedFiles,
-      { query: { limit: 30, ...filter, cursor } },
-      { signal },
-    );
   }
 
   markUnread(channelId: ID, seq: number) {
@@ -851,102 +668,14 @@ export class Api {
 
   // ---------- apps and integrations (admin only) ----------
 
-  /**
-   * The bot token comes back once here and is never retrievable again. Left
-   * without scopes, the app may do everything (E18c).
-   */
-  createApp(body: { name: string; scopes: AppScope[] }) {
-    return this.http.json(endpoints.createApp, { body });
-  }
-
-  /** Replaces what an app may do (E18c). */
-  setAppScopes(appId: ID, scopes: AppScope[]) {
-    return this.http.json(endpoints.setAppScopes, { params: { id: appId }, body: { scopes } });
-  }
-
-  listApps() {
-    return this.http.json(endpoints.listApps);
-  }
-
-  deleteApp(id: ID) {
-    return this.http.json(endpoints.deleteApp, { params: { id } });
-  }
-
-  createWebhook(appId: ID, body: { channelId: ID }) {
-    return this.http.json(endpoints.createWebhook, { params: { id: appId }, body });
-  }
-
-  /** Replaces every bot token the app has; the old ones stop working at once. */
-  replaceAppToken(appId: ID) {
-    return this.http.json(endpoints.replaceAppToken, { params: { id: appId } });
-  }
-
-  replaceSigningSecret(appId: ID) {
-    return this.http.json(endpoints.replaceSigningSecret, { params: { id: appId } });
-  }
-
-  /** The app's signing secret, which asks for the password again (S3). */
-  revealSigningSecret(appId: ID) {
-    return this.http.json(endpoints.revealSigningSecret, { params: { id: appId } });
-  }
-
-  /** A new `xapp-` token for Socket Mode, shown once; its connections close. */
-  replaceAppLevelToken(appId: ID) {
-    return this.http.json(endpoints.replaceAppLevelToken, { params: { id: appId } });
-  }
-
-  revokeAppLevelToken(appId: ID) {
-    return this.http.json(endpoints.revokeAppLevelToken, { params: { id: appId } });
-  }
-
-  /** Posted to its URLs, or sent over the connections it opens (Socket Mode). */
-  setAppReceive(appId: ID, receive: AppReceive) {
-    return this.http.json(endpoints.setAppReceive, { params: { id: appId }, body: { receive } });
-  }
-
-  /** A new URL for the same webhook and channel; the old URL stops working. */
-  replaceWebhookUrl(id: ID) {
-    return this.http.json(endpoints.replaceWebhookUrl, { params: { id } });
-  }
-
-  deleteWebhook(id: ID) {
-    return this.http.json(endpoints.deleteWebhook, { params: { id } });
-  }
-
   /** Posts to an incoming webhook's URL as any other tool would, so a test proves the URL works. */
   postToWebhook(url: string, payload: { text: string }): Promise<void> {
     return this.http.postToWebhook(endpoints.postToWebhook, url, payload);
   }
 
-  createCommand(appId: ID, body: CreateCommandBody) {
-    return this.http.json(endpoints.createCommand, { params: { id: appId }, body });
-  }
-
-  deleteCommand(id: ID) {
-    return this.http.json(endpoints.deleteCommand, { params: { id } });
-  }
-
-  /** The server calls the URL to verify it before this resolves. */
-  createSubscription(appId: ID, body: CreateSubscriptionBody) {
-    return this.http.json(endpoints.createSubscription, { params: { id: appId }, body });
-  }
-
-  deleteSubscription(id: ID) {
-    return this.http.json(endpoints.deleteSubscription, { params: { id } });
-  }
-
-  retrySubscription(id: ID) {
-    return this.http.json(endpoints.retrySubscription, { params: { id } });
-  }
-
   /** Every command that can be typed here, built-ins included. */
   listCommands() {
     return this.http.json(endpoints.listCommands);
-  }
-
-  /** A command whose app failed answers `ok: false` with why, in `message`. */
-  runCommand(channelId: ID, body: { text: string; threadRootId?: ID }) {
-    return this.http.json(endpoints.runCommand, { params: { id: channelId }, body });
   }
 
   /** Presses a button an app put on a message. */
@@ -971,57 +700,6 @@ export class Api {
   }
 
   /**
-   * Everyone with an account, with when they were last seen, and whether they
-   * have two-step sign-in (E11). Admins only.
-   */
-  listAllUsers() {
-    return this.http.json(endpoints.listAllUsers);
-  }
-
-  /** Change someone's role, or take their access away. Admins only. */
-  updateUserAdmin(
-    userId: ID,
-    patch: { role?: "member" | "admin"; deactivated?: boolean; canInvite?: boolean },
-  ) {
-    return this.http.json(endpoints.updateUserAdmin, { params: { id: userId }, body: patch });
-  }
-
-  setInteractivityUrl(appId: ID, url: string) {
-    return this.http.json(endpoints.setInteractivityUrl, { params: { id: appId }, body: { url } });
-  }
-
-  createInvite(body: CreateInviteBody = {}) {
-    return this.http.json(endpoints.createInvite, { body });
-  }
-
-  /** Emails someone an invite of their own, one use for 7 days (G10). */
-  emailInvite(email: string) {
-    return this.http.json(endpoints.emailInvite, { body: { email } });
-  }
-
-  callLog() {
-    return this.http.json(endpoints.callLog);
-  }
-
-  /**
-   * Whether the server is keeping up: sizes, queues and timings, never what is
-   * in them. The owner and admins only (OPS-10).
-   */
-  workspaceStatus() {
-    return this.http.json(endpoints.workspaceStatus);
-  }
-
-  /** The copy of the workspace its owner can download, if one is being made or kept. */
-  workspaceCopy() {
-    return this.http.json(endpoints.workspaceCopy);
-  }
-
-  /** Starts a copy for the owner to download, or gives the one being made. */
-  makeWorkspaceCopy() {
-    return this.http.json(endpoints.makeWorkspaceCopy);
-  }
-
-  /**
    * An address that downloads the ready copy once, within a minute: a
    * navigation, so the browser streams a copy of any size straight to disk.
    */
@@ -1031,21 +709,6 @@ export class Api {
       params: { id },
       query: { download: ticket(issued) },
     });
-  }
-
-  /** A page of what administrators have changed, newest first. */
-  listAudit(before?: string) {
-    return this.http.json(endpoints.listAudit, { query: { before } });
-  }
-
-  /** Every invite for an administrator; one's own for everyone else. Newest first. */
-  listInvites() {
-    return this.http.json(endpoints.listInvites);
-  }
-
-  /** Stops an invite letting anyone else in. Already-revoked is not an error. */
-  revokeInvite(code: string) {
-    return this.http.json(endpoints.revokeInvite, { params: { code } });
   }
 
   /** A page of Activity's Reactions tab: others' reactions to this account's messages (K13). */

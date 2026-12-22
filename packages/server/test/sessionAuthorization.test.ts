@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { closeSockets, startServer } from "./harness.js";
 
 /**
  * What a fan-out costs in session checks (REV-06, slice B). One publication
@@ -18,15 +20,8 @@ const sockets: WebSocket[] = [];
 const DEVICES = 20;
 
 async function request(path: string, token?: string, body?: unknown) {
-  const response = await fetch(base + path, {
-    method: "POST",
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, data: (await response.json()) as any };
+  const { status, body: data } = await harness.request(base, path, { body, token });
+  return { status, data };
 }
 
 async function post(author: Person, channelId: string, text: string) {
@@ -70,14 +65,9 @@ function checks() {
 const asked = (spy: ReturnType<typeof checks>) => spy.mock.calls.map(([, userId]) => userId);
 
 beforeEach(async () => {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   people = [];
   for (let i = 0; i < 3; i++)
     people.push(
@@ -94,7 +84,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.restoreAllMocks();
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server.stop();
 });
 

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { backupWorkspace, verifyBackup, type BackupManifest } from "../src/backups/backup.js";
@@ -12,7 +11,9 @@ import {
   listScheduledBackups,
   pruneBackups,
 } from "../src/backups/backupSchedule.js";
-import { createWorkspaceServer, type ServerOptions, type WorkspaceServer } from "../src/server.js";
+import type { ServerOptions, WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 let server: WorkspaceServer | undefined;
 let root: string;
@@ -25,28 +26,16 @@ const HOUR = 3600_000;
 const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
 
 async function start(extra: Partial<ServerOptions> = {}) {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
     workspaceName: "Backed Up",
+    rateLimits: {},
     ...extra,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
-async function api(path: string, method = "GET", body?: unknown) {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, body: (await response.json()) as any };
-}
+const api = (path: string, method = "GET", body?: unknown) =>
+  harness.request(base, path, { body, method, token });
 
 async function register() {
   token = "";
@@ -89,7 +78,7 @@ function gate() {
 }
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "ownbase-scheduled-backups-"));
+  root = tempDir("scheduled-backups");
   dataDir = join(root, "data");
   backupDir = join(root, "backups");
 });
@@ -99,7 +88,7 @@ afterEach(async () => {
   await server?.stop();
   server = undefined;
   token = "";
-  rmSync(root, { recursive: true, force: true });
+  removeDir(root);
 });
 
 describe("backup folder names", () => {

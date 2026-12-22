@@ -13,6 +13,8 @@ import { Navigation, NavigationContext } from "../src/lib/navigation.js";
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { QUEUED } from "./sendAnswers.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Slowmode and time outs (K24) as people meet them: the composer keeps a
@@ -215,7 +217,7 @@ describe("Channel details, Slowmode", () => {
 describe("People, Time out", () => {
   async function people(timeout?: Timeout) {
     const workspace = client(maya);
-    vi.spyOn(workspace.api, "listAllUsers").mockResolvedValue({
+    spyOnEndpoint(workspace.api, endpoints.listAllUsers).mockResolvedValue({
       users: [maya, sam].map((u) => ({
         ...u,
         lastSeenAt: null,
@@ -223,14 +225,17 @@ describe("People, Time out", () => {
         ...(u === sam && timeout ? { timeout } : {}),
       })),
     });
-    vi.spyOn(workspace.api, "listAudit").mockResolvedValue({ entries: [], nextCursor: null });
-    const timeOut = vi
-      .spyOn(workspace.api, "timeOutUser")
-      .mockImplementation(async (_id, { seconds, reason }) => ({
+    spyOnEndpoint(workspace.api, endpoints.listAudit).mockResolvedValue({
+      entries: [],
+      nextCursor: null,
+    });
+    const timeOut = spyOnEndpoint(workspace.api, endpoints.timeOutUser).mockImplementation(
+      async ({ body: { seconds, reason } }) => ({
         timeout: seconds
           ? { until: Date.now() + seconds * 1000, ...(reason ? { reason } : {}) }
           : null,
-      }));
+      }),
+    );
     render(
       <ClientContext.Provider value={workspace}>
         <NavigationContext.Provider
@@ -256,7 +261,10 @@ describe("People, Time out", () => {
     await user.click(dialog.getByRole("radio", { name: "1 day" }));
     await user.type(dialog.getByRole("textbox", { name: "Reason (optional)" }), "Spamming links");
     await user.click(dialog.getByRole("button", { name: "Time out" }));
-    expect(timeOut).toHaveBeenCalledWith(sam.id, { seconds: 86_400, reason: "Spamming links" });
+    expect(timeOut).toHaveBeenCalledWith({
+      params: { id: sam.id },
+      body: { seconds: 86_400, reason: "Spamming links" },
+    });
     expect(
       await dialog.findByText(/^Sam is timed out until tomorrow at .+\. They can still read\.$/),
     ).toHaveAttribute("role", "status");

@@ -10,6 +10,8 @@ import { HuddleButton } from "../src/components/HuddleBar.js";
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { noiseFilter } from "../src/lib/noiseFilter.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Joining huddles with the microphone off (CALL-01): a choice kept on this
@@ -56,7 +58,7 @@ describe("joining huddles with the microphone off", () => {
   it("is a choice under Voice & video, off until chosen, and kept on this device", async () => {
     const user = userEvent.setup();
     const { client, set, wrap } = setup();
-    vi.spyOn(client.api, "listSessions").mockResolvedValue({ sessions: [] });
+    spyOnEndpoint(client.api, endpoints.listSessions).mockResolvedValue({ sessions: [] });
     render(wrap(<AccountDialog onClose={() => {}} section="calls" />));
     const panel = screen.getByRole("tabpanel", { name: "Voice & video" });
     const box = within(panel).getByRole("checkbox", {

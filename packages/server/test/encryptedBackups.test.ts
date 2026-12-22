@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { backupWorkspace, restoreWorkspace, verifyBackup } from "../src/backups/backup.js";
@@ -20,7 +19,9 @@ import {
   withAnyBackupFolder,
 } from "../src/backups/sealed.js";
 import { ConfigError, parseBackupPassphrase } from "../src/config.js";
-import { createWorkspaceServer, type ServerOptions, type WorkspaceServer } from "../src/server.js";
+import type { ServerOptions, WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 const PASSPHRASE = "correct horse battery staple";
 /** Cheap enough for a test; the real cost is checked by the command-line tests. */
@@ -41,28 +42,16 @@ let dataDir: string;
 let base: string;
 
 async function start(dir: string, extra: Partial<ServerOptions> = {}) {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: dir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
     workspaceName: "Sealed Away",
+    rateLimits: {},
     ...extra,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
-async function api(path: string, token?: string, method = "GET", body?: unknown) {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, body: (await response.json()) as any };
-}
+const api = (path: string, token?: string, method = "GET", body?: unknown) =>
+  harness.request(base, path, { body, method, token });
 
 /** A stopped workspace with an owner, a message and a file worth hiding. */
 async function populated(): Promise<void> {
@@ -92,7 +81,7 @@ async function populated(): Promise<void> {
 }
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "ownbase-encrypted-backups-"));
+  root = tempDir("encrypted-backups");
   dataDir = join(root, "data");
 });
 
@@ -102,7 +91,7 @@ afterEach(async () => {
   server = undefined;
   await bucket?.close();
   bucket = undefined;
-  rmSync(root, { recursive: true, force: true });
+  removeDir(root);
 });
 
 /** Why `promise` failed: a wrong passphrase, damage, or the message. */

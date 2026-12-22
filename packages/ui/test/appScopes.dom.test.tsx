@@ -8,6 +8,8 @@ import { AppsDialog } from "../src/components/AppsDialog.js";
 import { ConfirmProvider } from "../src/components/Confirm.js";
 import { ToastProvider } from "../src/components/Toast.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * What an app may do (E18c) is chosen when it is made, changed on its card,
@@ -58,7 +60,7 @@ afterEach(() => vi.restoreAllMocks());
 function appsDialog(apps: AppDetail[]) {
   const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
   client.store.setState({ self: owner, users: { [owner.id]: owner }, status: "online" });
-  const listApps = vi.spyOn(client.api, "listApps").mockResolvedValue({ apps });
+  const listApps = spyOnEndpoint(client.api, endpoints.listApps).mockResolvedValue({ apps });
   render(
     <ToastProvider>
       <ConfirmProvider>
@@ -79,14 +81,16 @@ describe("what an app may do", () => {
   it("saves an app's scopes as they are ticked, and takes back one that did not save", async () => {
     const { client, user } = appsDialog([app({})]);
     const scopes = within(await card("Deploy Bot")).getByRole("group", { name: "What it may do" });
-    const setAppScopes = vi
-      .spyOn(client.api, "setAppScopes")
+    const setAppScopes = spyOnEndpoint(client.api, endpoints.setAppScopes)
       .mockResolvedValueOnce({ app: app({ scopes: ["chat:write", "pins:read"] }) })
       .mockRejectedValueOnce(new Error("offline"));
     // Closed to one line until opened.
     await user.click(within(scopes).getByText("Posts where it has been added, is sent no events"));
     await user.click(within(scopes).getByRole("checkbox", { name: "Pins pins:read" }));
-    expect(setAppScopes).toHaveBeenCalledWith("A_DEPLOY", ["chat:write", "pins:read"]);
+    expect(setAppScopes).toHaveBeenCalledWith({
+      params: { id: "A_DEPLOY" },
+      body: { scopes: ["chat:write", "pins:read"] },
+    });
 
     const users = within(scopes).getByRole("checkbox", {
       name: "People joining, and changes to profiles users:read",
@@ -108,15 +112,22 @@ describe("what an app may do", () => {
     expect(events).toHaveTextContent(
       "Not sent without channels:history, groups:history, im:history, mpim:history, reactions:read.",
     );
-    const setAppScopes = vi.spyOn(client.api, "setAppScopes").mockResolvedValue({ app: app({}) });
+    const setAppScopes = spyOnEndpoint(client.api, endpoints.setAppScopes).mockResolvedValue({
+      app: app({}),
+    });
     await user.click(within(events).getByRole("button", { name: "Allow them" }));
-    expect(setAppScopes).toHaveBeenCalledWith("A_DEPLOY", [
-      "chat:write",
-      "channels:history",
-      "groups:history",
-      "im:history",
-      "mpim:history",
-      "reactions:read",
-    ]);
+    expect(setAppScopes).toHaveBeenCalledWith({
+      params: { id: "A_DEPLOY" },
+      body: {
+        scopes: [
+          "chat:write",
+          "channels:history",
+          "groups:history",
+          "im:history",
+          "mpim:history",
+          "reactions:read",
+        ],
+      },
+    });
   });
 });

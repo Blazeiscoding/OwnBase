@@ -18,6 +18,8 @@ import { ReportsDialog } from "../src/components/ReportsDialog.js";
 import { WorkspaceSettings } from "../src/components/WorkspaceSettings.js";
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Message rules (K25): an owner or admin keeps them in Workspace settings;
@@ -109,10 +111,10 @@ function wrap(workspace: WorkspaceClient, children: React.ReactNode) {
 
 async function openRules(kept: MessageRules = DEFAULT_MESSAGE_RULES) {
   const workspace = client(maya);
-  vi.spyOn(workspace.api, "messageRules").mockResolvedValue({ rules: kept });
-  const save = vi
-    .spyOn(workspace.api, "setMessageRules")
-    .mockImplementation(async (rules) => ({ rules }));
+  spyOnEndpoint(workspace.api, endpoints.messageRules).mockResolvedValue({ rules: kept });
+  const save = spyOnEndpoint(workspace.api, endpoints.setMessageRules).mockImplementation(
+    async (input) => ({ rules: input.body }),
+  );
   wrap(workspace, <WorkspaceSettings onClose={() => {}} />);
   const user = userEvent.setup();
   const dialog = screen.getByRole("dialog", { name: "Workspace settings" });
@@ -138,11 +140,13 @@ describe("Workspace settings, Message rules", () => {
     await user.type(limit, "3");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(save).toHaveBeenCalledWith({
-      words: ["darn", "free money"],
-      wordAction: "flag",
-      linksFromMembersOnly: true,
-      maxMentions: 3,
-      appsFollowRules: false,
+      body: {
+        words: ["darn", "free money"],
+        wordAction: "flag",
+        linksFromMembersOnly: true,
+        maxMentions: 3,
+        appsFollowRules: false,
+      },
     });
     expect(await within(dialog).findByText("Saved")).toBeVisible();
     expect(await accessibilityProblems(dialog)).toEqual([]);
@@ -159,7 +163,7 @@ describe("Reported messages", () => {
       channel: general,
       reports: [{ id: "R1", reporterId: sam.id, reason: "rule", note: "darn", createdAt: 0 }],
     };
-    vi.spyOn(workspace.api, "listReports").mockResolvedValue({ reports: [reported] });
+    spyOnEndpoint(workspace.api, endpoints.listReports).mockResolvedValue({ reports: [reported] });
     wrap(workspace, <ReportsDialog onClose={() => {}} />);
     const reports = await screen.findByRole("list", { name: "Reports" });
     expect(reports).toHaveTextContent("Flagged by a message rule · “darn”");

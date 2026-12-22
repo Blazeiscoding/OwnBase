@@ -48,12 +48,11 @@ import {
   writeSync,
 } from "node:fs";
 import { createRequire } from "node:module";
-import { createServer } from "node:net";
 import { cpus, tmpdir, totalmem } from "node:os";
 import { join, resolve } from "node:path";
-import { crc32, deflateSync } from "node:zlib";
 import { chromium, type Browser, type Page } from "@playwright/test";
 import { createWorkspaceServer, type WorkspaceServer } from "../packages/server/src/index.js";
+import { freePort, pngFromRows } from "../tests/e2e/support/server.js";
 
 const value = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=")[1];
 const flag = (name: string) => process.argv.includes(`--${name}`);
@@ -86,17 +85,6 @@ function electronPath(): string {
   return require("electron") as unknown as string;
 }
 
-async function freePort(): Promise<number> {
-  return new Promise((done, fail) => {
-    const probe = createServer();
-    probe.once("error", fail);
-    probe.listen(0, "127.0.0.1", () => {
-      const { port } = probe.address() as { port: number };
-      probe.close(() => done(port));
-    });
-  });
-}
-
 /** A noisy picture, so decoding it costs what a photo's would. */
 function picture(width: number, height: number, seed: number): Buffer {
   const stride = width * 3 + 1;
@@ -110,25 +98,7 @@ function picture(width: number, height: number, seed: number): Buffer {
       rows[at + 1] = ((y * 255) / height + ((a >> 5) & 31)) & 255;
       rows[at + 2] = (seed * 40 + ((a >> 10) & 31)) & 255;
     }
-  const chunk = (type: string, body: Buffer) => {
-    const length = Buffer.alloc(4);
-    length.writeUInt32BE(body.length);
-    const typed = Buffer.concat([Buffer.from(type), body]);
-    const checksum = Buffer.alloc(4);
-    checksum.writeUInt32BE(crc32(typed) >>> 0);
-    return Buffer.concat([length, typed, checksum]);
-  };
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width, 0);
-  header.writeUInt32BE(height, 4);
-  header[8] = 8;
-  header[9] = 2;
-  return Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk("IHDR", header),
-    chunk("IDAT", deflateSync(rows, { level: 1 })),
-    chunk("IEND", Buffer.alloc(0)),
-  ]);
+  return pngFromRows(width, height, rows, 1);
 }
 
 /** Two seconds of a moving, grainy picture for the fake cameras, in Y4M. */
