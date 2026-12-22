@@ -1,4 +1,12 @@
-import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useReducer,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import {
   DISPLAY_NAME_MAX,
   HANDLE_MAX,
@@ -41,7 +49,7 @@ export function endedNote(ended: SignedOutFrom): string {
     : `You were signed out of ${name}, perhaps from another device. Sign in again to carry on. Your drafts are kept.`;
 }
 
-export function AuthCard(props: {
+interface AuthCardProps {
   url: string;
   info: ServerInfo;
   savedHandle?: string;
@@ -55,44 +63,152 @@ export function AuthCard(props: {
   platform: Pick<Platform, "kind" | "storage">;
   onBack: () => void;
   onConnected: (server: SavedServer, how?: Connected) => void;
-}) {
+}
+
+/**
+ * Where the card is in signing in. One value, so a step left behind cannot
+ * linger under the next one.
+ */
+type Step =
+  /** The sign-in, account and guest forms. */
+  | { kind: "credentials" }
+  /** Asking for a mailed link to get back in (G10). */
+  | { kind: "forgot" }
+  /** Choosing a password from that link. */
+  | { kind: "reset" }
+  /**
+   * The password was right for an account with two-step sign-in (E11): a
+   * code from its authenticator app, or one of its recovery codes, is asked
+   * for before going in.
+   */
+  | { kind: "secondStep"; challenge: string }
+  /**
+   * The password just used was issued by someone else, an admin reset or
+   * host recovery. The workspace is closed to this account until it chooses
+   * its own, so the card asks for one instead of going in.
+   */
+  | { kind: "mustReplace"; token: string; current: string }
+  /** Signed in with a recovery code: how many are left is said before going in. */
+  | { kind: "recoveryNote"; server: SavedServer; left: number };
+
+/** What moves the card from one step to another. */
+type StepEvent =
+  | { type: "back" }
+  | { type: "forgot" }
+  | { type: "codeNeeded"; challenge: string }
+  | { type: "passwordIssued"; token: string; current: string }
+  | { type: "recoveryCodeUsed"; server: SavedServer; left: number };
+
+function stepAfter(_step: Step, event: StepEvent): Step {
+  switch (event.type) {
+    case "back":
+      return { kind: "credentials" };
+    case "forgot":
+      return { kind: "forgot" };
+    case "codeNeeded":
+      return { kind: "secondStep", challenge: event.challenge };
+    case "passwordIssued":
+      return { kind: "mustReplace", token: event.token, current: event.current };
+    case "recoveryCodeUsed":
+      return { kind: "recoveryNote", server: event.server, left: event.left };
+  }
+}
+
+/** What the credentials form holds, kept while other steps show. */
+interface Credentials {
+  mode: Mode;
+  handle: string;
+  displayName: string;
+  password: string;
+  inviteCode: string;
+  claimCode: string;
+  /** The workspace's name, asked first of its first account. */
+  newName: string;
+  requiresClaim: boolean;
+  requiresInvite: boolean;
+  /** Back from choosing a new password from a mailed link. */
+  passwordSet: boolean;
+}
+
+/** What every step shares with the card. */
+interface StepContext {
+  card: AuthCardProps;
+  /** The base of the steps' field ids. */
+  id: string;
+  error: string | null;
+  setError: (error: string | null) => void;
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
+  /** The class that shakes a refused form. */
+  shake: string;
+  /**
+   * Which attempt is current. An answer to an older one, or one that comes
+   * after the card is gone, is not acted on: going back or leaving means the
+   * person no longer wants it.
+   */
+  attempt: RefObject<number>;
+  go: (event: StepEvent) => void;
+}
+
+const fieldCls = inputClass("large");
+const labelCls = "mb-1.5 block text-[13px] font-medium text-ink-dim";
+const hintCls = "mt-1.5 text-xs text-ink-faint";
+const submitCls = buttonClass("primary", "h-10 w-full rounded-xl");
+const quietCls =
+  "w-full text-center text-[13px] text-ink-dim underline-offset-2 transition-colors hover:text-ink hover:underline";
+const noteCls = "mb-4 rounded-xl border border-edge bg-ink/[0.04] px-3.5 py-3 text-sm text-ink-dim";
+
+function Refusal({ error }: { error: string | null }) {
+  return (
+    error && (
+      <p role="alert" className="animate-text-in text-sm text-alert">
+        {error}
+      </p>
+    )
+  );
+}
+
+export function AuthCard(props: AuthCardProps) {
   const hasUsers = props.info.userCount > 0;
   const isFirstUser = !hasUsers;
   // Anyone may see it before signing in, as they see the workspace's name.
   const icon = useWorkspaceIconUrl(props.url, props.info.iconVersion);
   const guestAllowed = hasUsers && props.info.accessPolicy === "guest_allowed";
-  const modes = guestAllowed ? GUEST_MODES : MODES;
-  // An empty workspace has nothing to sign in to, even if we remember a handle
-  // here, and someone arriving with an invite has no account to sign in with.
-  // Where guests are welcome, joining as one comes first, unless this device
-  // remembers an account here.
-  const [mode, setMode] = useState<Mode>(
-    props.resetToken
+  const [step, go] = useReducer(stepAfter, null, (): Step =>
+    props.resetToken && hasUsers ? { kind: "reset" } : { kind: "credentials" },
+  );
+  const [form, setForm] = useState((): Credentials => ({
+    // An empty workspace has nothing to sign in to, even if we remember a
+    // handle here, and someone arriving with an invite has no account to sign
+    // in with. Where guests are welcome, joining as one comes first, unless
+    // this device remembers an account here.
+    mode: props.resetToken
       ? "login"
       : isFirstUser || props.presetInviteCode
         ? "register"
         : guestAllowed && !(props.savedHandle && !props.savedHandle.startsWith("guest-"))
           ? "guest"
           : "login",
-  );
-  const [handle, setHandle] = useState(props.savedHandle ?? "");
-  const [displayName, setDisplayName] = useState("");
-  const [password, setPassword] = useState("");
-  const [inviteCode, setInviteCode] = useState(props.presetInviteCode ?? "");
-  // A claim link brings its code: kept for an empty workspace only, where
-  // it is asked for, and shown so the person sees what they are using.
-  const [claimCode, setClaimCode] = useState(isFirstUser ? (props.presetClaimCode ?? "") : "");
-  // Asked first of the workspace's first account, as Slack and Discord ask it,
-  // so the invite sent next already says what it is called.
-  const [newName, setNewName] = useState(
-    isFirstUser && props.info.workspaceName !== DEFAULT_WORKSPACE_NAME
-      ? props.info.workspaceName
-      : "",
-  );
-  const [requiresClaim, setRequiresClaim] = useState(!!props.info.requiresClaim);
-  // An admin can make the workspace invite-only while this page is open: the
-  // refusal then brings the code's field, which the page did not show.
-  const [requiresInvite, setRequiresInvite] = useState(!!props.info.requiresInvite);
+    handle: props.savedHandle ?? "",
+    displayName: "",
+    password: "",
+    inviteCode: props.presetInviteCode ?? "",
+    // A claim link brings its code: kept for an empty workspace only, where
+    // it is asked for, and shown so the person sees what they are using.
+    claimCode: isFirstUser ? (props.presetClaimCode ?? "") : "",
+    // Asked first of the workspace's first account, as Slack and Discord ask
+    // it, so the invite sent next already says what it is called.
+    newName:
+      isFirstUser && props.info.workspaceName !== DEFAULT_WORKSPACE_NAME
+        ? props.info.workspaceName
+        : "",
+    requiresClaim: !!props.info.requiresClaim,
+    // An admin can make the workspace invite-only while this page is open:
+    // the refusal then brings the code's field, which the page did not show.
+    requiresInvite: !!props.info.requiresInvite,
+    passwordSet: false,
+  }));
+  const edit = (change: Partial<Credentials>) => setForm((now) => ({ ...now, ...change }));
   const [error, setError] = useState<string | null>(null);
   // A form that was refused shakes its head. Each new refusal shakes it again:
   // one that replaces another takes the twin animation, which starts afresh.
@@ -100,11 +216,6 @@ export function AuthCard(props: {
   const shake = error ? (refusals % 2 ? "animate-shake" : "animate-shake-again") : "";
   const [busy, setBusy] = useState(false);
   const firstField = useRef<HTMLInputElement>(null);
-  /**
-   * Which attempt is current. An answer to an older one, or one that comes
-   * after the card is gone, is not acted on: going back or leaving means the
-   * person no longer wants it.
-   */
   const attempt = useRef(0);
   useEffect(
     () => () => {
@@ -112,42 +223,14 @@ export function AuthCard(props: {
     },
     [],
   );
-  /**
-   * Set when the password just used was issued by someone else — an admin
-   * reset, or host recovery. The workspace is closed to this account until it
-   * chooses its own, so the card asks for one instead of going in.
-   */
-  const [mustReplace, setMustReplace] = useState<{ token: string; current: string } | null>(null);
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  /**
-   * Set when the password was right for an account with two-step sign-in
-   * (E11): the card asks for a code from its authenticator app, or one of its
-   * recovery codes, before going in.
-   */
-  const [secondStep, setSecondStep] = useState<{ challenge: string } | null>(null);
-  const [useRecovery, setUseRecovery] = useState(false);
-  const [answer, setAnswer] = useState("");
-  /** Signed in with a recovery code: how many are left is said before going in. */
-  const [recoveryNote, setRecoveryNote] = useState<{ server: SavedServer; left: number } | null>(
-    null,
-  );
   const id = useId();
-  const { platform } = props;
-  // Ways in besides a password (P9), and whether passwords are the owner's alone.
-  const ssoMethods = hasUsers ? (props.info.signIn?.methods ?? []) : [];
-  const ownerPasswordsOnly = props.info.signIn?.passwords === "owner_only";
   /** The desktop app sent the person to their browser to sign in there. */
   const [ssoAway, setSsoAway] = useState(false);
-  /** Getting back in by email (G10): asking for the link, or choosing a password from it. */
-  const [recovery, setRecovery] = useState<"forgot" | "reset" | null>(
-    props.resetToken && hasUsers ? "reset" : null,
-  );
-  const [passwordSet, setPasswordSet] = useState(false);
 
   // A remembered username leaves only the password to type.
   const focusFirst = useEffectEvent(() => {
-    const password = mode === "login" && handle ? document.getElementById(`${id}-password`) : null;
+    const password =
+      form.mode === "login" && form.handle ? document.getElementById(`${id}-password`) : null;
     (password ?? firstField.current)?.focus();
   });
   useEffect(() => focusFirst(), []);
@@ -191,18 +274,142 @@ export function AuthCard(props: {
   async function signInWith(method: SignInMethod) {
     setError(null);
     try {
-      await beginSingleSignOn(platform, props.url, method);
-      if (platform.kind === "desktop") setSsoAway(true);
+      await beginSingleSignOn(props.platform, props.url, method);
+      if (props.platform.kind === "desktop") setSsoAway(true);
     } catch (err) {
       setError((err as Error).message);
     }
   }
+
+  const steps: StepContext = {
+    card: props,
+    id,
+    error,
+    setError,
+    busy,
+    setBusy,
+    shake,
+    attempt,
+    go,
+  };
+
+  return (
+    <div className="card-warm sign-in-card overflow-hidden rounded-3xl p-6 sm:p-7">
+      <div className="mb-6 flex flex-col items-center text-center">
+        <WorkspaceIcon
+          name={props.info.workspaceName}
+          src={icon}
+          size={56}
+          className="rounded-2xl text-xl shadow-[0_8px_20px_-12px_rgb(0_0_0/0.5)]"
+        />
+        <h1 className="mt-4 font-brand text-2xl font-semibold tracking-tight">
+          {props.info.workspaceName}
+        </h1>
+        <p className="mt-1 text-[13px] text-ink-faint">
+          <span className="font-mono text-[12px]">{props.url.replace(/^https?:\/\//, "")}</span> ·{" "}
+          {props.info.userCount === 0
+            ? "No members yet"
+            : `${props.info.userCount} ${props.info.userCount === 1 ? "member" : "members"}`}
+        </p>
+      </div>
+
+      {step.kind === "reset" && props.resetToken ? (
+        <NewPasswordForm
+          url={props.url}
+          token={props.resetToken}
+          onDone={(signedInAs) => {
+            edit({ handle: signedInAs, password: "", mode: "login", passwordSet: true });
+            go({ type: "back" });
+          }}
+          onBack={() => go({ type: "back" })}
+          onForgot={() => go({ type: "forgot" })}
+        />
+      ) : step.kind === "forgot" ? (
+        <ForgotPasswordForm url={props.url} onBack={() => go({ type: "back" })} />
+      ) : step.kind === "mustReplace" ? (
+        <ReplacePasswordStep
+          {...steps}
+          token={step.token}
+          current={step.current}
+          handle={form.handle}
+        />
+      ) : step.kind === "recoveryNote" ? (
+        <RecoveryNoteStep left={step.left} onContinue={() => props.onConnected(step.server)} />
+      ) : step.kind === "secondStep" ? (
+        <SecondStep
+          {...steps}
+          challenge={step.challenge}
+          password={form.password}
+          onExpired={() => {
+            go({ type: "back" });
+            edit({ password: "" });
+          }}
+        />
+      ) : (
+        <CredentialsStep
+          {...steps}
+          form={form}
+          edit={edit}
+          firstField={firstField}
+          ssoAway={ssoAway}
+          onSignInWith={(method) => void signInWith(method)}
+        />
+      )}
+      {/* Clerk's footer band, out to the card's edges: the way back, and where what you write is kept. */}
+      <div className="-mx-6 -mb-6 mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-[var(--card-edge)] bg-ink/[0.03] px-6 py-3.5 sm:-mx-7 sm:-mb-7 sm:px-7">
+        <button
+          onClick={props.onBack}
+          className="flex items-center gap-1.5 text-[13px] text-ink-dim transition-colors hover:text-ink"
+        >
+          <Icon name="arrow" size={13} style={{ transform: "rotate(180deg)" }} />
+          All workspaces
+        </button>
+        <span className="flex items-center gap-1.5 text-[12px] text-ink-faint">
+          <Icon name="lock" size={12} />
+          Messages and files stay on this server
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** Signing in, creating an account or joining as a guest. */
+function CredentialsStep({
+  card,
+  id,
+  error,
+  setError,
+  busy,
+  setBusy,
+  shake,
+  attempt,
+  go,
+  form,
+  edit,
+  firstField,
+  ssoAway,
+  onSignInWith,
+}: StepContext & {
+  form: Credentials;
+  edit: (change: Partial<Credentials>) => void;
+  firstField: RefObject<HTMLInputElement | null>;
+  ssoAway: boolean;
+  onSignInWith: (method: SignInMethod) => void;
+}) {
+  const { mode, handle, displayName, password, inviteCode, claimCode, newName } = form;
+  const hasUsers = card.info.userCount > 0;
+  const isFirstUser = !hasUsers;
+  const guestAllowed = hasUsers && card.info.accessPolicy === "guest_allowed";
+  const modes = guestAllowed ? GUEST_MODES : MODES;
+  // Ways in besides a password (P9), and whether passwords are the owner's alone.
+  const ssoMethods = hasUsers ? (card.info.signIn?.methods ?? []) : [];
+  const ownerPasswordsOnly = card.info.signIn?.passwords === "owner_only";
   const tabs = useTabs({
     label: "Account",
     tabs: modes,
     selected: mode,
     onSelect(next, how) {
-      setMode(next);
+      edit({ mode: next });
       // A click is a choice of form, so the cursor goes to its first field,
       // which both forms share. The arrow keys leave focus on the tabs, as in
       // any tab list.
@@ -252,7 +459,7 @@ export function AuthCard(props: {
       return;
     }
     setBusy(true);
-    const api = new Api(props.url);
+    const api = new Api(card.url);
     const ticket = ++attempt.current;
     try {
       const result =
@@ -263,8 +470,8 @@ export function AuthCard(props: {
                 handle: handle.trim().toLowerCase(),
                 password,
                 knownDevice: await knownDeviceFor(
-                  platform.storage,
-                  props.url,
+                  card.platform.storage,
+                  card.url,
                   handle.trim().toLowerCase(),
                 ),
               })
@@ -278,43 +485,41 @@ export function AuthCard(props: {
       if (ticket !== attempt.current) return;
       if ("knownDevice" in result)
         void rememberKnownDevice(
-          platform.storage,
-          props.url,
+          card.platform.storage,
+          card.url,
           result.user.handle,
           result.knownDevice,
         );
       if ("twoStep" in result) {
-        setSecondStep({ challenge: result.twoStep.challenge });
-        setUseRecovery(false);
-        setAnswer("");
+        go({ type: "codeNeeded", challenge: result.twoStep.challenge });
         setBusy(false);
         return;
       }
       if ("mustChangePassword" in result && result.mustChangePassword) {
-        setMustReplace({ token: result.token, current: password });
+        go({ type: "passwordIssued", token: result.token, current: password });
         setBusy(false);
         return;
       }
       // Named as it was made. Refused, it keeps its name, and Getting
       // started still offers the step.
-      let workspaceName = props.info.workspaceName;
+      let workspaceName = card.info.workspaceName;
       const wanted = newName.trim();
       if (
         mode === "register" &&
         result.user.role === "owner" &&
         wanted &&
-        wanted !== props.info.workspaceName
+        wanted !== card.info.workspaceName
       ) {
         try {
-          ({ workspaceName } = await new Api(props.url, result.token).renameWorkspace(wanted));
+          ({ workspaceName } = await new Api(card.url, result.token).renameWorkspace(wanted));
         } catch {
           // The workspace exists and is theirs: going in matters more than its name.
         }
         if (ticket !== attempt.current) return;
       }
-      props.onConnected(
+      card.onConnected(
         {
-          url: props.url,
+          url: card.url,
           token: result.token,
           workspaceName,
           handle: result.user.handle,
@@ -325,16 +530,319 @@ export function AuthCard(props: {
       );
     } catch (err) {
       if (ticket !== attempt.current) return;
-      if (err instanceof ApiError && err.code === "claim_required") setRequiresClaim(true);
-      if (err instanceof ApiError && err.code === "invite_required") setRequiresInvite(true);
+      if (err instanceof ApiError && err.code === "claim_required") edit({ requiresClaim: true });
+      if (err instanceof ApiError && err.code === "invite_required") edit({ requiresInvite: true });
       setError(errorMessage(err, mode, { inviteCode: !!inviteCode.trim() }));
       setBusy(false);
     }
   }
 
+  return (
+    <>
+      {form.passwordSet && (
+        <p
+          role="status"
+          className="mb-5 flex items-start gap-2.5 rounded-xl border border-edge bg-ink/[0.04] px-3.5 py-3 text-sm text-ink-dim"
+        >
+          <Icon name="info" size={16} className="mt-0.5 shrink-0 text-ink-faint" />
+          <span>Your new password is set, and every device was signed out. Sign in with it.</span>
+        </p>
+      )}
+      {card.endedNote && !isFirstUser && !form.passwordSet && (
+        <p
+          role="status"
+          className="mb-5 flex items-start gap-2.5 rounded-xl border border-edge bg-ink/[0.04] px-3.5 py-3 text-sm text-ink-dim"
+        >
+          <Icon name="info" size={16} className="mt-0.5 shrink-0 text-ink-faint" />
+          <span>{card.endedNote}</span>
+        </p>
+      )}
+      {isFirstUser && (
+        <p className="mb-5 flex items-start gap-2.5 rounded-xl border border-edge bg-ink/[0.04] px-3.5 py-3 text-sm text-ink-dim">
+          <Icon name="info" size={16} className="mt-0.5 shrink-0 text-ink-faint" />
+          <span>This workspace is brand new. The first account becomes its owner.</span>
+        </p>
+      )}
+
+      {ssoMethods.length > 0 && (
+        <div className="mb-5">
+          <div className="space-y-2">
+            {ssoMethods.map((method) => (
+              <button
+                key={method.id}
+                type="button"
+                disabled={busy}
+                className={buttonClass("secondary", "h-10 w-full rounded-xl")}
+                onClick={() => onSignInWith(method)}
+              >
+                <Icon name="lock" size={14} />
+                Sign in with {method.name}
+              </button>
+            ))}
+          </div>
+          {(ssoAway || (card.presetSsoCode && busy)) && (
+            <p role="status" className="mt-2 text-[13px] text-ink-dim">
+              {card.presetSsoCode && busy
+                ? "Signing you in…"
+                : "Finish signing in in your browser. OwnBase opens again when you are done."}
+            </p>
+          )}
+          {ownerPasswordsOnly && (
+            <p className="mt-2 text-[13px] text-ink-faint">
+              Passwords here sign in only the workspace's owner.
+            </p>
+          )}
+          <div
+            aria-hidden="true"
+            className="mt-5 flex items-center gap-3 text-[12px] text-ink-faint"
+          >
+            <span className="h-px flex-1 bg-edge" />
+            or
+            <span className="h-px flex-1 bg-edge" />
+          </div>
+        </div>
+      )}
+
+      {hasUsers && (
+        <div
+          {...tabs.listProps}
+          className="relative mb-5 flex gap-1 rounded-xl border border-edge bg-ground p-1"
+        >
+          {/* One thumb that slides to the chosen form, rather than one that blinks across. */}
+          <span
+            aria-hidden="true"
+            className="segment-thumb"
+            style={
+              {
+                "--segments": modes.length,
+                "--segment": Math.max(0, (modes as readonly Mode[]).indexOf(mode)),
+              } as React.CSSProperties
+            }
+          />
+          {modes.map((m) => (
+            <button
+              key={m}
+              {...tabs.tabProps(m)}
+              className={`relative flex-1 rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors ${
+                mode === m ? "text-ink" : "text-ink-faint hover:text-ink"
+              }`}
+            >
+              {MODE_LABELS[m]}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div {...(hasUsers ? tabs.panelProps : {})}>
+        {mode === "guest" ? (
+          <form onSubmit={(e) => void submit(e)} noValidate className={`space-y-4 ${shake}`}>
+            <div>
+              <label className={labelCls} htmlFor={`${id}-guest-name`}>
+                Display name
+              </label>
+              <input
+                id={`${id}-guest-name`}
+                ref={firstField}
+                value={displayName}
+                onChange={(e) => edit({ displayName: e.target.value })}
+                autoComplete="nickname"
+                maxLength={DISPLAY_NAME_MAX}
+                aria-describedby={`${id}-guest-name-hint`}
+                className={fieldCls}
+              />
+              <p id={`${id}-guest-name-hint`} className={hintCls}>
+                What everyone sees. As a guest you can read and post in public channels for a day.
+                Creating an account is optional.
+              </p>
+            </div>
+            <Refusal error={error} />
+            <button type="submit" disabled={busy} className={submitCls}>
+              <Swap text>{busy ? "Joining…" : "Join as guest"}</Swap>
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={(e) => void submit(e)} noValidate className={`space-y-4 ${shake}`}>
+            {isFirstUser && mode === "register" && (
+              <div>
+                <label className={labelCls} htmlFor={`${id}-workspace-name`}>
+                  Workspace name <span className="font-normal text-ink-faint">(optional)</span>
+                </label>
+                <input
+                  id={`${id}-workspace-name`}
+                  ref={firstField}
+                  value={newName}
+                  onChange={(e) => edit({ newName: e.target.value })}
+                  maxLength={WORKSPACE_NAME_MAX}
+                  autoComplete="organization"
+                  placeholder="Riley Studio"
+                  aria-describedby={`${id}-workspace-name-hint`}
+                  className={fieldCls}
+                />
+                <p id={`${id}-workspace-name-hint`} className={hintCls}>
+                  What everyone sees, and what invites say. You can change it later.
+                </p>
+              </div>
+            )}
+            <div>
+              <label className={labelCls} htmlFor={`${id}-handle`}>
+                Username
+              </label>
+              <input
+                id={`${id}-handle`}
+                ref={isFirstUser && mode === "register" ? undefined : firstField}
+                value={handle}
+                onChange={(e) => edit({ handle: e.target.value })}
+                autoComplete="username"
+                spellCheck={false}
+                autoCapitalize="none"
+                aria-describedby={mode === "register" ? `${id}-handle-hint` : undefined}
+                className={fieldCls}
+              />
+              {mode === "register" && (
+                <p id={`${id}-handle-hint`} className={hintCls}>
+                  Lowercase letters and numbers, such as maya or sam.r
+                </p>
+              )}
+            </div>
+            {mode === "register" && (
+              <div>
+                <label className={labelCls} htmlFor={`${id}-display-name`}>
+                  Display name
+                </label>
+                <input
+                  id={`${id}-display-name`}
+                  value={displayName}
+                  onChange={(e) => edit({ displayName: e.target.value })}
+                  autoComplete="nickname"
+                  aria-describedby={`${id}-display-name-hint`}
+                  className={fieldCls}
+                />
+                <p id={`${id}-display-name-hint`} className={hintCls}>
+                  What everyone sees. Left empty, it is your username.
+                </p>
+              </div>
+            )}
+            <div>
+              <label className={labelCls} htmlFor={`${id}-password`}>
+                Password
+              </label>
+              <input
+                id={`${id}-password`}
+                type="password"
+                autoComplete={mode === "register" ? "new-password" : "current-password"}
+                value={password}
+                onChange={(e) => edit({ password: e.target.value })}
+                aria-describedby={mode === "register" ? `${id}-password-hint` : undefined}
+                className={fieldCls}
+              />
+              {mode === "register" && (
+                <p id={`${id}-password-hint`} className={hintCls}>
+                  At least 8 characters.
+                </p>
+              )}
+            </div>
+            {mode === "register" && !isFirstUser && form.requiresInvite && (
+              <div>
+                <label className={labelCls} htmlFor={`${id}-invite-code`}>
+                  Invite code
+                </label>
+                <input
+                  id={`${id}-invite-code`}
+                  value={inviteCode}
+                  onChange={(e) => edit({ inviteCode: e.target.value })}
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-describedby={`${id}-invite-code-hint`}
+                  className={`${fieldCls} font-mono`}
+                />
+                <p id={`${id}-invite-code-hint`} className={hintCls}>
+                  Whoever invited you has it. You need one to create an account here.
+                </p>
+              </div>
+            )}
+            {mode === "register" && form.requiresClaim && (
+              <div>
+                <label className={labelCls} htmlFor="workspace-claim-code">
+                  Workspace claim code
+                </label>
+                <input
+                  id="workspace-claim-code"
+                  type="password"
+                  autoComplete="off"
+                  value={claimCode}
+                  onChange={(e) => edit({ claimCode: e.target.value })}
+                  placeholder="Claim code from the host"
+                  aria-describedby="workspace-claim-help"
+                  spellCheck={false}
+                  className={`${fieldCls} font-mono`}
+                />
+                <p id="workspace-claim-help" className="mt-1 text-xs text-ink-dim">
+                  {card.presetClaimCode && claimCode === card.presetClaimCode
+                    ? "Filled in from your link. It makes this account the workspace's owner."
+                    : 'The claim code is printed in the server\'s log when it starts: look for "Claim code". Enter it here to become the owner. If the desktop app hosts this workspace, create this account on that computer instead. It needs no code there.'}
+                </p>
+              </div>
+            )}
+            <Refusal error={error} />
+            <button type="submit" disabled={busy} className={submitCls}>
+              <Swap text>
+                {busy
+                  ? "Connecting…"
+                  : mode === "login"
+                    ? "Sign in"
+                    : // Nobody to join yet: the first account sets it up.
+                      isFirstUser
+                      ? "Create workspace"
+                      : "Join workspace"}
+              </Swap>
+            </button>
+            {/* Only where the workspace sends email (G10); otherwise an admin resets it. */}
+            {mode === "login" && card.info.email && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setError(null);
+                  go({ type: "forgot" });
+                }}
+                className={quietCls}
+              >
+                Forgot your password?
+              </button>
+            )}
+          </form>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** The code from the authenticator app, or a recovery code, after the password (E11). */
+function SecondStep({
+  card,
+  id,
+  error,
+  setError,
+  busy,
+  setBusy,
+  shake,
+  attempt,
+  go,
+  challenge,
+  password,
+  onExpired,
+}: StepContext & {
+  challenge: string;
+  /** The password just accepted, for an account that must then replace it. */
+  password: string;
+  /** Too long, or too many wrong codes: back to the password, which is asked again. */
+  onExpired: () => void;
+}) {
+  const [useRecovery, setUseRecovery] = useState(false);
+  const [answer, setAnswer] = useState("");
+
   async function verify(e: React.SubmitEvent) {
     e.preventDefault();
-    if (!secondStep) return;
     setError(null);
     const typed = answer.trim();
     if (!typed) {
@@ -347,46 +855,111 @@ export function AuthCard(props: {
     setBusy(true);
     const ticket = ++attempt.current;
     try {
-      const result = await new Api(props.url).signInSecondStep({
-        challenge: secondStep.challenge,
+      const result = await new Api(card.url).signInSecondStep({
+        challenge,
         ...(useRecovery ? { recoveryCode: typed } : { code: typed }),
       });
       if (ticket !== attempt.current) return;
-      void rememberKnownDevice(platform.storage, props.url, result.user.handle, result.knownDevice);
-      setSecondStep(null);
+      void rememberKnownDevice(
+        card.platform.storage,
+        card.url,
+        result.user.handle,
+        result.knownDevice,
+      );
       if (result.mustChangePassword) {
-        setMustReplace({ token: result.token, current: password });
+        go({ type: "passwordIssued", token: result.token, current: password });
         setBusy(false);
         return;
       }
       const server: SavedServer = {
-        url: props.url,
+        url: card.url,
         token: result.token,
-        workspaceName: props.info.workspaceName,
+        workspaceName: card.info.workspaceName,
         handle: result.user.handle,
         lastUsedAt: Date.now(),
       };
       if (useRecovery) {
-        setRecoveryNote({ server, left: result.recoveryCodesLeft });
+        go({ type: "recoveryCodeUsed", server, left: result.recoveryCodesLeft });
         setBusy(false);
         return;
       }
-      props.onConnected(server);
+      go({ type: "back" });
+      card.onConnected(server);
     } catch (err) {
       if (ticket !== attempt.current) return;
-      // Too long, or too many wrong codes: back to the password, which is asked again.
-      if (err instanceof ApiError && err.code === "two_step_expired") {
-        setSecondStep(null);
-        setPassword("");
-      }
+      if (err instanceof ApiError && err.code === "two_step_expired") onExpired();
       setError(errorMessage(err, "login"));
       setBusy(false);
     }
   }
 
+  return (
+    <>
+      <p className={noteCls}>
+        {useRecovery
+          ? "Enter one of the recovery codes you saved when you set up two-step sign-in."
+          : "This account has two-step sign-in. Enter the 6-digit code your authenticator app shows."}
+      </p>
+      <form onSubmit={(e) => void verify(e)} noValidate className={`space-y-4 ${shake}`}>
+        <div>
+          <label className={labelCls} htmlFor={`${id}-answer`}>
+            {useRecovery ? "Recovery code" : "Code"}
+          </label>
+          <input
+            id={`${id}-answer`}
+            key={useRecovery ? "recovery" : "code"}
+            // eslint-disable-next-line jsx-a11y/no-autofocus -- this step replaces the sign-in form, and its field takes focus in its place
+            autoFocus
+            inputMode={useRecovery ? "text" : "numeric"}
+            autoComplete={useRecovery ? "off" : "one-time-code"}
+            spellCheck={false}
+            autoCapitalize="none"
+            maxLength={useRecovery ? 32 : 16}
+            value={answer}
+            onChange={(e) => setAnswer(e.target.value)}
+            className={`${fieldCls} font-mono tracking-widest`}
+          />
+        </div>
+        <Refusal error={error} />
+        <button type="submit" disabled={busy} className={submitCls}>
+          <Swap text>{busy ? "Checking…" : "Sign in"}</Swap>
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            setUseRecovery((value) => !value);
+            setAnswer("");
+            setError(null);
+          }}
+          className={quietCls}
+        >
+          {useRecovery ? "Use a code from your app instead" : "Use a recovery code instead"}
+        </button>
+      </form>
+    </>
+  );
+}
+
+/** Choosing a password of one's own in place of one someone else set. */
+function ReplacePasswordStep({
+  card,
+  id,
+  error,
+  setError,
+  busy,
+  setBusy,
+  shake,
+  attempt,
+  token,
+  current,
+  handle,
+}: StepContext & { token: string; current: string; handle: string }) {
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+
   async function replacePassword(e: React.SubmitEvent) {
     e.preventDefault();
-    if (!mustReplace) return;
     setError(null);
     if (newPassword.length < PASSWORD_MIN) {
       setError(`Use at least ${PASSWORD_MIN} characters.`);
@@ -396,20 +969,20 @@ export function AuthCard(props: {
       setError("Those two do not match.");
       return;
     }
-    if (newPassword === mustReplace.current) {
+    if (newPassword === current) {
       setError("Choose something other than the password you were given.");
       return;
     }
     setBusy(true);
     const ticket = ++attempt.current;
     try {
-      const api = new Api(props.url, mustReplace.token);
-      await api.changePassword(mustReplace.current, newPassword);
+      const api = new Api(card.url, token);
+      await api.changePassword(current, newPassword);
       if (ticket !== attempt.current) return;
-      props.onConnected({
-        url: props.url,
-        token: mustReplace.token,
-        workspaceName: props.info.workspaceName,
+      card.onConnected({
+        url: card.url,
+        token,
+        workspaceName: card.info.workspaceName,
         handle: handle.trim().toLowerCase(),
         lastUsedAt: Date.now(),
       });
@@ -420,471 +993,74 @@ export function AuthCard(props: {
     }
   }
 
-  const fieldCls = inputClass("large");
-  const labelCls = "mb-1.5 block text-[13px] font-medium text-ink-dim";
-  const hintCls = "mt-1.5 text-xs text-ink-faint";
-  const submitCls = buttonClass("primary", "h-10 w-full rounded-xl");
-
   return (
-    <div className="card-warm sign-in-card overflow-hidden rounded-3xl p-6 sm:p-7">
-      <div className="mb-6 flex flex-col items-center text-center">
-        <WorkspaceIcon
-          name={props.info.workspaceName}
-          src={icon}
-          size={56}
-          className="rounded-2xl text-xl shadow-[0_8px_20px_-12px_rgb(0_0_0/0.5)]"
-        />
-        <h1 className="mt-4 font-brand text-2xl font-semibold tracking-tight">
-          {props.info.workspaceName}
-        </h1>
-        <p className="mt-1 text-[13px] text-ink-faint">
-          <span className="font-mono text-[12px]">{props.url.replace(/^https?:\/\//, "")}</span> ·{" "}
-          {props.info.userCount === 0
-            ? "No members yet"
-            : `${props.info.userCount} ${props.info.userCount === 1 ? "member" : "members"}`}
-        </p>
-      </div>
-
-      {recovery === "reset" && props.resetToken ? (
-        <NewPasswordForm
-          url={props.url}
-          token={props.resetToken}
-          onDone={(signedInAs) => {
-            setHandle(signedInAs);
-            setPassword("");
-            setMode("login");
-            setPasswordSet(true);
-            setRecovery(null);
-          }}
-          onBack={() => setRecovery(null)}
-          onForgot={() => setRecovery("forgot")}
-        />
-      ) : recovery === "forgot" ? (
-        <ForgotPasswordForm url={props.url} onBack={() => setRecovery(null)} />
-      ) : mustReplace ? (
-        <>
-          <p className="mb-4 rounded-xl border border-edge bg-ink/[0.04] px-3.5 py-3 text-sm text-ink-dim">
-            Someone else set that password for you. Choose your own to finish signing in. The
-            workspace stays closed until you do.
-          </p>
-          <form onSubmit={(e) => void replacePassword(e)} className={`space-y-4 ${shake}`}>
-            <div>
-              <label className={labelCls} htmlFor={`${id}-new-password`}>
-                New password
-              </label>
-              <input
-                id={`${id}-new-password`}
-                // eslint-disable-next-line jsx-a11y/no-autofocus -- this step replaces the sign-in form, and its field takes focus in its place
-                autoFocus
-                type="password"
-                autoComplete="new-password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                aria-describedby={`${id}-new-password-hint`}
-                className={fieldCls}
-              />
-              <p id={`${id}-new-password-hint`} className={hintCls}>
-                At least 8 characters.
-              </p>
-            </div>
-            <div>
-              <label className={labelCls} htmlFor={`${id}-confirm-password`}>
-                Confirm new password
-              </label>
-              <input
-                id={`${id}-confirm-password`}
-                type="password"
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className={fieldCls}
-              />
-            </div>
-            {error && (
-              <p role="alert" className="animate-text-in text-sm text-alert">
-                {error}
-              </p>
-            )}
-            <button type="submit" disabled={busy} className={submitCls}>
-              <Swap text>{busy ? "Saving…" : "Set password and continue"}</Swap>
-            </button>
-          </form>
-        </>
-      ) : recoveryNote ? (
-        <>
-          <p
-            role="status"
-            className="mb-4 rounded-xl border border-edge bg-ink/[0.04] px-3.5 py-3 text-sm text-ink-dim"
-          >
-            You signed in with a recovery code.{" "}
-            {recoveryNote.left === 0
-              ? "It was your last one."
-              : `You have ${recoveryNote.left} left, and each works once.`}{" "}
-            If your phone is gone, make new codes or set up your authenticator app again in Account
-            settings, under Security.
-          </p>
-          <button
-            type="button"
-            // eslint-disable-next-line jsx-a11y/no-autofocus -- this step replaces the sign-in form, and its one button takes focus in its place
+    <>
+      <p className={noteCls}>
+        Someone else set that password for you. Choose your own to finish signing in. The workspace
+        stays closed until you do.
+      </p>
+      <form onSubmit={(e) => void replacePassword(e)} className={`space-y-4 ${shake}`}>
+        <div>
+          <label className={labelCls} htmlFor={`${id}-new-password`}>
+            New password
+          </label>
+          <input
+            id={`${id}-new-password`}
+            // eslint-disable-next-line jsx-a11y/no-autofocus -- this step replaces the sign-in form, and its field takes focus in its place
             autoFocus
-            className={submitCls}
-            onClick={() => props.onConnected(recoveryNote.server)}
-          >
-            Continue
-          </button>
-        </>
-      ) : secondStep ? (
-        <>
-          <p className="mb-4 rounded-xl border border-edge bg-ink/[0.04] px-3.5 py-3 text-sm text-ink-dim">
-            {useRecovery
-              ? "Enter one of the recovery codes you saved when you set up two-step sign-in."
-              : "This account has two-step sign-in. Enter the 6-digit code your authenticator app shows."}
+            type="password"
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            aria-describedby={`${id}-new-password-hint`}
+            className={fieldCls}
+          />
+          <p id={`${id}-new-password-hint`} className={hintCls}>
+            At least 8 characters.
           </p>
-          <form onSubmit={(e) => void verify(e)} noValidate className={`space-y-4 ${shake}`}>
-            <div>
-              <label className={labelCls} htmlFor={`${id}-answer`}>
-                {useRecovery ? "Recovery code" : "Code"}
-              </label>
-              <input
-                id={`${id}-answer`}
-                key={useRecovery ? "recovery" : "code"}
-                // eslint-disable-next-line jsx-a11y/no-autofocus -- this step replaces the sign-in form, and its field takes focus in its place
-                autoFocus
-                inputMode={useRecovery ? "text" : "numeric"}
-                autoComplete={useRecovery ? "off" : "one-time-code"}
-                spellCheck={false}
-                autoCapitalize="none"
-                maxLength={useRecovery ? 32 : 16}
-                value={answer}
-                onChange={(e) => setAnswer(e.target.value)}
-                className={`${fieldCls} font-mono tracking-widest`}
-              />
-            </div>
-            {error && (
-              <p role="alert" className="animate-text-in text-sm text-alert">
-                {error}
-              </p>
-            )}
-            <button type="submit" disabled={busy} className={submitCls}>
-              <Swap text>{busy ? "Checking…" : "Sign in"}</Swap>
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setUseRecovery((value) => !value);
-                setAnswer("");
-                setError(null);
-              }}
-              className="w-full text-center text-[13px] text-ink-dim underline-offset-2 transition-colors hover:text-ink hover:underline"
-            >
-              {useRecovery ? "Use a code from your app instead" : "Use a recovery code instead"}
-            </button>
-          </form>
-        </>
-      ) : (
-        <>
-          {passwordSet && (
-            <p
-              role="status"
-              className="mb-5 flex items-start gap-2.5 rounded-xl border border-edge bg-ink/[0.04] px-3.5 py-3 text-sm text-ink-dim"
-            >
-              <Icon name="info" size={16} className="mt-0.5 shrink-0 text-ink-faint" />
-              <span>
-                Your new password is set, and every device was signed out. Sign in with it.
-              </span>
-            </p>
-          )}
-          {props.endedNote && !isFirstUser && !passwordSet && (
-            <p
-              role="status"
-              className="mb-5 flex items-start gap-2.5 rounded-xl border border-edge bg-ink/[0.04] px-3.5 py-3 text-sm text-ink-dim"
-            >
-              <Icon name="info" size={16} className="mt-0.5 shrink-0 text-ink-faint" />
-              <span>{props.endedNote}</span>
-            </p>
-          )}
-          {isFirstUser && (
-            <p className="mb-5 flex items-start gap-2.5 rounded-xl border border-edge bg-ink/[0.04] px-3.5 py-3 text-sm text-ink-dim">
-              <Icon name="info" size={16} className="mt-0.5 shrink-0 text-ink-faint" />
-              <span>This workspace is brand new. The first account becomes its owner.</span>
-            </p>
-          )}
-
-          {ssoMethods.length > 0 && (
-            <div className="mb-5">
-              <div className="space-y-2">
-                {ssoMethods.map((method) => (
-                  <button
-                    key={method.id}
-                    type="button"
-                    disabled={busy}
-                    className={buttonClass("secondary", "h-10 w-full rounded-xl")}
-                    onClick={() => void signInWith(method)}
-                  >
-                    <Icon name="lock" size={14} />
-                    Sign in with {method.name}
-                  </button>
-                ))}
-              </div>
-              {(ssoAway || (props.presetSsoCode && busy)) && (
-                <p role="status" className="mt-2 text-[13px] text-ink-dim">
-                  {props.presetSsoCode && busy
-                    ? "Signing you in…"
-                    : "Finish signing in in your browser. OwnBase opens again when you are done."}
-                </p>
-              )}
-              {ownerPasswordsOnly && (
-                <p className="mt-2 text-[13px] text-ink-faint">
-                  Passwords here sign in only the workspace's owner.
-                </p>
-              )}
-              <div
-                aria-hidden="true"
-                className="mt-5 flex items-center gap-3 text-[12px] text-ink-faint"
-              >
-                <span className="h-px flex-1 bg-edge" />
-                or
-                <span className="h-px flex-1 bg-edge" />
-              </div>
-            </div>
-          )}
-
-          {hasUsers && (
-            <div
-              {...tabs.listProps}
-              className="relative mb-5 flex gap-1 rounded-xl border border-edge bg-ground p-1"
-            >
-              {/* One thumb that slides to the chosen form, rather than one that blinks across. */}
-              <span
-                aria-hidden="true"
-                className="segment-thumb"
-                style={
-                  {
-                    "--segments": modes.length,
-                    "--segment": Math.max(0, (modes as readonly Mode[]).indexOf(mode)),
-                  } as React.CSSProperties
-                }
-              />
-              {modes.map((m) => (
-                <button
-                  key={m}
-                  {...tabs.tabProps(m)}
-                  className={`relative flex-1 rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors ${
-                    mode === m ? "text-ink" : "text-ink-faint hover:text-ink"
-                  }`}
-                >
-                  {MODE_LABELS[m]}
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div {...(hasUsers ? tabs.panelProps : {})}>
-            {mode === "guest" ? (
-              <form onSubmit={(e) => void submit(e)} noValidate className={`space-y-4 ${shake}`}>
-                <div>
-                  <label className={labelCls} htmlFor={`${id}-guest-name`}>
-                    Display name
-                  </label>
-                  <input
-                    id={`${id}-guest-name`}
-                    ref={firstField}
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    autoComplete="nickname"
-                    maxLength={DISPLAY_NAME_MAX}
-                    aria-describedby={`${id}-guest-name-hint`}
-                    className={fieldCls}
-                  />
-                  <p id={`${id}-guest-name-hint`} className={hintCls}>
-                    What everyone sees. As a guest you can read and post in public channels for a
-                    day. Creating an account is optional.
-                  </p>
-                </div>
-                {error && (
-                  <p role="alert" className="animate-text-in text-sm text-alert">
-                    {error}
-                  </p>
-                )}
-                <button type="submit" disabled={busy} className={submitCls}>
-                  <Swap text>{busy ? "Joining…" : "Join as guest"}</Swap>
-                </button>
-              </form>
-            ) : (
-              <form onSubmit={(e) => void submit(e)} noValidate className={`space-y-4 ${shake}`}>
-                {isFirstUser && mode === "register" && (
-                  <div>
-                    <label className={labelCls} htmlFor={`${id}-workspace-name`}>
-                      Workspace name <span className="font-normal text-ink-faint">(optional)</span>
-                    </label>
-                    <input
-                      id={`${id}-workspace-name`}
-                      ref={firstField}
-                      value={newName}
-                      onChange={(e) => setNewName(e.target.value)}
-                      maxLength={WORKSPACE_NAME_MAX}
-                      autoComplete="organization"
-                      placeholder="Riley Studio"
-                      aria-describedby={`${id}-workspace-name-hint`}
-                      className={fieldCls}
-                    />
-                    <p id={`${id}-workspace-name-hint`} className={hintCls}>
-                      What everyone sees, and what invites say. You can change it later.
-                    </p>
-                  </div>
-                )}
-                <div>
-                  <label className={labelCls} htmlFor={`${id}-handle`}>
-                    Username
-                  </label>
-                  <input
-                    id={`${id}-handle`}
-                    ref={isFirstUser && mode === "register" ? undefined : firstField}
-                    value={handle}
-                    onChange={(e) => setHandle(e.target.value)}
-                    autoComplete="username"
-                    spellCheck={false}
-                    autoCapitalize="none"
-                    aria-describedby={mode === "register" ? `${id}-handle-hint` : undefined}
-                    className={fieldCls}
-                  />
-                  {mode === "register" && (
-                    <p id={`${id}-handle-hint`} className={hintCls}>
-                      Lowercase letters and numbers, such as maya or sam.r
-                    </p>
-                  )}
-                </div>
-                {mode === "register" && (
-                  <div>
-                    <label className={labelCls} htmlFor={`${id}-display-name`}>
-                      Display name
-                    </label>
-                    <input
-                      id={`${id}-display-name`}
-                      value={displayName}
-                      onChange={(e) => setDisplayName(e.target.value)}
-                      autoComplete="nickname"
-                      aria-describedby={`${id}-display-name-hint`}
-                      className={fieldCls}
-                    />
-                    <p id={`${id}-display-name-hint`} className={hintCls}>
-                      What everyone sees. Left empty, it is your username.
-                    </p>
-                  </div>
-                )}
-                <div>
-                  <label className={labelCls} htmlFor={`${id}-password`}>
-                    Password
-                  </label>
-                  <input
-                    id={`${id}-password`}
-                    type="password"
-                    autoComplete={mode === "register" ? "new-password" : "current-password"}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    aria-describedby={mode === "register" ? `${id}-password-hint` : undefined}
-                    className={fieldCls}
-                  />
-                  {mode === "register" && (
-                    <p id={`${id}-password-hint`} className={hintCls}>
-                      At least 8 characters.
-                    </p>
-                  )}
-                </div>
-                {mode === "register" && !isFirstUser && requiresInvite && (
-                  <div>
-                    <label className={labelCls} htmlFor={`${id}-invite-code`}>
-                      Invite code
-                    </label>
-                    <input
-                      id={`${id}-invite-code`}
-                      value={inviteCode}
-                      onChange={(e) => setInviteCode(e.target.value)}
-                      autoComplete="off"
-                      spellCheck={false}
-                      aria-describedby={`${id}-invite-code-hint`}
-                      className={`${fieldCls} font-mono`}
-                    />
-                    <p id={`${id}-invite-code-hint`} className={hintCls}>
-                      Whoever invited you has it. You need one to create an account here.
-                    </p>
-                  </div>
-                )}
-                {mode === "register" && requiresClaim && (
-                  <div>
-                    <label className={labelCls} htmlFor="workspace-claim-code">
-                      Workspace claim code
-                    </label>
-                    <input
-                      id="workspace-claim-code"
-                      type="password"
-                      autoComplete="off"
-                      value={claimCode}
-                      onChange={(e) => setClaimCode(e.target.value)}
-                      placeholder="Claim code from the host"
-                      aria-describedby="workspace-claim-help"
-                      spellCheck={false}
-                      className={`${fieldCls} font-mono`}
-                    />
-                    <p id="workspace-claim-help" className="mt-1 text-xs text-ink-dim">
-                      {props.presetClaimCode && claimCode === props.presetClaimCode
-                        ? "Filled in from your link. It makes this account the workspace's owner."
-                        : 'The claim code is printed in the server\'s log when it starts: look for "Claim code". Enter it here to become the owner. If the desktop app hosts this workspace, create this account on that computer instead. It needs no code there.'}
-                    </p>
-                  </div>
-                )}
-                {error && (
-                  <p role="alert" className="animate-text-in text-sm text-alert">
-                    {error}
-                  </p>
-                )}
-                <button type="submit" disabled={busy} className={submitCls}>
-                  <Swap text>
-                    {busy
-                      ? "Connecting…"
-                      : mode === "login"
-                        ? "Sign in"
-                        : // Nobody to join yet: the first account sets it up.
-                          isFirstUser
-                          ? "Create workspace"
-                          : "Join workspace"}
-                  </Swap>
-                </button>
-                {/* Only where the workspace sends email (G10); otherwise an admin resets it. */}
-                {mode === "login" && props.info.email && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => {
-                      setError(null);
-                      setRecovery("forgot");
-                    }}
-                    className="w-full text-center text-[13px] text-ink-dim underline-offset-2 transition-colors hover:text-ink hover:underline"
-                  >
-                    Forgot your password?
-                  </button>
-                )}
-              </form>
-            )}
-          </div>
-        </>
-      )}
-      {/* Clerk's footer band, out to the card's edges: the way back, and where what you write is kept. */}
-      <div className="-mx-6 -mb-6 mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-[var(--card-edge)] bg-ink/[0.03] px-6 py-3.5 sm:-mx-7 sm:-mb-7 sm:px-7">
-        <button
-          onClick={props.onBack}
-          className="flex items-center gap-1.5 text-[13px] text-ink-dim transition-colors hover:text-ink"
-        >
-          <Icon name="arrow" size={13} style={{ transform: "rotate(180deg)" }} />
-          All workspaces
+        </div>
+        <div>
+          <label className={labelCls} htmlFor={`${id}-confirm-password`}>
+            Confirm new password
+          </label>
+          <input
+            id={`${id}-confirm-password`}
+            type="password"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            className={fieldCls}
+          />
+        </div>
+        <Refusal error={error} />
+        <button type="submit" disabled={busy} className={submitCls}>
+          <Swap text>{busy ? "Saving…" : "Set password and continue"}</Swap>
         </button>
-        <span className="flex items-center gap-1.5 text-[12px] text-ink-faint">
-          <Icon name="lock" size={12} />
-          Messages and files stay on this server
-        </span>
-      </div>
-    </div>
+      </form>
+    </>
+  );
+}
+
+/** Signed in with a recovery code: how many are left, before going in. */
+function RecoveryNoteStep({ left, onContinue }: { left: number; onContinue: () => void }) {
+  return (
+    <>
+      <p role="status" className={noteCls}>
+        You signed in with a recovery code.{" "}
+        {left === 0 ? "It was your last one." : `You have ${left} left, and each works once.`} If
+        your phone is gone, make new codes or set up your authenticator app again in Account
+        settings, under Security.
+      </p>
+      <button
+        type="button"
+        // eslint-disable-next-line jsx-a11y/no-autofocus -- this step replaces the sign-in form, and its one button takes focus in its place
+        autoFocus
+        className={submitCls}
+        onClick={onContinue}
+      >
+        Continue
+      </button>
+    </>
   );
 }
 
