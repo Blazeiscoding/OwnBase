@@ -31,7 +31,8 @@ const results = (mac, over = {}) =>
     ),
   );
 const facts = (over = {}) => ({
-  needs: results("cancelled"),
+  // What the workflow is given for it, where the API says "cancelled".
+  needs: results("abandoned"),
   event: "push",
   ref: "refs/heads/main",
   jobs: [neverStarted, { name: "windows", status: "completed", conclusion: "success" }],
@@ -57,7 +58,13 @@ test("any other end of the Mac job, or doubt about it, stops the release", () =>
   refused({ needs: results("skipped") }, /mac job ended as skipped/);
   // Run 51014651882, cancelled by a person while its Mac job waited, and run
   // 51016663733, by a newer push: no steps and no runner in either.
-  refused({ annotations: says("The run was canceled by @Blazeiscoding.") }, /canceled by @/);
+  refused(
+    {
+      needs: results("cancelled"),
+      annotations: says("The run was canceled by @Blazeiscoding."),
+    },
+    /canceled by @/,
+  );
   refused(
     {
       annotations: says("Canceling since a higher priority waiting request for Release-659 exists"),
@@ -83,8 +90,8 @@ test("a tag, a run by hand, a second try at a commit or another job's end needs 
   refused({ ref: "refs/tags/v1.0.0" }, /only a release from main/);
   refused({ event: "workflow_dispatch" }, /only a release from main/);
   refused({ tagged: ["v0.2.0-alpha.122"] }, /v0\.2\.0-alpha\.122 was already released/);
-  for (const result of ["cancelled", "skipped", "failure"])
-    refused({ needs: results("cancelled", { unit: result }) }, new RegExp(`unit ended as`));
+  for (const result of ["abandoned", "cancelled", "skipped", "failure"])
+    refused({ needs: results("abandoned", { unit: result }) }, new RegExp(`unit ended as`));
 });
 
 test("the follower reruns the newest run from main until the newest release has a Mac build", () => {

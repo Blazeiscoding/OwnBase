@@ -527,9 +527,9 @@ jobs:
           retention-days: 1
 
   # Lets a release from main go on without its Mac build, and only when the
-  # mac job never got a runner: GitHub then ends it "cancelled" after 15
-  # minutes with no step run (runs 51018816581 and 51057422545). A person's
-  # cancel and a time-out end as "cancelled" too, so scripts/release-mac.mjs
+  # mac job never got a runner: GitHub then ends it after 15 minutes with no
+  # step run, "abandoned" in `needs` and "cancelled" in the API (run
+  # 51101225719). A person's cancel ends as "cancelled" too, so scripts/release-mac.mjs
   # reads the job itself: no steps, no runner, and GitHub's own words for it.
   # Anything else stops the release here, as does any doubt, an API that does
   # not answer, any other job that did not succeed, a release from a tag or by

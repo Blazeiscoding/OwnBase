@@ -24,6 +24,13 @@ import { LATEST, MAC_IMAGE } from "./release-feed.mjs";
 /** What GitHub writes on a job it found no hosted runner for. */
 const NO_RUNNER = "The job was not acquired by Runner of type hosted even after multiple attempts";
 
+/**
+ * How `needs` gives a job that may never have got a runner. GitHub calls it
+ * "abandoned" there and "cancelled" in the API (run 51101225719), and documents
+ * neither, so both are taken; the job itself then decides.
+ */
+const MAY_LACK_RUNNER = ["abandoned", "cancelled"];
+
 /** Why `job` was not simply left without a runner, or null when it was. */
 function ranOrStopped(job, annotations) {
   if (job.status !== "completed" || job.conclusion !== "cancelled")
@@ -51,7 +58,7 @@ export function macGate({ needs, event, ref, jobs = [], annotations = [], tagged
     if (name !== "mac" && result !== "success") return { refused: `${name} ended as ${result}` };
   const result = needs.mac?.result;
   if (result === "success") return { mac: "built" };
-  if (result !== "cancelled") return { refused: `the mac job ended as ${result}` };
+  if (!MAY_LACK_RUNNER.includes(result)) return { refused: `the mac job ended as ${result}` };
   // A pull request publishes nothing; it only proves this path.
   if (event !== "pull_request" && !(event === "push" && ref === "refs/heads/main"))
     return { refused: "only a release from main may go out without its Mac build" };
@@ -113,7 +120,7 @@ async function gate(env) {
     event: env.GITHUB_EVENT_NAME,
     ref: env.GITHUB_REF,
   };
-  if (facts.needs.mac?.result !== "cancelled") return macGate(facts);
+  if (!MAY_LACK_RUNNER.includes(facts.needs.mac?.result)) return macGate(facts);
   facts.tagged = tagsOn(env.GITHUB_SHA);
   const repo = `repos/${env.GITHUB_REPOSITORY}`;
   let answer;
