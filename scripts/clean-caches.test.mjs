@@ -103,6 +103,23 @@ test("on main a job's newest task cache replaces older ones, across Node version
   ]);
 });
 
+test("main's one task cache for every job replaces each job's own", () => {
+  const turbo = (job, sha) => `turbo-Linux-X64-node-v24.22.3-${LOCK_A}-${job}-${sha}`;
+  const caches = [
+    cache(MAIN, turbo("main", SHA), at(0)),
+    cache(MAIN, turbo("main", "1".repeat(40)), at(10)),
+    // Newer or older, a job's own holds less.
+    cache(MAIN, turbo("checks", SHA), at(0)),
+    cache(MAIN, turbo("unit-ui-1", SHA), at(20)),
+    cache("refs/pull/9/merge", turbo("checks", SHA), at(0)),
+  ];
+  assert.deepEqual(keys(plan(caches, { openPulls: new Set([9]), branches: new Set(["main"]) })), [
+    turbo("checks", SHA),
+    turbo("main", SHA),
+    turbo("unit-ui-1", SHA),
+  ]);
+});
+
 test("BuildKit's entries go on every ref, open pull requests' too", () => {
   const caches = [
     cache(MAIN, "index-container-image-1-f921bd05#113", at(0)),

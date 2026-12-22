@@ -14,8 +14,11 @@ name: Release
 # artifact clean-up (ci.yml) cannot delete them; the artifacts carrying them
 # between these jobs are named release-*, which the clean-up leaves alone.
 # A pull request that changes the release itself, or the desktop tests it runs
-# on what it built, runs everything but the publishing, so the gates are proved
-# before a real release depends on them.
+# on what it built, runs everything but the publishing and the tests Checks
+# runs beside it, so the gates are proved before a real release depends on them.
+# The unit and browser tests are not repeated for a commit whose very files
+# Checks passed on in its pull request (plan). A tag and a run by hand always
+# run them.
 on:
   push:
     tags: ["v*"]
@@ -79,11 +82,21 @@ jobs:
   # The tag is chosen here, before anything is built, because every build
   # carries it as its version: the installed app compares versions to know
   # whether a release is newer than itself.
+  # And whether the unit and browser tests are repeated: `skip` only when the
+  # merged pull request's Checks run passed on exactly this commit's files, or
+  # on a pull request (scripts/release-tested.mjs). In doubt it is `repeat`,
+  # and so is anything but the word `skip` in the jobs that read it.
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      # The merged pull request, and its Checks run's jobs.
+      pull-requests: read
+      actions: read
     outputs:
       build: ${{ steps.check.outputs.build }}
+      tests: ${{ steps.tests.outputs.tests }}
       tag: ${{ steps.tag.outputs.tag }}
       version: ${{ steps.tag.outputs.version }}
     steps:
@@ -118,11 +131,31 @@ jobs:
             build=false
           fi
           echo "build=$build" >> "$GITHUB_OUTPUT"
+      # A failure here leaves the answer empty, and then the tests run.
+      - name: Look for the Checks run that tested these files
+        id: tests
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-tested.mjs
+      # A pull request's answer asks GitHub nothing, so here it asks about the
+      # newest merge, with the rights a release has. It only prints the answer.
+      - name: Try the question on the newest merge
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          node scripts/release-tested.mjs "$(gh pr list --repo "$GITHUB_REPOSITORY" --state merged
+          --base main --limit 1 --json mergeCommit --jq '.[0].mergeCommit.oid')"
 
-  # The server is built and packed here, and tested beside it: the unit
-  # suites in the parts ci.yml splits them into, and the browser suite in
-  # three parts that each unpack this very archive. In one job, one after
-  # another, these took 11 to 14 minutes, the longest wait of a release.
+  # The server is built and packed here. When plan asks for the tests, they
+  # run beside it: the unit suites in the parts ci.yml splits them into, and
+  # the browser suite in three parts that each unpack this very archive. In
+  # one job, one after another, these took 11 to 14 minutes, the longest wait
+  # of a release.
   server:
     needs: [plan]
     if: needs.plan.outputs.build == 'true'
@@ -146,6 +179,23 @@ jobs:
           cp apps/server-cli/dist/web/build.json release/web.build.json
           # What the browser jobs test, bound by SHA-256 here, where it was built.
           node scripts/release-manifest.mjs bind release server "release/ownbase-server-$version.tar.gz"
+      # The browser jobs may not run, so the archive itself is unpacked and
+      # started here, away from the workspace's packages, and has to answer
+      # and serve its page.
+      - name: Start the packed server
+        timeout-minutes: 2
+        env:
+          version: ${{ needs.plan.outputs.version }}
+        run: |
+          packed="$RUNNER_TEMP/packed-server"
+          mkdir -p "$packed"
+          tar -xzf "release/ownbase-server-$version.tar.gz" -C "$packed"
+          cd "$packed"
+          node ownbase-server.js --data "$RUNNER_TEMP/packed-data" --port 18543 --host 127.0.0.1 --no-mdns &
+          server=$!
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:18543/api/health
+          curl -fsS http://127.0.0.1:18543/ | grep -q '<div id="root">'
+          kill "$server"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-server
@@ -189,21 +239,12 @@ jobs:
           path: release/
           retention-days: 1
 
-  # The same commands, with the same environment, as ci.yml's checks and unit
-  # jobs, so they give the same Turbo task hashes. ci.yml runs only on pull
-  # requests, whose caches no other pull request can read, so these jobs keep
-  # main's: a new pull request's first Checks run restores them through its
-  # restore-keys and replays every task whose inputs it did not change. They
-  # start cold and only save. OWNBASE_VERSION, which the server job sets,
-  # would change the build hashes typecheck depends on; it is not set here.
-  # The first part also builds the two clients, as ci.yml's checks job does,
-  # and keeps main's entry reports for Checks to compare a pull request's
-  # with: the server job's builds carry the release's version, which changes
-  # the desktop renderer's code.
+  # The unit suites again, cold, when plan did not find them tested on these
+  # files. mac-gate lets a release go on without them only on plan's word.
   unit:
     name: unit (${{ matrix.part }})
     needs: [plan]
-    if: needs.plan.outputs.build == 'true'
+    if: needs.plan.outputs.build == 'true' && needs.plan.outputs.tests != 'skip'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -211,7 +252,6 @@ jobs:
       matrix:
         include:
           - part: typecheck and the rest
-            cache: checks
             workers: "2"
             run: >-
               pnpm typecheck --concurrency=2 &&
@@ -219,51 +259,72 @@ jobs:
               --filter=@ownbase/desktop --filter=@ownbase/ee --filter=@ownbase/cloud --concurrency=2 &&
               pnpm exec turbo run build --filter=@ownbase/web --filter=@ownbase/desktop --concurrency=2
           - part: server
-            cache: unit-server
             workers: "4"
             run: pnpm exec turbo run test --filter=@ownbase/server --only
           - part: ui
-            cache: unit-ui
             workers: "4"
             run: pnpm exec turbo run test --filter=@ownbase/ui --only
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      # Names the key without restoring: these jobs start cold.
       - uses: ./.github/actions/setup
-        id: setup
-        with:
-          task-cache: ${{ matrix.cache }}
-          restore-task-cache: "false"
       - run: ${{ matrix.run }}
         env:
           VITEST_MAX_WORKERS: ${{ matrix.workers }}
-      # Only on main: a tag's or a pull request's entry is one no pull request
-      # can restore. The key is the one ci.yml restores, from the setup action.
+
+  # Keeps main's Turbo task cache, which a new pull request's first Checks run
+  # restores to replay every task whose inputs it did not change: ci.yml runs
+  # only on pull requests, whose caches no other pull request can read. One
+  # job runs all of Checks' Turbo commands (scripts/fill-task-cache.mjs reads
+  # them from ci.yml) over main's own last cache, so only what the merge
+  # changed runs; a cache from a pull request is never an input, and cannot
+  # be: GitHub gives a run on main none. OWNBASE_VERSION, which the server
+  # job sets, would change the build hashes; it is not set here. Nothing
+  # waits for this job, so if it fails the release still goes out, and pull
+  # requests start from what it did save.
+  task-cache:
+    name: main's task cache
+    needs: [plan]
+    if: needs.plan.outputs.build == 'true' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/setup
+        id: setup
+        with:
+          task-cache: main
+      - id: fill
+        run: node scripts/fill-task-cache.mjs
+      # What passed is saved even when something else failed. A rerun of the
+      # same commit finds its entry there already.
       - name: Save the task cache for pull requests
-        if: github.ref == 'refs/heads/main'
+        if: ${{ !cancelled() && steps.fill.outcome != 'skipped' && steps.setup.outputs.task-cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .turbo/cache
           key: ${{ steps.setup.outputs.task-cache-key }}
-      # At the paths the bundle check looks for them under --base. Keyed by
-      # commit, so the clean-up keeps only the newest.
+      # Main's entry reports, for Checks to compare a pull request's with, from
+      # the builds above: the server job's carry the release's version, which
+      # changes the desktop renderer's code. At the paths the bundle check
+      # looks for them under --base. Keyed by commit, so the clean-up keeps
+      # only the newest.
       - name: Collect the entry reports
-        if: github.ref == 'refs/heads/main' && matrix.cache == 'checks'
         run: |
           for app in web desktop; do
             mkdir -p "$RUNNER_TEMP/main-entry/apps/$app"
             cp "apps/$app/entry-modules.json" "$RUNNER_TEMP/main-entry/apps/$app/"
           done
       - name: Save the entry reports for pull requests
-        if: github.ref == 'refs/heads/main' && matrix.cache == 'checks'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ runner.temp }}/main-entry
           key: entry-modules-${{ github.sha }}
 
+  # The browser suite on the packed server, when plan asks for the tests.
   browser:
     name: browser (chromium)
-    needs: [server]
+    needs: [plan, server]
+    if: needs.plan.outputs.tests != 'skip'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -527,6 +588,8 @@ jobs:
   # Anything else stops the release here, as does any doubt, an API that does
   # not answer, any other job that did not succeed, a release from a tag or by
   # hand, and a commit already released, whose rerun is for the Mac build.
+  # The unit and browser jobs may be skipped, and only when plan said so: it
+  # reads plan's answer, so a job skipped for any other reason still stops it.
   # Every job from here on names the results it needs beside !cancelled():
   # without a status function GitHub skips a job after a cancelled one, and
   # with always() a person's cancel could still publish.
@@ -575,7 +638,7 @@ jobs:
           pattern: release-*
           path: release
           merge-multiple: true
-      - run: node --test scripts/release-manifest.test.mjs scripts/release-changes.test.mjs scripts/release-feed.test.mjs scripts/release-mac.test.mjs
+      - run: node --test scripts/release-manifest.test.mjs scripts/release-changes.test.mjs scripts/release-feed.test.mjs scripts/release-mac.test.mjs scripts/release-tested.test.mjs
       # Without a Mac build, the newest one there is, from the latest.json now
       # on dl.ownbase.site, for the notes and the new latest.json to point to.
       # Outside release/, like the list of changes. If it cannot be read, the

@@ -3,11 +3,11 @@ description: >-
   Sets up pnpm and Node 24 with pnpm's store cache, installs the workspace,
   and restores a job's Turbo task cache. The checkout comes first, in the job.
 # Turbo's task-cache key is written here and nowhere else: ci.yml's jobs
-# restore and save under it, Release saves under it on main for pull requests
-# to restore, and scripts/clean-caches.mjs parses it (its TURBO pattern). The
-# key is runner OS and architecture, the actual Node version, the lockfile and
-# turbo.json, the job's name, and the commit last, so the clean-up keeps only
-# the newest of each job's.
+# restore and save under it, Release saves under the job name "main" for pull
+# requests to restore, and scripts/clean-caches.mjs parses it (its TURBO
+# pattern). The key is runner OS and architecture, the actual Node version, the
+# lockfile and turbo.json, the job's name, and the commit last, so the clean-up
+# keeps only the newest of each job's.
 inputs:
   install:
     description: >-
@@ -24,10 +24,6 @@ inputs:
       The job's name in its Turbo task-cache key (checks, unit-server, ...).
       Empty: no task cache.
     default: ""
-  restore-task-cache:
-    description: >-
-      "false" only names the key, for Release, which starts cold and saves.
-    default: "true"
 outputs:
   task-cache-key:
     description: The key to save this job's task cache under.
@@ -54,20 +50,24 @@ runs:
       if: inputs.task-cache != ''
       shell: bash
       run: |
-        prefix="turbo-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ inputs.task-cache }}-"
-        echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
-        echo "key=${prefix}${{ github.sha }}" >> "$GITHUB_OUTPUT"
-    # Each job starts from its own last archive: this pull request's, or else
-    # main's, which Release saves. No fallback to another job's: GitHub
-    # searches every key in the pull request's scope before main's, so a unit
-    # job's archive, which holds none of the checks tasks, would win over
-    # main's checks archive. Turbo compares each task's input hash; the
-    # archive only carries its local cache.
+        prefix="turbo-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-"
+        echo "own=${prefix}${{ inputs.task-cache }}-" >> "$GITHUB_OUTPUT"
+        echo "main=${prefix}main-" >> "$GITHUB_OUTPUT"
+        echo "key=${prefix}${{ inputs.task-cache }}-${{ github.sha }}" >> "$GITHUB_OUTPUT"
+    # Each job starts from its own last archive in this pull request, or else
+    # from main's, which holds every job's tasks (Release's task-cache job).
+    # No fallback to another job's: GitHub searches every key in the pull
+    # request's scope before main's, so a unit job's archive, which holds none
+    # of the checks tasks, would win over main's. Nothing in a pull request
+    # saves under "main". Turbo compares each task's input hash; the archive
+    # only carries its local cache.
     - name: Restore task cache
       id: task-cache
-      if: inputs.task-cache != '' && inputs.restore-task-cache == 'true'
+      if: inputs.task-cache != ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: .turbo/cache
         key: ${{ steps.task-key.outputs.key }}
-        restore-keys: ${{ steps.task-key.outputs.prefix }}
+        restore-keys: |
+          ${{ steps.task-key.outputs.own }}
+          ${{ steps.task-key.outputs.main }}

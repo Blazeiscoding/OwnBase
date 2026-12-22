@@ -13,8 +13,10 @@
 //   name is the key without its last segment, when that segment is a hash
 //   (a lockfile or commit) or a version pair (electron-cache-key.mjs). The
 //   newest is the one runs restore. A Turbo task cache's name is its system
-//   and job alone: Release saves one per job and commit, and one saved under
-//   an older Node version or lockfile is one no run will restore.
+//   and job alone: one saved under an older Node version or lockfile is one
+//   no run will restore.
+// - On main, every job's own Turbo task cache once there is one named "main",
+//   which holds all jobs' tasks. A job's own would be restored before it.
 // - BuildKit's entries (blobs and indexes), on any ref. The image builds no
 //   longer read or write the Actions cache (.github/actions/container-image).
 //
@@ -73,7 +75,10 @@ export function plan(caches, { openPulls, branches }) {
   }
   for (const cache of main) {
     const name = family(cache.key);
-    if (name && newest.get(name) !== cache) drop(cache, `replaced by ${newest.get(name).key}`);
+    if (!name) continue;
+    const everyJobs = name.replace(/^(turbo-[^-]+-[^-]+)-.+$/, "$1-main");
+    const by = [name, everyJobs].map((one) => newest.get(one)).find((one) => one && one !== cache);
+    if (by) drop(cache, `replaced by ${by.key}`);
   }
   return out;
 }

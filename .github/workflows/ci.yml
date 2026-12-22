@@ -80,13 +80,13 @@ jobs:
       - name: Test the build identity check
         run: node --test scripts/build-identity.test.mjs
       - name: Test the release manifest
-        run: node --test scripts/release-manifest.test.mjs scripts/release-changes.test.mjs scripts/release-feed.test.mjs scripts/release-mac.test.mjs
+        run: node --test scripts/release-manifest.test.mjs scripts/release-changes.test.mjs scripts/release-feed.test.mjs scripts/release-mac.test.mjs scripts/release-tested.test.mjs
       - name: Test the soak's cast
         run: node --test scripts/soak-cast.test.mjs
       - name: Test the product name check
         run: node --test scripts/check-product-name.test.mjs
       - name: Test the cache clean-up
-        run: node --test scripts/clean-caches.test.mjs
+        run: node --test scripts/clean-caches.test.mjs scripts/fill-task-cache.test.mjs
       - name: Test the entry report
         run: node --test scripts/entry-report.test.mjs
       # On an atlas it builds from this checkout. The copy in docs/ is the
@@ -213,8 +213,7 @@ jobs:
   # The two suites that take minutes, the server's and ui's, each whole on a
   # runner of its own with a worker for each of its four cores.
   # Turbo runs only the one test task (--only); ui's and the server's
-  # dependencies have no builds. Release runs the same commands with the same
-  # environment and saves their task caches for pull requests to restore.
+  # dependencies have no builds.
   unit:
     name: unit (${{ matrix.part }})
     runs-on: ubuntu-latest
@@ -222,7 +221,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [server, ui]
+        # Release's task-cache job reads each command and its workers from here.
+        include:
+          - part: server
+            run: pnpm exec turbo run test --filter=@ownbase/server --only
+            workers: "4"
+          - part: ui
+            run: pnpm exec turbo run test --filter=@ownbase/ui --only
+            workers: "4"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup
@@ -230,9 +236,9 @@ jobs:
         with:
           task-cache: unit-${{ matrix.part }}
       - name: Unit tests of ${{ matrix.part }}
-        run: pnpm exec turbo run test --filter=@ownbase/${{ matrix.part }} --only
+        run: ${{ matrix.run }}
         env:
-          VITEST_MAX_WORKERS: "4"
+          VITEST_MAX_WORKERS: ${{ matrix.workers }}
       - name: Save successful task cache
         if: steps.setup.outputs.task-cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
