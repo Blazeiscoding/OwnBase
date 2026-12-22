@@ -1025,6 +1025,16 @@
       ]
     },
     {
+      "path": "packages/client-core/src/storageKeys.ts",
+      "plain": "Names what each account keeps on this device for each workspace, and makes changes to the same thing wait their turn.",
+      "summary": "workspaceKey and serialized, which deviceStorage.ts and addressTrust.ts share without loading each other.",
+      "details": [
+        "workspaceKey encodes the workspace ID, account ID, kind of data and optional suffix into one local:v1 key, so no ID can run into the next.",
+        "serialized runs an operation once every earlier one on the same key and platform has settled. The first starts at once, since a page being hidden cannot wait another turn, and one that fails does not hold up the next."
+      ],
+      "concepts": ["storage key", "write queue", "import cycle"]
+    },
+    {
       "path": "packages/client-core/src/addressTrust.ts",
       "plain": "Keeps the list of addresses allowed to reach one account's saved drafts and unsent messages on this device.",
       "summary": "Records the addresses allowed to share one account's stable local workspace data.",

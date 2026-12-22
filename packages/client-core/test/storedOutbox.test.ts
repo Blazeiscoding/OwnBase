@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LOCAL_WORK } from "../src/workspace.js";
+import { LOCAL_WORK } from "../src/localWork.js";
 import {
   WorkspaceClient,
   applyOutboxChanges,

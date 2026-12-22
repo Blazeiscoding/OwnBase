@@ -1,4 +1,5 @@
-import { serialized, workspaceKey, type StorageHost } from "./deviceStorage.js";
+import type { StorageHost } from "./deviceStorage.js";
+import { serialized, workspaceKey } from "./storageKeys.js";
 import {
   normalizeWorkspaceAddress,
   readTrustedAddresses,
