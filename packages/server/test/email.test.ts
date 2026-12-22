@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import type { ServerExtension } from "../src/extensions.js";
 import { codeFor, stepAt } from "../src/twoStep.js";
 import { confirmMail, inviteMail, resetMail } from "../src/email/mails.js";
 import { linkIn, startSmtpSink, type SmtpSink } from "./smtpSink.js";
-import { removeDir, tempDir } from "./harness.js";
+import * as harness from "./harness.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Email (G10): an address on an account, confirmed by a mailed link; a
@@ -28,12 +29,8 @@ async function start(
     inviteOnly?: boolean;
   } = {},
 ) {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    logger: false,
     rateLimits: options.rateLimits ?? false,
     workspaceName: "Rocket Team",
     publicUrl: PUBLIC_URL,
@@ -47,20 +44,12 @@ async function start(
             from: "Rocket Team <chat@example.test>",
           },
         }),
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
 async function call(path: string, token: string | null, body?: unknown, method = "POST") {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, data: (await response.json()) as any };
+  const { status, body: data } = await harness.request(base, path, { body, method, token });
+  return { status, data };
 }
 
 async function register(handle: string, more: { displayName?: string; inviteCode?: string } = {}) {

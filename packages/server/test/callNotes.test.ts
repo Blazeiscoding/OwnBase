@@ -5,7 +5,7 @@ import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ReadySnapshot, type ServerToClient } from "@ownbase/protocol";
 import type { WorkspaceServer } from "../src/server.js";
 import { CallNotes } from "../src/ai/notes.js";
-import { removeDir, startServer, tempDir } from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Call notes with everyone's consent (K30b). Nobody's voice is accepted until
@@ -180,7 +180,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server?.stop();
   await new Promise((resolve) => stub.close(resolve));
   removeDir(root);

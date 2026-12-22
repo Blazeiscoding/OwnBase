@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import * as auth from "../src/auth.js";
-import { removeDir, tempDir } from "./harness.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * A claim code the host gives (P7): OwnBase's hosting sends the owner a link
@@ -16,11 +16,9 @@ afterEach(async () => {
 });
 
 async function start(dataDir: string, claimCode?: string) {
-  const server = await createWorkspaceServer({
+  const { server } = await startServer({
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
+    rateLimits: {},
     ...(claimCode ? { claimCode } : {}),
   });
   servers.push(server);

@@ -1,9 +1,10 @@
 import { crc32, deflateSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { PROTOCOL_VERSION, type CustomEmoji, type ServerToClient } from "@ownbase/protocol";
+import type { CustomEmoji, ServerToClient } from "@ownbase/protocol";
 import type { WorkspaceServer } from "../src/server.js";
-import { removeDir, startServer, tempDir } from "./harness.js";
+import * as harness from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Custom emoji (J12): a picture under a name, checked from its own bytes,
@@ -17,59 +18,17 @@ let owner: { token: string; id: string };
 let peer: { token: string; id: string };
 const sockets: WebSocket[] = [];
 
-async function request(
+const request = (
   path: string,
   body?: unknown,
   method = "POST",
   auth: string | null = owner.token,
   type = "application/json",
-) {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(auth ? { authorization: `Bearer ${auth}` } : {}),
-      ...(body === undefined ? {} : { "content-type": type }),
-    },
-    body: body === undefined ? undefined : Buffer.isBuffer(body) ? body : JSON.stringify(body),
-  });
-  const bytes = Buffer.from(await response.arrayBuffer());
-  let json: any = {};
-  try {
-    json = bytes.length ? JSON.parse(bytes.toString("utf8")) : {};
-  } catch {
-    // A picture, not JSON.
-  }
-  return { status: response.status, body: json, bytes, headers: response.headers };
-}
+) => harness.request(base, path, { body, method, token: auth, type });
 
-async function register(handle: string) {
-  const made = await fetch(`${base}/api/auth/register`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ handle, displayName: handle, password: "password123" }),
-  });
-  const body = (await made.json()) as any;
-  return { token: body.token as string, id: body.user.id as string };
-}
+const register = (handle: string) => harness.register(base, handle);
 
-async function connect(auth: string) {
-  const ws = new WebSocket(base.replace("http", "ws") + "/ws");
-  sockets.push(ws);
-  const frames: ServerToClient[] = [];
-  ws.on("message", (data) => frames.push(JSON.parse(String(data)) as ServerToClient));
-  ws.on("open", () =>
-    ws.send(
-      JSON.stringify({
-        type: "hello",
-        token: auth,
-        lastSeq: null,
-        protocolVersion: PROTOCOL_VERSION,
-      }),
-    ),
-  );
-  await expect.poll(() => frames.some((f) => f.type === "ready")).toBe(true);
-  return frames;
-}
+const connect = (auth: string) => harness.connect(base, auth, sockets);
 const ephemeral = (frames: ServerToClient[], type: string) =>
   frames.flatMap((f) => (f.type === "ephemeral" && f.event.type === type ? [f.event] : []));
 
@@ -123,7 +82,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server?.stop();
   server = undefined;
   removeDir(dataDir);

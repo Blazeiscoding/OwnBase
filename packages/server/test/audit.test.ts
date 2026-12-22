@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:http";
 import type { AuditEntry } from "@ownbase/protocol";
 import type { WorkspaceServer } from "../src/server.js";
 import { APP_SCOPES } from "@ownbase/protocol";
+import * as harness from "./harness.js";
 import { removeDir, startServer, tempDir } from "./harness.js";
 
 /** An app endpoint that accepts every url_verification challenge. */
@@ -34,15 +35,7 @@ async function start() {
   }));
 }
 
-async function register(handle: string) {
-  const res = await call<{ token: string; user: { id: string } }>(
-    "/api/auth/register",
-    null,
-    "POST",
-    { handle, displayName: handle, password: "password123" },
-  );
-  return { token: res.data.token, id: res.data.user.id };
-}
+const register = (handle: string) => harness.register(base, handle);
 
 /** The record, newest first, as an administrator reads it. */
 async function audit(): Promise<AuditEntry[]> {

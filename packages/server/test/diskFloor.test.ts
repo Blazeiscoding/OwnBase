@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readdirSync, statfsSync } from "node:fs";
 import { join } from "node:path";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import { DiskFloor, defaultFloorBytes, type DiskStat } from "../src/storageBudget.js";
-import { removeDir, tempDir } from "./harness.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * The free-disk floor: uploads are refused before they take the last of the
@@ -48,16 +48,10 @@ describe("uploading near a full disk", () => {
   let channelId: string;
 
   async function start(minFreeDiskBytes?: number) {
-    server = await createWorkspaceServer({
+    ({ server, base } = await startServer({
       dataDir,
-      host: "127.0.0.1",
-      port: 0,
-      mdns: false,
-      logger: false,
-      rateLimits: false,
       ...(minFreeDiskBytes === undefined ? {} : { minFreeDiskBytes }),
-    });
-    base = `http://127.0.0.1:${server.port}`;
+    }));
     const res = await fetch(`${base}/api/auth/register`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -113,15 +107,8 @@ describe("a database that finds the disk full", () => {
 
   it("answers 507 disk_full in plain words, not 500 internal", async () => {
     dataDir = tempDir("disk-full");
-    server = await createWorkspaceServer({
-      dataDir,
-      host: "127.0.0.1",
-      port: 0,
-      mdns: false,
-      logger: false,
-      rateLimits: false,
-    });
-    const base = `http://127.0.0.1:${server.port}`;
+    const { server: started, base } = await startServer({ dataDir });
+    server = started;
     const res = await fetch(`${base}/api/auth/register`, {
       method: "POST",
       headers: { "content-type": "application/json" },
