@@ -13,6 +13,8 @@ import { writeRoute } from "../src/lib/route.js";
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { AppNotices } from "./workspaceParts.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * A plan's member notice (P5): past the members the plan includes, the owner
@@ -212,7 +214,9 @@ describe("the member notice", () => {
 describe("the plan in Workspace settings", () => {
   function settings(self: User, others: User[], notice: MemberNotice | null = TEAM) {
     const client = workspaceClient(self, others, notice);
-    vi.spyOn(client.api, "serverInfo").mockResolvedValue({ workspaceCopies: false } as never);
+    spyOnEndpoint(client.api, endpoints.serverInfo).mockResolvedValue({
+      workspaceCopies: false,
+    } as never);
     const platform: Platform = {
       kind: "web",
       storage: deviceStorage().storage,

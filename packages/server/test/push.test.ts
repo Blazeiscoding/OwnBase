@@ -1,8 +1,5 @@
 import { createDecipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION } from "@ownbase/protocol";
@@ -10,7 +7,9 @@ import { hashToken } from "../src/auth.js";
 import { PushSender, PUSH_LIMITS, type PostPush } from "../src/push/sender.js";
 import type { PushSubscription } from "../src/push/store.js";
 import { b64url, makeVapidKeys } from "../src/push/webPush.js";
-import { createWorkspaceServer, type ServerOptions, type WorkspaceServer } from "../src/server.js";
+import type { ServerOptions, WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Pushes to closed browsers (G09): subscriptions kept per session and gone
@@ -52,47 +51,32 @@ beforeEach(async () => {
   await new Promise<void>((resolve) => sink.listen(0, "127.0.0.1", resolve));
   const address = sink.address();
   sinkUrl = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
-  dataDir = mkdtempSync(join(tmpdir(), "ownbase-push-"));
+  dataDir = tempDir("push");
 });
 
 afterEach(async () => {
   await stop();
   await new Promise((resolve) => sink.close(resolve));
-  rmSync(dataDir, { recursive: true, force: true });
+  removeDir(dataDir);
 });
 
 async function start(options: Partial<ServerOptions> = {}) {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    logger: false,
-    rateLimits: false,
     pushAllowPrivate: true,
     pushLimits: { retryBaseMs: 10 },
     ...options,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
 async function stop() {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server?.stop();
   server = undefined;
 }
 
-async function request(path: string, body?: unknown, method = "POST", auth = owner.token) {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(auth ? { authorization: `Bearer ${auth}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, body: (await response.json()) as any };
-}
+const request = (path: string, body?: unknown, method = "POST", auth = owner.token) =>
+  harness.request(base, path, { body, method, token: auth });
 
 async function register(handle: string, displayName: string) {
   const made = await request(

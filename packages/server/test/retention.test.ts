@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { addSqlFunctions } from "../src/db.js";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import { APP_SCOPES } from "@ownbase/protocol";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 let server: WorkspaceServer | undefined;
 let directory: string;
@@ -15,14 +15,7 @@ let userId: string;
 let channelId: string;
 
 async function start(opts: { retentionDays?: number } = {}) {
-  server = await createWorkspaceServer({
-    dataDir: directory,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    ...opts,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  ({ server, base } = await startServer({ dataDir: directory, rateLimits: {}, ...opts }));
 }
 
 async function api(path: string, method: string, body?: unknown) {
@@ -84,14 +77,14 @@ async function later(days: number) {
 }
 
 beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), "ownbase-retention-"));
+  directory = tempDir("retention");
 });
 
 afterEach(async () => {
   vi.useRealTimers();
   await server?.stop();
   server = undefined;
-  rmSync(directory, { recursive: true, force: true });
+  removeDir(directory);
 });
 
 describe("what deleting a message actually reaches", () => {

@@ -11,6 +11,8 @@ import type { Platform } from "../src/platform.js";
 import { held } from "./heldMessages.js";
 import { chooseTime } from "./chooseTime.js";
 import { QUEUED } from "./sendAnswers.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * The composer's keyboard and formatting: which key sends under each setting,
@@ -324,7 +326,7 @@ describe("Up in an empty box", () => {
 describe("a file over the workspace's limit", () => {
   it("is turned away as it is attached, saying why, while the others stay", async () => {
     const user = userEvent.setup();
-    const storageUsage = vi.spyOn(Api.prototype, "myStorageUsage").mockResolvedValue({
+    const storageUsage = spyOnEndpoint(Api.prototype, endpoints.myStorageUsage).mockResolvedValue({
       fileCount: 0,
       usedBytes: 0,
       largest: [],

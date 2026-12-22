@@ -19,6 +19,8 @@ import { accessibilityProblems } from "./accessibility.js";
 import { held } from "./heldMessages.js";
 import { timelineMessages } from "@ownbase/client-core";
 import { QUEUED } from "./sendAnswers.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Polls (E6): a poll's card votes and shows the count at once, takes a vote
@@ -306,7 +308,7 @@ describe("making a poll", () => {
     expect(await screen.findByText(/Guests cannot make polls/)).toBeVisible();
     expect(client.state.pending).toEqual([]);
     // Nor do the app's other commands reach the server for a guest.
-    const run = vi.spyOn(client.api, "runCommand");
+    const run = spyOnEndpoint(client.api, endpoints.runCommand);
     await user.clear(screen.getByRole("textbox", { name: /message/i }));
     await typeInto(user, "/away{Enter}");
     expect(await screen.findByText(/Guests cannot use \/away/)).toBeVisible();

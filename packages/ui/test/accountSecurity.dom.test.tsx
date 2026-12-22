@@ -6,6 +6,8 @@ import type { SessionInfo, User } from "@ownbase/protocol";
 import { AccountDialog } from "../src/components/AccountDialog.js";
 import type { AccountSection } from "../src/lib/accountSections.js";
 import { renderPart } from "./workspaceParts.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Account settings' Security and Devices sections: a password change checked
@@ -44,19 +46,21 @@ function account(section: AccountSection) {
   const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
   client.store.setState({ self: sam, users: { [sam.id]: sam }, status: "online" });
   const api = {
-    sessions: vi.spyOn(client.api, "listSessions").mockResolvedValue({
+    sessions: spyOnEndpoint(client.api, endpoints.listSessions).mockResolvedValue({
       sessions: [
         session("S1", true, "OwnBase desktop"),
         session("S2", false, "Mozilla/5.0 (iPhone)"),
       ],
     }),
-    password: vi.spyOn(client.api, "changePassword").mockResolvedValue({ ok: true } as never),
+    password: spyOnEndpoint(client.api, endpoints.changePassword).mockResolvedValue({
+      ok: true,
+    } as never),
     logout: vi.spyOn(client.api, "logout").mockResolvedValue({ ok: true } as never),
-    revokeOthers: vi
-      .spyOn(client.api, "revokeOtherSessions")
-      .mockResolvedValue({ revoked: 1 } as never),
+    revokeOthers: spyOnEndpoint(client.api, endpoints.revokeOtherSessions).mockResolvedValue({
+      revoked: 1,
+    } as never),
     // Security also says whether two-step sign-in is on (E11).
-    twoStep: vi.spyOn(client.api, "twoStep").mockResolvedValue({
+    twoStep: spyOnEndpoint(client.api, endpoints.twoStep).mockResolvedValue({
       enabled: false,
       recoveryCodesLeft: 0,
     }),
@@ -87,7 +91,9 @@ describe("changing a password", () => {
   it("clears the fields and says the other devices were signed out once it changes", async () => {
     const { api, dialog, user } = account("security");
     await fill(dialog, user, "old-password", "new-password-1", "new-password-1");
-    expect(api.password).toHaveBeenCalledWith("old-password", "new-password-1");
+    expect(api.password).toHaveBeenCalledWith({
+      body: { currentPassword: "old-password", newPassword: "new-password-1" },
+    });
     expect(await dialog.findByRole("status")).toHaveTextContent(
       "Password changed. Your other devices are signed out. This device stays signed in.",
     );

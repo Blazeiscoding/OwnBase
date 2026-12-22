@@ -1,13 +1,12 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
+import type { ServerToClient } from "@ownbase/protocol";
 import { openDb } from "../src/db.js";
 import { Store } from "../src/store.js";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Someone removed from a channel by somebody else hears of it in Activity: a
@@ -67,36 +66,11 @@ describe("removal from a channel, over the API", () => {
   const sockets: WebSocket[] = [];
 
   async function request(path: string, body?: unknown, method = "POST", auth = owner.token) {
-    const response = await fetch(base + path, {
-      method,
-      headers: {
-        authorization: `Bearer ${auth}`,
-        ...(body === undefined ? {} : { "content-type": "application/json" }),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    const text = await response.text();
-    return { status: response.status, body: (text ? JSON.parse(text) : {}) as any };
+    const answer = await harness.request(base, path, { body, method, token: auth });
+    return { status: answer.status, body: answer.body };
   }
 
-  async function connect(auth: string) {
-    const ws = new WebSocket(base.replace("http", "ws") + "/ws");
-    sockets.push(ws);
-    const frames: ServerToClient[] = [];
-    ws.on("message", (data) => frames.push(JSON.parse(String(data)) as ServerToClient));
-    ws.on("open", () =>
-      ws.send(
-        JSON.stringify({
-          type: "hello",
-          token: auth,
-          lastSeq: null,
-          protocolVersion: PROTOCOL_VERSION,
-        }),
-      ),
-    );
-    await expect.poll(() => frames.some((f) => f.type === "ready")).toBe(true);
-    return frames;
-  }
+  const connect = (auth: string) => harness.connect(base, auth, sockets);
 
   /** Removal events this socket was told, oldest first. */
   const told = (frames: ServerToClient[]) =>
@@ -119,9 +93,8 @@ describe("removal from a channel, over the API", () => {
     request(`/api/channels/${channelId}/members/${userId}`, undefined, "DELETE", auth);
 
   beforeEach(async () => {
-    dataDir = mkdtempSync(join(tmpdir(), "ownbase-removals-"));
-    server = await createWorkspaceServer({ dataDir, host: "127.0.0.1", port: 0, mdns: false });
-    base = `http://127.0.0.1:${server.port}`;
+    dataDir = tempDir("removals");
+    ({ server, base } = await startServer({ dataDir, rateLimits: {} }));
     const first = await request(
       "/api/auth/register",
       { handle: "owner", displayName: "Owner", password: "password123" },
@@ -139,10 +112,10 @@ describe("removal from a channel, over the API", () => {
   });
 
   afterEach(async () => {
-    for (const ws of sockets.splice(0)) ws.terminate();
+    closeSockets(sockets);
     await server?.stop();
     server = undefined;
-    rmSync(dataDir, { recursive: true, force: true });
+    removeDir(dataDir);
   });
 
   it("tells the removed person's devices who removed them, and only theirs", async () => {
