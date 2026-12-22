@@ -3,9 +3,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
+import { endpoints } from "@ownbase/protocol";
 import { Api, WorkspaceClient, isUnread, normalizeServerUrl, ApiError } from "../src/index.js";
 import type { WorkspaceState } from "../src/index.js";
 import { timelineMessages } from "../src/messageCache.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 let server: WorkspaceServer;
 let base: string;
@@ -271,9 +273,8 @@ describe("WorkspaceClient", () => {
 
     // A refusal that only reverted would leave whoever asked with no sign
     // anything happened beyond the control quietly flipping back.
-    client.api.pinMessage = () => Promise.reject(new Error("offline"));
-    client.api.unpinMessage = () => Promise.reject(new Error("offline"));
-    client.api.saveMessage = () => Promise.reject(new Error("offline"));
+    for (const endpoint of [endpoints.pinMessage, endpoints.unpinMessage, endpoints.saveMessage])
+      spyOnEndpoint(client.api, endpoint).mockRejectedValue(new Error("offline"));
     client.api.addReaction = () => Promise.reject(new Error("offline"));
 
     expect(await client.togglePin(find())).toBeInstanceOf(ApiError);

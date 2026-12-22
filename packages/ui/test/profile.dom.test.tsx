@@ -3,12 +3,14 @@ import { screen } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { ApiError, WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, User } from "@ownbase/protocol";
 import { ClientContext } from "../src/context.js";
 import { ProfileDialog, ProfileForm } from "../src/components/ProfileDialog.js";
 import { ToastProvider } from "../src/components/Toast.js";
 import { statusEnd, statusUntil } from "../src/lib/status.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 const person = (id: string, handle: string, displayName: string): User => ({
   id,
@@ -115,8 +117,7 @@ describe("editing your own profile", () => {
   it("keeps what was typed when saving fails, and says so once it saves", async () => {
     const user = userEvent.setup();
     const client = workspace();
-    const updateMe = vi
-      .spyOn(client.api, "updateMe")
+    const updateMe = spyOnEndpoint(client.api, endpoints.updateMe)
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce({ user: { ...sam, statusText: "Heads down" } });
     render(
@@ -143,13 +144,15 @@ describe("editing your own profile", () => {
 
     await user.click(screen.getByRole("button", { name: "Save profile" }));
     expect(updateMe).toHaveBeenLastCalledWith({
-      displayName: "Sam R.",
-      statusEmoji: "",
-      statusText: "Heads down",
-      statusExpiresAt: null,
-      pronouns: "",
-      about: "",
-      title: "",
+      body: {
+        displayName: "Sam R.",
+        statusEmoji: "",
+        statusText: "Heads down",
+        statusExpiresAt: null,
+        pronouns: "",
+        about: "",
+        title: "",
+      },
     });
     // Said in a notice over the window, not in a line that moves the form.
     expect(await screen.findByText("Profile saved.")).toBeInTheDocument();
@@ -161,7 +164,9 @@ describe("editing your own profile", () => {
   it("explains a refused profile and limits each field to what the server accepts", async () => {
     const user = userEvent.setup();
     const client = workspace();
-    vi.spyOn(client.api, "updateMe").mockRejectedValueOnce(new ApiError(400, "invalid_request"));
+    spyOnEndpoint(client.api, endpoints.updateMe).mockRejectedValueOnce(
+      new ApiError(400, "invalid_request"),
+    );
     render(
       <ClientContext.Provider value={client}>
         <ProfileForm />
@@ -187,9 +192,9 @@ describe("a status's emoji", () => {
     const user = userEvent.setup();
     const client = workspace();
     client.store.setState({ self: { ...sam, statusEmoji: "💬", statusText: "In a meeting" } });
-    const updateMe = vi
-      .spyOn(client.api, "updateMe")
-      .mockImplementation(async (body) => ({ user: { ...sam, ...body } as User }));
+    const updateMe = spyOnEndpoint(client.api, endpoints.updateMe).mockImplementation(
+      async ({ body }) => ({ user: { ...sam, ...body } as User }),
+    );
     render(
       <ClientContext.Provider value={client}>
         <ProfileForm />
@@ -207,9 +212,9 @@ describe("a status's emoji", () => {
     expect(button).toHaveAccessibleName("Change status emoji, 🎉");
     expect(button).toHaveFocus();
     await user.click(screen.getByRole("button", { name: "Save profile" }));
-    expect(updateMe).toHaveBeenLastCalledWith(
-      expect.objectContaining({ statusEmoji: "🎉", statusText: "In a meeting" }),
-    );
+    expect(updateMe).toHaveBeenLastCalledWith({
+      body: expect.objectContaining({ statusEmoji: "🎉", statusText: "In a meeting" }),
+    });
   });
 });
 
@@ -248,7 +253,7 @@ describe("a status that clears itself", () => {
   });
 
   const saving = (client: WorkspaceClient) =>
-    vi.spyOn(client.api, "updateMe").mockImplementation(async (body) => ({
+    spyOnEndpoint(client.api, endpoints.updateMe).mockImplementation(async ({ body }) => ({
       user: { ...sam, ...body } as User,
     }));
 
@@ -270,15 +275,18 @@ describe("a status that clears itself", () => {
 
     await user.selectOptions(clearAfter, "Today");
     await user.click(screen.getByRole("button", { name: "Save profile" }));
-    expect(updateMe).toHaveBeenLastCalledWith(
-      expect.objectContaining({ statusText: "Out for lunch", statusExpiresAt: statusEnd("today") }),
-    );
+    expect(updateMe).toHaveBeenLastCalledWith({
+      body: expect.objectContaining({
+        statusText: "Out for lunch",
+        statusExpiresAt: statusEnd("today"),
+      }),
+    });
 
     await user.selectOptions(screen.getByRole("combobox", { name: "Clear after" }), "Don't clear");
     await user.click(screen.getByRole("button", { name: "Save profile" }));
-    expect(updateMe).toHaveBeenLastCalledWith(
-      expect.objectContaining({ statusText: "Out for lunch", statusExpiresAt: null }),
-    );
+    expect(updateMe).toHaveBeenLastCalledWith({
+      body: expect.objectContaining({ statusText: "Out for lunch", statusExpiresAt: null }),
+    });
   });
 });
 
@@ -338,9 +346,9 @@ describe("pronouns, a title, About and a phone number (K27)", () => {
     const self = { ...sam, ...over };
     client.store.setState({ self, users: { [self.id]: self } });
     const myProfile = vi.spyOn(client.api, "myProfile").mockResolvedValue(extra);
-    const updateMe = vi
-      .spyOn(client.api, "updateMe")
-      .mockImplementation(async (body) => ({ user: { ...self, ...body } as User }));
+    const updateMe = spyOnEndpoint(client.api, endpoints.updateMe).mockImplementation(
+      async ({ body }) => ({ user: { ...self, ...body } as User }),
+    );
     render(
       <ClientContext.Provider value={client}>
         <ToastProvider>
@@ -366,6 +374,6 @@ describe("pronouns, a title, About and a phone number (K27)", () => {
     );
     await user.type(screen.getByRole("textbox", { name: "Pronouns" }), "she/her");
     await user.click(screen.getByRole("button", { name: "Save profile" }));
-    expect(updateMe.mock.lastCall![0]).not.toHaveProperty("title");
+    expect(updateMe.mock.lastCall![0].body).not.toHaveProperty("title");
   });
 });

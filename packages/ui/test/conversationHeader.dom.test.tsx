@@ -196,7 +196,7 @@ describe("the conversation's header", () => {
       "Copy link",
       "Channel details",
     ]);
-    const mute = vi.spyOn(client, "setChannelPrefs").mockResolvedValue(null);
+    const mute = vi.spyOn(client.preferences, "setChannelPrefs").mockResolvedValue(null);
     await user.click(within(menu).getByRole("menuitem", { name: "Mute channel" }));
     expect(mute).toHaveBeenCalledWith(general.id, { muted: true });
     mute.mockRestore();

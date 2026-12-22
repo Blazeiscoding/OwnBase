@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from "react";
 import {
+  endpoints,
   DISPLAY_NAME_MAX,
   HANDLE_MAX,
   HANDLE_MIN,
@@ -511,7 +512,10 @@ function CredentialsStep({
         wanted !== card.info.workspaceName
       ) {
         try {
-          ({ workspaceName } = await new Api(card.url, result.token).renameWorkspace(wanted));
+          ({ workspaceName } = await new Api(card.url, result.token).call(
+            endpoints.renameWorkspace,
+            { body: { name: wanted } },
+          ));
         } catch {
           // The workspace exists and is theirs: going in matters more than its name.
         }

@@ -54,7 +54,7 @@ export function EmailNotifySetting() {
               checked={on}
               onChange={(event) => {
                 setFailed(null);
-                void client.setNotifyEmail(event.target.checked).then((error) => {
+                void client.preferences.setNotifyEmail(event.target.checked).then((error) => {
                   if (!error) saved();
                   else setFailed(failureText("Your choice was not saved.", error, "Try again."));
                 });

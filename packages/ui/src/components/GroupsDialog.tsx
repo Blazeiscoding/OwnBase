@@ -110,7 +110,7 @@ function GroupList({
     setBusy(true);
     setError(null);
     onNotice(null);
-    const failed = await client.deleteUserGroup(group.id);
+    const failed = await client.settings.deleteUserGroup(group.id);
     setBusy(false);
     if (failed) setError(failureText(`@${group.handle} was not deleted.`, failed));
     else onNotice(`Deleted @${group.handle}.`);
@@ -526,8 +526,8 @@ function GroupForm({
       channelIds,
     };
     const answer = group
-      ? await client.updateUserGroup(group.id, fields)
-      : await client.createUserGroup(fields);
+      ? await client.settings.updateUserGroup(group.id, fields)
+      : await client.settings.createUserGroup(fields);
     setBusy(false);
     if (answer instanceof ApiError) {
       if (answer.code === "handle_taken") {

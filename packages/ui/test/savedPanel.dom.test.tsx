@@ -77,14 +77,18 @@ function setup() {
     messages: [first, second].filter((m) => onServer.has(m.id)),
     nextCursor: null,
   }));
-  const unsave = vi.spyOn(client.api, "unsaveMessage").mockImplementation(async (id) => {
-    onServer.delete(id);
-    return { ok: true };
-  });
-  const save = vi.spyOn(client.api, "saveMessage").mockImplementation(async (id) => {
-    onServer.add(id);
-    return { ok: true };
-  });
+  const unsave = spyOnEndpoint(client.api, endpoints.unsaveMessage).mockImplementation(
+    async ({ params: { id } }) => {
+      onServer.delete(String(id));
+      return { ok: true };
+    },
+  );
+  const save = spyOnEndpoint(client.api, endpoints.saveMessage).mockImplementation(
+    async ({ params: { id } }) => {
+      onServer.add(String(id));
+      return { ok: true };
+    },
+  );
   render(
     <ClientContext.Provider value={client}>
       <ToastProvider>
@@ -113,11 +117,11 @@ describe("removing a message from the Saved panel", () => {
     expect(within(panel).queryByText("Ship list for Friday")).toBeNull();
     expect(within(panel).getByText("Venue contract")).toBeVisible();
     expect(client.state.saved).toEqual({ M2: true });
-    expect(unsave).toHaveBeenCalledWith("M1");
+    expect(unsave).toHaveBeenCalledWith({ params: { id: "M1" } });
 
     const notice = (await screen.findByText("Removed from Saved.")).closest("[data-toast]");
     await user.click(within(notice as HTMLElement).getByRole("button", { name: "Undo" }));
-    expect(save).toHaveBeenCalledWith("M1");
+    expect(save).toHaveBeenCalledWith({ params: { id: "M1" } });
     expect(await within(panel).findByText("Ship list for Friday")).toBeVisible();
     expect(client.state.saved).toEqual({ M1: true, M2: true });
   });

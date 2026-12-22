@@ -161,6 +161,7 @@ export class Commands {
     this.store.setState((s) => keepEphemeral(s.ephemerals, s.ephemeralsDropped, message));
   }
 
+  /** Forgets that private replies were let go here, once the notice is dismissed. */
   dismissDroppedEphemerals(channelId: ID): void {
     this.store.setState((s) => {
       if (!(channelId in s.ephemeralsDropped)) return {};
@@ -182,7 +183,9 @@ export class Commands {
 
   /** Loads the `/` hint list. A failure keeps the list there was: hints are a convenience. */
   async loadCommands(): Promise<void> {
-    const commands = await answerOf(async () => (await this.api.listCommands()).commands);
+    const commands = await answerOf(
+      async () => (await this.api.call(endpoints.listCommands)).commands,
+    );
     if (!(commands instanceof ApiError) && !this.stopped) this.store.setState({ commands });
   }
 }
