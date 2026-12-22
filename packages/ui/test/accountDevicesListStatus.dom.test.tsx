@@ -7,6 +7,8 @@ import { AccountDialog, type AccountSection } from "../src/components/AccountDia
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { workspaceParts } from "./workspaceParts.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 const sam: User = {
   id: "U_SAM",
@@ -51,7 +53,7 @@ function deferred<T>() {
 function accountDialog() {
   const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
   client.store.setState({ self: sam, users: { [sam.id]: sam }, status: "online" });
-  vi.spyOn(client.api, "myStorageUsage").mockResolvedValue({
+  spyOnEndpoint(client.api, endpoints.myStorageUsage).mockResolvedValue({
     fileCount: 0,
     usedBytes: 0,
     largest: [],
@@ -87,8 +89,7 @@ describe("Signed-in devices list status", () => {
     const { client, user, renderDialog } = accountDialog();
     const firstLoad = deferred<{ sessions: SessionInfo[] }>();
     const retryLoad = deferred<{ sessions: SessionInfo[] }>();
-    const listSessions = vi
-      .spyOn(client.api, "listSessions")
+    const listSessions = spyOnEndpoint(client.api, endpoints.listSessions)
       .mockImplementationOnce(() => firstLoad.promise)
       .mockImplementationOnce(() => retryLoad.promise);
     const { dialog, devices } = renderDialog();
@@ -121,10 +122,12 @@ describe("Signed-in devices list status", () => {
 
   it("removes a successfully revoked device even if the follow-up list refresh fails", async () => {
     const { client, user, renderDialog } = accountDialog();
-    vi.spyOn(client.api, "listSessions")
+    spyOnEndpoint(client.api, endpoints.listSessions)
       .mockResolvedValueOnce({ sessions: [current, other] })
       .mockRejectedValueOnce(new Error("offline"));
-    const revoke = vi.spyOn(client.api, "revokeSession").mockResolvedValue({ ok: true });
+    const revoke = spyOnEndpoint(client.api, endpoints.revokeSession).mockResolvedValue({
+      ok: true,
+    });
     const scrollIntoView = Element.prototype.scrollIntoView;
     Element.prototype.scrollIntoView = () => {};
     try {
@@ -135,7 +138,7 @@ describe("Signed-in devices list status", () => {
       await user.click(within(list).getByRole("button", { name: /Sign out Firefox · macOS/ }));
       await user.click(within(dialog).getByRole("button", { name: "Confirm sign out" }));
 
-      expect(revoke).toHaveBeenCalledWith(other.id);
+      expect(revoke).toHaveBeenCalledWith({ params: { id: other.id } });
       expect(await within(devices).findByRole("alert")).toHaveTextContent(
         "Could not load signed-in devices.",
       );

@@ -1,11 +1,11 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { DatabaseSync } from "node:sqlite";
-import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { ServerToClient } from "@ownbase/protocol";
+import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * What conversations notify about unless one is set on its own (v53), and the
@@ -20,64 +20,23 @@ let general: string;
 const sockets: WebSocket[] = [];
 
 async function start() {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-    logger: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
 async function stop() {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server?.stop();
   server = undefined;
 }
 
-async function request(path: string, body?: unknown, method = "POST", auth = owner.token) {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      authorization: `Bearer ${auth}`,
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await response.text();
-  return { status: response.status, body: (text ? JSON.parse(text) : {}) as any };
-}
+const request = (path: string, body?: unknown, method = "POST", auth = owner.token) =>
+  harness.request(base, path, { body, method, token: auth });
 
-async function register(handle: string) {
-  const made = await fetch(`${base}/api/auth/register`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ handle, displayName: handle, password: "password123" }),
-  });
-  const body = (await made.json()) as any;
-  return { token: body.token as string, id: body.user.id as string };
-}
+const register = (handle: string) => harness.register(base, handle);
 
-async function connect(auth: string) {
-  const ws = new WebSocket(base.replace("http", "ws") + "/ws");
-  sockets.push(ws);
-  const frames: ServerToClient[] = [];
-  ws.on("message", (data) => frames.push(JSON.parse(String(data)) as ServerToClient));
-  ws.on("open", () =>
-    ws.send(
-      JSON.stringify({
-        type: "hello",
-        token: auth,
-        lastSeq: null,
-        protocolVersion: PROTOCOL_VERSION,
-      }),
-    ),
-  );
-  await expect.poll(() => frames.some((f) => f.type === "ready")).toBe(true);
-  return frames;
-}
+const connect = (auth: string) => harness.connect(base, auth, sockets);
 const ready = (frames: ServerToClient[]) => frames.find((f) => f.type === "ready") as any;
 /** One conversation's prefs, as a snapshot gives them. */
 const prefsIn = (snapshot: any, channelId: string) =>
@@ -91,7 +50,7 @@ const summary = async (auth = owner.token) =>
   (await request("/api/me/unread", undefined, "GET", auth)).body;
 
 beforeEach(async () => {
-  dataDir = mkdtempSync(join(tmpdir(), "ownbase-notify-default-"));
+  dataDir = tempDir("notify-default");
   await start();
   owner = await register("owner");
   peer = await register("peer");
@@ -100,7 +59,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await stop();
-  rmSync(dataDir, { recursive: true, force: true });
+  removeDir(dataDir);
 });
 
 describe("the default for what notifies", () => {

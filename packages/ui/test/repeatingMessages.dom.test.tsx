@@ -16,6 +16,8 @@ import type { Platform } from "../src/platform.js";
 import { deviceZone } from "../src/lib/repeat.js";
 import { chooseTime } from "./chooseTime.js";
 import { render } from "./render.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Repeating messages (K14): the Repeat choice in Send later, the line and
@@ -153,10 +155,10 @@ describe("a repeating message in Scheduled", () => {
       ...scheduledFrom(design.id, { text: "Standup notes", sendAt: Date.now() + 3600_000 }),
       repeat: weekdays,
     };
-    vi.spyOn(client.api, "listScheduled").mockResolvedValue({ scheduled: [waiting] });
-    const stop = vi
-      .spyOn(client.api, "stopRepeating")
-      .mockResolvedValue({ scheduled: { ...waiting, repeat: null } });
+    spyOnEndpoint(client.api, endpoints.listScheduled).mockResolvedValue({ scheduled: [waiting] });
+    const stop = spyOnEndpoint(client.api, endpoints.stopRepeating).mockResolvedValue({
+      scheduled: { ...waiting, repeat: null },
+    });
     render(
       <ClientContext.Provider value={client}>
         <ScheduledPanel onClose={() => {}} onJump={() => {}} />
@@ -165,7 +167,7 @@ describe("a repeating message in Scheduled", () => {
     const panel = screen.getByRole("complementary", { name: "Scheduled messages" });
     expect(await within(panel).findByText(/^Every weekday at 9:00/)).toBeVisible();
     await user.click(within(panel).getByRole("button", { name: "Stop repeating" }));
-    expect(stop).toHaveBeenCalledWith("S1");
+    expect(stop).toHaveBeenCalledWith({ params: { id: "S1" } });
     await waitFor(() => expect(within(panel).queryByText(/^Every weekday/)).toBeNull());
     expect(within(panel).getByText("Standup notes")).toBeVisible();
     expect(within(panel).queryByRole("button", { name: "Stop repeating" })).toBeNull();

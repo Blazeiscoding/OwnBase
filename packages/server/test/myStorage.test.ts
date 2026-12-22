@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { MyStorageUsage } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Storage where it belongs (F13): each person sees their own uploads, and
@@ -30,15 +29,7 @@ async function call<T = any>(path: string, token: string, method = "GET", body?:
   return { status: res.status, data: (text.startsWith("{") ? JSON.parse(text) : text) as T };
 }
 
-async function register(handle: string): Promise<Account> {
-  const res = await fetch(`${base}/api/auth/register`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ handle, displayName: handle, password: "password123" }),
-  });
-  const made = (await res.json()) as { token: string; user: { id: string } };
-  return { token: made.token, id: made.user.id };
-}
+const register = (handle: string): Promise<Account> => harness.register(base, handle);
 
 /** Uploads `bytes` of filler to a conversation and sends it in a message; gives the message id. */
 async function share(who: Account, channelId: string, bytes: number, name: string) {
@@ -61,17 +52,11 @@ const mine = (who: Account) => call<MyStorageUsage>("/api/me/storage", who.token
 const general = () => server.store.channels.byName("general")!.id;
 
 async function start(maxStorageBytes?: number) {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-    logger: false,
     maxFileSize: 1024 * 1024,
     maxStorageBytes,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   ana = await register("ana");
   sam = await register("sam");
   lee = await register("lee");
@@ -81,12 +66,12 @@ async function start(maxStorageBytes?: number) {
 }
 
 beforeEach(() => {
-  dataDir = mkdtempSync(join(tmpdir(), "ownbase-my-storage-"));
+  dataDir = tempDir("my-storage");
 });
 
 afterEach(async () => {
   await server?.stop();
-  rmSync(dataDir, { recursive: true, force: true });
+  removeDir(dataDir);
 });
 
 describe("your uploads", () => {

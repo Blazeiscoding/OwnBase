@@ -1,9 +1,9 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PICTURE_DESCRIPTION_MAX, type FileMeta, type SharedFile } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * A picture's description: what it shows, in its sender's words, sent with
@@ -21,18 +21,8 @@ const PNG = Buffer.from(
   "base64",
 );
 
-async function request(path: string, body?: unknown, method = "POST") {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      authorization: `Bearer ${token}`,
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await response.text();
-  return { status: response.status, body: (text ? JSON.parse(text) : {}) as any };
-}
+const request = (path: string, body?: unknown, method = "POST") =>
+  harness.request(base, path, { body, method, token });
 
 async function upload(name: string, type: string, description?: string) {
   const form = new FormData();
@@ -51,16 +41,10 @@ async function upload(name: string, type: string, description?: string) {
 }
 
 beforeEach(async () => {
-  root = mkdtempSync(join(tmpdir(), "ownbase-describe-"));
-  server = await createWorkspaceServer({
+  root = tempDir("describe");
+  ({ server, base } = await startServer({
     dataDir: join(root, "data"),
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-    logger: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   const made = await fetch(`${base}/api/auth/register`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -73,7 +57,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await server?.stop();
   server = undefined;
-  rmSync(root, { recursive: true, force: true });
+  removeDir(root);
 });
 
 describe("picture descriptions", () => {

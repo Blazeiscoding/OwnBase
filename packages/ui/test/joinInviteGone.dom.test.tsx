@@ -6,6 +6,8 @@ import { Api, ApiError } from "@ownbase/client-core";
 import type { ServerInfo } from "@ownbase/protocol";
 import { JoinScreen } from "../src/screens/JoinScreen.js";
 import type { Platform } from "../src/platform.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /** Creating an account while an admin changes who may join: the invite withdrawn, or invites required. */
 const info = (requiresInvite: boolean): ServerInfo => ({
@@ -28,7 +30,7 @@ const platform: Platform = {
 };
 
 async function joinCard(requiresInvite: boolean, inviteCode?: string) {
-  vi.spyOn(Api.prototype, "serverInfo").mockResolvedValue(info(requiresInvite));
+  spyOnEndpoint(Api.prototype, endpoints.serverInfo).mockResolvedValue(info(requiresInvite));
   const register = vi
     .spyOn(Api.prototype, "register")
     .mockRejectedValue(
