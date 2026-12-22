@@ -7,6 +7,7 @@ import {
 } from "@ownbase/protocol";
 import { ScheduledSends, type ScheduleAnswer } from "@ownbase/client-core";
 import { useClient, usePlatform } from "../context.js";
+import { patched } from "./patched.js";
 import { formatScheduleTime } from "./schedule.js";
 
 /** Send later's picker and what it last said, all cleared when the conversation changes. */
@@ -64,7 +65,7 @@ export function useScheduledSend({
   const ready = scope !== null && loadedKey === scope;
   /** A request from before is unsure, or still loading: the box takes nothing new. */
   const blocksSend = !ready || pending !== null;
-  const patch = (change: Partial<LaterStatus>) => setStatus((now) => ({ ...now, ...change }));
+  const patch = (change: Partial<LaterStatus>) => setStatus((now) => patched(now, change));
 
   // A new conversation starts with nothing said, and an answer for the one
   // left is dropped when it comes.
@@ -86,7 +87,7 @@ export function useScheduledSend({
     void schedules.saved({ channelId, threadRootId }).then((saved) => {
       if (!active) return;
       if ("failed" in saved) {
-        setStatus((now) => ({ ...now, error: saved.failed }));
+        setStatus((now) => patched(now, { error: saved.failed }));
         return;
       }
       setPending(saved.request);
@@ -203,7 +204,7 @@ export function useScheduledSend({
     toggle: () => setStatus((now) => ({ ...now, open: !now.open })),
     close: () => patch({ open: false }),
     /** The next message starts afresh. */
-    clearNote: () => setStatus((now) => (now.note === null ? now : { ...now, note: null })),
+    clearNote: () => patch({ note: null }),
     schedule,
     recover,
     /** Reads the saved request again, after reading it failed. */

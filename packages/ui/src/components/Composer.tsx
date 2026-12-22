@@ -52,6 +52,7 @@ import { markdownLinks } from "../lib/markdownLinks.js";
 import { useToast } from "./Toast.js";
 import { preloadable } from "../lib/preloadable.js";
 import type { CommandOutcome } from "../lib/appCommands.js";
+import { patched } from "../lib/patched.js";
 import { useDraftSync } from "../lib/useDraftSync.js";
 import { useFileDrop } from "../lib/useFileDrop.js";
 import { useScheduledSend } from "../lib/useScheduledSend.js";
@@ -188,7 +189,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   );
   /** Changes part of what the box holds. */
   const stage = (change: Partial<Staging> | ((now: Staging) => Partial<Staging>)) =>
-    setStaging((now) => ({ ...now, ...(typeof change === "function" ? change(now) : change) }));
+    setStaging((now) => patched(now, typeof change === "function" ? change(now) : change));
   const setSendRefusal = (sendRefusal: string | null) => stage({ sendRefusal });
   /** What is attached now, for keeping it when the conversation changes. */
   const attachedNow = useRef(attached);

@@ -2041,6 +2041,15 @@
       "concepts": ["scheduling recovery", "message composing"]
     },
     {
+      "path": "packages/ui/src/lib/patched.ts",
+      "plain": "A small helper that changes part of a component's state without redrawing it when nothing actually changed.",
+      "summary": "Applies a partial change to a state object, keeping the same object when every value is already so.",
+      "details": [
+        "Composer's staging state and Send later's status are single objects. A redraw that changes nothing is not harmless there: a lazily loaded part such as the voice button swaps from its loading wrapper to the loaded component on the next redraw and loses what it held, so an update that changes nothing keeps the same object, as separate useStates would."
+      ],
+      "concepts": ["state updates", "re-render"]
+    },
+    {
       "path": "packages/ui/src/components/CommandCheck.tsx",
       "plain": "Asks you to confirm what a command such as /remind will do before it does it.",
       "summary": "The composer's confirmation for a command that asks before it acts, loaded with the app's own commands.",
