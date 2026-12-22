@@ -50,10 +50,12 @@ async function start(options: { burst?: number } = {}) {
     rateLimits: options.burst ? { ephemeral: { burst: options.burst, perMinute: 1 } } : false,
   });
   const base = `http://127.0.0.1:${server.port}`;
-  const account = await new Api(base).register({
-    handle: "caller",
-    displayName: "Caller",
-    password: "password123",
+  const account = await new Api(base).call(endpoints.register, {
+    body: {
+      handle: "caller",
+      displayName: "Caller",
+      password: "password123",
+    },
   });
   return { base, account };
 }

@@ -30,11 +30,15 @@ beforeEach(async () => {
   });
   const base = `http://127.0.0.1:${server.port}`;
   const api = new Api(base);
-  const a = await api.register({ handle: "owner", displayName: "Owner", password: "password123" });
-  const b = await api.register({
-    handle: "member",
-    displayName: "Member",
-    password: "password123",
+  const a = await api.call(endpoints.register, {
+    body: { handle: "owner", displayName: "Owner", password: "password123" },
+  });
+  const b = await api.call(endpoints.register, {
+    body: {
+      handle: "member",
+      displayName: "Member",
+      password: "password123",
+    },
   });
   memberId = b.user.id;
   memberToken = b.token;
@@ -134,10 +138,12 @@ describe("connection recovery", () => {
       await start(0);
       const { port } = server;
       const base = `http://127.0.0.1:${port}`;
-      const account = await new Api(base).register({
-        handle: "owner",
-        displayName: "Owner",
-        password: "password123",
+      const account = await new Api(base).call(endpoints.register, {
+        body: {
+          handle: "owner",
+          displayName: "Owner",
+          password: "password123",
+        },
       });
       memberToken = account.token;
       owner = new Api(base, account.token);
@@ -642,10 +648,12 @@ describe("a server that restarts", () => {
     let restarting = await start(0);
     const { port } = restarting;
     const base = `http://127.0.0.1:${port}`;
-    const { token } = await new Api(base).register({
-      handle: "owner",
-      displayName: "Owner",
-      password: "password123",
+    const { token } = await new Api(base).call(endpoints.register, {
+      body: {
+        handle: "owner",
+        displayName: "Owner",
+        password: "password123",
+      },
     });
     const member = new WorkspaceClient(base, token);
     try {

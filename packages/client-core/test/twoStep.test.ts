@@ -38,10 +38,12 @@ const stepNow = () => Math.floor(Date.now() / 30_000);
 
 /** A new account with two-step sign-in on; its key and recovery codes. */
 async function withTwoStep(handle: string) {
-  const made = await new Api(base).register({
-    handle,
-    displayName: handle,
-    password: "password123",
+  const made = await new Api(base).call(endpoints.register, {
+    body: {
+      handle,
+      displayName: handle,
+      password: "password123",
+    },
   });
   const api = new Api(base, made.token);
   const { secret, uri } = await api.call(endpoints.startTwoStep, {
@@ -63,10 +65,12 @@ beforeAll(async () => {
   dataDir = mkdtempSync(join(tmpdir(), "ownbase-client-two-step-"));
   server = await createWorkspaceServer({ dataDir, port: 0, mdns: false, rateLimits: false });
   base = `http://127.0.0.1:${server.port}`;
-  const made = await new Api(base).register({
-    handle: "owner",
-    displayName: "Owner",
-    password: "password123",
+  const made = await new Api(base).call(endpoints.register, {
+    body: {
+      handle: "owner",
+      displayName: "Owner",
+      password: "password123",
+    },
   });
   owner = new Api(base, made.token);
 });
@@ -84,9 +88,11 @@ describe("two-step sign-in on the client", () => {
     const first = await new Api(base).login({ handle: "maya", password: "password123" });
     expect("token" in first).toBe(false);
     // The step after the one that turned it on, which has been used.
-    const signed = await new Api(base).signInSecondStep({
-      challenge: challengeOf(first),
-      code: totp(secret, stepNow() + 1),
+    const signed = await new Api(base).call(endpoints.signInSecondStep, {
+      body: {
+        challenge: challengeOf(first),
+        code: totp(secret, stepNow() + 1),
+      },
     });
     expect(signed.user.handle).toBe("maya");
     expect(signed.recoveryCodesLeft).toBe(10);
@@ -95,9 +101,13 @@ describe("two-step sign-in on the client", () => {
 
   it("takes a recovery code in place of one, makes new ones, and turns off, each with a second step", async () => {
     const { api, recoveryCodes } = await withTwoStep("sam");
-    const signed = await new Api(base).signInSecondStep({
-      challenge: challengeOf(await new Api(base).login({ handle: "sam", password: "password123" })),
-      recoveryCode: recoveryCodes[0]!,
+    const signed = await new Api(base).call(endpoints.signInSecondStep, {
+      body: {
+        challenge: challengeOf(
+          await new Api(base).login({ handle: "sam", password: "password123" }),
+        ),
+        recoveryCode: recoveryCodes[0]!,
+      },
     });
     expect(signed.recoveryCodesLeft).toBe(9);
 

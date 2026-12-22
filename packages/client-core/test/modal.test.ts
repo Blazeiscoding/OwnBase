@@ -59,10 +59,12 @@ beforeEach(async () => {
     allowPrivateHooks: true,
   });
   const base = `http://127.0.0.1:${server.port}`;
-  const account = await new Api(base).register({
-    handle: "modalowner",
-    displayName: "Modal Owner",
-    password: "password123",
+  const account = await new Api(base).call(endpoints.register, {
+    body: {
+      handle: "modalowner",
+      displayName: "Modal Owner",
+      password: "password123",
+    },
   });
   accountToken = account.token;
   admin = new Api(base, account.token);

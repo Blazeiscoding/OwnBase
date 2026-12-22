@@ -55,9 +55,13 @@ beforeAll(async () => {
 
   const api = new Api(base);
   aliceToken = (
-    await api.register({ handle: "alice", displayName: "Alice", password: "password123" })
+    await api.call(endpoints.register, {
+      body: { handle: "alice", displayName: "Alice", password: "password123" },
+    })
   ).token;
-  const bob = await api.register({ handle: "bob", displayName: "Bob", password: "password123" });
+  const bob = await api.call(endpoints.register, {
+    body: { handle: "bob", displayName: "Bob", password: "password123" },
+  });
   bobToken = bob.token;
   bobId = bob.user.id;
 });

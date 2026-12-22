@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { endpoints } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, WorkspaceClient } from "../src/index.js";
 import { HuddleSession } from "../src/huddle.js";
@@ -116,10 +117,12 @@ afterEach(async () => {
 });
 
 async function person(handle: string) {
-  const account = await new Api(base).register({
-    handle,
-    displayName: handle,
-    password: "password123",
+  const account = await new Api(base).call(endpoints.register, {
+    body: {
+      handle,
+      displayName: handle,
+      password: "password123",
+    },
   });
   const client = new WorkspaceClient(base, account.token);
   clients.push(client);

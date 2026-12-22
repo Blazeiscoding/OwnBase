@@ -91,7 +91,9 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${server.port}`;
   const api = new Api(base);
   const register = async (handle: string) => {
-    const made = await api.register({ handle, displayName: handle, password: "password123" });
+    const made = await api.call(endpoints.register, {
+      body: { handle, displayName: handle, password: "password123" },
+    });
     return { token: made.token, id: made.user.id };
   };
   alice = await register("alice");
@@ -189,15 +191,19 @@ describe("rings on the client", () => {
     onTestFinished(() => other.stop());
     const url = `http://127.0.0.1:${other.port}`;
     const api = new Api(url);
-    const carol = await api.register({
-      handle: "carol",
-      displayName: "Carol",
-      password: "password123",
+    const carol = await api.call(endpoints.register, {
+      body: {
+        handle: "carol",
+        displayName: "Carol",
+        password: "password123",
+      },
     });
-    const dave = await api.register({
-      handle: "dave",
-      displayName: "Dave",
-      password: "password123",
+    const dave = await api.call(endpoints.register, {
+      body: {
+        handle: "dave",
+        displayName: "Dave",
+        password: "password123",
+      },
     });
     const quiet = (
       await new Api(url, carol.token).call(endpoints.createChannel, {
@@ -242,7 +248,9 @@ describe("asking someone into a channel's call (K18)", () => {
     const url = `http://127.0.0.1:${other.port}`;
     const api = new Api(url);
     const made = async (handle: string) =>
-      api.register({ handle, displayName: handle, password: "password123" });
+      api.call(endpoints.register, {
+        body: { handle, displayName: handle, password: "password123" },
+      });
     const [maya, sam, priya] = [await made("maya"), await made("sam"), await made("priya")];
     const general = other.store.channels.byName("general")!.id;
     const mayas = await online(maya.token, url);

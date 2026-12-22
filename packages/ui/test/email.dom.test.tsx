@@ -125,7 +125,9 @@ describe("forgot your password", () => {
   });
 
   it("asks for the address, and answers the same whoever it belongs to", async () => {
-    const forgot = vi.spyOn(Api.prototype, "forgotPassword").mockResolvedValue({ ok: true });
+    const forgot = spyOnEndpoint(Api.prototype, endpoints.forgotPassword).mockResolvedValue({
+      ok: true,
+    });
     const user = joinScreen(info());
     await user.click(await screen.findByRole("button", { name: "Forgot your password?" }));
     const field = screen.getByLabelText("Email address");
@@ -142,7 +144,7 @@ describe("forgot your password", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(
       "If an account here uses maya@example.test, a link to set a new password is on its way to it.",
     );
-    expect(forgot).toHaveBeenCalledWith("maya@example.test");
+    expect(forgot).toHaveBeenCalledWith({ body: { email: "maya@example.test" } });
     await user.click(screen.getByRole("button", { name: "Back to sign in" }));
     expect(screen.getByLabelText("Username")).toBeVisible();
   });
@@ -150,11 +152,13 @@ describe("forgot your password", () => {
 
 describe("a mailed link to set a new password", () => {
   it("sets it, then asks for a sign-in with it, the saved one not reopened", async () => {
-    const check = vi.spyOn(Api.prototype, "checkResetLink").mockResolvedValue({ ok: true });
+    const check = spyOnEndpoint(Api.prototype, endpoints.checkResetLink).mockResolvedValue({
+      ok: true,
+    });
     const me = spyOnEndpoint(Api.prototype, endpoints.me);
-    const reset = vi
-      .spyOn(Api.prototype, "resetPasswordWithLink")
-      .mockResolvedValue({ handle: "maya" });
+    const reset = spyOnEndpoint(Api.prototype, endpoints.resetPasswordWithLink).mockResolvedValue({
+      handle: "maya",
+    });
     const saved: SavedServer = {
       url: URL_,
       token: "older-token",
@@ -166,7 +170,7 @@ describe("a mailed link to set a new password", () => {
     const user = joinScreen(info(), { resetToken: TOKEN, saved: [saved] });
     const fresh = await screen.findByLabelText("New password");
     expect(fresh).toHaveFocus();
-    expect(check).toHaveBeenCalledWith(TOKEN);
+    expect(check).toHaveBeenCalledWith({ body: { token: TOKEN } });
     expect(screen.getByRole("heading", { name: "Choose a new password" })).toBeVisible();
     expect(me).not.toHaveBeenCalled();
     await user.type(fresh, "password456");
@@ -176,7 +180,7 @@ describe("a mailed link to set a new password", () => {
     await user.clear(screen.getByLabelText("Confirm new password"));
     await user.type(screen.getByLabelText("Confirm new password"), "password456");
     await user.click(screen.getByRole("button", { name: "Set new password" }));
-    expect(reset).toHaveBeenCalledWith(TOKEN, "password456");
+    expect(reset).toHaveBeenCalledWith({ body: { token: TOKEN, password: "password456" } });
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Your new password is set, and every device was signed out. Sign in with it.",
     );
@@ -187,10 +191,10 @@ describe("a mailed link to set a new password", () => {
     "This link was already used or is more than 30 minutes old. Send yourself a new one.";
 
   it("says a used or old link no longer works as soon as it opens, and sends a new one", async () => {
-    vi.spyOn(Api.prototype, "checkResetLink").mockRejectedValue(
+    spyOnEndpoint(Api.prototype, endpoints.checkResetLink).mockRejectedValue(
       new ApiError(410, "email_link_gone"),
     );
-    const reset = vi.spyOn(Api.prototype, "resetPasswordWithLink");
+    const reset = spyOnEndpoint(Api.prototype, endpoints.resetPasswordWithLink);
     const user = joinScreen(info(), { resetToken: TOKEN });
     expect(await screen.findByRole("alert")).toHaveTextContent(GONE);
     expect(screen.queryByLabelText("New password")).toBeNull();

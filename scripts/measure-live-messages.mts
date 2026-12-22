@@ -78,15 +78,19 @@ let client: WorkspaceClient | undefined;
 try {
   const base = `http://127.0.0.1:${server.port}`;
   const api = new Api(base);
-  const reader = await api.register({
-    handle: "reader",
-    displayName: "Reader",
-    password: "password123",
+  const reader = await api.call(endpoints.register, {
+    body: {
+      handle: "reader",
+      displayName: "Reader",
+      password: "password123",
+    },
   });
-  const poster = await api.register({
-    handle: "poster",
-    displayName: "Poster",
-    password: "password123",
+  const poster = await api.call(endpoints.register, {
+    body: {
+      handle: "poster",
+      displayName: "Poster",
+      password: "password123",
+    },
   });
 
   // ---- seed, through a second connection; WAL lets the server see it ----

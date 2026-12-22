@@ -465,7 +465,7 @@ function CredentialsStep({
     try {
       const result =
         mode === "guest"
-          ? await api.joinAsGuest(displayName.trim())
+          ? await api.call(endpoints.joinAsGuest, { body: { displayName: displayName.trim() } })
           : mode === "login"
             ? await api.login({
                 handle: handle.trim().toLowerCase(),
@@ -476,12 +476,14 @@ function CredentialsStep({
                   handle.trim().toLowerCase(),
                 ),
               })
-            : await api.register({
-                handle: handle.trim().toLowerCase(),
-                displayName: displayName.trim() || handle.trim(),
-                password,
-                ...(inviteCode.trim() ? { inviteCode: inviteCode.trim() } : {}),
-                ...(claimCode.trim() ? { claimCode: claimCode.trim() } : {}),
+            : await api.call(endpoints.register, {
+                body: {
+                  handle: handle.trim().toLowerCase(),
+                  displayName: displayName.trim() || handle.trim(),
+                  password,
+                  ...(inviteCode.trim() ? { inviteCode: inviteCode.trim() } : {}),
+                  ...(claimCode.trim() ? { claimCode: claimCode.trim() } : {}),
+                },
               });
       if (ticket !== attempt.current) return;
       if ("knownDevice" in result)
@@ -859,9 +861,11 @@ function SecondStep({
     setBusy(true);
     const ticket = ++attempt.current;
     try {
-      const result = await new Api(card.url).signInSecondStep({
-        challenge,
-        ...(useRecovery ? { recoveryCode: typed } : { code: typed }),
+      const result = await new Api(card.url).call(endpoints.signInSecondStep, {
+        body: {
+          challenge,
+          ...(useRecovery ? { recoveryCode: typed } : { code: typed }),
+        },
       });
       if (ticket !== attempt.current) return;
       void rememberKnownDevice(
@@ -981,7 +985,7 @@ function ReplacePasswordStep({
     const ticket = ++attempt.current;
     try {
       const api = new Api(card.url, token);
-      await api.changePassword(current, newPassword);
+      await api.call(endpoints.changePassword, { body: { currentPassword: current, newPassword } });
       if (ticket !== attempt.current) return;
       card.onConnected({
         url: card.url,

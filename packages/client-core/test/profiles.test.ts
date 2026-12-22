@@ -84,15 +84,20 @@ beforeAll(async () => {
   server = await createWorkspaceServer({ dataDir, port: 0, mdns: false, rateLimits: false });
   base = `http://127.0.0.1:${server.port}`;
   const api = new Api(base);
-  const alice = await api.register({
-    handle: "alice",
-    displayName: "Alice",
-    password: "password123",
+  const alice = await api.call(endpoints.register, {
+    body: {
+      handle: "alice",
+      displayName: "Alice",
+      password: "password123",
+    },
   });
   aliceToken = alice.token;
   aliceId = alice.user.id;
-  bobToken = (await api.register({ handle: "bob", displayName: "Bob", password: "password123" }))
-    .token;
+  bobToken = (
+    await api.call(endpoints.register, {
+      body: { handle: "bob", displayName: "Bob", password: "password123" },
+    })
+  ).token;
 });
 
 afterAll(async () => {

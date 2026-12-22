@@ -101,7 +101,7 @@ describe("a password someone was made to replace", () => {
       mustChangePassword: true,
     } as Awaited<ReturnType<Api["login"]>>);
     let saved = () => {};
-    vi.spyOn(Api.prototype, "changePassword").mockImplementation(
+    spyOnEndpoint(Api.prototype, endpoints.changePassword).mockImplementation(
       () => new Promise((resolve) => (saved = () => resolve({ ok: true } as never))),
     );
     const onConnected = vi.fn();

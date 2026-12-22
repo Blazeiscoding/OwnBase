@@ -180,8 +180,12 @@ export class WorkspaceClient {
   ) {
     this.api = new Api(baseUrl, token);
     this.files = new FileCache(this.api, undefined, (fileId) => this.fileOwner(fileId));
-    this.avatars = new AvatarCache((userId, version) => this.api.fetchAvatar(userId, version));
-    this.emojiPictures = new AvatarCache((id) => this.api.fetchCustomEmoji(id));
+    this.avatars = new AvatarCache((id, version) =>
+      this.api.callBytes(endpoints.avatar, { params: { id }, query: { v: version } }),
+    );
+    this.emojiPictures = new AvatarCache((id) =>
+      this.api.callBytes(endpoints.customEmojiPicture, { params: { id } }),
+    );
     this.store = createBatchingStore<WorkspaceState>(() => ({ ...initialState }));
     this.account = new AccountActions(this.api);
     this.admin = new AdminActions(this.api, (users) =>

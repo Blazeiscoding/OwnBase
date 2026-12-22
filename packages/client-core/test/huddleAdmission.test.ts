@@ -37,10 +37,12 @@ beforeEach(async () => {
     rateLimits: { ephemeral: { burst: 1, perMinute: 1 } },
   });
   const base = `http://127.0.0.1:${server.port}`;
-  const account = await new Api(base).register({
-    handle: "caller",
-    displayName: "Caller",
-    password: "password123",
+  const account = await new Api(base).call(endpoints.register, {
+    body: {
+      handle: "caller",
+      displayName: "Caller",
+      password: "password123",
+    },
   });
   token = account.token;
   client = new WorkspaceClient(base, account.token);
