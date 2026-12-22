@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { endpoints } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, WorkspaceClient } from "../src/index.js";
 
@@ -42,8 +43,12 @@ afterEach(async () => {
 
 describe("the workspace's name and who may join", () => {
   it("follow a change an admin makes, on every device and for everyone", async () => {
-    expect(await owner.renameWorkspace("  Blue Team ")).toEqual({ workspaceName: "Blue Team" });
-    expect(await owner.setAccessPolicy("guest_allowed")).toEqual({
+    expect(await owner.call(endpoints.renameWorkspace, { body: { name: "  Blue Team " } })).toEqual(
+      { workspaceName: "Blue Team" },
+    );
+    expect(
+      await owner.call(endpoints.setAccessPolicy, { body: { accessPolicy: "guest_allowed" } }),
+    ).toEqual({
       accessPolicy: "guest_allowed",
     });
     for (const client of [member, ownerElsewhere]) {
@@ -56,8 +61,12 @@ describe("the workspace's name and who may join", () => {
   });
 
   it("are refused to a member, who sees nothing change", async () => {
-    expect(await member.renameWorkspace("Taken Over")).toMatchObject({ code: "admin_only" });
-    expect(await member.setAccessPolicy("guest_allowed")).toMatchObject({ code: "admin_only" });
+    expect(await member.settings.renameWorkspace("Taken Over")).toMatchObject({
+      code: "admin_only",
+    });
+    expect(await member.settings.setAccessPolicy("guest_allowed")).toMatchObject({
+      code: "admin_only",
+    });
     expect(member.state.workspaceName).toBe("Rocket Team");
     expect(member.state.accessPolicy).toBe("account_required");
   });

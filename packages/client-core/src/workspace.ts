@@ -4,16 +4,8 @@ import {
   endpoints,
   SOCKET_CLOSE,
   SOCKET_REFUSALS,
-  type AccessPolicy,
   type Channel,
   type ChannelPrefs,
-  type WorkspacePermissions,
-  type CustomEmoji,
-  type CreateUserGroupBody,
-  type UpdateUserGroupBody,
-  type UserGroup,
-  type NotifyLevel,
-  type NotifySchedule,
   type EphemeralEvent,
   type EventEnvelope,
   type ID,
@@ -29,9 +21,7 @@ import {
   type UpdateChannelBody,
   type UpdateMeBody,
   type ThreadFollow,
-  type SidebarSection,
   type User,
-  type ViewSubmitted,
 } from "@ownbase/protocol";
 import { Api, ApiError } from "./api.js";
 import { AccountActions } from "./account.js";
@@ -40,7 +30,18 @@ import { AppActions } from "./apps.js";
 import { Calls } from "./calls.js";
 import { Commands } from "./commands.js";
 import { Lists } from "./lists.js";
-import { MessageActions, withSaved } from "./messageActions.js";
+import { directoryEvents, joined } from "./directoryEvents.js";
+import {
+  handlerFor,
+  handlerTable,
+  type AllDurableHandlers,
+  type AllEphemeralHandlers,
+  type DurableHandler,
+  type EphemeralHandler,
+  type EphemeralHandlers,
+} from "./eventHandlers.js";
+import { MessageActions } from "./messageActions.js";
+import { messageEvents } from "./messageEvents.js";
 import { Modals } from "./modals.js";
 import { LocalLedger } from "./localWork.js";
 import { FileCache, picturePreviewKey, previewImageKey } from "./fileCache.js";
@@ -66,7 +67,7 @@ import { OptimisticWrites } from "./optimisticWrites.js";
 import { Preferences } from "./preferences.js";
 import { ReadMarks } from "./readMarks.js";
 import { Sender, type SendAnswer } from "./sender.js";
-import { pollChoicesKey, serverPollChoices, type PollDraft } from "./polls.js";
+import type { PollDraft } from "./polls.js";
 import type { CallLogLine, CallView, PushToTalk, ScreenShareQuality } from "./huddle.js";
 import type { MicrophoneSettings, NoiseFilter, OpenSystemMicrophone } from "./devices.js";
 
@@ -130,15 +131,15 @@ export class WorkspaceClient {
   readonly admin: AdminActions;
   readonly apps: AppActions;
   readonly lists: Lists;
-  private readonly commands: Commands;
-  private readonly modals: Modals;
+  readonly commands: Commands;
+  readonly modals: Modals;
   private readonly calls: Calls;
-  private readonly settings: WorkspaceSettings;
-  private readonly preferences: Preferences;
-  private readonly messageActions: MessageActions;
-  private readonly readMarks: ReadMarks;
+  readonly settings: WorkspaceSettings;
+  readonly preferences: Preferences;
+  readonly messages: MessageActions;
+  readonly readMarks: ReadMarks;
   private readonly sender: Sender;
-  private readonly history: HistoryLoader;
+  readonly history: HistoryLoader;
   /** The sends waiting to hear whether this device keeps their words (GL-02). */
   readonly kept = new LocalLedger();
   private ws: WebSocket | null = null;
@@ -170,6 +171,10 @@ export class WorkspaceClient {
   private acknowledgedMessages = new Set<ID>();
   /** Pins, saves, votes, reactions, snoozes, notification choices and thread follows not yet answered. */
   private writes = new OptimisticWrites();
+  /** What each kind of durable event changes, from the modules that own it. */
+  private readonly durable: ReadonlyMap<string, DurableHandler>;
+  /** What each kind of ephemeral event changes, from the modules that own it. */
+  private readonly ephemeral: ReadonlyMap<string, EphemeralHandler>;
 
   constructor(
     public readonly baseUrl: string,
@@ -190,7 +195,7 @@ export class WorkspaceClient {
     this.modals = new Modals(this.api, this.store);
     this.settings = new WorkspaceSettings(this.api, this.store, () => this.stopped);
     this.preferences = new Preferences(this.api, this.store, this.writes, () => this.stopped);
-    this.messageActions = new MessageActions(this.api, this.store, this.writes);
+    this.messages = new MessageActions(this.api, this.store, this.writes);
     this.readMarks = new ReadMarks(this.api, this.store, this.writes, () => this.stopped);
     this.history = new HistoryLoader(this.api, this.store, this.writes, () => this.stopped);
     this.sender = new Sender(
@@ -202,6 +207,28 @@ export class WorkspaceClient {
       () => this.stopped,
     );
     this.calls = new Calls(this.api, this.store, (msg) => this.sendSocket(msg));
+    this.durable = handlerTable({
+      ...messageEvents({
+        arrived: (s, patch, message) => this.arrived(s, patch, message),
+        events: this.events,
+        connectedAtSeq: () => this.connectedAtSeq,
+        messageActions: this.messages,
+        writes: this.writes,
+        files: this.files,
+        history: this.history,
+      }),
+      ...directoryEvents(this.writes),
+    } satisfies AllDurableHandlers);
+    this.ephemeral = handlerTable({
+      ...this.settings.ephemeral,
+      ...this.preferences.ephemeral,
+      ...this.readMarks.ephemeral,
+      ...this.messages.ephemeral,
+      ...this.calls.ephemeral,
+      ...this.commands.ephemeral,
+      ...this.modals.ephemeral,
+      ...this.ownEphemeral(),
+    } satisfies AllEphemeralHandlers);
     // A session that has ended keeps nothing it downloaded (F07).
     this.store.subscribe((now, before) => {
       if (now.status !== before.status && isSignedOut(now.status)) this.files.invalidateAll();
@@ -472,13 +499,12 @@ export class WorkspaceClient {
 
     this.store.setState((prev) => ({
       status: "connecting",
-      workspaceName: snap.workspaceName,
+      // Each module reads its own part, as its events change it later.
+      ...this.settings.fromSnapshot(snap),
+      ...this.preferences.fromSnapshot(snap),
+      ...this.calls.fromSnapshot(snap),
       workspaceId: snap.workspaceId,
       clockSkewMs: snap.serverTime - Date.now(),
-      sidebarSections: snap.sidebarSections,
-      notifyDefault: snap.notifyDefault,
-      notifySchedule: snap.notifySchedule,
-      notifyEmail: snap.notifyEmail,
       reminders: Object.fromEntries(
         snap.reminders.map((reminder) => [reminder.messageId, reminder]),
       ),
@@ -501,16 +527,8 @@ export class WorkspaceClient {
           this.writes.isPending({ kind: "poll", messageId }),
         ),
       ),
-      accessPolicy: snap.accessPolicy,
-      linkPreviews: snap.linkPreviews,
       gifs: snap.gifs,
-      ai: snap.ai,
-      iconVersion: snap.iconVersion,
-      customEmoji: Object.fromEntries(snap.customEmoji.map((emoji) => [emoji.name, emoji])),
-      emojiAddingAdminsOnly: snap.emojiAddingAdminsOnly,
-      workspacePermissions: snap.workspacePermissions,
       timeout: snap.timeout ?? null,
-      userGroups: Object.fromEntries(snap.userGroups.map((group) => [group.id, group])),
       // Whatever was said while this client was away was not heard.
       scheduledChanges: prev.scheduledChanges + 1,
       self: snap.self,
@@ -524,9 +542,6 @@ export class WorkspaceClient {
       threadFollows,
       mentionCounts: snap.mentionCounts,
       saved,
-      huddles: snap.huddles,
-      rings: Object.fromEntries(snap.huddleRings.map((ring) => [ring.channelId, ring])),
-      huddleNotes: Object.fromEntries((snap.huddleNotes ?? []).map((n) => [n.channelId, n])),
       friends: snap.friends,
       blocked: snap.blocked,
       keywords: snap.keywords,
@@ -676,154 +691,11 @@ export class WorkspaceClient {
     };
     /** The server's word on writes of this device's, told once the event is applied. */
     const heard: (() => void)[] = [];
-    switch (event.type) {
-      case "message.created": {
-        const message = { ...event.message, seq };
-        if (!s.channels[message.channelId]) break;
-        this.arrived(s, patch, message);
-        if (message.userId !== s.self?.id)
-          this.events.emit("message", message, { live: seq > this.connectedAtSeq });
-        break;
-      }
-      case "message.updated": {
-        // Previews found or removed are not an edit: nothing quoting the
-        // message changes, and Activity has nothing new to show (E2). Nor are
-        // a poll's votes (E6).
-        if (!event.previewsOnly && !event.pollOnly) changed(event.message.channelId);
-        if (event.pollOnly && !event.message.poll?.anonymous) {
-          const messageId = event.message.id;
-          const mine = serverPollChoices(event.message, s.self?.id, null);
-          this.messageActions.settlePollPick(s, patch, messageId, mine);
-          heard.push(() => this.writes.heard({ kind: "poll", messageId }, pollChoicesKey(mine)));
-        }
-        break;
-      }
-      case "history.removed": {
-        this.files.invalidateRoots(event.channelId, event.rootIds);
-        const gone = new Set(event.rootIds);
-        const threadFollows = { ...s.threadFollows };
-        const saved = { ...s.saved };
-        for (const rootId of gone) {
-          delete threadFollows[rootId];
-          delete saved[rootId];
-          this.history.forgetThread(rootId);
-        }
-        patch.threadFollows = threadFollows;
-        patch.saved = saved;
-        // Their reminders went with them on the server.
-        patch.reminders = Object.fromEntries(
-          Object.entries(s.reminders).filter(
-            ([messageId, reminder]) =>
-              !gone.has(messageId) && !(reminder.threadRootId && gone.has(reminder.threadRootId)),
-          ),
-        );
-        patch.removedHistory = { ...s.removedHistory, [event.channelId]: seq };
-        changed(event.channelId);
-        break;
-      }
-      case "message.deleted": {
-        changed(event.channelId);
-        this.events.emit("messageDeleted", event.messageId);
-        if (s.pollChoices[event.messageId]) {
-          const { [event.messageId]: _gone, ...pollChoices } = s.pollChoices;
-          patch.pollChoices = pollChoices;
-        }
-        if (s.pollPicks[event.messageId]) {
-          const { [event.messageId]: _gone, ...pollPicks } = s.pollPicks;
-          patch.pollPicks = pollPicks;
-        }
-        // Its files go with it, whether or not its history is still loaded (F07).
-        this.files.invalidateMessage(event.messageId);
-        break;
-      }
-      case "reaction.added":
-      case "reaction.removed": {
-        if (event.userId !== s.self?.id) break;
-        const key = { kind: "reaction", messageId: event.messageId, emoji: event.emoji } as const;
-        heard.push(() => this.writes.heard(key, event.type === "reaction.added"));
-        break;
-      }
-      case "pin.added":
-      case "pin.removed": {
-        changed(event.channelId);
-        const pinned = event.type === "pin.added";
-        heard.push(() => this.writes.heard({ kind: "pin", messageId: event.messageId }, pinned));
-        break;
-      }
-      case "channel.created":
-      case "channel.updated": {
-        if (inSnapshot) break;
-        patch.channels = { ...s.channels, [event.channel.id]: event.channel };
-        if (
-          event.type === "channel.created" &&
-          event.channel.memberIds?.includes(s.self?.id ?? "")
-        ) {
-          patch.memberships = { ...s.memberships, [event.channel.id]: 0 };
-          patch.repliesRead = joined(s.repliesRead, event.channel.id, seq);
-        }
-        break;
-      }
-      case "member.joined": {
-        if (inSnapshot) break;
-        patch.memberChanges = { ...s.memberChanges, [event.channelId]: seq };
-        if (event.userId === s.self?.id) {
-          // Joined with what was there read, as the server keeps it.
-          patch.memberships = {
-            ...s.memberships,
-            [event.channelId]: s.memberships[event.channelId] ?? seq,
-          };
-          if (!(event.channelId in s.memberships))
-            patch.repliesRead = joined(s.repliesRead, event.channelId, seq);
-        }
-        const ch = s.channels[event.channelId];
-        if (ch?.memberIds && !ch.memberIds.includes(event.userId)) {
-          patch.channels = {
-            ...s.channels,
-            [ch.id]: { ...ch, memberIds: [...ch.memberIds, event.userId] },
-          };
-        }
-        break;
-      }
-      case "member.left": {
-        if (inSnapshot) break;
-        patch.memberChanges = { ...s.memberChanges, [event.channelId]: seq };
-        if (event.userId === s.self?.id) {
-          changed(event.channelId);
-          const { [event.channelId]: _gone, ...rest } = s.memberships;
-          patch.memberships = rest;
-          const { [event.channelId]: _floor, ...repliesRead } = s.repliesRead;
-          patch.repliesRead = repliesRead;
-          // Notification settings belong to the membership, which a rejoin
-          // starts afresh, and a choice still being saved has nowhere to go.
-          const { [event.channelId]: _prefs, ...prefs } = s.prefs;
-          const { [event.channelId]: _write, ...prefsWrites } = s.prefsWrites;
-          patch.prefs = prefs;
-          patch.prefsWrites = prefsWrites;
-          this.writes.forget({ kind: "prefs", channelId: event.channelId });
-        }
-        const ch = s.channels[event.channelId];
-        if (ch?.memberIds) {
-          patch.channels = {
-            ...s.channels,
-            [ch.id]: { ...ch, memberIds: ch.memberIds.filter((id) => id !== event.userId) },
-          };
-        }
-        break;
-      }
-      case "user.joined":
-      case "user.updated": {
-        if (inSnapshot) break;
-        const user = event.user;
-        patch.users = { ...s.users, [user.id]: user };
-        if (user.id === s.self?.id) {
-          patch.self = user;
-          heard.push(() => this.writes.heard({ kind: "dnd" }, user.dndUntil));
-        }
-        break;
-      }
-      default:
-        unhandled(event);
-    }
+    handlerFor(this.durable, event)(event, s, patch, seq, {
+      inSnapshot,
+      changed,
+      heard: (tell) => heard.push(tell),
+    });
     if (isMessageEvent(event)) {
       const message = { ...envelope, event };
       Object.assign(
@@ -837,68 +709,51 @@ export class WorkspaceClient {
   }
 
   private applyEphemeral(event: EphemeralEvent): void {
-    const s = this.store.getState();
-    switch (event.type) {
-      case "friends":
-        this.store.setState({ friends: event.friends });
-        break;
-      case "blocks":
-        this.store.setState({ blocked: event.blocked });
-        break;
-      case "keywords":
-        this.store.setState({ keywords: event.keywords });
-        break;
-      case "gettingStarted":
-        this.store.setState({ gettingStartedDone: event.done });
-        break;
-      case "reports":
-        this.store.setState({ openReports: event.open });
-        break;
-      case "workspace.renamed":
-        this.store.setState({ workspaceName: event.workspaceName, workspaceRenamedBy: event.by });
-        break;
-      case "workspace.accessPolicy":
-        this.store.setState({ accessPolicy: event.accessPolicy });
-        break;
-      case "workspace.linkPreviews":
-        this.store.setState({ linkPreviews: event.enabled });
-        break;
-      case "workspace.gifs":
-        this.store.setState({ gifs: event.gifs });
+    const patch = handlerFor(this.ephemeral, event)(event, this.store.getState());
+    if (patch) this.store.setState(patch);
+  }
+
+  /**
+   * The ephemeral events that change what this client keeps itself: who
+   * the account is close to, what it can see, its reminders, reactions and
+   * typing, rather than one module's part.
+   */
+  private ownEphemeral(): EphemeralHandlers<
+    | "friends"
+    | "blocks"
+    | "keywords"
+    | "gettingStarted"
+    | "reports"
+    | "workspace.gifs"
+    | "timeout"
+    | "channel.access"
+    | "presence"
+    | "mentions"
+    | "reminder"
+    | "reminder.removed"
+    | "channel.removal"
+    | "reactions.changed"
+    | "reactions.seen"
+    | "scheduled"
+    | "typing"
+  > {
+    const set = (patch: Partial<WorkspaceState>) => this.store.setState(patch);
+    return {
+      friends: (event) => ({ friends: event.friends }),
+      blocks: (event) => ({ blocked: event.blocked }),
+      keywords: (event) => ({ keywords: event.keywords }),
+      gettingStarted: (event) => ({ gettingStartedDone: event.done }),
+      reports: (event) => ({ openReports: event.open }),
+      "workspace.gifs": (event) => {
+        set({ gifs: event.gifs });
         // /gif is listed only while GIFs are on.
         void this.commands.loadCommands();
-        break;
-      case "workspace.ai":
-        this.store.setState({ ai: event.ai });
-        break;
-      case "workspace.icon":
-        this.store.setState({ iconVersion: event.iconVersion });
-        break;
-      case "emoji.added":
-        this.settings.keepEmoji(event.emoji);
-        break;
-      case "emoji.removed":
-        this.settings.forgetEmoji(event.id, event.name);
-        break;
-      case "workspace.emojiAdding":
-        this.store.setState({ emojiAddingAdminsOnly: event.adminsOnly });
-        break;
-      case "workspace.permissions":
-        this.store.setState({ workspacePermissions: event.permissions });
-        break;
-      case "timeout":
-        this.store.setState({ timeout: event.timeout });
-        break;
-      case "userGroup.saved":
-        this.settings.keepGroup(event.group);
-        break;
-      case "userGroup.deleted":
-        this.settings.forgetGroup(event.id);
-        break;
-      case "channel.access": {
+      },
+      timeout: (event) => ({ timeout: event.timeout }),
+      "channel.access": (event, s) => {
         if (!event.channel) {
           this.removeChannel(event.channelId);
-          break;
+          return;
         }
         const memberships = { ...s.memberships };
         const repliesRead = { ...s.repliesRead };
@@ -915,7 +770,7 @@ export class WorkspaceClient {
           delete prefsWrites[event.channelId];
           this.writes.forget({ kind: "prefs", channelId: event.channelId });
         }
-        this.store.setState({
+        set({
           channels: { ...s.channels, [event.channelId]: event.channel },
           memberships,
           repliesRead,
@@ -924,170 +779,36 @@ export class WorkspaceClient {
         });
         if (event.membership)
           this.writes.heard({ kind: "prefs", channelId: event.channelId }, event.membership.prefs);
-        break;
-      }
-      case "presence":
-        this.store.setState({ presence: { ...s.presence, [event.userId]: event.presence } });
-        break;
-      case "huddle.participants": {
-        const huddles = { ...s.huddles };
-        if (event.userIds.length > 0) huddles[event.channelId] = event.userIds;
-        else delete huddles[event.channelId];
-        this.store.setState({ huddles });
-        this.calls.participantsChanged(event);
-        break;
-      }
-      case "huddle.ring": {
-        // Over once it rings nobody; the server forgets it then too.
-        const rings = { ...s.rings };
-        const before = rings[event.ring.channelId];
-        if (event.ring.ringing.length > 0) rings[event.ring.channelId] = event.ring;
-        else delete rings[event.ring.channelId];
-        const message = this.calls.ringNoticeFor(before, event.ring);
-        this.store.setState({
-          rings,
-          ...(message
-            ? { ringNotice: { channelId: event.ring.channelId, message, at: Date.now() } }
-            : {}),
-        });
-        break;
-      }
-      case "huddle.ask.refused":
-        this.calls.askRefused(event);
-        break;
-      case "huddle.notes": {
-        const huddleNotes = { ...s.huddleNotes };
-        if (event.notes) huddleNotes[event.channelId] = event.notes;
-        else delete huddleNotes[event.channelId];
-        this.store.setState({ huddleNotes });
-        this.calls.notesChanged();
-        break;
-      }
-      case "huddle.moved":
-        this.calls.moved(event);
-        break;
-      case "huddle.join.result": {
-        this.calls.joinResult(event);
-        break;
-      }
-      case "huddle.signal":
-        this.calls.signal(event);
-        break;
-      case "huddle.react":
-        this.calls.reacted(event);
-        break;
-      case "channel.read":
-        this.readMarks.channelRead(event);
-        break;
-      case "prefs":
-        // What this or another device saved; a choice still being saved from
-        // here stays on top until its own answer comes back.
-        if (!this.writes.heard({ kind: "prefs", channelId: event.channelId }, event.prefs))
-          this.store.setState({ prefs: { ...s.prefs, [event.channelId]: event.prefs } });
-        break;
-      case "saved":
-        if (!this.writes.heard({ kind: "save", messageId: event.messageId }, event.saved))
-          this.store.setState({ saved: withSaved(s.saved, event.messageId, event.saved) });
-        break;
-      case "mentions":
-        this.store.setState({ mentionCounts: event.counts });
-        break;
-      case "channel.unread":
-        this.readMarks.channelUnread(event);
-        break;
-      case "thread.follow":
-        this.readMarks.applyThreadFollow(event.state);
-        break;
-      case "reminder": {
+      },
+      presence: (event, s) => ({ presence: { ...s.presence, [event.userId]: event.presence } }),
+      mentions: (event) => ({ mentionCounts: event.counts }),
+      reminder: (event, s) => {
         const known = s.reminders[event.reminder.messageId];
-        this.store.setState({
-          reminders: { ...s.reminders, [event.reminder.messageId]: event.reminder },
-        });
+        set({ reminders: { ...s.reminders, [event.reminder.messageId]: event.reminder } });
         // Told once as it comes due; the same reminder told again is not news.
         if (event.message && event.reminder.dueAt !== null && known?.dueAt !== event.reminder.dueAt)
           this.events.emit("reminderDue", event.reminder, event.message);
-        break;
-      }
-      case "reminder.removed": {
-        if (!s.reminders[event.messageId]) break;
+      },
+      "reminder.removed": (event, s) => {
+        if (!s.reminders[event.messageId]) return;
         const { [event.messageId]: _gone, ...reminders } = s.reminders;
-        this.store.setState({ reminders });
-        break;
-      }
-      case "channel.removal":
-        this.store.setState({
-          channelRemovals: { ...s.channelRemovals, [event.removal.id]: event.removal },
-        });
-        break;
-      case "channel.removals.read":
-        this.readMarks.forgetRemovals(event.ids);
-        break;
-      case "reactions.changed":
-        this.store.setState({
-          reactionActivity: {
-            ...s.reactionActivity,
-            unseen: event.unseen,
-            revision: s.reactionActivity.revision + 1,
-          },
-        });
-        break;
-      case "reactions.seen":
-        this.reactionsSeen(event);
-        break;
-      case "notify.default":
-        if (!this.writes.heard({ kind: "notifyDefault" }, event.level))
-          this.store.setState({ notifyDefault: event.level });
-        break;
-      case "notify.schedule":
-        if (!this.writes.heard({ kind: "notifySchedule" }, event.schedule))
-          this.store.setState({ notifySchedule: event.schedule });
-        break;
-      case "notify.email":
-        if (!this.writes.heard({ kind: "notifyEmail" }, event.on))
-          this.store.setState({ notifyEmail: event.on });
-        break;
-      case "sidebar.sections":
-        // A reorder of this device's still on its way is not undone by an older word.
-        if (!this.writes.heard({ kind: "sectionOrder" }, event.sections))
-          this.store.setState({ sidebarSections: event.sections });
-        break;
-      case "poll.choices": {
-        const pollChoices = { ...s.pollChoices };
-        if (event.choices.length > 0) pollChoices[event.messageId] = event.choices;
-        else delete pollChoices[event.messageId];
-        const patch: Partial<WorkspaceState> = { pollChoices };
-        this.messageActions.settlePollPick(s, patch, event.messageId, event.choices);
-        this.store.setState(patch);
-        this.writes.heard(
-          { kind: "poll", messageId: event.messageId },
-          pollChoicesKey(event.choices),
-        );
-        break;
-      }
-      case "scheduled":
-        this.store.setState({ scheduledChanges: s.scheduledChanges + 1 });
-        break;
-      case "ephemeral.message":
-        this.commands.addEphemeral({
-          id: event.id,
-          channelId: event.channelId,
-          userId: event.userId,
-          text: event.text,
-          createdAt: event.createdAt,
-        });
-        break;
-      case "view.open": {
-        // The server says what is open now, bottom first.
-        const { stack } = event;
-        this.store.setState({ modal: stack.at(-1)!, modalsBelow: stack.slice(0, -1) });
-        break;
-      }
-      case "view.close":
-        this.modals.forgetModals(event.viewIds);
-        break;
-      case "typing":
-        if (event.userId === s.self?.id) break;
-        this.store.setState({
+        return { reminders };
+      },
+      "channel.removal": (event, s) => ({
+        channelRemovals: { ...s.channelRemovals, [event.removal.id]: event.removal },
+      }),
+      "reactions.changed": (event, s) => ({
+        reactionActivity: {
+          ...s.reactionActivity,
+          unseen: event.unseen,
+          revision: s.reactionActivity.revision + 1,
+        },
+      }),
+      "reactions.seen": (event) => this.reactionsSeen(event),
+      scheduled: (_event, s) => ({ scheduledChanges: s.scheduledChanges + 1 }),
+      typing: (event, s) => {
+        if (event.userId === s.self?.id) return;
+        return {
           typing: {
             ...s.typing,
             [event.channelId]: {
@@ -1095,11 +816,9 @@ export class WorkspaceClient {
               [event.userId]: Date.now() + TYPING_SHOWN_FOR_MS,
             },
           },
-        });
-        break;
-      default:
-        unhandled(event);
-    }
+        };
+      },
+    };
   }
 
   private sweepTyping(): void {
@@ -1115,32 +834,6 @@ export class WorkspaceClient {
     if (changed) this.store.setState({ typing });
   }
 
-  // ---------- actions ----------
-
-  /**
-   * Closes the form without answering it, going back to the one under it if
-   * there is one. The server is told so the person's other devices follow;
-   * the app is told nothing, as in Slack.
-   */
-  dismissModal(viewId = this.state.modal?.id): void {
-    this.modals.dismissModal(viewId);
-  }
-
-  dismissAllModals(): void {
-    this.modals.dismissAllModals();
-  }
-
-  /**
-   * Sends the filled-in form. Field errors come back keyed by block so the UI
-   * can put each one under the field it belongs to; the form stays open then.
-   */
-  submitModal(
-    values: Record<string, Record<string, string | string[]>>,
-    viewId = this.state.modal?.id,
-  ): Promise<ViewSubmitted | ApiError> {
-    return this.modals.submitModal(values, viewId);
-  }
-
   /** Visible history is protected while inactive caches are evicted by recency. */
   focusConversation(channelId: ID | null): void {
     this.readMarks.focusConversation(channelId);
@@ -1150,67 +843,6 @@ export class WorkspaceClient {
   focusThread(rootId: ID | null): void {
     this.readMarks.focusThread(rootId);
     this.history.focusThread(rootId);
-  }
-
-  /**
-   * Loads the newest page, or the page before what is loaded with `older`.
-   * `unreadAfter` is the seq the reader had read up to: when every message in
-   * the newest page is after it and there are older ones, the conversation
-   * opens instead on a window around the first unread, so it starts at its
-   * New line rather than with the rest of what was missed out of sight above.
-   * Settles once done; how it went is in `timelineStatus`.
-   */
-  loadTimeline(
-    channelId: ID,
-    opts: { older?: boolean; latest?: boolean; unreadAfter?: number } = {},
-  ): Promise<void> {
-    return this.history.loadTimeline(channelId, opts);
-  }
-
-  /**
-   * Marks a channel read through the newest of its history loaded here; not
-   * while its timeline is anchored away from the newest, which is not on screen.
-   */
-  readLoadedTail(channelId: ID): void {
-    this.readMarks.readLoadedTail(channelId);
-  }
-
-  /**
-   * Replaces the timeline with a window centred on `messageId`, for jumping to
-   * a search hit or a pinned message. Answers the thread the message is in
-   * (null when none), or undefined when another jump or window overtook it.
-   */
-  async jumpToMessage(channelId: ID, messageId: ID): Promise<ID | null | undefined | ApiError> {
-    return this.history.jumpToMessage(channelId, messageId);
-  }
-
-  cancelMessageJump(): void {
-    this.history.cancelMessageJump();
-  }
-
-  /**
-   * Pages forward from an anchored view back toward the newest messages.
-   * Settles once done; how it went is in `timelineStatus`.
-   */
-  loadNewer(channelId: ID): Promise<void> {
-    return this.history.loadNewer(channelId);
-  }
-
-  /**
-   * Keeps the current window visible until the live tail has loaded
-   * successfully; how it went is in `timelineStatus`.
-   */
-  jumpToLatest(channelId: ID): Promise<void> {
-    return this.history.jumpToLatest(channelId);
-  }
-
-  async loadThread(
-    threadRootId: ID,
-    channelId: ID,
-    direction: "latest" | "older" | "newer" = "latest",
-    around?: ID,
-  ): Promise<void> {
-    return this.history.loadThread(threadRootId, channelId, direction, around);
   }
 
   /**
@@ -1256,85 +888,14 @@ export class WorkspaceClient {
   }
 
   /**
-   * Adds this account's reaction, or takes it back, shown at once (see
-   * `OptimisticWrites`). Resolves with the server's refusal, or null.
-   */
-  toggleReaction(message: Message, emoji: string): Promise<ApiError | null> {
-    return this.messageActions.toggleReaction(message, emoji);
-  }
-
-  /**
-   * Votes in a poll, replacing this account's choices; none takes the vote
-   * back. Shown at once; the latest choice is the one that stands. Resolves
-   * with the server's refusal, such as for a poll closed meanwhile, or null.
-   */
-  vote(message: Message, choices: number[]): Promise<ApiError | null> {
-    return this.messageActions.vote(message, choices);
-  }
-
-  /** Its author closes a poll for good. Resolves with the server's refusal, or null. */
-  closePoll(message: Message): Promise<ApiError | null> {
-    return this.messageActions.closePoll(message);
-  }
-
-  /** Pins a message or takes its pin off, shown at once; the channel-wide event confirms it. */
-  togglePin(message: Message): Promise<ApiError | null> {
-    return this.messageActions.togglePin(message);
-  }
-
-  /**
-   * Saves a message for later or lets it go, shown at once; this account's
-   * devices get the echo. Pass `save` to repeat an earlier intent, so trying a
-   * refused save again saves even if the state has changed elsewhere since,
-   * rather than flipping.
-   */
-  toggleSaved(messageId: ID, save = !this.state.saved[messageId]): Promise<ApiError | null> {
-    return this.messageActions.toggleSaved(messageId, save);
-  }
-
-  /** Follows a thread or stops, shown at once; other devices get the echo. */
-  setThreadFollow(rootId: ID, following: boolean): Promise<ApiError | null> {
-    return this.readMarks.setThreadFollow(rootId, following);
-  }
-
-  /**
-   * Mutes a thread or lifts its mute, shown at once. Muting unfollows it, and
-   * lifting a mute leaves it unfollowed; neither reads it.
-   */
-  setThreadMute(rootId: ID, muted: boolean): Promise<ApiError | null> {
-    return this.readMarks.setThreadMute(rootId, muted);
-  }
-
-  /**
-   * Sets a reminder about a message, or moves the one there, once the server
-   * has it. Resolves with its refusal, such as for a time already past, or null.
-   */
-  setReminder(messageId: ID, at: number): Promise<ApiError | null> {
-    return this.messageActions.setReminder(messageId, at);
-  }
-
-  /** Removes a reminder, done or cancelled. One already gone counts as removed. */
-  async cancelReminder(messageId: ID): Promise<ApiError | null> {
-    return this.messageActions.cancelReminder(messageId);
-  }
-
-  /**
-   * Reads notes that someone removed this account from channels, which clears
-   * them from Activity at once and from this account's other devices once the
-   * server has it. If it could not be told, the notes are back, and this
-   * resolves with why.
-   */
-  async readChannelRemovals(ids: ID[]): Promise<ApiError | null> {
-    return this.readMarks.readChannelRemovals(ids);
-  }
-
-  /**
    * Marks the reactions to this account's messages seen up to `upTo`, or up
    * to now, on every device of theirs (K13). Resolves with why it could not.
    */
   async seeReactions(upTo?: number): Promise<ApiError | null> {
     try {
-      this.reactionsSeen(await this.api.seeReactions(upTo));
+      this.reactionsSeen(
+        await this.api.call(endpoints.seeReactions, { body: upTo === undefined ? {} : { upTo } }),
+      );
       return null;
     } catch (error) {
       return failureOf(error);
@@ -1348,162 +909,6 @@ export class WorkspaceClient {
         ? {}
         : { reactionActivity: { ...s.reactionActivity, seenAt, unseen } },
     );
-  }
-
-  /**
-   * Marks a thread read up to its loaded tail. This is the only cursor that
-   * reading a thread moves: the channel's stays put, so unseen channel
-   * messages and mentions stay unread. A thread you do not follow keeps its
-   * cursor too, without following it. `through`, a reply named from outside
-   * the thread such as in Activity, reads it up to that reply instead, loaded
-   * or not. A read waits for no follow or mute: it moves only the cursor.
-   */
-  markThreadRead(
-    rootId: ID,
-    opts: { explicit?: boolean; through?: Pick<Message, "channelId" | "seq"> } = {},
-  ): void {
-    this.readMarks.markThreadRead(rootId, opts);
-  }
-
-  /**
-   * Renames the workspace, for its owner and admins, and shows the name the
-   * server kept as soon as it answers, rather than when its event arrives.
-   */
-  renameWorkspace(name: string): Promise<string | ApiError> {
-    return this.settings.renameWorkspace(name);
-  }
-
-  /**
-   * Changes who may join, for its owner and admins, and shows what the server
-   * kept as soon as it answers. Leaving guests allowed signs every guest out.
-   */
-  setAccessPolicy(policy: AccessPolicy): Promise<ApiError | null> {
-    return this.settings.setAccessPolicy(policy);
-  }
-
-  /** Turns link previews on or off, for its owner and admins, and shows the answer at once. */
-  setLinkPreviews(enabled: boolean): Promise<ApiError | null> {
-    return this.settings.setLinkPreviews(enabled);
-  }
-
-  /**
-   * Takes a preview off one of this account's messages. It goes from view at
-   * once; the server's `message.updated` says the same, and a refusal puts it
-   * back and resolves with why.
-   */
-  removeLinkPreview(message: Message, previewId: ID): Promise<ApiError | null> {
-    return this.messageActions.removeLinkPreview(message, previewId);
-  }
-
-  /**
-   * Sets the workspace's icon, for its owner and admins, and shows the new
-   * one as soon as the server keeps it, rather than when its event arrives.
-   */
-  setWorkspaceIcon(image: Blob): Promise<ApiError | null> {
-    return this.settings.setWorkspaceIcon(image);
-  }
-
-  /**
-   * Adds a section to this account's sidebar, last, and gives it once the
-   * server has it; the refusal instead, such as at the limit (E8).
-   */
-  createSidebarSection(name: string): Promise<SidebarSection | ApiError> {
-    return this.preferences.createSidebarSection(name);
-  }
-
-  renameSidebarSection(id: ID, name: string): Promise<ApiError | null> {
-    return this.preferences.renameSidebarSection(id, name);
-  }
-
-  /** Deletes one of this account's sections; its conversations go back where they would be. */
-  deleteSidebarSection(id: ID): Promise<ApiError | null> {
-    return this.preferences.deleteSidebarSection(id);
-  }
-
-  /**
-   * Puts this account's sections in a new order, shown at once. A refusal,
-   * such as a section added on another device meanwhile, shows the list the
-   * server last told this one.
-   */
-  orderSidebarSections(ids: ID[]): Promise<ApiError | null> {
-    return this.preferences.orderSidebarSections(ids);
-  }
-
-  /**
-   * Adds a custom emoji under `name` (J12): a PNG, GIF or WebP picture,
-   * shown here as soon as the server keeps it. Gives the emoji, or the
-   * refusal, such as a name already taken.
-   */
-  addCustomEmoji(name: string, image: Blob): Promise<CustomEmoji | ApiError> {
-    return this.settings.addCustomEmoji(name, image);
-  }
-
-  /** Removes a custom emoji, for whoever added it and for admins, at once here too. */
-  removeCustomEmoji(emoji: CustomEmoji): Promise<ApiError | null> {
-    return this.settings.removeCustomEmoji(emoji);
-  }
-
-  /** Keeps what is named to the owner and admins, or opens it to everyone (K23). */
-  setWorkspacePermissions(patch: Partial<WorkspacePermissions>): Promise<ApiError | null> {
-    return this.settings.setWorkspacePermissions(patch);
-  }
-
-  /** Keeps adding custom emoji to the owner and admins, or opens it to every member. */
-  setEmojiAdding(adminsOnly: boolean): Promise<ApiError | null> {
-    return this.settings.setEmojiAdding(adminsOnly);
-  }
-
-  /**
-   * Makes a user group (J13), for admins: a handle no person or group has, a
-   * name and its people. Gives the group, or the refusal.
-   */
-  createUserGroup(body: CreateUserGroupBody): Promise<UserGroup | ApiError> {
-    return this.settings.createUserGroup(body);
-  }
-
-  /** Renames a user group, or replaces who is in it, at once here too. */
-  updateUserGroup(id: ID, body: UpdateUserGroupBody): Promise<UserGroup | ApiError> {
-    return this.settings.updateUserGroup(id, body);
-  }
-
-  deleteUserGroup(id: ID): Promise<ApiError | null> {
-    return this.settings.deleteUserGroup(id);
-  }
-
-  /** Removes the workspace's icon, for its owner and admins, at once here too. */
-  removeWorkspaceIcon(): Promise<ApiError | null> {
-    return this.settings.removeWorkspaceIcon();
-  }
-
-  /**
-   * Shows a notification choice for one channel at once, then saves it. If
-   * the server refuses, the channel shows what the server has, and the
-   * choice is kept in `prefsWrites` to try again, unless a later choice has
-   * already replaced it: an earlier request failing never undoes a later one.
-   */
-  setChannelPrefs(channelId: ID, patch: Partial<ChannelPrefs>): Promise<ApiError | null> {
-    return this.preferences.setChannelPrefs(channelId, patch);
-  }
-
-  /** Tries again to save the notification choice for a channel that failed. */
-  retryChannelPrefs(channelId: ID): void {
-    this.preferences.retryChannelPrefs(channelId);
-  }
-
-  /** Snooze notifications for `minutes`, or pass null to clear Do Not Disturb. */
-  snoozeNotifications(minutes: number | null): Promise<ApiError | null> {
-    return this.preferences.snoozeNotifications(minutes);
-  }
-
-  /**
-   * Pause notifications until an epoch ms time; null resumes them now. The
-   * server ends with the latest snooze chosen here, whatever order the
-   * requests reach it in; if that one is refused, only the snooze goes back,
-   * to what the server last said, and the rest of the profile is left as it
-   * now is.
-   */
-  snoozeNotificationsUntil(dndUntil: number | null): Promise<ApiError | null> {
-    return this.preferences.snoozeNotificationsUntil(dndUntil);
   }
 
   // ---------- huddles ----------
@@ -1690,43 +1095,6 @@ export class WorkspaceClient {
     });
   }
 
-  /**
-   * `explicit` marks someone actually asking for this, rather than the visible
-   * timeline acknowledging itself. Only the former overrides a deliberate
-   * unread, so looking at a conversation cannot undo one but choosing to read
-   * it can.
-   */
-  markRead(
-    channelId: ID,
-    seq = this.state.channelLastSeq[channelId] ?? 0,
-    opts: { explicit?: boolean } = {},
-  ): void {
-    this.readMarks.markRead(channelId, seq, opts);
-  }
-
-  /**
-   * Leaves a message and everything after it unread. Any acknowledgement
-   * already on its way is abandoned first, so it cannot land afterwards and
-   * undo this.
-   */
-  markUnread(channelId: ID, seq: number): void {
-    this.readMarks.markUnread(channelId, seq);
-  }
-
-  /** The same for one thread, which also follows it. */
-  markThreadUnread(rootId: ID, seq: number): void {
-    this.readMarks.markThreadUnread(rootId, seq);
-  }
-
-  /** Forgets that private replies were let go here, once the notice is dismissed. */
-  dismissDroppedEphemerals(channelId: ID): void {
-    this.commands.dismissDroppedEphemerals(channelId);
-  }
-
-  dismissEphemeral(channelId: ID, id: ID): void {
-    this.commands.dismissEphemeral(channelId, id);
-  }
-
   /** Whether this device has gone idle, as it last told the server (E9). */
   private idle = false;
 
@@ -1777,39 +1145,18 @@ export class WorkspaceClient {
     return doneOf(() => this.api.setGettingStarted(done));
   }
 
-  /**
-   * What conversations notify about unless one was set on its own (v53),
-   * shown at once; put back when the server refused, resolving with why.
-   */
-  setNotifyDefault(level: NotifyLevel): Promise<ApiError | null> {
-    return this.preferences.setNotifyDefault(level);
-  }
-
-  /**
-   * The hours this account allows notifications (K12), or null for always,
-   * shown at once; put back when the server refused, resolving with why.
-   */
-  /** Whether this account is mailed about direct messages and mentions it missed. */
-  setNotifyEmail(on: boolean): Promise<ApiError | null> {
-    return this.preferences.setNotifyEmail(on);
-  }
-
-  setNotifySchedule(schedule: NotifySchedule | null): Promise<ApiError | null> {
-    return this.preferences.setNotifySchedule(schedule);
-  }
-
   private changeSelf(request: () => Promise<{ user: User }>): Promise<ApiError | null> {
     return doneOf(async () => this.keepUser((await request()).user));
   }
 
   /** Away by hand, until set back (E9). */
   setAway(away: boolean): Promise<ApiError | null> {
-    return this.changeSelf(() => this.api.updateMe({ away }));
+    return this.changeSelf(() => this.api.call(endpoints.updateMe, { body: { away } }));
   }
 
   /** A time zone for this account, such as one chosen in settings; null forgets it (E9). */
   setTimeZone(timeZone: string | null): Promise<ApiError | null> {
-    return this.changeSelf(() => this.api.updateMe({ timeZone }));
+    return this.changeSelf(() => this.api.call(endpoints.updateMe, { body: { timeZone } }));
   }
 
   /** Keeps a new profile picture for this account, made small first (E9). */
@@ -1844,7 +1191,7 @@ export class WorkspaceClient {
 
   /** Changes this account's name or status; resolves with the server's refusal, or null. */
   updateProfile(body: UpdateMeBody): Promise<ApiError | null> {
-    return this.changeSelf(() => this.api.updateMe(body));
+    return this.changeSelf(() => this.api.call(endpoints.updateMe, { body }));
   }
 
   /** This account's phone number, and whether its title comes from the identity provider (K27). */
@@ -1914,21 +1261,37 @@ export class WorkspaceClient {
 
   /** One message, for the card under a link to it; a 404 when it is gone or not readable. */
   getMessage(channelId: ID, messageId: ID, signal?: AbortSignal) {
-    return answerOf(async () => (await this.api.getMessage(channelId, messageId, signal)).message);
+    return answerOf(
+      async () =>
+        (
+          await this.api.call(
+            endpoints.getMessage,
+            { params: { id: channelId, messageId } },
+            { signal },
+          )
+        ).message,
+    );
   }
 
   /** Refused as `message_changed` if the words are no longer `expectedText`. */
   editMessage(messageId: ID, text: string, expectedText: string) {
-    return doneOf(() => this.api.editMessage(messageId, text, expectedText));
+    return doneOf(() =>
+      this.api.call(endpoints.editMessage, {
+        params: { id: messageId },
+        body: { text, expectedText },
+      }),
+    );
   }
 
   deleteMessage(messageId: ID) {
-    return doneOf(() => this.api.deleteMessage(messageId));
+    return doneOf(() => this.api.call(endpoints.deleteMessage, { params: { id: messageId } }));
   }
 
   /** Presses a button an app put on a message. */
   runMessageAction(messageId: ID, actionId: string) {
-    return answerOf(() => this.api.runMessageAction(messageId, actionId));
+    return answerOf(() =>
+      this.api.call(endpoints.runMessageAction, { params: { id: messageId }, body: { actionId } }),
+    );
   }
 
   /** Reports a message to the workspace's admins (E12), with why and anything to add. */
@@ -1942,11 +1305,13 @@ export class WorkspaceClient {
   }
 
   reminders(signal?: AbortSignal) {
-    return answerOf(async () => (await this.api.listReminders(signal)).reminders);
+    return answerOf(
+      async () => (await this.api.call(endpoints.listReminders, {}, { signal })).reminders,
+    );
   }
 
   latestDirectMessages(signal?: AbortSignal) {
-    return answerOf(() => this.api.latestDirectMessages(signal));
+    return answerOf(() => this.api.call(endpoints.latestDirectMessages, {}, { signal }));
   }
 
   /** Every channel this account can see, with how many active people each room holds. */
@@ -2015,14 +1380,6 @@ export class WorkspaceClient {
       return channel;
     });
   }
-}
-
-/**
- * `repliesRead` after joining a channel at `seq`: its replies until then are
- * not this account's to catch up on, as the server counts them on joining.
- */
-function joined(repliesRead: Record<ID, number>, channelId: ID, seq: number) {
-  return { ...repliesRead, [channelId]: seq };
 }
 
 /**

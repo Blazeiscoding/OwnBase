@@ -126,7 +126,7 @@ export function ThreadPanel({
       return;
     // Replies are read in their thread. The channel's own cursor stays where
     // its timeline left it, so a thread cannot acknowledge channel messages.
-    client.markThreadRead(rootId);
+    client.readMarks.markThreadRead(rootId);
   }, [contextKey, readActive, pageLoaded, pageLoading, pageHasMoreNewer, client, rootId]);
 
   useEffect(() => {
@@ -152,7 +152,7 @@ export function ThreadPanel({
         anchor.current = { id: visible.dataset.reply!, top: visible.getBoundingClientRect().top };
       follow.current = false;
     }
-    void client.loadThread(rootId, channelId, direction);
+    void client.history.loadThread(rootId, channelId, direction);
   }
 
   /**
@@ -188,7 +188,7 @@ export function ThreadPanel({
     readContext.current = contextKey;
     targetPositioned.current = false;
     anchor.current = null;
-    void client.loadThread(rootId, channelId, "latest", targetId ?? position?.messageId);
+    void client.history.loadThread(rootId, channelId, "latest", targetId ?? position?.messageId);
     return () => client.focusThread(null);
   }, [client, rootId, channelId, targetId, contextKey]);
 
@@ -253,7 +253,7 @@ export function ThreadPanel({
             >
               <button
                 onClick={() =>
-                  void client.setThreadFollow(rootId, !follows).then((error) => {
+                  void client.readMarks.setThreadFollow(rootId, !follows).then((error) => {
                     if (error)
                       toast({
                         message: failureText(
@@ -286,7 +286,7 @@ export function ThreadPanel({
             >
               <button
                 onClick={() =>
-                  void client.setThreadMute(rootId, !muted).then((error) => {
+                  void client.readMarks.setThreadMute(rootId, !muted).then((error) => {
                     if (error)
                       toast({
                         message: failureText(

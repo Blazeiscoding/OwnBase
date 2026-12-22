@@ -2,9 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, User } from "@ownbase/protocol";
 import { Sidebar } from "../src/components/Sidebar.js";
 import { renderPart } from "./workspaceParts.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Discord's two buttons at the end of a channel's row: invite, and the
@@ -138,11 +140,13 @@ describe("closing a direct conversation", () => {
 
   it("takes it out of the sidebar until someone writes, with Undo", async () => {
     const { client, user } = sidebar(person("member"));
-    const save = vi.spyOn(client, "setChannelPrefs");
+    const save = vi.spyOn(client.preferences, "setChannelPrefs");
     // The workspace takes each change as sent.
-    vi.spyOn(client.api, "setChannelPrefs").mockImplementation(async (id, patch) => ({
-      prefs: { ...client.state.prefs[id]!, ...patch } as never,
-    }));
+    spyOnEndpoint(client.api, endpoints.setChannelPrefs).mockImplementation(
+      async ({ params: { id }, body: patch }) => ({
+        prefs: { ...client.state.prefs[id]!, ...patch } as never,
+      }),
+    );
     act(() => client.store.setState({ prefs: { C_DM: prefs(null) }, channelLastSeq: { C_DM: 9 } }));
     await user.click(screen.getByRole("button", { name: "More options for Maya" }));
     await user.click(screen.getByRole("menuitem", { name: "Close conversation" }));

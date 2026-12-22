@@ -355,7 +355,7 @@ function useConversationFallback(restore: boolean) {
     const hidden = client.state.prefs[channelId]?.hiddenSeq;
     // A refusal shows beside the channel with a retry (prefsWrites).
     if (hidden !== null && hidden !== undefined)
-      void client.setChannelPrefs(channelId, { hiddenSeq: null });
+      void client.preferences.setChannelPrefs(channelId, { hiddenSeq: null });
   }, [channelId, client]);
 
   useEffect(() => {

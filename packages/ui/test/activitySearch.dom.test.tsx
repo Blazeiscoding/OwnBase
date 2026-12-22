@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, Message, User } from "@ownbase/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { ActivityPanel } from "../src/components/ActivityPanel.js";
@@ -13,6 +14,7 @@ import { workspaceStorageKey } from "@ownbase/client-core";
 import { accessibilityProblems } from "./accessibility.js";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import type { Platform } from "../src/platform.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Activity and search over the network: a first load, a failure and Retry,
@@ -92,9 +94,9 @@ describe("the Activity panel", () => {
     ) => Promise<{ messages: Message[]; nextCursor: string | null }>,
   ) {
     const { client, platform } = workspace();
-    const spy = vi
-      .spyOn(client.api, "activity")
-      .mockImplementation((mode, opts) => activity(mode, opts ?? {}));
+    const spy = spyOnEndpoint(client.api, endpoints.activity).mockImplementation(({ query }) =>
+      activity(query.mode!, query),
+    );
     render(
       <PlatformContext.Provider value={platform}>
         <ClientContext.Provider value={client}>
@@ -118,8 +120,8 @@ describe("the Activity panel", () => {
     act(() => client.store.setState({ mentionCounts: { [design.id]: 1 } }));
     expect(await within(panel).findByText("Please review this")).toBeVisible();
     expect(spy).toHaveBeenLastCalledWith(
-      "mentions",
-      expect.objectContaining({ cursor: undefined }),
+      { query: { mode: "mentions", cursor: undefined } },
+      expect.anything(),
     );
 
     // A new durable event without a mention refresh does not fetch this list.
@@ -159,7 +161,10 @@ describe("the Activity panel", () => {
     const { client, platform } = workspace();
     // The channel is read past the reply; replies before seq 2 count as read.
     client.store.setState({ memberships: { [design.id]: 9 }, repliesRead: { [design.id]: 2 } });
-    vi.spyOn(client.api, "activity").mockResolvedValue({ messages: [reply], nextCursor: null });
+    spyOnEndpoint(client.api, endpoints.activity).mockResolvedValue({
+      messages: [reply],
+      nextCursor: null,
+    });
     render(
       <PlatformContext.Provider value={platform}>
         <ClientContext.Provider value={client}>
@@ -200,7 +205,10 @@ describe("the Activity panel", () => {
     await user.keyboard("{Enter}");
     expect(await within(panel).findByText("Older")).toBeVisible();
     expect(within(panel).getByText("Newer")).toBeVisible();
-    expect(spy).toHaveBeenLastCalledWith("unread", expect.objectContaining({ cursor: "M5" }));
+    expect(spy).toHaveBeenLastCalledWith(
+      { query: { mode: "unread", cursor: "M5" } },
+      expect.anything(),
+    );
     // The end of the list: the button goes, and focus stays in the panel.
     expect(within(panel).queryByRole("button", { name: "Show more" })).toBeNull();
     expect(panel.contains(document.activeElement)).toBe(true);

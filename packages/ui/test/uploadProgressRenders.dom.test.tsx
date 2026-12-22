@@ -115,9 +115,9 @@ describe("an upload in progress", () => {
         threads: { [root.id]: [message(41, root.id)] },
       }),
     });
-    vi.spyOn(client, "loadTimeline").mockResolvedValue(undefined);
-    vi.spyOn(client, "loadThread").mockResolvedValue(undefined);
-    vi.spyOn(client, "markRead").mockImplementation(() => {});
+    vi.spyOn(client.history, "loadTimeline").mockResolvedValue(undefined);
+    vi.spyOn(client.history, "loadThread").mockResolvedValue(undefined);
+    vi.spyOn(client.readMarks, "markRead").mockImplementation(() => {});
     const reporters: ((fraction: number) => void)[] = [];
     vi.spyOn(client.api, "uploadFile").mockImplementation((_channel, _file, _name, opts) => {
       reporters.push(opts?.onProgress ?? (() => {}));

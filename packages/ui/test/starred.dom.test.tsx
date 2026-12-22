@@ -2,12 +2,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, ChannelPrefs, User } from "@ownbase/protocol";
 import { ClientContext } from "../src/context.js";
 import { Sidebar } from "../src/components/Sidebar.js";
 import { ConversationMenu } from "../src/components/ConversationHeader.js";
 import { AppNotices, renderPart } from "./workspaceParts.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Starred conversations (UX-20): a star kept per account by the server, a
@@ -84,13 +86,15 @@ function workspace(options: { prefs?: Record<string, ChannelPrefs> } = {}) {
     workspaceName: "Rocket Team",
   });
   const refuse = { next: false };
-  const sent = vi.spyOn(client.api, "setChannelPrefs").mockImplementation(async (id, body) => {
-    if (refuse.next) {
-      refuse.next = false;
-      throw new Error("offline");
-    }
-    return { prefs: { ...plain, ...client.state.prefs[id], ...body } as ChannelPrefs };
-  });
+  const sent = spyOnEndpoint(client.api, endpoints.setChannelPrefs).mockImplementation(
+    async ({ params: { id }, body }) => {
+      if (refuse.next) {
+        refuse.next = false;
+        throw new Error("offline");
+      }
+      return { prefs: { ...plain, ...client.state.prefs[id], ...body } as ChannelPrefs };
+    },
+  );
   return { client, sent, refuse, user: userEvent.setup() };
 }
 
@@ -140,7 +144,7 @@ describe("starring from a row's More menu", () => {
     expect(await accessibilityProblems(menu)).toEqual([]);
     await user.click(within(menu).getByRole("menuitem", { name: "Star channel" }));
 
-    expect(sent).toHaveBeenLastCalledWith(design.id, { starred: true });
+    expect(sent).toHaveBeenLastCalledWith({ params: { id: design.id }, body: { starred: true } });
     expect(section("Starred")).toEqual(["design"]);
     expect(section("Channels")).toEqual(["general", "zeta"]);
     // It sits above Channels.
@@ -158,7 +162,7 @@ describe("starring from a row's More menu", () => {
 
     const again = await rowMenu(user, "design");
     await user.click(within(again).getByRole("menuitem", { name: "Unstar channel" }));
-    expect(sent).toHaveBeenLastCalledWith(design.id, { starred: false });
+    expect(sent).toHaveBeenLastCalledWith({ params: { id: design.id }, body: { starred: false } });
     // With nothing starred, the section goes.
     expect(section("Starred")).toBeNull();
     expect(section("Channels")).toEqual(["design", "general", "zeta"]);
@@ -273,9 +277,9 @@ describe("the conversation's ⋯ menu", () => {
       "Channel details",
     ]);
     await user.click(screen.getByRole("menuitem", { name: "Star channel" }));
-    expect(sent).toHaveBeenLastCalledWith(design.id, { starred: true });
+    expect(sent).toHaveBeenLastCalledWith({ params: { id: design.id }, body: { starred: true } });
     await user.click(screen.getByRole("button", { name: "Conversation options" }));
     await user.click(screen.getByRole("menuitem", { name: "Unstar channel" }));
-    expect(sent).toHaveBeenLastCalledWith(design.id, { starred: false });
+    expect(sent).toHaveBeenLastCalledWith({ params: { id: design.id }, body: { starred: false } });
   });
 });

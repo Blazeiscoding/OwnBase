@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { render } from "./render.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { endpoints } from "@ownbase/protocol";
 import { WorkspaceClient } from "@ownbase/client-core";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import { Composer } from "../src/components/Composer.js";
@@ -8,6 +9,7 @@ import { DraftPersistence } from "../src/components/DraftPersistence.js";
 import { webPlatform, type Platform } from "../src/platform.js";
 import { readWorkspaceStorage, workspaceStorageKey } from "@ownbase/client-core";
 import { sharedDevice } from "./sharedDevice.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Local work is kept through a storage step every window shares (F01):
@@ -121,7 +123,9 @@ describe("a send's words before the device keeps it (GL-02)", () => {
     const device = sharedDevice();
     const platform = device.window();
     const client = signedIn();
-    vi.spyOn(client.api, "sendMessage").mockImplementation(() => new Promise(() => {}));
+    spyOnEndpoint(client.api, endpoints.sendMessage).mockImplementation(
+      () => new Promise(() => {}),
+    );
     let resume!: () => void;
     const until = new Promise<void>((resolve) => (resume = resolve));
     releases.push(resume);
@@ -164,7 +168,9 @@ describe("a send's words before the device keeps it (GL-02)", () => {
     const device = sharedDevice();
     const platform = device.window();
     const client = signedIn();
-    vi.spyOn(client.api, "sendMessage").mockImplementation(() => new Promise(() => {}));
+    spyOnEndpoint(client.api, endpoints.sendMessage).mockImplementation(
+      () => new Promise(() => {}),
+    );
     const box = mount(platform, client);
     await waitFor(() => expect(device.values.has("outbox:http://127.0.0.1:9:U1")).toBe(true));
 
@@ -184,7 +190,9 @@ describe("a send's words before the device keeps it (GL-02)", () => {
     const device = sharedDevice();
     const platform = device.window();
     const client = signedIn();
-    vi.spyOn(client.api, "sendMessage").mockImplementation(() => new Promise(() => {}));
+    spyOnEndpoint(client.api, endpoints.sendMessage).mockImplementation(
+      () => new Promise(() => {}),
+    );
     const merge = platform.storage.mergeOutbox!;
     platform.storage.mergeOutbox = async (...args) => {
       if (args[1].put.length) throw new Error("quota exceeded");
@@ -205,7 +213,9 @@ describe("a send's words before the device keeps it (GL-02)", () => {
     const device = sharedDevice();
     const platform = device.window();
     const client = signedIn();
-    vi.spyOn(client.api, "sendMessage").mockImplementation(() => new Promise(() => {}));
+    spyOnEndpoint(client.api, endpoints.sendMessage).mockImplementation(
+      () => new Promise(() => {}),
+    );
     const box = mount(platform, client);
     await waitFor(() => expect(device.values.has("outbox:http://127.0.0.1:9:U1")).toBe(true));
     platform.storage.mergeOutbox = async () => {
