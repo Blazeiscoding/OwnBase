@@ -6,14 +6,21 @@ import { defineConfig } from "@playwright/test";
 process.env.OWNBASE_PASSWORD_COST ??= "ln=4,r=8,p=1";
 
 export default defineConfig({
-  testDir: "./tests/e2e",
+  // The scenarios, one file per area; their helpers are in tests/e2e/support.
+  testDir: "./tests/e2e/web",
   // What the tests launch must be built from the checkout (IMP-08).
   globalSetup: "./tests/e2e/fresh-web.setup.ts",
   outputDir: "test-results/web",
-  testMatch: "web.spec.ts",
   // Every scenario starts a workspace of its own (REV-08), so they can run in
-  // any order. That lets CI split the one file into shards that run side by
-  // side (`--shard`); Playwright otherwise splits by file.
+  // any order. That lets CI split them into shards that run side by side
+  // (`--shard`) by scenario rather than by file.
+  //
+  // CI runs the Chromium scenarios in three shards (ten, nine and nine),
+  // taken in order: the files by name, then each file's scenarios as written.
+  // The order spreads the slow ones so the shards take about the same time:
+  // the calls and drafts fill most of the first, the capped timeline (about
+  // 30 s) sits in the second, sign-in fills the last. Adding or removing a
+  // scenario shifts the boundaries; the CI log prints each scenario's time.
   fullyParallel: true,
   workers: 1,
   // On CI a stray `test.only` fails the run instead of quietly skipping the
