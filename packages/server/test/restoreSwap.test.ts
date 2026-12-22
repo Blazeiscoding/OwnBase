@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { existsSync, mkdtempSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, renameSync, rmSync } from "node:fs";
 import * as fsPromises from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { backupWorkspace, restoreWorkspace } from "../src/backups/backup.js";
 import { WorkspaceInUseError } from "../src/core/ownership.js";
 import { listAccounts } from "../src/recover.js";
 import { createWorkspaceServer } from "../src/server.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * A restore lets go of the folder's own lock to move the old folder aside and
@@ -72,12 +72,7 @@ async function register(port: number, handle: string) {
 /** What a start on the workspace came to. A server that does start is stopped again. */
 async function tryStart(): Promise<unknown> {
   try {
-    const server = await createWorkspaceServer({
-      dataDir,
-      host: "127.0.0.1",
-      port: 0,
-      mdns: false,
-    });
+    const { server } = await startServer({ dataDir, rateLimits: {} });
     await server.stop();
     return "started";
   } catch (error) {
@@ -95,21 +90,21 @@ const leftovers = () =>
 // The backup holds one account. The workspace gains a second afterwards, so
 // the two can be told apart wherever they end up.
 beforeEach(async () => {
-  root = mkdtempSync(join(tmpdir(), "ownbase-restore-swap-"));
+  root = tempDir("restore-swap");
   dataDir = join(root, "workspace");
   backupDir = join(root, "backup");
-  const first = await createWorkspaceServer({ dataDir, host: "127.0.0.1", port: 0, mdns: false });
+  const { server: first } = await startServer({ dataDir, rateLimits: {} });
   await register(first.port, "owner");
   await first.stop();
   await backupWorkspace({ dataDir, out: backupDir });
-  const second = await createWorkspaceServer({ dataDir, host: "127.0.0.1", port: 0, mdns: false });
+  const { server: second } = await startServer({ dataDir, rateLimits: {} });
   await register(second.port, "later");
   await second.stop();
 });
 
 afterEach(() => {
   for (const name of Object.keys(during) as (keyof typeof during)[]) during[name] = null;
-  rmSync(root, { recursive: true, force: true });
+  removeDir(root);
 });
 
 describe("a restore swapping folders", () => {

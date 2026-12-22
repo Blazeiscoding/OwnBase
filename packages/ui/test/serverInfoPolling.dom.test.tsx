@@ -4,6 +4,8 @@ import { WorkspaceClient } from "@ownbase/client-core";
 import { ClientContext } from "../src/context.js";
 import { ShareableServerProvider } from "../src/components/ShareableServer.js";
 import { webPlatform } from "../src/platform.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /** The address links carry is read again now and then, but not for a page nobody sees. */
 let visibility: DocumentVisibilityState = "visible";
@@ -15,7 +17,9 @@ Object.defineProperty(document, "visibilityState", {
 function workspace() {
   const client = new WorkspaceClient("https://chat.example.test", "test-token-not-a-credential");
   client.store.setState({ status: "online" });
-  const asked = vi.spyOn(client.api, "serverInfo").mockResolvedValue({ publicUrl: null } as never);
+  const asked = spyOnEndpoint(client.api, endpoints.serverInfo).mockResolvedValue({
+    publicUrl: null,
+  } as never);
   render(
     <ClientContext.Provider value={client}>
       <ShareableServerProvider platform={webPlatform()}>

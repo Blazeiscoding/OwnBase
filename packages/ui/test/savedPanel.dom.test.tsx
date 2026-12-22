@@ -7,6 +7,8 @@ import { ClientContext } from "../src/context.js";
 import { SavedPanel } from "../src/components/MessageListPanel.js";
 import { ToastProvider } from "../src/components/Toast.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * A saved message can be taken out of Saved from the Saved panel itself,
@@ -71,7 +73,7 @@ function setup() {
     saved: { M1: true, M2: true },
   });
   const onServer = new Set(["M1", "M2"]);
-  vi.spyOn(client.api, "listSaved").mockImplementation(async () => ({
+  spyOnEndpoint(client.api, endpoints.listSaved).mockImplementation(async () => ({
     messages: [first, second].filter((m) => onServer.has(m.id)),
     nextCursor: null,
   }));

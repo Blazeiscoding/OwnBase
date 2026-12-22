@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import { codeFor, stepAt } from "../src/twoStep.js";
 import { APP_SCOPES } from "@ownbase/protocol";
+import * as harness from "./harness.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Two-step sign-in (E11): set up with the password and a first code, asked
@@ -24,38 +23,19 @@ let now = Date.UTC(2026, 9, 23, 12, 0, 5);
 async function start(
   rateLimits: false | Record<string, { burst: number; perMinute: number }> = false,
 ) {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
     rateLimits,
-    logger: false,
     workspaceName: "Rocket Team",
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
 async function call(path: string, token: string | null, body?: unknown, method = "POST") {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, data: (await response.json()) as any };
+  const { status, body: data } = await harness.request(base, path, { body, method, token });
+  return { status, data };
 }
 
-async function register(handle: string) {
-  const made = await call("/api/auth/register", null, {
-    handle,
-    displayName: handle,
-    password: "password123",
-  });
-  return { token: made.data.token as string, id: made.data.user.id as string };
-}
+const register = (handle: string) => harness.register(base, handle);
 
 /** Turns two-step sign-in on for an account; its key and recovery codes. */
 async function setUp(token: string) {
@@ -82,7 +62,7 @@ const later = (steps: number) => {
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now });
-  dataDir = mkdtempSync(join(tmpdir(), "ownbase-two-step-"));
+  dataDir = tempDir("two-step");
   await start();
   owner = await register("owner");
   member = await register("maya");
@@ -92,7 +72,7 @@ afterEach(async () => {
   await server?.stop();
   server = undefined;
   vi.useRealTimers();
-  rmSync(dataDir, { recursive: true, force: true });
+  removeDir(dataDir);
 });
 
 describe("setting two-step sign-in up", () => {

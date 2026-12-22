@@ -5,6 +5,8 @@ import { Api } from "@ownbase/client-core";
 import type { ServerInfo } from "@ownbase/protocol";
 import { JoinScreen } from "../src/screens/JoinScreen.js";
 import type { Platform, SavedServer } from "../src/platform.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * In a browser, the workspace that served the page is offered as "This
@@ -40,7 +42,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("the workspace serving this page", () => {
   it("is listed once, under Your workspaces, when this browser is signed in there", async () => {
-    vi.spyOn(Api.prototype, "serverInfo").mockResolvedValue(info);
+    spyOnEndpoint(Api.prototype, endpoints.serverInfo).mockResolvedValue(info);
     render(
       <JoinScreen
         platform={platform}

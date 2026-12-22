@@ -9,6 +9,8 @@ import { WorkspaceScreen } from "../src/screens/WorkspaceScreen.js";
 import { writeRoute } from "../src/lib/route.js";
 import type { Platform } from "../src/platform.js";
 import { AppNotices } from "./workspaceParts.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Between a phone and a laptop a side panel covers the conversation, and on a
@@ -75,7 +77,10 @@ function workspace(width: number) {
   });
   writeRoute(client.baseUrl, { channelId: general.id, threadRootId: null }, "replace");
   vi.spyOn(client, "loadTimeline").mockResolvedValue();
-  vi.spyOn(client.api, "listSaved").mockResolvedValue({ messages: [], nextCursor: null });
+  spyOnEndpoint(client.api, endpoints.listSaved).mockResolvedValue({
+    messages: [],
+    nextCursor: null,
+  });
   const platform: Platform = {
     kind: "web",
     storage: { get: async () => null, set: async () => {} },

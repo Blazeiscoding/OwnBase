@@ -10,6 +10,8 @@ import { ConfirmProvider } from "../src/components/Confirm.js";
 import { JoinScreen } from "../src/screens/JoinScreen.js";
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 const info: ServerInfo = {
   app: "ownbase",
@@ -46,7 +48,7 @@ const desktop: Platform = {
 
 /** The join screen, told to open a workspace that answers from a stub rather than a server. */
 async function signInCard(options: { inviteCode?: string } = {}) {
-  vi.spyOn(Api.prototype, "serverInfo").mockResolvedValue(info);
+  spyOnEndpoint(Api.prototype, endpoints.serverInfo).mockResolvedValue(info);
   render(
     <JoinScreen
       platform={desktop}
@@ -130,7 +132,7 @@ describe("account and administration dialogs", () => {
   it("says what an integration can rely on instead of promising a changed URL is enough", async () => {
     const user = userEvent.setup();
     const client = workspace();
-    const listApps = vi.spyOn(client.api, "listApps").mockResolvedValue({
+    const listApps = spyOnEndpoint(client.api, endpoints.listApps).mockResolvedValue({
       apps: [
         {
           id: "A_DEPLOY",
@@ -149,7 +151,9 @@ describe("account and administration dialogs", () => {
         },
       ],
     });
-    const deleteApp = vi.spyOn(client.api, "deleteApp").mockRejectedValueOnce(new Error("offline"));
+    const deleteApp = spyOnEndpoint(client.api, endpoints.deleteApp).mockRejectedValueOnce(
+      new Error("offline"),
+    );
     render(
       <ConfirmProvider>
         <ClientContext.Provider value={client}>
@@ -199,7 +203,7 @@ describe("account and administration dialogs", () => {
         name: "Delete",
       }),
     );
-    expect(deleteApp).toHaveBeenCalledWith("A_DEPLOY");
+    expect(deleteApp).toHaveBeenCalledWith({ params: { id: "A_DEPLOY" } });
     expect(
       await within(dialog).findByText(/Could not confirm whether the app was deleted/),
     ).toHaveAttribute("role", "alert");
