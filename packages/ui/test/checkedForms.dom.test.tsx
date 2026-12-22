@@ -9,6 +9,8 @@ import { AppsDialog } from "../src/components/AppsDialog.js";
 import { ConfirmProvider } from "../src/components/Confirm.js";
 import { GuestAccountDialog } from "../src/components/dialogs.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Forms that used to grey out their button until something was typed. Now
@@ -46,7 +48,7 @@ function problemOf(field: HTMLElement): string {
 describe("a guest creating an account", () => {
   function open() {
     const client = workspace(person("U_GUEST", "guest-1", "guest"));
-    const create = vi.spyOn(client.api, "createAccountFromGuest");
+    const create = spyOnEndpoint(client.api, endpoints.createAccountFromGuest);
     const onCreated = vi.fn();
     render(
       <ClientContext.Provider value={client}>
@@ -97,7 +99,9 @@ describe("a guest creating an account", () => {
 
     await user.type(password, "-and-longer");
     await user.click(submit);
-    expect(create).toHaveBeenCalledWith({ handle: "vic", password: "short-and-longer" });
+    expect(create).toHaveBeenCalledWith({
+      body: { handle: "vic", password: "short-and-longer" },
+    });
     expect(onCreated).toHaveBeenCalledWith("test-session-not-a-credential", "vic");
   });
 });
@@ -121,7 +125,7 @@ describe("an app's forms", () => {
 
   async function open() {
     const client = workspace(person("U_SAM", "sam", "owner"));
-    vi.spyOn(client.api, "listApps").mockResolvedValue({ apps: [deployBot] });
+    spyOnEndpoint(client.api, endpoints.listApps).mockResolvedValue({ apps: [deployBot] });
     render(
       <ConfirmProvider>
         <ClientContext.Provider value={client}>
@@ -137,7 +141,7 @@ describe("an app's forms", () => {
   it("asks for a command and its address before adding it", async () => {
     const user = userEvent.setup();
     const { client, dialog } = await open();
-    const createCommand = vi.spyOn(client.api, "createCommand").mockResolvedValue({
+    const createCommand = spyOnEndpoint(client.api, endpoints.createCommand).mockResolvedValue({
       command: {
         id: "SC_DEPLOY",
         appId: "A_DEPLOY",
@@ -146,7 +150,7 @@ describe("an app's forms", () => {
         description: "",
         usageHint: "",
       },
-    } as Awaited<ReturnType<typeof client.api.createCommand>>);
+    } as never);
     const section = within(dialog).getByRole("group", { name: "Slash commands" });
     const command = within(section).getByLabelText("Command");
     const url = within(section).getByLabelText("Request URL");
@@ -165,10 +169,9 @@ describe("an app's forms", () => {
     expect(url).toHaveFocus();
     expect(problemOf(command)).toBe("");
     await user.type(url, "https://bot.example.com/deploy{Enter}");
-    expect(createCommand).toHaveBeenCalledWith("A_DEPLOY", {
-      command: "/deploy",
-      url: "https://bot.example.com/deploy",
-      description: "",
+    expect(createCommand).toHaveBeenCalledWith({
+      params: { id: "A_DEPLOY" },
+      body: { command: "/deploy", url: "https://bot.example.com/deploy", description: "" },
     });
     expect(command).toHaveValue("");
   });

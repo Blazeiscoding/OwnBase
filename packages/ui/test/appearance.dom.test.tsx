@@ -11,6 +11,8 @@ import { renderPart } from "./workspaceParts.js";
 import { FIRST_PAINT_KEY, useApplyAppearance } from "../src/lib/appearance.js";
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 const sam: User = {
   id: "U_SAM",
@@ -68,7 +70,7 @@ function appearance(
   };
   const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
   client.store.setState({ self: sam, users: { [sam.id]: sam }, status: "online" });
-  vi.spyOn(client.api, "listSessions").mockResolvedValue({ sessions: [] });
+  spyOnEndpoint(client.api, endpoints.listSessions).mockResolvedValue({ sessions: [] });
   render(
     <PlatformContext.Provider value={platform}>
       <ClientContext.Provider value={client}>

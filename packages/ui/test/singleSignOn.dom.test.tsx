@@ -12,6 +12,8 @@ import { WorkspaceSettings } from "../src/components/WorkspaceSettings.js";
 import { JoinScreen } from "../src/screens/JoinScreen.js";
 import type { Platform, SavedServer } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Single sign-on in the app (P9): its button on the sign-in screen, the way
@@ -88,7 +90,7 @@ function joinScreen(
   given: ServerInfo,
   opts: { kind?: Platform["kind"]; ssoCode?: string; saved?: SavedServer[] } = {},
 ) {
-  vi.spyOn(Api.prototype, "serverInfo").mockResolvedValue(given);
+  spyOnEndpoint(Api.prototype, endpoints.serverInfo).mockResolvedValue(given);
   const onConnected = vi.fn();
   const shell = platform(opts.kind ?? "web");
   render(
@@ -252,7 +254,9 @@ const panel = (over: Partial<SettingsPanel> = {}): SettingsPanel => ({
 describe("single sign-on in Workspace settings", () => {
   function settings(role: User["role"], panels: SettingsPanel[]) {
     const client = workspace(role);
-    const read = vi.spyOn(client.api, "extensionSettings").mockResolvedValue({ panels });
+    const read = spyOnEndpoint(client.api, endpoints.extensionSettings).mockResolvedValue({
+      panels,
+    });
     const save = vi.spyOn(client.api, "saveExtensionSettings").mockResolvedValue({ ok: true });
     const downloadFile = vi.fn(async (_url: string) => {});
     render(
@@ -380,7 +384,9 @@ describe("linking an account in Account settings", () => {
     signIn: ServerInfo["signIn"] | null = info().signIn,
   ) {
     const client = workspace("member");
-    vi.spyOn(client.api, "serverInfo").mockResolvedValue(info({ signIn: signIn ?? undefined }));
+    spyOnEndpoint(client.api, endpoints.serverInfo).mockResolvedValue(
+      info({ signIn: signIn ?? undefined }),
+    );
     const status = vi.spyOn(client.api, "signInConnection").mockResolvedValue(state);
     const connect = vi
       .spyOn(client.api, "connectSignIn")

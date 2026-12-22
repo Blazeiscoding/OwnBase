@@ -1,10 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/index.js";
+import type { WorkspaceServer } from "../src/index.js";
 import { isLoopbackOrigin, originFromConnection, resolveClientAddress } from "../src/netTrust.js";
 import { APP_SCOPES } from "@ownbase/protocol";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 describe("where the server thinks it is", () => {
   it("uses the address the connection arrived on", () => {
@@ -124,20 +122,16 @@ describe("claiming a workspace that has no owner", () => {
   afterEach(async () => {
     await server?.stop();
     server = undefined;
-    if (dataDir) rmSync(dataDir, { recursive: true, force: true });
+    if (dataDir) removeDir(dataDir);
     dataDir = undefined;
   });
 
   async function start() {
-    dataDir = mkdtempSync(join(tmpdir(), "ownbase-claim-"));
-    server = await createWorkspaceServer({
+    dataDir = tempDir("claim");
+    ({ server, base } = await startServer({
       dataDir,
-      host: "127.0.0.1",
-      port: 0,
-      mdns: false,
-      logger: false,
-    });
-    base = `http://127.0.0.1:${server.port}`;
+      rateLimits: {},
+    }));
     expect(server.claimCode).toBeTruthy();
   }
 
@@ -184,7 +178,7 @@ describe("the url handed to an app", () => {
   afterEach(async () => {
     await server?.stop();
     server = undefined;
-    if (dataDir) rmSync(dataDir, { recursive: true, force: true });
+    if (dataDir) removeDir(dataDir);
     dataDir = undefined;
   });
 
@@ -192,17 +186,14 @@ describe("the url handed to an app", () => {
     opts: { publicUrl?: string; trustProxy?: boolean },
     headers: Record<string, string>,
   ) {
-    dataDir = mkdtempSync(join(tmpdir(), "ownbase-origin-"));
-    server = await createWorkspaceServer({
+    dataDir = tempDir("origin");
+    const { server: started, base } = await startServer({
       dataDir,
-      host: "127.0.0.1",
-      port: 0,
-      mdns: false,
-      logger: false,
+      rateLimits: {},
       allowPrivateHooks: true,
       ...opts,
     });
-    const base = `http://127.0.0.1:${server.port}`;
+    server = started;
     const reg = await fetch(`${base}/api/auth/register`, {
       method: "POST",
       headers: { "content-type": "application/json" },

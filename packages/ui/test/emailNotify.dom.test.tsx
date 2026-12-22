@@ -6,6 +6,8 @@ import type { EmailAddressInfo, User } from "@ownbase/protocol";
 import { AccountDialog } from "../src/components/AccountDialog.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { testPlatform, workspaceParts } from "./workspaceParts.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /** Notifications → By email: mail about direct messages and mentions missed (item 37). */
 
@@ -33,9 +35,9 @@ function open(address: EmailAddressInfo, sendsEmail = true) {
     status: "online",
     workspaceName: "Rocket Team",
   });
-  vi.spyOn(client.api, "listSessions").mockResolvedValue({ sessions: [] });
-  vi.spyOn(client.api, "serverInfo").mockResolvedValue({ email: sendsEmail } as never);
-  vi.spyOn(client.api, "emailAddress").mockResolvedValue(address);
+  spyOnEndpoint(client.api, endpoints.listSessions).mockResolvedValue({ sessions: [] });
+  spyOnEndpoint(client.api, endpoints.serverInfo).mockResolvedValue({ email: sendsEmail } as never);
+  spyOnEndpoint(client.api, endpoints.emailAddress).mockResolvedValue(address);
   const save = vi.spyOn(client.api, "setNotifyEmail").mockImplementation(async (on) => ({ on }));
   const parts = workspaceParts(client, { shell: { platform: testPlatform("desktop") } });
   render(
@@ -76,7 +78,7 @@ describe("Notifications → By email", () => {
 
   it("is not there where the workspace sends no email", async () => {
     const { client, dialog } = open(CONFIRMED, false);
-    await vi.waitFor(() => expect(client.api.serverInfo).toHaveBeenCalled());
+    await vi.waitFor(() => expect(client.api.call).toHaveBeenCalledWith(endpoints.serverInfo));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(within(dialog).queryByRole("heading", { name: "By email" })).toBeNull();
   });

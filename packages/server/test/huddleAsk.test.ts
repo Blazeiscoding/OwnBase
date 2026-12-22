@@ -6,8 +6,10 @@ import {
   type HuddleRing,
   type ServerToClient,
 } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import type { Limits } from "../src/limits.js";
+import * as harness from "./harness.js";
+import { closeSockets, startServer } from "./harness.js";
 
 /**
  * Asking someone into a channel's call (K18): whoever is in the call rings a
@@ -20,32 +22,20 @@ const sockets: WebSocket[] = [];
 
 afterEach(async () => {
   vi.useRealTimers();
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server?.stop();
 });
 
 async function start(rateLimits: false | Partial<Limits> = false) {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
     rateLimits,
-    logger: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
 async function request(path: string, token: string, body?: unknown, method = "POST") {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      authorization: `Bearer ${token}`,
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, data: (await response.json()) as any };
+  const { status, body: data } = await harness.request(base, path, { body, method, token });
+  return { status, data };
 }
 
 async function register(handle: string) {

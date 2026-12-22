@@ -6,6 +6,8 @@ import { Api } from "@ownbase/client-core";
 import type { ServerInfo } from "@ownbase/protocol";
 import { JoinScreen } from "../src/screens/JoinScreen.js";
 import type { DiscoveredServer, HostingStatus, Platform } from "../src/platform.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 const info: ServerInfo = {
   app: "ownbase",
@@ -83,7 +85,7 @@ describe("workspaces found on the network", () => {
   });
 
   it("writes an IPv6 address in brackets, and connects to it", async () => {
-    const serverInfo = vi.spyOn(Api.prototype, "serverInfo").mockResolvedValue(info);
+    const serverInfo = spyOnEndpoint(Api.prototype, endpoints.serverInfo).mockResolvedValue(info);
     const user = joinWith([
       { name: "Six Team", host: "2001:db8::7", port: 8543, serverVersion: "1.0.0" },
     ]);
@@ -98,7 +100,7 @@ describe("workspaces found on the network", () => {
 
 describe("Join with an address", () => {
   it("says under the field what Connect needs, rather than waiting greyed out", async () => {
-    const serverInfo = vi.spyOn(Api.prototype, "serverInfo").mockResolvedValue(info);
+    const serverInfo = spyOnEndpoint(Api.prototype, endpoints.serverInfo).mockResolvedValue(info);
     const user = joinWith([]);
     const field = screen.getByRole("textbox", { name: "Server address" });
     const connect = screen.getByRole("button", { name: "Connect" });

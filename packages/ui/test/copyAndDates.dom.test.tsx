@@ -12,6 +12,8 @@ import { MessageTimeline } from "../src/components/MessageTimeline.js";
 import { JoinScreen } from "../src/screens/JoinScreen.js";
 import { formatFull } from "../src/lib/format.js";
 import type { Platform } from "../src/platform.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Copy and dates (UX-05): sign-in says whether the server was reached at
@@ -104,7 +106,7 @@ describe("signing in, when it does not work", () => {
   };
 
   async function signInFailing(reason: unknown) {
-    vi.spyOn(Api.prototype, "serverInfo").mockResolvedValue(info);
+    spyOnEndpoint(Api.prototype, endpoints.serverInfo).mockResolvedValue(info);
     vi.spyOn(Api.prototype, "login").mockRejectedValue(reason);
     render(
       <JoinScreen
@@ -140,7 +142,7 @@ describe("a direct message in Saved", () => {
   it("names the person once, and gives the whole date as the time's hint", async () => {
     const client = samsClient();
     client.store.setState({ saved: { M1: true, M2: true } });
-    vi.spyOn(client.api, "listSaved").mockResolvedValue({
+    spyOnEndpoint(client.api, endpoints.listSaved).mockResolvedValue({
       messages: [
         message("M1", omar.id, "Lunch at one?", 2),
         message("M2", sam.id, "See you there.", 1),

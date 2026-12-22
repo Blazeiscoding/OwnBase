@@ -187,6 +187,19 @@ export function mayAddEmoji(role: Role | undefined | null, adminsOnly: boolean):
   return !!role && role !== "guest" && (!adminsOnly || isAdministrator(role));
 }
 
+/**
+ * Making a poll (E6): anyone but a guest, who takes part and votes but does
+ * not make one, as with uploads. An app's bot and the server may.
+ */
+export function mayPostPoll(role: Role | undefined | null): boolean {
+  return role !== "guest";
+}
+
+/** Sending a GIF from the workspace's GIF search (K21): anyone but a guest. */
+export function mayPostGif(role: Role | undefined | null): boolean {
+  return role !== "guest";
+}
+
 /** Removing a workspace emoji: whoever added it, or an admin. */
 export function mayRemoveEmoji(
   user: Pick<User, "id" | "role"> | undefined | null,

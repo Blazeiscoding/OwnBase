@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 import type { Message, ScheduledMessage, ThreadFollow } from "@ownbase/protocol";
 import { WorkspaceClient } from "../src/index.js";
 
@@ -26,9 +28,10 @@ afterEach(() => {
 describe("Saved", () => {
   it("reads itself while open, again when something is saved or unsaved, and not once closed", async () => {
     const client = workspace();
-    const read = vi
-      .spyOn(client.api, "listSaved")
-      .mockResolvedValue({ messages: [message("M1")], nextCursor: null } as never);
+    const read = spyOnEndpoint(client.api, endpoints.listSaved).mockResolvedValue({
+      messages: [message("M1")],
+      nextCursor: null,
+    } as never);
     const list = client.lists.saved();
     const close = list.open();
     await settle();
@@ -132,10 +135,10 @@ describe("the scheduled queue", () => {
   it("keeps the server's answer to a change here, in order, over a read still out", async () => {
     const client = workspace();
     let answer: (value: unknown) => void = () => {};
-    vi.spyOn(client.api, "listScheduled")
+    spyOnEndpoint(client.api, endpoints.listScheduled)
       .mockResolvedValueOnce({ scheduled: [queued("S1", 10), queued("S2", 20)] } as never)
       .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)) as never);
-    vi.spyOn(client.api, "rescheduleMessage").mockResolvedValue({
+    spyOnEndpoint(client.api, endpoints.rescheduleMessage).mockResolvedValue({
       scheduled: queued("S1", 30),
     } as never);
     const list = client.lists.scheduled();

@@ -27,9 +27,9 @@
     {
       "path": "packages/client-core/src/api.ts",
       "plain": "Turns each thing you do, like signing in, searching or uploading a file, into a request to the server and reads its answer.",
-      "summary": "Api: one method for each REST endpoint, its path, body, answer and timeout read from the endpoint table.",
+      "summary": "Api: call for any REST endpoint in the endpoint table, and methods for the calls that do more than send it.",
       "details": [
-        "Every method calls the Transport with an entry of endpoints, so no path, response shape or timeout is written here; method names and arguments are the ones UI code already calls.",
+        "call(endpoint, input) sends any entry of endpoints through the Transport, typed by the table, so no path, response shape or timeout is written here. Parts of the client call it directly rather than through a method of their own per endpoint; since code-health item 2 (December 2026) AdminActions, AppActions, AccountActions and Lists do, and the one-line methods they used are gone. serverInfo stays, for the join screen, which asks a server before there is a client. The methods left are older one-line ones still to go the same way, and those that do more: tickets, uploads, extension routes, sign-in.",
         "Routes an extension offers (sign-in with another service, settings panels) are called at the path the server gave, checked by serverPath, with the shape extensionRoutes declares.",
         "downloadUrl and workspaceCopyUrl ask for a one-time ticket and build the address with it, so a native download carries no session token; nothing is asked of /api/server-info first.",
         "uploadFile sends a form through the transport's upload, which reports progress; postToWebhook posts to a webhook's own URL without the session, as any other tool would (UX-63).",
@@ -616,7 +616,7 @@
       "summary": "AdminActions (client.admin): people, reports, invites, audit, status, call log, workspace copies and extension settings.",
       "details": [
         "changePerson and transferOwnership show the accounts the server returns at once, through the client, rather than when the socket's copy arrives; the screen no longer writes the store.",
-        "Everything else is a thin call for administrators' screens; invites are the one list anyone may read, their own."
+        "Everything else calls its endpoint through api.call and answers what the server said or the ApiError; invites are the one list anyone may read, their own. UI tests stub one endpoint with spyOnEndpoint (packages/ui/test/endpointSpy.ts)."
       ],
       "concepts": ["one door", "U6"]
     },

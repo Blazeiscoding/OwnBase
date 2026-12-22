@@ -14,6 +14,8 @@ import {
 import type { Platform } from "../src/platform.js";
 import { render } from "./render.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /** "Notify me when OwnBase is closed" (G09): one browser, one account. */
 const sam: User = {
@@ -133,9 +135,15 @@ describe("the switch", () => {
   it("asks, subscribes and tells the server; then stops both", async () => {
     const browser = fakeBrowser();
     const { client, stored } = setUp();
-    const pushKey = vi.spyOn(client.api, "pushKey").mockResolvedValue({ publicKey: SERVER_KEY });
-    const add = vi.spyOn(client.api, "addPushSubscription").mockResolvedValue({ ok: true });
-    const remove = vi.spyOn(client.api, "removePushSubscription").mockResolvedValue({ ok: true });
+    const pushKey = spyOnEndpoint(client.api, endpoints.pushKey).mockResolvedValue({
+      publicKey: SERVER_KEY,
+    });
+    const add = spyOnEndpoint(client.api, endpoints.addPushSubscription).mockResolvedValue({
+      ok: true,
+    });
+    const remove = spyOnEndpoint(client.api, endpoints.removePushSubscription).mockResolvedValue({
+      ok: true,
+    });
     const user = userEvent.setup();
 
     const toggle = screen.getByRole("switch", { name: "Notify me when OwnBase is closed" });
@@ -153,9 +161,11 @@ describe("the switch", () => {
     });
     // Until the choice of what notifications show is read, they show nothing.
     expect(add).toHaveBeenCalledWith({
-      endpoint: "https://push.example.com/send/abc",
-      keys: { p256dh: "p256dh-from-the-browser", auth: "auth-from-the-browser" },
-      preview: expect.stringMatching(/^(full|none)$/),
+      body: {
+        endpoint: "https://push.example.com/send/abc",
+        keys: { p256dh: "p256dh-from-the-browser", auth: "auth-from-the-browser" },
+        preview: expect.stringMatching(/^(full|none)$/),
+      },
     });
     expect(stored["push-accounts"]).toEqual({ [ACCOUNT]: "on" });
 

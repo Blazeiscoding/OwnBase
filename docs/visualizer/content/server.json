@@ -50,7 +50,7 @@
       "summary": "createPosting({ store, mutate, ration, queuePreviews }) gives post() and schedule(input, limits), the queue limits passed by scheduled/; slackRefusal words a refusal for Slack's transports (untangle U4).",
       "details": [
         "A Poster says who is posting: a person, an app's bot through chat.postMessage, an incoming webhook, or an app's answer to a command or button. post() spends the poster's budget (post per account or bot, hook per webhook), except when delivering a scheduled message (spent when queued) or the server's note about a call.",
-        "In one transaction it checks the channel (a person needs access; a bot must be in it, or for a public channel hold chat:write.public through the Web API), a deactivated account, an archived channel, guests making polls, the 12,000-character MESSAGE_TEXT_MAX and an empty message, the send key's replay, polls, thread roots, reply targets, held files and forwards, then writes the message and its events; fan-out and link previews follow the commit.",
+        "In one transaction it runs named steps in a fixed order: writableChannel (a person needs access; a bot must be in it, or for a public channel hold chat:write.public through the Web API; a deactivated account, an archived channel), validateInput (guests make no polls and send no GIFs, by protocol's mayPostPoll and mayPostGif; the 12,000-character MESSAGE_TEXT_MAX and an empty message), replayByNonce (the send key's replay), checkRules (K23, K25), requirePollFits, the thread root, resolveReplyTarget, held files and resolveForward, then writes the message and its events; fan-out and link previews follow the commit.",
         "schedule() refuses at queuing time what sending would refuse later, spends the budget once, and replays a repeated send key.",
         "Every refusal is an HttpError. The REST router answers it as { error, message }; slackRefusal maps it to Slack's word and status (channel_archived as channel_not_found, empty_message as no_text) and throws a 429 on so its retry-after reaches Slack's SDKs. ScopeNeeded carries the scope a refusal names."
       ],
@@ -1337,7 +1337,8 @@
         "Delegated management ends with membership. Removing someone is not a public-room ban, and an administrator's management role does not grant visibility into private rooms.",
         "Removal protects self, owner, admins and privileged managers according to the actor's authority; manager assignment rejects inappropriate bot/deactivated/creator targets.",
         "Visibility must be checked separately by the server even when a management helper returns true.",
-        "mayAddEmoji, mayRemoveEmoji and mayManageInvite are who may add or remove a workspace emoji and send or revoke an invite; changePersonRefusal names why an admin may not change someone's role or account. The server refuses with them and the UI offers only what they allow."
+        "mayAddEmoji, mayRemoveEmoji and mayManageInvite are who may add or remove a workspace emoji and send or revoke an invite; changePersonRefusal names why an admin may not change someone's role or account. The server refuses with them and the UI offers only what they allow.",
+        "mayPostPoll and mayPostGif: a guest makes no polls and sends no GIFs; the server's posting refuses with these, and the composer offers neither to a guest."
       ],
       "concepts": ["authorization", "delegated managers", "shared policy"]
     },

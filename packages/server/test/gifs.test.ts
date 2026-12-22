@@ -1,22 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import WebSocket from "ws";
-import {
-  PROTOCOL_VERSION,
-  type GifResult,
-  type Message,
-  type ReadySnapshot,
-  type ServerToClient,
-} from "@ownbase/protocol";
+import type { GifResult, Message, ReadySnapshot, ServerToClient } from "@ownbase/protocol";
 import { GIF_MEDIA_HOSTS } from "@ownbase/protocol/gifProviders";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import { CONTENT_SECURITY_POLICY } from "../src/securityHeaders.js";
 import { GIF_MEDIA_MAX } from "../src/gifs/feature.js";
 import type { Limits } from "../src/limits.js";
+import * as harness from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * GIF search on the server (K21). No provider can be reached and no key held
@@ -163,16 +156,11 @@ function startFake(): Promise<void> {
 }
 
 async function start(extra: { rateLimits?: Partial<Limits> | false; testBase?: boolean } = {}) {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: root,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    logger: false,
     rateLimits: extra.rateLimits ?? false,
     ...(extra.testBase === false ? {} : { gifTestBase: fakeBase }),
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
 async function request(path: string, auth: string | null, body?: unknown, method = "POST") {
@@ -196,14 +184,7 @@ async function request(path: string, auth: string | null, body?: unknown, method
 
 const get = (path: string, auth: string) => request(path, auth, undefined, "GET");
 
-const register = async (handle: string) => {
-  const res = await request("/api/auth/register", null, {
-    handle,
-    displayName: handle,
-    password: "password123",
-  });
-  return { token: res.body.token as string, id: res.body.user.id as string };
-};
+const register = (handle: string) => harness.register(base, handle);
 
 const settingsFor = (body: Record<string, unknown>) =>
   request(
@@ -219,19 +200,7 @@ const turnOnTenor = async () => {
   return res;
 };
 
-async function listen(token: string) {
-  const ws = new WebSocket(base.replace("http", "ws") + "/ws");
-  sockets.push(ws);
-  const frames: ServerToClient[] = [];
-  ws.on("message", (data) => frames.push(JSON.parse(String(data)) as ServerToClient));
-  ws.on("open", () =>
-    ws.send(
-      JSON.stringify({ type: "hello", token, lastSeq: null, protocolVersion: PROTOCOL_VERSION }),
-    ),
-  );
-  await expect.poll(() => frames.some((f) => f.type === "ready")).toBe(true);
-  return frames;
-}
+const listen = (token: string) => harness.connect(base, token, sockets);
 
 const snapshotOf = (frames: ServerToClient[]): ReadySnapshot =>
   frames.find((f) => f.type === "ready") as ReadySnapshot;
@@ -250,15 +219,15 @@ const sendGif = (auth: string, gif: Partial<GifResult>, text = "") =>
   });
 
 beforeEach(async () => {
-  root = mkdtempSync(join(tmpdir(), "ownbase-gifs-"));
+  root = tempDir("gifs");
   await startFake();
 });
 
 afterEach(async () => {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server?.stop();
   await new Promise((resolve) => fake.close(resolve));
-  rmSync(root, { recursive: true, force: true });
+  removeDir(root);
 });
 
 async function setUp(extra: Parameters<typeof start>[0] = {}) {

@@ -16,6 +16,8 @@ import type {
 } from "../src/platform.js";
 import { hostingStub } from "./hostingStub.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 const saved: SavedServer = {
   url: "http://localhost:8543",
@@ -139,7 +141,7 @@ describe("resuming a hosted workspace", () => {
 
   it("asks for the password only when the saved sign-in stopped working", async () => {
     vi.spyOn(Api.prototype, "me").mockRejectedValue(new ApiError(401, "unauthorized"));
-    vi.spyOn(Api.prototype, "serverInfo").mockResolvedValue(info);
+    spyOnEndpoint(Api.prototype, endpoints.serverInfo).mockResolvedValue(info);
     const { onConnected, user } = joinWith({ lastHosted: remembered });
     await user.click(screen.getByRole("button", { name: "Start hosting Rocket Team" }));
     expect(await screen.findByRole("heading", { name: "Rocket Team" })).toBeVisible();

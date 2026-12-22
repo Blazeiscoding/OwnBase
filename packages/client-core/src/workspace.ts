@@ -1,6 +1,7 @@
 import { createBatchingStore, type BatchingStore } from "./batchingStore.js";
 import {
   PROTOCOL_VERSION,
+  endpoints,
   SOCKET_CLOSE,
   SOCKET_REFUSALS,
   type AccessPolicy,
@@ -1618,7 +1619,7 @@ export class WorkspaceClient {
   }
 
   serverInfo() {
-    return answerOf(() => this.api.serverInfo());
+    return answerOf(() => this.api.call(endpoints.serverInfo));
   }
 
   private fileLimit: Promise<number | null> | null = null;
@@ -1628,7 +1629,7 @@ export class WorkspaceClient {
    * does not say, or could not be asked, which is asked again next time.
    */
   maxFileBytes(): Promise<number | null> {
-    this.fileLimit ??= this.api.myStorageUsage().then(
+    this.fileLimit ??= this.api.call(endpoints.myStorageUsage, {}, { signal: undefined }).then(
       (usage) => (Number.isFinite(usage.maxFileBytes) ? usage.maxFileBytes : null),
       () => {
         this.fileLimit = null;
