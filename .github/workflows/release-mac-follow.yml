@@ -1,0 +1,39 @@
+name: Release the Mac build
+# A release from main goes out without its Mac build when GitHub has no free
+# Mac runner (release.yml, mac-gate). This brings the Mac build after it: while
+# the newest release has none, it reruns the newest Release run from main, all
+# of it. That run builds the same commit as the next alpha, and is not
+# published without a Mac a second time, since its commit is already released.
+#
+# It does nothing while a Release run is queued or running, after a person
+# cancelled the newest one, or once that run has had ten attempts, about 30
+# hours of trying (scripts/release-mac.mjs). The next change to the app starts
+# a run of its own.
+on:
+  schedule:
+    # Every three hours, off the hour, when GitHub's schedules are busiest.
+    - cron: "23 */3 * * *"
+  workflow_dispatch:
+concurrency:
+  group: release-mac-follow
+  cancel-in-progress: false
+permissions:
+  # To list Release runs and rerun one. Nothing else: the repository is
+  # public, so checking it out needs no permission.
+  actions: write
+jobs:
+  follow:
+    if: github.repository == 'Blazeiscoding/OwnBase'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # The script needs Node alone, no dependencies.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - run: node scripts/release-mac.mjs follow
+        env:
+          GH_TOKEN: ${{ github.token }}

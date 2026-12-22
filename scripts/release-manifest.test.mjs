@@ -334,6 +334,30 @@ test("refuses a file no tested build staged, a changed or swapped one, or a seco
   }
 });
 
+test("goes without a Mac build only when told to, and points Mac users to the newest one", () => {
+  const withoutMac = {
+    tag: "v0.1.9",
+    url: "https://dl.ownbase.site/v0.1.9/OwnBase-0.1.9-universal.dmg",
+  };
+  const dir = release();
+  const prepare = (over) => prepareRelease({ dir, revision: REVISION, tag: "v0.2.0", ...over });
+  try {
+    // A Mac build that is there is not left out.
+    assert.throws(() => prepare({ withoutMac }), /a Mac build was staged, though/);
+    for (const file of ["mac.assets.json", "mac.build.json", DISK_IMAGE]) rmSync(join(dir, file));
+    assert.throws(() => prepare(), /no Mac disk image was staged/);
+    const { notes, files } = prepare({ withoutMac });
+    assert.equal(files.length, 7);
+    assert.match(notes, /^\*\*This release has no Mac app\*\*.*take \[OwnBase v0\.1\.9\]/);
+    assert.match(notes, /OwnBase-0\.1\.9-universal\.dmg/);
+    // Only the Mac may be missing.
+    rmSync(join(dir, "linux.assets.json"));
+    assert.throws(() => prepare({ withoutMac }), /no Linux AppImage was staged/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("refuses an update feed that does not name the installer beside it", () => {
   const prepare = (dir) => () => prepareRelease({ dir, revision: REVISION, tag: "v0.2.0" });
   const rebind = (dir) =>

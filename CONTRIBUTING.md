@@ -84,6 +84,11 @@ published at once: its files go to `dl.ownbase.site` (Cloudflare R2) first, then
 the release is created as a normal release marked Latest, though its tag has a
 hyphen, and `latest.json` on R2 is written last. Releases are one line, so
 GitHub's Latest, the website and the desktop app's updates name the same version.
+When GitHub has no free Mac runner, a release from `main` goes out without its Mac
+disk image, and the website and the Mac app keep to the newest version that has
+one. A scheduled workflow reruns the release until the Mac build follows, as the
+next alpha. A tag or a manual run always needs the Mac build
+([docs/CI.md](docs/CI.md#a-release-without-its-mac-build)).
 Its files are release assets, so the clean-up below never touches them. The
 `release-*` artifacts that carry them between jobs are deleted by the release
 run itself. A pull request that changes the release workflow or its scripts

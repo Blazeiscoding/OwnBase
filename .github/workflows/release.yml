@@ -6,7 +6,10 @@ name: Release
 # to main is released too, as the next alpha of package.json's version
 # (v0.2.0-alpha.4 after v0.2.0-alpha.3), published at once as a normal
 # release and GitHub's Latest, so the website's download buttons and
-# installed apps offer it within minutes.
+# installed apps offer it within minutes. When GitHub has no free Mac runner,
+# a release from main goes out without its Mac build (mac-gate), everything
+# that offers the Mac app keeps to the newest Mac build there is, and
+# release-mac-follow.yml reruns the run until one follows.
 # Published files are release assets, not Actions artifacts, so the checks'
 # artifact clean-up (ci.yml) cannot delete them; the artifacts carrying them
 # between these jobs are named release-*, which the clean-up leaves alone.
@@ -523,10 +526,44 @@ jobs:
           path: release/
           retention-days: 1
 
-  # Checks every file was built from this commit and writes the hashes and
-  # notes; on a pull request it stops here.
-  manifest:
+  # Lets a release from main go on without its Mac build, and only when the
+  # mac job never got a runner: GitHub then ends it after 15 minutes with no
+  # step run, "abandoned" in `needs` and "cancelled" in the API (run
+  # 51101225719). A person's cancel ends as "cancelled" too, so scripts/release-mac.mjs
+  # reads the job itself: no steps, no runner, and GitHub's own words for it.
+  # Anything else stops the release here, as does any doubt, an API that does
+  # not answer, any other job that did not succeed, a release from a tag or by
+  # hand, and a commit already released, whose rerun is for the Mac build.
+  # Every job from here on names the results it needs beside !cancelled():
+  # without a status function GitHub skips a job after a cancelled one, and
+  # with always() a person's cancel could still publish.
+  mac-gate:
     needs: [plan, server, image, unit, browser, windows, mac, linux]
+    if: ${{ !cancelled() && needs.plan.outputs.build == 'true' && !contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # This run's jobs, and what GitHub wrote on the mac job.
+      actions: read
+      checks: read
+    outputs:
+      mac: ${{ steps.gate.outputs.mac }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Check the Mac build is there, or never got a runner
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: node scripts/release-mac.mjs gate
+
+  # Checks every file was built from this commit and writes the hashes and
+  # notes; on a pull request it stops here. mac-gate has checked every job
+  # before it.
+  manifest:
+    needs: [plan, mac-gate]
+    if: ${{ !cancelled() && needs.mac-gate.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # gh reads the merged pull requests' titles for the notes.
@@ -545,7 +582,14 @@ jobs:
           pattern: release-*
           path: release
           merge-multiple: true
-      - run: node --test scripts/release-manifest.test.mjs scripts/release-changes.test.mjs scripts/release-feed.test.mjs
+      - run: node --test scripts/release-manifest.test.mjs scripts/release-changes.test.mjs scripts/release-feed.test.mjs scripts/release-mac.test.mjs
+      # Without a Mac build, the newest one there is, from the latest.json now
+      # on dl.ownbase.site, for the notes and the new latest.json to point to.
+      # Outside release/, like the list of changes. If it cannot be read, the
+      # release stops: Mac users would be left with no download.
+      - name: Find the newest Mac build
+        if: needs.mac-gate.outputs.mac != 'built'
+        run: node scripts/release-feed.mjs newest-mac --keys apps/desktop/src/main/updateKey.ts --out newest-mac.json
       # The notes open with the pull requests merged since the release before.
       # The list is kept outside release/, where every file must be one a build
       # staged, and a release goes out without it rather than not at all.
@@ -553,14 +597,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.plan.outputs.tag }}
+          MAC: ${{ needs.mac-gate.outputs.mac }}
         run: |
+          mac=()
+          if [ "$MAC" = "missing" ]; then mac=(--without-mac newest-mac.json); fi
           changes=()
           if node scripts/release-changes.mjs --revision "$GITHUB_SHA" --tag "$TAG" --out changes.json; then
             changes=(--changes changes.json)
           else
             echo "::warning::Could not list the pull requests since the release before; the notes leave out what changed."
           fi
-          node scripts/release-manifest.mjs release --revision "$GITHUB_SHA" --tag "$TAG" --notes release/notes.md "${changes[@]}"
+          node scripts/release-manifest.mjs release --revision "$GITHUB_SHA" --tag "$TAG" --notes release/notes.md "${changes[@]}" "${mac[@]}"
       # dl.ownbase.site/latest.json as publish uploads it, with every file's
       # size and SHA-512, in release/feed/, a folder, so it is not a release
       # file. Written on every run, so a pull request proves it too; only a
@@ -568,7 +615,11 @@ jobs:
       - name: Write the update feed
         env:
           TAG: ${{ needs.plan.outputs.tag }}
-        run: node scripts/release-feed.mjs write release --tag "$TAG"
+          MAC: ${{ needs.mac-gate.outputs.mac }}
+        run: |
+          mac=()
+          if [ "$MAC" = "missing" ]; then mac=(--without-mac newest-mac.json); fi
+          node scripts/release-feed.mjs write release --tag "$TAG" "${mac[@]}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-manifest
@@ -589,7 +640,7 @@ jobs:
   # and says so (scripts/release-feed.mjs).
   feed:
     needs: [manifest]
-    if: github.event_name == 'push' && github.ref_type == 'branch'
+    if: ${{ !cancelled() && needs.manifest.result == 'success' && github.event_name == 'push' && github.ref_type == 'branch' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: release
@@ -614,7 +665,10 @@ jobs:
   # it, and is not published when it fails.
   publish:
     needs: [manifest, feed]
-    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.manifest.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.feed.result) }}
+    if: >-
+      ${{ !cancelled() && github.event_name != 'pull_request' && needs.manifest.result == 'success' &&
+      (needs.feed.result == 'success' ||
+      (needs.feed.result == 'skipped' && !(github.event_name == 'push' && github.ref_type == 'branch'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Only this job pushes the image, so only it may write packages. It alone
@@ -773,6 +827,11 @@ jobs:
             echo "::notice::No R2 keys, so latest.json still names the release before."
             exit 0
           fi
+          # The release holding the newest Mac build: this one, or an earlier one
+          # that latest.json carries. Read first, so a problem stops here.
+          mac=$(node -p '
+            const { tag, files, mac } = JSON.parse(require("node:fs").readFileSync("release/feed/latest.json", "utf8"));
+            Object.keys(files).some((name) => name.endsWith("-universal.dmg")) ? tag : mac.tag')
           s3() { aws s3 --endpoint-url "$ENDPOINT" "$@"; }
           if [ -f release/feed/latest.json.sig ]; then
             s3 cp release/feed/latest.json.sig "s3://$BUCKET/latest.json.sig" --only-show-errors \
@@ -782,9 +841,11 @@ jobs:
           fi
           s3 cp release/feed/latest.json "s3://$BUCKET/latest.json" --only-show-errors \
             --content-type application/json --cache-control "public, max-age=60"
-          # The newest few releases stay; storage is the only part R2 bills.
+          # The newest few releases stay, and the one with the newest Mac build
+          # however old; storage is the only part R2 bills.
           s3 ls "s3://$BUCKET/" | awk '$1 == "PRE" { sub("/$", "", $2); print $2 }' \
             | grep -E '^v[0-9]' | sort -V | head -n -"$KEEP" \
+            | awk -v mac="$mac" '$0 != mac' \
             | while read -r old; do s3 rm "s3://$BUCKET/$old/" --recursive --only-show-errors; done
           echo "https://dl.ownbase.site/latest.json names $TAG"
 

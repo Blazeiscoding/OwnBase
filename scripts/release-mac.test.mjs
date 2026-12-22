@@ -1,0 +1,129 @@
+import { strict as assert } from "node:assert";
+import { test } from "node:test";
+import { MAX_ATTEMPTS, followUp, macGate } from "./release-mac.mjs";
+
+// The API's answers, cut to the fields the gate reads: the mac job of run
+// 51018816581, which never got a runner, and what GitHub wrote on it.
+const neverStarted = {
+  name: "mac",
+  status: "completed",
+  conclusion: "cancelled",
+  steps: [],
+  runner_id: 0,
+  runner_name: "",
+};
+const says = (message) => [
+  { annotation_level: "failure", message },
+  {
+    annotation_level: "notice",
+    message:
+      "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+  },
+];
+const noRunner = says(
+  "The job was not acquired by Runner of type hosted even after multiple attempts",
+);
+
+const results = (mac, over = {}) =>
+  Object.fromEntries(
+    Object.entries({ plan: "success", windows: "success", unit: "success", mac, ...over }).map(
+      ([name, result]) => [name, { result }],
+    ),
+  );
+const facts = (over = {}) => ({
+  // What the workflow is given for it, where the API says "cancelled".
+  needs: results("abandoned"),
+  event: "push",
+  ref: "refs/heads/main",
+  jobs: [neverStarted, { name: "windows", status: "completed", conclusion: "success" }],
+  annotations: noRunner,
+  tagged: [],
+  ...over,
+});
+
+test("a release from main goes on without a Mac job that never got a runner", () => {
+  assert.deepEqual(macGate(facts()), { mac: "missing" });
+  // On a pull request too, which stops before publishing.
+  assert.deepEqual(macGate(facts({ event: "pull_request", ref: "refs/pull/1/merge" })), {
+    mac: "missing",
+  });
+  assert.deepEqual(macGate({ needs: results("success"), event: "push", ref: "refs/tags/v1.0.0" }), {
+    mac: "built",
+  });
+});
+
+test("any other end of the Mac job, or doubt about it, stops the release", () => {
+  const refused = (over, why) => assert.match(macGate(facts(over)).refused ?? "went on", why);
+  refused({ needs: results("failure") }, /mac job ended as failure/);
+  refused({ needs: results("skipped") }, /mac job ended as skipped/);
+  // Run 51014651882, cancelled by a person while its Mac job waited, and run
+  // 51016663733, by a newer push: no steps and no runner in either.
+  refused(
+    {
+      needs: results("cancelled"),
+      annotations: says("The run was canceled by @Blazeiscoding."),
+    },
+    /canceled by @/,
+  );
+  refused(
+    {
+      annotations: says("Canceling since a higher priority waiting request for Release-659 exists"),
+    },
+    /higher priority/,
+  );
+  // GitHub's words beside a person's, or none at all.
+  refused(
+    { annotations: [...noRunner, ...says("The run was canceled by @Blazeiscoding.")] },
+    /does not say/,
+  );
+  refused({ annotations: [] }, /does not say/);
+  // One that started, then timed out or was cancelled.
+  refused(
+    { jobs: [{ ...neverStarted, steps: [{ name: "Set up job" }], runner_id: 1000014792 }] },
+    /got a runner/,
+  );
+  refused({ jobs: [] }, /lists 0 mac jobs/);
+});
+
+test("a tag, a run by hand, a second try at a commit or another job's end needs everything", () => {
+  const refused = (over, why) => assert.match(macGate(facts(over)).refused ?? "went on", why);
+  refused({ ref: "refs/tags/v1.0.0" }, /only a release from main/);
+  refused({ event: "workflow_dispatch" }, /only a release from main/);
+  refused({ tagged: ["v0.2.0-alpha.122"] }, /v0\.2\.0-alpha\.122 was already released/);
+  for (const result of ["abandoned", "cancelled", "skipped", "failure"])
+    refused({ needs: results("abandoned", { unit: result }) }, new RegExp(`unit ended as`));
+});
+
+test("the follower reruns the newest run from main until the newest release has a Mac build", () => {
+  const now = Date.parse("2026-12-22T18:00:00Z");
+  const run = (over) => ({
+    id: 2,
+    event: "push",
+    head_branch: "main",
+    status: "completed",
+    conclusion: "failure",
+    run_attempt: 1,
+    created_at: "2026-12-22T12:28:08Z",
+    ...over,
+  });
+  const older = run({ id: 1, created_at: "2026-12-22T09:10:24Z" });
+  const tag = run({ id: 3, head_branch: "v1.0.0", created_at: "2026-12-22T13:00:00Z" });
+  const latest = { tag: "v0.2.0-alpha.122", files: { "OwnBase.AppImage": {} } };
+  const decide = (newest, more = [], feed = latest) =>
+    followUp({ latest: feed, runs: [older, run(newest), ...more], now });
+
+  assert.deepEqual(decide({}, [tag]), { rerun: 2 });
+  const withMac = {
+    tag: "v0.2.0-alpha.123",
+    files: { "OwnBase-0.2.0-alpha.123-universal.dmg": {} },
+  };
+  assert.match(decide({}, [], withMac).skip, /alpha\.123 has a Mac build/);
+  for (const status of ["queued", "in_progress", "pending"])
+    assert.match(decide({ status, conclusion: null }).skip, new RegExp(`run 2 is ${status}`));
+  assert.match(decide({ conclusion: "cancelled" }).skip, /was cancelled/);
+  assert.equal(decide({ run_attempt: MAX_ATTEMPTS }).gaveUp, true);
+  assert.equal(
+    followUp({ latest, runs: [older], now: now + 40 * 24 * 60 * 60 * 1000 }).gaveUp,
+    true,
+  );
+});

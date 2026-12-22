@@ -1980,7 +1980,8 @@ again a few hours later. Builds released before 15 November 2026 still look on
 GitHub, so they take one last update from there (or install from ownbase.site),
 and update from R2 after that. The Mac app, signed ad hoc, and the `.deb`, which
 belongs to the system's package tools, only say a new release is out, from the
-same `latest.json`, and link to the download. With **Update
+same `latest.json`, and link to the download. A release can go out before its Mac
+build, and the Mac app says nothing of it until there is one. With **Update
 automatically** off, under Account settings → Updates, the app looks only when
 you ask it to. Builds made anywhere but the Release workflow never look.
 `updates.log` in the app's data folder (`%APPDATA%\OwnBase` on Windows,
