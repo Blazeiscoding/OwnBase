@@ -2444,7 +2444,9 @@
       "path": "packages/server/src/accounts/knownDevices.ts",
       "plain": "Recognises a device that signed in to an account before, so strangers' guesses cannot lock it out.",
       "summary": "knownDevices(settings): newKnownDevice and knownDevice, an HMAC with the workspace's knownDeviceKey over account and nonce (S3). Nothing stored.",
-      "details": [],
+      "details": [
+        "A device id another account was given, or one made up, is not known: the mark is checked in constant time, and a sign-in from it spends the handle's limits as any other."
+      ],
       "concepts": ["authentication", "rate limits"]
     },
     {
@@ -2494,7 +2496,9 @@
       "path": "packages/server/src/accounts/invites.ts",
       "plain": "Makes, lists and revokes invite codes.",
       "summary": "registerInvites, requireInvitePermission (K23, K33) and inviteFingerprint, which names an invite in the audit log without its code.",
-      "details": [],
+      "details": [
+        "Members see and revoke their own codes; owners and admins see and revoke everyone's."
+      ],
       "concepts": ["invites", "permissions"]
     },
     {
