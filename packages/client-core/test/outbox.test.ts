@@ -63,7 +63,9 @@ beforeAll(async () => {
   });
   base = `http://127.0.0.1:${server.port}`;
   token = (
-    await new Api(base).register({ handle: "sam", displayName: "Sam", password: "password123" })
+    await new Api(base).call(endpoints.register, {
+      body: { handle: "sam", displayName: "Sam", password: "password123" },
+    })
   ).token;
   general = server.store.channels.byName("general")!.id;
 });

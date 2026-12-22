@@ -154,8 +154,8 @@ describe("a raised hand", () => {
 describe("the call's reaction and hand buttons", () => {
   it("open the quick reactions, send one, and raise the hand", async () => {
     const client = call();
-    const react = vi.spyOn(client, "reactInHuddle").mockImplementation(() => {});
-    const hand = vi.spyOn(client, "toggleHand").mockImplementation(() => {});
+    const react = vi.spyOn(client.calls, "react").mockImplementation(() => {});
+    const hand = vi.spyOn(client.calls, "toggleHand").mockImplementation(() => {});
     const user = show(client, "stage");
     const controls = within(screen.getByRole("region", { name: "Huddle call" }));
 

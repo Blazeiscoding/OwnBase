@@ -31,11 +31,9 @@ const platform: Platform = {
 
 async function joinCard(requiresInvite: boolean, inviteCode?: string) {
   spyOnEndpoint(Api.prototype, endpoints.serverInfo).mockResolvedValue(info(requiresInvite));
-  const register = vi
-    .spyOn(Api.prototype, "register")
-    .mockRejectedValue(
-      new ApiError(403, "invite_required", "This workspace needs a valid invite code to join."),
-    );
+  const register = spyOnEndpoint(Api.prototype, endpoints.register).mockRejectedValue(
+    new ApiError(403, "invite_required", "This workspace needs a valid invite code to join."),
+  );
   render(
     <JoinScreen
       platform={platform}
@@ -61,7 +59,9 @@ describe("joining with an invite that stopped working", () => {
   it("says the code no longer works, not that one is needed, when it came with the link", async () => {
     const { register, user } = await joinCard(true, "ABCD1234");
     await user.click(screen.getByRole("button", { name: "Join workspace" }));
-    expect(register).toHaveBeenCalledWith(expect.objectContaining({ inviteCode: "ABCD1234" }));
+    expect(register).toHaveBeenCalledWith({
+      body: expect.objectContaining({ inviteCode: "ABCD1234" }),
+    });
     expect(
       await screen.findByText(
         "That invite code no longer works. It may have been withdrawn, used up or run out. Ask whoever invited you for a new one.",

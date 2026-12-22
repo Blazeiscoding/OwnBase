@@ -17,10 +17,12 @@ beforeAll(async () => {
   dataDir = mkdtempSync(join(tmpdir(), "ownbase-client-files-"));
   server = await createWorkspaceServer({ dataDir, port: 0, mdns: false, rateLimits: false });
   base = `http://127.0.0.1:${server.port}`;
-  const made = await new Api(base).register({
-    handle: "alice",
-    displayName: "Alice",
-    password: "password123",
+  const made = await new Api(base).call(endpoints.register, {
+    body: {
+      handle: "alice",
+      displayName: "Alice",
+      password: "password123",
+    },
   });
   token = made.token;
   userId = made.user.id;

@@ -96,9 +96,9 @@ async function workspace(
     "replace",
   );
   vi.spyOn(client.history, "loadTimeline").mockResolvedValue();
-  const members = vi
-    .spyOn(client.api, "channelMembers")
-    .mockResolvedValue({ memberIds: opts.members ?? [owner.id, maya.id] });
+  const members = spyOnEndpoint(client.api, endpoints.channelMembers).mockResolvedValue({
+    memberIds: opts.members ?? [owner.id, maya.id],
+  });
   const pins = spyOnEndpoint(client.api, endpoints.listPins).mockResolvedValue({
     messages: opts.pins ?? [],
     nextCursor: null,

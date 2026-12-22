@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vites
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { endpoints } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, ApiError, WorkspaceClient } from "../src/index.js";
 import type { WorkspaceState } from "../src/index.js";
@@ -57,7 +58,9 @@ beforeAll(async () => {
   });
   base = `http://127.0.0.1:${server.port}`;
   token = (
-    await new Api(base).register({ handle: "sam", displayName: "Sam", password: "password123" })
+    await new Api(base).call(endpoints.register, {
+      body: { handle: "sam", displayName: "Sam", password: "password123" },
+    })
   ).token;
   general = server.store.channels.byName("general")!.id;
 });

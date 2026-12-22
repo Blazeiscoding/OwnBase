@@ -80,7 +80,7 @@ export function DiagnosticsDialog({
                 ? "not supported"
                 : Notification.permission,
           workspace,
-          callLog: client.callLog(),
+          callLog: client.calls.callLog(),
           calls,
           appLog,
           // Handles, which say who is who in a call without a full name.

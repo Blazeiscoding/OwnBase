@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
-import { ApiError } from "@ownbase/client-core";
-import type { UnreadSummary } from "@ownbase/protocol";
+import { Api, ApiError } from "@ownbase/client-core";
+import { endpoints, type UnreadSummary } from "@ownbase/protocol";
 import {
   OTHER_UNREAD_EVERY_MS,
   useOtherWorkspacesUnread,
   type UnreadSource,
 } from "../src/lib/otherUnread.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Only the open workspace keeps a connection, so the rail asks the others what
@@ -24,14 +25,16 @@ afterEach(() => {
 /** A way to ask each workspace, answering what the test says it holds now. */
 function answering(holds: Record<string, UnreadSummary | Error>) {
   const asked: string[] = [];
-  const makeApi = (url: string) => ({
-    unreadSummary: async () => {
+  const makeApi = (url: string, token: string) => {
+    const api = new Api(url, token);
+    spyOnEndpoint(api, endpoints.unreadSummary).mockImplementation(async () => {
       asked.push(url);
       const answer = holds[url];
       if (!answer || answer instanceof Error) throw answer ?? new ApiError(404, "not_found");
       return answer;
-    },
-  });
+    });
+    return api;
+  };
   return { asked, makeApi };
 }
 

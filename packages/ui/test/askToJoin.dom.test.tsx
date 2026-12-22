@@ -135,7 +135,7 @@ describe("the card someone asked into a call sees", () => {
   it("names who asked and the channel, and declines from Decline", async () => {
     const { client, shown } = workspace(sam);
     client.store.setState({ rings: { C_DESIGN: asked() } });
-    const declineRing = vi.spyOn(client, "declineRing").mockImplementation(() => {});
+    const declineRing = vi.spyOn(client.calls, "declineRing").mockImplementation(() => {});
     shown(<IncomingCall onOpen={vi.fn()} preview="full" tag="sam" />);
     const card = screen.getByRole("region", {
       name: "Maya Chen is asking you to join the call in #design",
@@ -168,7 +168,7 @@ describe("asking from the call", () => {
       "U_ALEX",
       "U_BOT",
     ]);
-    const ring = vi.spyOn(ctx.client, "ringIntoCall").mockImplementation((userId) =>
+    const ring = vi.spyOn(ctx.client.calls, "ringIntoCall").mockImplementation((userId) =>
       ctx.client.store.setState((s) => ({
         rings: {
           C_DESIGN: asked({

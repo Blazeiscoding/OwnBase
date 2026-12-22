@@ -28,7 +28,7 @@ describe("the client's REST transport", () => {
     const asked = serve(() => ok({ ok: true }));
     const api = new Api("http://host", "token");
     await api.call(endpoints.addReaction, { params: { id: "M/1", emoji: "#?" } });
-    await api.removeChannelMember("C 1", "U%2F");
+    await api.call(endpoints.removeChannelMember, { params: { id: "C 1", userId: "U%2F" } });
     await api.call(endpoints.revokeInvite, { params: { code: "a/b" } });
     expect(asked.map((a) => a.url)).toEqual([
       "http://host/api/messages/M%2F1/reactions/%23%3F",
@@ -53,7 +53,7 @@ describe("the client's REST transport", () => {
     await expect(
       api.call(endpoints.sendMessage, { params: { id: "C1" }, body: { text: "hi", nonce: "n1" } }),
     ).rejects.toThrow("timed out");
-    await expect(api.me()).rejects.toThrow("timed out");
+    await expect(api.call(endpoints.me)).rejects.toThrow("timed out");
     expect(allowed).toEqual([endpoints.sendMessage.timeoutMs, endpoints.me.timeoutMs]);
   });
 
@@ -65,7 +65,7 @@ describe("the client's REST transport", () => {
           headers: { "retry-after": "3" },
         }),
     );
-    const refused = await new Api("http://host").me().catch((e: unknown) => e);
+    const refused = await new Api("http://host").call(endpoints.me).catch((e: unknown) => e);
     expect(refused).toBeInstanceOf(ApiError);
     expect(refused).toMatchObject({
       status: 429,

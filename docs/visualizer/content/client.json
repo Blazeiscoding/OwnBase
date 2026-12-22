@@ -29,7 +29,7 @@
       "plain": "Turns each thing you do, like signing in, searching or uploading a file, into a request to the server and reads its answer.",
       "summary": "Api: call for any REST endpoint in the endpoint table, and methods for the calls that do more than send it.",
       "details": [
-        "call(endpoint, input) sends any entry of endpoints through the Transport, typed by the table, so no path, response shape or timeout is written here. Parts of the client call it directly rather than through a method of their own per endpoint; since code-health item 2 (December 2026) AdminActions, AppActions, AccountActions, Lists, WorkspaceSettings, Preferences, Modals and Commands do, and the one-line methods they used are gone. serverInfo stays, for the join screen, which asks a server before there is a client. The methods left are older one-line ones still to go the same way, and those that do more: tickets, uploads, extension routes, sign-in.",
+        "call(endpoint, input) sends any entry of endpoints through the Transport, typed by the table, so no path, response shape or timeout is written here. Each part of the client calls it directly; since code-health item 2 (December 2026) AdminActions, AppActions, AccountActions, Lists, WorkspaceSettings, Preferences, Modals, Commands, MessageActions, ReadMarks, HistoryLoader, Calls and WorkspaceClient do, and the one-line methods they used are gone. The join screens, which ask a server before there is a client, use call as well, and callBytes fetches pictures and files. The methods left do more than send one endpoint: tickets, uploads, extension routes, a password sign-in, search in the reader's time zone, and the message, thread and followed-thread pages, which take their signal beside the query.",
         "Routes an extension offers (sign-in with another service, settings panels) are called at the path the server gave, checked by serverPath, with the shape extensionRoutes declares.",
         "downloadUrl and workspaceCopyUrl ask for a one-time ticket and build the address with it, so a native download carries no session token; nothing is asked of /api/server-info first.",
         "uploadFile sends a form through the transport's upload, which reports progress; postToWebhook posts to a webhook's own URL without the session, as any other tool would (UX-63).",
@@ -65,7 +65,7 @@
       "plain": "The heart of the app engine, which keeps you connected to one workspace, holds the app's copy of it and sends your messages.",
       "summary": "Coordinates one live workspace connection, applies what the server says to the local state the UI renders, and hands each kind of work to a part it owns.",
       "details": [
-        "Since G12 the client keeps the socket, the ready snapshot, typing, drafts and profile changes itself, and owns ten parts it hands the rest to: workspaceState.ts (the store's shape), commands.ts, modals.ts, calls.ts, workspaceSettings.ts, preferences.ts, messageActions.ts, readMarks.ts, sender.ts and historyLoader.ts. Each part gets the api, the store and what else it needs passed in. Since code-health item 2 the UI calls a part itself, as client.messages, client.readMarks, client.history, client.settings, client.preferences, client.modals and client.commands beside client.admin, client.apps, client.account and client.lists, so an action is written once rather than again as a one-line method here. The sender and the calls are still private, reached through the client's own methods.",
+        "Since G12 the client keeps the socket, the ready snapshot, typing, drafts and profile changes itself, and owns ten parts it hands the rest to: workspaceState.ts (the store's shape), commands.ts, modals.ts, calls.ts, workspaceSettings.ts, preferences.ts, messageActions.ts, readMarks.ts, sender.ts and historyLoader.ts. Each part gets the api, the store and what else it needs passed in. Since code-health item 2 the UI calls a part itself, as client.calls, client.messages, client.readMarks, client.history, client.settings, client.preferences, client.modals and client.commands beside client.admin, client.apps, client.account and client.lists, so an action is written once rather than again as a one-line method here. The sender stays private, reached through send, retrySend and discardSend, since its outbox methods are only for LocalWork.",
         "A huddle goes on through a dropped socket: holdHuddle keeps the session (its media does not pass through the socket) and only a refusal that will not stop ends it. On the next ready snapshot resumeHuddle asks to go on with huddle.join: if the snapshot still lists this device in the room, every peer connection stays; if not, it closes its peers and dials again once let in. A refused rejoin, or huddle.moved from the server, ends the call and sets huddleEnded with the reason, which useHuddleEndedNotice shows once.",
         "WorkspaceClient combines Api, FileCache and a Zustand store. The store holds authenticated identity, users, channels, memberships, read cursors, loaded history, drafts, pending sends, app replies, forms and huddle state.",
         "The WebSocket hello includes the session token, protocol version and last observed event sequence. Ready snapshots and replay events rebuild the replica; reconnect delay grows up to 30 seconds, and each wait is a random part of it so clients do not all return at once. Authentication, forced-password and protocol refusals stop ordinary reconnect loops.",
@@ -142,7 +142,7 @@
     {
       "path": "packages/client-core/src/calls.ts",
       "plain": "Keeps this device in a huddle: joining, staying in through a dropped connection, rings and the call buttons.",
-      "summary": "Calls owns the HuddleSession, admission and rejoin, rings, and the call controls the client offers.",
+      "summary": "Calls owns the HuddleSession, admission and rejoin, rings, and the call controls the UI uses as client.calls.",
       "details": [
         "joinHuddle reads /api/rtc-config, loads the call code on demand, starts the microphone and asks the server to let this device in, giving up after ten seconds without an answer.",
         "A dropped socket holds the call (holdHuddle); the next ready snapshot resumes it (resumeHuddle), keeping peers when the server kept this device's place and dialling again when not. A refused rejoin or huddle.moved ends the call with a reason in huddleEnded.",
@@ -329,7 +329,7 @@
       "plain": "Fetches people's profile pictures with your session and keeps them ready to show.",
       "summary": "Holds profile pictures as object URLs named by person and version (E9).",
       "details": [
-        "The server serves a picture only to someone signed in, and an <img> cannot send the session's token, so AvatarCache fetches each through Api.fetchAvatar and keeps an object URL. A new picture has a new version, so no URL is ever shown for a picture it is not.",
+        "The server serves a picture only to someone signed in, and an <img> cannot send the session's token, so AvatarCache fetches each through Api.callBytes and keeps an object URL. A new picture has a new version, so no URL is ever shown for a picture it is not.",
         "peek gives a URL already here; load fetches once however many ask, and gives null for a picture that cannot be had. At most 400 are kept, the least recently asked for revoked first, and clear revokes them all."
       ],
       "concepts": ["profile pictures", "object URLs", "request deduplication"]
@@ -3683,7 +3683,7 @@
       "plain": "The prompt that appears when someone calls you in a direct message, with Join and Decline, and its ring.",
       "summary": "Shows each ring of a direct message's huddle that rings this account, rings, and tells the system while the window is behind (E10).",
       "details": [
-        "A card per ring at the top of the window: the caller's picture, <name> is calling, and Huddle with you or with the group's names; on a phone its buttons take a row of their own. Join opens the conversation and joins through useCallPreferences, so the device check still comes first; Decline calls WorkspaceClient.declineRing.",
+        "A card per ring at the top of the window: the caller's picture, <name> is calling, and Huddle with you or with the group's names; on a phone its buttons take a row of their own. Join opens the conversation and joins through useCallPreferences, so the device check still comes first; Decline calls client.calls.declineRing.",
         "While it rings, startRingTone plays and a system notification says who is calling once per ring if the window is not in front, worded by ringContent; both stay quiet during Do Not Disturb and in a muted conversation, where the card still shows. The title is an alert, so it is read as it appears.",
         "A ring from someone blocked never shows or sounds (E12).",
         "Asked into a channel's call (K18), the card reads <name> is asking you to join the call in #channel, naming whoever asked this account in the ring's askedBy. Outside the hours the account allows notifications it rings silently, as during Do Not Disturb."
@@ -3693,7 +3693,7 @@
     {
       "path": "packages/ui/src/components/AskToJoin.tsx",
       "plain": "The window for asking members of a channel to join its call: find someone, and they get a ring.",
-      "summary": "Ask someone to join, from the call's More call options menu (K18): AddPeople over the channel's members not in the call or being rung, each one chosen rung through WorkspaceClient.ringIntoCall.",
+      "summary": "Ask someone to join, from the call's More call options menu (K18): AddPeople over the channel's members not in the call or being rung, each one chosen rung through client.calls.ringIntoCall.",
       "details": [
         "Reads the channel's members with WorkspaceClient.channelMembers and leaves out this account, apps, deactivated and blocked people, and anyone in the call or still ringing.",
         "Under the field, everyone asked from here, newest first, with In the call, Ringing… or Not in the call. A decline shows in the call's own line as <name> can't join now."
@@ -3815,7 +3815,7 @@
         "Full screen (the button, or a double-click on the main view) shows the main view out to the screen's edges. The header and the controls float over it and step aside after 3 s without movement; keyboard focus keeps them, the focus a click leaves does not. Everyone else starts hidden there. Escape leaves full screen, since the desktop app does not on its own.",
         "Another person's tile, in the gallery or the main view, has a volume button beside Pin. Its PersonVolume opens inside the tile rather than as a popover, because popovers portal to the page beneath a fullscreen element. A tile says when its person is muted for you. A shared screen that sends its sound has a volume button too, for that sound alone, and its tile says it is with sound, with a speaker, or that its sound is muted for you. Your own share's panel says everyone can see and hear it.",
         "Its header says who the call's ring still rings, and alone, for the caller, who declined or that nobody answered, after the conversation's name (E10).",
-        "Each tile tells the stage how tall it draws someone else's camera or share (ReportDrawn), with the camera off too, and useCallViews gathers them once per render, in device pixels, for WorkspaceClient.setCallViews: nothing while the document is hidden, and nothing once the call closes (E13b). Names and buttons over a video are not blurred, since a blur over a video is drawn again at every one of its frames."
+        "Each tile tells the stage how tall it draws someone else's camera or share (ReportDrawn), with the camera off too, and useCallViews gathers them once per render, in device pixels, for client.calls.setCallViews: nothing while the document is hidden, and nothing once the call closes (E13b). Names and buttons over a video are not blurred, since a blur over a video is drawn again at every one of its frames."
       ],
       "concepts": [
         "adaptive video grid",

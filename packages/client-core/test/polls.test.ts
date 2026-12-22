@@ -100,10 +100,15 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${server.port}`;
   const api = new Api(base);
   aliceToken = (
-    await api.register({ handle: "alice", displayName: "Alice", password: "password123" })
+    await api.call(endpoints.register, {
+      body: { handle: "alice", displayName: "Alice", password: "password123" },
+    })
   ).token;
-  bobToken = (await api.register({ handle: "bob", displayName: "Bob", password: "password123" }))
-    .token;
+  bobToken = (
+    await api.call(endpoints.register, {
+      body: { handle: "bob", displayName: "Bob", password: "password123" },
+    })
+  ).token;
 });
 
 afterAll(async () => {

@@ -36,7 +36,7 @@ const sam = { id: "U_SAM", handle: "sam", displayName: "Sam Rivera" } as User;
 /** Each saved sign-in is checked when the test says, in whatever order it chooses. */
 function heldChecks() {
   const answers: (() => void)[] = [];
-  vi.spyOn(Api.prototype, "me").mockImplementation(
+  spyOnEndpoint(Api.prototype, endpoints.me).mockImplementation(
     () => new Promise((resolve) => answers.push(() => resolve({ user: sam }))),
   );
   return answers;
@@ -93,7 +93,7 @@ describe("a password someone was made to replace", () => {
       requiresClaim: false,
     };
     // The saved sign-in has expired, so the workspace asks for the password again.
-    vi.spyOn(Api.prototype, "me").mockRejectedValue(new ApiError(401, "unauthorized"));
+    spyOnEndpoint(Api.prototype, endpoints.me).mockRejectedValue(new ApiError(401, "unauthorized"));
     spyOnEndpoint(Api.prototype, endpoints.serverInfo).mockResolvedValue(info);
     vi.spyOn(Api.prototype, "login").mockResolvedValue({
       token: "test-token-not-a-credential",
@@ -101,7 +101,7 @@ describe("a password someone was made to replace", () => {
       mustChangePassword: true,
     } as Awaited<ReturnType<Api["login"]>>);
     let saved = () => {};
-    vi.spyOn(Api.prototype, "changePassword").mockImplementation(
+    spyOnEndpoint(Api.prototype, endpoints.changePassword).mockImplementation(
       () => new Promise((resolve) => (saved = () => resolve({ ok: true } as never))),
     );
     const onConnected = vi.fn();

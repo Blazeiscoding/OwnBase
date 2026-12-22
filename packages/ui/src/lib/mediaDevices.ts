@@ -76,8 +76,8 @@ export async function chooseDevices(
   if (client.state.huddle) {
     const next = { ...current, ...patch };
     if (MICROPHONE_KEYS.some((key) => key in patch))
-      await client.setMicrophone(microphoneOf(stripped(next)));
-    if ("cameraId" in patch) await client.setCamera(next.cameraId || undefined);
+      await client.calls.setMicrophone(microphoneOf(stripped(next)));
+    if ("cameraId" in patch) await client.calls.setCamera(next.cameraId || undefined);
   }
   return save(patch);
 }

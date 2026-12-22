@@ -50,10 +50,10 @@ function controls(overlay = false, micLost = false, talkingWhileMuted = false) {
       peers: [],
     },
   });
-  const camera = vi.spyOn(client, "toggleCamera");
-  const share = vi.spyOn(client, "toggleScreenShare");
-  const retryMic = vi.spyOn(client, "retryMicrophone").mockImplementation(() => {});
-  const toggleMic = vi.spyOn(client, "toggleMic").mockImplementation(() => {});
+  const camera = vi.spyOn(client.calls, "toggleCamera");
+  const share = vi.spyOn(client.calls, "toggleScreenShare");
+  const retryMic = vi.spyOn(client.calls, "retryMicrophone").mockImplementation(() => {});
+  const toggleMic = vi.spyOn(client.calls, "toggleMic").mockImplementation(() => {});
   render(
     <PlatformContext.Provider value={platform}>
       <ClientContext.Provider value={client}>
@@ -135,8 +135,8 @@ describe("the share's quality while sharing, as Discord's stream quality", () =>
         peers: [],
       },
     });
-    const setQuality = vi.spyOn(client, "setScreenShareQuality").mockResolvedValue(true);
-    const share = vi.spyOn(client, "toggleScreenShare").mockResolvedValue();
+    const setQuality = vi.spyOn(client.calls, "setScreenShareQuality").mockResolvedValue(true);
+    const share = vi.spyOn(client.calls, "toggleScreenShare").mockResolvedValue();
     render(
       <PlatformContext.Provider value={platform}>
         <ClientContext.Provider value={client}>
