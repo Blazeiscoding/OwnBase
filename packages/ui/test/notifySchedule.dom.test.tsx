@@ -42,9 +42,9 @@ function client(schedule: NotifySchedule | null) {
     workspaceName: "Rocket Team",
     notifySchedule: schedule,
   });
-  const save = vi
-    .spyOn(made.api, "setNotifySchedule")
-    .mockImplementation(async (chosen) => ({ schedule: chosen }));
+  const save = spyOnEndpoint(made.api, endpoints.setNotifySchedule).mockImplementation(
+    async ({ body: { schedule: chosen } }) => ({ schedule: chosen }),
+  );
   return { client: made, save };
 }
 
@@ -71,7 +71,9 @@ describe("the sidebar while the schedule holds notifications", () => {
       await screen.findByText(`Notifications resume tomorrow at ${morning}`),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Turn on for 1 hour" }));
-    expect(save).toHaveBeenCalledWith({ ...weekdays, onUntil: Date.now() + 3_600_000 });
+    expect(save).toHaveBeenCalledWith({
+      body: { schedule: { ...weekdays, onUntil: Date.now() + 3_600_000 } },
+    });
     expect(screen.queryByText(/Notifications resume/)).not.toBeInTheDocument();
   });
 });
@@ -100,7 +102,7 @@ describe("Notifications → Schedule", () => {
     expect(section.queryByLabelText("From")).not.toBeInTheDocument();
 
     await user.selectOptions(allow, "weekdays");
-    expect(save).toHaveBeenLastCalledWith(weekdays);
+    expect(save).toHaveBeenLastCalledWith({ body: { schedule: weekdays } });
     expect(workspace.state.notifySchedule).toEqual(weekdays);
     expect(section.getByLabelText("From")).toHaveValue("09:00");
     expect(section.getByLabelText("Until")).toHaveValue("18:00");
@@ -112,9 +114,9 @@ describe("Notifications → Schedule", () => {
     expect(section.getByLabelText("Monday from")).toHaveValue("09:00");
 
     await user.click(section.getByRole("checkbox", { name: "Saturday" }));
-    expect(save.mock.lastCall![0]!.days[6]).toEqual(WORK);
+    expect(save.mock.lastCall![0].body.schedule!.days[6]).toEqual(WORK);
     await user.click(section.getByRole("checkbox", { name: "Monday" }));
-    expect(save.mock.lastCall![0]!.days[1]).toBeNull();
+    expect(save.mock.lastCall![0].body.schedule!.days[1]).toBeNull();
   });
 
   it("has no accessibility problems in either kind of editor", async () => {

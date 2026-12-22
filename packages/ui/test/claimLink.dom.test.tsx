@@ -81,10 +81,12 @@ describe("a link to claim a workspace", () => {
       order.push("register");
       return { token: "made-now", user: { handle: "riley", role: "owner" } } as never;
     });
-    const rename = vi.spyOn(Api.prototype, "renameWorkspace").mockImplementation(async (name) => {
-      order.push("rename");
-      return { workspaceName: name };
-    });
+    const rename = spyOnEndpoint(Api.prototype, endpoints.renameWorkspace).mockImplementation(
+      async ({ body: { name } }) => {
+        order.push("rename");
+        return { workspaceName: name };
+      },
+    );
     const { onConnected } = joinScreen(
       { ...unclaimed, workspaceName: "My Workspace" },
       "claim-0123456789abcdef",
@@ -103,7 +105,7 @@ describe("a link to claim a workspace", () => {
     await user.click(screen.getByRole("button", { name: "Create workspace" }));
     await waitFor(() => expect(onConnected).toHaveBeenCalled());
     expect(order).toEqual(["register", "rename"]);
-    expect(rename).toHaveBeenCalledWith("Riley Studio");
+    expect(rename).toHaveBeenCalledWith({ body: { name: "Riley Studio" } });
     expect(register.mock.calls[0]![0]).not.toHaveProperty("workspaceName");
     expect(onConnected.mock.calls[0]![0]).toMatchObject({ workspaceName: "Riley Studio" });
   });

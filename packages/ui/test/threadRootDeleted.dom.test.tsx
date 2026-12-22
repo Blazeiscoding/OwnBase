@@ -94,7 +94,7 @@ function open(draft?: string) {
     }),
     drafts: draft ? { [draftKey]: draft } : {},
   });
-  vi.spyOn(client, "loadThread").mockResolvedValue(undefined);
+  vi.spyOn(client.history, "loadThread").mockResolvedValue(undefined);
   render(
     <PlatformContext.Provider value={platform}>
       <ToastProvider>

@@ -80,12 +80,12 @@ function page(
   options: Parameters<typeof client>[1] & { hostedHere?: boolean; role?: User["role"] } = {},
 ) {
   const workspace = client(person("U_SAM", "Sam Rivera", options.role ?? "owner"), options);
-  const rename = vi
-    .spyOn(workspace.api, "renameWorkspace")
-    .mockImplementation(async (name) => ({ workspaceName: name.trim() }));
-  const choose = vi
-    .spyOn(workspace.api, "setAccessPolicy")
-    .mockImplementation(async (accessPolicy) => ({ accessPolicy }));
+  const rename = spyOnEndpoint(workspace.api, endpoints.renameWorkspace).mockImplementation(
+    async ({ body: { name } }) => ({ workspaceName: name.trim() }),
+  );
+  const choose = spyOnEndpoint(workspace.api, endpoints.setAccessPolicy).mockImplementation(
+    async ({ body: { accessPolicy } }) => ({ accessPolicy }),
+  );
   render(
     <PlatformContext.Provider value={platform}>
       <ClientContext.Provider value={workspace}>
@@ -109,7 +109,7 @@ async function workspaceAs(role: User["role"]) {
   const self = person("U_SAM", "Sam Rivera", role);
   const workspace = client(self);
   writeRoute(workspace.baseUrl, { channelId: general.id, threadRootId: null }, "replace");
-  vi.spyOn(workspace, "loadTimeline").mockResolvedValue();
+  vi.spyOn(workspace.history, "loadTimeline").mockResolvedValue();
   render(
     <PlatformContext.Provider value={platform}>
       <ClientContext.Provider value={workspace}>
@@ -190,7 +190,7 @@ describe("the workspace's name", () => {
     await user.type(field, "  Blue Team ");
     expect(within(dialog).queryByRole("alert")).toBeNull();
     await user.click(save);
-    expect(rename).toHaveBeenCalledWith("Blue Team");
+    expect(rename).toHaveBeenCalledWith({ body: { name: "Blue Team" } });
     expect(await within(dialog).findByText("Saved")).toBeVisible();
     expect(field).toHaveValue("Blue Team");
     expect(client.state.workspaceName).toBe("Blue Team");
@@ -234,7 +234,7 @@ describe("two admins renaming at once", () => {
     expect(field).toHaveValue("Blue Team");
 
     await user.click(save);
-    expect(rename).toHaveBeenCalledWith("Blue Team");
+    expect(rename).toHaveBeenCalledWith({ body: { name: "Blue Team" } });
     expect(await within(dialog).findByText("Saved")).toBeVisible();
   });
 });
@@ -261,7 +261,7 @@ describe("who can join", () => {
     expect(within(dialog).queryByRole("button", { name: "Save" })).toBeNull();
 
     await user.click(within(group).getByRole("radio", { name: /People with an invite/ }));
-    expect(choose).toHaveBeenCalledWith("invite_only");
+    expect(choose).toHaveBeenCalledWith({ body: { accessPolicy: "invite_only" } });
     expect(await within(dialog).findByText("Saved")).toBeVisible();
     expect(within(group).getByRole("radio", { name: /People with an invite/ })).toBeChecked();
     expect(client.state.accessPolicy).toBe("invite_only");
@@ -289,7 +289,9 @@ describe("who can join", () => {
     await user.click(within(group).getByRole("radio", { name: /People with an invite/ }));
     ask = await screen.findByRole("dialog", { name: "Sign every guest out?" });
     await user.click(within(ask).getByRole("button", { name: "Sign guests out" }));
-    await waitFor(() => expect(choose).toHaveBeenCalledWith("invite_only"));
+    await waitFor(() =>
+      expect(choose).toHaveBeenCalledWith({ body: { accessPolicy: "invite_only" } }),
+    );
     expect(await within(dialog).findByText("Saved")).toBeVisible();
   });
 });

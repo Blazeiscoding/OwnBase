@@ -3,6 +3,7 @@ import { cleanup, act, screen, within } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient, type HuddleState } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, Message, User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import { webPlatform } from "../src/platform.js";
@@ -14,6 +15,7 @@ import { ConfirmProvider } from "../src/components/Confirm.js";
 import { ToastProvider } from "../src/components/Toast.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { pointAtMessage } from "./pointAt.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /** Where call preferences are kept, as in the app. */
 const platform = webPlatform();
@@ -270,7 +272,9 @@ describe("message actions", () => {
 
   function messageItem() {
     const client = offlineClient();
-    const deleteMessage = vi.spyOn(client.api, "deleteMessage").mockResolvedValue({ ok: true });
+    const deleteMessage = spyOnEndpoint(client.api, endpoints.deleteMessage).mockResolvedValue({
+      ok: true,
+    });
     client.store.setState({
       channels: { C_GENERAL: room("C_GENERAL", "public", "general") },
       saved: { M_1: true },
@@ -366,7 +370,7 @@ describe("message actions", () => {
         name: "Delete",
       }),
     );
-    expect(deleteMessage).toHaveBeenCalledWith("M_1");
+    expect(deleteMessage).toHaveBeenCalledWith({ params: { id: "M_1" } });
   });
 
   it("keeps a failed deletion usable and says what happened", async () => {
@@ -391,8 +395,7 @@ describe("message actions", () => {
   it("says so when an optimistic toggle comes back undone, and offers it again", async () => {
     const user = userEvent.setup();
     const { client } = messageItem();
-    const unpin = vi
-      .spyOn(client.api, "unpinMessage")
+    const unpin = spyOnEndpoint(client.api, endpoints.unpinMessage)
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce({ ok: true });
 

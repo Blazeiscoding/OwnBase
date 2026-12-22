@@ -4,6 +4,7 @@ import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
 import {
+  endpoints,
   DEFAULT_WORKSPACE_PERMISSIONS,
   type Channel,
   type User,
@@ -22,6 +23,7 @@ import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { QUEUED } from "./sendAnswers.js";
 import { AppNotices } from "./workspaceParts.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Workspace permissions and announcement channels (K23): what the owner and
@@ -142,7 +144,7 @@ async function workspaceIn(self: User, channelId: string) {
   }));
   const workspace = client(self);
   writeRoute(workspace.baseUrl, { channelId, threadRootId: null }, "replace");
-  vi.spyOn(workspace, "loadTimeline").mockResolvedValue();
+  vi.spyOn(workspace.history, "loadTimeline").mockResolvedValue();
   vi.spyOn(workspace.api, "channelMembers").mockResolvedValue({ memberIds: [maya.id, sam.id] });
   const { container } = render(
     <PlatformContext.Provider value={platform}>
@@ -232,11 +234,11 @@ describe("New channel and Invite people", () => {
 describe("Workspace settings, Permissions", () => {
   it("chooses who may do each, saved as chosen, and says how inviting works", async () => {
     const workspace = client(maya);
-    const save = vi
-      .spyOn(workspace.api, "setWorkspacePermissions")
-      .mockImplementation(async (patch) => ({
+    const save = spyOnEndpoint(workspace.api, endpoints.setWorkspacePermissions).mockImplementation(
+      async ({ body: patch }) => ({
         permissions: { ...workspace.state.workspacePermissions, ...patch },
-      }));
+      }),
+    );
     render(
       <PlatformContext.Provider value={platform}>
         <ClientContext.Provider value={workspace}>
@@ -252,7 +254,7 @@ describe("Workspace settings, Permissions", () => {
     const notify = within(dialog).getByRole("group", { name: "Use @channel and @here" });
     expect(within(notify).getByRole("radio", { name: "Everyone" })).toBeChecked();
     await user.click(within(notify).getByRole("radio", { name: "Owners and admins" }));
-    expect(save).toHaveBeenCalledWith({ notifyChannel: "admins" });
+    expect(save).toHaveBeenCalledWith({ body: { notifyChannel: "admins" } });
     await waitFor(() => expect(workspace.state.workspacePermissions.notifyChannel).toBe("admins"));
     expect(within(notify).getByRole("radio", { name: "Owners and admins" })).toBeChecked();
     expect(await within(dialog).findByText("Saved")).toBeVisible();

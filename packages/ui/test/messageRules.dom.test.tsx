@@ -174,7 +174,7 @@ describe("Reported messages", () => {
 describe("an edit a message rule refuses", () => {
   it("says why in the server's words and keeps the text", async () => {
     const workspace = client(sam);
-    vi.spyOn(workspace.api, "editMessage").mockRejectedValue(
+    spyOnEndpoint(workspace.api, endpoints.editMessage).mockRejectedValue(
       new ApiError(
         403,
         "word_not_allowed",
