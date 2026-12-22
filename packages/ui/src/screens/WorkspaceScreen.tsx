@@ -316,6 +316,9 @@ function useConversationFallback(restore: boolean) {
     seenTitles.current.set(channel.id, conversationName(channel, users, selfId));
 
   useEffect(() => {
+    // Someone pressed a conversation after this was drawn: theirs stands, and
+    // this runs again for it.
+    if (nav.state.channelId !== channelId) return;
     if (channelId && !(status === "online" && !channels[channelId])) return;
     const list = Object.values(channels).filter((c) => !c.archived);
     const general = list.find((c) => c.name === "general") ?? list[0];
