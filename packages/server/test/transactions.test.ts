@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import type { WorkspaceServer } from "../src/server.js";
 import { APP_SCOPES, PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
+import * as harness from "./harness.js";
 import { closeSockets, startServer } from "./harness.js";
 
 let server: WorkspaceServer;
@@ -43,17 +44,8 @@ async function device(auth = token) {
   return { ws, heard };
 }
 
-async function request(path: string, body?: unknown, method = "POST", auth = token) {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(auth ? { authorization: `Bearer ${auth}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, body: (await response.json()) as any };
-}
+const request = (path: string, body?: unknown, method = "POST", auth = token) =>
+  harness.request(base, path, { body, method, token: auth });
 const register = (handle: string, inviteCode?: string) =>
   request("/api/auth/register", {
     handle,
