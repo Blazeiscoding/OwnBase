@@ -2,13 +2,15 @@ name: Browsers for the browser tests
 description: >-
   Installs the browsers the browser tests use, Chromium unless told otherwise,
   and the Linux packages they need, from caches that caches.yml fills on main.
-# The runner image already has every library Chromium needs; what it lacks is
-# nine font packages, 22 MB, which the visual check's pictures were taken with.
-# WebKit and Firefox need many more. Ubuntu's mirror has served those at
-# 40 kB/s, which made one install take nine minutes instead of twenty seconds.
-# So the packages come from a cache into apt's own download folder, and apt
-# fetches only what has a newer version since. Restoring alone leaves no cache
-# behind that only one pull request could use.
+# The runner image lacks nine font packages Chromium's pictures were taken
+# with, and WebKit and Firefox need many more. Ubuntu's mirror has served those
+# at 40 kB/s, which made one install take nine minutes instead of twenty
+# seconds. So caches.yml keeps the packages, and dpkg installs them as they
+# are, without asking the mirror for its lists, which alone took four or five
+# seconds. Playwright then checks that nothing it needs is missing. If
+# something is, as after a new runner image, apt installs it the usual way,
+# still using the cached files it can. Restoring alone leaves no cache behind
+# that only one pull request could use.
 inputs:
   browsers:
     description: The browsers to install, as `playwright install` takes them.
@@ -25,8 +27,8 @@ runs:
       with:
         path: ~/.cache/ms-playwright
         key: ${{ inputs.cache }}-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-    # Any earlier copy is better than none: fonts rarely change, and apt
-    # checks each file against its index before using it.
+    # Any earlier copy is better than none: fonts rarely change, and what an
+    # old copy lacks is installed below.
     - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.cache/playwright-apt
@@ -38,10 +40,22 @@ runs:
       run: |
         shopt -s nullglob
         debs=("$HOME"/.cache/playwright-apt/*.deb)
-        if [ ${#debs[@]} -gt 0 ]; then
-          sudo cp "${debs[@]}" /var/cache/apt/archives/
-          echo "Restored ${#debs[@]} packages for apt"
-        else
-          echo "::notice::No cached packages for $BROWSERS; apt downloads them."
+        # Whether every package Playwright wants is installed. Its own check
+        # also lists those with a newer version out, which are fine as they are.
+        nothing_missing() {
+          local report listed
+          report=$(pnpm exec playwright install-deps --dry-run $BROWSERS) && return
+          listed=$(sed -n 's/^  \([^ ]*\)$/\1/p' <<<"$report")
+          [ -n "$listed" ] && dpkg-query --show $listed > /dev/null
+        }
+        if [ ${#debs[@]} -gt 0 ] &&
+          sudo dpkg --install --refuse-downgrade --skip-same-version "${debs[@]}" &&
+          nothing_missing; then
+          pnpm exec playwright install $BROWSERS
+          exit
         fi
+        echo "::notice::The cached packages for $BROWSERS are missing or not enough; apt installs the rest."
+        if [ ${#debs[@]} -gt 0 ]; then sudo cp "${debs[@]}" /var/cache/apt/archives/; fi
+        # Finishes or removes what dpkg left half installed.
+        sudo apt-get install --fix-broken --yes
         pnpm exec playwright install --with-deps $BROWSERS
