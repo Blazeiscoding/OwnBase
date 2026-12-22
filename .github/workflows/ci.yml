@@ -13,7 +13,7 @@ name: Checks
 #
 # The work is split into jobs that run side by side, so a run takes about as
 # long as its longest job rather than all of them in a row: the quick checks,
-# the linter, the long unit-test suites in three parts and the browser tests. The
+# the linter, the long unit-test suites in four parts and the browser tests. The
 # repository is public, so standard runners' minutes are free; each extra job
 # costs its setup, about half a minute, and no wait.
 on:
@@ -58,15 +58,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 2
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        id: node
+      # Also restores this job's task cache; its key is written in the action.
+      - uses: ./.github/actions/setup
+        id: setup
         with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-        env:
-          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+          task-cache: checks
       - run: pnpm format:check
       # The browser and desktop tests, their configs and the measurement
       # scripts belong to no workspace package, so they are checked here,
@@ -110,20 +106,6 @@ jobs:
       # No earlier product name anywhere in the repository (P2b).
       - name: Check the product name
         run: node scripts/check-product-name.mjs --repo
-      # Turbo compares each task's input hash; the archive only transports
-      # its local cache. Each job keeps an archive of its own and starts from
-      # its own last one: this PR's, or else main's, which Release saves. No
-      # fallback to any job's: GitHub searches every key in this PR's scope
-      # before main's, so a unit job's archive, which holds none of these
-      # tasks, would win over main's checks archive.
-      - name: Restore task cache
-        id: task-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: .turbo/cache
-          key: turbo-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-checks-${{ github.sha }}
-          restore-keys: |
-            turbo-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-checks-
       - run: pnpm typecheck --concurrency=2
       # The server's and ui's suites take minutes, so they run in the unit
       # job below, beside this one.
@@ -159,11 +141,11 @@ jobs:
       # and the client it ships, dependencies included (P2).
       - run: node scripts/check-product-name.mjs apps/web/dist apps/desktop/out/renderer apps/server-cli/dist
       - name: Save successful task cache
-        if: steps.task-cache.outputs.cache-hit != 'true'
+        if: steps.setup.outputs.task-cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .turbo/cache
-          key: ${{ steps.task-cache.outputs.cache-primary-key }}
+          key: ${{ steps.setup.outputs.task-cache-key }}
       # A known high or critical advisory in any dependency fails the checks
       # (G05). It runs last and even after a failure, so a new advisory never
       # hides what the steps above found. The registry's audit endpoint fails
@@ -194,17 +176,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-        env:
-          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+      - uses: ./.github/actions/setup
       - run: pnpm lint
 
-  # The two suites that take minutes: the server's, and ui's in two halves.
+  # The two suites that take minutes, the server's and ui's, each in two
+  # halves on runners of their own. More runners rather than more workers:
+  # workers on one runner share its two cores, which brought back timing
+  # flakes when tried.
   # Turbo runs only the one test task (--only), so the shard flag reaches
   # Vitest alone and not the builds it would otherwise run first; ui's and the
   # server's dependencies have no builds. Each half caches separately.
@@ -216,9 +194,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: server
-            key: server
-            run: pnpm exec turbo run test --filter=@ownbase/server --only
+          - part: server 1 of 2
+            key: server-1
+            run: pnpm exec turbo run test --filter=@ownbase/server --only -- --shard=1/2
+          - part: server 2 of 2
+            key: server-2
+            run: pnpm exec turbo run test --filter=@ownbase/server --only -- --shard=2/2
           - part: ui 1 of 2
             key: ui-1
             run: pnpm exec turbo run test --filter=@ownbase/ui --only -- --shard=1/2
@@ -227,32 +208,19 @@ jobs:
             run: pnpm exec turbo run test --filter=@ownbase/ui --only -- --shard=2/2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        id: node
+      - uses: ./.github/actions/setup
+        id: setup
         with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-        env:
-          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
-      - name: Restore task cache
-        id: task-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: .turbo/cache
-          key: turbo-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-unit-${{ matrix.key }}-${{ github.sha }}
-          restore-keys: |
-            turbo-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-unit-${{ matrix.key }}-
+          task-cache: unit-${{ matrix.key }}
       - run: ${{ matrix.run }}
         env:
           VITEST_MAX_WORKERS: "2"
       - name: Save successful task cache
-        if: steps.task-cache.outputs.cache-hit != 'true'
+        if: steps.setup.outputs.task-cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .turbo/cache
-          key: ${{ steps.task-cache.outputs.cache-primary-key }}
+          key: ${{ steps.setup.outputs.task-cache-key }}
 
   # The browser suite in three parts, the visual check beside them, and the
   # smoke set in WebKit and Firefox. Each builds the server and the client it
@@ -296,22 +264,10 @@ jobs:
             cache: playwright-other
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        id: node
+      # The checks job's task cache, restored only.
+      - uses: ./.github/actions/setup
         with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-        env:
-          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
-      - name: Restore task cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: .turbo/cache
-          key: turbo-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-checks-${{ github.sha }}
-          restore-keys: |
-            turbo-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-checks-
+          task-cache: checks
       - run: pnpm exec turbo run build --filter=ownbase-server
       # The browsers and their packages come from caches caches.yml fills on
       # main, and are only downloaded when the lockfile has moved on without them.

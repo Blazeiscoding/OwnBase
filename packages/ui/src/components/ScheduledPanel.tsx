@@ -7,6 +7,7 @@ import { describeRepeat } from "../lib/repeat.js";
 import { Mrkdwn } from "./Mrkdwn.js";
 import { TimeField } from "./TimeField.js";
 import { Icon } from "./Icon.js";
+import { PanelShell } from "./PanelShell.js";
 import { ListStatus } from "./ListStatus.js";
 import { PanelLink } from "./MessageListPanel.js";
 import { usePanelFocus } from "../lib/usePanelFocus.js";
@@ -141,24 +142,14 @@ export function ScheduledPanel(props: {
   }
 
   return (
-    <aside
-      ref={panel}
-      aria-label="Scheduled messages"
-      className="flex w-[380px] max-w-full shrink-0 flex-col border-l border-edge"
+    <PanelShell
+      label="Scheduled messages"
+      focus={{ panel, heading }}
+      title="Scheduled"
+      actions={props.onSaved && <PanelLink icon="bookmark" label="Saved" onClick={props.onSaved} />}
+      closeLabel="Close scheduled messages"
+      onClose={props.onClose}
     >
-      <header className="flex h-12 shrink-0 items-center gap-1 pl-4 pr-2 shadow-[0_1px_0_var(--color-edge)]">
-        <h2 ref={heading} tabIndex={-1} className="flex-1 text-[15px] font-semibold outline-none">
-          Scheduled
-        </h2>
-        {props.onSaved && <PanelLink icon="bookmark" label="Saved" onClick={props.onSaved} />}
-        <button
-          onClick={props.onClose}
-          aria-label="Close scheduled messages"
-          className="flex size-8 items-center justify-center rounded-lg text-ink-faint transition-colors hover:bg-ink/[0.06] hover:text-ink"
-        >
-          <Icon name="close" size={16} />
-        </button>
-      </header>
       <div className="min-h-0 flex-1 overflow-y-auto p-3" aria-busy={loading}>
         <ListStatus
           // The list keeps itself current; only the first load, with nothing
@@ -474,6 +465,6 @@ export function ScheduledPanel(props: {
           })}
         </ul>
       </div>
-    </aside>
+    </PanelShell>
   );
 }

@@ -20,6 +20,7 @@ import {
   useFileResource,
 } from "./Attachments.js";
 import { Icon } from "./Icon.js";
+import { PanelShell } from "./PanelShell.js";
 import { inputCls } from "./TextField.js";
 import { ListStatus } from "./ListStatus.js";
 import { LoadMore } from "./LoadMore.js";
@@ -130,23 +131,13 @@ export function FilesPanel({
     "h-8 w-full min-w-0 rounded-lg border border-edge bg-transparent px-2 text-[13px] text-ink outline-none transition-colors hover:border-ink/25 focus-visible:border-copper";
 
   return (
-    <aside
-      ref={panel}
-      aria-label="Files"
-      className="flex w-[380px] max-w-full shrink-0 flex-col border-l border-edge"
+    <PanelShell
+      label="Files"
+      focus={{ panel, heading }}
+      title="Files"
+      closeLabel="Close Files"
+      onClose={onClose}
     >
-      <header className="flex h-12 shrink-0 items-center gap-1 pl-4 pr-2 shadow-[0_1px_0_var(--color-edge)]">
-        <h2 ref={heading} tabIndex={-1} className="flex-1 text-[15px] font-semibold outline-none">
-          Files
-        </h2>
-        <button
-          onClick={onClose}
-          aria-label="Close Files"
-          className="flex size-8 items-center justify-center rounded-lg text-ink-faint transition-colors hover:bg-ink/[0.06] hover:text-ink"
-        >
-          <Icon name="close" size={16} />
-        </button>
-      </header>
       <div className="space-y-2 px-3 pt-3">
         <div className="relative">
           <Icon
@@ -273,7 +264,7 @@ export function FilesPanel({
           onClose={() => setViewing(null)}
         />
       )}
-    </aside>
+    </PanelShell>
   );
 }
 
