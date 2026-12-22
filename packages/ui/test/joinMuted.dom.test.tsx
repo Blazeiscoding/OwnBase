@@ -76,7 +76,7 @@ describe("joining huddles with the microphone off", () => {
   it("joins muted once chosen", async () => {
     const user = userEvent.setup();
     const { client, wrap } = setup({ joinMuted: true });
-    const join = vi.spyOn(client, "joinHuddle").mockResolvedValue();
+    const join = vi.spyOn(client.calls, "joinHuddle").mockResolvedValue();
     render(wrap(<HuddleButton channelId="C_GENERAL" />));
     // Let the saved choice load before joining.
     await new Promise((resolve) => setTimeout(resolve, 0));

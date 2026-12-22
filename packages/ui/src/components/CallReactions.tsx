@@ -70,7 +70,7 @@ export function ReactionBar({
           type="button"
           aria-label={name}
           title={name}
-          onClick={() => client.reactInHuddle(emoji)}
+          onClick={() => client.calls.react(emoji)}
           onKeyDown={escape}
           className={button}
         >
@@ -96,7 +96,7 @@ export function ReactionBar({
             <ReactionPicker
               title="Send a reaction"
               anchor={more}
-              onPick={(emoji) => client.reactInHuddle(emoji)}
+              onPick={(emoji) => client.calls.react(emoji)}
               onClose={() => setPicking(false)}
             />
           </Suspense>

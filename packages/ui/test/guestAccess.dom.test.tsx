@@ -71,9 +71,10 @@ async function joinCard(serverInfo: ServerInfo = info) {
 
 describe("joining a workspace that allows guests", () => {
   it("offers joining as a guest first, with a display name alone", async () => {
-    const join = vi
-      .spyOn(Api.prototype, "joinAsGuest")
-      .mockResolvedValue({ token: "guest-token", user: person("U_G", "Vic", "guest") });
+    const join = spyOnEndpoint(Api.prototype, endpoints.joinAsGuest).mockResolvedValue({
+      token: "guest-token",
+      user: person("U_G", "Vic", "guest"),
+    });
     const { onConnected, user } = await joinCard();
     expect(screen.getByRole("tab", { name: "Join as guest" })).toHaveAttribute(
       "aria-selected",
@@ -97,7 +98,7 @@ describe("joining a workspace that allows guests", () => {
     expect(join).not.toHaveBeenCalled();
     await user.type(name, "  Vic ");
     await user.click(submit);
-    expect(join).toHaveBeenCalledWith("Vic");
+    expect(join).toHaveBeenCalledWith({ body: { displayName: "Vic" } });
     expect(onConnected).toHaveBeenCalledWith(
       expect.objectContaining({ url: "http://127.0.0.1:9", token: "guest-token" }),
       // A guest founds nothing, so the workspace opens as usual.
@@ -107,7 +108,7 @@ describe("joining a workspace that allows guests", () => {
 
   it("stays to try again when refused, and ignores an answer after going back", async () => {
     let answer!: (value: { token: string; user: User }) => void;
-    vi.spyOn(Api.prototype, "joinAsGuest")
+    spyOnEndpoint(Api.prototype, endpoints.joinAsGuest)
       .mockRejectedValueOnce(new ApiError(403, "guest_access_off"))
       .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
     const { onConnected, user } = await joinCard();

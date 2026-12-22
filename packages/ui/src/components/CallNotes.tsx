@@ -51,12 +51,12 @@ export function NotesConsent({ inCall }: { inCall: boolean }) {
     >
       <p role="status">{text}</p>
       {!included && (
-        <button type="button" className={button} onClick={() => client.chooseNotes(true)}>
+        <button type="button" className={button} onClick={() => client.calls.chooseNotes(true)}>
           Include me
         </button>
       )}
       {!leftOut && (
-        <button type="button" className={button} onClick={() => client.chooseNotes(false)}>
+        <button type="button" className={button} onClick={() => client.calls.chooseNotes(false)}>
           Leave out my voice
         </button>
       )}

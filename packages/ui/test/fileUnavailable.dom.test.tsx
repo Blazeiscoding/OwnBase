@@ -2,10 +2,11 @@ import { act, cleanup, screen } from "@testing-library/react";
 import { render } from "./render.js";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { ApiError, WorkspaceClient } from "@ownbase/client-core";
-import type { FileMeta, Message, ServerToClient } from "@ownbase/protocol";
+import { endpoints, type FileMeta, type Message, type ServerToClient } from "@ownbase/protocol";
 import { ClientContext } from "../src/context.js";
 import { Lightbox } from "../src/components/Attachments.js";
 import { held } from "./heldMessages.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /** An open image whose message is deleted, or whose conversation is lost, says so (F07). */
 const file: FileMeta = {
@@ -49,7 +50,9 @@ describe("an open image that is taken away (F07)", () => {
   it("stops showing a file the server now refuses, and says it is unavailable", async () => {
     const urls = objectUrls();
     const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
-    const fetchFile = vi.spyOn(client.api, "fetchFile").mockResolvedValue(new Blob(["png!"]));
+    const fetchFile = spyOnEndpoint(client.api, endpoints.file).mockResolvedValue(
+      new Blob(["png!"]),
+    );
     open(client);
     expect(await screen.findByRole("img", { name: "plan.png" })).toBeTruthy();
 
@@ -86,7 +89,9 @@ describe("an open image that is taken away (F07)", () => {
       actions: [],
     };
     client.store.setState(held({ threads: { M_ROOT: [reply] } }));
-    const fetchFile = vi.spyOn(client.api, "fetchFile").mockResolvedValue(new Blob(["png!"]));
+    const fetchFile = spyOnEndpoint(client.api, endpoints.file).mockResolvedValue(
+      new Blob(["png!"]),
+    );
     open(client);
     expect(await screen.findByRole("img", { name: "plan.png" })).toBeVisible();
     expect(urls.size).toBe(1);

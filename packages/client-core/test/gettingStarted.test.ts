@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vites
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { endpoints } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, ApiError, WorkspaceClient } from "../src/index.js";
 import type { WorkspaceState } from "../src/index.js";
@@ -46,10 +47,15 @@ beforeAll(async () => {
   server = await createWorkspaceServer({ dataDir, port: 0, mdns: false, rateLimits: false });
   base = `http://127.0.0.1:${server.port}`;
   const api = new Api(base);
-  owner = (await api.register({ handle: "maya", displayName: "Maya", password: "password123" }))
-    .token;
+  owner = (
+    await api.call(endpoints.register, {
+      body: { handle: "maya", displayName: "Maya", password: "password123" },
+    })
+  ).token;
   member = (
-    await api.register({ handle: "jordan", displayName: "Jordan", password: "password123" })
+    await api.call(endpoints.register, {
+      body: { handle: "jordan", displayName: "Jordan", password: "password123" },
+    })
   ).token;
 });
 

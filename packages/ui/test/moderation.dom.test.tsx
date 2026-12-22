@@ -174,10 +174,12 @@ describe("a time out", () => {
 describe("Channel details, Slowmode", () => {
   function details(self: User) {
     const workspace = client(self);
-    vi.spyOn(workspace.api, "channelMembers").mockResolvedValue({ memberIds: [maya.id, sam.id] });
-    const update = vi
-      .spyOn(workspace.api, "updateChannel")
-      .mockImplementation(async (_id, patch) => ({ channel: { ...general, ...patch } }) as never);
+    spyOnEndpoint(workspace.api, endpoints.channelMembers).mockResolvedValue({
+      memberIds: [maya.id, sam.id],
+    });
+    const update = spyOnEndpoint(workspace.api, endpoints.updateChannel).mockImplementation(
+      async ({ body: patch }) => ({ channel: { ...general, ...patch } }) as never,
+    );
     render(
       <ToastProvider>
         <ClientContext.Provider value={workspace}>
@@ -204,7 +206,10 @@ describe("Channel details, Slowmode", () => {
         .map((option) => option.textContent),
     ).toEqual(["Off", "5 s", "30 s", "1 min", "5 min", "15 min", "1 h"]);
     await user.selectOptions(choice, "5 min");
-    expect(update).toHaveBeenCalledWith(general.id, { slowmodeSeconds: 300 });
+    expect(update).toHaveBeenCalledWith({
+      params: { id: general.id },
+      body: { slowmodeSeconds: 300 },
+    });
   });
 
   it("is said, not offered, to someone who does not manage it", () => {

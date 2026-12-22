@@ -1,3 +1,4 @@
+import { endpoints } from "@ownbase/protocol";
 import { Api, ApiError } from "@ownbase/client-core";
 
 const confirmedListeners = new Set<() => void>();
@@ -18,7 +19,7 @@ export async function confirmEmailLink(
   token: string,
 ): Promise<{ message: string; ok: boolean }> {
   try {
-    const { email } = await new Api(serverUrl).confirmEmail(token);
+    const { email } = await new Api(serverUrl).call(endpoints.confirmEmail, { body: { token } });
     for (const listener of confirmedListeners) listener();
     return {
       message: `Your email address ${email} is confirmed. A link to set a new password can go to it now.`,

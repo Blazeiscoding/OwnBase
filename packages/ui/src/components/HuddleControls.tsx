@@ -201,7 +201,9 @@ export function HuddleControls({
     // A browser shows its own picker, and stopping needs none.
     if (huddle.sharingScreen || !platform.screenShare) {
       void guarded("screen", () =>
-        huddle.sharingScreen ? client.toggleScreenShare() : client.toggleScreenShare(savedQuality),
+        huddle.sharingScreen
+          ? client.calls.toggleScreenShare()
+          : client.calls.toggleScreenShare(savedQuality),
       );
       return;
     }
@@ -238,7 +240,7 @@ export function HuddleControls({
                 id: "hand",
                 label: handRaised ? "Lower your hand" : "Raise your hand",
                 icon: "hand" as const,
-                onSelect: () => client.toggleHand(),
+                onSelect: () => client.calls.toggleHand(),
               },
             ]),
         // A direct call already rang everyone in it (K18).
@@ -259,7 +261,7 @@ export function HuddleControls({
                   id: "notes",
                   label: "Stop notes",
                   icon: "sparkles" as const,
-                  onSelect: () => client.setNotes(false),
+                  onSelect: () => client.calls.setNotes(false),
                 },
               ]
             : []
@@ -270,7 +272,7 @@ export function HuddleControls({
                   label: "Take notes",
                   icon: "sparkles" as const,
                   hint: "Asks everyone first",
-                  onSelect: () => client.setNotes(true),
+                  onSelect: () => client.calls.setNotes(true),
                 },
               ]
             : []),
@@ -350,7 +352,7 @@ export function HuddleControls({
   const changeQuality = (patch: Partial<ScreenShareQuality>) => {
     const next = { ...shown, ...patch };
     void guarded("screen", async () => {
-      if (await client.setScreenShareQuality(next)) calls.setScreenShare({ quality: next });
+      if (await client.calls.setScreenShareQuality(next)) calls.setScreenShare({ quality: next });
       else if (client.store.getState().huddle?.sharingScreen)
         setFailure("Could not change the share's quality. Your screen is still shared as before.");
     });
@@ -382,7 +384,7 @@ export function HuddleControls({
           label: "Stop sharing",
           icon: "screen",
           section: true,
-          onSelect: () => void guarded("screen", () => client.toggleScreenShare()),
+          onSelect: () => void guarded("screen", () => client.calls.toggleScreenShare()),
         },
       ]}
     />
@@ -407,7 +409,7 @@ export function HuddleControls({
           <button
             aria-label="Mute microphone"
             aria-pressed={huddle.micMuted}
-            onClick={() => client.toggleMic()}
+            onClick={() => client.calls.toggleMic()}
             className={toggleCls(
               huddle.micMuted,
               inCall ? "bg-alert/20 text-alert hover:bg-alert/30" : "border-alert text-alert",
@@ -426,7 +428,7 @@ export function HuddleControls({
           <button
             aria-label="Deafen"
             aria-pressed={deafened}
-            onClick={() => client.toggleDeafen()}
+            onClick={() => client.calls.toggleDeafen()}
             className={toggleCls(
               deafened,
               inCall ? "bg-alert/20 text-alert hover:bg-alert/30" : "border-alert text-alert",
@@ -447,21 +449,21 @@ export function HuddleControls({
               // long press on a touchscreen opens no menu.
               onPointerDown={(event) => {
                 event.currentTarget.setPointerCapture?.(event.pointerId);
-                client.pressTalk();
+                client.calls.pressTalk();
               }}
-              onPointerUp={() => client.releaseTalk()}
-              onPointerCancel={() => client.releaseTalk()}
-              onLostPointerCapture={() => client.releaseTalk()}
+              onPointerUp={() => client.calls.releaseTalk()}
+              onPointerCancel={() => client.calls.releaseTalk()}
+              onLostPointerCapture={() => client.calls.releaseTalk()}
               onContextMenu={(event) => event.preventDefault()}
               onKeyDown={(event) => {
                 if (event.key !== " " && event.key !== "Enter") return;
                 event.preventDefault();
-                if (!event.repeat) client.pressTalk();
+                if (!event.repeat) client.calls.pressTalk();
               }}
               onKeyUp={(event) => {
-                if (event.key === " " || event.key === "Enter") client.releaseTalk();
+                if (event.key === " " || event.key === "Enter") client.calls.releaseTalk();
               }}
-              onBlur={() => client.releaseTalk()}
+              onBlur={() => client.calls.releaseTalk()}
               className={`flex shrink-0 touch-none select-none items-center gap-1.5 px-3 text-sm font-medium transition-colors ${
                 inCall ? "h-11 rounded-xl" : "h-10 rounded-full border"
               } ${holdingTalk ? (inCall ? "bg-online text-ground" : "border-transparent bg-online text-ground") : off}`}
@@ -475,7 +477,7 @@ export function HuddleControls({
           <button
             aria-label="Camera"
             aria-pressed={huddle.cameraOn}
-            onClick={() => void guarded("camera", () => client.toggleCamera())}
+            onClick={() => void guarded("camera", () => client.calls.toggleCamera())}
             disabled={busy !== null}
             className={toggleCls(huddle.cameraOn, lit)}
           >
@@ -516,7 +518,7 @@ export function HuddleControls({
               type="button"
               aria-label="Raise hand"
               aria-pressed={handRaised}
-              onClick={() => client.toggleHand()}
+              onClick={() => client.calls.toggleHand()}
               className={toggleCls(handRaised, lit)}
             >
               <Icon name="hand" />
@@ -536,7 +538,7 @@ export function HuddleControls({
         )}
         {/* Leave keeps its word: an arrow out of a door reads as signing out just as easily. */}
         <button
-          onClick={() => client.leaveHuddle()}
+          onClick={() => client.calls.leaveHuddle()}
           className={
             inCall
               ? "ml-1 flex h-11 items-center gap-2 rounded-xl bg-alert px-4 text-sm font-semibold text-ground transition-colors hover:bg-alert/85"
@@ -582,7 +584,7 @@ export function HuddleControls({
           <span>You're muted, so nobody hears you.</span>
           <button
             type="button"
-            onClick={() => client.toggleMic()}
+            onClick={() => client.calls.toggleMic()}
             className="shrink-0 rounded-lg border border-current px-2 py-1 font-medium"
           >
             Unmute
@@ -605,7 +607,7 @@ export function HuddleControls({
           </span>
           <button
             type="button"
-            onClick={() => client.retryMicrophone()}
+            onClick={() => client.calls.retryMicrophone()}
             className="shrink-0 rounded-lg border border-current px-2 py-1 font-medium"
           >
             Try again

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { endpoints } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, WorkspaceClient } from "../src/index.js";
 import { HuddleSession } from "../src/huddle.js";
@@ -116,10 +117,12 @@ afterEach(async () => {
 });
 
 async function person(handle: string) {
-  const account = await new Api(base).register({
-    handle,
-    displayName: handle,
-    password: "password123",
+  const account = await new Api(base).call(endpoints.register, {
+    body: {
+      handle,
+      displayName: handle,
+      password: "password123",
+    },
   });
   const client = new WorkspaceClient(base, account.token);
   clients.push(client);
@@ -132,7 +135,7 @@ async function person(handle: string) {
 /** Joins the call and hands back the microphone tracks it opened. */
 async function join(client: WorkspaceClient) {
   const from = tracks.length;
-  await client.joinHuddle(channelId);
+  await client.calls.joinHuddle(channelId);
   return () => tracks.slice(from);
 }
 
@@ -161,30 +164,30 @@ describe("call notes on each device", () => {
     const oliveMics = (await join(olive.client))();
     const samMics = await join(sam.client);
 
-    olive.client.setNotes(true);
+    olive.client.calls.setNotes(true);
     await expect.poll(() => sam.client.state.huddleNotes[channelId]?.startedBy).toBe(olive.id);
     // Nobody has chosen: nothing is recorded anywhere.
     await new Promise((resolve) => setTimeout(resolve, 1200));
     expect(FakeRecorder.all).toEqual([]);
 
-    olive.client.chooseNotes(false);
-    sam.client.chooseNotes(true);
+    olive.client.calls.chooseNotes(false);
+    sam.client.calls.chooseNotes(true);
     await expect.poll(() => recording().length).toBe(1);
     expect(samMics()).toContain(recording()[0]!.track);
     expect(oliveMics).not.toContain(recording()[0]!.track);
 
     // Muted, nothing is taken: the piece so far is sent, and no new one starts.
     saying = "We ship on Friday";
-    sam.client.toggleMic();
+    sam.client.calls.toggleMic();
     await expect.poll(() => transcribed, { timeout: 5000 }).toEqual(["We ship on Friday"]);
     await new Promise((resolve) => setTimeout(resolve, 1200));
     expect(recording()).toEqual([]);
-    sam.client.toggleMic();
+    sam.client.calls.toggleMic();
     await expect.poll(() => recording().length, { timeout: 3000 }).toBe(1);
 
     // Stopping the notes stops every recorder; the last piece still goes in.
     saying = "Then we tested";
-    olive.client.setNotes(false);
+    olive.client.calls.setNotes(false);
     await expect.poll(() => recording()).toEqual([]);
     await expect
       .poll(() => transcribed, { timeout: 5000 })

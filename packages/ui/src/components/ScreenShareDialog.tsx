@@ -160,7 +160,7 @@ export function ScreenShareDialog({ onClose }: { onClose: () => void }) {
       return;
     }
     try {
-      await client.toggleScreenShare(quality, withSound);
+      await client.calls.toggleScreenShare(quality, withSound);
     } catch (err) {
       setStarting(false);
       // Chosen here, a refusal is not a closed picker, so it always says something.

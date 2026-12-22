@@ -55,7 +55,7 @@ function account(section: AccountSection) {
     password: spyOnEndpoint(client.api, endpoints.changePassword).mockResolvedValue({
       ok: true,
     } as never),
-    logout: vi.spyOn(client.api, "logout").mockResolvedValue({ ok: true } as never),
+    logout: spyOnEndpoint(client.api, endpoints.logout).mockResolvedValue({ ok: true } as never),
     revokeOthers: spyOnEndpoint(client.api, endpoints.revokeOtherSessions).mockResolvedValue({
       revoked: 1,
     } as never),

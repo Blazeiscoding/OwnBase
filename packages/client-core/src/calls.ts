@@ -26,7 +26,11 @@ class HuddleRejoinCancelled extends Error {}
 /** How long a request to join a huddle waits for the server's answer. */
 const HUDDLE_JOIN_WAIT_MS = 10_000;
 
-/** Keeps this device in at most one huddle, from joining, through a dropped socket, to leaving. */
+/**
+ * Keeps this device in at most one huddle, from joining, through a dropped
+ * socket, to leaving. The screens use `client.calls` for the call's controls;
+ * holding, resuming and the server's answers are `WorkspaceClient`'s own.
+ */
 export class Calls {
   constructor(
     private readonly api: Api,
@@ -113,6 +117,10 @@ export class Calls {
     finish: (error?: Error) => void;
   } | null = null;
 
+  /**
+   * Every step of the current huddle, or of the last one after leaving it:
+   * for Diagnostics, so someone who cannot connect can show why.
+   */
   callLog(): CallLogLine[] {
     return [...(this.session?.log ?? this.lastCallLog)];
   }
@@ -122,6 +130,12 @@ export class Calls {
     this.store.setState({ huddle: this.session?.state() ?? null });
   }
 
+  /**
+   * Joins the channel's huddle, starting one if nobody is in it, with the
+   * microphone off when `muted`, and the devices chosen in Voice & video
+   * settings. Throws if the microphone is unavailable or admission fails,
+   * releasing local media and leaving no half-joined room.
+   */
   async joinHuddle(
     channelId: ID,
     options: {
@@ -141,7 +155,7 @@ export class Calls {
 
     let config: RTCConfiguration;
     try {
-      config = await this.api.rtcConfig();
+      config = await this.api.call(endpoints.rtcConfig);
     } catch (err) {
       this.lastCallLog = [
         {
@@ -166,7 +180,7 @@ export class Calls {
       },
       config,
       {
-        refreshConfig: () => this.api.rtcConfig(),
+        refreshConfig: () => this.api.call(endpoints.rtcConfig),
         microphone: options.microphone,
         cameraId: options.cameraId,
         noiseFilter: options.noiseFilter,
@@ -254,7 +268,10 @@ export class Calls {
     return null;
   }
 
-  /** Rings a member of the channel into this device's call (K18). */
+  /**
+   * Rings a member of the channel into this device's call (K18). The ring
+   * comes back as `rings` changes, and a refusal as `ringNotice`.
+   */
   ringIntoCall(userId: ID): void {
     const channelId = this.session?.channelId;
     if (channelId && this.huddleAdmitted)
@@ -266,6 +283,11 @@ export class Calls {
     this.callCode?.askRefused(this.store, event);
   }
 
+  /**
+   * Says no to the ring of this direct message's huddle (E10). It stops here
+   * at once and on this account's other devices when the server says so; the
+   * caller is told.
+   */
   declineRing(channelId: ID): void {
     const ring = this.state.rings[channelId];
     const selfId = this.state.self?.id;
@@ -401,34 +423,48 @@ export class Calls {
     this.session?.toggleMic();
   }
 
+  /** Hears nobody and turns the microphone off, or hears again with it as it was (K16). */
   toggleDeafen(): void {
     this.session?.toggleDeafen();
   }
 
+  /** Turns push to talk on, with how long the microphone stays on after the key, or off (K16). */
   setPushToTalk(choice: PushToTalk | null): void {
     this.session?.setPushToTalk(choice);
   }
 
+  /** The push-to-talk key went down. */
   pressTalk(): void {
     this.session?.pressTalk();
   }
 
+  /** The push-to-talk key came up. */
   releaseTalk(): void {
     this.session?.releaseTalk();
   }
 
+  /** Starts or stops talking, for a key that cannot say when it is let go. */
   toggleTalk(): void {
     this.session?.toggleTalk();
   }
 
+  /** Asks for a microphone again after the huddle's stopped. */
   retryMicrophone(): void {
     void this.session?.recoverMicrophone();
   }
 
+  /**
+   * Starts sharing the screen, at `quality` where given, with its sound unless
+   * `sound` is false, or stops sharing it.
+   */
   async toggleScreenShare(quality?: ScreenShareQuality, sound?: boolean): Promise<void> {
     await this.session?.toggleScreenShare(quality, sound);
   }
 
+  /**
+   * Changes the share's resolution and frame rate while it goes; false where
+   * nothing is shared or the browser would not change it.
+   */
   async setScreenShareQuality(quality: ScreenShareQuality): Promise<boolean> {
     return (await this.session?.setScreenShareQuality(quality)) ?? false;
   }
@@ -437,15 +473,22 @@ export class Calls {
     await this.session?.toggleCamera();
   }
 
+  /**
+   * How tall the call draws each other person's camera and share, in device
+   * pixels; anyone left out is not drawn. Kept for a session started later,
+   * since the call's view can be up before it (`HuddleSession.setViews`).
+   */
   setCallViews(views: ReadonlyMap<ID, CallView>): void {
     this.callViews = views;
     this.session?.setViews(views);
   }
 
+  /** Changes the huddle's microphone, or its processing, while in one. */
   async setMicrophone(settings: MicrophoneSettings): Promise<void> {
     await this.session?.setMicrophone(settings);
   }
 
+  /** Changes the huddle's camera; while it is off, the next one it turns on. */
   async setCamera(deviceId: string | undefined): Promise<void> {
     await this.session?.setCamera(deviceId);
   }
@@ -501,6 +544,7 @@ export class Calls {
       this.session.heardReaction(event.from, event.emoji);
   }
 
+  /** Raises your hand in the huddle, or lowers it (K17). */
   toggleHand(): void {
     this.session?.toggleHand();
   }
@@ -562,6 +606,7 @@ export class Calls {
     });
   }
 
+  /** Floats an emoji over your tile for everyone in the huddle (K17). */
   react(emoji: string): void {
     this.session?.react(emoji);
   }
