@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
 import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
 import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
@@ -46,15 +47,7 @@ async function call(token: string, path: string, method = "GET", body?: unknown)
   return (await response.json()) as any;
 }
 
-async function register(handle: string) {
-  const response = await fetch(`${base}/api/auth/register`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ handle, displayName: handle, password: "password123" }),
-  });
-  const { token, user } = (await response.json()) as { token: string; user: { id: string } };
-  return { token, id: user.id };
-}
+const register = (handle: string) => harness.register(base, handle);
 
 /** A reader's socket, and every frame it has had since its snapshot. */
 async function connect(token: string, lastSeq: number | null = null) {

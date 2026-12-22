@@ -3,9 +3,9 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { addSqlFunctions } from "../src/db.js";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import { APP_SCOPES } from "@ownbase/protocol";
-import { removeDir, tempDir } from "./harness.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 let server: WorkspaceServer | undefined;
 let directory: string;
@@ -15,14 +15,7 @@ let userId: string;
 let channelId: string;
 
 async function start(opts: { retentionDays?: number } = {}) {
-  server = await createWorkspaceServer({
-    dataDir: directory,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    ...opts,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  ({ server, base } = await startServer({ dataDir: directory, rateLimits: {}, ...opts }));
 }
 
 async function api(path: string, method: string, body?: unknown) {
