@@ -3019,6 +3019,7 @@
         "Presents topic/description and member controls under shared channel permission rules; the server remains responsible for enforcement.",
         "Updates, inviting/removing members, changing managers and leaving map API refusals into readable actions. Channel notification writes expose retry rather than silently abandoning a refused choice.",
         "Opens on About, or on Members (initialTab) when Add people on a private channel's row in the sidebar opens it.",
+        "About and Members are AboutTab and MembersTab, each holding its own confirmations and notes and sending changes through one shared send(), which says a refusal above the tabs. The draft and the member list stay in the dialog: an edit outlives a look at another tab, and Members shows its count before it is opened.",
         "The Notifications tab's not-saved notice speaks for the notify level and muting only. A star that was not saved says so where it was chosen.",
         "About's Save changes is never off until something changes. The name and topic are TextFields. Sent with no name it says so under the name and puts the cursor there; a name another channel has comes back under the name too, and other refusals go in the alert at the top. Sent unchanged, it writes nothing, so the channel's members are not sent the same details again: a quiet status line says there is nothing to save, and says Saved after a save."
       ],
@@ -3138,6 +3139,7 @@
       "details": [
         "Section keyboard navigation and route callbacks connect profile, notifications, appearance, composing, calls, security, devices and storage to Back/Forward history.",
         "Drawn in SettingsWindow, a window over the workspace like the other dialogs, which it shares with Workspace settings. It gives the window its search field, what the search found, and the open section's content.",
+        "Security's password form is PasswordSection and Devices is DevicesSection, with its sign-out confirmation. useSignedInDevices loads the device list as the window opens, so Devices shows it at once, and a password change reloads it.",
         "The search lists matching settings from settingsSearch in place of the sections. Enter or a click opens the setting's section, scrolls the setting to the middle, focuses its control (or its heading) and marks it briefly for anyone who sees no focus ring. Escape in a filled search clears it; the next one closes the window. A setting whose label sits above its field, as Select and TextField draw it, is marked together with its field.",
         "Choices that save themselves report through savedNote, and the section's title row says \"Saved\" for two seconds in a polite live region that is always present, so it is read out without competing with the section's own status messages.",
         "Uses shared preference stores for notification preview, Enter behavior, appearance and join-muted choice. Calls includes a local microphone check and N04 retry for unreadable call preferences. When I press Enter is a Select.",
@@ -3445,6 +3447,7 @@
       "summary": "Shared by Manage hosting's screens: the Hosting type, the busy states, the link button class, backedUpWhen, RenameForm and LaunchProblem.",
       "details": [
         "RenameForm renames a hosted workspace in place, in the overview and in the list. Save is never greyed out: an empty name is said under the field with the cursor put back, a refusal from the app lands there too, and the name it has already just closes the form, since there is nothing to save. Escape calls the rename off rather than closing the dialog, and the field is read-only rather than disabled while saving, so focus stays there.",
+        "RenameForm and the list's PortForm are both drawn by InlineEditForm.",
         "LaunchProblem says what did not happen when OwnBase opened, on either screen, since a workspace can be live on this network while its public address failed to reopen. It stays until that part recovers or the host dismisses it, and offers Try again where the dialog can.",
         "backedUpWhen writes a backup's time as today, yesterday or the date, then the time."
       ],
@@ -4174,6 +4177,26 @@
         "Lists already on screen and filtered to nothing draw one themselves: Browse channels, the people in New message (now after the list rather than inside it, which holds only its people), Friends and Recent searches. Screen share's picker keeps its own taller empty line, which holds the dialog's height steady, and Keyboard shortcuts keeps its live line."
       ],
       "concepts": ["empty state", "stable live region"]
+    },
+    {
+      "path": "packages/ui/src/components/PanelShell.tsx",
+      "plain": "The frame every side panel beside the conversation is drawn in, with its title and Close button along the top.",
+      "summary": "The column, header, heading and Close button the nine side panels share.",
+      "details": [
+        "Activity, Direct messages, Drafts, Files, Members, the message lists (Saved, Mentions, Pins and others), Scheduled, Summary and Thread draw their frame with it and pass their own header buttons as actions.",
+        "Each panel still calls usePanelFocus and hands over its refs. A panel with no heading ref, the thread, whose reply box takes focus, leaves its heading out of the Tab order. place adds the conversation's name, faint after the title."
+      ],
+      "concepts": ["side panels", "focus continuity"]
+    },
+    {
+      "path": "packages/ui/src/components/InlineEditForm.tsx",
+      "plain": "A single field with Save and Cancel that takes the place of a line to change one thing on it, such as a hosted workspace's name or port.",
+      "summary": "One-field edit in place: Save always answers, Escape calls it off.",
+      "details": [
+        "read() turns the draft into a value to save, null when nothing changed (which closes the form), or a problem said under the field with the cursor put back. A refusal from onSave lands there too.",
+        "The field is read-only rather than disabled while saving, so focus stays in it. Escape cancels instead of closing the dialog around it."
+      ],
+      "concepts": ["desktop hosting", "in-place rename"]
     },
     {
       "path": "packages/ui/src/components/ListStatus.tsx",

@@ -18,6 +18,7 @@ import { useClient, useWorkspace } from "../context.js";
 import { channelTitle, formatFull } from "../lib/format.js";
 import { Avatar } from "./Avatar.js";
 import { Icon } from "./Icon.js";
+import { PanelShell } from "./PanelShell.js";
 import { Tooltip } from "./Tooltip.js";
 import { useToast } from "./Toast.js";
 import { failureText } from "../lib/failure.js";
@@ -280,16 +281,13 @@ export function ActivityPanel({
   }
 
   return (
-    <aside
-      ref={panel}
-      aria-label="Activity"
-      className="flex w-[420px] max-w-full shrink-0 flex-col border-l border-edge"
-    >
-      <header className="flex h-12 shrink-0 items-center gap-1 pl-4 pr-2 shadow-[0_1px_0_var(--color-edge)]">
-        <h2 ref={heading} tabIndex={-1} className="flex-1 text-[15px] font-semibold outline-none">
-          Activity
-        </h2>
-        {unreadAnywhere && (
+    <PanelShell
+      label="Activity"
+      width={420}
+      focus={{ panel, heading }}
+      title="Activity"
+      actions={
+        unreadAnywhere && (
           <button
             type="button"
             onClick={markAllRead}
@@ -298,15 +296,11 @@ export function ActivityPanel({
             <Icon name="check" size={14} />
             Mark all read
           </button>
-        )}
-        <button
-          aria-label="Close activity"
-          className="flex size-8 items-center justify-center rounded-lg text-ink-faint transition-colors hover:bg-ink/[0.06] hover:text-ink"
-          onClick={onClose}
-        >
-          <Icon name="close" size={16} />
-        </button>
-      </header>
+        )
+      }
+      closeLabel="Close activity"
+      onClose={onClose}
+    >
       <div
         {...tabs.listProps}
         className="tab-strip m-3 mb-1 flex gap-1 overflow-x-auto rounded-xl border border-edge bg-deep/40 p-1 max-sm:gap-0.5"
@@ -475,7 +469,7 @@ export function ActivityPanel({
           </>
         )}
       </div>
-    </aside>
+    </PanelShell>
   );
 }
 
