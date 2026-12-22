@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient, type ThreadFollow } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { closeSockets, startServer } from "./harness.js";
 
 let server: WorkspaceServer;
 let base: string;
@@ -10,17 +12,8 @@ let peer: { token: string; id: string };
 let channelId: string;
 const sockets: WebSocket[] = [];
 
-async function request(path: string, body?: unknown, method = "POST", auth = owner.token) {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      authorization: `Bearer ${auth}`,
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, body: (await response.json()) as any };
-}
+const request = (path: string, body?: unknown, method = "POST", auth = owner.token) =>
+  harness.request(base, path, { body, method, token: auth });
 
 async function connect(auth: string) {
   const ws = new WebSocket(base.replace("http", "ws") + "/ws");
@@ -57,23 +50,13 @@ const post = async (text: string, auth: string, threadRootId?: string) =>
     )
   ).body.message;
 
-const register = async (handle: string) => {
-  const res = await request("/api/auth/register", {
-    handle,
-    displayName: handle,
-    password: "password123",
-  });
-  return { token: res.body.token as string, id: res.body.user.id as string };
-};
+const register = (handle: string) => harness.register(base, handle);
 
 beforeEach(async () => {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+    rateLimits: {},
+  }));
   const first = await fetch(`${base}/api/auth/register`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -86,7 +69,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server.stop();
 });
 

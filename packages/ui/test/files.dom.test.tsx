@@ -8,6 +8,8 @@ import { ClientContext, PlatformContext } from "../src/context.js";
 import type { Platform } from "../src/platform.js";
 import { FilesPanel } from "../src/components/FilesPanel.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * The file browser (E7): it lists what the server says, narrows by kind,
@@ -90,9 +92,9 @@ function opened(
     memberships: { C_GENERAL: 0, C_DESIGN: 0 },
     status: "online",
   });
-  const list = vi
-    .spyOn(client.api, "listSharedFiles")
-    .mockImplementation(async () => pages.shift() ?? { files: [mock, brief], nextCursor: null });
+  const list = spyOnEndpoint(client.api, endpoints.listSharedFiles).mockImplementation(
+    async () => pages.shift() ?? { files: [mock, brief], nextCursor: null },
+  );
   vi.spyOn(client.files, "get").mockResolvedValue("blob:file");
   vi.spyOn(client.files, "peek").mockReturnValue("blob:file");
   const onJump = vi.fn();
@@ -121,7 +123,10 @@ describe("the file browser", () => {
   it("lists the files shared, newest first, each with who, where and when", async () => {
     const { list } = opened();
     await waitFor(() => expect(rows()).toHaveLength(2));
-    expect(list).toHaveBeenCalledWith({}, undefined, expect.any(AbortSignal));
+    expect(list).toHaveBeenCalledWith(
+      { query: { limit: 30, cursor: undefined } },
+      { signal: expect.any(AbortSignal) },
+    );
     expect(rows()).toEqual([
       expect.stringMatching(/^Open mockup\.png, 2\.0 KB, from Priya Shah in #design, /),
       expect.stringMatching(/^Download brief\.pdf, 2\.0 KB, from Sam Rivera in #general, /),
@@ -168,15 +173,25 @@ describe("the file browser", () => {
 
     await user.click(screen.getByRole("tab", { name: "Images" }));
     await waitFor(() =>
-      expect(list).toHaveBeenLastCalledWith({ kind: "image" }, undefined, expect.any(AbortSignal)),
+      expect(list).toHaveBeenLastCalledWith(
+        { query: { limit: 30, kind: "image", cursor: undefined } },
+        { signal: expect.any(AbortSignal) },
+      ),
     );
     await user.selectOptions(screen.getByRole("combobox", { name: "From" }), "U_PRIYA");
     await user.selectOptions(screen.getByRole("combobox", { name: "In" }), "C_DESIGN");
     await waitFor(() =>
       expect(list).toHaveBeenLastCalledWith(
-        { kind: "image", userId: "U_PRIYA", channelId: "C_DESIGN" },
-        undefined,
-        expect.any(AbortSignal),
+        {
+          query: {
+            limit: 30,
+            kind: "image",
+            userId: "U_PRIYA",
+            channelId: "C_DESIGN",
+            cursor: undefined,
+          },
+        },
+        { signal: expect.any(AbortSignal) },
       ),
     );
     // Typing settles before the list is asked again, once for the words.
@@ -184,9 +199,17 @@ describe("the file browser", () => {
     await user.type(screen.getByRole("searchbox", { name: "Search files by name" }), "  zebra ");
     await waitFor(() =>
       expect(list).toHaveBeenLastCalledWith(
-        { kind: "image", userId: "U_PRIYA", channelId: "C_DESIGN", q: "zebra" },
-        undefined,
-        expect.any(AbortSignal),
+        {
+          query: {
+            limit: 30,
+            kind: "image",
+            userId: "U_PRIYA",
+            channelId: "C_DESIGN",
+            q: "zebra",
+            cursor: undefined,
+          },
+        },
+        { signal: expect.any(AbortSignal) },
       ),
     );
     expect(list.mock.calls.length).toBe(calls + 1);
@@ -194,7 +217,10 @@ describe("the file browser", () => {
 
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
     await waitFor(() =>
-      expect(list).toHaveBeenLastCalledWith({}, undefined, expect.any(AbortSignal)),
+      expect(list).toHaveBeenLastCalledWith(
+        { query: { limit: 30, cursor: undefined } },
+        { signal: expect.any(AbortSignal) },
+      ),
     );
     expect(screen.getByRole("tab", { name: "All" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("combobox", { name: "From" })).toHaveValue("");
@@ -209,7 +235,10 @@ describe("the file browser", () => {
     await waitFor(() => expect(rows()).toHaveLength(1));
     await user.click(screen.getByRole("button", { name: "Show more" }));
     await waitFor(() => expect(rows()).toHaveLength(2));
-    expect(list).toHaveBeenLastCalledWith({}, "M_F_MOCK:F_MOCK", expect.any(AbortSignal));
+    expect(list).toHaveBeenLastCalledWith(
+      { query: { limit: 30, cursor: "M_F_MOCK:F_MOCK" } },
+      { signal: expect.any(AbortSignal) },
+    );
   });
 
   it("opens a picture in the viewer, saves anything else, and goes to the message", async () => {

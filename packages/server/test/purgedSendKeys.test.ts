@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { SEND_RETRY_WINDOW_MS } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * A send's key outlives the message retention removes (RECHECK-08). An app
@@ -21,15 +20,11 @@ let base: string;
 let channelId = "";
 
 async function start() {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: directory,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    logger: false,
     retentionDays: 1,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+    rateLimits: {},
+  }));
 }
 
 async function call(token: string, path: string, method: string, body?: unknown) {
@@ -91,7 +86,7 @@ function everythingStored(): string {
 }
 
 beforeEach(async () => {
-  directory = mkdtempSync(join(tmpdir(), "ownbase-purged-keys-"));
+  directory = tempDir("purged-keys");
   await start();
 });
 
@@ -99,7 +94,7 @@ afterEach(async () => {
   vi.useRealTimers();
   await server?.stop();
   server = undefined;
-  rmSync(directory, { recursive: true, force: true });
+  removeDir(directory);
 });
 
 describe("a send retried after retention removed its message", () => {

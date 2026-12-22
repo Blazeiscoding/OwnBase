@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { endpoints } from "@ownbase/protocol";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -66,19 +67,16 @@ describe("shared files on the client", () => {
       await api.sendMessage(general.id, { text: "", fileIds: [file.id] });
     }
 
-    const all = await client.api.listSharedFiles({});
+    const all = await client.api.call(endpoints.listSharedFiles, { query: { limit: 30 } });
     expect(all.files.map((f) => f.file.name)).toEqual(["notes.txt", "team.png", "Q3 plan.pdf"]);
     expect(all.files[0]).toMatchObject({ channelId: general.id, userId, threadRootId: null });
 
-    const narrowed = await client.api.listSharedFiles({
-      kind: "document",
-      userId,
-      channelId: general.id,
-      q: "  plan ",
+    const narrowed = await client.api.call(endpoints.listSharedFiles, {
+      query: { limit: 30, kind: "document", userId, channelId: general.id, q: "  plan " },
     });
     expect(narrowed.files.map((f) => f.file.name)).toEqual(["Q3 plan.pdf"]);
 
-    const first = await client.api.listSharedFiles({});
+    const first = await client.api.call(endpoints.listSharedFiles, { query: { limit: 30 } });
     expect(first.nextCursor).toBeNull();
   });
 });

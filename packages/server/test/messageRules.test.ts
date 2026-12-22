@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_MESSAGE_RULES, type MessageRules } from "@ownbase/protocol";
 import { listedWordIn } from "../src/messages/contentRules.js";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { startServer } from "./harness.js";
 
 /**
  * Message rules (K25): words the workspace does not allow, links only from
@@ -29,15 +31,7 @@ async function call<T = any>(path: string, token: string | null, method = "GET",
   return { status: res.status, data: (text.startsWith("{") ? JSON.parse(text) : text) as T };
 }
 
-async function register(handle: string): Promise<Account> {
-  const made = await call<{ token: string; user: { id: string } }>(
-    "/api/auth/register",
-    null,
-    "POST",
-    { handle, displayName: handle, password: "password123" },
-  );
-  return { token: made.data.token, id: made.data.user.id };
-}
+const register = (handle: string): Promise<Account> => harness.register(base, handle);
 
 const setRules = (token: string, rules: Partial<MessageRules>) =>
   call<{ rules: MessageRules }>("/api/admin/workspace/message-rules", token, "PUT", {
@@ -63,16 +57,10 @@ const WORD_REFUSAL = {
 };
 
 beforeEach(async () => {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
     accessPolicy: "account_required",
-    rateLimits: false,
-    logger: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   maya = await register("maya");
   sam = await register("sam");
   priya = await register("priya");

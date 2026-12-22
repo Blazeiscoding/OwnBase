@@ -3,7 +3,8 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SCHEDULED_LIMITS } from "../src/scheduled/feature.js";
 import { ScheduledStore } from "../src/scheduled/store.js";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { createWorkspaceServer, WorkspaceServer } from "../src/server.js";
+import { startServer } from "./harness.js";
 
 /**
  * Queue work run from a timer, an immediate or startup must never end the
@@ -13,15 +14,9 @@ import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 let server: WorkspaceServer | null = null;
 
 async function start(options: Partial<Parameters<typeof createWorkspaceServer>[0]> = {}) {
-  server = await createWorkspaceServer({
-    dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-    ...options,
-  });
-  const base = `http://127.0.0.1:${server.port}`;
+  const started = await startServer({ dataDir: ":memory:", ...options });
+  server = started.server;
+  const { base } = started;
   const owner = (await (
     await fetch(`${base}/api/auth/register`, {
       method: "POST",

@@ -8,6 +8,8 @@ import { SECTION_LABELS, SETTINGS } from "../src/lib/settingsSearch.js";
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { workspaceParts } from "./workspaceParts.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Account settings as a window (UX-60): its own list of sections beside the
@@ -47,9 +49,9 @@ function page(
   const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
   // A server that blocks (E12), so Security lists blocked people.
   client.store.setState({ self: sam, users: { [sam.id]: sam }, status: "online", blocked: [] });
-  vi.spyOn(client.api, "listSessions").mockResolvedValue({ sessions: [] });
+  spyOnEndpoint(client.api, endpoints.listSessions).mockResolvedValue({ sessions: [] });
   // A workspace that sends email, so Security has the email address.
-  vi.spyOn(client.api, "serverInfo").mockResolvedValue({
+  spyOnEndpoint(client.api, endpoints.serverInfo).mockResolvedValue({
     app: "ownbase",
     protocolVersion: 2,
     serverVersion: "0.0.0-test",
@@ -62,11 +64,11 @@ function page(
     requiresClaim: false,
     email: true,
   });
-  vi.spyOn(client.api, "emailAddress").mockImplementation(async () => {
+  spyOnEndpoint(client.api, endpoints.emailAddress).mockImplementation(async () => {
     await options.emailAnswer;
     return { email: null, verifiedAt: null, pending: null };
   });
-  vi.spyOn(client.api, "myStorageUsage").mockResolvedValue({
+  spyOnEndpoint(client.api, endpoints.myStorageUsage).mockResolvedValue({
     fileCount: 0,
     usedBytes: 0,
     largest: [],

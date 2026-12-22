@@ -1,6 +1,3 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
@@ -11,7 +8,9 @@ import {
   type ReadySnapshot,
   type ServerToClient,
 } from "@ownbase/protocol";
-import { createWorkspaceServer, type ServerOptions, type WorkspaceServer } from "../src/server.js";
+import type { ServerOptions, WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 // The announcement on the local network, caught here rather than sent.
 const announced = vi.hoisted(() => [] as Array<{ name: string; iconVersion: string | null }>);
@@ -37,12 +36,12 @@ let base = "";
 const sockets: WebSocket[] = [];
 
 afterEach(async () => {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server?.stop();
   server = undefined;
   const folder = dataDir;
   dataDir = undefined;
-  if (folder) rmSync(folder, { recursive: true, force: true });
+  if (folder) removeDir(folder);
 });
 
 /** A real PNG of one colour, made here so no test holds an image's bytes. */
@@ -128,31 +127,14 @@ const SVG = Buffer.from(
 );
 
 async function start(opts: Partial<ServerOptions> = {}) {
-  dataDir ??= mkdtempSync(join(tmpdir(), "ownbase-workspace-icon-"));
-  server = await createWorkspaceServer({
-    dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-    logger: false,
-    ...opts,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  dataDir ??= tempDir("workspace-icon");
+  ({ server, base } = await startServer({ dataDir, ...opts }));
   return server;
 }
 
 async function call(method: string, path: string, token?: string, body?: unknown) {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await response.text();
-  return { status: response.status, data: (text ? JSON.parse(text) : {}) as any };
+  const { status, body: data } = await harness.request(base, path, { body, method, token });
+  return { status, data };
 }
 
 /** Sends `bytes` as the icon, saying they are `type`. */

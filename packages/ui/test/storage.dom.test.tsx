@@ -9,6 +9,8 @@ import { ConfirmProvider } from "../src/components/Confirm.js";
 import { WorkspaceSettings } from "../src/components/WorkspaceSettings.js";
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Storage where it belongs (F13): each person's own uploads in Account
@@ -90,7 +92,7 @@ function client(self: User) {
     workspaceName: "Rocket Team",
     accessPolicy: "account_required",
   });
-  vi.spyOn(workspace.api, "listSessions").mockResolvedValue({ sessions: [] });
+  spyOnEndpoint(workspace.api, endpoints.listSessions).mockResolvedValue({ sessions: [] });
   return workspace;
 }
 
@@ -106,8 +108,8 @@ function wrap(workspace: WorkspaceClient, children: React.ReactNode) {
 
 function account(self: User, usage: MyStorageUsage) {
   const workspace = client(self);
-  const mine = vi.spyOn(workspace.api, "myStorageUsage").mockResolvedValue(usage);
-  const everyone = vi.spyOn(workspace.api, "storageUsage");
+  const mine = spyOnEndpoint(workspace.api, endpoints.myStorageUsage).mockResolvedValue(usage);
+  const everyone = spyOnEndpoint(workspace.api, endpoints.storageUsage);
   const onOpenMessage = vi.fn();
   wrap(
     workspace,
@@ -172,7 +174,7 @@ describe("Account settings, Your uploads", () => {
 describe("Workspace settings, Storage", () => {
   it("shows an admin the whole workspace's numbers", async () => {
     const workspace = client(ana);
-    vi.spyOn(workspace.api, "storageUsage").mockResolvedValue({
+    spyOnEndpoint(workspace.api, endpoints.storageUsage).mockResolvedValue({
       usedBytes: 50_000_000,
       limitBytes: 100_000_000,
       availableBytes: 50_000_000,

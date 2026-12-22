@@ -1,3 +1,4 @@
+import { endpoints } from "@ownbase/protocol";
 import type { ID } from "@ownbase/protocol";
 import type { StoreApi } from "zustand/vanilla";
 import { answerOf, failureOf, refusalReason } from "./answers.js";
@@ -121,9 +122,12 @@ export class Commands {
    */
   async runCommand(channelId: ID, text: string, name: string, threadRootId?: ID): Promise<void> {
     try {
-      await this.api.runCommand(channelId, {
-        text,
-        ...(threadRootId ? { threadRootId } : {}),
+      await this.api.call(endpoints.runCommand, {
+        params: { id: channelId },
+        body: {
+          text,
+          ...(threadRootId ? { threadRootId } : {}),
+        },
       });
     } catch (err) {
       const message =

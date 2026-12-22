@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/index.js";
+import type { WorkspaceServer } from "../src/index.js";
+import * as harness from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * The host renaming a workspace while it runs: the desktop app's host dialog
@@ -17,36 +16,25 @@ describe("renaming a workspace while it runs", () => {
   const sockets: WebSocket[] = [];
 
   afterEach(async () => {
-    for (const ws of sockets.splice(0)) ws.terminate();
+    closeSockets(sockets);
     await server?.stop();
     server = undefined;
-    if (dataDir) rmSync(dataDir, { recursive: true, force: true });
+    if (dataDir) removeDir(dataDir);
     dataDir = undefined;
   });
 
   async function start(workspaceName?: string) {
-    dataDir ??= mkdtempSync(join(tmpdir(), "ownbase-rename-"));
-    server = await createWorkspaceServer({
+    dataDir ??= tempDir("rename");
+    ({ server } = await startServer({
       dataDir,
-      host: "127.0.0.1",
-      port: 0,
-      mdns: false,
-      logger: false,
-      rateLimits: false,
       ...(workspaceName ? { workspaceName } : {}),
-    });
+    }));
   }
 
   const base = () => `http://127.0.0.1:${server!.port}`;
 
-  async function register(handle: string): Promise<string> {
-    const res = await fetch(`${base()}/api/auth/register`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ handle, displayName: handle, password: "password123" }),
-    });
-    return ((await res.json()) as { token: string }).token;
-  }
+  const register = async (handle: string): Promise<string> =>
+    (await harness.register(base(), handle)).token;
 
   async function serverInfoName(): Promise<string> {
     return ((await (await fetch(`${base()}/api/server-info`)).json()) as { workspaceName: string })
