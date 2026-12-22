@@ -751,8 +751,8 @@ describe("workspace server", () => {
   it("queues a message and sends it when it comes due", async () => {
     const general = server.store.channels.byName("general")!;
 
-    // Two seconds out: long enough to observe queued, short enough to wait for.
-    const sendAt = Date.now() + 2000;
+    // Far enough out to be seen queued first.
+    const sendAt = Date.now() + 60_000;
     const queued = await api<{ scheduled: { id: string; sendAt: number } }>(
       `/api/channels/${general.id}/scheduled`,
       { token: aliceToken, body: { text: "sent from the future", sendAt } },
@@ -774,9 +774,13 @@ describe("workspace server", () => {
     });
     expect(before.data.messages.some((m) => m.text === "sent from the future")).toBe(false);
 
-    // The scheduler polls; drive it directly so the test does not idle.
-    await new Promise((r) => setTimeout(r, 2100));
-    server.flushScheduled();
+    // The scheduler polls; drive it directly, past the due time, so the test does not idle.
+    const clock = vi.spyOn(Date, "now").mockReturnValue(sendAt + 100);
+    try {
+      server.flushScheduled();
+    } finally {
+      clock.mockRestore();
+    }
 
     const after = await api<{ messages: Message[] }>(`/api/channels/${general.id}/messages`, {
       token: aliceToken,
