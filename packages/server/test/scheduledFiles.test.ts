@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { join } from "node:path";
 import { openDb, openDbAtVersion } from "../src/db.js";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
-import { removeDir, tempDir } from "./harness.js";
+import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * A scheduled message keeps what it was accepted with: its files, which
@@ -16,8 +17,7 @@ let token: string;
 let channelId: string;
 
 async function start() {
-  server = await createWorkspaceServer({ dataDir, host: "127.0.0.1", port: 0, mdns: false });
-  base = `http://127.0.0.1:${server.port}`;
+  ({ server, base } = await startServer({ dataDir, rateLimits: {} }));
   const existing = server.store.people.authByHandle("owner");
   const res = await fetch(`${base}/api/auth/${existing ? "login" : "register"}`, {
     method: "POST",
@@ -32,17 +32,8 @@ async function start() {
   channelId = server.store.channels.byName("general")!.id;
 }
 
-async function request(path: string, body?: unknown, method = "POST") {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      authorization: `Bearer ${token}`,
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, body: (await response.json()) as any };
-}
+const request = (path: string, body?: unknown, method = "POST") =>
+  harness.request(base, path, { body, method, token });
 
 async function upload(name = "plan.txt"): Promise<string> {
   const form = new FormData();

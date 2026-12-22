@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
 import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
 import { closeSockets, startServer } from "./harness.js";
 
 /**
@@ -19,15 +20,8 @@ const sockets: WebSocket[] = [];
 const DEVICES = 20;
 
 async function request(path: string, token?: string, body?: unknown) {
-  const response = await fetch(base + path, {
-    method: "POST",
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, data: (await response.json()) as any };
+  const { status, body: data } = await harness.request(base, path, { body, token });
+  return { status, data };
 }
 
 async function post(author: Person, channelId: string, text: string) {
