@@ -56,7 +56,7 @@ runs:
       run: |
         prefix="turbo-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ inputs.task-cache }}-"
         echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
-        echo "key=$prefix${{ github.sha }}" >> "$GITHUB_OUTPUT"
+        echo "key=${prefix}${{ github.sha }}" >> "$GITHUB_OUTPUT"
     # Each job starts from its own last archive: this pull request's, or else
     # main's, which Release saves. No fallback to another job's: GitHub
     # searches every key in the pull request's scope before main's, so a unit
