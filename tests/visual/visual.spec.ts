@@ -6,6 +6,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { atRest } from "../e2e/support/screen.js";
+import { stopServer, untilHealthy } from "../e2e/support/server.js";
 
 /**
  * The look of the main screens, in Onyx and White, on a desktop window and a
@@ -73,15 +75,7 @@ async function demo(): Promise<Demo> {
       env: { ...process.env, OWNBASE_FROZEN_AT: String(FROZEN_AT) },
     },
   );
-  await expect
-    .poll(async () => {
-      try {
-        return (await fetch(`${base}/api/health`)).status;
-      } catch {
-        return 0;
-      }
-    })
-    .toBe(200);
+  await untilHealthy(base);
   await promisify(execFile)(process.execPath, [
     "scripts/seed-demo.mjs",
     base,
@@ -120,11 +114,7 @@ async function demo(): Promise<Demo> {
 }
 
 test.afterEach(async () => {
-  if (server && server.exitCode === null) {
-    const exited = new Promise((done) => server!.once("exit", done));
-    server.kill();
-    await exited;
-  }
+  await stopServer(server);
   server = undefined;
   if (data) rmSync(data, { recursive: true, force: true });
 });
@@ -186,18 +176,7 @@ async function look(page: Page, name: string) {
   // Animations stop only while the picture is taken, and play again after it.
   // axe would then judge text that is still fading in, so it waits for those
   // that end by themselves: not endless ones, nor a scroll-driven edge fade.
-  await page.evaluate(() =>
-    Promise.all(
-      document
-        .getAnimations()
-        .filter(
-          (animation) =>
-            animation.timeline === document.timeline &&
-            animation.effect?.getComputedTiming().endTime !== Infinity,
-        )
-        .map((animation) => animation.finished.catch(() => undefined)),
-    ),
-  );
+  await atRest(page);
   if (!(await page.evaluate(() => "axe" in window))) await page.addScriptTag({ path: axeScript });
   const problems = await page.evaluate(async () => {
     const { violations } = await (

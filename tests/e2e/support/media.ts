@@ -1,0 +1,59 @@
+import { type Browser, type Page } from "@playwright/test";
+
+/**
+ * Saves that this browser was already asked which microphone and camera to
+ * use: Chromium's fake devices are two microphones, so a first huddle would
+ * otherwise ask before joining.
+ */
+export async function skipDeviceCheck(page: Page) {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "ownbase:call-preferences",
+      JSON.stringify({ joinMuted: false, devicesChecked: true }),
+    );
+  });
+}
+
+/**
+ * A browser context with a microphone and a camera a call can use, in each
+ * engine. Chromium's come from its launch flags (the chromium project) and
+ * Firefox's from the preferences in its project. Playwright's WebKit has mock
+ * devices of its own behind the same permissions as Chromium's. On Windows
+ * it is built without WebRTC, and the call scenarios skip there.
+ */
+export function mediaContext(browser: Browser, browserName: string) {
+  return browser.newContext(
+    browserName === "firefox" ? {} : { permissions: ["microphone", "camera"] },
+  );
+}
+
+/**
+ * Whether a script can make touches to send. Desktop WebKit, which is what
+ * Playwright runs, has touch events but no Touch constructor; Safari on an
+ * iPhone makes real ones, so what a test cannot send there is left untried.
+ */
+export function makesTouches(page: Page) {
+  return page.evaluate(() => {
+    try {
+      new Touch({ identifier: 1, target: document.body });
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
+/** Collects each RTCPeerConnection the page makes, as `window.peers`. */
+export async function trackPeers(page: Page) {
+  await page.addInitScript(() => {
+    const Original = window.RTCPeerConnection;
+    if (!Original) return;
+    (window as any).peers = [];
+    window.RTCPeerConnection = class extends Original {
+      constructor(config?: RTCConfiguration) {
+        super(config);
+        (window as any).peers.push(this);
+      }
+    };
+  });
+}
