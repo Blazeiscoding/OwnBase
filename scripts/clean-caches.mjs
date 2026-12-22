@@ -2,8 +2,7 @@
 // so the total stays under GitHub's 10 GB limit. GitHub would otherwise keep
 // each one for 7 days after its last use, and go over the limit first. It
 // deleted entries oldest first, which included main's own caches. Run by
-// cache-cleanup.yml when a pull request closes and after each run on main
-// that saves caches.
+// cache-cleanup.yml after each run on main that saves caches, and daily.
 //
 // What goes:
 // - A pull request's caches once it is closed or merged. Its later runs were
@@ -12,7 +11,8 @@
 // - On main, every entry a newer one with the same name has replaced. The
 //   name is the key without its last segment, when that segment is a hash
 //   (a lockfile or commit) or a version pair (electron-cache-key.mjs). The
-//   newest is the one runs restore. A Turbo task cache's name is its system
+//   newest is the one runs restore. CodeQL's databases, about 250 MB for every
+//   commit on main, end in a commit, a run and an attempt. A Turbo task cache's name is its system
 //   and job alone: one saved under an older Node version or lockfile is one
 //   no run will restore.
 // - On main, every job's own Turbo task cache once there is one named "main",
@@ -30,8 +30,15 @@ const BUILDKIT = /^(buildkit-blob-|index-container-image-)/;
 // .github/actions/setup/action.yml keys it.
 const TURBO = /^(turbo-[^-]+-[^-]+)-node-[^-]+-[0-9a-f]{64}-(.+)$/;
 
+// codeql-overlay-base-database-<...>-<CodeQL version>-<commit>-<run>-<attempt>.
+// The CodeQL action restores the newest whose key starts with all before the
+// commit (getCacheRestoreKeyPrefix in its src/overlay/caching.ts).
+const CODEQL = /^(codeql-overlay-base-database-.+)-[0-9a-f]{40}-\d+-\d+$/;
+
 /** The name entries replace one another under, or null for a key that is never replaced. */
 export function family(key) {
+  const database = key.match(CODEQL);
+  if (database) return database[1];
   const cut = key.lastIndexOf("-");
   if (cut <= 0) return null;
   const last = key.slice(cut + 1);
