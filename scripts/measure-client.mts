@@ -25,9 +25,9 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { arch, cpus, platform, release, tmpdir, totalmem } from "node:os";
 import { join, resolve, sep } from "node:path";
-import { crc32, deflateSync } from "node:zlib";
 import { chromium, type Browser, type Page } from "@playwright/test";
 import { createWorkspaceServer, type WorkspaceServer } from "../packages/server/src/index.js";
+import { pngFromRows } from "../tests/e2e/support/server.js";
 import { check } from "./build-identity.mjs";
 
 const arg = (name: string, fallback: number) =>
@@ -80,25 +80,7 @@ function picture(width: number, height: number): Buffer {
       rows[start + 3 + x * 3] = (255 - hue + grain) & 255;
     }
   }
-  const chunk = (type: string, body: Buffer) => {
-    const length = Buffer.alloc(4);
-    length.writeUInt32BE(body.length);
-    const typed = Buffer.concat([Buffer.from(type), body]);
-    const checksum = Buffer.alloc(4);
-    checksum.writeUInt32BE(crc32(typed) >>> 0);
-    return Buffer.concat([length, typed, checksum]);
-  };
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width, 0);
-  header.writeUInt32BE(height, 4);
-  header[8] = 8;
-  header[9] = 2;
-  return Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk("IHDR", header),
-    chunk("IDAT", deflateSync(rows, { level: 6 })),
-    chunk("IEND", Buffer.alloc(0)),
-  ]);
+  return pngFromRows(width, height, rows, 6);
 }
 
 /** Samples of one measure across rounds, and what failed while taking them. */

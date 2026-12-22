@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { dismissWelcome } from "./support/auth.js";
 
 /** The packaged app: the unpacked folder on Windows and Linux, the universal app on a Mac. */
 const PACKAGED =
@@ -62,17 +63,6 @@ test.afterEach(async ({}, info) => {
     if (passed) throw error;
   }
 });
-
-/**
- * The account that founds a workspace lands on inviting people (UX-42): a
- * link ready to copy, then Done for the workspace behind it.
- */
-async function dismissWelcome(page: Page) {
-  const welcome = page.getByRole("dialog", { name: "Invite your people", exact: true });
-  await expect(welcome.locator("code").filter({ hasText: "/#/join/" })).toBeVisible();
-  await welcome.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(welcome).toHaveCount(0);
-}
 
 test("packaged Windows app boots with sandbox, hosts a workspace, serves the web client, and keeps hosting only while asked to", async ({}, info) => {
   const data = mkdtempSync(join(tmpdir(), "ownbase-desktop-"));

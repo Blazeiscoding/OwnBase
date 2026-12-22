@@ -53,6 +53,7 @@ on:
       - "scripts/release-*"
       - "scripts/electron-cache-key.mjs"
       - "tests/e2e/desktop.spec.ts"
+      - "tests/e2e/support/**"
 # Releases from main wait their turn rather than cancel one another: a run
 # stopped while publishing could leave a release with half its files. Of the
 # merges that pile up meanwhile, GitHub keeps only the newest waiting, so a
