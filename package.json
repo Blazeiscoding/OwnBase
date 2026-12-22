@@ -24,7 +24,7 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "lint": "eslint --cache --cache-strategy content --cache-location node_modules/.cache/eslint/ .",
-    "typecheck:automation": "tsc -p tsconfig.automation.json",
+    "typecheck:automation": "node node_modules/typescript7/bin/tsc -p tsconfig.automation.json",
     "visualizer:build": "node scripts/generate-project-visualizer.mjs",
     "visualizer:check": "node scripts/generate-project-visualizer.mjs --check",
     "visualizer:test": "node --test scripts/generate-project-visualizer.test.mjs",
@@ -42,13 +42,16 @@
     "oxfmt": "0.83.0",
     "turbo": "^2.11.14",
     "typescript": "^5.9.2",
-    "typescript-eslint": "^8.75.0"
+    "typescript-eslint": "^8.75.0",
+    "typescript7": "npm:typescript@7.1.2"
   },
   "pnpm": {
     "overrides": {
       "@electron/universal>minimatch": "^11.0.10",
       "@typescript-eslint/typescript-estree>minimatch": "^11.0.10",
+      "@babel/core>semver": "^6.3.2",
       "app-builder-lib>minimatch": "^11.0.10",
+      "plist@<5.0.1": "^5.2.1",
       "cross-spawn@<7.1.0": "^7.1.2",
       "semver@>=7.0.0 <7.8.6": "^7.8.6",
       "tar@<8.0.2": "^8.1.2"

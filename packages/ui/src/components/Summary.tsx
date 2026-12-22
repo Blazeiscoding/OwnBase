@@ -8,6 +8,7 @@ import { usePanelFocus } from "../lib/usePanelFocus.js";
 import { formatTime, formatWhen } from "../lib/format.js";
 import { buttonClass } from "./Button.js";
 import { Icon } from "./Icon.js";
+import { PanelShell } from "./PanelShell.js";
 import { Mrkdwn } from "./Mrkdwn.js";
 import { useShareableServer } from "./ShareableServer.js";
 import { useCopy } from "../lib/useCopy.js";
@@ -141,34 +142,18 @@ export function SummaryPanel(props: { ask: SummaryAsk; onClose: () => void }) {
   const title =
     props.ask.afterSeq === undefined ? "Summary of recent messages" : "Summary of unread messages";
   return (
-    <aside
-      ref={panel}
-      aria-label="Summary"
-      className="flex w-[380px] max-w-full shrink-0 flex-col border-l border-edge"
+    <PanelShell
+      label="Summary"
+      focus={{ panel, heading }}
+      title={title}
+      place={where?.name ? `#${where.name}` : null}
+      closeLabel="Close summary"
+      onClose={props.onClose}
     >
-      <header className="flex h-12 shrink-0 items-center gap-1 pl-4 pr-2 shadow-[0_1px_0_var(--color-edge)]">
-        <h2
-          ref={heading}
-          tabIndex={-1}
-          className="flex min-w-0 flex-1 items-baseline gap-2 text-[15px] font-semibold outline-none"
-        >
-          {title}
-          {where?.name && (
-            <span className="truncate text-[13px] font-normal text-ink-faint">#{where.name}</span>
-          )}
-        </h2>
-        <button
-          onClick={props.onClose}
-          aria-label="Close summary"
-          className="flex size-8 items-center justify-center rounded-lg text-ink-faint transition-colors hover:bg-ink/[0.06] hover:text-ink"
-        >
-          <Icon name="close" size={16} />
-        </button>
-      </header>
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         <SummaryView ask={props.ask} />
       </div>
-    </aside>
+    </PanelShell>
   );
 }
 

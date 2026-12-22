@@ -19,16 +19,16 @@ import {
 /**
  * Where a conversation's timeline scrolls to, and when it pages in more.
  *
- * The view is in one of four modes. Two fields say which, kept in one place
+ * The view is in one of four modes. Three fields say which, kept in one place
  * (`ScrollState`) and changed only by the transitions listed here:
  *
- * | Mode      | following | hold        | What moves the view                         |
- * | --------- | --------- | ----------- | ------------------------------------------- |
- * | following | true      | null        | the bottom stays in view as messages come,  |
- * |           |           |             | sends go out and the scroller changes size  |
- * | reading   | false     | null        | nothing: the reader is left where they are  |
- * | restoring | (either)  | the place   | the remembered message, once it renders     |
- * | jumping   | (either)  | "jumping"   | the linked message, centred as it renders   |
+ * | Mode      | following | place     | jumping | What moves the view                        |
+ * | --------- | --------- | --------- | ------- | ------------------------------------------ |
+ * | following | true      | null      | false   | the bottom stays in view as messages come, |
+ * |           |           |           |         | sends go out and the scroller changes size |
+ * | reading   | false     | null      | false   | nothing: the reader is left where they are |
+ * | restoring | (either)  | the place | false   | the remembered message, once it renders    |
+ * | jumping   | (either)  | null      | true    | the linked message, centred as it renders  |
  *
  * `following` stays what the reader's own scrolling says while the view is
  * held, so a held view at the bottom still reads what it shows. A jump keeps
@@ -49,12 +49,19 @@ import {
  *   loaded without it: `following`.
  * - a jump's message renders: `jumping` until its scroll events settle,
  *   half a second; then nothing holds the view.
+ *
+ * Two overlaps are possible. A jump left before it settles keeps `jumping` set
+ * until the next one settles, so scrolling down pages in nothing newer until
+ * then. And a jump that renders while a place in the same conversation still
+ * waits goes to that place, which is put back after it.
  */
 interface ScrollState {
   /** At the newest, within 60 px of the bottom. */
   following: boolean;
-  /** What holds the view: the place being put back (restoring), or "jumping". */
-  hold: ReadingPosition | "jumping" | null;
+  /** The place Back, Forward or a reload waits to put back, once its message renders. */
+  place: ReadingPosition | null;
+  /** A jump's own scrolling has not settled, so it is not taken for the reader's. */
+  jumping: boolean;
   /** The top message as older ones load above it, put back after each render. */
   older: Anchor | null;
   /** The scroller's position at the last scroll event, to tell down from up. */
@@ -89,9 +96,6 @@ const below = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHei
 
 /** The red New line above the first unread message. */
 const NEW_LINE = '[role="separator"][aria-label="New messages"]';
-
-/** The place Back, Forward or a reload waits to put back, if any. */
-const restoring = (scroll: ScrollState) => (typeof scroll.hold === "object" ? scroll.hold : null);
 
 const smooth = (): ScrollBehavior =>
   window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
@@ -131,7 +135,13 @@ export function useTimelineScroll({
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const highlightRef = useRef<HTMLDivElement>(null);
-  const scroll = useRef<ScrollState>({ following: true, hold: null, older: null, top: 0 }).current;
+  const scroll = useRef<ScrollState>({
+    following: true,
+    place: null,
+    jumping: false,
+    older: null,
+    top: 0,
+  }).current;
   const newestId = items.at(-1)?.id;
   /**
    * Scrolled up from the newest, and how many have come in since, which the
@@ -155,6 +165,7 @@ export function useTimelineScroll({
    * on screen. Setting the ref renders nothing, and the history request's
    * own state can end where it began within one render: a conversation held
    * here answers before React renders, and that render then commits nothing.
+   * The first load ending needs it too, for the view to go to the New line.
    */
   const [, lookForPosition] = useReducer((renders: number) => renders + 1, 0);
   /** Where this conversation is being read now, noted as the reader scrolls. */
@@ -190,15 +201,17 @@ export function useTimelineScroll({
       const load = client.loadTimeline(channelId, {
         older: kind === "older",
         // More missed than one page holds opens at the first of them, not the newest.
-        unreadAfter:
-          kind === "initial" && !restoring(scroll) ? readBoundary.current.seq : undefined,
+        unreadAfter: kind === "initial" && !scroll.place ? readBoundary.current.seq : undefined,
       });
       if (anchor && client.state.timelineStatus[channelId]?.loading === "older")
         scroll.older = anchor;
       if (kind === "initial")
         void load.then(() => {
-          if (opening.ticket === ticket && client.state.timelines[channelId]?.loaded)
+          if (opening.ticket === ticket && client.state.timelines[channelId]?.loaded) {
             opening.loaded = channelId;
+            // The rows have drawn already, so the New line is placed by this render.
+            lookForPosition();
+          }
         });
     },
     [client, channelId, scroll, opening, readBoundary],
@@ -212,12 +225,12 @@ export function useTimelineScroll({
     // to where the conversation was being read; anything else tails the newest.
     if (!highlightMessageId) {
       const position = rememberedReadingPosition(client.baseUrl, channelId);
-      scroll.hold = position;
+      scroll.place = position;
       scroll.following = position === null;
       if (position) lookForPosition();
       requestHistory("initial");
-    } else if (restoring(scroll)) {
-      scroll.hold = null;
+    } else {
+      scroll.place = null;
     }
     return () => {
       opening.ticket = null;
@@ -277,7 +290,7 @@ export function useTimelineScroll({
     if (!el || opening.placed === channelId || opening.loaded !== channelId) return;
     opening.placed = channelId;
     // A window opened at the first unread is not the newest, and is placed too.
-    if (highlightMessageId || restoring(scroll)) return;
+    if (highlightMessageId || scroll.place) return;
     // Never read here, as someone who has just joined: all of it is "new",
     // and the place to start is the newest, not the top of its history.
     if (readBoundary.current.seq === 0) return;
@@ -378,12 +391,12 @@ export function useTimelineScroll({
   useLayoutEffect(() => {
     if (!highlightMessageId) return;
     scroll.following = false;
-    scroll.hold = "jumping";
+    scroll.jumping = true;
     highlightRef.current?.scrollIntoView({ block: "center" });
     // The browser sends the scroll events this causes a frame or more later,
     // and none says they are over; until then they are not the reader's.
     const settle = setTimeout(() => {
-      if (scroll.hold === "jumping") scroll.hold = null;
+      scroll.jumping = false;
       scroll.top = scroller.current?.scrollTop ?? 0;
     }, 500);
     return () => clearTimeout(settle);
@@ -397,18 +410,18 @@ export function useTimelineScroll({
   // Put the reader back where this entry says, once that message is on
   // screen. If the conversation has loaded without it, read from the newest.
   useLayoutEffect(() => {
-    const position = restoring(scroll);
+    const position = scroll.place;
     const el = scroller.current;
     if (!position || !el) return;
     if (el.querySelector(`[data-mid="${CSS.escape(position.messageId)}"]`)) {
-      scroll.hold = null;
+      scroll.place = null;
       restoreAnchor(el, { id: position.messageId, offset: position.offset });
       scroll.following = below(el) < 60;
       scroll.top = el.scrollTop;
       return;
     }
     if (timeline?.loaded && loadingHistory === null) {
-      scroll.hold = null;
+      scroll.place = null;
       scroll.following = true;
       el.scrollTop = el.scrollHeight;
     }
@@ -467,7 +480,7 @@ export function useTimelineScroll({
     else if (farUp) setAway((was) => was ?? { newer: 0 });
     checkUnreadAbove(el);
     // Not while a position waits to be put back: that would overwrite it.
-    if (!restoring(scroll)) {
+    if (!scroll.place) {
       const anchor = scroll.following ? null : topAnchor(el);
       reading.current = {
         channelId,
@@ -482,13 +495,7 @@ export function useTimelineScroll({
     const scrolledDown = el.scrollTop > scroll.top + 1;
     const atBottom = below(el) < 80;
     scroll.top = el.scrollTop;
-    if (
-      scrolledDown &&
-      atBottom &&
-      scroll.hold !== "jumping" &&
-      timeline?.hasMoreNewer &&
-      !historyError
-    ) {
+    if (scrolledDown && atBottom && !scroll.jumping && timeline?.hasMoreNewer && !historyError) {
       requestHistory("newer");
     }
 
