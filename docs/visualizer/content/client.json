@@ -806,7 +806,8 @@
       "details": [
         "Provides the client, the workspace shell (platform, other workspaces, hosting, ways out) and the navigation store for the life of the screen; the store follows the address and Back and Forward itself.",
         "Picks where to be when nothing says (the last conversation, or #general) and moves away from a conversation this account lost, naming it and pointing to Drafts.",
-        "Measures what covers the conversation (a side panel on a narrow window, the call) into the store, which decides with one rule what is in view and what is being read; notifications start from lib/notifications.ts with that rule.",
+        "Measures what covers the conversation (a side panel on a narrow window, the call) into the store through useCover, which decides with one rule what is in view and what is being read; notifications start from lib/notifications.ts with that rule.",
+        "What the screen keeps running that draws nothing (the remembered icon, the idle report, notifications, the push subscription, preloading) lives in lib/workspaceServices.ts.",
         "Getting started is in the main bundle, since a lazy chunk always arrives after the sidebar it sits in (X1). The Ctrl+K palette, search and the thread panel are fetched as the screen opens (workspaceViews.tsx)."
       ],
       "concepts": [
@@ -1114,6 +1115,17 @@
         "Only a number or a dot, never a name or a preview. It updates only when the result changes, since a screen reader reads a tab's title out."
       ],
       "concepts": ["notifications", "unread"]
+    },
+    {
+      "path": "packages/ui/src/lib/workspaceServices.ts",
+      "plain": "The things an open workspace keeps doing in the background, such as notifications, telling the server you are away and remembering the workspace icon.",
+      "summary": "The workspace screen's effects that draw nothing, as three hooks.",
+      "details": [
+        "useWorkspaceServices remembers the workspace icon, reports idleness and an ongoing call, shows why a call ended and preloads the lazy parts once the workspace opens.",
+        "useCover tells the navigation store what covers the conversation, and brings the chat back over the call when another conversation opens.",
+        "useNotificationServices keeps a browser's push subscription current, tells other windows which conversation is in view, and starts notifications as the screen commits so no message is missed. It returns the preview choice and account an incoming call uses."
+      ],
+      "concepts": ["screen orchestration", "notifications"]
     },
     {
       "path": "packages/ui/src/lib/huddleEnded.ts",
