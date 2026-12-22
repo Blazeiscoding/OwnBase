@@ -80,7 +80,7 @@ export function AskToJoin({ channelId, onClose }: { channelId: ID; onClose: () =
           // eslint-disable-next-line jsx-a11y/no-autofocus -- the dialog is opened to choose someone
           autoFocus
           onAdd={async (userId) => {
-            client.ringIntoCall(userId);
+            client.calls.ringIntoCall(userId);
             setAsked((before) => [userId, ...before.filter((id) => id !== userId)]);
             return true;
           }}

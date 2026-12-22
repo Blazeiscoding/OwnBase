@@ -115,7 +115,7 @@ function workspace(
   const client = workspaceClient(self, others, notice);
   writeRoute(client.baseUrl, { channelId: general.id, threadRootId: null }, "replace");
   vi.spyOn(client.history, "loadTimeline").mockResolvedValue();
-  vi.spyOn(client.api, "channelMembers").mockResolvedValue({ memberIds: [self.id] });
+  spyOnEndpoint(client.api, endpoints.channelMembers).mockResolvedValue({ memberIds: [self.id] });
   spyOnEndpoint(client.api, endpoints.listPins).mockResolvedValue({
     messages: [],
     nextCursor: null,

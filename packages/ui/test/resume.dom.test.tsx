@@ -124,7 +124,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("resuming a hosted workspace", () => {
   it("offers to host it again, and reopens it without asking for the password", async () => {
-    const me = vi.spyOn(Api.prototype, "me").mockResolvedValue({ user: owner });
+    const me = spyOnEndpoint(Api.prototype, endpoints.me).mockResolvedValue({ user: owner });
     const { start, onConnected, user } = joinWith({ lastHosted: remembered });
     const card = screen.getByRole("region", { name: "Hosted on this computer" });
     expect(card).toHaveTextContent(/Rocket Team.*isn’t running/);
@@ -140,7 +140,7 @@ describe("resuming a hosted workspace", () => {
   });
 
   it("asks for the password only when the saved sign-in stopped working", async () => {
-    vi.spyOn(Api.prototype, "me").mockRejectedValue(new ApiError(401, "unauthorized"));
+    spyOnEndpoint(Api.prototype, endpoints.me).mockRejectedValue(new ApiError(401, "unauthorized"));
     spyOnEndpoint(Api.prototype, endpoints.serverInfo).mockResolvedValue(info);
     const { onConnected, user } = joinWith({ lastHosted: remembered });
     await user.click(screen.getByRole("button", { name: "Start hosting Rocket Team" }));

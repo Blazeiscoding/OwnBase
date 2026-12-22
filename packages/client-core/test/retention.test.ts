@@ -28,11 +28,15 @@ beforeEach(async () => {
   });
   const base = `http://127.0.0.1:${server.port}`;
   const api = new Api(base);
-  const a = await api.register({ handle: "owner", displayName: "Owner", password: "password123" });
-  const b = await api.register({
-    handle: "reader",
-    displayName: "Reader",
-    password: "password123",
+  const a = await api.call(endpoints.register, {
+    body: { handle: "owner", displayName: "Owner", password: "password123" },
+  });
+  const b = await api.call(endpoints.register, {
+    body: {
+      handle: "reader",
+      displayName: "Reader",
+      password: "password123",
+    },
   });
   readerId = b.user.id;
   owner = new Api(base, a.token);

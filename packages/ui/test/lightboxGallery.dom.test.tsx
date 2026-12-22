@@ -3,9 +3,10 @@ import { cleanup, screen } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
-import type { FileMeta, User } from "@ownbase/protocol";
+import { endpoints, type FileMeta, type User } from "@ownbase/protocol";
 import { ClientContext } from "../src/context.js";
 import { Lightbox } from "../src/components/Attachments.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /** A message's pictures, stepped through in the image viewer as Slack and Discord do. */
 const picture = (id: string, name: string): FileMeta =>
@@ -44,7 +45,7 @@ function open(
   URL.createObjectURL = vi.fn(() => `blob:test/${made++}`);
   URL.revokeObjectURL = vi.fn();
   const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
-  vi.spyOn(client.api, "fetchFile").mockResolvedValue(new Blob(["png!"]));
+  spyOnEndpoint(client.api, endpoints.file).mockResolvedValue(new Blob(["png!"]));
   client.store.setState({ users: { [priya.id]: priya } });
   const onClose = vi.fn();
   render(

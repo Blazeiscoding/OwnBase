@@ -162,7 +162,7 @@ describe("back from single sign-on", () => {
       user: person("member"),
     });
     // Signed in here before: the new sign-in is used, not the old one.
-    const me = vi.spyOn(Api.prototype, "me");
+    const me = spyOnEndpoint(Api.prototype, endpoints.me);
     const saved: SavedServer = {
       url: URL_,
       token: "older-token",

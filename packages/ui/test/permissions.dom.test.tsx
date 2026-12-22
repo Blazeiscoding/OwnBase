@@ -145,7 +145,9 @@ async function workspaceIn(self: User, channelId: string) {
   const workspace = client(self);
   writeRoute(workspace.baseUrl, { channelId, threadRootId: null }, "replace");
   vi.spyOn(workspace.history, "loadTimeline").mockResolvedValue();
-  vi.spyOn(workspace.api, "channelMembers").mockResolvedValue({ memberIds: [maya.id, sam.id] });
+  spyOnEndpoint(workspace.api, endpoints.channelMembers).mockResolvedValue({
+    memberIds: [maya.id, sam.id],
+  });
   const { container } = render(
     <PlatformContext.Provider value={platform}>
       <ClientContext.Provider value={workspace}>
@@ -206,11 +208,9 @@ describe("New channel and Invite people", () => {
 
   it("offers only the kind of channel a member may create, saying why", async () => {
     const workspace = client(sam, { createPublicChannels: "admins" });
-    const create = vi
-      .spyOn(workspace.api, "createChannel")
-      .mockImplementation(
-        async (body) => ({ channel: { ...general, id: "C_NEW", ...body } }) as never,
-      );
+    const create = spyOnEndpoint(workspace.api, endpoints.createChannel).mockImplementation(
+      async ({ body }) => ({ channel: { ...general, id: "C_NEW", ...body } }) as never,
+    );
     render(
       <ClientContext.Provider value={workspace}>
         <NewChannelDialog onClose={() => {}} onCreated={() => {}} />
@@ -225,9 +225,9 @@ describe("New channel and Invite people", () => {
     const user = userEvent.setup();
     await user.type(dialog.getByLabelText("Name"), "lunch");
     await user.click(dialog.getByRole("button", { name: "Create #lunch" }));
-    expect(create).toHaveBeenCalledWith(
-      expect.objectContaining({ type: "private", name: "lunch" }),
-    );
+    expect(create).toHaveBeenCalledWith({
+      body: expect.objectContaining({ type: "private", name: "lunch" }),
+    });
   });
 });
 
@@ -271,10 +271,12 @@ describe("Channel details, Who can post", () => {
   function details(self: User, channel: Channel) {
     const workspace = client(self);
     workspace.store.setState({ channels: { [channel.id]: channel } });
-    vi.spyOn(workspace.api, "channelMembers").mockResolvedValue({ memberIds: [maya.id, sam.id] });
-    const update = vi
-      .spyOn(workspace.api, "updateChannel")
-      .mockImplementation(async (_id, patch) => ({ channel: { ...channel, ...patch } }) as never);
+    spyOnEndpoint(workspace.api, endpoints.channelMembers).mockResolvedValue({
+      memberIds: [maya.id, sam.id],
+    });
+    const update = spyOnEndpoint(workspace.api, endpoints.updateChannel).mockImplementation(
+      async ({ body: patch }) => ({ channel: { ...channel, ...patch } }) as never,
+    );
     render(
       <ToastProvider>
         <ClientContext.Provider value={workspace}>

@@ -3,10 +3,12 @@ import { screen, within } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, User } from "@ownbase/protocol";
 import { ClientContext } from "../src/context.js";
 import { NewChannelDialog, NewDmDialog } from "../src/components/dialogs.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Creating a channel and starting a conversation: the buttons stay usable and
@@ -56,9 +58,11 @@ describe("a new channel", () => {
   it("says a name is missing, then creates the channel it previews", async () => {
     const user = userEvent.setup();
     const client = workspace();
-    const create = vi.spyOn(client.api, "createChannel").mockImplementation(async (body) => ({
-      channel: channel("name" in body ? body.name : "", body.type),
-    }));
+    const create = spyOnEndpoint(client.api, endpoints.createChannel).mockImplementation(
+      async ({ body }) => ({
+        channel: channel("name" in body ? body.name : "", body.type),
+      }),
+    );
     const onCreated = vi.fn();
     render(
       <ClientContext.Provider value={client}>
@@ -80,9 +84,11 @@ describe("a new channel", () => {
     expect(await accessibilityProblems(dialog)).toEqual([]);
     await user.click(within(dialog).getByRole("button", { name: "Create #launch-week" }));
     expect(create).toHaveBeenCalledWith({
-      type: "private",
-      name: "launch-week",
-      description: "Planning the launch",
+      body: {
+        type: "private",
+        name: "launch-week",
+        description: "Planning the launch",
+      },
     });
     expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ name: "launch-week" }));
   });

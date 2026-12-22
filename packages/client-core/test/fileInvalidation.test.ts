@@ -55,11 +55,15 @@ beforeEach(async () => {
   });
   const base = `http://127.0.0.1:${server.port}`;
   const api = new Api(base);
-  const a = await api.register({ handle: "owner", displayName: "Owner", password: "password123" });
-  const b = await api.register({
-    handle: "member",
-    displayName: "Member",
-    password: "password123",
+  const a = await api.call(endpoints.register, {
+    body: { handle: "owner", displayName: "Owner", password: "password123" },
+  });
+  const b = await api.call(endpoints.register, {
+    body: {
+      handle: "member",
+      displayName: "Member",
+      password: "password123",
+    },
   });
   ownerToken = a.token;
   owner = new Api(base, a.token);
@@ -104,8 +108,13 @@ describe("cached attachments (F07)", () => {
   });
 
   it("lets a private conversation's file go on removal after its history was evicted", async () => {
-    const { channel } = await owner.createChannel({ type: "private", name: "private-room" });
-    await owner.inviteMember(channel.id, memberId);
+    const { channel } = await owner.call(endpoints.createChannel, {
+      body: { type: "private", name: "private-room" },
+    });
+    await owner.call(endpoints.inviteMember, {
+      params: { id: channel.id },
+      body: { userId: memberId },
+    });
     await expect.poll(() => client.state.channels[channel.id]).toBeTruthy();
     const file = await upload(channel.id, "formerly private");
     await owner.call(endpoints.sendMessage, {
@@ -124,14 +133,18 @@ describe("cached attachments (F07)", () => {
 
     // Reading twenty other conversations evicts this one's history, as browsing would.
     for (let i = 0; i < 20; i++) {
-      const other = (await owner.createChannel({ type: "public", name: `room-${i}` })).channel;
+      const other = (
+        await owner.call(endpoints.createChannel, { body: { type: "public", name: `room-${i}` } })
+      ).channel;
       await expect.poll(() => client.state.channels[other.id]).toBeTruthy();
       await client.history.loadTimeline(other.id);
     }
     expect(client.state.timelines[channel.id]).toBeUndefined();
     expect(client.files.peek(file.id)).toBeTruthy();
 
-    await owner.removeChannelMember(channel.id, memberId);
+    await owner.call(endpoints.removeChannelMember, {
+      params: { id: channel.id, userId: memberId },
+    });
     await expect.poll(() => client.state.channels[channel.id]).toBeUndefined();
     expect(client.files.peek(file.id)).toBeUndefined();
     // A file from a conversation still readable stays.
@@ -189,8 +202,11 @@ describe("cached attachments (F07)", () => {
     const recentUrl = await client.files.get(recentFile.id);
     // Evict both the timeline and the loaded thread through normal navigation.
     for (let i = 0; i < 20; i++) {
-      const channel = (await owner.createChannel({ type: "public", name: `retention-room-${i}` }))
-        .channel;
+      const channel = (
+        await owner.call(endpoints.createChannel, {
+          body: { type: "public", name: `retention-room-${i}` },
+        })
+      ).channel;
       await expect.poll(() => client.state.channels[channel.id]).toBeTruthy();
       await client.history.loadTimeline(channel.id);
       const newRoot = (
@@ -214,8 +230,12 @@ describe("cached attachments (F07)", () => {
     expect(told).toHaveBeenCalledWith(rootFile.id);
     expect(told).toHaveBeenCalledWith(replyFile.id);
     expect(client.files.peek(recentFile.id)).toBe(recentUrl);
-    await expect(client.api.fetchFile(rootFile.id)).rejects.toMatchObject({ status: 404 });
-    await expect(client.api.fetchFile(replyFile.id)).rejects.toMatchObject({ status: 404 });
+    await expect(
+      client.api.callBytes(endpoints.file, { params: { id: rootFile.id } }),
+    ).rejects.toMatchObject({ status: 404 });
+    await expect(
+      client.api.callBytes(endpoints.file, { params: { id: replyFile.id } }),
+    ).rejects.toMatchObject({ status: 404 });
     expect(server.store.messages.get(reply.id)).toBeNull();
   });
 
@@ -241,8 +261,8 @@ describe("the attachment cache's owners (F07)", () => {
     b: { channelId: "C2", messageId: "M2" },
     c: null,
   };
-  const cache = (fetchFile: (id: string) => Promise<Blob>) =>
-    new FileCache({ fetchFile } as never, undefined, (id) => owners[id] ?? null);
+  const cache = (callBytes: () => Promise<Blob>) =>
+    new FileCache({ callBytes } as never, undefined, (id) => owners[id] ?? null);
 
   it("never reinstalls a transfer that was under way when its message went", async () => {
     let finish!: (blob: Blob) => void;
@@ -261,7 +281,7 @@ describe("the attachment cache's owners (F07)", () => {
     const files = new FileCache(
       {
         // As the real one: an aborted transfer rejects.
-        fetchFile: (_id: string, signal: AbortSignal) =>
+        callBytes: (_file: unknown, _input: unknown, { signal }: { signal: AbortSignal }) =>
           new Promise<Blob>((done, fail) => {
             finish = done;
             signal.addEventListener("abort", () => fail(signal.reason), { once: true });

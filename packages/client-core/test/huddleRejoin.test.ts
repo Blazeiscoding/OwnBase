@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { endpoints } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, WorkspaceClient, type SignedIn } from "../src/index.js";
 import { HuddleSession } from "../src/huddle.js";
 import { network } from "./network.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 const net = network();
 
@@ -48,10 +50,12 @@ async function start(options: { burst?: number } = {}) {
     rateLimits: options.burst ? { ephemeral: { burst: options.burst, perMinute: 1 } } : false,
   });
   const base = `http://127.0.0.1:${server.port}`;
-  const account = await new Api(base).register({
-    handle: "caller",
-    displayName: "Caller",
-    password: "password123",
+  const account = await new Api(base).call(endpoints.register, {
+    body: {
+      handle: "caller",
+      displayName: "Caller",
+      password: "password123",
+    },
   });
   return { base, account };
 }
@@ -59,7 +63,7 @@ async function start(options: { burst?: number } = {}) {
 async function open(base: string, token: string) {
   const client = new WorkspaceClient(base, token);
   clients.push(client);
-  vi.spyOn(client.api, "rtcConfig").mockResolvedValue({ iceServers: [] });
+  spyOnEndpoint(client.api, endpoints.rtcConfig).mockResolvedValue({ iceServers: [] });
   client.connect();
   await expect.poll(() => client.state.status).toBe("online");
   const general = Object.values(client.state.channels).find((c) => c.name === "general")!.id;
@@ -97,7 +101,7 @@ describe("a call through a dropped connection to the server", () => {
   it("goes on, and takes back the place the server kept", async () => {
     const { base, account } = await start();
     const { client, general, joins, leaves } = await open(base, account.token);
-    await client.joinHuddle(general);
+    await client.calls.joinHuddle(general);
     const self = client.state.self!.id;
     expect(server.huddles.participants(general)).toEqual([self]);
 
@@ -117,7 +121,7 @@ describe("a call through a dropped connection to the server", () => {
       .toBe(2);
     expect(server.huddles.participants(general)).toEqual([self]);
     expect(client.state.huddle?.channelId).toBe(general);
-    expect(client.callLog().map((line) => line.text)).toContain(
+    expect(client.calls.callLog().map((line) => line.text)).toContain(
       "Back in the huddle, in the place the server kept.",
     );
   });
@@ -125,7 +129,7 @@ describe("a call through a dropped connection to the server", () => {
   it("dials afresh when the server let its place go meanwhile", async () => {
     const { base, account } = await start();
     const { client, general, joins } = await open(base, account.token);
-    await client.joinHuddle(general);
+    await client.calls.joinHuddle(general);
     const self = client.state.self!.id;
 
     await awayPastGrace(account.token, general);
@@ -135,7 +139,7 @@ describe("a call through a dropped connection to the server", () => {
     await expect.poll(() => server.huddles.participants(general)).toEqual([self]);
     // Written when the join's answer arrives, which can be after the server seats it.
     await expect
-      .poll(() => client.callLog().map((line) => line.text))
+      .poll(() => client.calls.callLog().map((line) => line.text))
       .toContain("Let into the huddle again.");
     expect(client.state.huddle?.channelId).toBe(general);
   });
@@ -145,7 +149,7 @@ describe("a call through a dropped connection to the server", () => {
     // went is refused.
     const { base, account } = await start({ burst: 1 });
     const { client, general } = await open(base, account.token);
-    await client.joinHuddle(general);
+    await client.calls.joinHuddle(general);
 
     await awayPastGrace(account.token, general);
     await expect.poll(() => client.state.status, { timeout: 5000 }).toBe("online");
@@ -165,14 +169,14 @@ describe("a call joined on another device", () => {
   it("ends here without ending it there, and says so", async () => {
     const { base, account } = await start();
     const laptop = await open(base, account.token);
-    await laptop.client.joinHuddle(laptop.general);
+    await laptop.client.calls.joinHuddle(laptop.general);
     const self = laptop.client.state.self!.id;
     const second = (await new Api(base).login({
       handle: "caller",
       password: "password123",
     })) as SignedIn;
     const phone = await open(base, second.token);
-    await phone.client.joinHuddle(phone.general);
+    await phone.client.calls.joinHuddle(phone.general);
 
     await expect.poll(() => laptop.client.state.huddle).toBeNull();
     expect(laptop.client.state.huddleEnded).toMatchObject({
