@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { DEFAULT_PORT } from "@ownbase/protocol";
 import { PORT_RULE, portFromText } from "@ownbase/protocol/desktop";
 import {
@@ -8,9 +8,8 @@ import {
   type HostingStart,
 } from "../platform.js";
 import { useHostedIcon } from "../lib/workspaceIcon.js";
-import { isImeKey } from "../lib/textInput.js";
 import { inputClass } from "./TextField.js";
-import { buttonClass } from "./Button.js";
+import { InlineEditForm } from "./InlineEditForm.js";
 import { EarlierCopies } from "./EarlierCopies.js";
 import { WorkspaceIcon } from "./WorkspaceIcon.js";
 import {
@@ -312,78 +311,31 @@ function PortForm(props: {
   onSave: (port: number) => Promise<string | null>;
   onCancel: () => void;
 }) {
-  const [draft, setDraft] = useState(String(props.port));
-  const [error, setError] = useState<string | null>(null);
-  const field = useRef<HTMLInputElement>(null);
-  const errorId = `port-error-${props.folder}`;
   return (
-    <form
-      aria-label={`Port for ${props.name}`}
-      noValidate
-      className="min-w-0 flex-1"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (props.saving) return;
+    <InlineEditForm
+      label={`Port for ${props.name}`}
+      errorId={`port-error-${props.folder}`}
+      initial={String(props.port)}
+      saving={props.saving}
+      waiting={props.saving}
+      read={(draft) => {
         const port = portFromText(draft);
-        if (port === null) {
-          setError(PORT_RULE);
-          field.current?.focus();
-        } else if (port === props.port) props.onCancel();
-        else
-          void props.onSave(port).then((refusal) => {
-            setError(refusal);
-            if (refusal) field.current?.focus();
-          });
+        return port === null
+          ? { problem: PORT_RULE }
+          : port === props.port
+            ? null
+            : { value: port };
       }}
-    >
-      <div className="flex gap-2">
-        <div className="w-24 shrink-0">
-          <input
-            ref={field}
-            // eslint-disable-next-line jsx-a11y/no-autofocus -- Change port swaps the line for this field, which takes focus in its place
-            autoFocus
-            inputMode="numeric"
-            aria-label={`New port for ${props.name}`}
-            maxLength={5}
-            value={draft}
-            readOnly={props.saving}
-            aria-invalid={!!error}
-            aria-errormessage={error ? errorId : undefined}
-            aria-describedby={error ? errorId : undefined}
-            onChange={(event) => {
-              setDraft(event.target.value);
-              setError(null);
-            }}
-            onKeyDown={(event) => {
-              if (event.key !== "Escape" || isImeKey(event.nativeEvent)) return;
-              event.preventDefault();
-              props.onCancel();
-            }}
-            className={inputClass("regular", "font-mono")}
-          />
-        </div>
-        <button
-          type="submit"
-          aria-disabled={props.saving || undefined}
-          className={buttonClass("secondary", "shrink-0")}
-        >
-          {props.saving ? "Saving…" : "Save"}
-        </button>
-        <button
-          type="button"
-          disabled={props.saving}
-          onClick={props.onCancel}
-          className={buttonClass("quiet", "shrink-0")}
-        >
-          Cancel
-        </button>
-      </div>
-      {error && (
-        <p id={errorId} role="alert" className="mt-1 text-xs text-alert">
-          {error}
-        </p>
-      )}
-    </form>
+      onSave={props.onSave}
+      onCancel={props.onCancel}
+      field={{
+        label: `New port for ${props.name}`,
+        maxLength: 5,
+        inputMode: "numeric",
+        className: inputClass("regular", "font-mono"),
+        box: "w-24 shrink-0",
+      }}
+    />
   );
 }
 
