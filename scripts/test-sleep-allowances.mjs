@@ -111,8 +111,7 @@ export default {
     count: 2,
     why: `the page reports where it is a moment after; ${NOTHING_HAPPENS}`,
   },
-  "tests/e2e/web.spec.ts": {
-    count: 3,
-    why: `a tooltip's hover delay and a long press; ${NOTHING_HAPPENS}`,
-  },
+  "tests/e2e/web/drafts.spec.ts": { count: 1, why: NOTHING_HAPPENS },
+  "tests/e2e/web/layout.spec.ts": { count: 1, why: "a long press" },
+  "tests/e2e/web/navigation.spec.ts": { count: 1, why: "a tooltip's hover delay" },
 };
