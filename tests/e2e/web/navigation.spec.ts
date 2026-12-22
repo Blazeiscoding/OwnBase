@@ -1234,15 +1234,12 @@ test("a long conversation opens at its first unread, and keeps its place as olde
   await expect(page.locator(".channel-header h2")).toHaveText("#general");
   const history = page.getByLabel("Message history", { exact: true });
   const rows = page.locator("[data-mid]");
-  /** The message at the top of the view, and how far above the top its row starts. */
-  const topOfView = () =>
-    history.evaluate((el) => {
-      for (const row of el.querySelectorAll<HTMLElement>("[data-mid]")) {
-        if (row.offsetTop + row.offsetHeight > el.scrollTop)
-          return { id: row.dataset.mid!, offset: Math.round(row.offsetTop - el.scrollTop) };
-      }
-      return null;
-    });
+  /** How far below the top of the view a message's row starts. */
+  const placeOf = (id: string) =>
+    history.evaluate((el, mid) => {
+      const row = el.querySelector<HTMLElement>(`[data-mid="${mid}"]`);
+      return row && Math.round(row.offsetTop - el.scrollTop);
+    }, id);
   const settled = async () => {
     await expect(history).toHaveAttribute("aria-busy", "false");
     await atRest(page);
@@ -1267,35 +1264,29 @@ test("a long conversation opens at its first unread, and keeps its place as olde
   });
   await expect.poll(() => rows.count()).toBeGreaterThan(loaded);
   await settled();
-  await expect
-    .poll(() =>
-      history.evaluate((el, id) => {
-        const row = el.querySelector<HTMLElement>(`[data-mid="${id}"]`);
-        return row && Math.round(row.offsetTop - el.scrollTop);
-      }, reading.id),
-    )
-    .toBe(reading.offset);
+  await expect.poll(() => placeOf(reading.id)).toBe(reading.offset);
 
-  // So does a picture above the view arriving: its place was kept for it.
-  const pictureRow = rows.filter({ hasText: "The site plan" });
-  await history.evaluate((el) => {
-    const row = [...el.querySelectorAll<HTMLElement>("[data-mid]")].find((r) =>
-      r.textContent?.includes("The site plan"),
-    )!;
-    el.scrollTop = row.offsetTop + row.offsetHeight + 40;
+  // So does a picture arriving while most of it is above the view: its place
+  // was kept for it. One wholly above is not fetched until it comes into view.
+  const picture = page.getByRole("button", { name: "Open image plan.png", exact: true });
+  const below = await history.evaluate((el) => {
+    const all = [...el.querySelectorAll<HTMLElement>("[data-mid]")];
+    const at = all.findIndex((row) => row.textContent?.includes("The site plan"));
+    el.scrollTop = all[at]!.offsetTop + all[at]!.offsetHeight - 60;
+    return all[at + 1]!.dataset.mid!;
   });
   await expect.poll(() => held.some(({ url }) => url.includes(file.id))).toBe(true);
   await settled();
-  const beforePicture = await topOfView();
+  const beforePicture = await placeOf(below);
   letThrough = true;
   for (const { release } of held.splice(0)) release();
   await expect
     .poll(() =>
-      pictureRow
+      picture
         .locator("img")
         .evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)
         .catch(() => false),
     )
     .toBe(true);
-  expect(await topOfView()).toEqual(beforePicture);
+  expect(await placeOf(below)).toBe(beforePicture);
 });
