@@ -350,7 +350,7 @@ export function Sidebar(props: {
         id: "read",
         label: "Mark as read",
         icon: "check",
-        onSelect: () => client.markRead(ch.id, lastSeq(ch.id), { explicit: true }),
+        onSelect: () => client.readMarks.markRead(ch.id, lastSeq(ch.id), { explicit: true }),
       });
     const isStarred = prefs[ch.id]?.starred === true;
     const star = starItem(client, toast, conversation, isStarred);

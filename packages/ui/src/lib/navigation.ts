@@ -238,7 +238,7 @@ export class Navigation {
 
   /** A newer move: an earlier jump still loading lands nowhere. */
   private move(): number {
-    this.client.cancelMessageJump();
+    this.client.history.cancelMessageJump();
     return ++this.ticket;
   }
 
@@ -410,7 +410,7 @@ export class Navigation {
   private jump(channelId: ID, messageId: ID) {
     const ticket = this.move();
     this.set({ dialog: { kind: "none" }, error: null, navigating: true });
-    void this.client.jumpToMessage(channelId, messageId).then((rootId) => {
+    void this.client.history.jumpToMessage(channelId, messageId).then((rootId) => {
       if (!this.current(ticket)) return;
       if (rootId instanceof ApiError) {
         const s = this.state;
@@ -454,7 +454,7 @@ export class Navigation {
       highlightId: rootId,
       panel: { kind: "thread", rootId },
     });
-    void this.client.jumpToMessage(channelId, rootId).then((answer) => {
+    void this.client.history.jumpToMessage(channelId, rootId).then((answer) => {
       if (answer instanceof ApiError && this.current(ticket)) this.set({ highlightId: null });
     });
   }
@@ -551,7 +551,7 @@ export class Navigation {
     return () => {
       window.removeEventListener("popstate", onPopState);
       this.ticket++;
-      this.client.cancelMessageJump();
+      this.client.history.cancelMessageJump();
     };
   }
 }

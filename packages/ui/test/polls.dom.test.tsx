@@ -103,10 +103,10 @@ function shown(message: Message, opts: { self?: User; told?: Record<string, numb
     pollChoices: opts.told ?? {},
     ...held({ timelines: { C_GENERAL: { items: [message] } } }),
   });
-  const votePoll = vi
-    .spyOn(client.api, "votePoll")
-    .mockImplementation(async (_id, choices) => ({ message, choices }));
-  const closePoll = vi.spyOn(client.api, "closePoll");
+  const votePoll = spyOnEndpoint(client.api, endpoints.votePoll).mockImplementation(
+    async ({ body: { choices } }) => ({ message, choices }),
+  );
+  const closePoll = spyOnEndpoint(client.api, endpoints.closePoll);
   render(
     <ToastProvider>
       <ConfirmProvider>
@@ -138,20 +138,20 @@ describe("a poll in a message", () => {
     expect(await accessibilityProblems(card)).toEqual([]);
 
     await user.click(choice(card, "Tacos"));
-    expect(votePoll).toHaveBeenLastCalledWith("M_POLL", [1]);
+    expect(votePoll).toHaveBeenLastCalledWith({ params: { id: "M_POLL" }, body: { choices: [1] } });
     expect(choice(card, "Tacos")).toHaveAttribute("aria-pressed", "true");
     expect(choice(card, "Tacos")).toHaveAccessibleName("Tacos, 1 vote: you");
     expect(card).toHaveTextContent("2 votes");
 
     // One choice: picking another moves the vote.
     await user.click(choice(card, "Salad"));
-    expect(votePoll).toHaveBeenLastCalledWith("M_POLL", [2]);
+    expect(votePoll).toHaveBeenLastCalledWith({ params: { id: "M_POLL" }, body: { choices: [2] } });
     expect(choice(card, "Tacos")).toHaveAttribute("aria-pressed", "false");
     expect(choice(card, "Salad")).toHaveAttribute("aria-pressed", "true");
 
     // Pressing it again takes the vote back.
     await user.click(choice(card, "Salad"));
-    expect(votePoll).toHaveBeenLastCalledWith("M_POLL", []);
+    expect(votePoll).toHaveBeenLastCalledWith({ params: { id: "M_POLL" }, body: { choices: [] } });
     await waitFor(() => expect(choice(card, "Salad")).toHaveAttribute("aria-pressed", "false"));
     expect(card).toHaveTextContent("1 vote");
   });
@@ -161,7 +161,12 @@ describe("a poll in a message", () => {
     expect(card).toHaveTextContent("Choose any");
     await user.click(choice(card, "Pizza"));
     await user.click(choice(card, "Salad"));
-    await waitFor(() => expect(votePoll).toHaveBeenLastCalledWith("M_POLL", [0, 2]));
+    await waitFor(() =>
+      expect(votePoll).toHaveBeenLastCalledWith({
+        params: { id: "M_POLL" },
+        body: { choices: [0, 2] },
+      }),
+    );
     expect(choice(card, "Pizza")).toHaveAccessibleName("Pizza, 2 votes: Priya Shah and you");
     expect(choice(card, "Salad")).toHaveAttribute("aria-pressed", "true");
     // Two people of two chose Pizza: a share of the voters, not of the votes.
@@ -211,7 +216,7 @@ describe("a poll in a message", () => {
     await mine.user.click(within(mine.card).getByRole("button", { name: "Close poll" }));
     const asked = await screen.findByRole("dialog", { name: "Close this poll?" });
     await mine.user.click(within(asked).getByRole("button", { name: "Close poll" }));
-    expect(mine.closePoll).toHaveBeenCalledWith("M_POLL");
+    expect(mine.closePoll).toHaveBeenCalledWith({ params: { id: "M_POLL" } });
     await waitFor(() => expect(mine.card).toHaveTextContent("Closed"));
   });
 });

@@ -269,7 +269,7 @@ async function online(token: string) {
   client.connect();
   await until(client, (s) => s.status === "online", "connection");
   const general = Object.values(client.state.channels).find((c) => c.name === "general")!;
-  await client.loadTimeline(general.id);
+  await client.history.loadTimeline(general.id);
   return { client, general };
 }
 

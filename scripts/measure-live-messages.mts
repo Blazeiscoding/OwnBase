@@ -18,6 +18,7 @@
  *     [--members=2000] [--channels=300] [--joined=30] [--history=20] [--visited=1] \
  *     [--posts=1500]
  */
+import { endpoints } from "@ownbase/protocol";
 import { mkdtempSync, rmSync } from "node:fs";
 import { cpus, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -144,9 +145,9 @@ try {
   client.connect();
   while (client.state.status !== "online") await settle(5);
   // Channels looked at earlier stay held (up to 20), and so do their messages.
-  for (let c = visited - 1; c >= 1; c--) await client.loadTimeline(cid(c));
+  for (let c = visited - 1; c >= 1; c--) await client.history.loadTimeline(cid(c));
   const open = cid(0);
-  await client.loadTimeline(open);
+  await client.history.loadTimeline(open);
   client.focusConversation(open);
   await settle(300);
 
@@ -161,7 +162,10 @@ try {
     let held = 0;
     const blocks: string[] = [];
     for (let i = 1; i <= posts; i++) {
-      await sender.sendMessage(channelId, { text: `hello ${i}`, nonce: `${label} ${i}` });
+      await sender.call(endpoints.sendMessage, {
+        params: { id: channelId },
+        body: { text: `hello ${i}`, nonce: `${label} ${i}` },
+      });
       if (i % BLOCK === 0) {
         await settle(50);
         blocks.push(((handlerMs - blockStart) / BLOCK).toFixed(3));

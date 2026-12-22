@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
+import { endpoints } from "@ownbase/protocol";
 import type { Message, Reminder } from "@ownbase/protocol";
 import { Api, WorkspaceClient } from "../src/index.js";
 import { network } from "./network.js";
@@ -52,7 +53,12 @@ afterEach(async () => {
 });
 
 const say = async (text: string, threadRootId?: string) =>
-  (await owner.sendMessage(channelId, { text, threadRootId })).message;
+  (
+    await owner.call(endpoints.sendMessage, {
+      params: { id: channelId },
+      body: { text, threadRootId },
+    })
+  ).message;
 
 describe("reminders", () => {
   it("are set, moved and cancelled, and the account's other device keeps up", async () => {
@@ -60,18 +66,18 @@ describe("reminders", () => {
     const message = await say("Order the cake");
     const at = Date.now() + 3_600_000;
 
-    expect(await client.setReminder(message.id, at)).toBeNull();
+    expect(await client.messages.setReminder(message.id, at)).toBeNull();
     expect(client.state.reminders?.[message.id]).toMatchObject({ remindAt: at, dueAt: null });
     await expect.poll(() => other.state.reminders?.[message.id]?.remindAt).toBe(at);
 
-    expect(await client.setReminder(message.id, at + 60_000)).toBeNull();
+    expect(await client.messages.setReminder(message.id, at + 60_000)).toBeNull();
     await expect.poll(() => other.state.reminders?.[message.id]?.remindAt).toBe(at + 60_000);
 
-    expect(await client.cancelReminder(message.id)).toBeNull();
+    expect(await client.messages.cancelReminder(message.id)).toBeNull();
     expect(client.state.reminders?.[message.id]).toBeUndefined();
     await expect.poll(() => other.state.reminders?.[message.id]).toBeUndefined();
     // Already gone, as when another device finished it first.
-    expect(await client.cancelReminder(message.id)).toBeNull();
+    expect(await client.messages.cancelReminder(message.id)).toBeNull();
   });
 
   it("says once, on each device, that a reminder came due, with its message", async () => {
@@ -81,7 +87,7 @@ describe("reminders", () => {
     other.on("reminderDue", (reminder) => elsewhere.push(reminder));
     const message = await say("Call the venue");
 
-    await client.setReminder(message.id, Date.now() + 300);
+    await client.messages.setReminder(message.id, Date.now() + 300);
     await expect.poll(() => due.length, { timeout: 5_000 }).toBe(1);
     expect(due[0]![1].text).toBe("Call the venue");
     expect(client.state.reminders?.[message.id]?.dueAt).toBe(due[0]![0].dueAt);
@@ -102,15 +108,15 @@ describe("reminders", () => {
     vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
     vi.setSystemTime(Date.now() + 2 * DAY);
     const kept = await say("Said today");
-    await client.setReminder(old.id, Date.now() + 3_600_000);
-    await client.setReminder(reply.id, Date.now() + 3_600_000);
-    await client.setReminder(kept.id, Date.now() + 3_600_000);
+    await client.messages.setReminder(old.id, Date.now() + 3_600_000);
+    await client.messages.setReminder(reply.id, Date.now() + 3_600_000);
+    await client.messages.setReminder(kept.id, Date.now() + 3_600_000);
 
     expect(server.applyRetention()).toBe(2);
 
     await expect.poll(() => Object.keys(client.state.reminders ?? {})).toEqual([kept.id]);
-    expect((await client.api.listReminders()).reminders.map((r) => r.message.id)).toEqual([
-      kept.id,
-    ]);
+    expect(
+      (await client.api.call(endpoints.listReminders)).reminders.map((r) => r.message.id),
+    ).toEqual([kept.id]);
   });
 });

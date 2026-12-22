@@ -1,4 +1,5 @@
-import type { Channel, EventEnvelope, ID, Message } from "@ownbase/protocol";
+import { endpoints } from "@ownbase/protocol";
+import type { AnswerOf, Channel, EventEnvelope, ID, Message } from "@ownbase/protocol";
 import type { StoreApi } from "zustand/vanilla";
 import { failureOf } from "./answers.js";
 import { ApiError, type Api } from "./api.js";
@@ -67,6 +68,9 @@ const stoppedOnPurpose = (controller: AbortController) => controller.signal.abor
  * Loads conversations' and threads' history into the store a page at a time,
  * replaying what happens meanwhile onto each page, and lets go of the least
  * recently seen past `HISTORY_CACHE_LIMIT`.
+ *
+ * The screens load and jump through `client.history`. Holding, stopping,
+ * resetting, forgetting and focusing are `WorkspaceClient`'s own to call.
  */
 export class HistoryLoader {
   constructor(
@@ -285,6 +289,14 @@ export class HistoryLoader {
     this.touchHistory("timeline", channelId);
   }
 
+  /**
+   * Loads the newest page, or the page before what is loaded with `older`.
+   * `unreadAfter` is the seq the reader had read up to: when every message in
+   * the newest page is after it and there are older ones, the conversation
+   * opens instead on a window around the first unread, so it starts at its
+   * New line rather than with the rest of what was missed out of sight above.
+   * Settles once done; how it went is in `timelineStatus`.
+   */
   loadTimeline(
     channelId: ID,
     opts: { older?: boolean; latest?: boolean; unreadAfter?: number } = {},
@@ -352,7 +364,7 @@ export class HistoryLoader {
     before: ID | undefined,
   ): Promise<void> {
     let answer: Awaited<ReturnType<Api["listMessages"]>>;
-    let since: Awaited<ReturnType<Api["listMessagesSince"]>> | null = null;
+    let since: AnswerOf<(typeof endpoints)["listMessagesSince"]> | null = null;
     try {
       answer = await this.api.listMessages(channelId, {
         before,
@@ -373,7 +385,11 @@ export class HistoryLoader {
         // Still held, so what happens meanwhile is replayed into whichever
         // window is kept. A failure keeps the newest.
         since = await this.api
-          .listMessagesSince(channelId, missed, PAGE_SIZE, ticket.controller.signal)
+          .call(
+            endpoints.listMessagesSince,
+            { params: { id: channelId, seq: missed }, query: { limit: PAGE_SIZE } },
+            { signal: ticket.controller.signal },
+          )
           .catch((error: unknown) => {
             if (stoppedOnPurpose(ticket.controller)) throw error;
             return null;
@@ -435,6 +451,11 @@ export class HistoryLoader {
     );
   }
 
+  /**
+   * Replaces the timeline with a window centred on `messageId`, for jumping to
+   * a search hit or a pinned message. Answers the thread the message is in
+   * (null when none), or undefined when another jump or window overtook it.
+   */
   async jumpToMessage(channelId: ID, messageId: ID): Promise<ID | null | undefined | ApiError> {
     const ticket = ++this.messageJump;
     const epoch = this.historyEpoch;
@@ -444,11 +465,10 @@ export class HistoryLoader {
     if (existing?.loaded && !existing.hasMoreNewer && existing.ids.includes(messageId)) return null;
     const timelineTicket = this.beginTimelineRequest(channelId, `around:${messageId}`);
     try {
-      const answer = await this.api.listMessagesAround(
-        channelId,
-        messageId,
-        PAGE_SIZE,
-        timelineTicket.controller.signal,
+      const answer = await this.api.call(
+        endpoints.listMessagesAround,
+        { params: { id: channelId, messageId }, query: { limit: PAGE_SIZE } },
+        { signal: timelineTicket.controller.signal },
       );
       this.releaseTimelineRequest(channelId, timelineTicket);
       const { messages, hasMoreOlder, hasMoreNewer, threadRootId, seq } = answer;
@@ -474,6 +494,10 @@ export class HistoryLoader {
     this.messageJump++;
   }
 
+  /**
+   * Pages forward from an anchored view back toward the newest messages.
+   * Settles once done; how it went is in `timelineStatus`.
+   */
   loadNewer(channelId: ID): Promise<void> {
     const epoch = this.historyEpoch;
     const tl = this.state.timelines[channelId];
@@ -502,13 +526,12 @@ export class HistoryLoader {
     epoch: number,
     ticket: TimelineLoad,
   ): Promise<void> {
-    let answer: Awaited<ReturnType<Api["listMessagesAfter"]>>;
+    let answer: AnswerOf<(typeof endpoints)["listMessagesAfter"]>;
     try {
-      answer = await this.api.listMessagesAfter(
-        channelId,
-        newest,
-        PAGE_SIZE,
-        ticket.controller.signal,
+      answer = await this.api.call(
+        endpoints.listMessagesAfter,
+        { params: { id: channelId, messageId: newest }, query: { limit: PAGE_SIZE } },
+        { signal: ticket.controller.signal },
       );
     } catch (error) {
       if (stoppedOnPurpose(ticket.controller)) return;
@@ -536,6 +559,10 @@ export class HistoryLoader {
     );
   }
 
+  /**
+   * Keeps the current window visible until the live tail has loaded
+   * successfully; how it went is in `timelineStatus`.
+   */
   jumpToLatest(channelId: ID): Promise<void> {
     this.cancelMessageJump();
     return this.loadTimeline(channelId, { latest: true });

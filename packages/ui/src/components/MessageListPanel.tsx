@@ -237,7 +237,7 @@ export function PinsPanel(props: {
           kind: "success",
           action: { label: "Undo", run: () => setPinned(message, true) },
         });
-    void client.togglePin({ ...message, pinned: !pin }).then((error) => {
+    void client.messages.togglePin({ ...message, pinned: !pin }).then((error) => {
       if (!error) return;
       hideUndo?.();
       mark(pin);
@@ -295,7 +295,7 @@ export function SavedPanel(props: {
           kind: "success",
           action: { label: "Undo", run: () => setSaved(message, true) },
         });
-    void client.toggleSaved(message.id, save).then((error) => {
+    void client.messages.toggleSaved(message.id, save).then((error) => {
       if (!error) return;
       hideUndo?.();
       toast({

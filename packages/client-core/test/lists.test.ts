@@ -57,9 +57,11 @@ describe("Saved", () => {
 describe("a channel's pins", () => {
   it("read again when a pin in the loaded history changes, or the channel's content does", async () => {
     const client = workspace();
-    const read = vi
-      .spyOn(client.api, "listPins")
-      .mockResolvedValue({ messages: [], nextCursor: null, total: 0 } as never);
+    const read = spyOnEndpoint(client.api, endpoints.listPins).mockResolvedValue({
+      messages: [],
+      nextCursor: null,
+      total: 0,
+    } as never);
     client.lists.pins("C1").open();
     await settle();
     client.store.setState({
@@ -105,9 +107,10 @@ describe("Activity", () => {
   it("reads Unread again for a new message in a conversation joined, but Mentions only for mention counts", async () => {
     const client = workspace();
     client.store.setState({ memberships: { C1: 0 } });
-    const read = vi
-      .spyOn(client.api, "activity")
-      .mockResolvedValue({ messages: [], nextCursor: null } as never);
+    const read = spyOnEndpoint(client.api, endpoints.activity).mockResolvedValue({
+      messages: [],
+      nextCursor: null,
+    } as never);
     client.lists.activity("unread").open();
     client.lists.activity("mentions").open();
     await settle();
@@ -115,14 +118,14 @@ describe("Activity", () => {
 
     client.store.setState({ channelLastSeq: { C1: 4 } });
     await settle();
-    expect(read.mock.calls.slice(2).map(([ask]) => ask)).toEqual(["unread"]);
+    expect(read.mock.calls.slice(2).map(([{ query }]) => query.mode)).toEqual(["unread"]);
 
     client.store.setState({ mentionCounts: { C1: 1 } });
     await settle();
     expect(
       read.mock.calls
         .slice(3)
-        .map(([ask]) => ask)
+        .map(([{ query }]) => query.mode)
         .sort(),
     ).toEqual(["mentions", "unread"]);
   });

@@ -116,22 +116,26 @@ function hanasActivity(options: { threads?: boolean; more?: boolean } = {}) {
     repliesRead: {},
     status: "online",
   });
-  const asked = vi.spyOn(client.api, "activity").mockImplementation(async (mode) => ({
-    messages:
-      mode === "mentions"
-        ? [designNews[1]!]
-        : mode === "threads"
-          ? [reply]
-          : all.filter((m) => !isRead(client, m)),
-    nextCursor: options.more ? "M_OLDER" : null,
-  }));
-  vi.spyOn(client.api, "markRead").mockImplementation(async (_channelId, seq) => ({
+  const asked = spyOnEndpoint(client.api, endpoints.activity).mockImplementation(
+    async ({ query: { mode } }) => ({
+      messages:
+        mode === "mentions"
+          ? [designNews[1]!]
+          : mode === "threads"
+            ? [reply]
+            : all.filter((m) => !isRead(client, m)),
+      nextCursor: options.more ? "M_OLDER" : null,
+    }),
+  );
+  spyOnEndpoint(client.api, endpoints.markRead).mockImplementation(async ({ body: { seq } }) => ({
     ok: true,
     seq,
   }));
-  vi.spyOn(client.api, "markThreadRead").mockImplementation(async (rootId, seq) => ({
-    state: { ...client.state.threadFollows[rootId]!, lastReadSeq: seq, revision: 2 },
-  }));
+  spyOnEndpoint(client.api, endpoints.markThreadRead).mockImplementation(
+    async ({ params: { id: rootId }, body: { seq } }) => ({
+      state: { ...client.state.threadFollows[rootId]!, lastReadSeq: seq, revision: 2 },
+    }),
+  );
   spyOnEndpoint(client.api, endpoints.saveMessage).mockResolvedValue({ ok: true });
   const onJump = vi.fn();
   render(

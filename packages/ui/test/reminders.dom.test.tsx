@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, Message, Reminder, ReminderItem, User } from "@ownbase/protocol";
 import { ClientContext, OpenMessageContext, PlatformContext } from "../src/context.js";
 import { ActivityPanel } from "../src/components/ActivityPanel.js";
@@ -14,6 +15,7 @@ import type { Platform } from "../src/platform.js";
 import { emit } from "./clientEvents.js";
 import { AppNotices } from "./workspaceParts.js";
 import { pointAtMessage } from "./pointAt.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /** Reminders (E4): set from a message, listed in Activity, counted and told. */
 const person = (id: string, displayName: string): User => ({
@@ -94,10 +96,14 @@ function workspace(reminders: Record<string, Reminder> = {}) {
     status: "online",
     reminders,
   });
-  const setReminder = vi
-    .spyOn(client.api, "setReminder")
-    .mockImplementation(async (messageId, at) => ({ reminder: reminder(messageId, at, null) }));
-  const cancelReminder = vi.spyOn(client.api, "cancelReminder").mockResolvedValue({ ok: true });
+  const setReminder = spyOnEndpoint(client.api, endpoints.setReminder).mockImplementation(
+    async ({ params: { id: messageId }, body: { at } }) => ({
+      reminder: reminder(messageId, at, null),
+    }),
+  );
+  const cancelReminder = spyOnEndpoint(client.api, endpoints.cancelReminder).mockResolvedValue({
+    ok: true,
+  });
   return { client, setReminder, cancelReminder, user: userEvent.setup() };
 }
 
@@ -138,8 +144,9 @@ describe("a reminder from a message's menu", () => {
     const before = Date.now();
     await user.click(within(popover).getByRole("button", { name: /^In 1 hour/ }));
     expect(setReminder).toHaveBeenCalledOnce();
-    const [id, at] = setReminder.mock.calls[0]!;
-    expect(id).toBe(invoice.id);
+    const [{ params, body }] = setReminder.mock.calls[0]!;
+    const { at } = body;
+    expect(params.id).toBe(invoice.id);
     expect(at).toBeGreaterThanOrEqual(before + 3_600_000 - 1_000);
     expect(at).toBeLessThanOrEqual(Date.now() + 3_600_000);
     expect(await screen.findByText(/^Reminder set for /)).toBeVisible();
@@ -148,7 +155,7 @@ describe("a reminder from a message's menu", () => {
     expect(again.items).toEqual(expect.arrayContaining(["Change reminder…", "Cancel reminder"]));
     expect(again.items).not.toContain("Remind me about this…");
     await user.click(within(again.menu).getByRole("menuitem", { name: "Cancel reminder" }));
-    expect(cancelReminder).toHaveBeenCalledWith(invoice.id);
+    expect(cancelReminder).toHaveBeenCalledWith({ params: { id: invoice.id } });
     await waitFor(() => expect(client.state.reminders[invoice.id]).toBeUndefined());
   });
 
@@ -189,7 +196,7 @@ describe("a reminder from a message's menu", () => {
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(setReminder).toHaveBeenCalledTimes(2));
-    expect(setReminder.mock.calls[1]![1]).toBe(setReminder.mock.calls[0]![1]);
+    expect(setReminder.mock.calls[1]![0].body).toEqual(setReminder.mock.calls[0]![0].body);
   });
 });
 
@@ -203,10 +210,13 @@ describe("Activity's reminders", () => {
 
   function activity(reminders: Record<string, Reminder>) {
     const setup = workspace(reminders);
-    vi.spyOn(setup.client.api, "activity").mockResolvedValue({ messages: [], nextCursor: null });
-    const list = vi
-      .spyOn(setup.client.api, "listReminders")
-      .mockResolvedValue({ reminders: items });
+    spyOnEndpoint(setup.client.api, endpoints.activity).mockResolvedValue({
+      messages: [],
+      nextCursor: null,
+    });
+    const list = spyOnEndpoint(setup.client.api, endpoints.listReminders).mockResolvedValue({
+      reminders: items,
+    });
     const onJump = vi.fn();
     render(
       tree(
@@ -227,14 +237,17 @@ describe("Activity's reminders", () => {
     const upcoming = screen.getByRole("region", { name: "Upcoming" });
 
     await user.click(within(dueSection).getByRole("button", { name: "Mark done" }));
-    expect(cancelReminder).toHaveBeenLastCalledWith(due.id);
+    expect(cancelReminder).toHaveBeenLastCalledWith({ params: { id: due.id } });
     await user.click(within(upcoming).getByRole("button", { name: "Cancel reminder" }));
-    expect(cancelReminder).toHaveBeenLastCalledWith(later.id);
+    expect(cancelReminder).toHaveBeenLastCalledWith({ params: { id: later.id } });
 
     await user.click(within(upcoming).getByRole("button", { name: "Change reminder" }));
     const popover = await screen.findByRole("dialog", { name: "Remind me" });
     await user.click(within(popover).getByRole("button", { name: /^In 3 hours/ }));
-    expect(setReminder).toHaveBeenLastCalledWith(later.id, expect.any(Number));
+    expect(setReminder).toHaveBeenLastCalledWith({
+      params: { id: later.id },
+      body: { at: expect.any(Number) },
+    });
 
     await user.click(within(upcoming).getByText("Book the venue"));
     expect(onJump).toHaveBeenCalledWith(general.id, later.id);
@@ -252,7 +265,7 @@ describe("Activity's reminders", () => {
     // Chromium counts the click that lands on the next row as the second of two.
     for (const name of ["Cancel reminder", /Book the venue/])
       fireEvent.click(within(upcoming).getByRole("button", { name }), { detail: 2 });
-    expect(cancelReminder).toHaveBeenCalledExactlyOnceWith(due.id);
+    expect(cancelReminder).toHaveBeenCalledExactlyOnceWith({ params: { id: due.id } });
     expect(onJump).not.toHaveBeenCalled();
   });
 });
@@ -267,7 +280,7 @@ describe("a reminder come due", () => {
     const { client } = workspace(reminders);
     client.store.setState({ self, users: { [sam.id]: self, [priya.id]: priya } });
     writeRoute(client.baseUrl, { channelId: general.id, threadRootId: null }, "replace");
-    vi.spyOn(client, "loadTimeline").mockResolvedValue();
+    vi.spyOn(client.history, "loadTimeline").mockResolvedValue();
     const notify = vi.fn();
     const shown: Platform = { ...platform, notify };
     render(

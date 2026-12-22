@@ -272,7 +272,9 @@ describe("message actions", () => {
 
   function messageItem() {
     const client = offlineClient();
-    const deleteMessage = vi.spyOn(client.api, "deleteMessage").mockResolvedValue({ ok: true });
+    const deleteMessage = spyOnEndpoint(client.api, endpoints.deleteMessage).mockResolvedValue({
+      ok: true,
+    });
     client.store.setState({
       channels: { C_GENERAL: room("C_GENERAL", "public", "general") },
       saved: { M_1: true },
@@ -368,7 +370,7 @@ describe("message actions", () => {
         name: "Delete",
       }),
     );
-    expect(deleteMessage).toHaveBeenCalledWith("M_1");
+    expect(deleteMessage).toHaveBeenCalledWith({ params: { id: "M_1" } });
   });
 
   it("keeps a failed deletion usable and says what happened", async () => {

@@ -2,12 +2,13 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ApiError, OUTBOX_LIMIT, WorkspaceClient, readStoredOutbox } from "@ownbase/client-core";
 import { outboxRevision } from "@ownbase/client-core/outbox";
-import { SEND_RETRY_WINDOW_MS, type Channel, type User } from "@ownbase/protocol";
+import { endpoints, SEND_RETRY_WINDOW_MS, type Channel, type User } from "@ownbase/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DraftPersistence } from "../src/components/DraftPersistence.js";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import { webPlatform, type Platform } from "../src/platform.js";
 import { sharedDevice } from "./sharedDevice.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Unsent work on this device, through the storage it is written to: a restart
@@ -65,7 +66,7 @@ function signedIn() {
     channels: { [design.id]: design },
     status: "online",
   });
-  const sendMessage = vi.spyOn(client.api, "sendMessage");
+  const sendMessage = spyOnEndpoint(client.api, endpoints.sendMessage);
   return { client, sendMessage };
 }
 
@@ -120,7 +121,7 @@ describe("queued messages kept on this device", () => {
   it("come back after a restart, every one, with a refusal still waiting for Retry", async () => {
     const { platform, values } = device();
     const first = signedIn();
-    first.sendMessage.mockImplementation(async (_channel, body) => {
+    first.sendMessage.mockImplementation(async ({ body }) => {
       if (body.text === "while archived") throw new ApiError(400, "channel_archived");
       throw new TypeError("Failed to fetch");
     });
@@ -138,7 +139,7 @@ describe("queued messages kept on this device", () => {
 
     const second = signedIn();
     const delivered: string[] = [];
-    second.sendMessage.mockImplementation(async (_channel, body) => {
+    second.sendMessage.mockImplementation(async ({ body }) => {
       delivered.push(body.text!);
       throw new TypeError("Failed to fetch");
     });
@@ -225,7 +226,7 @@ describe("queued messages kept on this device", () => {
     // Both windows die without writing again; the next start sends both.
     const next = signedIn();
     const delivered: string[] = [];
-    next.sendMessage.mockImplementation(async (_channel, body) => {
+    next.sendMessage.mockImplementation(async ({ body }) => {
       delivered.push(body.text!);
       throw new TypeError("Failed to fetch");
     });
@@ -251,13 +252,13 @@ describe("queued messages kept on this device", () => {
       },
     ]);
     const delivered: string[] = [];
-    sendMessage.mockImplementation(async (_channel, body) => {
+    sendMessage.mockImplementation(async ({ body }) => {
       delivered.push(body.text!);
       throw new TypeError("Failed to fetch");
     });
     mount(client, platform);
     await waitFor(() => expect(delivered).toEqual(["queued by the previous version"]));
-    expect(sendMessage.mock.calls[0]![1].nonce).toBe("saved-before-upgrade");
+    expect(sendMessage.mock.calls[0]![0].body.nonce).toBe("saved-before-upgrade");
 
     client.send(design.id, "queued by this one");
     await waitFor(() =>
@@ -305,7 +306,7 @@ describe("queued messages shared by every window open on the account", () => {
 
     const next = signedIn();
     const delivered: string[] = [];
-    next.sendMessage.mockImplementation(async (_channel, body) => {
+    next.sendMessage.mockImplementation(async ({ body }) => {
       delivered.push(body.text!);
       throw new TypeError("Failed to fetch");
     });
@@ -343,7 +344,7 @@ describe("queued messages shared by every window open on the account", () => {
 
     const next = signedIn();
     const delivered: string[] = [];
-    next.sendMessage.mockImplementation(async (_channel, body) => {
+    next.sendMessage.mockImplementation(async ({ body }) => {
       delivered.push(body.text!);
       throw new TypeError("Failed to fetch");
     });
@@ -475,7 +476,7 @@ describe("windows starting at the same moment", () => {
     // And the next start sends it.
     const next = inWorkspace();
     const delivered: string[] = [];
-    next.sendMessage.mockImplementation(async (_channel, body) => {
+    next.sendMessage.mockImplementation(async ({ body }) => {
       delivered.push(body.text!);
       throw new TypeError("Failed to fetch");
     });

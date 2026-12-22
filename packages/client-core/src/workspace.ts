@@ -136,10 +136,10 @@ export class WorkspaceClient {
   private readonly calls: Calls;
   readonly settings: WorkspaceSettings;
   readonly preferences: Preferences;
-  private readonly messageActions: MessageActions;
-  private readonly readMarks: ReadMarks;
+  readonly messages: MessageActions;
+  readonly readMarks: ReadMarks;
   private readonly sender: Sender;
-  private readonly history: HistoryLoader;
+  readonly history: HistoryLoader;
   /** The sends waiting to hear whether this device keeps their words (GL-02). */
   readonly kept = new LocalLedger();
   private ws: WebSocket | null = null;
@@ -195,7 +195,7 @@ export class WorkspaceClient {
     this.modals = new Modals(this.api, this.store);
     this.settings = new WorkspaceSettings(this.api, this.store, () => this.stopped);
     this.preferences = new Preferences(this.api, this.store, this.writes, () => this.stopped);
-    this.messageActions = new MessageActions(this.api, this.store, this.writes);
+    this.messages = new MessageActions(this.api, this.store, this.writes);
     this.readMarks = new ReadMarks(this.api, this.store, this.writes, () => this.stopped);
     this.history = new HistoryLoader(this.api, this.store, this.writes, () => this.stopped);
     this.sender = new Sender(
@@ -212,7 +212,7 @@ export class WorkspaceClient {
         arrived: (s, patch, message) => this.arrived(s, patch, message),
         events: this.events,
         connectedAtSeq: () => this.connectedAtSeq,
-        messageActions: this.messageActions,
+        messageActions: this.messages,
         writes: this.writes,
         files: this.files,
         history: this.history,
@@ -223,7 +223,7 @@ export class WorkspaceClient {
       ...this.settings.ephemeral,
       ...this.preferences.ephemeral,
       ...this.readMarks.ephemeral,
-      ...this.messageActions.ephemeral,
+      ...this.messages.ephemeral,
       ...this.calls.ephemeral,
       ...this.commands.ephemeral,
       ...this.modals.ephemeral,
@@ -846,67 +846,6 @@ export class WorkspaceClient {
   }
 
   /**
-   * Loads the newest page, or the page before what is loaded with `older`.
-   * `unreadAfter` is the seq the reader had read up to: when every message in
-   * the newest page is after it and there are older ones, the conversation
-   * opens instead on a window around the first unread, so it starts at its
-   * New line rather than with the rest of what was missed out of sight above.
-   * Settles once done; how it went is in `timelineStatus`.
-   */
-  loadTimeline(
-    channelId: ID,
-    opts: { older?: boolean; latest?: boolean; unreadAfter?: number } = {},
-  ): Promise<void> {
-    return this.history.loadTimeline(channelId, opts);
-  }
-
-  /**
-   * Marks a channel read through the newest of its history loaded here; not
-   * while its timeline is anchored away from the newest, which is not on screen.
-   */
-  readLoadedTail(channelId: ID): void {
-    this.readMarks.readLoadedTail(channelId);
-  }
-
-  /**
-   * Replaces the timeline with a window centred on `messageId`, for jumping to
-   * a search hit or a pinned message. Answers the thread the message is in
-   * (null when none), or undefined when another jump or window overtook it.
-   */
-  async jumpToMessage(channelId: ID, messageId: ID): Promise<ID | null | undefined | ApiError> {
-    return this.history.jumpToMessage(channelId, messageId);
-  }
-
-  cancelMessageJump(): void {
-    this.history.cancelMessageJump();
-  }
-
-  /**
-   * Pages forward from an anchored view back toward the newest messages.
-   * Settles once done; how it went is in `timelineStatus`.
-   */
-  loadNewer(channelId: ID): Promise<void> {
-    return this.history.loadNewer(channelId);
-  }
-
-  /**
-   * Keeps the current window visible until the live tail has loaded
-   * successfully; how it went is in `timelineStatus`.
-   */
-  jumpToLatest(channelId: ID): Promise<void> {
-    return this.history.jumpToLatest(channelId);
-  }
-
-  async loadThread(
-    threadRootId: ID,
-    channelId: ID,
-    direction: "latest" | "older" | "newer" = "latest",
-    around?: ID,
-  ): Promise<void> {
-    return this.history.loadThread(threadRootId, channelId, direction, around);
-  }
-
-  /**
    * Optimistic send: the message (and local image previews) appear instantly,
    * then attachments upload and the server event reconciles it by nonce.
    * A refused send took nothing; the caller keeps the draft.
@@ -949,85 +888,14 @@ export class WorkspaceClient {
   }
 
   /**
-   * Adds this account's reaction, or takes it back, shown at once (see
-   * `OptimisticWrites`). Resolves with the server's refusal, or null.
-   */
-  toggleReaction(message: Message, emoji: string): Promise<ApiError | null> {
-    return this.messageActions.toggleReaction(message, emoji);
-  }
-
-  /**
-   * Votes in a poll, replacing this account's choices; none takes the vote
-   * back. Shown at once; the latest choice is the one that stands. Resolves
-   * with the server's refusal, such as for a poll closed meanwhile, or null.
-   */
-  vote(message: Message, choices: number[]): Promise<ApiError | null> {
-    return this.messageActions.vote(message, choices);
-  }
-
-  /** Its author closes a poll for good. Resolves with the server's refusal, or null. */
-  closePoll(message: Message): Promise<ApiError | null> {
-    return this.messageActions.closePoll(message);
-  }
-
-  /** Pins a message or takes its pin off, shown at once; the channel-wide event confirms it. */
-  togglePin(message: Message): Promise<ApiError | null> {
-    return this.messageActions.togglePin(message);
-  }
-
-  /**
-   * Saves a message for later or lets it go, shown at once; this account's
-   * devices get the echo. Pass `save` to repeat an earlier intent, so trying a
-   * refused save again saves even if the state has changed elsewhere since,
-   * rather than flipping.
-   */
-  toggleSaved(messageId: ID, save = !this.state.saved[messageId]): Promise<ApiError | null> {
-    return this.messageActions.toggleSaved(messageId, save);
-  }
-
-  /** Follows a thread or stops, shown at once; other devices get the echo. */
-  setThreadFollow(rootId: ID, following: boolean): Promise<ApiError | null> {
-    return this.readMarks.setThreadFollow(rootId, following);
-  }
-
-  /**
-   * Mutes a thread or lifts its mute, shown at once. Muting unfollows it, and
-   * lifting a mute leaves it unfollowed; neither reads it.
-   */
-  setThreadMute(rootId: ID, muted: boolean): Promise<ApiError | null> {
-    return this.readMarks.setThreadMute(rootId, muted);
-  }
-
-  /**
-   * Sets a reminder about a message, or moves the one there, once the server
-   * has it. Resolves with its refusal, such as for a time already past, or null.
-   */
-  setReminder(messageId: ID, at: number): Promise<ApiError | null> {
-    return this.messageActions.setReminder(messageId, at);
-  }
-
-  /** Removes a reminder, done or cancelled. One already gone counts as removed. */
-  async cancelReminder(messageId: ID): Promise<ApiError | null> {
-    return this.messageActions.cancelReminder(messageId);
-  }
-
-  /**
-   * Reads notes that someone removed this account from channels, which clears
-   * them from Activity at once and from this account's other devices once the
-   * server has it. If it could not be told, the notes are back, and this
-   * resolves with why.
-   */
-  async readChannelRemovals(ids: ID[]): Promise<ApiError | null> {
-    return this.readMarks.readChannelRemovals(ids);
-  }
-
-  /**
    * Marks the reactions to this account's messages seen up to `upTo`, or up
    * to now, on every device of theirs (K13). Resolves with why it could not.
    */
   async seeReactions(upTo?: number): Promise<ApiError | null> {
     try {
-      this.reactionsSeen(await this.api.seeReactions(upTo));
+      this.reactionsSeen(
+        await this.api.call(endpoints.seeReactions, { body: upTo === undefined ? {} : { upTo } }),
+      );
       return null;
     } catch (error) {
       return failureOf(error);
@@ -1041,30 +909,6 @@ export class WorkspaceClient {
         ? {}
         : { reactionActivity: { ...s.reactionActivity, seenAt, unseen } },
     );
-  }
-
-  /**
-   * Marks a thread read up to its loaded tail. This is the only cursor that
-   * reading a thread moves: the channel's stays put, so unseen channel
-   * messages and mentions stay unread. A thread you do not follow keeps its
-   * cursor too, without following it. `through`, a reply named from outside
-   * the thread such as in Activity, reads it up to that reply instead, loaded
-   * or not. A read waits for no follow or mute: it moves only the cursor.
-   */
-  markThreadRead(
-    rootId: ID,
-    opts: { explicit?: boolean; through?: Pick<Message, "channelId" | "seq"> } = {},
-  ): void {
-    this.readMarks.markThreadRead(rootId, opts);
-  }
-
-  /**
-   * Takes a preview off one of this account's messages. It goes from view at
-   * once; the server's `message.updated` says the same, and a refusal puts it
-   * back and resolves with why.
-   */
-  removeLinkPreview(message: Message, previewId: ID): Promise<ApiError | null> {
-    return this.messageActions.removeLinkPreview(message, previewId);
   }
 
   // ---------- huddles ----------
@@ -1251,34 +1095,6 @@ export class WorkspaceClient {
     });
   }
 
-  /**
-   * `explicit` marks someone actually asking for this, rather than the visible
-   * timeline acknowledging itself. Only the former overrides a deliberate
-   * unread, so looking at a conversation cannot undo one but choosing to read
-   * it can.
-   */
-  markRead(
-    channelId: ID,
-    seq = this.state.channelLastSeq[channelId] ?? 0,
-    opts: { explicit?: boolean } = {},
-  ): void {
-    this.readMarks.markRead(channelId, seq, opts);
-  }
-
-  /**
-   * Leaves a message and everything after it unread. Any acknowledgement
-   * already on its way is abandoned first, so it cannot land afterwards and
-   * undo this.
-   */
-  markUnread(channelId: ID, seq: number): void {
-    this.readMarks.markUnread(channelId, seq);
-  }
-
-  /** The same for one thread, which also follows it. */
-  markThreadUnread(rootId: ID, seq: number): void {
-    this.readMarks.markThreadUnread(rootId, seq);
-  }
-
   /** Whether this device has gone idle, as it last told the server (E9). */
   private idle = false;
 
@@ -1445,21 +1261,37 @@ export class WorkspaceClient {
 
   /** One message, for the card under a link to it; a 404 when it is gone or not readable. */
   getMessage(channelId: ID, messageId: ID, signal?: AbortSignal) {
-    return answerOf(async () => (await this.api.getMessage(channelId, messageId, signal)).message);
+    return answerOf(
+      async () =>
+        (
+          await this.api.call(
+            endpoints.getMessage,
+            { params: { id: channelId, messageId } },
+            { signal },
+          )
+        ).message,
+    );
   }
 
   /** Refused as `message_changed` if the words are no longer `expectedText`. */
   editMessage(messageId: ID, text: string, expectedText: string) {
-    return doneOf(() => this.api.editMessage(messageId, text, expectedText));
+    return doneOf(() =>
+      this.api.call(endpoints.editMessage, {
+        params: { id: messageId },
+        body: { text, expectedText },
+      }),
+    );
   }
 
   deleteMessage(messageId: ID) {
-    return doneOf(() => this.api.deleteMessage(messageId));
+    return doneOf(() => this.api.call(endpoints.deleteMessage, { params: { id: messageId } }));
   }
 
   /** Presses a button an app put on a message. */
   runMessageAction(messageId: ID, actionId: string) {
-    return answerOf(() => this.api.runMessageAction(messageId, actionId));
+    return answerOf(() =>
+      this.api.call(endpoints.runMessageAction, { params: { id: messageId }, body: { actionId } }),
+    );
   }
 
   /** Reports a message to the workspace's admins (E12), with why and anything to add. */
@@ -1473,11 +1305,13 @@ export class WorkspaceClient {
   }
 
   reminders(signal?: AbortSignal) {
-    return answerOf(async () => (await this.api.listReminders(signal)).reminders);
+    return answerOf(
+      async () => (await this.api.call(endpoints.listReminders, {}, { signal })).reminders,
+    );
   }
 
   latestDirectMessages(signal?: AbortSignal) {
-    return answerOf(() => this.api.latestDirectMessages(signal));
+    return answerOf(() => this.api.call(endpoints.latestDirectMessages, {}, { signal }));
   }
 
   /** Every channel this account can see, with how many active people each room holds. */

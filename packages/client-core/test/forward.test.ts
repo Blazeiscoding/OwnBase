@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
+import { endpoints } from "@ownbase/protocol";
 import type { Message } from "@ownbase/protocol";
 import {
   Api,
@@ -60,7 +61,7 @@ async function online() {
   client.connect();
   await until(client, (s) => s.status === "online", "connection");
   const general = Object.values(client.state.channels).find((c) => c.name === "general")!;
-  await client.loadTimeline(general.id);
+  await client.history.loadTimeline(general.id);
   return { client, general, news, bob };
 }
 
@@ -84,7 +85,10 @@ afterAll(async () => {
 describe("forwarding on the client", () => {
   it("sends a forward with its comment, and shows the card while sending", async () => {
     const { client, general, news, bob } = await online();
-    const { message: original } = await bob.sendMessage(news.id, { text: "We ship Friday" });
+    const { message: original } = await bob.call(endpoints.sendMessage, {
+      params: { id: news.id },
+      body: { text: "We ship Friday" },
+    });
 
     client.send(general.id, "FYI", { forward: forwardOf(original, general.id, true) });
     expect(client.state.pending[0]!.forward).toMatchObject({
@@ -114,12 +118,18 @@ describe("forwarding on the client", () => {
 
   it("says why a forward was refused once what it passes on is gone", async () => {
     const { client, general, news, bob } = await online();
-    const { message: original } = await bob.sendMessage(news.id, { text: "Soon gone" });
-    const { message: forward } = await client.api.sendMessage(general.id, {
-      text: "",
-      forwardFrom: original.id,
+    const { message: original } = await bob.call(endpoints.sendMessage, {
+      params: { id: news.id },
+      body: { text: "Soon gone" },
     });
-    await bob.deleteMessage(original.id);
+    const { message: forward } = await client.api.call(endpoints.sendMessage, {
+      params: { id: general.id },
+      body: {
+        text: "",
+        forwardFrom: original.id,
+      },
+    });
+    await bob.call(endpoints.deleteMessage, { params: { id: original.id } });
 
     // Chosen before the deletion reached this window: the original itself,
     // and the forward of it, which now has nothing to pass on.
