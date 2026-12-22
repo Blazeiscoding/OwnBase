@@ -3,9 +3,10 @@ import type { StoreApi } from "zustand/vanilla";
 import { doneOf, failureOf, notConnected } from "./answers.js";
 import { ApiError, type Api } from "./api.js";
 import { patchMessage, withReaction } from "./messageCache.js";
-import type { OptimisticWrites } from "./optimisticWrites.js";
+import { unlessWriting, type OptimisticWrites } from "./optimisticWrites.js";
 import { pollChoicesKey, pollChoicesOfKey, serverPollChoices } from "./polls.js";
 import type { WorkspaceState } from "./workspaceState.js";
+import type { EphemeralHandlers } from "./eventHandlers.js";
 
 /**
  * What this account does to messages it sees: reactions, votes, pins, saves,
@@ -17,6 +18,26 @@ export class MessageActions {
     private readonly store: StoreApi<WorkspaceState>,
     private readonly writes: OptimisticWrites,
   ) {}
+
+  /** What the server says this account saved and chose in polls, on this device or another. */
+  readonly ephemeral: EphemeralHandlers<"saved" | "poll.choices"> = {
+    saved: (event, s) =>
+      unlessWriting(this.writes, { kind: "save", messageId: event.messageId }, event.saved, {
+        saved: withSaved(s.saved, event.messageId, event.saved),
+      }),
+    "poll.choices": (event, s) => {
+      const pollChoices = { ...s.pollChoices };
+      if (event.choices.length > 0) pollChoices[event.messageId] = event.choices;
+      else delete pollChoices[event.messageId];
+      const patch: Partial<WorkspaceState> = { pollChoices };
+      this.settlePollPick(s, patch, event.messageId, event.choices);
+      this.store.setState(patch);
+      this.writes.heard(
+        { kind: "poll", messageId: event.messageId },
+        pollChoicesKey(event.choices),
+      );
+    },
+  };
 
   private get state(): WorkspaceState {
     return this.store.getState();

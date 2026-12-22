@@ -4,6 +4,7 @@ import type { StoreApi } from "zustand/vanilla";
 import { answerOf, failureOf, refusalReason } from "./answers.js";
 import { ApiError, type Api } from "./api.js";
 import type { WorkspaceState } from "./workspaceState.js";
+import type { EphemeralHandlers } from "./eventHandlers.js";
 
 /**
  * A reply only this client can see — a slash command's private answer, or a
@@ -110,6 +111,18 @@ export class Commands {
     private readonly store: StoreApi<WorkspaceState>,
     private readonly isStopped: () => boolean,
   ) {}
+
+  /** A message only this person sees, from an app or a command. */
+  readonly ephemeral: EphemeralHandlers<"ephemeral.message"> = {
+    "ephemeral.message": (event) =>
+      this.addEphemeral({
+        id: event.id,
+        channelId: event.channelId,
+        userId: event.userId,
+        text: event.text,
+        createdAt: event.createdAt,
+      }),
+  };
 
   private get stopped(): boolean {
     return this.isStopped();
