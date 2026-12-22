@@ -1,0 +1,54 @@
+{
+  // `pnpm knip` (docs/CI.md, "Unused code") fails on a file nothing loads, a
+  // dependency nothing imports and an export only its own file uses.
+  "$schema": "./node_modules/knip/schema-jsonc.json",
+  // Two names for one query schema (protocol's rest.ts) are deliberate.
+  "exclude": ["duplicates"],
+  "workspaces": {
+    ".": {
+      // What something other than an import starts: a person, a workflow, a
+      // page's script tag, a child process.
+      "entry": [
+        "scripts/*.{mjs,mts}",
+        "scripts/docs-site/*.js",
+        "tests/*.mjs",
+        "tests/fixtures/*.mjs",
+        "tests/visual/frozen-server.mjs",
+        "docs/visualizer/app.js",
+      ],
+      "project": ["scripts/**/*.{mjs,mts,js}", "tests/**/*.{ts,mjs}", "docs/visualizer/*.js"],
+      "ignoreDependencies": [
+        // generate-emoji.mjs reads their files by path; coverage.mjs passes the
+        // provider to vitest by name.
+        "@emoji-mart/data",
+        "@fontsource/noto-color-emoji",
+        "@vitest/coverage-v8",
+        // Named only in types and in a path; vite comes with the apps, electron
+        // with the desktop app.
+        "vite",
+        "electron",
+      ],
+    },
+    "packages/protocol": {
+      // A type in build/clientEndpoints, whose callers (the apps) have vite.
+      "ignoreDependencies": ["vite"],
+    },
+    "apps/web": {
+      // Registered by URL, as a service worker.
+      "entry": ["public/notification-worker.js"],
+    },
+    "apps/desktop": {
+      // index.html's script tag.
+      "entry": ["src/renderer/public/first-paint.js"],
+      // The server is bundled into the main process, and these stay outside it.
+      "ignoreDependencies": ["@fastify/cors", "fastify", "ws"],
+    },
+    "apps/server-cli": {
+      // Built from ee's entry by path; listed so Turbo builds them in order.
+      "ignoreDependencies": ["@ownbase/ee", "@ownbase/server", "@ownbase/web"],
+    },
+    // Tests start real processes with `node --import tsx`.
+    "ee": { "ignoreDependencies": ["tsx"] },
+    "ee/cloud": { "ignoreDependencies": ["tsx"] },
+  },
+}
