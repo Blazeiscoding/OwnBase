@@ -1,4 +1,5 @@
 import type { EphemeralEvent, ID, WorkspaceEvent } from "@ownbase/protocol";
+import { unhandled } from "./messageCache.js";
 import type { WorkspaceState } from "./workspaceState.js";
 
 /**
@@ -64,3 +65,17 @@ export type DurableHandlers<T extends DurableType> = {
 
 /** A handler for every kind of durable event. */
 export type AllDurableHandlers = DurableHandlers<DurableType>;
+
+/**
+ * The handler for an event the server sent. Its kind is whatever the frame
+ * says, so only the table's own entries count: a kind called "toString"
+ * must not find what every object has. A kind this client does not know
+ * throws, as `unhandled` does.
+ */
+export function handlerFor<K extends string, H>(
+  table: Readonly<Record<K, H>>,
+  event: { type: K },
+): H {
+  if (!Object.hasOwn(table, event.type)) unhandled(event as never);
+  return table[event.type];
+}

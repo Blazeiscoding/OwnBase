@@ -41,11 +41,12 @@ import { Calls } from "./calls.js";
 import { Commands } from "./commands.js";
 import { Lists } from "./lists.js";
 import { directoryEvents, joined } from "./directoryEvents.js";
-import type {
-  AllDurableHandlers,
-  AllEphemeralHandlers,
-  DurableStep,
-  EphemeralHandlers,
+import {
+  handlerFor,
+  type AllDurableHandlers,
+  type AllEphemeralHandlers,
+  type DurableStep,
+  type EphemeralHandlers,
 } from "./eventHandlers.js";
 import { MessageActions } from "./messageActions.js";
 import { messageEvents } from "./messageEvents.js";
@@ -698,14 +699,13 @@ export class WorkspaceClient {
     };
     /** The server's word on writes of this device's, told once the event is applied. */
     const heard: (() => void)[] = [];
-    const handle = this.durable[event.type] as (
+    const handle = handlerFor(this.durable, event) as (
       event: WorkspaceEvent,
       s: WorkspaceState,
       patch: Partial<WorkspaceState>,
       seq: number,
       step: DurableStep,
     ) => void;
-    if (!handle) unhandled(event as never);
     handle(event, s, patch, seq, { inSnapshot, changed, heard: (tell) => heard.push(tell) });
     if (isMessageEvent(event)) {
       const message = { ...envelope, event };
@@ -720,11 +720,10 @@ export class WorkspaceClient {
   }
 
   private applyEphemeral(event: EphemeralEvent): void {
-    const handle = this.ephemeral[event.type] as (
+    const handle = handlerFor(this.ephemeral, event) as (
       event: EphemeralEvent,
       s: WorkspaceState,
     ) => Partial<WorkspaceState> | void;
-    if (!handle) unhandled(event as never);
     const patch = handle(event, this.store.getState());
     if (patch) this.store.setState(patch);
   }
