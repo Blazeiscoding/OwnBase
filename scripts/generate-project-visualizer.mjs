@@ -224,7 +224,8 @@ function analyze(path, source) {
 // names, since one of those is not the whole file. Directives and licence lines
 // are not words about the file.
 function ownWords(path, source, symbols) {
-  const directive = /^(?:\/\/\/\s*<|\/\/\s*(?:@|eslint|prettier-ignore)|\/\*\s*(?:eslint|@))/;
+  const directive =
+    /^(?:\/\/\/\s*<|\/\/\s*(?:@|eslint|oxlint|prettier-ignore)|\/\*\s*(?:eslint|oxlint|@))/;
   const ranges = ts.getLeadingCommentRanges(source, 0) ?? [];
   // Comments sitting right on a first declaration are that declaration's;
   // above an import, or apart from what follows by a blank line, the file's.
