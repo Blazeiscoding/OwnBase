@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
 import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
@@ -14,25 +15,11 @@ let directory: string;
 let base: string;
 
 async function request(path: string, token?: string, method = "GET", body?: unknown) {
-  const res = await fetch(base + path, {
-    method,
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: res.status, data: (await res.json()) as any };
+  const { status, body: data } = await harness.request(base, path, { body, method, token });
+  return { status, data };
 }
 
-async function register(handle: string) {
-  const { data } = await request("/api/auth/register", undefined, "POST", {
-    handle,
-    displayName: handle,
-    password: "password123",
-  });
-  return { token: data.token as string, id: data.user.id as string };
-}
+const register = (handle: string) => harness.register(base, handle);
 
 async function post(path: string, token: string, bytes: Uint8Array, type: string, name: string) {
   const form = new FormData();

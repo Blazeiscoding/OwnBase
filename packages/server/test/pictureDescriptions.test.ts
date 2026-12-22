@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PICTURE_DESCRIPTION_MAX, type FileMeta, type SharedFile } from "@ownbase/protocol";
 import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
 import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
@@ -20,18 +21,8 @@ const PNG = Buffer.from(
   "base64",
 );
 
-async function request(path: string, body?: unknown, method = "POST") {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      authorization: `Bearer ${token}`,
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await response.text();
-  return { status: response.status, body: (text ? JSON.parse(text) : {}) as any };
-}
+const request = (path: string, body?: unknown, method = "POST") =>
+  harness.request(base, path, { body, method, token });
 
 async function upload(name: string, type: string, description?: string) {
   const form = new FormData();

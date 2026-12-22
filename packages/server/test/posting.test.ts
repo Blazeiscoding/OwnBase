@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createServer, type Server } from "node:http";
 import { MESSAGE_TEXT_MAX, APP_SCOPES } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/index.js";
-import { removeDir, tempDir } from "./harness.js";
+import type { createWorkspaceServer, WorkspaceServer } from "../src/index.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /** Every way into a conversation meets the same rules (untangle U4). */
 
@@ -73,17 +73,12 @@ async function start(rateLimits?: Parameters<typeof createWorkspaceServer>[0]["r
   dataDir = tempDir("posting");
   app = new StubApp();
   await app.start();
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    logger: false,
     rateLimits,
     // The stub app listens on loopback.
     allowPrivateHooks: true,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   const owner = (
     await call<{ token: string }>("/api/auth/register", {
       body: { handle: "owner", displayName: "Owner", password: "password123" },

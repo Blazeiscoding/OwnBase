@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createServer, type Server } from "node:http";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient, APP_SCOPES } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/index.js";
+import type { createWorkspaceServer, WorkspaceServer } from "../src/index.js";
 import { APP_CALLS_IN_FLIGHT, DEFAULT_LIMITS, RateLimiter } from "../src/limits.js";
 import { removeDir, startServer, tempDir } from "./harness.js";
 

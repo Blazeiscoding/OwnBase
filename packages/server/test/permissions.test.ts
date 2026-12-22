@@ -2,13 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import {
   DEFAULT_WORKSPACE_PERMISSIONS,
-  PROTOCOL_VERSION,
   type Channel,
   type Invite,
   type ServerToClient,
 } from "@ownbase/protocol";
 import type { WorkspaceServer } from "../src/server.js";
-import { startServer } from "./harness.js";
+import * as harness from "./harness.js";
+import { closeSockets, startServer } from "./harness.js";
 
 /**
  * Workspace permissions and announcement channels (K23): what the owner and
@@ -36,29 +36,10 @@ async function call<T = any>(path: string, token: string | null, method = "GET",
   return { status: res.status, data: (text.startsWith("{") ? JSON.parse(text) : text) as T };
 }
 
-async function register(handle: string, inviteCode?: string): Promise<Account> {
-  const made = await call<{ token: string; user: { id: string } }>(
-    "/api/auth/register",
-    null,
-    "POST",
-    { handle, displayName: handle, password: "password123", ...(inviteCode ? { inviteCode } : {}) },
-  );
-  return { token: made.data.token, id: made.data.user.id };
-}
+const register = (handle: string, inviteCode?: string): Promise<Account> =>
+  harness.register(base, handle, inviteCode ? { inviteCode } : {});
 
-async function connect(token: string) {
-  const ws = new WebSocket(base.replace("http", "ws") + "/ws");
-  sockets.push(ws);
-  const frames: ServerToClient[] = [];
-  ws.on("message", (data) => frames.push(JSON.parse(String(data)) as ServerToClient));
-  ws.on("open", () =>
-    ws.send(
-      JSON.stringify({ type: "hello", token, lastSeq: null, protocolVersion: PROTOCOL_VERSION }),
-    ),
-  );
-  await expect.poll(() => frames.some((f) => f.type === "ready")).toBe(true);
-  return frames;
-}
+const connect = (token: string) => harness.connect(base, token, sockets);
 
 const permit = (token: string, body: Record<string, string>) =>
   call("/api/admin/workspace/permissions", token, "PUT", body);
@@ -86,7 +67,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  for (const ws of sockets.splice(0)) ws.close();
+  closeSockets(sockets);
   await server.stop();
 });
 
