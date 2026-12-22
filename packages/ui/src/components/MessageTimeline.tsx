@@ -45,6 +45,13 @@ const LazyDroppedEphemerals = lazy(() =>
 
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 
+/** Load older and Load newer, at either end of what is loaded. */
+const PAGE_BUTTON =
+  "mx-auto my-2 block rounded-full border border-edge px-3 py-1 text-[12px] font-medium text-ink-dim transition-colors hover:bg-ink/[0.04] hover:text-ink disabled:opacity-40";
+/** The first steps a conversation's beginning offers. */
+const INTRO_BUTTON =
+  "flex h-8 items-center gap-2 rounded-full border border-edge px-3 text-[13px] font-medium text-ink-dim transition-colors hover:bg-ink/[0.04] hover:text-ink";
+
 interface Props {
   channelId: ID;
   readActive?: boolean;
@@ -267,7 +274,7 @@ export const MessageTimeline = memo(function MessageTimeline({
         />
         {timeline?.hasMore && (
           <button
-            className="mx-auto my-2 block rounded-full border border-edge px-3 py-1 text-[12px] font-medium text-ink-dim transition-colors hover:bg-ink/[0.04] hover:text-ink disabled:opacity-40"
+            className={PAGE_BUTTON}
             disabled={loadingHistory !== null}
             onClick={() => requestHistory("older")}
           >
@@ -341,7 +348,7 @@ export const MessageTimeline = memo(function MessageTimeline({
         ))}
         {timeline?.hasMoreNewer && (
           <button
-            className="mx-auto my-2 block rounded-full border border-edge px-3 py-1 text-[12px] font-medium text-ink-dim transition-colors hover:bg-ink/[0.04] hover:text-ink disabled:opacity-40"
+            className={PAGE_BUTTON}
             disabled={loadingHistory !== null}
             onClick={() => requestHistory("newer")}
           >
@@ -542,10 +549,7 @@ function ChannelIntro({
       {/* The picture and the name open the profile too, but nothing says so. */}
       {person && openPerson && (
         <div className="mt-4 flex flex-wrap gap-2">
-          <button
-            onClick={openPerson}
-            className="flex h-8 items-center gap-2 rounded-full border border-edge px-3 text-[13px] font-medium text-ink-dim transition-colors hover:bg-ink/[0.04] hover:text-ink"
-          >
+          <button onClick={openPerson} className={INTRO_BUTTON}>
             <Icon name="user" size={14} />
             View profile
           </button>
@@ -554,19 +558,13 @@ function ChannelIntro({
       {empty && room && (onInvite || onDetails) && (
         <div className="mt-4 flex flex-wrap gap-2">
           {onInvite && (
-            <button
-              onClick={onInvite}
-              className="flex h-8 items-center gap-2 rounded-full border border-edge px-3 text-[13px] font-medium text-ink-dim transition-colors hover:bg-ink/[0.04] hover:text-ink"
-            >
+            <button onClick={onInvite} className={INTRO_BUTTON}>
               <Icon name="userPlus" size={14} />
               Invite people
             </button>
           )}
           {onDetails && !channel.description && (
-            <button
-              onClick={onDetails}
-              className="flex h-8 items-center gap-2 rounded-full border border-edge px-3 text-[13px] font-medium text-ink-dim transition-colors hover:bg-ink/[0.04] hover:text-ink"
-            >
+            <button onClick={onDetails} className={INTRO_BUTTON}>
               <Icon name="edit" size={14} />
               Add a description
             </button>

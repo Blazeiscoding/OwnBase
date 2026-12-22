@@ -19,7 +19,7 @@ import {
 /**
  * Where a conversation's timeline scrolls to, and when it pages in more.
  *
- * The view is in one of four modes. Two flags hold it, kept in one place
+ * The view is in one of four modes. Two fields say which, kept in one place
  * (`ScrollState`) and changed only by the transitions listed here:
  *
  * | Mode      | following | hold        | What moves the view                         |
@@ -27,8 +27,8 @@ import {
  * | following | true      | null        | the bottom stays in view as messages come,  |
  * |           |           |             | sends go out and the scroller changes size  |
  * | reading   | false     | null        | nothing: the reader is left where they are  |
- * | restoring | (either)  | `restoring` | the remembered message, once it renders     |
- * | jumping   | (either)  | `jumping`   | the linked message, centred as it renders   |
+ * | restoring | (either)  | the place   | the remembered message, once it renders     |
+ * | jumping   | (either)  | "jumping"   | the linked message, centred as it renders   |
  *
  * `following` stays what the reader's own scrolling says while the view is
  * held, so a held view at the bottom still reads what it shows. A jump keeps
@@ -53,7 +53,8 @@ import {
 interface ScrollState {
   /** At the newest, within 60 px of the bottom. */
   following: boolean;
-  hold: { kind: "restoring"; position: ReadingPosition } | { kind: "jumping" } | null;
+  /** What holds the view: the place being put back (restoring), or "jumping". */
+  hold: ReadingPosition | "jumping" | null;
   /** The top message as older ones load above it, put back after each render. */
   older: Anchor | null;
   /** The scroller's position at the last scroll event, to tell down from up. */
@@ -83,12 +84,14 @@ function restoreAnchor(el: HTMLElement, anchor: Anchor | null): void {
   if (row) el.scrollTop = row.offsetTop - anchor.offset;
 }
 
+/** How far the bottom of what the scroller holds is below its view. */
+const below = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight;
+
 /** The red New line above the first unread message. */
 const NEW_LINE = '[role="separator"][aria-label="New messages"]';
 
 /** The place Back, Forward or a reload waits to put back, if any. */
-const restoring = (scroll: ScrollState) =>
-  scroll.hold?.kind === "restoring" ? scroll.hold.position : null;
+const restoring = (scroll: ScrollState) => (typeof scroll.hold === "object" ? scroll.hold : null);
 
 const smooth = (): ScrollBehavior =>
   window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
@@ -209,7 +212,7 @@ export function useTimelineScroll({
     // to where the conversation was being read; anything else tails the newest.
     if (!highlightMessageId) {
       const position = rememberedReadingPosition(client.baseUrl, channelId);
-      scroll.hold = position && { kind: "restoring", position };
+      scroll.hold = position;
       scroll.following = position === null;
       if (position) lookForPosition();
       requestHistory("initial");
@@ -375,12 +378,12 @@ export function useTimelineScroll({
   useLayoutEffect(() => {
     if (!highlightMessageId) return;
     scroll.following = false;
-    scroll.hold = { kind: "jumping" };
+    scroll.hold = "jumping";
     highlightRef.current?.scrollIntoView({ block: "center" });
     // The browser sends the scroll events this causes a frame or more later,
     // and none says they are over; until then they are not the reader's.
     const settle = setTimeout(() => {
-      if (scroll.hold?.kind === "jumping") scroll.hold = null;
+      if (scroll.hold === "jumping") scroll.hold = null;
       scroll.top = scroller.current?.scrollTop ?? 0;
     }, 500);
     return () => clearTimeout(settle);
@@ -400,7 +403,7 @@ export function useTimelineScroll({
     if (el.querySelector(`[data-mid="${CSS.escape(position.messageId)}"]`)) {
       scroll.hold = null;
       restoreAnchor(el, { id: position.messageId, offset: position.offset });
-      scroll.following = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+      scroll.following = below(el) < 60;
       scroll.top = el.scrollTop;
       return;
     }
@@ -456,10 +459,10 @@ export function useTimelineScroll({
   function onScroll() {
     const el = scroller.current;
     if (!el) return;
-    scroll.following = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+    scroll.following = below(el) < 60;
     readVisibleTail();
     // A screen or more up, the pill offers the way back down; at the bottom it goes.
-    const farUp = el.scrollHeight - el.scrollTop - el.clientHeight > el.clientHeight;
+    const farUp = below(el) > el.clientHeight;
     if (scroll.following) setAway((was) => (was ? null : was));
     else if (farUp) setAway((was) => was ?? { newer: 0 });
     checkUnreadAbove(el);
@@ -477,12 +480,12 @@ export function useTimelineScroll({
     // an anchored view — otherwise a window shorter than the viewport would
     // cascade through every page back to the tail on its own.
     const scrolledDown = el.scrollTop > scroll.top + 1;
-    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    const atBottom = below(el) < 80;
     scroll.top = el.scrollTop;
     if (
       scrolledDown &&
       atBottom &&
-      scroll.hold?.kind !== "jumping" &&
+      scroll.hold !== "jumping" &&
       timeline?.hasMoreNewer &&
       !historyError
     ) {
