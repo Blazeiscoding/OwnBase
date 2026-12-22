@@ -1,6 +1,7 @@
 import { endpoints, pageLink, type User } from "@ownbase/protocol";
-import { inviteFingerprint, passwordRules, requireInvitePermission } from "../accounts/feature.js";
-import { hashPassword, hashToken } from "../auth.js";
+import { inviteFingerprint, requireInvitePermission } from "../accounts/invites.js";
+import { passwordPolicy } from "../accounts/passwordPolicy.js";
+import { hashToken } from "../auth.js";
 import type { ServerContext } from "../core/context.js";
 import { HttpError } from "../httpError.js";
 import { secretToken } from "../ids.js";
@@ -30,7 +31,8 @@ export const EMAILED_INVITE_MS = 7 * 24 * 3600_000;
  */
 export function registerEmail(ctx: ServerContext) {
   const { opts, store, settings, gateway, route, ration, network, lifecycle, log } = ctx;
-  const { mayUsePassword, ssoRequired, authSucceeded, confirmPassword } = passwordRules(ctx);
+  const { mayUsePassword, ssoRequired, authSucceeded, confirm, newCredentials } =
+    passwordPolicy(ctx);
   const mailer = opts.mail ? new Mailer(opts.mail) : null;
   /** The links lead here, never to the Host a request named, which anyone can set. */
   const base = () => network.publicUrl() ?? null;
@@ -121,7 +123,7 @@ export function registerEmail(ctx: ServerContext) {
     const { password } = body;
     // Signed in by single sign-on alone, they show it is them by signing in
     // again: a password they send is refused, as an old one (P9).
-    if (password !== undefined) await confirmPassword(req, me, { ...body, password });
+    if (password !== undefined) await confirm(req, me, { ...body, password });
     else if (mayUsePassword(me.role))
       throw new HttpError(400, "invalid_request", "Enter your password.");
     else requireConfirmed();
@@ -242,7 +244,7 @@ export function registerEmail(ctx: ServerContext) {
     ration("authByAddress", from);
     const tokenHash = hashToken(body.token);
     if (!store.email.peekLink(tokenHash, "reset")) throw linkGone();
-    const credentials = await hashPassword(body.password, undefined, from);
+    const credentials = await newCredentials(body.password, from);
     // Hashing yields: the link is taken in the write that uses it, once.
     const { handle, revoked } = store.transaction(() => {
       const account = resetAccount(store.email.takeLink(tokenHash, "reset"));
