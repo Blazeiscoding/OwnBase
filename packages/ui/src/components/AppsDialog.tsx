@@ -223,7 +223,7 @@ export function AppsDialog({ onClose }: { onClose: () => void }) {
     apps?.map((a) => (signingSecrets[a.id] ? { ...a, signingSecret: signingSecrets[a.id] } : a)) ??
     null;
 
-  const replaceWebhookUrl = (a: AppDetail, webhookId: ID, channelName: string) =>
+  const replaceWebhookUrl = (webhookId: ID, channelName: string) =>
     replace(
       `Replace the webhook URL for #${channelName}?`,
       "Anything posting to the current URL will stop working.",
@@ -386,7 +386,7 @@ export function AppsDialog({ onClose }: { onClose: () => void }) {
                     <span className="text-copper">#{channels[w.channelId]?.name ?? "unknown"}</span>
                     <button
                       onClick={() =>
-                        void replaceWebhookUrl(a, w.id, channels[w.channelId]?.name ?? "unknown")
+                        void replaceWebhookUrl(w.id, channels[w.channelId]?.name ?? "unknown")
                       }
                       className="ml-auto text-ink-faint hover:text-ink"
                     >
