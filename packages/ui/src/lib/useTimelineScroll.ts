@@ -47,13 +47,9 @@ import {
  * - opening with more unread than fits: `reading`, at the New line.
  * - the remembered message renders: back to the reader's own mode there;
  *   loaded without it: `following`.
- * - a jump's message renders: `jumping` until its scroll events settle,
- *   half a second; then nothing holds the view.
- *
- * Two overlaps are possible. A jump left before it settles keeps `jumping` set
- * until the next one settles, so scrolling down pages in nothing newer until
- * then. And a jump that renders while a place in the same conversation still
- * waits goes to that place, which is put back after it.
+ * - a jump's message renders: `jumping` until its scroll events settle, half
+ *   a second, or the jump is left; then nothing holds the view. A place still
+ *   waiting is dropped, since the jump is the newer request.
  */
 interface ScrollState {
   /** At the newest, within 60 px of the bottom. */
@@ -229,8 +225,6 @@ export function useTimelineScroll({
       scroll.following = position === null;
       if (position) lookForPosition();
       requestHistory("initial");
-    } else {
-      scroll.place = null;
     }
     return () => {
       opening.ticket = null;
@@ -392,14 +386,21 @@ export function useTimelineScroll({
     if (!highlightMessageId) return;
     scroll.following = false;
     scroll.jumping = true;
+    // Dropped here, before the effect below would put it back over the jump.
+    scroll.place = null;
     highlightRef.current?.scrollIntoView({ block: "center" });
     // The browser sends the scroll events this causes a frame or more later,
     // and none says they are over; until then they are not the reader's.
-    const settle = setTimeout(() => {
+    const settled = () => {
       scroll.jumping = false;
       scroll.top = scroller.current?.scrollTop ?? 0;
-    }, 500);
-    return () => clearTimeout(settle);
+    };
+    const timer = setTimeout(settled, 500);
+    // Left sooner, the jump is over too; a render that only adds rows starts it again.
+    return () => {
+      clearTimeout(timer);
+      settled();
+    };
   }, [highlightMessageId, items.length, scroll]);
 
   // The scroller is reused across channels, so its position carries over.
