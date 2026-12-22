@@ -3,7 +3,6 @@ import {
   Suspense,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -38,14 +37,10 @@ import { CustomEmojiHost } from "../components/CustomEmojiHost.js";
 // the channels down under the pointer. Shown only to an owner, and small.
 import { GettingStarted } from "../components/GettingStarted.js";
 import { useHuddleView } from "../lib/huddleView.js";
-import { useHuddleEndedNotice } from "../lib/huddleEnded.js";
 import { useStartHuddle } from "../lib/startHuddle.js";
-import { previewAccount, previewFor, useNotificationPreviews } from "../lib/notificationPreview.js";
 import { focusOrigin } from "../lib/opener.js";
-import { useFocusedView } from "../lib/focusedView.js";
 import { HuddleButton } from "../components/HuddleButton.js";
 import { Banner, BannerAction, BannerQueue } from "../components/Banner.js";
-import { useReportCall } from "../lib/reportCall.js";
 import {
   ConversationMenu,
   ConversationSearch,
@@ -62,11 +57,9 @@ import { ShareableServerProvider } from "../components/ShareableServer.js";
 import { hasOpenModal } from "../components/Modal.js";
 import { useLastConversation } from "../lib/lastConversation.js";
 import { useRecentConversations } from "../lib/recentConversations.js";
-import { useRememberWorkspaceIcon } from "../lib/workspaceIcon.js";
 import { useMediaQuery } from "../lib/useMediaQuery.js";
 import { NARROW_QUERY, WIDE_QUERY } from "../lib/layout.js";
 import { useHistoryKeys } from "../lib/historyKeys.js";
-import { useIdleReport } from "../lib/idle.js";
 import { PartnerFace, PartnerStatus, PartnerTime } from "../components/PartnerTime.js";
 import { draftPlace } from "@ownbase/client-core";
 import { PhoneNavigation } from "../components/PhoneNavigation.js";
@@ -87,9 +80,12 @@ import {
   type WorkspaceShell,
 } from "../lib/workspaceShell.js";
 import { action, runAction, useActionContext, useGlobalKeys } from "../lib/actions.js";
-import { startNotifications } from "../lib/notifications.js";
 import { OpenDialog, SidePanel } from "./workspaceViews.js";
-import { preloadAll } from "../lib/preloadable.js";
+import {
+  useCover,
+  useNotificationServices,
+  useWorkspaceServices,
+} from "../lib/workspaceServices.js";
 // Declares __OWNBASE_SURFACE__ for the apps that type-check this file.
 import "../lib/surface.js";
 import { UnreadOutside } from "../components/UnreadOutside.js";
@@ -425,13 +421,11 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
   const shell = useWorkspaceShell();
   const { platform } = shell;
   const actions = useActionContext();
-  // So the saved workspaces show this one's icon while its server is off.
-  useRememberWorkspaceIcon(platform);
+  const inHuddle = useWorkspace((s) => !!s.huddle);
+  useWorkspaceServices(platform, inHuddle);
   const channels = useWorkspace((s) => s.channels);
   const users = useWorkspace((s) => s.users);
   const self = useWorkspace((s) => s.self);
-  // Every device of an account idle makes it away (E9).
-  useIdleReport(client);
   const huddle = useStartHuddle();
   const channelId = useNavigationState((s) => s.channelId);
   const panel = useNavigationState((s) => s.panel);
@@ -457,10 +451,6 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
   const narrow = useMediaQuery(NARROW_QUERY);
   const panelCovers = narrow && panel.kind !== "none";
   const [huddleView, setHuddleView] = useHuddleView();
-  const inHuddle = useWorkspace((s) => !!s.huddle);
-  // An update never restarts the app during a call.
-  useReportCall(inHuddle);
-  useHuddleEndedNotice();
   const rungHere = useWorkspace((s) =>
     Object.values(s.rings).some((ring) => !!s.self && ring.ringing.includes(s.self.id)),
   );
@@ -472,18 +462,7 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
   const chatBeside = callShown && roomForChat && callChat;
   /** The call covers the chat, which stays mounted underneath so it keeps its place. */
   const chatCovered = callShown && !chatBeside;
-  useLayoutEffect(() => {
-    nav.setCover({ panel: panelCovers, call: chatCovered });
-  }, [nav, panelCovers, chatCovered]);
-  // Another conversation, opened while the call covers the chat, is there to be read.
-  const lastChannel = useRef(channelId);
-  useEffect(() => {
-    if (lastChannel.current === channelId) return;
-    lastChannel.current = channelId;
-    if (nav.state.cover.call) setHuddleView("chat");
-  }, [channelId, nav, setHuddleView]);
-
-  useEffect(preloadAll, []);
+  useCover(channelId, panelCovers, chatCovered, setHuddleView);
 
   const activeChannel = channelId ? channels[channelId] : undefined;
   const title = activeChannel ? channelTitle(activeChannel, users, self?.id) : "";
@@ -513,54 +492,16 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
         : null;
 
   const announcer = useMessageAnnouncer();
-  const { hear, forget } = announcer;
-  // Read when a message arrives, so a change of choice applies to the next
-  // notification without starting the notifications again.
-  const previews = useNotificationPreviews();
-  const account = self ? previewAccount(client.baseUrl, self.id) : null;
-  const preview = previewFor(previews, account);
-  const current = useRef({ preview, account });
-  current.current = { preview, account };
-  // A browser that turned on notifications while closed tells this session
-  // the server's way to reach it, and how much it may say. Loaded only in a
-  // browser: the desktop app notifies on its own.
-  useEffect(() => {
-    if (platform.kind === "desktop" || !account || !previews.loaded) return;
-    void import("../lib/webPush.js")
-      .then(({ keepPushCurrent }) =>
-        keepPushCurrent({
-          platform,
-          account,
-          preview,
-          send: (body) => client.account.keepPushSubscription(body),
-        }),
-      )
-      .catch(() => {});
-  }, [platform, account, preview, previews.loaded, client]);
-  // Other windows of this account, in this browser, stay quiet about what
-  // this one shows while it has focus.
-  useFocusedView(account, {
-    channelId,
-    threadRootId: panel.kind === "thread" ? panel.rootId : null,
-    channelVisible: channelInView,
-    threadVisible: threadInView,
-  });
-  // What the last conversation received is not news in the next one.
-  useEffect(() => forget(), [channelId, forget]);
-  // Started as the screen commits, not after: a message arriving between a
-  // conversation appearing and a passive effect running would otherwise be
-  // missed.
-  useLayoutEffect(
-    () =>
-      startNotifications({
-        client,
-        navigation: nav,
-        platform,
-        preview: () => current.current.preview,
-        account: () => current.current.account,
-        hear,
-      }),
-    [client, nav, platform, hear],
+  const [preview, account] = useNotificationServices(
+    platform,
+    self?.id,
+    {
+      channelId,
+      threadRootId: panel.kind === "thread" ? panel.rootId : null,
+      channelVisible: channelInView,
+      threadVisible: threadInView,
+    },
+    announcer,
   );
 
   const callLog = () =>
