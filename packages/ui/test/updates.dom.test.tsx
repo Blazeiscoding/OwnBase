@@ -11,6 +11,8 @@ import { ConfirmProvider } from "../src/components/Confirm.js";
 import { ToastProvider } from "../src/components/Toast.js";
 import type { Platform } from "../src/platform.js";
 import { workspaceParts } from "./workspaceParts.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 const sam: User = {
   id: "U_SAM",
@@ -78,7 +80,7 @@ function platformWith(updates?: Platform["updates"]): Platform {
 function settings(platform: Platform) {
   const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
   client.store.setState({ self: sam, users: { [sam.id]: sam }, status: "online" });
-  vi.spyOn(client.api, "listSessions").mockResolvedValue({ sessions: [] });
+  spyOnEndpoint(client.api, endpoints.listSessions).mockResolvedValue({ sessions: [] });
   const parts = workspaceParts(client, { shell: { platform } });
   render(parts.wrap(<AccountDialog onClose={() => {}} section="updates" />));
   return {

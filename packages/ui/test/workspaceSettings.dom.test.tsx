@@ -12,6 +12,8 @@ import { writeRoute } from "../src/lib/route.js";
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { AppNotices } from "./workspaceParts.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Workspace settings (UX-60): the workspace's name and who may join, for its
@@ -305,11 +307,15 @@ describe("a copy to download (P4)", () => {
   /** Workspace settings for `role`, on a server that makes copies unless told otherwise. */
   function copyPage(role: User["role"] = "owner", options: { copies?: boolean } = {}) {
     const workspace = client(person("U_SAM", "Sam Rivera", role));
-    const info = vi
-      .spyOn(workspace.api, "serverInfo")
-      .mockResolvedValue({ workspaceCopies: options.copies ?? true } as never);
-    const current = vi.spyOn(workspace.api, "workspaceCopy").mockResolvedValue({ copy: null });
-    const make = vi.spyOn(workspace.api, "makeWorkspaceCopy").mockResolvedValue({ copy: making });
+    const info = spyOnEndpoint(workspace.api, endpoints.serverInfo).mockResolvedValue({
+      workspaceCopies: options.copies ?? true,
+    } as never);
+    const current = spyOnEndpoint(workspace.api, endpoints.workspaceCopy).mockResolvedValue({
+      copy: null,
+    });
+    const make = spyOnEndpoint(workspace.api, endpoints.makeWorkspaceCopy).mockResolvedValue({
+      copy: making,
+    });
     const url = vi
       .spyOn(workspace.api, "workspaceCopyUrl")
       .mockResolvedValue("http://127.0.0.1:9/api/admin/copy/copy-1?download=ticket");
@@ -365,10 +371,12 @@ describe("a copy to download (P4)", () => {
 describe("the welcome message (K26)", () => {
   async function welcome(kept = { enabled: false, text: "" }) {
     const opened = page();
-    const read = vi.spyOn(opened.client.api, "welcomeMessage").mockResolvedValue({ welcome: kept });
-    const keep = vi
-      .spyOn(opened.client.api, "setWelcomeMessage")
-      .mockImplementation(async (welcome) => ({ welcome }));
+    const read = spyOnEndpoint(opened.client.api, endpoints.welcomeMessage).mockResolvedValue({
+      welcome: kept,
+    });
+    const keep = spyOnEndpoint(opened.client.api, endpoints.setWelcomeMessage).mockImplementation(
+      async (input) => ({ welcome: input.body }),
+    );
     await opened.user.click(within(opened.dialog).getByRole("tab", { name: "Welcome" }));
     await within(opened.dialog).findByRole("checkbox", {
       name: /Send each new member a welcome message/,

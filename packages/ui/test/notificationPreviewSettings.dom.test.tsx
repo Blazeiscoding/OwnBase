@@ -8,6 +8,8 @@ import { ClientContext, PlatformContext } from "../src/context.js";
 import { AccountDialog } from "../src/components/AccountDialog.js";
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /** Choosing what notifications show, for this workspace on this device (IMP-03). */
 const sam: User = {
@@ -29,7 +31,7 @@ describe("what notifications show", () => {
     const user = userEvent.setup();
     const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
     client.store.setState({ self: sam, users: { [sam.id]: sam }, status: "online" });
-    vi.spyOn(client.api, "listSessions").mockResolvedValue({ sessions: [] });
+    spyOnEndpoint(client.api, endpoints.listSessions).mockResolvedValue({ sessions: [] });
     const saved = { "http://elsewhere:9 U_SAM": "none" };
     const set = vi.fn(async (_key: string, _value: unknown) => {});
     const platform: Platform = {

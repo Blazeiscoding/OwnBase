@@ -6,8 +6,10 @@ import {
   type Message,
   type ServerToClient,
 } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import { moveableClock, passRing } from "./huddleClock.js";
+import * as harness from "./harness.js";
+import { closeSockets, startServer } from "./harness.js";
 
 /**
  * Ringing for direct calls (E10): the first one into a direct message's
@@ -21,32 +23,19 @@ const sockets: WebSocket[] = [];
 
 afterEach(async () => {
   vi.useRealTimers();
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server?.stop();
 });
 
 async function start() {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-    logger: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
 async function request(path: string, token?: string, body?: unknown, method = "POST") {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, data: (await response.json()) as any };
+  const { status, body: data } = await harness.request(base, path, { body, method, token });
+  return { status, data };
 }
 
 async function register(handle: string) {

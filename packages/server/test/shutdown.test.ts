@@ -1,12 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import WebSocket from "ws";
 import { OutboundError, postToUrl } from "../src/outbound.js";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import { APP_SCOPES } from "@ownbase/protocol";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * An app that takes its time. `hold` decides how long each request waits
@@ -93,15 +91,13 @@ let server: WorkspaceServer | undefined;
 let directory: string;
 
 async function start() {
-  server = await createWorkspaceServer({
+  const { server: started, base } = await startServer({
     dataDir: directory,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
+    rateLimits: {},
     allowPrivateHooks: true,
-    logger: false,
   });
-  return `http://127.0.0.1:${server.port}`;
+  server = started;
+  return base;
 }
 
 async function call<T = any>(base: string, path: string, token?: string, body?: unknown) {
@@ -126,7 +122,7 @@ async function owner(base: string) {
 }
 
 beforeEach(async () => {
-  directory = mkdtempSync(join(tmpdir(), "ownbase-shutdown-"));
+  directory = tempDir("shutdown");
   app = new SlowApp();
   await app.start();
 });
@@ -135,7 +131,7 @@ afterEach(async () => {
   await server?.stop();
   server = undefined;
   await app.stop();
-  rmSync(directory, { recursive: true, force: true });
+  removeDir(directory);
 });
 
 describe("stopping while a request is still being worked on", () => {

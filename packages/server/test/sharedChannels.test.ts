@@ -1,11 +1,9 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Channel, Message, SharedChannelLink, User, WorkspaceStatus } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import { signRequest } from "../src/sharing/signing.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Shared channels (K32): two servers, each with its own people, keep one
@@ -90,20 +88,14 @@ const folders: string[] = [];
 const METRICS_TOKEN = "metrics-token-for-the-tests";
 
 async function start(workspaceName: string, owner: string, member: string): Promise<Side> {
-  const dataDir = mkdtempSync(join(tmpdir(), "ownbase-shared-"));
+  const dataDir = tempDir("shared");
   folders.push(dataDir);
-  const server = await createWorkspaceServer({
+  const { server, base } = await startServer({
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-    logger: false,
     allowPrivateHooks: true,
     metricsToken: METRICS_TOKEN,
     workspaceName,
   });
-  const base = `http://127.0.0.1:${server.port}`;
   const side = {
     server,
     base,
@@ -167,7 +159,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await alpha.server.stop();
   await beta.server.stop();
-  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+  for (const folder of folders.splice(0)) removeDir(folder);
 });
 
 describe("pairing", () => {

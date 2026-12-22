@@ -7,6 +7,8 @@ import { AccountDialog } from "../src/components/AccountDialog.js";
 import { Sidebar } from "../src/components/Sidebar.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { renderPart, testPlatform, workspaceParts } from "./workspaceParts.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /** Notifications → Schedule, and the sidebar's line while it holds them (K12). */
 
@@ -76,7 +78,7 @@ describe("the sidebar while the schedule holds notifications", () => {
 
 function settings(schedule: NotifySchedule | null) {
   const made = client(schedule);
-  vi.spyOn(made.client.api, "listSessions").mockResolvedValue({ sessions: [] });
+  spyOnEndpoint(made.client.api, endpoints.listSessions).mockResolvedValue({ sessions: [] });
   const parts = workspaceParts(made.client, { shell: { platform: testPlatform("desktop") } });
   render(
     parts.wrap(

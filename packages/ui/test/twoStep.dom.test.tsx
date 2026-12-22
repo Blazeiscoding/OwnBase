@@ -13,6 +13,8 @@ import type { HostingStatus, Platform, SavedServer } from "../src/platform.js";
 import { KNOWN_DEVICES_KEY } from "../src/lib/knownDevices.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { workspaceParts } from "./workspaceParts.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Two-step sign-in in the app (E11): set up in Account settings under
@@ -83,16 +85,23 @@ function security(enabled = false, recoveryCodesLeft = 0) {
     status: "online",
     workspaceName: "Rocket Team",
   });
-  vi.spyOn(client.api, "listSessions").mockResolvedValue({ sessions: [] });
+  spyOnEndpoint(client.api, endpoints.listSessions).mockResolvedValue({ sessions: [] });
   const api = {
-    status: vi.spyOn(client.api, "twoStep").mockResolvedValue({ enabled, recoveryCodesLeft }),
-    start: vi.spyOn(client.api, "startTwoStep").mockResolvedValue({
+    status: spyOnEndpoint(client.api, endpoints.twoStep).mockResolvedValue({
+      enabled,
+      recoveryCodesLeft,
+    }),
+    start: spyOnEndpoint(client.api, endpoints.startTwoStep).mockResolvedValue({
       secret: SECRET,
       uri: `otpauth://totp/Rocket%20Team%20on%20OwnBase%3Asam?secret=${SECRET}`,
     }),
-    enable: vi.spyOn(client.api, "enableTwoStep").mockResolvedValue({ recoveryCodes: CODES }),
-    codes: vi.spyOn(client.api, "newRecoveryCodes").mockResolvedValue({ recoveryCodes: CODES }),
-    disable: vi.spyOn(client.api, "disableTwoStep").mockResolvedValue({ ok: true }),
+    enable: spyOnEndpoint(client.api, endpoints.enableTwoStep).mockResolvedValue({
+      recoveryCodes: CODES,
+    }),
+    codes: spyOnEndpoint(client.api, endpoints.newRecoveryCodes).mockResolvedValue({
+      recoveryCodes: CODES,
+    }),
+    disable: spyOnEndpoint(client.api, endpoints.disableTwoStep).mockResolvedValue({ ok: true }),
   };
   render(
     workspaceParts(client, { shell: { platform } }).wrap(
@@ -116,7 +125,7 @@ describe("setting two-step sign-in up", () => {
 
     await user.type(section().getByLabelText("Current password"), "password123");
     await user.click(section().getByRole("button", { name: "Continue" }));
-    expect(api.start).toHaveBeenCalledWith("password123");
+    expect(api.start).toHaveBeenCalledWith({ body: { password: "password123" } });
     expect(
       await section().findByRole("img", { name: "QR code for your authenticator app" }),
     ).toBeVisible();
@@ -136,7 +145,7 @@ describe("setting two-step sign-in up", () => {
     );
     fireEvent.change(code, { target: { value: "123456" } });
     await user.click(section().getByRole("button", { name: "Turn on" }));
-    expect(api.enable).toHaveBeenLastCalledWith("123456");
+    expect(api.enable).toHaveBeenLastCalledWith({ body: { code: "123456" } });
 
     // The codes, once, with what to do with them.
     const codes = await section().findByRole("list", { name: "Recovery codes" });
@@ -163,7 +172,7 @@ describe("two-step sign-in once on", () => {
     await user.type(section().getByLabelText("Current password"), "password123");
     await user.type(section().getByLabelText("Code from your authenticator app"), "123456");
     await user.click(section().getByRole("button", { name: "Make new codes" }));
-    expect(api.codes).toHaveBeenCalledWith("password123", { code: "123456" });
+    expect(api.codes).toHaveBeenCalledWith({ body: { password: "password123", code: "123456" } });
     expect(await section().findByRole("list", { name: "Recovery codes" })).toBeVisible();
     await user.click(section().getByRole("button", { name: "Done" }));
     expect(section().getByText("10 recovery codes left.")).not.toHaveClass("text-alert");
@@ -187,7 +196,9 @@ describe("two-step sign-in once on", () => {
       target: { value: "password123" },
     });
     await user.click(section().getByRole("button", { name: "Turn off two-step sign-in" }));
-    expect(api.disable).toHaveBeenLastCalledWith("password123", { recoveryCode: "abcd-efgh" });
+    expect(api.disable).toHaveBeenLastCalledWith({
+      body: { password: "password123", recoveryCode: "abcd-efgh" },
+    });
     expect(await section().findByRole("status")).toHaveTextContent(
       "Two-step sign-in is off. Your password alone signs you in.",
     );
@@ -198,8 +209,8 @@ describe("two-step sign-in once on", () => {
     const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
     const guest = { ...alex, role: "guest" as const };
     client.store.setState({ self: guest, users: { [guest.id]: guest }, status: "online" });
-    vi.spyOn(client.api, "listSessions").mockResolvedValue({ sessions: [] });
-    const status = vi.spyOn(client.api, "twoStep");
+    spyOnEndpoint(client.api, endpoints.listSessions).mockResolvedValue({ sessions: [] });
+    const status = spyOnEndpoint(client.api, endpoints.twoStep);
     render(
       workspaceParts(client, { shell: { platform } }).wrap(
         <AccountDialog onClose={() => {}} section="security" />,
@@ -236,7 +247,7 @@ describe("signing in with two-step sign-in", () => {
   /** The card for a saved workspace whose sign-in has expired, through its password. */
   async function atSecondStep() {
     vi.spyOn(Api.prototype, "me").mockRejectedValue(new ApiError(401, "unauthorized"));
-    vi.spyOn(Api.prototype, "serverInfo").mockResolvedValue(info);
+    spyOnEndpoint(Api.prototype, endpoints.serverInfo).mockResolvedValue(info);
     const login = vi
       .spyOn(Api.prototype, "login")
       .mockResolvedValue({ twoStep: { challenge: "C1", expiresAt: Date.now() + 300_000 } });
@@ -365,13 +376,13 @@ describe("resetting someone's two-step sign-in", () => {
       users: { [sam.id]: sam, [alex.id]: alex },
       status: "online",
     });
-    vi.spyOn(client.api, "listAllUsers").mockResolvedValue({
+    spyOnEndpoint(client.api, endpoints.listAllUsers).mockResolvedValue({
       users: [
         { ...sam, lastSeenAt: null, twoStep: false },
         { ...alex, lastSeenAt: null, twoStep },
       ],
     });
-    const reset = vi.spyOn(client.api, "resetTwoStep").mockResolvedValue({ ok: true });
+    const reset = spyOnEndpoint(client.api, endpoints.resetTwoStep).mockResolvedValue({ ok: true });
     render(
       <ClientContext.Provider value={client}>
         <NavigationContext.Provider
@@ -415,7 +426,7 @@ describe("resetting someone's two-step sign-in", () => {
     expect(dialog.getByText(/lost their phone and their recovery codes/)).toBeVisible();
     expect(reset).not.toHaveBeenCalled();
     await user.click(dialog.getByRole("button", { name: "Turn off two-step sign-in" }));
-    expect(reset).toHaveBeenCalledWith("U_ALEX");
+    expect(reset).toHaveBeenCalledWith({ params: { id: "U_ALEX" } });
     expect(
       await dialog.findByText(
         "Alex Chen's two-step sign-in is off. They can set it up again in Account settings.",
