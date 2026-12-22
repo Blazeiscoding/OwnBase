@@ -24,6 +24,7 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "lint": "oxlint",
+    "lint:long": "node scripts/long-functions.mjs",
     "knip": "knip",
     "typecheck:automation": "node node_modules/typescript7/bin/tsc -p tsconfig.automation.json",
     "visualizer:build": "node scripts/generate-project-visualizer.mjs",

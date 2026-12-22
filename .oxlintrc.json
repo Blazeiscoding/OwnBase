@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": [],
+  "plugins": ["import"],
   "categories": {
     "correctness": "off"
   },
@@ -19,7 +19,9 @@
     "**/.turbo/**",
     ".claude/worktrees/**"
   ],
-  "rules": {},
+  "rules": {
+    "import/no-cycle": ["error", { "ignoreTypes": true }]
+  },
   "overrides": [
     {
       "files": ["**/*.{ts,tsx,mts,cts}"],
