@@ -18,12 +18,12 @@
  *     [--members=2000] [--channels=300] [--joined=30] [--history=20] [--visited=1] \
  *     [--posts=1500]
  */
-import { endpoints } from "@ownbase/protocol";
 import { mkdtempSync, rmSync } from "node:fs";
 import { cpus, tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Api, WorkspaceClient } from "../packages/client-core/src/index.js";
+import { endpoints } from "../packages/protocol/src/index.js";
 import { addSqlFunctions } from "../packages/server/src/db.js";
 import { createWorkspaceServer } from "../packages/server/src/index.js";
 
