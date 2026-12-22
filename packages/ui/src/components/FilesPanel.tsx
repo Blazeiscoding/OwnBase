@@ -365,7 +365,8 @@ function Thumbnail({ file }: { file: FileMeta }) {
       ([entry]) => {
         if (entry?.isIntersecting) setVisible(true);
       },
-      { rootMargin: "120px 0px" },
+      // scrollMargin is what reaches past the panel's own scrolling box, as for pictures in messages.
+      { rootMargin: "120px 0px", scrollMargin: "120px 0px" },
     );
     observer.observe(element);
     return () => observer.disconnect();
