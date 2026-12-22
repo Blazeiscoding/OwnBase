@@ -9,6 +9,8 @@ import { ConfirmProvider } from "../src/components/Confirm.js";
 import { ToastProvider } from "../src/components/Toast.js";
 import { WEBHOOK_EXAMPLE, curlExample } from "../src/lib/appTemplates.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Apps and integrations starts from outcomes (UX-63): a template sets up a
@@ -71,7 +73,7 @@ function appsDialog(apps: AppDetail[] = []) {
     channels: { [builds.id]: builds, [general.id]: general },
     status: "online",
   });
-  const listApps = vi.spyOn(client.api, "listApps").mockResolvedValue({ apps });
+  const listApps = spyOnEndpoint(client.api, endpoints.listApps).mockResolvedValue({ apps });
   vi.spyOn(client.api, "listCommands").mockResolvedValue({ commands: [] });
   const user = userEvent.setup();
   render(
@@ -89,7 +91,7 @@ function appsDialog(apps: AppDetail[] = []) {
 
 /** What the server answers when a template makes its app. */
 function makesApp(client: WorkspaceClient, made: AppDetail) {
-  return vi.spyOn(client.api, "createApp").mockResolvedValue({
+  return spyOnEndpoint(client.api, endpoints.createApp).mockResolvedValue({
     app: {
       id: made.id,
       name: made.name,
@@ -114,7 +116,7 @@ describe("Apps and integrations' templates", () => {
   it("posts a test message through a new webhook without opening the notes on Slack", async () => {
     const { client, user, dialog, listApps } = appsDialog();
     const createApp = makesApp(client, app({}));
-    const createWebhook = vi.spyOn(client.api, "createWebhook").mockResolvedValue({
+    const createWebhook = spyOnEndpoint(client.api, endpoints.createWebhook).mockResolvedValue({
       webhook: { id: "W_1", appId: "A_HOOK", channelId: general.id, createdAt: 0 },
       url: HOOK_PATH,
     });
@@ -145,10 +147,12 @@ describe("Apps and integrations' templates", () => {
     await user.click(within(panel).getByRole("button", { name: "Create webhook" }));
     // A template's app may post, and is sent nothing until more is allowed (E18c).
     expect(createApp).toHaveBeenCalledWith({
-      name: "Webhook",
-      scopes: ["chat:write", "chat:write.public"],
+      body: { name: "Webhook", scopes: ["chat:write", "chat:write.public"] },
     });
-    expect(createWebhook).toHaveBeenCalledWith("A_HOOK", { channelId: general.id });
+    expect(createWebhook).toHaveBeenCalledWith({
+      params: { id: "A_HOOK" },
+      body: { channelId: general.id },
+    });
     const url = `http://127.0.0.1:9${HOOK_PATH}`;
     expect(await within(panel).findByText(asRead(curlExample(url)))).toBeVisible();
     expect(within(panel).getByLabelText("Post as")).toHaveDisplayValue("Webhook");
@@ -182,13 +186,13 @@ describe("Apps and integrations' templates", () => {
     // it, and the app's own row asks for it.
     const example = within(panel).getByText(/Answers \/deploy for OwnBase/);
     expect(example).toHaveTextContent("paste the app's signing secret here");
-    const reveal = vi
-      .spyOn(client.api, "revealSigningSecret")
-      .mockResolvedValue({ signingSecret: SECRET });
+    const reveal = spyOnEndpoint(client.api, endpoints.revealSigningSecret).mockResolvedValue({
+      signingSecret: SECRET,
+    });
     const secretRow = within(dialog).getByText("Signing secret").parentElement!;
     expect(secretRow).not.toHaveTextContent(SECRET);
     await user.click(within(secretRow).getByRole("button", { name: "Reveal" }));
-    expect(reveal).toHaveBeenCalledWith(deploy.id);
+    expect(reveal).toHaveBeenCalledWith({ params: { id: deploy.id } });
     expect(secretRow).toHaveTextContent(SECRET);
 
     // Then the example has it, dotted out on screen but copied whole.
@@ -199,7 +203,7 @@ describe("Apps and integrations' templates", () => {
     expect(example).toHaveTextContent(SECRET);
 
     // Missing pieces are asked for by name.
-    const createCommand = vi.spyOn(client.api, "createCommand").mockResolvedValue({
+    const createCommand = spyOnEndpoint(client.api, endpoints.createCommand).mockResolvedValue({
       command: {
         id: "SC_1",
         appId: deploy.id,
@@ -218,16 +222,15 @@ describe("Apps and integrations' templates", () => {
 
     await user.type(within(panel).getByLabelText("Request URL"), "https://bot.example.com/deploy");
     await user.click(within(panel).getByRole("button", { name: "Add command" }));
-    expect(createCommand).toHaveBeenCalledWith(deploy.id, {
-      command: "deploy",
-      url: "https://bot.example.com/deploy",
+    expect(createCommand).toHaveBeenCalledWith({
+      params: { id: deploy.id },
+      body: { command: "deploy", url: "https://bot.example.com/deploy" },
     });
     // The composer's hints know the new command.
     await waitFor(() => expect(client.api.listCommands).toHaveBeenCalled());
     expect(listApps).toHaveBeenCalledTimes(2);
 
-    const runCommand = vi
-      .spyOn(client.api, "runCommand")
+    const runCommand = spyOnEndpoint(client.api, endpoints.runCommand)
       .mockResolvedValueOnce({ ok: true })
       .mockResolvedValueOnce({
         ok: false,
@@ -239,7 +242,10 @@ describe("Apps and integrations' templates", () => {
     expect(within(panel).getByLabelText("Try it in")).toHaveDisplayValue("#general");
     const send = within(panel).getByRole("button", { name: "Send test command" });
     await user.click(send);
-    expect(runCommand).toHaveBeenCalledWith(general.id, { text: "/deploy test" });
+    expect(runCommand).toHaveBeenCalledWith({
+      params: { id: general.id },
+      body: { text: "/deploy test" },
+    });
     const status = within(panel).getByRole("status");
     expect(status).toHaveTextContent(
       "Your service answered /deploy test. Its reply, if it sent one, is in #general.",

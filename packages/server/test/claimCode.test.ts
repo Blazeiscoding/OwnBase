@@ -1,9 +1,7 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import * as auth from "../src/auth.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * A claim code the host gives (P7): OwnBase's hosting sends the owner a link
@@ -14,15 +12,13 @@ const folders: string[] = [];
 afterEach(async () => {
   vi.restoreAllMocks();
   for (const server of servers.splice(0)) await server.stop();
-  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+  for (const folder of folders.splice(0)) removeDir(folder);
 });
 
 async function start(dataDir: string, claimCode?: string) {
-  const server = await createWorkspaceServer({
+  const { server } = await startServer({
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
+    rateLimits: {},
     ...(claimCode ? { claimCode } : {}),
   });
   servers.push(server);
@@ -45,7 +41,7 @@ async function register(server: WorkspaceServer, handle: string, claimCode?: str
 }
 
 const folder = () => {
-  const dir = mkdtempSync(join(tmpdir(), "ownbase-claim-"));
+  const dir = tempDir("claim");
   folders.push(dir);
   return dir;
 };

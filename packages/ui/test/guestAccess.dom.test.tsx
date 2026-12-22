@@ -11,6 +11,8 @@ import { JoinScreen } from "../src/screens/JoinScreen.js";
 import type { Platform } from "../src/platform.js";
 import { renderPart } from "./workspaceParts.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Joining as a guest where the workspace allows it, and what a guest is then
@@ -52,7 +54,7 @@ const person = (id: string, displayName: string, role: User["role"]): User => ({
 afterEach(() => vi.restoreAllMocks());
 
 async function joinCard(serverInfo: ServerInfo = info) {
-  vi.spyOn(Api.prototype, "serverInfo").mockResolvedValue(serverInfo);
+  spyOnEndpoint(Api.prototype, endpoints.serverInfo).mockResolvedValue(serverInfo);
   const onConnected = vi.fn();
   const view = render(
     <JoinScreen

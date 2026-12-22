@@ -29,7 +29,7 @@ describe("the client's REST transport", () => {
     const api = new Api("http://host", "token");
     await api.addReaction("M/1", "#?");
     await api.removeChannelMember("C 1", "U%2F");
-    await api.revokeInvite("a/b");
+    await api.call(endpoints.revokeInvite, { params: { code: "a/b" } });
     expect(asked.map((a) => a.url)).toEqual([
       "http://host/api/messages/M%2F1/reactions/%23%3F",
       "http://host/api/channels/C%201/members/U%252F",

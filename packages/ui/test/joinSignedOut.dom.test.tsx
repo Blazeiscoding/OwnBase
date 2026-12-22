@@ -6,6 +6,8 @@ import type { ServerInfo } from "@ownbase/protocol";
 import { JoinScreen } from "../src/screens/JoinScreen.js";
 import { signedOutHow, type SignedOutFrom } from "../src/lib/signOut.js";
 import type { HostingStatus, Platform, SavedServer } from "../src/platform.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * A workspace that ends a sign-in (another device signed this one out, the
@@ -57,7 +59,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("a sign-in the workspace ended", () => {
   it("opens that workspace's form, says why, and leaves only the password to type", async () => {
-    vi.spyOn(Api.prototype, "serverInfo").mockResolvedValue(info);
+    spyOnEndpoint(Api.prototype, endpoints.serverInfo).mockResolvedValue(info);
     renderJoin({
       signedOut: { url: rocket.url, handle: "sam", workspaceName: "Rocket Team" },
     });
@@ -69,7 +71,7 @@ describe("a sign-in the workspace ended", () => {
   });
 
   it("tells a guest the visit is over, without offering the guest's name as a username", async () => {
-    vi.spyOn(Api.prototype, "serverInfo").mockResolvedValue(info);
+    spyOnEndpoint(Api.prototype, endpoints.serverInfo).mockResolvedValue(info);
     renderJoin({
       signedOut: { url: rocket.url, handle: "guest-k2", workspaceName: "Rocket Team" },
     });
