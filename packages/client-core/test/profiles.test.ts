@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
-import { currentZoneName } from "@ownbase/protocol";
+import { endpoints, currentZoneName } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, WorkspaceClient, type WorkspaceState, ApiError } from "../src/index.js";
 import { network } from "./network.js";
@@ -84,15 +84,20 @@ beforeAll(async () => {
   server = await createWorkspaceServer({ dataDir, port: 0, mdns: false, rateLimits: false });
   base = `http://127.0.0.1:${server.port}`;
   const api = new Api(base);
-  const alice = await api.register({
-    handle: "alice",
-    displayName: "Alice",
-    password: "password123",
+  const alice = await api.call(endpoints.register, {
+    body: {
+      handle: "alice",
+      displayName: "Alice",
+      password: "password123",
+    },
   });
   aliceToken = alice.token;
   aliceId = alice.user.id;
-  bobToken = (await api.register({ handle: "bob", displayName: "Bob", password: "password123" }))
-    .token;
+  bobToken = (
+    await api.call(endpoints.register, {
+      body: { handle: "bob", displayName: "Bob", password: "password123" },
+    })
+  ).token;
 });
 
 afterAll(async () => {
@@ -164,7 +169,7 @@ describe("a richer profile on the client (K27)", () => {
   it("shows a title from the answer, and reads a phone number apart from the user", async () => {
     const quiet = new WorkspaceClient(base, aliceToken);
     onTestFinished(() => quiet.destroy());
-    const { user } = await quiet.api.me();
+    const { user } = await quiet.api.call(endpoints.me);
     quiet.store.setState({ self: user, users: { [user.id]: user } });
     expect(
       await quiet.updateProfile({ title: "Product designer", pronouns: "she/her", phone: "42" }),

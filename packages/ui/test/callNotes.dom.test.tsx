@@ -62,8 +62,8 @@ function call(state: { notes?: HuddleNotes; offered?: boolean; inCall?: string[]
       peers: [],
     },
   });
-  const setNotes = vi.spyOn(client, "setNotes").mockImplementation(() => {});
-  const chooseNotes = vi.spyOn(client, "chooseNotes").mockImplementation(() => {});
+  const setNotes = vi.spyOn(client.calls, "setNotes").mockImplementation(() => {});
+  const chooseNotes = vi.spyOn(client.calls, "chooseNotes").mockImplementation(() => {});
   render(
     <PlatformContext.Provider value={webPlatform()}>
       <ClientContext.Provider value={client}>

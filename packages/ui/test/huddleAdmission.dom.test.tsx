@@ -12,7 +12,7 @@ describe("huddle admission feedback", () => {
   it("announces a refused join and allows an explicit retry", async () => {
     const client = new WorkspaceClient("http://127.0.0.1:9", "test-token");
     const join = vi
-      .spyOn(client, "joinHuddle")
+      .spyOn(client.calls, "joinHuddle")
       .mockRejectedValueOnce(
         new Error("Huddle joins are temporarily limited. Wait 2 seconds, then try again."),
       )

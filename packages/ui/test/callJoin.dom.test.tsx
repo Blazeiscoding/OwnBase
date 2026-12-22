@@ -73,7 +73,7 @@ function setup(read: () => Promise<unknown>) {
     storage: { get: get as Platform["storage"]["get"], set: async () => {} },
     notify: () => {},
   };
-  const join = vi.spyOn(client, "joinHuddle").mockResolvedValue();
+  const join = vi.spyOn(client.calls, "joinHuddle").mockResolvedValue();
   const wrap = (component: React.ReactNode) => (
     <PlatformContext.Provider value={platform}>
       <ClientContext.Provider value={client}>{component}</ClientContext.Provider>

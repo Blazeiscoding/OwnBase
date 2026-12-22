@@ -67,8 +67,6 @@ import { Preferences } from "./preferences.js";
 import { ReadMarks } from "./readMarks.js";
 import { Sender, type SendAnswer } from "./sender.js";
 import type { PollDraft } from "./polls.js";
-import type { CallLogLine, CallView, PushToTalk, ScreenShareQuality } from "./huddle.js";
-import type { MicrophoneSettings, NoiseFilter, OpenSystemMicrophone } from "./devices.js";
 
 /**
  * Someone typing is shown for this long after they last said so, and says so
@@ -122,7 +120,7 @@ export class WorkspaceClient {
   readonly lists: Lists;
   readonly commands: Commands;
   readonly modals: Modals;
-  private readonly calls: Calls;
+  readonly calls: Calls;
   readonly settings: WorkspaceSettings;
   readonly preferences: Preferences;
   readonly messages: MessageActions;
@@ -171,8 +169,12 @@ export class WorkspaceClient {
   ) {
     this.api = new Api(baseUrl, token);
     this.files = new FileCache(this.api, undefined, (fileId) => this.fileOwner(fileId));
-    this.avatars = new AvatarCache((userId, version) => this.api.fetchAvatar(userId, version));
-    this.emojiPictures = new AvatarCache((id) => this.api.fetchCustomEmoji(id));
+    this.avatars = new AvatarCache((id, version) =>
+      this.api.callBytes(endpoints.avatar, { params: { id }, query: { v: version } }),
+    );
+    this.emojiPictures = new AvatarCache((id) =>
+      this.api.callBytes(endpoints.customEmojiPicture, { params: { id } }),
+    );
     this.store = createBatchingStore<WorkspaceState>(() => ({ ...initialState }));
     this.account = new AccountActions(this.api);
     this.admin = new AdminActions(this.api, (users) =>
@@ -294,7 +296,7 @@ export class WorkspaceClient {
     this.readMarks.clearReadRequests();
     this.readMarks.stop();
     // Release the microphone before the socket goes, so no call is left open.
-    this.leaveHuddle();
+    this.calls.leaveHuddle();
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.sender.stopWaiting();
     if (this.listeningOnline) window.removeEventListener("online", this.onNetworkBack);
@@ -368,7 +370,7 @@ export class WorkspaceClient {
       // A refusal lasts until somebody does something, so reconnecting would be
       // a loop that never ends and never says why.
       if (this.stopped || SOCKET_REFUSALS.some((r) => r === this.state.status)) {
-        this.leaveHuddle();
+        this.calls.leaveHuddle();
         return;
       }
       // A call goes on through a dropped connection: its sound and video do
@@ -900,150 +902,6 @@ export class WorkspaceClient {
     );
   }
 
-  // ---------- huddles ----------
-
-  /**
-   * Every step of the current huddle, or of the last one after leaving it:
-   * for Diagnostics, so someone who cannot connect can show why.
-   */
-  callLog(): CallLogLine[] {
-    return this.calls.callLog();
-  }
-
-  /**
-   * Joins the channel's huddle, starting one if nobody is in it, with the
-   * microphone off when `muted`, and the devices chosen in Voice & video
-   * settings. Throws if the microphone is unavailable or admission fails,
-   * releasing local media and leaving no half-joined room.
-   */
-  async joinHuddle(
-    channelId: ID,
-    options: {
-      muted?: boolean;
-      microphone?: MicrophoneSettings;
-      cameraId?: string;
-      noiseFilter?: NoiseFilter;
-      systemMicrophone?: OpenSystemMicrophone;
-      pushToTalk?: PushToTalk;
-    } = {},
-  ): Promise<void> {
-    return this.calls.joinHuddle(channelId, options);
-  }
-
-  leaveHuddle(): void {
-    this.calls.leaveHuddle();
-  }
-
-  /**
-   * Says no to the ring of this direct message's huddle (E10). It stops here
-   * at once and on this account's other devices when the server says so; the
-   * caller is told.
-   */
-  declineRing(channelId: ID): void {
-    this.calls.declineRing(channelId);
-  }
-
-  /**
-   * Rings a member of the channel into the call this device is in (K18).
-   * The ring comes back as `rings` changes, and a refusal as `ringNotice`.
-   */
-  ringIntoCall(userId: ID): void {
-    this.calls.ringIntoCall(userId);
-  }
-
-  toggleMic(): void {
-    this.calls.toggleMic();
-  }
-
-  /** Hears nobody and turns the microphone off, or hears again with it as it was (K16). */
-  toggleDeafen(): void {
-    this.calls.toggleDeafen();
-  }
-
-  /** Turns push to talk on, with how long the microphone stays on after the key, or off (K16). */
-  setPushToTalk(choice: PushToTalk | null): void {
-    this.calls.setPushToTalk(choice);
-  }
-
-  /** The push-to-talk key went down. */
-  pressTalk(): void {
-    this.calls.pressTalk();
-  }
-
-  /** The push-to-talk key came up. */
-  releaseTalk(): void {
-    this.calls.releaseTalk();
-  }
-
-  /** Starts or stops talking, for a key that cannot say when it is let go. */
-  toggleTalk(): void {
-    this.calls.toggleTalk();
-  }
-
-  /** Raises your hand in the huddle, or lowers it (K17). */
-  toggleHand(): void {
-    this.calls.toggleHand();
-  }
-
-  /** Starts or stops notes in your call (K30b). */
-  setNotes(on: boolean): void {
-    this.calls.setNotes(on);
-  }
-
-  /** Include me, or Leave out my voice, in your call's notes (K30b). */
-  chooseNotes(include: boolean): void {
-    this.calls.chooseNotes(include);
-  }
-
-  /** Floats an emoji over your tile for everyone in the huddle (K17). */
-  reactInHuddle(emoji: string): void {
-    this.calls.react(emoji);
-  }
-
-  /** Asks for a microphone again after the huddle's stopped. */
-  retryMicrophone(): void {
-    this.calls.retryMicrophone();
-  }
-
-  /**
-   * Starts sharing the screen, at `quality` where given, with its sound unless
-   * `sound` is false, or stops sharing it.
-   */
-  async toggleScreenShare(quality?: ScreenShareQuality, sound?: boolean): Promise<void> {
-    await this.calls.toggleScreenShare(quality, sound);
-  }
-
-  /**
-   * Changes the share's resolution and frame rate while it goes; false where
-   * nothing is shared or the browser would not change it.
-   */
-  async setScreenShareQuality(quality: ScreenShareQuality): Promise<boolean> {
-    return this.calls.setScreenShareQuality(quality);
-  }
-
-  async toggleCamera(): Promise<void> {
-    await this.calls.toggleCamera();
-  }
-
-  /**
-   * How tall the call draws each other person's camera and share, in device
-   * pixels; anyone left out is not drawn. Kept for a session started later,
-   * since the call's view can be up before it (`HuddleSession.setViews`).
-   */
-  setCallViews(views: ReadonlyMap<ID, CallView>): void {
-    this.calls.setCallViews(views);
-  }
-
-  /** Changes the huddle's microphone, or its processing, while in one. */
-  async setMicrophone(settings: MicrophoneSettings): Promise<void> {
-    await this.calls.setMicrophone(settings);
-  }
-
-  /** Changes the huddle's camera; while it is off, the next one it turns on. */
-  async setCamera(deviceId: string | undefined): Promise<void> {
-    await this.calls.setCamera(deviceId);
-  }
-
   private sendSocket(msg: unknown): void {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
   }
@@ -1106,8 +964,8 @@ export class WorkspaceClient {
   setBlocked(userId: ID, blocked: boolean): Promise<ApiError | null> {
     return doneOf(async () => {
       const result = blocked
-        ? await this.api.blockUser(userId)
-        : await this.api.unblockUser(userId);
+        ? await this.api.call(endpoints.blockUser, { params: { id: userId } })
+        : await this.api.call(endpoints.unblockUser, { params: { id: userId } });
       if (!this.stopped) this.store.setState({ blocked: result.blocked });
     });
   }
@@ -1119,7 +977,7 @@ export class WorkspaceClient {
    */
   setKeywords(keywords: string[]): Promise<ApiError | null> {
     return doneOf(async () => {
-      const result = await this.api.setKeywords(keywords);
+      const result = await this.api.call(endpoints.setKeywords, { body: { keywords } });
       if (!this.stopped) this.store.setState({ keywords: result.keywords });
     });
   }
@@ -1131,7 +989,7 @@ export class WorkspaceClient {
    */
   setGettingStartedDone(done: boolean): Promise<ApiError | null> {
     this.store.setState({ gettingStartedDone: done });
-    return doneOf(() => this.api.setGettingStarted(done));
+    return doneOf(() => this.api.call(endpoints.setGettingStarted, { body: { done } }));
   }
 
   private changeSelf(request: () => Promise<{ user: User }>): Promise<ApiError | null> {
@@ -1150,11 +1008,11 @@ export class WorkspaceClient {
 
   /** Keeps a new profile picture for this account, made small first (E9). */
   setAvatar(image: Blob): Promise<ApiError | null> {
-    return this.changeSelf(() => this.api.setAvatar(image));
+    return this.changeSelf(() => this.api.call(endpoints.setAvatar, { body: image }));
   }
 
   removeAvatar(): Promise<ApiError | null> {
-    return this.changeSelf(() => this.api.removeAvatar());
+    return this.changeSelf(() => this.api.call(endpoints.removeAvatar));
   }
 
   /** An account as the server now has it, shown at once rather than when its event comes. */
@@ -1185,12 +1043,12 @@ export class WorkspaceClient {
 
   /** This account's phone number, and whether its title comes from the identity provider (K27). */
   myProfile(): Promise<{ phone: string; titleFromProvider: boolean } | ApiError> {
-    return answerOf(() => this.api.myProfile());
+    return answerOf(() => this.api.call(endpoints.myProfile));
   }
 
   /** Someone's phone number, "" for none (K27); a guest is refused. */
   async phoneOf(userId: ID): Promise<string | ApiError> {
-    const answer = await answerOf(() => this.api.phone(userId));
+    const answer = await answerOf(() => this.api.call(endpoints.phone, { params: { id: userId } }));
     return answer instanceof ApiError ? answer : answer.phone;
   }
 
@@ -1210,7 +1068,7 @@ export class WorkspaceClient {
    */
   async signOut(): Promise<ApiError | null> {
     this.signingOut = true;
-    const refused = await doneOf(() => this.api.logout());
+    const refused = await doneOf(() => this.api.call(endpoints.logout));
     if (refused) this.signingOut = false;
     return refused;
   }
@@ -1305,35 +1163,49 @@ export class WorkspaceClient {
 
   /** Every channel this account can see, with how many active people each room holds. */
   browseChannels(signal?: AbortSignal) {
-    return answerOf(() => this.api.listChannels(signal));
+    return answerOf(() => this.api.call(endpoints.listChannels, {}, { signal }));
   }
 
   updateChannel(channelId: ID, body: UpdateChannelBody) {
-    return doneOf(() => this.api.updateChannel(channelId, body));
+    return doneOf(() =>
+      this.api.call(endpoints.updateChannel, { params: { id: channelId }, body }),
+    );
   }
 
   joinChannel(channelId: ID) {
-    return doneOf(() => this.api.joinChannel(channelId));
+    return doneOf(() => this.api.call(endpoints.joinChannel, { params: { id: channelId } }));
   }
 
   leaveChannel(channelId: ID) {
-    return doneOf(() => this.api.leaveChannel(channelId));
+    return doneOf(() => this.api.call(endpoints.leaveChannel, { params: { id: channelId } }));
   }
 
   channelMembers(channelId: ID) {
-    return answerOf(async () => (await this.api.channelMembers(channelId)).memberIds);
+    return answerOf(
+      async () =>
+        (await this.api.call(endpoints.channelMembers, { params: { id: channelId } })).memberIds,
+    );
   }
 
   addToChannel(channelId: ID, userId: ID) {
-    return doneOf(() => this.api.inviteMember(channelId, userId));
+    return doneOf(() =>
+      this.api.call(endpoints.inviteMember, { params: { id: channelId }, body: { userId } }),
+    );
   }
 
   removeFromChannel(channelId: ID, userId: ID) {
-    return doneOf(() => this.api.removeChannelMember(channelId, userId));
+    return doneOf(() =>
+      this.api.call(endpoints.removeChannelMember, { params: { id: channelId, userId } }),
+    );
   }
 
   setChannelManager(channelId: ID, userId: ID, manager: boolean) {
-    return doneOf(() => this.api.setChannelManager(channelId, userId, manager));
+    return doneOf(() =>
+      this.api.call(endpoints.setChannelManager, {
+        params: { id: channelId, userId },
+        body: { manager },
+      }),
+    );
   }
 
   private typingSaid = new Map<ID, number>();
@@ -1356,7 +1228,7 @@ export class WorkspaceClient {
   /** Makes a conversation this account is in, shown at once rather than when its event comes. */
   createChannel(body: CreateChannelBody): Promise<Channel | ApiError> {
     return answerOf(async () => {
-      const { channel } = await this.api.createChannel(body);
+      const { channel } = await this.api.call(endpoints.createChannel, { body });
       if (this.stopped) return channel;
       this.store.setState((s) => ({
         channels: { ...s.channels, [channel.id]: channel },

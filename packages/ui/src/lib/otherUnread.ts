@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { useKeyed } from "./useKeyed.js";
 import { Api } from "@ownbase/client-core";
-import type { UnreadSummary } from "@ownbase/protocol";
+import { endpoints, type UnreadSummary } from "@ownbase/protocol";
 
 /** How often a workspace not on screen is asked what waits there, while the window is seen. */
 export const OTHER_UNREAD_EVERY_MS = 30_000;
@@ -23,8 +23,7 @@ export interface UnreadSource {
  */
 export function useOtherWorkspacesUnread(
   sources: UnreadSource[],
-  makeApi: (url: string, token: string) => Pick<Api, "unreadSummary"> = (url, token) =>
-    new Api(url, token),
+  makeApi: (url: string, token: string) => Api = (url, token) => new Api(url, token),
 ): Record<string, UnreadSummary> {
   // One identity per set of sign-ins, so a re-render with the same ones asks nothing.
   const key = sources.map((s) => `${s.url}\n${s.token}`).join("\n\n");
@@ -50,7 +49,7 @@ export function useOtherWorkspacesUnread(
         const answers = await Promise.all(
           apis.map(async ({ url, api }) => {
             try {
-              return [url, await api.unreadSummary()] as const;
+              return [url, await api.call(endpoints.unreadSummary)] as const;
             } catch {
               return [url, null] as const;
             }

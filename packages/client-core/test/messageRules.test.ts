@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, ApiError, WorkspaceClient } from "../src/index.js";
-import { DEFAULT_MESSAGE_RULES } from "@ownbase/protocol";
+import { endpoints, DEFAULT_MESSAGE_RULES } from "@ownbase/protocol";
 
 let server: WorkspaceServer;
 let owner: WorkspaceClient;
@@ -18,8 +18,12 @@ beforeEach(async () => {
   });
   const base = `http://127.0.0.1:${server.port}`;
   const api = new Api(base);
-  const a = await api.register({ handle: "maya", displayName: "Maya", password: "password123" });
-  const b = await api.register({ handle: "sam", displayName: "Sam", password: "password123" });
+  const a = await api.call(endpoints.register, {
+    body: { handle: "maya", displayName: "Maya", password: "password123" },
+  });
+  const b = await api.call(endpoints.register, {
+    body: { handle: "sam", displayName: "Sam", password: "password123" },
+  });
   owner = new WorkspaceClient(base, a.token);
   member = new WorkspaceClient(base, b.token);
   owner.connect();

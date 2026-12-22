@@ -27,11 +27,15 @@ beforeEach(async () => {
   });
   const base = `http://127.0.0.1:${server.port}`;
   const api = new Api(base);
-  const a = await api.register({ handle: "owner", displayName: "Owner", password: "password123" });
-  const b = await api.register({
-    handle: "member",
-    displayName: "Member",
-    password: "password123",
+  const a = await api.call(endpoints.register, {
+    body: { handle: "owner", displayName: "Owner", password: "password123" },
+  });
+  const b = await api.call(endpoints.register, {
+    body: {
+      handle: "member",
+      displayName: "Member",
+      password: "password123",
+    },
   });
   owner = new Api(base, a.token);
   member = { token: b.token, id: b.user.id };
@@ -81,7 +85,10 @@ describe("mark unread", () => {
     client.readMarks.markRead(channelId, second.seq);
     expect(lastRead()).toBe(second.seq - 1);
     await expect
-      .poll(async () => (await owner.listChannels()) && client.state.memberships[channelId])
+      .poll(
+        async () =>
+          (await owner.call(endpoints.listChannels)) && client.state.memberships[channelId],
+      )
       .toBe(second.seq - 1);
     expect(first.seq).toBeLessThan(second.seq);
   });
@@ -449,10 +456,12 @@ describe("agreeing with the server about replies", () => {
   });
 
   it("does not count replies written before joining a channel as this account's to read", async () => {
-    const { channel } = await owner.createChannel({ type: "public", name: "earlier" });
+    const { channel } = await owner.call(endpoints.createChannel, {
+      body: { type: "public", name: "earlier" },
+    });
     // A public channel takes everyone in when it is made; this account leaves
     // it, to join after the replies are written.
-    await client.api.leaveChannel(channel.id);
+    await client.api.call(endpoints.leaveChannel, { params: { id: channel.id } });
     const { message: root } = await owner.call(endpoints.sendMessage, {
       params: { id: channel.id },
       body: { text: "Old", nonce: "old" },
@@ -465,7 +474,7 @@ describe("agreeing with the server about replies", () => {
         threadRootId: root.id,
       },
     });
-    await client.api.joinChannel(channel.id);
+    await client.api.call(endpoints.joinChannel, { params: { id: channel.id } });
     await expect.poll(() => client.state.repliesRead?.[channel.id]).toBeGreaterThanOrEqual(old.seq);
     expect(isMessageRead(old, client.state)).toBe(true);
 
@@ -494,16 +503,18 @@ describe("agreeing with the server about replies", () => {
 
 describe("joining a channel", () => {
   it("starts with what was already there read, as the server keeps it", async () => {
-    const { channel } = await owner.createChannel({ name: "launch", type: "public" });
+    const { channel } = await owner.call(endpoints.createChannel, {
+      body: { name: "launch", type: "public" },
+    });
     await expect.poll(() => channel.id in client.state.memberships).toBe(true);
-    await client.api.leaveChannel(channel.id);
+    await client.api.call(endpoints.leaveChannel, { params: { id: channel.id } });
     await expect.poll(() => channel.id in client.state.memberships).toBe(false);
     const { message } = await owner.call(endpoints.sendMessage, {
       params: { id: channel.id },
       body: { text: "Before your time" },
     });
     // Joined again from Browse channels, which the socket says as member.joined alone.
-    await client.api.joinChannel(channel.id);
+    await client.api.call(endpoints.joinChannel, { params: { id: channel.id } });
     await expect.poll(() => channel.id in client.state.memberships).toBe(true);
     expect(client.state.memberships[channel.id]).toBeGreaterThanOrEqual(message.seq);
     expect(isMessageRead(message, client.state)).toBe(true);

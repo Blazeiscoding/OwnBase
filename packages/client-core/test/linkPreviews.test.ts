@@ -86,10 +86,15 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${server.port}`;
   const api = new Api(base);
   aliceToken = (
-    await api.register({ handle: "alice", displayName: "Alice", password: "password123" })
+    await api.call(endpoints.register, {
+      body: { handle: "alice", displayName: "Alice", password: "password123" },
+    })
   ).token;
-  bobToken = (await api.register({ handle: "bob", displayName: "Bob", password: "password123" }))
-    .token;
+  bobToken = (
+    await api.call(endpoints.register, {
+      body: { handle: "bob", displayName: "Bob", password: "password123" },
+    })
+  ).token;
 });
 
 afterAll(async () => {
@@ -179,7 +184,7 @@ describe("link previews on the client", () => {
       "its preview",
     );
     const preview = held(client, general.id, message.id)!.previews![0]!;
-    const fetchImage = vi.spyOn(client.api, "fetchPreviewImage");
+    const fetchImage = spyOnEndpoint(client.api, endpoints.previewImage);
     const key = previewImageKey(preview.id);
     const created = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:preview");
     const revoked = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
@@ -190,7 +195,10 @@ describe("link previews on the client", () => {
 
     client.files.retain(key);
     expect(await client.files.get(key)).toBe("blob:preview");
-    expect(fetchImage).toHaveBeenCalledWith(preview.id, expect.any(AbortSignal));
+    expect(fetchImage).toHaveBeenCalledWith(
+      { params: { id: preview.id } },
+      { signal: expect.any(AbortSignal) },
+    );
     const blob = created.mock.calls[0]![0] as Blob;
     expect(Buffer.from(await blob.arrayBuffer())).toEqual(PICTURE);
 

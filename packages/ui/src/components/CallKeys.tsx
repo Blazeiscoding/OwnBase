@@ -24,7 +24,7 @@ export function CallKeys() {
   const pushToTalk = talk.mode === "push";
 
   useEffect(() => {
-    if (inCall) client.setPushToTalk(pushToTalk ? { releaseMs: talk.releaseMs } : null);
+    if (inCall) client.calls.setPushToTalk(pushToTalk ? { releaseMs: talk.releaseMs } : null);
   }, [client, inCall, pushToTalk, talk.releaseMs]);
 
   useEffect(() => {
@@ -33,21 +33,21 @@ export function CallKeys() {
     const release = () => {
       if (!holding) return;
       holding = false;
-      client.releaseTalk();
+      client.calls.releaseTalk();
     };
     // In the capture phase, so they work in a dialog and in the message box too.
     const down = (event: KeyboardEvent) => {
       if (matchesCallKey(keys.mute, event)) {
         event.preventDefault();
-        if (!event.repeat) client.toggleMic();
+        if (!event.repeat) client.calls.toggleMic();
       } else if (matchesCallKey(keys.deafen, event)) {
         event.preventDefault();
-        if (!event.repeat) client.toggleDeafen();
+        if (!event.repeat) client.calls.toggleDeafen();
       } else if (pushToTalk && matchesCallKey(keys.talk, event)) {
         event.preventDefault();
         if (holding) return;
         holding = true;
-        client.pressTalk();
+        client.calls.pressTalk();
       }
     };
     const up = (event: KeyboardEvent) => {
@@ -78,10 +78,10 @@ export function CallKeys() {
     );
     const offTaken = held.onTaken((taken) => takenCallKeys.setState({ taken: named(taken) }));
     const offPress = held.onPress((action) => {
-      if (action === "mute") client.toggleMic();
-      else if (action === "deafen") client.toggleDeafen();
+      if (action === "mute") client.calls.toggleMic();
+      else if (action === "deafen") client.calls.toggleDeafen();
       // Nothing says when a key held for another app comes up.
-      else client.toggleTalk();
+      else client.calls.toggleTalk();
     });
     return () => {
       live = false;

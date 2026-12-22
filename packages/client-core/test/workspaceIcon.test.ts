@@ -47,11 +47,15 @@ beforeEach(async () => {
   });
   const base = `http://127.0.0.1:${server.port}`;
   const api = new Api(base);
-  const a = await api.register({ handle: "owner", displayName: "Owner", password: "password123" });
-  const b = await api.register({
-    handle: "member",
-    displayName: "Member",
-    password: "password123",
+  const a = await api.call(endpoints.register, {
+    body: { handle: "owner", displayName: "Owner", password: "password123" },
+  });
+  const b = await api.call(endpoints.register, {
+    body: {
+      handle: "member",
+      displayName: "Member",
+      password: "password123",
+    },
   });
   owner = new Api(base, a.token);
   member = new WorkspaceClient(base, b.token);
@@ -82,7 +86,9 @@ describe("the workspace's icon", () => {
 
   it("is read by anyone, by its version, and is said to be missing when there is none", async () => {
     const anyone = new Api(owner.baseUrl);
-    await expect(anyone.workspaceIcon("0000000000000000")).rejects.toMatchObject({
+    await expect(
+      anyone.callBytes(endpoints.workspaceIcon, { query: { v: "0000000000000000" } }),
+    ).rejects.toMatchObject({
       status: 404,
       code: "no_icon",
     });
@@ -91,7 +97,7 @@ describe("the workspace's icon", () => {
       body: new Blob([bytes], { type: "image/png" }),
     });
     expect((await anyone.call(endpoints.serverInfo)).iconVersion).toBe(iconVersion);
-    const image = await anyone.workspaceIcon(iconVersion);
+    const image = await anyone.callBytes(endpoints.workspaceIcon, { query: { v: iconVersion } });
     expect(image.type).toBe("image/png");
     expect(new Uint8Array(await image.arrayBuffer())).toEqual(bytes);
   });

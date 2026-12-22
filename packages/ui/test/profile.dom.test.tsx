@@ -301,7 +301,9 @@ describe("pronouns, a title, About and a phone number (K27)", () => {
   function card(self: User = sam, them: User = described) {
     const client = workspace();
     client.store.setState({ self, users: { [self.id]: self, [them.id]: them } });
-    const phone = vi.spyOn(client.api, "phone").mockResolvedValue({ phone: "+44 20 7946 0123" });
+    const phone = spyOnEndpoint(client.api, endpoints.phone).mockResolvedValue({
+      phone: "+44 20 7946 0123",
+    });
     render(
       <ClientContext.Provider value={client}>
         <ProfileDialog userId={them.id} onClose={() => {}} onOpenDm={() => {}} />
@@ -329,7 +331,7 @@ describe("pronouns, a title, About and a phone number (K27)", () => {
     );
     const call = await screen.findByRole("link", { name: "+44 20 7946 0123" });
     expect(call).toHaveAttribute("href", "tel:+442079460123");
-    expect(phone).toHaveBeenCalledWith(priya.id);
+    expect(phone).toHaveBeenCalledWith({ params: { id: priya.id } });
     expect(await accessibilityProblems(dialog)).toEqual([]);
   });
 
@@ -345,7 +347,7 @@ describe("pronouns, a title, About and a phone number (K27)", () => {
     const client = workspace();
     const self = { ...sam, ...over };
     client.store.setState({ self, users: { [self.id]: self } });
-    const myProfile = vi.spyOn(client.api, "myProfile").mockResolvedValue(extra);
+    const myProfile = spyOnEndpoint(client.api, endpoints.myProfile).mockResolvedValue(extra);
     const updateMe = spyOnEndpoint(client.api, endpoints.updateMe).mockImplementation(
       async ({ body }) => ({ user: { ...self, ...body } as User }),
     );
