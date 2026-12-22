@@ -1,10 +1,11 @@
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { PROTOCOL_VERSION, type Message, type ServerToClient } from "@ownbase/protocol";
+import type { Message, ServerToClient } from "@ownbase/protocol";
 import { openDb, openDbAtVersion, SCHEMA_VERSION } from "../src/db.js";
 import type { WorkspaceServer } from "../src/server.js";
 import { Store } from "../src/store.js";
+import * as harness from "./harness.js";
 import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /**
@@ -36,29 +37,11 @@ async function start() {
   return { owner };
 }
 
-async function request(path: string, token: string | null, body?: unknown, method = "POST") {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await response.text();
-  return { status: response.status, body: (text ? JSON.parse(text) : {}) as any };
-}
+const request = (path: string, token: string | null, body?: unknown, method = "POST") =>
+  harness.request(base, path, { body, method, token });
 
-async function register(handle: string, extra: Record<string, unknown> = {}) {
-  const made = await request("/api/auth/register", null, {
-    handle,
-    displayName: handle,
-    password: "password123",
-    ...extra,
-  });
-  expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
-  return { token: made.body.token as string, id: made.body.user.id as string };
-}
+const register = (handle: string, extra: Record<string, unknown> = {}) =>
+  harness.register(base, handle, extra);
 
 const setWelcome = (token: string, enabled: boolean, text: string) =>
   request("/api/admin/workspace/welcome", token, { enabled, text }, "PUT");
@@ -75,19 +58,7 @@ function welcomesFor(userId: string): Message[] {
     .filter((m) => m.userId === sender);
 }
 
-async function connect(token: string) {
-  const ws = new WebSocket(base.replace("http", "ws") + "/ws");
-  sockets.push(ws);
-  const frames: ServerToClient[] = [];
-  ws.on("message", (data) => frames.push(JSON.parse(String(data)) as ServerToClient));
-  ws.on("open", () =>
-    ws.send(
-      JSON.stringify({ type: "hello", token, lastSeq: null, protocolVersion: PROTOCOL_VERSION }),
-    ),
-  );
-  await expect.poll(() => frames.some((f) => f.type === "ready")).toBe(true);
-  return frames;
-}
+const connect = (token: string) => harness.connect(base, token, sockets);
 const ready = (frames: ServerToClient[]) => frames.find((f) => f.type === "ready") as any;
 
 describe("the welcome message", () => {

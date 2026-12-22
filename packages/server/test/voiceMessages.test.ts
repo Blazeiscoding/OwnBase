@@ -8,6 +8,7 @@ import {
   type VoiceNote,
 } from "@ownbase/protocol";
 import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
 import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
@@ -24,18 +25,8 @@ let general: string;
 const waveform = Array.from({ length: VOICE_WAVEFORM_POINTS }, (_, i) => (i * 7) % 101);
 const voice: VoiceNote = { durationMs: 20_000, waveform };
 
-async function request(path: string, body?: unknown, method = "POST") {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      authorization: `Bearer ${owner.token}`,
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await response.text();
-  return { status: response.status, body: (text ? JSON.parse(text) : {}) as any };
-}
+const request = (path: string, body?: unknown, method = "POST") =>
+  harness.request(base, path, { body, method, token: owner.token });
 
 async function upload(name: string, type: string, voiceField?: string) {
   const form = new FormData();
