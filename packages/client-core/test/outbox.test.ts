@@ -2,10 +2,12 @@ import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "v
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { endpoints } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, ApiError, WorkspaceClient } from "../src/index.js";
 import type { WorkspaceState } from "../src/index.js";
 import { network } from "./network.js";
+import { pastSpies, spyOnEndpoint } from "./endpointSpy.js";
 
 const net = network();
 
@@ -145,7 +147,7 @@ describe("a send that does not go through", () => {
 
   it("sends what came too fast again by itself, once the wait is over", async () => {
     const client = await online();
-    vi.spyOn(client.api, "sendMessage").mockRejectedValueOnce(
+    spyOnEndpoint(client.api, endpoints.sendMessage).mockRejectedValueOnce(
       new ApiError(429, "too_many_requests", undefined, 300),
     );
     client.send(general, "One of many");
@@ -164,7 +166,7 @@ describe("a send that does not go through", () => {
 
   it("sends what was lost on the way once the connection is back, but not what was refused", async () => {
     const client = await online();
-    const send = vi.spyOn(client.api, "sendMessage");
+    const send = spyOnEndpoint(client.api, endpoints.sendMessage);
     // The first try never reaches the server; later ones do.
     send.mockRejectedValueOnce(new TypeError("fetch failed"));
     client.send(general, "Sent from a tunnel");
@@ -202,18 +204,19 @@ describe("sends lost on the way and sent again", () => {
 
   it("go out in the order they were written, one at a time", async () => {
     const client = await online();
-    const real = client.api.sendMessage.bind(client.api);
+    const real = pastSpies(client.api, endpoints.sendMessage);
     let offline = true;
     let inFlight = 0;
     let mostInFlight = 0;
-    vi.spyOn(client.api, "sendMessage").mockImplementation(async (channelId, body) => {
+    spyOnEndpoint(client.api, endpoints.sendMessage).mockImplementation(async (input) => {
+      const { body } = input;
       if (offline) throw new ApiError(0, "network_error");
       inFlight++;
       mostInFlight = Math.max(mostInFlight, inFlight);
       // The first one's request is slower on the wire, as on a flaky link.
       if (body.text === "one") await new Promise((resolve) => setTimeout(resolve, 100));
       try {
-        return await real(channelId, body);
+        return await real(input);
       } finally {
         inFlight--;
       }
@@ -229,16 +232,17 @@ describe("sends lost on the way and sent again", () => {
 
   it("wait behind one turned away for coming too fast, and keep their order", async () => {
     const client = await online();
-    const real = client.api.sendMessage.bind(client.api);
+    const real = pastSpies(client.api, endpoints.sendMessage);
     let offline = true;
     let turnedAway = false;
-    vi.spyOn(client.api, "sendMessage").mockImplementation(async (channelId, body) => {
+    spyOnEndpoint(client.api, endpoints.sendMessage).mockImplementation(async (input) => {
+      const { body } = input;
       if (offline) throw new ApiError(0, "network_error");
       if (body.text === "uno" && !turnedAway) {
         turnedAway = true;
         throw new ApiError(429, "too_many_requests", undefined, 300);
       }
-      return real(channelId, body);
+      return real(input);
     });
     for (const text of ["uno", "dos", "tres"]) client.send(general, text);
     await until(client, (s) => s.pending.filter((p) => p.failed).length === 3, "the lost sends");
@@ -251,12 +255,13 @@ describe("sends lost on the way and sent again", () => {
 
   it("do not wait behind one the server refuses", async () => {
     const client = await online();
-    const real = client.api.sendMessage.bind(client.api);
+    const real = pastSpies(client.api, endpoints.sendMessage);
     let offline = true;
-    vi.spyOn(client.api, "sendMessage").mockImplementation(async (channelId, body) => {
+    spyOnEndpoint(client.api, endpoints.sendMessage).mockImplementation(async (input) => {
+      const { body } = input;
       if (offline) throw new ApiError(0, "network_error");
       if (body.text === "first") throw new ApiError(403, "posting_restricted");
-      return real(channelId, body);
+      return real(input);
     });
     for (const text of ["first", "second", "third"]) client.send(general, text);
     await until(client, (s) => s.pending.filter((p) => p.failed).length === 3, "the lost sends");

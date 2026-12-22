@@ -191,7 +191,7 @@ describe("a scheduled send that cannot upload its files", () => {
     vi.spyOn(client.api, "uploadFile").mockRejectedValue(
       new ApiError(507, "storage_quota_exceeded"),
     );
-    const schedule = vi.spyOn(client.api, "scheduleMessage");
+    const schedule = spyOnEndpoint(client.api, endpoints.scheduleMessage);
     await user.type(box, "The quarterly numbers");
     await user.upload(filePicker, new File(["1,2,3"], "numbers.csv", { type: "text/csv" }));
     expect(screen.getByText("numbers.csv")).toBeVisible();
@@ -233,9 +233,8 @@ describe("scheduling a reply that is also for the channel", () => {
   async function scheduleReply(alsoToChannel: boolean) {
     const user = userEvent.setup();
     const { client, box } = await renderComposer(true, "M_ROOT");
-    const schedule = vi
-      .spyOn(client.api, "scheduleMessage")
-      .mockImplementation(async (channelId, body) => ({
+    const schedule = spyOnEndpoint(client.api, endpoints.scheduleMessage).mockImplementation(
+      async ({ params: { id: channelId }, body }) => ({
         scheduled: {
           id: "S1",
           channelId,
@@ -252,7 +251,8 @@ describe("scheduling a reply that is also for the channel", () => {
           messageId: null,
           repeat: null,
         },
-      }));
+      }),
+    );
     await user.type(box, "Friday it is");
     const checkbox = screen.getByRole("checkbox", { name: "Also send to channel" });
     if (alsoToChannel) await user.click(checkbox);
@@ -260,7 +260,7 @@ describe("scheduling a reply that is also for the channel", () => {
     await chooseTime("2099-01-05", "09:00");
     await user.click(screen.getByRole("button", { name: /^Schedule for .*2099 at / }));
     await waitFor(() => expect(schedule).toHaveBeenCalledOnce());
-    return { body: schedule.mock.calls[0]![1], checkbox, box };
+    return { body: schedule.mock.calls[0]![0].body, checkbox, box };
   }
 
   it("carries the choice in the request, then clears it as sending does", async () => {

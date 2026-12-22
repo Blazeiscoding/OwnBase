@@ -27,7 +27,7 @@ describe("the client's REST transport", () => {
   it("keeps every id in its own path segment, whatever it holds", async () => {
     const asked = serve(() => ok({ ok: true }));
     const api = new Api("http://host", "token");
-    await api.addReaction("M/1", "#?");
+    await api.call(endpoints.addReaction, { params: { id: "M/1", emoji: "#?" } });
     await api.removeChannelMember("C 1", "U%2F");
     await api.call(endpoints.revokeInvite, { params: { code: "a/b" } });
     expect(asked.map((a) => a.url)).toEqual([
@@ -50,7 +50,9 @@ describe("the client's REST transport", () => {
       return ok({});
     });
     const api = new Api("http://host", "token");
-    await expect(api.sendMessage("C1", { text: "hi", nonce: "n1" })).rejects.toThrow("timed out");
+    await expect(
+      api.call(endpoints.sendMessage, { params: { id: "C1" }, body: { text: "hi", nonce: "n1" } }),
+    ).rejects.toThrow("timed out");
     await expect(api.me()).rejects.toThrow("timed out");
     expect(allowed).toEqual([endpoints.sendMessage.timeoutMs, endpoints.me.timeoutMs]);
   });

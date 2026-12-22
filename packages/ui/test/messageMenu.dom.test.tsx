@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, Message, User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import type { Platform } from "../src/platform.js";
@@ -11,6 +12,7 @@ import { ConfirmProvider } from "../src/components/Confirm.js";
 import { ToastProvider } from "../src/components/Toast.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { pointAtMessage } from "./pointAt.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 const platform: Platform = {
   kind: "web",
@@ -75,7 +77,7 @@ function messageFrom(author: User, self: User) {
     channels: { C_GENERAL: general },
     status: "online",
   });
-  const react = vi.spyOn(client, "toggleReaction").mockResolvedValue(null);
+  const react = vi.spyOn(client.messages, "toggleReaction").mockResolvedValue(null);
   const onOpenThread = vi.fn();
   render(
     <ToastProvider>
@@ -132,8 +134,8 @@ describe("a message's menu", () => {
 
   it("does what each item names", async () => {
     const { client, user, onOpenThread } = messageFrom(sam, sam);
-    const pin = vi.spyOn(client, "togglePin").mockResolvedValue(null);
-    const save = vi.spyOn(client, "toggleSaved").mockResolvedValue(null);
+    const pin = vi.spyOn(client.messages, "togglePin").mockResolvedValue(null);
+    const save = vi.spyOn(client.messages, "toggleSaved").mockResolvedValue(null);
 
     await user.click(within(await openMenu(user, "Sam Rivera")).getByText("Reply in thread"));
     expect(onOpenThread).toHaveBeenCalledWith("M_1");
@@ -170,7 +172,7 @@ describe("a message's reactions", () => {
       channels: { C_GENERAL: general },
       status: "online",
     });
-    const react = vi.spyOn(client, "toggleReaction").mockResolvedValue(null);
+    const react = vi.spyOn(client.messages, "toggleReaction").mockResolvedValue(null);
     render(
       <ToastProvider>
         <ConfirmProvider>
@@ -208,10 +210,12 @@ describe("a message's reactions", () => {
 describe("one key per action on a focused message", () => {
   it("edits, opens the thread, saves, pins, reacts and deletes your own message", async () => {
     const { client, onOpenThread, user } = messageFrom(sam, sam);
-    const pin = vi.spyOn(client, "togglePin").mockResolvedValue(null);
-    const save = vi.spyOn(client, "toggleSaved").mockResolvedValue(null);
-    const unread = vi.spyOn(client, "markUnread").mockImplementation(() => {});
-    const remove = vi.spyOn(client.api, "deleteMessage").mockResolvedValue({ ok: true } as never);
+    const pin = vi.spyOn(client.messages, "togglePin").mockResolvedValue(null);
+    const save = vi.spyOn(client.messages, "toggleSaved").mockResolvedValue(null);
+    const unread = vi.spyOn(client.readMarks, "markUnread").mockImplementation(() => {});
+    const remove = spyOnEndpoint(client.api, endpoints.deleteMessage).mockResolvedValue({
+      ok: true,
+    } as never);
     const row = screen.getByRole("article", { name: "Message from Sam Rivera" });
     act(() => row.focus());
 
@@ -236,7 +240,7 @@ describe("one key per action on a focused message", () => {
     await user.keyboard("{Delete}");
     const ask = await screen.findByRole("dialog", { name: "Delete this message?" });
     await user.click(within(ask).getByRole("button", { name: "Delete" }));
-    expect(remove).toHaveBeenCalledWith("M_1");
+    expect(remove).toHaveBeenCalledWith({ params: { id: "M_1" } });
 
     act(() => row.focus());
     await user.keyboard("e");
@@ -245,7 +249,7 @@ describe("one key per action on a focused message", () => {
 
   it("does not edit or delete someone else's message", async () => {
     const { client, user } = messageFrom(priya, sam);
-    const remove = vi.spyOn(client.api, "deleteMessage");
+    const remove = spyOnEndpoint(client.api, endpoints.deleteMessage);
     act(() => screen.getByRole("article", { name: "Message from Priya Shah" }).focus());
     await user.keyboard("e{Delete}");
     expect(screen.queryByRole("textbox", { name: /edit/i })).toBeNull();
@@ -263,7 +267,7 @@ describe("the toolbar's quick reactions", () => {
       channels: { C_GENERAL: general },
       status: "online",
     });
-    const react = vi.spyOn(client, "toggleReaction").mockResolvedValue(null);
+    const react = vi.spyOn(client.messages, "toggleReaction").mockResolvedValue(null);
     render(
       <ToastProvider>
         <ConfirmProvider>

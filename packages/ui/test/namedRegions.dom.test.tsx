@@ -68,8 +68,8 @@ function conversation() {
     ...held({ timelines: { [general.id]: { items: [hello], hasMore: false } } }),
     status: "online",
   });
-  vi.spyOn(client, "loadTimeline").mockResolvedValue(undefined);
-  vi.spyOn(client, "markRead").mockImplementation(() => {});
+  vi.spyOn(client.history, "loadTimeline").mockResolvedValue(undefined);
+  vi.spyOn(client.readMarks, "markRead").mockImplementation(() => {});
   render(
     <PlatformContext.Provider value={platform}>
       <ClientContext.Provider value={client}>

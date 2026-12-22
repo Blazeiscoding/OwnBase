@@ -143,7 +143,7 @@ describe("open threads and the events of their channel (REV-03)", () => {
     vi.spyOn(c.api, "threadHistory").mockImplementation(
       () => new Promise((resolve) => (answer = resolve)),
     );
-    const loading = c.loadThread(rootId(2), "C1");
+    const loading = c.history.loadThread(rootId(2), "C1");
     // An event in the channel arrives while that page is on its way.
     changedBy({ type: "message.updated", message: message("M-other", { text: "edited" }) });
     changedBy({

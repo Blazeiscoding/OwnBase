@@ -181,7 +181,7 @@ describe("a reply deleted while it is being edited", () => {
         threads: { [root.id]: [reply] },
       }),
     });
-    vi.spyOn(client, "loadThread").mockResolvedValue(undefined);
+    vi.spyOn(client.history, "loadThread").mockResolvedValue(undefined);
     render(
       <PlatformContext.Provider value={platform}>
         <ToastProvider>

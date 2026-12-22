@@ -79,7 +79,7 @@ describe("returning to where a conversation was being read", () => {
       status: "online",
     });
     // Already held here: the request answers at once, and its frame comes at once too.
-    vi.spyOn(client, "loadTimeline").mockResolvedValue(undefined);
+    vi.spyOn(client.history, "loadTimeline").mockResolvedValue(undefined);
     vi.spyOn(window, "requestAnimationFrame").mockImplementation((step) => {
       queueMicrotask(() => step(0));
       return 0;
@@ -143,7 +143,7 @@ describe("returning to where a conversation was being read", () => {
         </ClientContext.Provider>
       </PlatformContext.Provider>,
     );
-    await waitFor(() => expect(client.loadTimeline).toHaveBeenCalled());
+    await waitFor(() => expect(client.history.loadTimeline).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(screen.getByText("Line 8 of the log")).toBeTruthy();
     // Row 8 starts 400 pixels down and sat 15 above the top of the view.

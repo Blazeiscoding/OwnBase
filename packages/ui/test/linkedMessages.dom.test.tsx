@@ -1,7 +1,8 @@
-import { beforeAll, describe, expect, it, vi, type MockInstance } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ApiError, WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, Message, User } from "@ownbase/protocol";
 import { ClientContext, OpenMessageContext } from "../src/context.js";
 import { MessageItem } from "../src/components/MessageItem.js";
@@ -11,6 +12,7 @@ import { linkedMessages } from "../src/lib/linkedMessages.js";
 import { messageParts } from "../src/components/GifSlot.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { held as cached } from "./heldMessages.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /** A link to a message in this workspace shows that message in a card under the words. */
 const person = (id: string, displayName: string): User => ({
@@ -69,7 +71,7 @@ const plan = message({
 const linkTo = (target: Pick<Message, "channelId" | "id">, server = HERE) =>
   `${server}/#/c/${target.channelId}/m/${target.id}`;
 
-type Answers = MockInstance<WorkspaceClient["api"]["getMessage"]>;
+type Answers = ReturnType<typeof spyOnEndpoint<typeof endpoints.getMessage>>;
 
 /** `answer` sets up what the server says before the row first asks. */
 function shown(item: Message, held: Message[] = [], answer?: (getMessage: Answers) => void) {
@@ -85,7 +87,7 @@ function shown(item: Message, held: Message[] = [], answer?: (getMessage: Answer
     status: "online",
     ...cached({ timelines: { C_DESIGN: { items: held } } }),
   });
-  const getMessage = vi.spyOn(client.api, "getMessage");
+  const getMessage = spyOnEndpoint(client.api, endpoints.getMessage);
   answer?.(getMessage);
   const openMessage = vi.fn();
   render(
@@ -144,7 +146,10 @@ describe("a link to a message", () => {
     );
     expect(await within(row).findByText("Friday works.")).toBeVisible();
     expect(within(row).getByText("Posted in a thread in #design")).toBeVisible();
-    expect(getMessage).toHaveBeenCalledWith("C_DESIGN", "M_REPLY", undefined);
+    expect(getMessage).toHaveBeenCalledWith(
+      { params: { id: "C_DESIGN", messageId: "M_REPLY" } },
+      expect.anything(),
+    );
   });
 
   it("shows nothing for one deleted, or in a conversation this account cannot read", async () => {
@@ -157,7 +162,10 @@ describe("a link to a message", () => {
     );
     await waitFor(() => expect(getMessage).toHaveBeenCalledTimes(1));
     // Only the conversation this account can read was asked about.
-    expect(getMessage).toHaveBeenCalledWith("C_DESIGN", "M_GONE", undefined);
+    expect(getMessage).toHaveBeenCalledWith(
+      { params: { id: "C_DESIGN", messageId: "M_GONE" } },
+      expect.anything(),
+    );
     await act(() => Promise.resolve());
     expect(within(row).queryByText(/^Posted in/)).toBeNull();
   });

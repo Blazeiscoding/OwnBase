@@ -1,3 +1,4 @@
+import { endpoints } from "@ownbase/protocol";
 import type { ChannelPrefs, ID, Message, ThreadFollow } from "@ownbase/protocol";
 import type { ApiError } from "./transport.js";
 import { failureOf } from "./answers.js";
@@ -96,14 +97,14 @@ export async function markEverythingRead(client: WorkspaceClient): Promise<ApiEr
   const before = client.state;
   for (const channelId of Object.keys(before.memberships))
     if (isUnread(before, channelId))
-      client.markRead(channelId, before.channelLastSeq[channelId]!, { explicit: true });
+      client.readMarks.markRead(channelId, before.channelLastSeq[channelId]!, { explicit: true });
   for (const follow of Object.values(before.threadFollows).filter(isThreadUnread))
-    client.markThreadRead(follow.rootId, {
+    client.readMarks.markThreadRead(follow.rootId, {
       explicit: true,
       through: { channelId: follow.channelId, seq: follow.lastSeq },
     });
   const [removals, mentions, reactions] = await Promise.all([
-    client.readChannelRemovals(Object.keys(before.channelRemovals)),
+    client.readMarks.readChannelRemovals(Object.keys(before.channelRemovals)),
     readMentionedThreads(client, before),
     before.reactionActivity.unseen > 0 ? client.seeReactions() : null,
   ]);
@@ -121,7 +122,9 @@ async function readMentionedThreads(
   let cursor: ID | undefined;
   try {
     for (let page = 0; page < MENTION_PAGES && found < waiting; page++) {
-      const { messages, nextCursor } = await client.api.activity("mentions", { cursor });
+      const { messages, nextCursor } = await client.api.call(endpoints.activity, {
+        query: { mode: "mentions", cursor },
+      });
       for (const message of messages) {
         if (isMessageRead(message, before)) continue;
         found++;
@@ -136,6 +139,6 @@ async function readMentionedThreads(
     return failureOf(error);
   }
   for (const [rootId, message] of newest)
-    client.markThreadRead(rootId, { explicit: true, through: message });
+    client.readMarks.markThreadRead(rootId, { explicit: true, through: message });
   return null;
 }

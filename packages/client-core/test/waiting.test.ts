@@ -45,13 +45,16 @@ afterEach(async () => {
 
 async function readAll(channelId: string) {
   const last = client.state.channelLastSeq[channelId] ?? 0;
-  client.markRead(channelId, last);
+  client.readMarks.markRead(channelId, last);
   await expect.poll(() => client.state.memberships[channelId] ?? 0).toBeGreaterThanOrEqual(last);
 }
 
 /** Posts as the owner and waits until this device has heard of it. */
 async function ownerPosts(channelId: string, text: string) {
-  const { message } = await owner.sendMessage(channelId, { text, nonce: text });
+  const { message } = await owner.call(endpoints.sendMessage, {
+    params: { id: channelId },
+    body: { text, nonce: text },
+  });
   await expect.poll(() => client.state.channelLastSeq[channelId] ?? 0).toBe(message.seq);
 }
 

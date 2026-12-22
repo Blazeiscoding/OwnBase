@@ -162,7 +162,7 @@ function ownersWorkspace() {
     status: "online",
   });
   writeRoute(client.baseUrl, { channelId: general.id, threadRootId: null }, "replace");
-  vi.spyOn(client, "loadTimeline").mockResolvedValue();
+  vi.spyOn(client.history, "loadTimeline").mockResolvedValue();
   spyOnEndpoint(client.api, endpoints.listInvites).mockResolvedValue({ invites: [] });
   const create = spyOnEndpoint(client.api, endpoints.createInvite).mockResolvedValue({
     invite: madeInvite,

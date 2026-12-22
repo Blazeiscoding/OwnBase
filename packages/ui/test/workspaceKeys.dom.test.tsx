@@ -72,7 +72,7 @@ function workspace(kind: Platform["kind"]) {
     status: "online",
   });
   writeRoute(client.baseUrl, { channelId: general.id, threadRootId: null }, "replace");
-  vi.spyOn(client, "loadTimeline").mockResolvedValue();
+  vi.spyOn(client.history, "loadTimeline").mockResolvedValue();
   spyOnEndpoint(client.api, endpoints.listSaved).mockResolvedValue({
     messages: [],
     nextCursor: null,

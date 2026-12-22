@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { endpoints } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, WorkspaceClient } from "../src/index.js";
 import { timelineMessages } from "../src/messageCache.js";
@@ -55,19 +56,25 @@ function twoDaysLater() {
 
 describe("a connected client when retention removes old conversation", () => {
   it("lets go of the threads that went, and of the counts they made", async () => {
-    await client.loadTimeline(channelId);
-    const { message: old } = await owner.sendMessage(channelId, {
-      text: `<@${readerId}> an old question`,
+    await client.history.loadTimeline(channelId);
+    const { message: old } = await owner.call(endpoints.sendMessage, {
+      params: { id: channelId },
+      body: {
+        text: `<@${readerId}> an old question`,
+      },
     });
-    const { message: reply } = await owner.sendMessage(channelId, {
-      text: "an old answer",
-      threadRootId: old.id,
-      alsoSendToChannel: true,
+    const { message: reply } = await owner.call(endpoints.sendMessage, {
+      params: { id: channelId },
+      body: {
+        text: "an old answer",
+        threadRootId: old.id,
+        alsoSendToChannel: true,
+      },
     });
-    await client.loadThread(old.id, channelId);
+    await client.history.loadThread(old.id, channelId);
     // Resolves with a refusal rather than rejecting; what shows meanwhile is checked.
-    void client.setThreadFollow(old.id, true);
-    await client.toggleSaved(old.id, true);
+    void client.readMarks.setThreadFollow(old.id, true);
+    await client.messages.toggleSaved(old.id, true);
     await expect.poll(() => client.state.mentionCounts[channelId]).toBe(1);
     await expect.poll(() => client.state.threadFollows[old.id]?.following).toBe(true);
     const shown = () => timelineMessages(client.state, channelId).map((m) => m.id);
@@ -75,7 +82,10 @@ describe("a connected client when retention removes old conversation", () => {
 
     twoDaysLater();
     // Something newer stays.
-    const { message: recent } = await owner.sendMessage(channelId, { text: "said today" });
+    const { message: recent } = await owner.call(endpoints.sendMessage, {
+      params: { id: channelId },
+      body: { text: "said today" },
+    });
     expect(server.applyRetention()).toBe(2);
 
     await expect.poll(shown).toEqual([recent.id]);

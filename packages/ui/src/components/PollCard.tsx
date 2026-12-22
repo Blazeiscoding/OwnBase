@@ -60,7 +60,7 @@ export function PollCard({
       : poll.multiple
         ? [...mine, option]
         : [option];
-    void client.vote(message, next).then((error) => {
+    void client.messages.vote(message, next).then((error) => {
       if (error)
         toast({
           message: failureText(
@@ -79,7 +79,7 @@ export function PollCard({
       confirmLabel: "Close poll",
     });
     if (!sure) return;
-    const error = await client.closePoll(message);
+    const error = await client.messages.closePoll(message);
     if (error) toast({ message: failureText("Could not close the poll.", error) });
   }
 

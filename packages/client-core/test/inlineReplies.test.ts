@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vites
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { endpoints } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, WorkspaceClient, quoteOf, type WorkspaceState } from "../src/index.js";
 import { timelineMessages } from "../src/messageCache.js";
@@ -44,7 +45,7 @@ async function online(token: string) {
   client.connect();
   await until(client, (s) => s.status === "online", "connection");
   const general = Object.values(client.state.channels).find((c) => c.name === "general")!;
-  await client.loadTimeline(general.id);
+  await client.history.loadTimeline(general.id);
   return { client, general };
 }
 
@@ -71,8 +72,11 @@ afterAll(async () => {
 describe("inline replies on the client", () => {
   it("sends what a message answers, and shows it while sending", async () => {
     const { client, general } = await online(aliceToken);
-    const { message: original } = await new Api(base, bobToken).sendMessage(general.id, {
-      text: "Pizza or tacos?",
+    const { message: original } = await new Api(base, bobToken).call(endpoints.sendMessage, {
+      params: { id: general.id },
+      body: {
+        text: "Pizza or tacos?",
+      },
     });
     await until(client, () => !!held(client, general.id, original.id), "original");
 
@@ -91,20 +95,29 @@ describe("inline replies on the client", () => {
   it("shows an edit or deletion of what replies answer, as it happens", async () => {
     const { client, general } = await online(aliceToken);
     const bob = new Api(base, bobToken);
-    const { message: original } = await bob.sendMessage(general.id, { text: "Meeting at 3" });
-    const { message: reply } = await client.api.sendMessage(general.id, {
-      text: "See you",
-      replyToId: original.id,
+    const { message: original } = await bob.call(endpoints.sendMessage, {
+      params: { id: general.id },
+      body: { text: "Meeting at 3" },
+    });
+    const { message: reply } = await client.api.call(endpoints.sendMessage, {
+      params: { id: general.id },
+      body: {
+        text: "See you",
+        replyToId: original.id,
+      },
     });
     await until(client, () => !!held(client, general.id, reply.id), "reply");
 
-    await bob.editMessage(original.id, "Meeting at 4", original.text);
+    await bob.call(endpoints.editMessage, {
+      params: { id: original.id },
+      body: { text: "Meeting at 4", expectedText: original.text },
+    });
     await until(
       client,
       () => held(client, general.id, reply.id)?.replyTo?.text === "Meeting at 4",
       "edit",
     );
-    await bob.deleteMessage(original.id);
+    await bob.call(endpoints.deleteMessage, { params: { id: original.id } });
     const after = await until(
       client,
       () => held(client, general.id, reply.id)?.replyTo?.deleted === true,
@@ -124,23 +137,38 @@ describe("inline replies on the client", () => {
     const first = await online(aliceToken);
     const bob = new Api(base, bobToken);
     const general = first.general;
-    const { message: edited } = await bob.sendMessage(general.id, { text: "Draft one" });
-    const { message: deleted } = await bob.sendMessage(general.id, { text: "Oops" });
-    const { message: toEdited } = await first.client.api.sendMessage(general.id, {
-      text: "Re draft",
-      replyToId: edited.id,
+    const { message: edited } = await bob.call(endpoints.sendMessage, {
+      params: { id: general.id },
+      body: { text: "Draft one" },
     });
-    const { message: toDeleted } = await first.client.api.sendMessage(general.id, {
-      text: "Re oops",
-      replyToId: deleted.id,
+    const { message: deleted } = await bob.call(endpoints.sendMessage, {
+      params: { id: general.id },
+      body: { text: "Oops" },
+    });
+    const { message: toEdited } = await first.client.api.call(endpoints.sendMessage, {
+      params: { id: general.id },
+      body: {
+        text: "Re draft",
+        replyToId: edited.id,
+      },
+    });
+    const { message: toDeleted } = await first.client.api.call(endpoints.sendMessage, {
+      params: { id: general.id },
+      body: {
+        text: "Re oops",
+        replyToId: deleted.id,
+      },
     });
     await until(first.client, () => !!held(first.client, general.id, toDeleted.id), "replies");
     const seqBefore = first.client.state.lastSeq;
     const { messages, messageSeqs, timelines } = first.client.state;
     first.client.destroy();
 
-    await bob.editMessage(edited.id, "Draft two", edited.text);
-    await bob.deleteMessage(deleted.id);
+    await bob.call(endpoints.editMessage, {
+      params: { id: edited.id },
+      body: { text: "Draft two", expectedText: edited.text },
+    });
+    await bob.call(endpoints.deleteMessage, { params: { id: deleted.id } });
 
     // Back with what it held, resuming from where it left off.
     const again = new WorkspaceClient(base, aliceToken);

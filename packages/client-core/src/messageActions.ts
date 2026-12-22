@@ -56,6 +56,10 @@ export class MessageActions {
     return this.state.messages[message.id] ?? message;
   }
 
+  /**
+   * Adds this account's reaction, or takes it back, shown at once (see
+   * `OptimisticWrites`). Resolves with the server's refusal, or null.
+   */
   toggleReaction(message: Message, emoji: string): Promise<ApiError | null> {
     const selfId = this.state.self?.id;
     if (!selfId) return Promise.resolve(notConnected());
@@ -69,13 +73,18 @@ export class MessageActions {
         show: (on) => this.showOnMessage(message.id, (m) => withReaction(m, emoji, selfId, on)),
         send: async (on) => {
           await (on
-            ? this.api.addReaction(message.id, emoji)
-            : this.api.removeReaction(message.id, emoji));
+            ? this.api.call(endpoints.addReaction, { params: { id: message.id, emoji } })
+            : this.api.call(endpoints.removeReaction, { params: { id: message.id, emoji } }));
         },
       },
     );
   }
 
+  /**
+   * Votes in a poll, replacing this account's choices; none takes the vote
+   * back. Shown at once; the latest choice is the one that stands. Resolves
+   * with the server's refusal, such as for a poll closed meanwhile, or null.
+   */
   vote(message: Message, choices: number[]): Promise<ApiError | null> {
     const messageId = message.id;
     const key = { kind: "poll", messageId } as const;
@@ -96,7 +105,10 @@ export class MessageActions {
           return { pollPicks: { ...s.pollPicks, [messageId]: pollChoicesOfKey(chosen) } };
         }),
       send: async (chosen) => {
-        const answer = await this.api.votePoll(messageId, pollChoicesOfKey(chosen));
+        const answer = await this.api.call(endpoints.votePoll, {
+          params: { id: messageId },
+          body: { choices: pollChoicesOfKey(chosen) },
+        });
         if (anonymous)
           this.store.setState((s) => {
             const pollChoices = { ...s.pollChoices };
@@ -109,9 +121,12 @@ export class MessageActions {
     });
   }
 
+  /** Its author closes a poll for good. Resolves with the server's refusal, or null. */
   closePoll(message: Message): Promise<ApiError | null> {
     return doneOf(async () => {
-      const { message: closed } = await this.api.closePoll(message.id);
+      const { message: closed } = await this.api.call(endpoints.closePoll, {
+        params: { id: message.id },
+      });
       const closedAt = closed.poll?.closedAt ?? null;
       // Only that it closed: the counts are whatever was last heard.
       this.showOnMessage(message.id, (m) =>
@@ -146,6 +161,7 @@ export class MessageActions {
     patch.pollPicks = rest;
   }
 
+  /** Pins a message or takes its pin off, shown at once; the channel-wide event confirms it. */
   togglePin(message: Message): Promise<ApiError | null> {
     return this.writes.write({ kind: "pin", messageId: message.id }, !message.pinned, {
       read: () => this.heldOr(message).pinned,
@@ -159,6 +175,12 @@ export class MessageActions {
     });
   }
 
+  /**
+   * Saves a message for later or lets it go, shown at once; this account's
+   * devices get the echo. Pass `save` to repeat an earlier intent, so trying a
+   * refused save again saves even if the state has changed elsewhere since,
+   * rather than flipping.
+   */
   toggleSaved(messageId: ID, save = !this.state.saved[messageId]): Promise<ApiError | null> {
     return this.writes.write({ kind: "save", messageId }, save, {
       read: () => !!this.state.saved[messageId],
@@ -174,16 +196,24 @@ export class MessageActions {
     });
   }
 
+  /**
+   * Sets a reminder about a message, or moves the one there, once the server
+   * has it. Resolves with its refusal, such as for a time already past, or null.
+   */
   setReminder(messageId: ID, at: number): Promise<ApiError | null> {
     return doneOf(async () => {
-      const { reminder } = await this.api.setReminder(messageId, at);
+      const { reminder } = await this.api.call(endpoints.setReminder, {
+        params: { id: messageId },
+        body: { at },
+      });
       this.store.setState((s) => ({ reminders: { ...s.reminders, [messageId]: reminder } }));
     });
   }
 
+  /** Removes a reminder, done or cancelled. One already gone counts as removed. */
   async cancelReminder(messageId: ID): Promise<ApiError | null> {
     try {
-      await this.api.cancelReminder(messageId);
+      await this.api.call(endpoints.cancelReminder, { params: { id: messageId } });
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 404)) return failureOf(error);
     }
@@ -195,6 +225,11 @@ export class MessageActions {
     return null;
   }
 
+  /**
+   * Takes a preview off one of this account's messages. It goes from view at
+   * once; the server's `message.updated` says the same, and a refusal puts it
+   * back and resolves with why.
+   */
   removeLinkPreview(message: Message, previewId: ID): Promise<ApiError | null> {
     const has = (m: Message) => m.previews.some((p) => p.id === previewId);
     return this.writes.write({ kind: "linkPreview", previewId }, false, {
@@ -207,7 +242,7 @@ export class MessageActions {
             : { ...m, previews: m.previews.filter((p) => p.id !== previewId) };
         }),
       send: async () => {
-        await this.api.removeLinkPreview(previewId);
+        await this.api.call(endpoints.removeLinkPreview, { params: { id: previewId } });
       },
     });
   }

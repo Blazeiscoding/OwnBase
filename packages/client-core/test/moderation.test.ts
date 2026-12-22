@@ -53,7 +53,7 @@ describe("slowmode", () => {
     await expect.poll(() => member.state.channels[generalId]?.slowmodeSeconds).toBe(30);
     expect(slowmodeUntil(member.state, generalId)).toBe(0);
     // As the open conversation's composer sees it.
-    await member.loadTimeline(generalId);
+    await member.history.loadTimeline(generalId);
 
     const before = Date.now();
     member.send(generalId, "first");
@@ -68,7 +68,7 @@ describe("slowmode", () => {
     expect(slowmodeUntil(member.state, generalId, root.id)).toBe(0);
     expect(slowmodeUntil(member.state, generalId, root.id, true)).toBe(until);
 
-    await owner.loadTimeline(generalId);
+    await owner.history.loadTimeline(generalId);
     owner.send(generalId, "from the owner");
     await expect.poll(() => owner.state.pending.length).toBe(0);
     expect(slowmodeUntil(owner.state, generalId)).toBe(0);
@@ -99,17 +99,17 @@ describe("a time out", () => {
         failureReason:
           "You're timed out, so you can't send messages until it ends. You can still read.",
       });
-    const said = await owner.loadTimeline(generalId).then(() => {
+    const said = await owner.history.loadTimeline(generalId).then(() => {
       owner.send(generalId, "Welcome");
       return expect.poll(() => owner.state.pending.length).toBe(0);
     });
     void said;
-    await member.loadTimeline(generalId);
+    await member.history.loadTimeline(generalId);
     await expect
       .poll(() => Object.values(member.state.messages).find((m) => m.text === "Welcome"))
       .toBeDefined();
     const message = Object.values(member.state.messages).find((m) => m.text === "Welcome")!;
-    expect((await member.toggleReaction(message, "👍"))?.code).toBe("timed_out");
+    expect((await member.messages.toggleReaction(message, "👍"))?.code).toBe("timed_out");
 
     expect(await owner.admin.timeOut(memberId, 0)).toBeNull();
     await expect.poll(() => member.state.timeout).toBeNull();

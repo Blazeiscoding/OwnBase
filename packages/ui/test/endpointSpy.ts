@@ -1,1 +1,1 @@
-export { spyOnEndpoint } from "../../client-core/test/endpointSpy.js";
+export { pastSpies, spyOnEndpoint } from "../../client-core/test/endpointSpy.js";
