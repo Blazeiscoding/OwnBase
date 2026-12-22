@@ -65,11 +65,11 @@
       "plain": "The heart of the app engine, which keeps you connected to one workspace, holds the app's copy of it and sends your messages.",
       "summary": "Coordinates one live workspace connection, applies what the server says to the local state the UI renders, and hands each kind of work to a part it owns.",
       "details": [
-        "Since G12 the client keeps the socket, the ready snapshot, the event and ephemeral reducers, typing, drafts and profile changes itself, and owns ten parts it hands the rest to: workspaceState.ts (the store's shape), commands.ts, modals.ts, calls.ts, workspaceSettings.ts, preferences.ts, messageActions.ts, readMarks.ts, sender.ts and historyLoader.ts. Each part gets the api, the store and what else it needs passed in; none is public. The UI still calls only WorkspaceClient, whose methods for those parts are one-line calls into them, so its public face did not change.",
+        "Since G12 the client keeps the socket, the ready snapshot, typing, drafts and profile changes itself, and owns ten parts it hands the rest to: workspaceState.ts (the store's shape), commands.ts, modals.ts, calls.ts, workspaceSettings.ts, preferences.ts, messageActions.ts, readMarks.ts, sender.ts and historyLoader.ts. Each part gets the api, the store and what else it needs passed in; none is public. The UI still calls only WorkspaceClient, whose methods for those parts are one-line calls into them, so its public face did not change.",
         "A huddle goes on through a dropped socket: holdHuddle keeps the session (its media does not pass through the socket) and only a refusal that will not stop ends it. On the next ready snapshot resumeHuddle asks to go on with huddle.join: if the snapshot still lists this device in the room, every peer connection stays; if not, it closes its peers and dials again once let in. A refused rejoin, or huddle.moved from the server, ends the call and sets huddleEnded with the reason, which useHuddleEndedNotice shows once.",
         "WorkspaceClient combines Api, FileCache and a Zustand store. The store holds authenticated identity, users, channels, memberships, read cursors, loaded history, drafts, pending sends, app replies, forms and huddle state.",
         "The WebSocket hello includes the session token, protocol version and last observed event sequence. Ready snapshots and replay events rebuild the replica; reconnect delay grows up to 30 seconds, and each wait is a random part of it so clients do not all return at once. Authentication, forced-password and protocol refusals stop ordinary reconnect loops.",
-        "Server messages are handled by exhaustive switches. An error while applying an event is a fault in this client: it is reported, and the connection starts over from a whole snapshot rather than asking for what it missed, which would replay the same event and fail again in a loop (U3).",
+        "Events from the server go through one table per kind, durable and ephemeral, merged in the constructor from each part's own handlers (eventHandlers.ts, messageEvents.ts, directoryEvents.ts and the ephemeral maps of calls.ts, workspaceSettings.ts, preferences.ts, readMarks.ts, messageActions.ts, commands.ts and modals.ts), as the server's event registry is split by feature. The table's type asks for every kind, so an event without a handler does not compile. ownEphemeral keeps the few that change what the client holds itself: friends, blocks, keywords, reminders, presence, typing, reactions seen and channel access. applyReady takes the snapshot's settings, preferences and calls from those parts' fromSnapshot. An error while applying an event is a fault in this client: it is reported, and the connection starts over from a whole snapshot rather than asking for what it missed, which would replay the same event and fail again in a loop (U3).",
         "onIncomingMessage, onMessageDeleted and onReminderDue run through tellApp, which reports a hook's failure to the console and lets the event apply. Before, a hook that threw (Android's Chrome throws from a page's new Notification) stopped the event and was taken for a bad message from the server, which closed the socket, so every message that should have notified cost a reconnect.",
         "History requests carry identity and snapshot watermarks so late HTTP pages can be reconciled with socket events. Identical loads share work; superseded, revoked or evicted history requests are aborted. A timeline holds at most 300 messages and inactive history is bounded by a 20-entry cache limit. loadTimeline({ unreadAfter }) asks GET /messages/since/:seq, in the same request ticket, when the whole newest page is unread and older ones exist, and keeps the newest page from a server without it (X3).",
         "send creates a random request nonce and an optimistic PendingMessage, uploads files, posts the message and reconciles the response or socket echo by nonce. The outbox accepts up to 50 waiting sends per account. A known server refusal waits for deliberate Retry; an uncertain outcome can retry the same nonce.",
@@ -162,6 +162,39 @@
       "concepts": ["workspace settings", "custom emoji", "user groups", "G12"]
     },
     {
+      "path": "packages/client-core/src/eventHandlers.ts",
+      "plain": "Describes how the app engine hands each kind of news from the server to the part that deals with it.",
+      "summary": "The client's event tables: a handler per durable and per ephemeral event kind, each table checked to cover every kind, and the lookup of the one for an event.",
+      "details": [
+        "An ephemeral handler gets the event and the state as it was, and may return a patch, which the client applies for it; one that must do something after the state changes sets it itself.",
+        "A durable handler gets the event, the state, the patch it adds to and the event's seq, plus a DurableStep: whether the event is already in the snapshot this connection began with, changed(channelId) to mark a conversation's content changed, and heard(tell) to run something once the patch is applied. The state, patch and seq are passed on their own rather than in DurableStep, which keeps the handlers small in the entry bundle.",
+        "AllDurableHandlers and AllEphemeralHandlers ask for every kind in the protocol, so a new event without a handler does not compile.",
+        "handlerTable turns the merged handlers into a Map, and handlerFor looks an event's kind up there, so a kind named like something every object has, such as toString, is unknown and throws like any other."
+      ],
+      "concepts": ["event handlers", "code health"]
+    },
+    {
+      "path": "packages/client-core/src/messageEvents.ts",
+      "plain": "Handles news about messages: new ones, edits, deletions, reactions, pins and history taken away.",
+      "summary": "Durable handlers for message.created, message.updated, message.deleted, history.removed, reactions and pins, besides what the message cache applies to every message event.",
+      "details": [
+        "message.created runs the client's arrived step (badges, Activity, mentions) and tells the app of a message from someone else, live only when it came after this connection began.",
+        "message.updated marks the conversation's content changed unless only previews or votes changed (E2, E6), and settles a vote made here once the server's choices match.",
+        "history.removed drops the files, follows, saves, reminders and loaded threads that went with it; message.deleted drops its files and poll choices and tells the app. Reactions and pins of this account's tell OptimisticWrites what the server now has, once the patch is applied."
+      ],
+      "concepts": ["event handlers", "messages", "optimistic writes", "code health"]
+    },
+    {
+      "path": "packages/client-core/src/directoryEvents.ts",
+      "plain": "Handles news about channels, who is in them, and people.",
+      "summary": "Durable handlers for channel.created, channel.updated, member.joined, member.left, user.joined and user.updated, skipped for events the connection's snapshot already holds.",
+      "details": [
+        "Joining a channel starts with its replies read up to then, as the server counts them (joined); leaving drops the read cursor, notification choices and any choice still being saved for it.",
+        "memberChanges records the seq of each join or leave so views that list a channel's members ask again (UX-23); a user.updated for this account replaces self and tells OptimisticWrites the server's do-not-disturb."
+      ],
+      "concepts": ["event handlers", "channels", "members", "code health"]
+    },
+    {
       "path": "packages/client-core/src/preferences.ts",
       "plain": "Saves this account's own choices: its sidebar sections and what notifies it.",
       "summary": "Preferences holds sidebar sections, per-conversation notification choices, snoozing and the notify default.",
@@ -190,7 +223,7 @@
       "details": [
         "markRead raises the cursor at once and sends the largest pending cursor per conversation, retrying every five seconds and on reconnect. A conversation marked unread is held so looking at it does not read it again; leaving it lifts the hold.",
         "A thread's cursor lives in its follow record, so follow, mute, mark unread and read share one write per thread, sent in the order chosen (Q09). A failed mark unread rolls back only while it is still the latest for its conversation (Q10).",
-        "channelRead and channelUnread are what the client's channel.read and channel.unread cases run; readyCursor keeps a read still on its way over an older snapshot."
+        "ephemeral holds its handlers for channel.read, channel.unread, thread.follow and channel.removals.read; readyCursor keeps a read still on its way over an older snapshot."
       ],
       "concepts": ["read cursors", "thread follows", "Q09", "Q10", "G12"]
     },

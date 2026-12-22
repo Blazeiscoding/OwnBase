@@ -6,11 +6,13 @@ import type {
   UpdateUserGroupBody,
   UserGroup,
   WorkspacePermissions,
+  ReadySnapshot,
 } from "@ownbase/protocol";
 import type { StoreApi } from "zustand/vanilla";
 import { answerOf, doneOf } from "./answers.js";
 import type { Api, ApiError } from "./api.js";
 import type { WorkspaceState } from "./workspaceState.js";
+import type { EphemeralHandlers } from "./eventHandlers.js";
 
 /**
  * What the workspace keeps for everyone in it: its name, who may join, link
@@ -23,6 +25,51 @@ export class WorkspaceSettings {
     private readonly store: StoreApi<WorkspaceState>,
     private readonly isStopped: () => boolean,
   ) {}
+
+  /** The workspace's settings as a connection's snapshot gives them. */
+  fromSnapshot(snap: ReadySnapshot): Partial<WorkspaceState> {
+    return {
+      workspaceName: snap.workspaceName,
+      accessPolicy: snap.accessPolicy,
+      linkPreviews: snap.linkPreviews,
+      ai: snap.ai,
+      iconVersion: snap.iconVersion,
+      customEmoji: Object.fromEntries(snap.customEmoji.map((emoji) => [emoji.name, emoji])),
+      emojiAddingAdminsOnly: snap.emojiAddingAdminsOnly,
+      workspacePermissions: snap.workspacePermissions,
+      userGroups: Object.fromEntries(snap.userGroups.map((group) => [group.id, group])),
+    };
+  }
+
+  /** What the server tells everyone when the workspace's settings change. */
+  readonly ephemeral: EphemeralHandlers<
+    | "workspace.renamed"
+    | "workspace.accessPolicy"
+    | "workspace.linkPreviews"
+    | "workspace.ai"
+    | "workspace.icon"
+    | "emoji.added"
+    | "emoji.removed"
+    | "workspace.emojiAdding"
+    | "workspace.permissions"
+    | "userGroup.saved"
+    | "userGroup.deleted"
+  > = {
+    "workspace.renamed": (event) => ({
+      workspaceName: event.workspaceName,
+      workspaceRenamedBy: event.by,
+    }),
+    "workspace.accessPolicy": (event) => ({ accessPolicy: event.accessPolicy }),
+    "workspace.linkPreviews": (event) => ({ linkPreviews: event.enabled }),
+    "workspace.ai": (event) => ({ ai: event.ai }),
+    "workspace.icon": (event) => ({ iconVersion: event.iconVersion }),
+    "emoji.added": (event) => this.keepEmoji(event.emoji),
+    "emoji.removed": (event) => this.forgetEmoji(event.id, event.name),
+    "workspace.emojiAdding": (event) => ({ emojiAddingAdminsOnly: event.adminsOnly }),
+    "workspace.permissions": (event) => ({ workspacePermissions: event.permissions }),
+    "userGroup.saved": (event) => this.keepGroup(event.group),
+    "userGroup.deleted": (event) => this.forgetGroup(event.id),
+  };
 
   private get state(): WorkspaceState {
     return this.store.getState();
