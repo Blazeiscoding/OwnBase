@@ -91,192 +91,57 @@ export function ChannelDetailsDialog(props: {
 }) {
   const client = useClient();
   const channel = useWorkspace((s) => s.channels[props.channelId]);
-  const users = useWorkspace((s) => s.users);
-  const presence = useWorkspace((s) => s.presence);
   const self = useWorkspace((s) => s.self);
-  const selfId = self?.id;
   const membership = useWorkspace((s) => props.channelId in s.memberships);
   const [tab, setTab] = useState<Tab>(props.initialTab ?? "about");
   const tabs = useTabs({ label: "Channel details", tabs: TABS, selected: tab, onSelect: setTab });
-  const [memberIds, setMemberIds] = useState<ID[]>([]);
-  const [topic, setTopic] = useState(channel?.topic ?? "");
-  const [name, setName] = useState(channel?.name ?? "");
-  const [confirmArchive, setConfirmArchive] = useState(false);
-  const [description, setDescription] = useState(channel?.description ?? "");
-  /** What the last Save did, said quietly under it until something is changed. */
-  const [aboutNote, setAboutNote] = useState<"saved" | "unchanged" | null>(null);
-  /** What is wrong with the name, said under it once the form is sent. */
-  const [nameProblem, setNameProblem] = useState<string | null>(null);
-  const nameField = useRef<HTMLInputElement>(null);
+  // Loaded as the dialog opens, for the count on the Members tab.
+  const members = useChannelMembers(props.channelId);
+  // Kept here rather than in the About tab, so an edit outlives a look at another tab.
+  const [draft, setDraft] = useState<Draft>({
+    name: channel?.name ?? "",
+    topic: channel?.topic ?? "",
+    description: channel?.description ?? "",
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [membersError, setMembersError] = useState(false);
-  const [membersLoaded, setMembersLoaded] = useState(false);
-  const [membersAttempt, setMembersAttempt] = useState(0);
-  const [removingId, setRemovingId] = useState<ID | null>(null);
-  const [membersLoading, setMembersLoading] = useState(true);
-  const [confirmLeave, setConfirmLeave] = useState(false);
-  const [managerChange, setManagerChange] = useState<{ userId: ID; manager: boolean } | null>(null);
-  const fieldId = useId();
-
-  useEffect(() => {
-    let active = true;
-    setMembersLoading(true);
-    void client.channelMembers(props.channelId).then((ids) => {
-      if (!active) return;
-      setMembersLoading(false);
-      if (ids instanceof ApiError) {
-        setMembersError(true);
-        return;
-      }
-      setMemberIds(ids);
-      setMembersLoaded(true);
-      setMembersError(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [client, props.channelId, membersAttempt]);
 
   if (!channel) return null;
   const room = isRoom(channel.type);
-  const permissions = channelPermissions(self ?? undefined, channel, !!membership);
   const changed =
-    name.trim() !== channel.name || topic !== channel.topic || description !== channel.description;
+    draft.name.trim() !== channel.name ||
+    draft.topic !== channel.topic ||
+    draft.description !== channel.description;
 
-  // Save always answers: sent with no name, it says so under the name; sent
-  // unchanged, it says there is nothing to save rather than writing the same
-  // details to everyone in the channel again.
-  async function saveAbout(e: React.SubmitEvent) {
-    e.preventDefault();
-    if (!permissions.manage || busy) return;
-    setError(null);
-    setAboutNote(null);
-    if (!name.trim()) {
-      setNameProblem("Give the channel a name.");
-      nameField.current?.focus();
-      return;
-    }
-    setNameProblem(null);
-    if (!changed) {
-      setAboutNote("unchanged");
-      return;
-    }
-    setBusy(true);
-    const refused = await client.updateChannel(props.channelId, {
-      name: name.trim(),
-      topic,
-      description,
-    });
-    setBusy(false);
-    if (!refused) setAboutNote("saved");
-    // A name in use belongs to the name; anything else to the whole form.
-    else if (refused.code === "name_taken") {
-      setNameProblem(channelError(refused, ""));
-      nameField.current?.focus();
-    } else setError(channelError(refused, "Could not save channel details."));
-  }
-
-  async function addMember(userId: ID): Promise<boolean> {
-    if (!permissions.invite || busy) return false;
-    setBusy(true);
-    setError(null);
-    const refused = await client.addToChannel(props.channelId, userId);
-    setBusy(false);
-    if (refused) {
-      const name = users[userId]?.displayName;
-      setError(
-        channelError(refused, name ? `Could not add ${name}.` : "Could not add this person."),
+  const shared: TabContext = {
+    channelId: props.channelId,
+    channel,
+    room,
+    membership,
+    permissions: channelPermissions(self ?? undefined, channel, !!membership),
+    busy,
+    setError,
+    async send(request, fallback) {
+      setBusy(true);
+      setError(null);
+      const refused = await request();
+      setBusy(false);
+      if (refused && fallback !== null) setError(channelError(refused, fallback));
+      return refused;
+    },
+    async leave() {
+      if (busy) return;
+      const refused = await shared.send(
+        () => client.leaveChannel(props.channelId),
+        room ? "Could not leave channel." : "Could not leave conversation.",
       );
-      return false;
-    }
-    setMemberIds((prev) => [...new Set([...prev, userId])]);
-    return true;
-  }
-
-  async function setArchived(archived: boolean) {
-    if (!permissions.manage || busy) return;
-    setBusy(true);
-    setError(null);
-    const refused = await client.updateChannel(props.channelId, { archived });
-    setBusy(false);
-    if (!refused) setConfirmArchive(false);
-    else
-      setError(
-        channelError(
-          refused,
-          archived ? "Could not archive the channel." : "Could not reopen the channel.",
-        ),
-      );
-  }
-
-  /**
-   * Makes it an announcement channel, or opens it to everyone again (K23),
-   * and chooses the groups that also post in it (K33).
-   */
-  async function setWhoCanPost(change: { whoCanPost: "everyone" | "managers"; postGroups?: ID[] }) {
-    if (!permissions.manage || busy) return;
-    setBusy(true);
-    setError(null);
-    const refused = await client.updateChannel(props.channelId, change);
-    setBusy(false);
-    if (refused) setError(channelError(refused, "Could not change who can post."));
-  }
-
-  /** Slows the channel to one message per person every so often, or stops (K24). */
-  async function setSlowmode(slowmodeSeconds: (typeof SLOWMODE_CHOICES)[number]) {
-    if (!permissions.manage || busy) return;
-    setBusy(true);
-    setError(null);
-    const refused = await client.updateChannel(props.channelId, { slowmodeSeconds });
-    setBusy(false);
-    if (refused) setError(channelError(refused, "Could not change slowmode."));
-  }
-
-  async function removeMember(userId: ID) {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    const refused = await client.removeFromChannel(props.channelId, userId);
-    setBusy(false);
-    if (refused) {
-      setError(channelError(refused, "Could not remove this person."));
-      return;
-    }
-    setMemberIds((ids) => ids.filter((id) => id !== userId));
-    setRemovingId(null);
-  }
-
-  async function changeManager(userId: ID, manager: boolean) {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    const refused = await client.setChannelManager(props.channelId, userId, manager);
-    setBusy(false);
-    if (refused) setError(channelError(refused, "Could not change channel manager."));
-    else setManagerChange(null);
-  }
-
-  async function leave() {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    const refused = await client.leaveChannel(props.channelId);
-    setBusy(false);
-    if (!refused) props.onLeft();
-    else
-      setError(
-        channelError(refused, room ? "Could not leave channel." : "Could not leave conversation."),
-      );
-  }
-
-  const notMembers = Object.values(users).filter(
-    (u) => !memberIds.includes(u.id) && !u.deactivated && !u.isBot && !u.remote,
-  );
+      if (!refused) props.onLeft();
+    },
+  };
 
   return (
     <Dialog title={room ? `#${channel.name}` : "Conversation"} onClose={props.onClose} width={480}>
-      <UnsavedGuard dirty={changed && permissions.manage && !busy} what="channel changes" />
+      <UnsavedGuard dirty={changed && shared.permissions.manage && !busy} what="channel changes" />
       {error && (
         <p role="alert" className="mb-3 text-sm text-alert">
           {error}
@@ -292,8 +157,8 @@ export function ChannelDetailsDialog(props: {
             }`}
           >
             {t === "members"
-              ? membersLoaded
-                ? `Members (${memberIds.length})`
+              ? members.loaded
+                ? `Members (${members.ids.length})`
                 : "Members"
               : t === "notifications"
                 ? "Notifications"
@@ -308,383 +173,591 @@ export function ChannelDetailsDialog(props: {
           <NotificationSettings channelId={props.channelId} />
         ) : tab === "about" ? (
           room ? (
-            <form onSubmit={(e) => void saveAbout(e)} noValidate className="space-y-3">
-              {permissions.manage ? (
-                <>
-                  <TextField
-                    ref={nameField}
-                    label="Channel name"
-                    error={nameProblem}
-                    value={name}
-                    required
-                    maxLength={CHANNEL_NAME_MAX}
-                    readOnly={busy}
-                    onChange={(e) => {
-                      setName(e.target.value);
-                      setNameProblem(null);
-                      setAboutNote(null);
-                    }}
-                  />
-                  <AboutFields
-                    fieldId={fieldId}
-                    busy={busy}
-                    topic={topic}
-                    description={description}
-                    onTopic={(value) => {
-                      setTopic(value);
-                      setAboutNote(null);
-                    }}
-                    onDescription={(value) => {
-                      setDescription(value);
-                      setAboutNote(null);
-                    }}
-                  />
-                </>
-              ) : (
-                // Words to read rather than fields that look editable but are not.
-                <>
-                  <dl className="space-y-3 text-sm">
-                    <AboutLine term="Channel name">
-                      <bdi>#{channel.name}</bdi>
-                    </AboutLine>
-                    <AboutLine term="Topic">{channel.topic || null}</AboutLine>
-                    <AboutLine term="Description">{channel.description || null}</AboutLine>
-                    {channel.whoCanPost === "managers" && (
-                      <AboutLine term="Who can post">
-                        <PostersInWords channel={channel} />. Everyone can reply in threads.
-                      </AboutLine>
-                    )}
-                    {!!channel.slowmodeSeconds && (
-                      <AboutLine term="Slowmode">
-                        One message every {slowmodeEvery(channel.slowmodeSeconds)}.
-                      </AboutLine>
-                    )}
-                  </dl>
-                  <p className="text-[13px] text-ink-faint">
-                    Only the person who made this channel, its managers and workspace admins can
-                    change these details.
-                  </p>
-                </>
-              )}
-              <div className="flex flex-wrap items-center gap-3">
-                {/* Never off until something changes: sent as it is, it says so. */}
-                {permissions.manage && (
-                  <button
-                    type="submit"
-                    aria-disabled={busy || undefined}
-                    className={buttonClass("primary")}
-                  >
-                    {busy ? "Saving…" : "Save changes"}
-                  </button>
-                )}
-                {membership && channel.name !== "general" && !confirmLeave && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    // A public channel can be joined again; a private one only
-                    // by invitation, so leaving it asks first.
-                    onClick={() =>
-                      channel.type === "private" ? setConfirmLeave(true) : void leave()
-                    }
-                    // As tall as Save changes beside it; red only when pointed at.
-                    className="btn-shape inline-flex h-9 items-center justify-center border border-edge px-3.5 text-sm font-medium text-ink-dim hover:border-alert hover:text-alert disabled:opacity-40"
-                  >
-                    Leave channel
-                  </button>
-                )}
-              </div>
-              <p role="status" className="text-[13px] text-ink-dim empty:hidden">
-                {aboutNote === "saved"
-                  ? "Saved."
-                  : aboutNote === "unchanged"
-                    ? "Nothing to save. The name, topic and description have not changed."
-                    : ""}
-              </p>
-              {confirmLeave && channel.type === "private" && (
-                <div className="rounded-lg border border-edge p-3 text-sm">
-                  <p className="mb-2">
-                    Leave #{channel.name}? It is private, so you will not see its messages or join
-                    its call until someone in it invites you back.
-                  </p>
-                  <ConfirmPair
-                    label="Confirm leave"
-                    busy={busy}
-                    onConfirm={() => void leave()}
-                    onCancel={() => setConfirmLeave(false)}
-                  />
-                </div>
-              )}
-              {permissions.manage && !channel.archived && (
-                <WhoCanPost
-                  channel={channel}
-                  busy={busy}
-                  onChange={(change) => void setWhoCanPost(change)}
-                />
-              )}
-              {permissions.manage && !channel.archived && (
-                <Slowmode
-                  seconds={channel.slowmodeSeconds ?? 0}
-                  busy={busy}
-                  onChange={(seconds) => void setSlowmode(seconds)}
-                />
-              )}
-              {channel.type !== "dm" && channel.type !== "group_dm" && (
-                <ChannelSharing channel={channel} />
-              )}
-              {/* Only for someone who can archive, or once it is archived: an
-                explanation with nothing to press under it reads as broken. */}
-              {(permissions.manage || channel.archived) && (
-                <div className="rounded-lg border border-edge p-3 text-sm">
-                  <p className="mb-2 text-ink-dim">
-                    {channel.archived
-                      ? "This channel is archived. You can still read it, but no one can post or reply until someone reopens it."
-                      : "Archiving stops new messages and keeps the history and drafts. Scheduled messages wait until someone reopens the channel."}
-                  </p>
-                  {permissions.manage &&
-                    (channel.archived ? (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        className={buttonClass("primary")}
-                        onClick={() => void setArchived(false)}
-                      >
-                        Reopen channel
-                      </button>
-                    ) : confirmArchive ? (
-                      <div>
-                        <p className="mb-2">Archive #{channel.name} for everyone?</p>
-                        <ConfirmPair
-                          label="Confirm archive"
-                          busy={busy}
-                          onConfirm={() => void setArchived(true)}
-                          onCancel={() => setConfirmArchive(false)}
-                        />
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        className="text-alert underline"
-                        onClick={() => setConfirmArchive(true)}
-                      >
-                        Archive channel
-                      </button>
-                    ))}
-                </div>
-              )}
-            </form>
+            <AboutTab
+              {...shared}
+              draft={draft}
+              changed={changed}
+              onDraft={(change) => setDraft((now) => ({ ...now, ...change }))}
+            />
           ) : (
             <p className="py-4 text-center text-sm text-ink-faint">
               Direct conversations have no topic to set.
             </p>
           )
         ) : tab === "members" ? (
-          <div>
-            {!room && membership && (
-              <div className="mb-3 text-sm">
-                <p className="mb-2 text-ink-dim">
-                  Changing who is in it starts a conversation with the people you choose. The
-                  messages so far stay here.
-                </p>
-                <button
-                  disabled={busy || membersLoading || membersError}
-                  className={buttonClass("primary")}
-                  onClick={() => props.onChangeParticipants(memberIds)}
-                >
-                  Change participants
-                </button>
-              </div>
-            )}
-            {channel.type === "group_dm" && membership && (
-              <div className="mb-3 text-sm">
-                {confirmLeave ? (
-                  <>
-                    <p className="mb-2 text-ink-dim">
-                      Leave this group conversation? You will no longer see its messages or join its
-                      call. The others still can. Starting a new conversation with the same people
-                      will not bring these messages back.
-                    </p>
-                    <ConfirmPair
-                      label="Confirm leave"
-                      busy={busy}
-                      onConfirm={() => void leave()}
-                      onCancel={() => setConfirmLeave(false)}
-                    />
-                  </>
-                ) : (
-                  <button
-                    className="text-alert underline"
-                    disabled={busy}
-                    onClick={() => setConfirmLeave(true)}
-                  >
-                    Leave group conversation
-                  </button>
-                )}
-              </div>
-            )}
-            <div className="mb-2 flex justify-end">
-              <button
-                disabled={membersLoading || busy}
-                onClick={() => setMembersAttempt((n) => n + 1)}
-                className="flex items-center gap-1.5 rounded-md px-2 py-1 text-[12px] text-ink-faint transition-colors hover:bg-ink/[0.05] hover:text-ink disabled:opacity-40"
-              >
-                <Icon name="refresh" size={12} />
-                Refresh members
-              </button>
-            </div>
-            <ListStatus
-              loading={membersLoading}
-              placeholder={!membersLoaded}
-              loadingLabel="Loading members…"
-              error={
-                membersError ? "Could not load members. Check your connection and try again." : null
-              }
-              onRetry={() => setMembersAttempt((n) => n + 1)}
-              empty={
-                membersLoaded && !membersError && memberIds.length === 0
-                  ? "No members showed up. Press Refresh members to check again."
-                  : null
-              }
-            />
-            <ul
-              aria-label="Channel members"
-              aria-busy={membersLoading}
-              className="mb-4 max-h-[260px] space-y-0.5 overflow-y-auto"
-            >
-              {memberIds.map((id) => {
-                const u = users[id];
-                const manager = channel.managerIds?.includes(id) ?? false;
-                const canManage =
-                  channel.managerIds !== undefined &&
-                  canSetChannelManager(self ?? undefined, u, channel, !!membership, !manager);
-                const canRemove = canRemoveChannelMember(
-                  self ?? undefined,
-                  u,
-                  channel,
-                  !!membership,
-                );
-                // What can be done to someone is in one menu at the end of their row,
-                // as in People, rather than two links under every name.
-                const actions: MenuItem[] = [
-                  ...(canManage
-                    ? [
-                        {
-                          id: "manager",
-                          label: manager ? "Remove manager role" : "Make channel manager",
-                          icon: "user" as const,
-                          onSelect: () => {
-                            setRemovingId(null);
-                            setManagerChange({ userId: id, manager: !manager });
-                          },
-                        },
-                      ]
-                    : []),
-                  ...(canRemove
-                    ? [
-                        {
-                          id: "remove",
-                          label: `Remove from ${room ? `#${channel.name}` : "this conversation"}`,
-                          icon: "trash" as const,
-                          destructive: true,
-                          section: canManage ? (true as const) : undefined,
-                          onSelect: () => {
-                            setManagerChange(null);
-                            setRemovingId(id);
-                          },
-                        },
-                      ]
-                    : []),
-                ];
-                return (
-                  <li key={id}>
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => props.onOpenProfile(id)}
-                        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-ink/[0.05]"
-                      >
-                        <Avatar user={u} size={28} />
-                        <span className="min-w-0 flex-1 truncate text-sm">
-                          {u?.displayName ?? "unknown"}
-                          {id === selfId && <span className="text-ink-faint"> (you)</span>}
-                          {id === channel.creatorId && (
-                            <span className="ml-2 text-xs text-ink-faint">Creator</span>
-                          )}
-                          {manager && (
-                            <span className="ml-2 text-xs text-copper">Channel manager</span>
-                          )}
-                        </span>
-                        {u?.statusEmoji && <span>{u.statusEmoji}</span>}
-                        <span
-                          className={`size-2 rounded-full ${
-                            presence[id] === "online" ? "bg-online" : "bg-edge"
-                          }`}
-                        />
-                      </button>
-                      {actions.length > 0 ? (
-                        <Menu
-                          label={`Actions for ${u?.displayName ?? "unknown"}`}
-                          items={actions}
-                          disabled={busy || membersLoading || membersError}
-                          width={280}
-                          triggerClassName="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-faint transition-colors hover:bg-ink/[0.06] hover:text-ink disabled:opacity-40"
-                        />
-                      ) : (
-                        <span aria-hidden="true" className="size-8 shrink-0" />
-                      )}
-                    </div>
-                    {managerChange?.userId === id && (
-                      <div className="mb-2 mt-1 rounded-lg border border-edge p-3 text-sm">
-                        <p className="mb-2">
-                          {managerChange.manager
-                            ? `Make ${u?.displayName} a manager of #${channel.name}? They can edit, rename and archive this channel and remove members. They cannot make anyone else a manager.`
-                            : `Remove ${u?.displayName}'s manager role? They stay a member of this channel.`}
-                        </p>
-                        <ConfirmPair
-                          label="Confirm role change"
-                          destructive={!managerChange.manager}
-                          busy={busy}
-                          disabled={membersLoading || membersError}
-                          onConfirm={() => void changeManager(id, managerChange.manager)}
-                          onCancel={() => setManagerChange(null)}
-                        />
-                      </div>
-                    )}
-                    {removingId === id && (
-                      <div className="mb-2 mt-1 rounded-lg border border-edge p-3 text-sm">
-                        <p className="mb-2">
-                          Remove {u?.displayName} from #{channel.name}?{" "}
-                          {channel.type === "public"
-                            ? "They can still read this public channel and join it again."
-                            : "They will not see this private channel or join its call until someone invites them back."}{" "}
-                          Their messages stay.
-                        </p>
-                        <ConfirmPair
-                          label="Confirm removal"
-                          busy={busy}
-                          disabled={membersLoading || membersError}
-                          onConfirm={() => void removeMember(id)}
-                          onCancel={() => setRemovingId(null)}
-                        />
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-            {permissions.invite && !membersLoading && !membersError && notMembers.length > 0 && (
-              <AddPeople
-                candidates={notMembers}
-                where={room ? `#${channel.name}` : "the conversation"}
-                disabled={busy}
-                // eslint-disable-next-line jsx-a11y/no-autofocus -- opened on Members, the dialog starts in the box that finds people to add
-                autoFocus={props.initialTab === "members"}
-                onAdd={addMember}
-              />
-            )}
-          </div>
+          <MembersTab
+            {...shared}
+            members={members}
+            addFocused={props.initialTab === "members"}
+            onOpenProfile={props.onOpenProfile}
+            onChangeParticipants={props.onChangeParticipants}
+          />
         ) : null}
       </div>
     </Dialog>
+  );
+}
+
+interface Draft {
+  name: string;
+  topic: string;
+  description: string;
+}
+
+/** What both tabs need of the dialog: the channel, and changes sent one at a time. */
+interface TabContext {
+  channelId: ID;
+  channel: Channel;
+  room: boolean;
+  membership: boolean;
+  permissions: ReturnType<typeof channelPermissions>;
+  busy: boolean;
+  setError: (error: string | null) => void;
+  /**
+   * Sends a change, busy until it answers. A refusal is said above the tabs
+   * in words, from `fallback`, or left to the caller when that is null.
+   */
+  send: (
+    request: () => Promise<ApiError | null>,
+    fallback: string | null,
+  ) => Promise<ApiError | null>;
+  leave: () => Promise<void>;
+}
+
+/** Who is in a channel, loaded again on Refresh or Try again. */
+function useChannelMembers(channelId: ID) {
+  const client = useClient();
+  const [ids, setIds] = useState<ID[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    void client.channelMembers(channelId).then((ids) => {
+      if (!active) return;
+      setLoading(false);
+      if (ids instanceof ApiError) {
+        setFailed(true);
+        return;
+      }
+      setIds(ids);
+      setLoaded(true);
+      setFailed(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [client, channelId, attempt]);
+
+  return { ids, setIds, failed, loaded, loading, retry: () => setAttempt((n) => n + 1) };
+}
+
+function AboutTab(
+  props: TabContext & {
+    draft: Draft;
+    changed: boolean;
+    onDraft: (change: Partial<Draft>) => void;
+  },
+) {
+  const { channel, permissions, busy, membership, draft } = props;
+  const client = useClient();
+  const [confirmArchive, setConfirmArchive] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  /** What the last Save did, said quietly under it until something is changed. */
+  const [aboutNote, setAboutNote] = useState<"saved" | "unchanged" | null>(null);
+  /** What is wrong with the name, said under it once the form is sent. */
+  const [nameProblem, setNameProblem] = useState<string | null>(null);
+  const nameField = useRef<HTMLInputElement>(null);
+  const fieldId = useId();
+
+  // Save always answers: sent with no name, it says so under the name; sent
+  // unchanged, it says there is nothing to save rather than writing the same
+  // details to everyone in the channel again.
+  async function saveAbout(e: React.SubmitEvent) {
+    e.preventDefault();
+    if (!permissions.manage || busy) return;
+    props.setError(null);
+    setAboutNote(null);
+    if (!draft.name.trim()) {
+      setNameProblem("Give the channel a name.");
+      nameField.current?.focus();
+      return;
+    }
+    setNameProblem(null);
+    if (!props.changed) {
+      setAboutNote("unchanged");
+      return;
+    }
+    const refused = await props.send(
+      () =>
+        client.updateChannel(props.channelId, {
+          name: draft.name.trim(),
+          topic: draft.topic,
+          description: draft.description,
+        }),
+      null,
+    );
+    if (!refused) setAboutNote("saved");
+    // A name in use belongs to the name; anything else to the whole form.
+    else if (refused.code === "name_taken") {
+      setNameProblem(channelError(refused, ""));
+      nameField.current?.focus();
+    } else props.setError(channelError(refused, "Could not save channel details."));
+  }
+
+  async function setArchived(archived: boolean) {
+    if (!permissions.manage || busy) return;
+    const refused = await props.send(
+      () => client.updateChannel(props.channelId, { archived }),
+      archived ? "Could not archive the channel." : "Could not reopen the channel.",
+    );
+    if (!refused) setConfirmArchive(false);
+  }
+
+  /**
+   * Makes it an announcement channel, or opens it to everyone again (K23),
+   * and chooses the groups that also post in it (K33).
+   */
+  async function setWhoCanPost(change: { whoCanPost: "everyone" | "managers"; postGroups?: ID[] }) {
+    if (!permissions.manage || busy) return;
+    await props.send(
+      () => client.updateChannel(props.channelId, change),
+      "Could not change who can post.",
+    );
+  }
+
+  /** Slows the channel to one message per person every so often, or stops (K24). */
+  async function setSlowmode(slowmodeSeconds: (typeof SLOWMODE_CHOICES)[number]) {
+    if (!permissions.manage || busy) return;
+    await props.send(
+      () => client.updateChannel(props.channelId, { slowmodeSeconds }),
+      "Could not change slowmode.",
+    );
+  }
+
+  return (
+    <form onSubmit={(e) => void saveAbout(e)} noValidate className="space-y-3">
+      {permissions.manage ? (
+        <>
+          <TextField
+            ref={nameField}
+            label="Channel name"
+            error={nameProblem}
+            value={draft.name}
+            required
+            maxLength={CHANNEL_NAME_MAX}
+            readOnly={busy}
+            onChange={(e) => {
+              props.onDraft({ name: e.target.value });
+              setNameProblem(null);
+              setAboutNote(null);
+            }}
+          />
+          <AboutFields
+            fieldId={fieldId}
+            busy={busy}
+            topic={draft.topic}
+            description={draft.description}
+            onTopic={(value) => {
+              props.onDraft({ topic: value });
+              setAboutNote(null);
+            }}
+            onDescription={(value) => {
+              props.onDraft({ description: value });
+              setAboutNote(null);
+            }}
+          />
+        </>
+      ) : (
+        // Words to read rather than fields that look editable but are not.
+        <>
+          <dl className="space-y-3 text-sm">
+            <AboutLine term="Channel name">
+              <bdi>#{channel.name}</bdi>
+            </AboutLine>
+            <AboutLine term="Topic">{channel.topic || null}</AboutLine>
+            <AboutLine term="Description">{channel.description || null}</AboutLine>
+            {channel.whoCanPost === "managers" && (
+              <AboutLine term="Who can post">
+                <PostersInWords channel={channel} />. Everyone can reply in threads.
+              </AboutLine>
+            )}
+            {!!channel.slowmodeSeconds && (
+              <AboutLine term="Slowmode">
+                One message every {slowmodeEvery(channel.slowmodeSeconds)}.
+              </AboutLine>
+            )}
+          </dl>
+          <p className="text-[13px] text-ink-faint">
+            Only the person who made this channel, its managers and workspace admins can change
+            these details.
+          </p>
+        </>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        {/* Never off until something changes: sent as it is, it says so. */}
+        {permissions.manage && (
+          <button
+            type="submit"
+            aria-disabled={busy || undefined}
+            className={buttonClass("primary")}
+          >
+            {busy ? "Saving…" : "Save changes"}
+          </button>
+        )}
+        {membership && channel.name !== "general" && !confirmLeave && (
+          <button
+            type="button"
+            disabled={busy}
+            // A public channel can be joined again; a private one only
+            // by invitation, so leaving it asks first.
+            onClick={() =>
+              channel.type === "private" ? setConfirmLeave(true) : void props.leave()
+            }
+            // As tall as Save changes beside it; red only when pointed at.
+            className="btn-shape inline-flex h-9 items-center justify-center border border-edge px-3.5 text-sm font-medium text-ink-dim hover:border-alert hover:text-alert disabled:opacity-40"
+          >
+            Leave channel
+          </button>
+        )}
+      </div>
+      <p role="status" className="text-[13px] text-ink-dim empty:hidden">
+        {aboutNote === "saved"
+          ? "Saved."
+          : aboutNote === "unchanged"
+            ? "Nothing to save. The name, topic and description have not changed."
+            : ""}
+      </p>
+      {confirmLeave && channel.type === "private" && (
+        <div className="rounded-lg border border-edge p-3 text-sm">
+          <p className="mb-2">
+            Leave #{channel.name}? It is private, so you will not see its messages or join its call
+            until someone in it invites you back.
+          </p>
+          <ConfirmPair
+            label="Confirm leave"
+            busy={busy}
+            onConfirm={() => void props.leave()}
+            onCancel={() => setConfirmLeave(false)}
+          />
+        </div>
+      )}
+      {permissions.manage && !channel.archived && (
+        <WhoCanPost
+          channel={channel}
+          busy={busy}
+          onChange={(change) => void setWhoCanPost(change)}
+        />
+      )}
+      {permissions.manage && !channel.archived && (
+        <Slowmode
+          seconds={channel.slowmodeSeconds ?? 0}
+          busy={busy}
+          onChange={(seconds) => void setSlowmode(seconds)}
+        />
+      )}
+      {channel.type !== "dm" && channel.type !== "group_dm" && <ChannelSharing channel={channel} />}
+      {/* Only for someone who can archive, or once it is archived: an
+        explanation with nothing to press under it reads as broken. */}
+      {(permissions.manage || channel.archived) && (
+        <div className="rounded-lg border border-edge p-3 text-sm">
+          <p className="mb-2 text-ink-dim">
+            {channel.archived
+              ? "This channel is archived. You can still read it, but no one can post or reply until someone reopens it."
+              : "Archiving stops new messages and keeps the history and drafts. Scheduled messages wait until someone reopens the channel."}
+          </p>
+          {permissions.manage &&
+            (channel.archived ? (
+              <button
+                type="button"
+                disabled={busy}
+                className={buttonClass("primary")}
+                onClick={() => void setArchived(false)}
+              >
+                Reopen channel
+              </button>
+            ) : confirmArchive ? (
+              <div>
+                <p className="mb-2">Archive #{channel.name} for everyone?</p>
+                <ConfirmPair
+                  label="Confirm archive"
+                  busy={busy}
+                  onConfirm={() => void setArchived(true)}
+                  onCancel={() => setConfirmArchive(false)}
+                />
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={busy}
+                className="text-alert underline"
+                onClick={() => setConfirmArchive(true)}
+              >
+                Archive channel
+              </button>
+            ))}
+        </div>
+      )}
+    </form>
+  );
+}
+
+function MembersTab(
+  props: TabContext & {
+    members: ReturnType<typeof useChannelMembers>;
+    /** The dialog opened on Members to add someone, so the box that finds people starts focused. */
+    addFocused: boolean;
+    onOpenProfile: (userId: ID) => void;
+    onChangeParticipants: (memberIds: ID[]) => void;
+  },
+) {
+  const { channel, room, membership, busy, members } = props;
+  const client = useClient();
+  const users = useWorkspace((s) => s.users);
+  const presence = useWorkspace((s) => s.presence);
+  const self = useWorkspace((s) => s.self);
+  const selfId = self?.id;
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [removingId, setRemovingId] = useState<ID | null>(null);
+  const [managerChange, setManagerChange] = useState<{ userId: ID; manager: boolean } | null>(null);
+  const unsure = members.loading || members.failed;
+
+  async function addMember(userId: ID): Promise<boolean> {
+    if (!props.permissions.invite || busy) return false;
+    const name = users[userId]?.displayName;
+    const refused = await props.send(
+      () => client.addToChannel(props.channelId, userId),
+      name ? `Could not add ${name}.` : "Could not add this person.",
+    );
+    if (refused) return false;
+    members.setIds((prev) => [...new Set([...prev, userId])]);
+    return true;
+  }
+
+  async function removeMember(userId: ID) {
+    if (busy) return;
+    const refused = await props.send(
+      () => client.removeFromChannel(props.channelId, userId),
+      "Could not remove this person.",
+    );
+    if (refused) return;
+    members.setIds((ids) => ids.filter((id) => id !== userId));
+    setRemovingId(null);
+  }
+
+  async function changeManager(userId: ID, manager: boolean) {
+    if (busy) return;
+    const refused = await props.send(
+      () => client.setChannelManager(props.channelId, userId, manager),
+      "Could not change channel manager.",
+    );
+    if (!refused) setManagerChange(null);
+  }
+
+  const notMembers = Object.values(users).filter(
+    (u) => !members.ids.includes(u.id) && !u.deactivated && !u.isBot && !u.remote,
+  );
+
+  return (
+    <div>
+      {!room && membership && (
+        <div className="mb-3 text-sm">
+          <p className="mb-2 text-ink-dim">
+            Changing who is in it starts a conversation with the people you choose. The messages so
+            far stay here.
+          </p>
+          <button
+            disabled={busy || unsure}
+            className={buttonClass("primary")}
+            onClick={() => props.onChangeParticipants(members.ids)}
+          >
+            Change participants
+          </button>
+        </div>
+      )}
+      {channel.type === "group_dm" && membership && (
+        <div className="mb-3 text-sm">
+          {confirmLeave ? (
+            <>
+              <p className="mb-2 text-ink-dim">
+                Leave this group conversation? You will no longer see its messages or join its call.
+                The others still can. Starting a new conversation with the same people will not
+                bring these messages back.
+              </p>
+              <ConfirmPair
+                label="Confirm leave"
+                busy={busy}
+                onConfirm={() => void props.leave()}
+                onCancel={() => setConfirmLeave(false)}
+              />
+            </>
+          ) : (
+            <button
+              className="text-alert underline"
+              disabled={busy}
+              onClick={() => setConfirmLeave(true)}
+            >
+              Leave group conversation
+            </button>
+          )}
+        </div>
+      )}
+      <div className="mb-2 flex justify-end">
+        <button
+          disabled={members.loading || busy}
+          onClick={members.retry}
+          className="flex items-center gap-1.5 rounded-md px-2 py-1 text-[12px] text-ink-faint transition-colors hover:bg-ink/[0.05] hover:text-ink disabled:opacity-40"
+        >
+          <Icon name="refresh" size={12} />
+          Refresh members
+        </button>
+      </div>
+      <ListStatus
+        loading={members.loading}
+        placeholder={!members.loaded}
+        loadingLabel="Loading members…"
+        error={
+          members.failed ? "Could not load members. Check your connection and try again." : null
+        }
+        onRetry={members.retry}
+        empty={
+          members.loaded && !members.failed && members.ids.length === 0
+            ? "No members showed up. Press Refresh members to check again."
+            : null
+        }
+      />
+      <ul
+        aria-label="Channel members"
+        aria-busy={members.loading}
+        className="mb-4 max-h-[260px] space-y-0.5 overflow-y-auto"
+      >
+        {members.ids.map((id) => {
+          const u = users[id];
+          const manager = channel.managerIds?.includes(id) ?? false;
+          const canManage =
+            channel.managerIds !== undefined &&
+            canSetChannelManager(self ?? undefined, u, channel, !!membership, !manager);
+          const canRemove = canRemoveChannelMember(self ?? undefined, u, channel, !!membership);
+          // What can be done to someone is in one menu at the end of their row,
+          // as in People, rather than two links under every name.
+          const actions: MenuItem[] = [
+            ...(canManage
+              ? [
+                  {
+                    id: "manager",
+                    label: manager ? "Remove manager role" : "Make channel manager",
+                    icon: "user" as const,
+                    onSelect: () => {
+                      setRemovingId(null);
+                      setManagerChange({ userId: id, manager: !manager });
+                    },
+                  },
+                ]
+              : []),
+            ...(canRemove
+              ? [
+                  {
+                    id: "remove",
+                    label: `Remove from ${room ? `#${channel.name}` : "this conversation"}`,
+                    icon: "trash" as const,
+                    destructive: true,
+                    section: canManage ? (true as const) : undefined,
+                    onSelect: () => {
+                      setManagerChange(null);
+                      setRemovingId(id);
+                    },
+                  },
+                ]
+              : []),
+          ];
+          return (
+            <li key={id}>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => props.onOpenProfile(id)}
+                  className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-ink/[0.05]"
+                >
+                  <Avatar user={u} size={28} />
+                  <span className="min-w-0 flex-1 truncate text-sm">
+                    {u?.displayName ?? "unknown"}
+                    {id === selfId && <span className="text-ink-faint"> (you)</span>}
+                    {id === channel.creatorId && (
+                      <span className="ml-2 text-xs text-ink-faint">Creator</span>
+                    )}
+                    {manager && <span className="ml-2 text-xs text-copper">Channel manager</span>}
+                  </span>
+                  {u?.statusEmoji && <span>{u.statusEmoji}</span>}
+                  <span
+                    className={`size-2 rounded-full ${
+                      presence[id] === "online" ? "bg-online" : "bg-edge"
+                    }`}
+                  />
+                </button>
+                {actions.length > 0 ? (
+                  <Menu
+                    label={`Actions for ${u?.displayName ?? "unknown"}`}
+                    items={actions}
+                    disabled={busy || unsure}
+                    width={280}
+                    triggerClassName="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-faint transition-colors hover:bg-ink/[0.06] hover:text-ink disabled:opacity-40"
+                  />
+                ) : (
+                  <span aria-hidden="true" className="size-8 shrink-0" />
+                )}
+              </div>
+              {managerChange?.userId === id && (
+                <div className="mb-2 mt-1 rounded-lg border border-edge p-3 text-sm">
+                  <p className="mb-2">
+                    {managerChange.manager
+                      ? `Make ${u?.displayName} a manager of #${channel.name}? They can edit, rename and archive this channel and remove members. They cannot make anyone else a manager.`
+                      : `Remove ${u?.displayName}'s manager role? They stay a member of this channel.`}
+                  </p>
+                  <ConfirmPair
+                    label="Confirm role change"
+                    destructive={!managerChange.manager}
+                    busy={busy}
+                    disabled={unsure}
+                    onConfirm={() => void changeManager(id, managerChange.manager)}
+                    onCancel={() => setManagerChange(null)}
+                  />
+                </div>
+              )}
+              {removingId === id && (
+                <div className="mb-2 mt-1 rounded-lg border border-edge p-3 text-sm">
+                  <p className="mb-2">
+                    Remove {u?.displayName} from #{channel.name}?{" "}
+                    {channel.type === "public"
+                      ? "They can still read this public channel and join it again."
+                      : "They will not see this private channel or join its call until someone invites them back."}{" "}
+                    Their messages stay.
+                  </p>
+                  <ConfirmPair
+                    label="Confirm removal"
+                    busy={busy}
+                    disabled={unsure}
+                    onConfirm={() => void removeMember(id)}
+                    onCancel={() => setRemovingId(null)}
+                  />
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {props.permissions.invite && !unsure && notMembers.length > 0 && (
+        <AddPeople
+          candidates={notMembers}
+          where={room ? `#${channel.name}` : "the conversation"}
+          disabled={busy}
+          // eslint-disable-next-line jsx-a11y/no-autofocus -- opened on Members, the dialog starts in the box that finds people to add
+          autoFocus={props.addFocused}
+          onAdd={addMember}
+        />
+      )}
+    </div>
   );
 }
 

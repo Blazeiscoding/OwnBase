@@ -14,6 +14,7 @@ import { usePanelFocus } from "../lib/usePanelFocus.js";
 import { AvatarWithPresence } from "./Avatar.js";
 import { Badge } from "./Badge.js";
 import { Icon } from "./Icon.js";
+import { PanelShell } from "./PanelShell.js";
 import { ListStatus } from "./ListStatus.js";
 import { Tooltip } from "./Tooltip.js";
 import { When } from "./When.js";
@@ -72,16 +73,12 @@ export function DirectMessagesPanel(props: {
   const arriving = !self && status !== "online";
 
   return (
-    <aside
-      ref={panel}
-      aria-label="Direct messages"
-      className="flex w-[380px] max-w-full shrink-0 flex-col border-l border-edge"
-    >
-      <header className="flex h-12 shrink-0 items-center gap-1 pl-4 pr-2 shadow-[0_1px_0_var(--color-edge)]">
-        <h2 ref={heading} tabIndex={-1} className="flex-1 text-[15px] font-semibold outline-none">
-          Direct messages
-        </h2>
-        {messaging && (
+    <PanelShell
+      label="Direct messages"
+      focus={{ panel, heading }}
+      title="Direct messages"
+      actions={
+        messaging && (
           <>
             <Tooltip label="Friends">
               <button
@@ -109,16 +106,11 @@ export function DirectMessagesPanel(props: {
               </button>
             </Tooltip>
           </>
-        )}
-        <button
-          type="button"
-          onClick={props.onClose}
-          aria-label="Close direct messages"
-          className="flex size-8 items-center justify-center rounded-lg text-ink-faint transition-colors hover:bg-ink/[0.06] hover:text-ink"
-        >
-          <Icon name="close" size={16} />
-        </button>
-      </header>
+        )
+      }
+      closeLabel="Close direct messages"
+      onClose={props.onClose}
+    >
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
         {status !== "online" && !arriving && (
           <p
@@ -235,7 +227,7 @@ export function DirectMessagesPanel(props: {
           })}
         </ul>
       </div>
-    </aside>
+    </PanelShell>
   );
 }
 

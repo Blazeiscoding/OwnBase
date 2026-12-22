@@ -18,7 +18,6 @@ import {
   type ID,
   type InAppCommandName,
   type RepeatRule,
-  type ScheduleMessageBody,
 } from "@ownbase/protocol";
 import {
   OUTBOX_LIMIT,
@@ -29,10 +28,10 @@ import {
   threadReplies,
   timelineMessages,
 } from "@ownbase/client-core";
-import { useClient, usePlatform, useWorkspace } from "../context.js";
+import { useClient, useWorkspace } from "../context.js";
 import { formatBytes, formatCount } from "../lib/format.js";
 import { useComposerPreferences } from "../lib/composerPreferences.js";
-import { formatScheduleShort, formatScheduleTime, schedulePresets } from "../lib/schedule.js";
+import { formatScheduleShort, schedulePresets } from "../lib/schedule.js";
 import { cancelReply, setReplyPing, useReplyTarget } from "../lib/replyTarget.js";
 import { Icon } from "./Icon.js";
 import { Menu } from "./Menu.js";
@@ -53,20 +52,11 @@ import { markdownLinks } from "../lib/markdownLinks.js";
 import { useToast } from "./Toast.js";
 import { preloadable } from "../lib/preloadable.js";
 import type { CommandOutcome } from "../lib/appCommands.js";
-import { ScheduledSends, type ScheduleAnswer } from "@ownbase/client-core";
-import {
-  FormattingToolbar,
-  formatLink,
-  formatQuote,
-  linkShortcut,
-  quoteShortcut,
-  type FormattingToolbarHandle,
-  formatList,
-  formatText,
-  formattingShortcut,
-  listShortcut,
-  type ListKind,
-} from "./FormattingToolbar.js";
+import { patched } from "../lib/patched.js";
+import { useDraftSync } from "../lib/useDraftSync.js";
+import { useFileDrop } from "../lib/useFileDrop.js";
+import { useScheduledSend } from "../lib/useScheduledSend.js";
+import { FormattingToolbar, useFormatting } from "./FormattingToolbar.js";
 
 // Choosing a time to send is now and then, so its picker loads on first use.
 const TimePopover = lazy(() =>
@@ -115,8 +105,13 @@ const voiceButton = preloadable(() => import("./VoiceMessage.js"));
 const LazyVoiceButton = lazy(() =>
   voiceButton.load().then((module) => ({ default: module.VoiceButton })),
 );
-// And running a command the app answers itself; fetched as the workspace opens.
-const appCommands = preloadable(() => import("../lib/appCommands.js"));
+// And running a command the app answers itself, with the check one asks for
+// before it acts; fetched as the workspace opens.
+const appCommands = preloadable(() =>
+  Promise.all([import("../lib/appCommands.js"), import("./CommandCheck.js")]).then(
+    ([commands, check]) => ({ runAppCommand: commands.runAppCommand, ...check }),
+  ),
+);
 
 interface Props {
   channelId: ID;
@@ -131,10 +126,29 @@ interface Props {
 const NOTIFY_REFUSAL =
   "Only owners and admins can notify the whole channel here. Remove @channel or @here to send this.";
 
+/**
+ * What the box holds for one conversation besides its words: the files
+ * attached, what it says about them or about a refused send, and whether it
+ * shows the preview. A new conversation replaces it in one step.
+ */
+interface Staging {
+  attached: File[];
+  attachmentNote: string | null;
+  /** Why the last send was not taken, while the draft waits in the box. */
+  sendRefusal: string | null;
+  preview: boolean;
+}
+/** A conversation's box as it starts: its files, nothing said, no preview. */
+const freshStaging = (attached: File[]): Staging => ({
+  attached,
+  attachmentNote: null,
+  sendRefusal: null,
+  preview: false,
+});
+
 /** Enter follows the device preference; @ opens mention autocomplete. */
 export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLeft }: Props) {
   const client = useClient();
-  const platform = usePlatform();
   const { enterSends } = useComposerPreferences();
   const users = useWorkspace((s) => s.users);
   const channels = useWorkspace((s) => s.channels);
@@ -166,41 +180,43 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   const replyName = replyTarget
     ? (users[replyTarget.message.userId]?.displayName ?? "unknown")
     : "";
-  const schedules = useMemo(() => new ScheduledSends(client, platform), [client, platform]);
   /** Whose request for which composer the device is asked for: it is kept per account. */
   const scheduleScope = selfId ? `${workspaceId ?? ""} ${selfId} ${draftKey}` : null;
-  const [scheduleLoadedKey, setScheduleLoadedKey] = useState<string | null>(null);
-  const [pendingSchedule, setPendingSchedule] = useState<ScheduleMessageBody | null>(null);
-  const [restoreAttempt, setRestoreAttempt] = useState(0);
-  const scheduleReady = scheduleScope !== null && scheduleLoadedKey === scheduleScope;
-  const recoveryBlocksSend = !scheduleReady || pendingSchedule !== null;
-  const savedDraft = useWorkspace((s) => s.drafts[draftKey] ?? "");
-  const [text, setText] = useState(savedDraft);
-  const [attached, setAttached] = useState<File[]>(() => stagedIn(client).get(draftKey) ?? []);
+  const draft = useDraftSync(draftKey, scheduleScope);
+  const { text } = draft;
+  const [{ attached, attachmentNote, sendRefusal, preview }, setStaging] = useState(() =>
+    freshStaging(stagedIn(client).get(draftKey) ?? []),
+  );
+  /** Changes part of what the box holds. */
+  const stage = (change: Partial<Staging> | ((now: Staging) => Partial<Staging>)) =>
+    setStaging((now) => patched(now, typeof change === "function" ? change(now) : change));
+  const setSendRefusal = (sendRefusal: string | null) => stage({ sendRefusal });
   /** What is attached now, for keeping it when the conversation changes. */
   const attachedNow = useRef(attached);
   attachedNow.current = attached;
-  const maxFileBytes = useMaxFileBytes(client, !guest);
-  const [dragging, setDragging] = useState(false);
-  const [scheduleOpen, setScheduleOpen] = useState(false);
-  const scheduleButton = useRef<HTMLButtonElement>(null);
-  const [scheduleNote, setScheduleNote] = useState<string | null>(null);
-  const [scheduleError, setScheduleError] = useState<string | null>(null);
-  const [scheduling, setScheduling] = useState(false);
-  const scheduleLock = useRef(false);
-  const scheduleContext = useRef<object>({});
-  const uploadController = useRef<AbortController | null>(null);
-  const [preview, setPreview] = useState(false);
   /** Replies only: also show this one in the channel's own timeline. */
   const [alsoToChannel, setAlsoToChannel] = useState(false);
+  const later = useScheduledSend({
+    channelId,
+    threadRootId,
+    draftKey,
+    scope: scheduleScope,
+    setText: draft.setText,
+    onScheduled: (request) => {
+      if (draft.typed.current.text.trim() === request.text) draft.clear(draftKey);
+      stage({ attached: [] });
+      // As after sending: a deliberate choice per reply, not a mode.
+      setAlsoToChannel(false);
+    },
+  });
+  const { schedules, blocksSend: recoveryBlocksSend } = later;
+  const maxFileBytes = useMaxFileBytes(client, !guest);
+  const scheduleButton = useRef<HTMLButtonElement>(null);
   const limited = useWorkspace((s) => !!s.timeout || !!s.channels[channelId]?.slowmodeSeconds);
   /** Slowmode's, once fetched: whether the next message waits, saying how long if so. */
   const slowHold = useRef<() => boolean>(null);
   /** A time out stands in for the composer here; said by Limits once fetched. */
   const [timedOut, setTimedOut] = useState(false);
-  const [attachmentNote, setAttachmentNote] = useState<string | null>(null);
-  /** Why the last send was not taken, while the draft waits in the box. */
-  const [sendRefusal, setSendRefusal] = useState<string | null>(null);
   /** A command that says what it will do before it does it (/remind), for the words it was asked with. */
   const [commandCheck, setCommandCheck] = useState<
     | (Extract<CommandOutcome, { ok: "ask" }> & {
@@ -224,131 +240,40 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   const box = useRef<HTMLTextAreaElement>(null);
   const filePicker = useRef<HTMLInputElement>(null);
   const shell = useRef<HTMLDivElement>(null);
-  /** Where files dragged over the conversation would land, while they are. */
-  const [dropArea, setDropArea] = useState<DOMRect | null>(null);
-  /** True once the user has edited this conversation's draft in this session. */
-  const edited = useRef(false);
   /** The conversation this box writes to now, for a send that settles later. */
   const currentDraftKey = useRef(draftKey);
   currentDraftKey.current = draftKey;
   const toast = useToast();
   /** A command the app runs, still running: Enter again waits for it. */
   const runningCommand = useRef(false);
-  /** The saved draft as this composer last wrote or took it; typing since is unsaved. */
-  const synced = useRef(savedDraft);
 
   // Declared further down; read when the conversation changes, not a reason to reset.
   const closeSuggestions = useEffectEvent(() => suggestions.close());
-  // Switching conversations swaps in that conversation's draft and the files
-  // attached there, keeping this one's for coming back.
+  // Switching conversations swaps in the files attached there, keeping this
+  // one's for coming back. Its words come with useDraftSync.
   useEffect(() => {
-    edited.current = false;
-    synced.current = client.state.drafts[draftKey] ?? "";
-    setText(synced.current);
     const staged = stagedIn(client);
-    setAttached(staged.get(draftKey) ?? []);
+    const files = staged.get(draftKey) ?? [];
+    // Already so, as when the box first shows, it is not drawn again.
+    setStaging((now) =>
+      now.attached === files && !now.attachmentNote && !now.sendRefusal && !now.preview
+        ? now
+        : freshStaging(files),
+    );
     closeSuggestions();
-    setPreview(false);
-    setAttachmentNote(null);
-    setSendRefusal(null);
-    setScheduleOpen(false);
-    setScheduleNote(null);
-    setScheduleError(null);
-    setScheduling(false);
-    scheduleLock.current = false;
-    scheduleContext.current = {};
     return () => {
-      scheduleContext.current = {};
-      uploadController.current?.abort();
       if (attachedNow.current.length > 0) staged.set(draftKey, attachedNow.current);
       else staged.delete(draftKey);
     };
   }, [client, draftKey, scheduleScope]);
 
-  useEffect(() => {
-    let active = true;
-    setPendingSchedule(null);
-    setScheduleLoadedKey(null);
-    if (!scheduleScope) return;
-    void schedules.saved({ channelId, threadRootId }).then((saved) => {
-      if (!active) return;
-      if ("failed" in saved) {
-        setScheduleError(saved.failed);
-        return;
-      }
-      setPendingSchedule(saved.request);
-      setScheduleLoadedKey(scheduleScope);
-      if (saved.request && !client.state.drafts[draftKey]) {
-        setText(saved.request.text);
-        client.setDraft(draftKey, saved.request.text);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [client, schedules, scheduleScope, channelId, threadRootId, draftKey, restoreAttempt]);
-
-  // Drafts load from disk asynchronously, so they can arrive after this mounts,
-  // and another window can change or clear this conversation's draft. Either
-  // is taken on unless there is typing here not saved yet, never over it: that
-  // typing is saved in turn, and the later edit is the draft.
-  useEffect(() => {
-    const untouched = !edited.current || typed.current.text === synced.current;
-    synced.current = savedDraft;
-    if (untouched) setText(savedDraft);
-  }, [savedDraft]);
-
-  // Persist as the user types. Guarded by `edited` so a freshly mounted empty
-  // composer can't blank out a draft that hasn't loaded yet.
-  useEffect(() => {
-    if (!edited.current || text === savedDraft) return;
-    const timer = setTimeout(() => client.setDraft(draftKey, text), 250);
-    return () => clearTimeout(timer);
-  }, [client, draftKey, text, savedDraft]);
-
-  // That debounce is cancelled by every keystroke, including the last one
-  // before the composer unmounts or the conversation changes. This effect only
-  // re-runs when the conversation does, so its cleanup still closes over the
-  // conversation being left, while the refs hold what was typed into it.
-  const typed = useRef({ text, savedDraft });
-  typed.current = { text, savedDraft };
-  useLayoutEffect(() => {
-    return () => {
-      if (edited.current && typed.current.text !== typed.current.savedDraft) {
-        client.setDraft(draftKey, typed.current.text);
-      }
-    };
-  }, [client, draftKey]);
-
-  // Nor may it hold back the last keystrokes from a page being hidden or
-  // closed, which writes its unsent work at once (F01). Capturing, so this
-  // runs before that write does.
-  useEffect(() => {
-    const handOver = () => {
-      if (edited.current && typed.current.text !== typed.current.savedDraft) {
-        client.setDraft(draftKey, typed.current.text);
-      }
-    };
-    const onHide = () => {
-      if (document.visibilityState === "hidden") handOver();
-    };
-    window.addEventListener("pagehide", handOver, true);
-    document.addEventListener("visibilitychange", onHide, true);
-    const stopPreparing = platform.onPrepareClose?.("capture", handOver);
-    return () => {
-      window.removeEventListener("pagehide", handOver, true);
-      document.removeEventListener("visibilitychange", onHide, true);
-      stopPreparing?.();
-    };
-  }, [client, draftKey, platform]);
-
   /** Attaches files, up to ten; `note` is said beside any word about the limit. */
   function addFiles(files: FileList | File[] | null, note?: string) {
-    if (!files || scheduleLock.current || recoveryBlocksSend) return;
+    if (!files || later.locked() || recoveryBlocksSend) return;
     const incoming = [...files];
     if (guest) {
       if (incoming.length > 0)
-        setAttachmentNote("Guests cannot attach files. Create an account to share them.");
+        stage({ attachmentNote: "Guests cannot attach files. Create an account to share them." });
       return;
     }
     // One over the workspace's limit would only fail once uploaded.
@@ -362,7 +287,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
         .filter(Boolean)
         .join(" ");
       incoming.splice(0, incoming.length, ...ok);
-      if (incoming.length === 0) setAttachmentNote(note);
+      if (incoming.length === 0) stage({ attachmentNote: note });
     }
     if (incoming.length > 0) {
       const notes = [
@@ -371,58 +296,18 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
           ? "A message can have up to 10 files. The extra files were not attached."
           : undefined,
       ].filter(Boolean);
-      setAttachmentNote(notes.length ? notes.join(" ") : null);
-      setAttached((prev) => [...prev, ...incoming].slice(0, 10));
+      stage((now) => ({
+        attachmentNote: notes.length ? notes.join(" ") : null,
+        attached: [...now.attached, ...incoming].slice(0, 10),
+      }));
     }
   }
 
   // Files dropped anywhere on the conversation, or on the thread, come here,
   // not only those that hit this box.
-  const latest = useRef({ addFiles, archived });
-  latest.current = { addFiles, archived };
-  useEffect(() => {
-    const own = shell.current;
-    if (!own) return;
-    const zone = own.closest<HTMLElement>("main, aside") ?? own;
-    let depth = 0;
-    const carriesFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
-    const end = () => {
-      depth = 0;
-      setDragging(false);
-      setDropArea(null);
-    };
-    const enter = (e: DragEvent) => {
-      if (!carriesFiles(e)) return;
-      depth++;
-      setDragging(true);
-      setDropArea(zone.getBoundingClientRect());
-    };
-    const over = (e: DragEvent) => {
-      if (carriesFiles(e)) e.preventDefault();
-    };
-    // Nested elements fire leave events; only the outermost one ends the drag.
-    const leave = (e: DragEvent) => {
-      if (!carriesFiles(e)) return;
-      depth = Math.max(0, depth - 1);
-      if (depth === 0) end();
-    };
-    const drop = (e: DragEvent) => {
-      if (!carriesFiles(e)) return;
-      e.preventDefault();
-      end();
-      if (!latest.current.archived) latest.current.addFiles(e.dataTransfer!.files);
-    };
-    zone.addEventListener("dragenter", enter);
-    zone.addEventListener("dragover", over);
-    zone.addEventListener("dragleave", leave);
-    zone.addEventListener("drop", drop);
-    return () => {
-      zone.removeEventListener("dragenter", enter);
-      zone.removeEventListener("dragover", over);
-      zone.removeEventListener("dragleave", leave);
-      zone.removeEventListener("drop", drop);
-    };
-  }, []);
+  const { dragging, dropArea } = useFileDrop(shell, (files) => {
+    if (!archived) addFiles(files);
+  });
 
   useLayoutEffect(() => {
     if (!box.current) return;
@@ -431,16 +316,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   }, [text]);
 
   // The box shows mentions as names; `text` keeps them as ids, as sent.
-  const field = useMentionField(
-    text,
-    box,
-    (next) => {
-      setText(next);
-      edited.current = true;
-    },
-    users,
-    channels,
-  );
+  const field = useMentionField(text, box, draft.edit, users, channels);
   const suggestions = useSuggestions({
     field,
     box,
@@ -450,39 +326,12 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
 
   /** Rewrites the draft, selecting `start..end` of the new text. */
   function rewrite(next: string, start?: number, end = start) {
-    if (scheduleLock.current || recoveryBlocksSend || held) return;
+    if (later.locked() || recoveryBlocksSend || held) return;
     suggestions.close();
     field.edit(next, start, end);
   }
 
-  function format(marker: string, placeholderText: string, block = false) {
-    if (!box.current) return;
-    const { start, end } = field.selection();
-    const next = formatText(text, start, end, marker, placeholderText, block);
-    rewrite(next.text, next.selectionStart, next.selectionEnd);
-  }
-
-  function list(kind: ListKind) {
-    if (!box.current) return;
-    const { start, end } = field.selection();
-    const next = formatList(text, start, end, kind);
-    rewrite(next.text, next.selectionStart, next.selectionEnd);
-  }
-
-  function quote() {
-    if (!box.current) return;
-    const { start, end } = field.selection();
-    const next = formatQuote(text, start, end);
-    rewrite(next.text, next.selectionStart, next.selectionEnd);
-  }
-
-  function link(url: string) {
-    if (!box.current) return;
-    const { start, end } = field.selection();
-    const next = formatLink(text, start, end, url);
-    rewrite(next.text, next.selectionStart, next.selectionEnd);
-  }
-  const toolbar = useRef<FormattingToolbarHandle>(null);
+  const formatting = useFormatting(text, box, field, rewrite);
   const [voiceSlot, setVoiceSlot] = useState<HTMLDivElement | null>(null);
   // A voice message goes on its own, as a reply or in the thread like any send.
   // A voice message, or a GIF (K21), goes on its own, leaving whatever is in the box.
@@ -518,6 +367,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     cancelReply(client, draftKey);
   }
   const VoiceButton = voiceButton.loaded()?.VoiceButton ?? LazyVoiceButton;
+  const CommandCheck = appCommands.loaded()?.CommandCheck;
 
   function insertEmoji(emoji: string) {
     const next = field.replaceSelection(emoji);
@@ -581,7 +431,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
 
   function send() {
     // Only this conversation's send waiting to be kept holds this one back.
-    if (archived || scheduleLock.current || recoveryBlocksSend || held) return;
+    if (archived || later.locked() || recoveryBlocksSend || held) return;
     const trimmed = text.trim();
     if ((!trimmed && attached.length === 0) || text.length > MESSAGE_TEXT_MAX) return;
     if (runningCommand.current) return;
@@ -598,9 +448,8 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     if (!answer) return;
     if (answer.kind === "in_app") return runInApp(answer.name, answer.args);
     sent();
-    setAttached([]);
     suggestions.close();
-    setAttachmentNote(null);
+    stage({ attached: [], attachmentNote: null });
     // The words stay here, and in the saved draft, until the device keeps the
     // send itself: until then a closed window would lose them (GL-02).
     if (answer.kind !== "queued" || !answer.kept) return clearSent(draftKey);
@@ -673,141 +522,24 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
 
   /** Empties the box after a send is taken, and the draft it came from. */
   function clearSent(key: string) {
-    setText("");
-    edited.current = false;
-    client.setDraft(key, "");
+    draft.clear(key);
     if (box.current) box.current.style.height = "auto";
   }
 
-  async function schedule(at: Date, repeat?: RepeatRule) {
+  function schedule(at: Date, repeat?: RepeatRule) {
     if (archived) return;
-    if (!Number.isFinite(at.getTime()) || at.getTime() <= Date.now()) {
-      setScheduleError("Choose a date and time in the future.");
-      return;
-    }
-    if (
-      scheduleLock.current ||
-      recoveryBlocksSend ||
-      (!text.trim() && attached.length === 0) ||
-      text.length > MESSAGE_TEXT_MAX
-    )
-      return;
-    scheduleLock.current = true;
-    setScheduling(true);
-    setScheduleOpen(false);
-    setScheduleError(null);
-    const context = scheduleContext.current;
-    const controller = new AbortController();
-    uploadController.current = controller;
-    // Keep the draft if the user leaves while the request is in flight.
-    client.setDraft(draftKey, text);
-    const answer = await schedules.schedule(
-      { channelId, threadRootId },
-      {
-        text,
-        files: attached,
-        sendAt: at.getTime(),
-        alsoToChannel,
-        ...(repeat ? { repeat } : {}),
-      },
-      controller.signal,
-    );
-    if (scheduleContext.current !== context) return;
-    uploadController.current = null;
-    scheduled(answer);
-  }
-
-  async function recoverSchedule(dismiss = false) {
-    if (scheduleLock.current || !scheduleScope) return;
-    const context = scheduleContext.current;
-    scheduleLock.current = true;
-    setScheduling(true);
-    setScheduleError(null);
-    const place = { channelId, threadRootId };
-    if (dismiss) {
-      const forgotten = await schedules.forget(place);
-      if (scheduleContext.current !== context) return;
-      if (forgotten) {
-        setPendingSchedule(null);
-        setScheduleLoadedKey(scheduleScope);
-      } else
-        setScheduleError(
-          "Could not check if the message was scheduled. Your message is still saved here. Try again when you're back online.",
-        );
-      scheduleLock.current = false;
-      setScheduling(false);
-      return;
-    }
-    if (!pendingSchedule) {
-      scheduleLock.current = false;
-      setScheduling(false);
-      return;
-    }
-    const answer = await schedules.check(place, pendingSchedule);
-    if (scheduleContext.current === context) scheduled(answer);
-  }
-
-  /** Shows what scheduling came to, in the composer it was asked from. */
-  function scheduled(answer: ScheduleAnswer) {
-    scheduleLock.current = false;
-    setScheduling(false);
-    if (!answer.ok) {
-      setPendingSchedule(answer.saved);
-      setScheduleError(answer.reason);
-      return;
-    }
-    const { scheduled, request } = answer;
-    setPendingSchedule(null);
-    if (typed.current.text.trim() === request.text) {
-      setText("");
-      edited.current = false;
-      client.setDraft(draftKey, "");
-    }
-    setAttached([]);
-    // As after sending: a deliberate choice per reply, not a mode.
-    setAlsoToChannel(false);
-    setScheduleError(null);
-    setScheduleNote(
-      scheduled.status === "sent"
-        ? "This message was already sent."
-        : scheduled.repeat
-          ? `Scheduled to repeat, starting ${formatScheduleTime(scheduled.sendAt)}. Change or stop it in Scheduled.`
-          : `Scheduled for ${formatScheduleTime(scheduled.sendAt)}. Change or remove it in Scheduled.`,
-    );
+    void later.schedule(at, repeat, { text, files: attached, alsoToChannel });
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     // Enter confirms an IME candidate; it must not send an unfinished message.
     if (isImeKey(e.nativeEvent)) return;
     field.onKeyDown(e);
-    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
-      const marker = formattingShortcut(e.key, e.shiftKey);
-      if (marker) {
-        e.preventDefault();
-        format(marker, "text");
-        return;
-      }
-      const listed = listShortcut(e);
-      if (listed) {
-        e.preventDefault();
-        list(listed);
-        return;
-      }
-      if (quoteShortcut(e)) {
-        e.preventDefault();
-        quote();
-        return;
-      }
-      if (linkShortcut(e)) {
-        e.preventDefault();
-        toolbar.current?.openLink();
-        return;
-      }
-      if (e.key === "Enter") {
-        e.preventDefault();
-        send();
-        return;
-      }
+    if (formatting.onKeyDown(e)) return;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === "Enter") {
+      e.preventDefault();
+      send();
+      return;
     }
     if (commandCandidates.length > 0) {
       if (commandList.move(e)) return;
@@ -898,7 +630,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
           manager can reopen it in channel details.
         </p>
       )}
-      {!scheduling && commandCandidates.length > 0 && (
+      {!later.busy && commandCandidates.length > 0 && (
         <ul
           {...commandList.listProps}
           aria-label="Commands"
@@ -924,10 +656,10 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
           ))}
         </ul>
       )}
-      {!scheduling && <SuggestionList suggestions={suggestions} />}
-      {scheduleError && (
+      {!later.busy && <SuggestionList suggestions={suggestions} />}
+      {later.error && (
         <p role="alert" className="mb-2 text-sm text-ink-dim">
-          {scheduleError}
+          {later.error}
         </p>
       )}
       {sendRefusal && (
@@ -936,63 +668,49 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
         </p>
       )}
       {/* Gone once the words it was asked with change. */}
-      {commandCheck?.key === draftKey && commandCheck.text === text && (
-        <div
-          role="group"
-          aria-label={`Check /${commandCheck.name}`}
-          className="mb-2 space-y-2 rounded-lg border border-edge p-3 text-sm text-ink-dim"
-        >
-          <p>{commandCheck.said}</p>
-          <div className="flex gap-2">
-            <button
-              className="btn-shape h-8 bg-copper px-3 text-[13px] font-semibold text-ground hover:bg-copper-deep"
-              onClick={() => {
-                if (runningCommand.current) return;
-                runningCommand.current = true;
-                void finishCommand(commandCheck.name, commandCheck.key, commandCheck.go());
-              }}
-            >
-              Schedule
-            </button>
-            <button
-              className="btn-shape h-8 border border-edge px-3 text-[13px] hover:text-ink"
-              onClick={() => {
-                setCommandCheck(null);
-                box.current?.focus();
-              }}
-            >
-              Keep editing
-            </button>
-          </div>
-        </div>
+      {/* Asked for only once the app's commands have arrived, so it has too. */}
+      {CommandCheck && commandCheck?.key === draftKey && commandCheck.text === text && (
+        <CommandCheck
+          name={commandCheck.name}
+          said={commandCheck.said}
+          onGo={() => {
+            if (runningCommand.current) return;
+            runningCommand.current = true;
+            void finishCommand(commandCheck.name, commandCheck.key, commandCheck.go());
+          }}
+          onKeepEditing={() => {
+            setCommandCheck(null);
+            box.current?.focus();
+          }}
+        />
       )}
-      {pendingSchedule && (
+      {later.pending && (
         <Suspense fallback={null}>
           <UnsureScheduled
-            files={pendingSchedule.fileIds?.length ?? 0}
-            busy={scheduling}
-            onCheck={() => void recoverSchedule()}
-            onKeep={() => void recoverSchedule(true)}
+            files={later.pending.fileIds?.length ?? 0}
+            busy={later.busy}
+            onCheck={() => void later.recover()}
+            onKeep={() => void later.recover(true)}
           />
         </Suspense>
       )}
-      {!scheduleReady && scheduleError && (
+      {!later.ready && later.error && (
         <Suspense fallback={null}>
           <ScheduleReadFailed
-            busy={scheduling}
-            onRetry={() => setRestoreAttempt((attempt) => attempt + 1)}
-            onKeep={() => void recoverSchedule(true)}
+            busy={later.busy}
+            onRetry={later.retry}
+            onKeep={() => void later.recover(true)}
           />
         </Suspense>
       )}
-      {scheduling && (
+      {later.busy && (
         <p role="status" className="mb-2 text-sm text-ink-faint">
           Scheduling your message…
         </p>
       )}
-      {scheduleNote && (
+      {later.note && (
         <p role="status" className="mb-2 text-sm text-ink-dim">
-          {scheduleNote}
+          {later.note}
         </p>
       )}
       {gifWords !== null && (
@@ -1012,7 +730,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
         </ErrorBoundary>
       )}
       <fieldset
-        disabled={archived || scheduling || recoveryBlocksSend}
+        disabled={archived || later.busy || recoveryBlocksSend}
         className={`composer-box min-w-0 rounded-xl border bg-lifted transition-[border-color,box-shadow] duration-150 ${
           dragging ? "border-copper bg-copper/5" : "border-[var(--card-edge)]"
         }`}
@@ -1078,9 +796,13 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
               <StagedFile
                 key={`${f.name}-${i}`}
                 file={f}
-                onRemove={() => setAttached((prev) => prev.filter((_, j) => j !== i))}
+                onRemove={() =>
+                  stage((now) => ({ attached: now.attached.filter((_, j) => j !== i) }))
+                }
                 onReplace={(described) =>
-                  setAttached((prev) => prev.map((g, j) => (j === i ? described : g)))
+                  stage((now) => ({
+                    attached: now.attached.map((g, j) => (j === i ? described : g)),
+                  }))
                 }
               />
             ))}
@@ -1136,11 +858,10 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
               // Left unstored, the change is undone: the box shows what it holds.
               if (held) return;
               const next = field.fromInput(e);
-              edited.current = true;
               // What was scheduled has been said; the next message starts afresh.
-              setScheduleNote(null);
-              setText(next.stored);
-              if (!scheduleLock.current && !recoveryBlocksSend)
+              later.clearNote();
+              draft.edit(next.stored);
+              if (!later.locked() && !recoveryBlocksSend)
                 suggestions.update(e.target.value, e.target.selectionStart, next);
               if (e.target.value.trim()) client.sendTyping(channelId);
             }}
@@ -1208,22 +929,18 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
           )}
           <FormattingToolbar
             key={draftKey}
-            ref={toolbar}
+            {...formatting.toolbarProps}
             placement="inline"
-            onFormat={format}
-            onLink={link}
-            onQuote={quote}
             onLinkDone={() => box.current?.focus()}
-            onList={list}
             onInsert={insertEmoji}
             onGif={guest ? undefined : sendGif}
             preview={preview}
-            onTogglePreview={() => setPreview((v) => !v)}
+            onTogglePreview={() => stage((now) => ({ preview: !now.preview }))}
           />
           <span className="ml-auto flex min-w-0 items-center gap-0.5">
             {/* Only where it fits whole: a narrow composer, such as a thread's, cut it off mid-word. */}
             <span className="composer-hint mr-2 hidden min-w-0 truncate text-[12px] text-ink-faint @lg:inline">
-              {scheduleNote ??
+              {later.note ??
                 (text.trim() || attached.length > 0
                   ? enterSends
                     ? `${shortcutLabel("Enter")} to send · ${shortcutLabel("Shift+Enter")} for a new line`
@@ -1235,12 +952,12 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
               <Tooltip label="Send later">
                 <button
                   ref={scheduleButton}
-                  onClick={() => setScheduleOpen((v) => !v)}
+                  onClick={later.toggle}
                   aria-label="Send later"
                   aria-haspopup="dialog"
-                  aria-expanded={scheduleOpen}
+                  aria-expanded={later.open}
                   className={`touch-target flex size-8 items-center justify-center rounded-lg transition-colors hover:bg-ink/[0.07] hover:text-ink ${
-                    scheduleOpen ? "bg-ink/[0.08] text-ink" : "text-ink-faint"
+                    later.open ? "bg-ink/[0.08] text-ink" : "text-ink-faint"
                   }`}
                 >
                   <Icon name="clock" size={17} />
@@ -1255,7 +972,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
                     key={draftKey}
                     slot={voiceSlot}
                     onSend={sendAlone}
-                    onNote={setAttachmentNote}
+                    onNote={(attachmentNote) => stage({ attachmentNote })}
                   />
                 </Suspense>
               </ErrorBoundary>
@@ -1276,7 +993,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
               </button>
             </Tooltip>
           </span>
-          {scheduleOpen && !replyTarget && (
+          {later.open && !replyTarget && (
             <ErrorBoundary
               fallback={
                 <p role="alert" className="px-2 pt-1 text-xs text-ink-dim">
@@ -1292,8 +1009,8 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
                     at ? `Schedule for ${formatScheduleShort(at.getTime())}` : "Schedule message"
                   }
                   anchor={scheduleButton}
-                  onClose={() => setScheduleOpen(false)}
-                  onPick={(at, repeat) => void schedule(at, repeat)}
+                  onClose={later.close}
+                  onPick={(at, repeat) => schedule(at, repeat)}
                   repeatable={attached.length === 0 ? true : "A message with files cannot repeat."}
                 />
               </Suspense>

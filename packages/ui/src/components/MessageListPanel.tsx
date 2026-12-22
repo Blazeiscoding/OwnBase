@@ -7,6 +7,7 @@ import { channelTitle, formatFull } from "../lib/format.js";
 import { Avatar } from "./Avatar.js";
 import { Mrkdwn } from "./Mrkdwn.js";
 import { Icon, type IconName } from "./Icon.js";
+import { PanelShell } from "./PanelShell.js";
 import { ListStatus } from "./ListStatus.js";
 import { LoadMore } from "./LoadMore.js";
 import { useToast } from "./Toast.js";
@@ -80,24 +81,14 @@ export function MessageListPanel(props: Props) {
   }
 
   return (
-    <aside
-      ref={panel}
-      aria-label={props.title}
-      className="flex w-[380px] max-w-full shrink-0 flex-col border-l border-edge"
+    <PanelShell
+      label={props.title}
+      focus={{ panel, heading }}
+      title={props.title}
+      actions={props.headerExtra}
+      closeLabel={`Close ${props.title}`}
+      onClose={props.onClose}
     >
-      <header className="flex h-12 shrink-0 items-center gap-1 pl-4 pr-2 shadow-[0_1px_0_var(--color-edge)]">
-        <h2 ref={heading} tabIndex={-1} className="flex-1 text-[15px] font-semibold outline-none">
-          {props.title}
-        </h2>
-        {props.headerExtra}
-        <button
-          onClick={props.onClose}
-          aria-label={`Close ${props.title}`}
-          className="flex size-8 items-center justify-center rounded-lg text-ink-faint transition-colors hover:bg-ink/[0.06] hover:text-ink"
-        >
-          <Icon name="close" size={16} />
-        </button>
-      </header>
       <div
         ref={scroller}
         className="min-h-0 flex-1 overflow-y-auto p-3"
@@ -214,7 +205,7 @@ export function MessageListPanel(props: Props) {
           scroller={scroller}
         />
       </div>
-    </aside>
+    </PanelShell>
   );
 }
 
