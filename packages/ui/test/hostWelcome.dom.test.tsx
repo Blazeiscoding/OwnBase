@@ -16,6 +16,8 @@ import { hostingStub } from "./hostingStub.js";
 import { accessibilityProblems } from "./accessibility.js";
 import type { Navigation } from "../src/lib/navigation.js";
 import { AppNotices } from "./workspaceParts.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Founding a workspace ends with inviting people (UX-42): the first account
@@ -161,8 +163,10 @@ function ownersWorkspace() {
   });
   writeRoute(client.baseUrl, { channelId: general.id, threadRootId: null }, "replace");
   vi.spyOn(client, "loadTimeline").mockResolvedValue();
-  vi.spyOn(client.api, "listInvites").mockResolvedValue({ invites: [] });
-  const create = vi.spyOn(client.api, "createInvite").mockResolvedValue({ invite: madeInvite });
+  spyOnEndpoint(client.api, endpoints.listInvites).mockResolvedValue({ invites: [] });
+  const create = spyOnEndpoint(client.api, endpoints.createInvite).mockResolvedValue({
+    invite: madeInvite,
+  });
   let navigation: Navigation | null = null;
   const screenOf = (props: { welcome?: boolean; hostingEntry?: HostingEntry }) => (
     <ConfirmProvider>
@@ -226,8 +230,8 @@ describe("the welcome step", () => {
     const client = new WorkspaceClient(baseUrl, "test-token-not-a-credential");
     clients.push(client);
     client.store.setState({ self: owner, users: { [owner.id]: owner }, status: "online" });
-    vi.spyOn(client.api, "listInvites").mockResolvedValue({ invites: [madeInvite] });
-    vi.spyOn(client.api, "createInvite").mockResolvedValue({ invite: madeInvite });
+    spyOnEndpoint(client.api, endpoints.listInvites).mockResolvedValue({ invites: [madeInvite] });
+    spyOnEndpoint(client.api, endpoints.createInvite).mockResolvedValue({ invite: madeInvite });
     const onClose = vi.fn();
     render(
       <ConfirmProvider>

@@ -106,7 +106,7 @@ describe("account and admin changes that are refused", () => {
 
   it("answers an unreachable workspace as a network error", async () => {
     const { client } = signedIn();
-    vi.spyOn(client.api, "listReports").mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.spyOn(client.api, "call").mockRejectedValue(new TypeError("Failed to fetch"));
     expect(await client.admin.reports()).toMatchObject({ code: "network_error" });
   });
 

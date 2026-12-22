@@ -13,6 +13,8 @@ import { JoinScreen } from "../src/screens/JoinScreen.js";
 import { parseDeepLink } from "../src/lib/deeplink.js";
 import type { Platform, SavedServer } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Email in the app (G10): "Forgot your password?" and the mailed link that
@@ -328,7 +330,7 @@ describe("sending an invite by email", () => {
 
   it("sends an invite of its own, and ties a mistake to the field", async () => {
     const client = workspace(info());
-    const send = vi.spyOn(client.api, "emailInvite").mockResolvedValue({
+    const send = spyOnEndpoint(client.api, endpoints.emailInvite).mockResolvedValue({
       invite: {
         code: "WXYZ6789",
         createdBy: "U_MAYA",
@@ -352,7 +354,7 @@ describe("sending an invite by email", () => {
 
     await user.type(field, "sam@example.test");
     await user.click(screen.getByRole("button", { name: "Send invite" }));
-    expect(send).toHaveBeenCalledWith("sam@example.test");
+    expect(send).toHaveBeenCalledWith({ body: { email: "sam@example.test" } });
     expect(await screen.findByText("Invite sent to sam@example.test.")).toBeVisible();
     expect(onSent).toHaveBeenCalledTimes(1);
     expect(field).not.toHaveAttribute("aria-invalid");

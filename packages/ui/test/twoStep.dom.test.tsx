@@ -13,6 +13,8 @@ import type { HostingStatus, Platform, SavedServer } from "../src/platform.js";
 import { KNOWN_DEVICES_KEY } from "../src/lib/knownDevices.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { workspaceParts } from "./workspaceParts.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Two-step sign-in in the app (E11): set up in Account settings under
@@ -365,13 +367,13 @@ describe("resetting someone's two-step sign-in", () => {
       users: { [sam.id]: sam, [alex.id]: alex },
       status: "online",
     });
-    vi.spyOn(client.api, "listAllUsers").mockResolvedValue({
+    spyOnEndpoint(client.api, endpoints.listAllUsers).mockResolvedValue({
       users: [
         { ...sam, lastSeenAt: null, twoStep: false },
         { ...alex, lastSeenAt: null, twoStep },
       ],
     });
-    const reset = vi.spyOn(client.api, "resetTwoStep").mockResolvedValue({ ok: true });
+    const reset = spyOnEndpoint(client.api, endpoints.resetTwoStep).mockResolvedValue({ ok: true });
     render(
       <ClientContext.Provider value={client}>
         <NavigationContext.Provider
@@ -415,7 +417,7 @@ describe("resetting someone's two-step sign-in", () => {
     expect(dialog.getByText(/lost their phone and their recovery codes/)).toBeVisible();
     expect(reset).not.toHaveBeenCalled();
     await user.click(dialog.getByRole("button", { name: "Turn off two-step sign-in" }));
-    expect(reset).toHaveBeenCalledWith("U_ALEX");
+    expect(reset).toHaveBeenCalledWith({ params: { id: "U_ALEX" } });
     expect(
       await dialog.findByText(
         "Alex Chen's two-step sign-in is off. They can set it up again in Account settings.",

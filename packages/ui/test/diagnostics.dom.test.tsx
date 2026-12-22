@@ -9,6 +9,8 @@ import { DiagnosticsDialog } from "../src/components/DiagnosticsDialog.js";
 import { diagnosticsReport } from "../src/lib/diagnostics.js";
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 const sam: User = {
   id: "U_SAM",
@@ -238,8 +240,8 @@ describe("the diagnostics dialog", () => {
     const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
     client.store.setState({ self, users: { [self.id]: self }, status: "online" });
     vi.spyOn(client.api, "serverInfo").mockResolvedValue(info);
-    const status = vi.spyOn(client.api, "workspaceStatus").mockImplementation(answer);
-    const calls = vi.spyOn(client.api, "callLog").mockResolvedValue({ entries: [] });
+    const status = spyOnEndpoint(client.api, endpoints.workspaceStatus).mockImplementation(answer);
+    const calls = spyOnEndpoint(client.api, endpoints.callLog).mockResolvedValue({ entries: [] });
     setup?.(client, calls);
     const platform: Platform = {
       kind: "web",

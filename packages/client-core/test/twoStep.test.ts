@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { endpoints } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, ApiError } from "../src/index.js";
 import { type LoginResult } from "../src/api.js";
@@ -112,11 +113,14 @@ describe("two-step sign-in on the client", () => {
 
   it("is reset by an admin, whose list says who has it", async () => {
     const { id } = await withTwoStep("lee");
-    const listed = async () => (await owner.listAllUsers()).users.find((u) => u.id === id)!.twoStep;
+    const listed = async () =>
+      (await owner.call(endpoints.listAllUsers)).users.find((u) => u.id === id)!.twoStep;
     expect(await listed()).toBe(true);
-    await owner.resetTwoStep(id);
+    await owner.call(endpoints.resetTwoStep, { params: { id } });
     expect(await listed()).toBe(false);
-    const error = await owner.resetTwoStep(id).catch((caught: unknown) => caught);
+    const error = await owner
+      .call(endpoints.resetTwoStep, { params: { id } })
+      .catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ code: "two_step_off" });
   });

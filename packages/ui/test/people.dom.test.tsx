@@ -8,6 +8,8 @@ import { NavigationContext, Navigation } from "../src/lib/navigation.js";
 import { ClientContext } from "../src/context.js";
 import { PeopleDialog } from "../src/components/PeopleDialog.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 const owner: User = {
   id: "U_SAM",
@@ -56,7 +58,7 @@ async function people(
     users: Object.fromEntries(users.map((u) => [u.id, u])),
     status: "online",
   });
-  const list = vi.spyOn(client.api, "listAllUsers").mockResolvedValue({
+  const list = spyOnEndpoint(client.api, endpoints.listAllUsers).mockResolvedValue({
     users: users.map((u) => ({ ...u, lastSeenAt: null, twoStep: false })),
   });
   fill(client.api);
@@ -127,7 +129,7 @@ describe("people actions", () => {
   it("deactivates through the menu, and shows it before the socket says so", async () => {
     const update = vi.fn().mockResolvedValue({ user: { ...member, deactivated: true } });
     const { dialog, user } = await people((api) => {
-      vi.spyOn(api, "updateUserAdmin").mockImplementation(update);
+      spyOnEndpoint(api, endpoints.updateUserAdmin).mockImplementation(update);
     });
     const memberRow = dialog.getByText("@alex").closest("li")!;
     await user.click(within(memberRow).getByRole("button", { name: "Actions for Alex Chen" }));
@@ -135,7 +137,7 @@ describe("people actions", () => {
     const ask = await screen.findByRole("dialog", { name: "Deactivate Alex Chen?" });
     expect(update).not.toHaveBeenCalled();
     await user.click(within(ask).getByRole("button", { name: "Deactivate" }));
-    expect(update).toHaveBeenCalledWith("U_ALEX", { deactivated: true });
+    expect(update).toHaveBeenCalledWith({ params: { id: "U_ALEX" }, body: { deactivated: true } });
     // The answer itself moves Alex under deactivated.
     await vi.waitFor(() => expect(dialog.queryByText("@alex")).toBeNull());
     await user.click(dialog.getByRole("button", { name: "Show 1 deactivated account" }));
@@ -147,7 +149,7 @@ describe("people's load, confirmations and refusals", () => {
   it("asks before resetting a password, then shows the temporary one hidden until asked", async () => {
     const reset = vi.fn().mockResolvedValue({ temporaryPassword: "temp-horse-battery" });
     const { dialog, user } = await people((api) => {
-      vi.spyOn(api, "resetPassword").mockImplementation(reset);
+      spyOnEndpoint(api, endpoints.resetPassword).mockImplementation(reset);
     });
     const row = dialog.getByText("@alex").closest("li")!;
     await user.click(within(row).getByRole("button", { name: "Actions for Alex Chen" }));
@@ -163,7 +165,7 @@ describe("people's load, confirmations and refusals", () => {
     );
     await user.click(screen.getByRole("menuitem", { name: "Reset password" }));
     await user.click(dialog.getByRole("button", { name: "Reset password" }));
-    expect(reset).toHaveBeenCalledWith("U_ALEX");
+    expect(reset).toHaveBeenCalledWith({ params: { id: "U_ALEX" } });
     const shown = await dialog.findByLabelText("Temporary password");
     expect(shown).toHaveValue("temp-horse-battery");
     expect(shown).toHaveAttribute("type", "password");
@@ -179,7 +181,7 @@ describe("people's load, confirmations and refusals", () => {
       previousOwner: { ...owner, role: "admin" },
     });
     const { dialog, user, client } = await people((api) => {
-      vi.spyOn(api, "transferOwnership").mockImplementation(transfer);
+      spyOnEndpoint(api, endpoints.transferOwnership).mockImplementation(transfer);
     });
     const row = dialog.getByText("@alex").closest("li")!;
     await user.click(within(row).getByRole("button", { name: "Actions for Alex Chen" }));
@@ -203,7 +205,7 @@ describe("people's load, confirmations and refusals", () => {
     await user.clear(typed);
     await user.type(typed, "alex");
     await user.click(confirm);
-    expect(transfer).toHaveBeenCalledWith("U_ALEX");
+    expect(transfer).toHaveBeenCalledWith({ params: { id: "U_ALEX" } });
     expect(
       await dialog.findByText("Alex Chen now owns this workspace. You are an administrator."),
     ).toHaveAttribute("role", "status");

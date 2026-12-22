@@ -12,6 +12,8 @@ import { WorkspaceSettings } from "../src/components/WorkspaceSettings.js";
 import { JoinScreen } from "../src/screens/JoinScreen.js";
 import type { Platform, SavedServer } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Single sign-on in the app (P9): its button on the sign-in screen, the way
@@ -252,7 +254,9 @@ const panel = (over: Partial<SettingsPanel> = {}): SettingsPanel => ({
 describe("single sign-on in Workspace settings", () => {
   function settings(role: User["role"], panels: SettingsPanel[]) {
     const client = workspace(role);
-    const read = vi.spyOn(client.api, "extensionSettings").mockResolvedValue({ panels });
+    const read = spyOnEndpoint(client.api, endpoints.extensionSettings).mockResolvedValue({
+      panels,
+    });
     const save = vi.spyOn(client.api, "saveExtensionSettings").mockResolvedValue({ ok: true });
     const downloadFile = vi.fn(async (_url: string) => {});
     render(

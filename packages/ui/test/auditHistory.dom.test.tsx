@@ -6,6 +6,8 @@ import type { AuditEntry, User } from "@ownbase/protocol";
 import { ClientContext } from "../src/context.js";
 import { AuditHistory } from "../src/components/AuditHistory.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 const owner: User = {
   id: "U_OWNER",
@@ -57,8 +59,7 @@ describe("Audit history list status", () => {
     const { client, user } = history();
     const firstLoad = deferred<AuditPage>();
     const retryLoad = deferred<AuditPage>();
-    const listAudit = vi
-      .spyOn(client.api, "listAudit")
+    const listAudit = spyOnEndpoint(client.api, endpoints.listAudit)
       .mockImplementationOnce(() => firstLoad.promise)
       .mockImplementationOnce(() => retryLoad.promise);
 
@@ -81,7 +82,7 @@ describe("Audit history list status", () => {
     retry.focus();
     await user.keyboard("{Enter}");
     expect(listAudit).toHaveBeenCalledTimes(2);
-    expect(listAudit).toHaveBeenNthCalledWith(2, undefined);
+    expect(listAudit).toHaveBeenNthCalledWith(2, { query: { before: undefined } });
     expect(within(region).getByRole("status")).toBe(status);
     expect(status).toHaveTextContent("Loading recent changes…");
     expect(retry).toHaveFocus();

@@ -4,8 +4,6 @@ import {
   extensionRoutes,
   type AccessPolicy,
   type Endpoint,
-  type WelcomeMessage,
-  type MessageRules,
   type AppReceive,
   type WorkspacePermissions,
   type AppScope,
@@ -14,7 +12,6 @@ import {
   type CreateCommandBody,
   type CreateSubscriptionBody,
   type CreateUserGroupBody,
-  type CreateInviteBody,
   type EditScheduledBody,
   type FileKind,
   type ID,
@@ -23,11 +20,9 @@ import {
   type PushSubscriptionBody,
   type RegisterBody,
   type ReportReason,
-  type ReportResolution,
   type ScheduleMessageBody,
   type SearchSort,
   type SendMessageBody,
-  type TimeoutSeconds,
   type UpdateChannelBody,
   type UpdateMeBody,
   type UpdateUserGroupBody,
@@ -99,10 +94,6 @@ export class Api {
 
   serverInfo() {
     return this.http.json(endpoints.serverInfo);
-  }
-
-  storageUsage(signal?: AbortSignal) {
-    return this.http.json(endpoints.storageUsage, {}, { signal });
   }
 
   myStorageUsage(signal?: AbortSignal) {
@@ -183,11 +174,6 @@ export class Api {
     );
   }
 
-  /** The panels the server's extensions add to Workspace settings, for the owner (P9). */
-  extensionSettings() {
-    return this.http.json(endpoints.extensionSettings);
-  }
-
   /** Saves a panel's values where it says, as `{ [key]: value }`. */
   saveExtensionSettings(path: string, values: Record<string, string | boolean>) {
     const route = endpoint({ ...extensionRoutes.saveSettings, path: serverPath(path) });
@@ -257,15 +243,6 @@ export class Api {
     return this.http.json(endpoints.disableTwoStep, { body: { password, ...second } });
   }
 
-  /** Times someone out (K24), or with 0 seconds ends it; they hear `timeout`. */
-  timeOutUser(userId: ID, body: { seconds: TimeoutSeconds | 0; reason?: string }) {
-    return this.http.json(endpoints.timeOutUser, { params: { id: userId }, body });
-  }
-
-  resetTwoStep(userId: ID) {
-    return this.http.json(endpoints.resetTwoStep, { params: { id: userId } });
-  }
-
   /** This account's email address (G10), confirmed and waiting. */
   emailAddress() {
     return this.http.json(endpoints.emailAddress);
@@ -326,20 +303,6 @@ export class Api {
     });
   }
 
-  /** The reported messages waiting for an admin (E12). Admins only. */
-  listReports() {
-    return this.http.json(endpoints.listReports);
-  }
-
-  /** Settles a reported message: dismissed, removed, or removed with its author deactivated (E12). Admins only. */
-  resolveReport(messageId: ID, action: ReportResolution) {
-    return this.http.json(endpoints.resolveReport, { params: { id: messageId }, body: { action } });
-  }
-
-  resetPassword(userId: ID) {
-    return this.http.json(endpoints.resetPassword, { params: { id: userId } });
-  }
-
   /**
    * Renames the workspace, for its owner and admins. Everyone signed in hears
    * `workspace.renamed`.
@@ -389,10 +352,6 @@ export class Api {
    */
   workspaceIcon(version: string, signal?: AbortSignal) {
     return this.http.bytes(endpoints.workspaceIcon, { query: { v: version } }, { signal });
-  }
-
-  transferOwnership(userId: ID) {
-    return this.http.json(endpoints.transferOwnership, { params: { id: userId } });
   }
 
   me() {
@@ -452,22 +411,6 @@ export class Api {
    */
   setWorkspacePermissions(patch: Partial<WorkspacePermissions>) {
     return this.http.json(endpoints.setWorkspacePermissions, { body: patch });
-  }
-
-  welcomeMessage() {
-    return this.http.json(endpoints.welcomeMessage);
-  }
-
-  messageRules() {
-    return this.http.json(endpoints.messageRules);
-  }
-
-  setMessageRules(rules: MessageRules) {
-    return this.http.json(endpoints.setMessageRules, { body: rules });
-  }
-
-  setWelcomeMessage(welcome: WelcomeMessage) {
-    return this.http.json(endpoints.setWelcomeMessage, { body: welcome });
   }
 
   setGettingStarted(done: boolean) {
@@ -970,55 +913,8 @@ export class Api {
     return this.http.json(endpoints.closeView, { params: { id: viewId } });
   }
 
-  /**
-   * Everyone with an account, with when they were last seen, and whether they
-   * have two-step sign-in (E11). Admins only.
-   */
-  listAllUsers() {
-    return this.http.json(endpoints.listAllUsers);
-  }
-
-  /** Change someone's role, or take their access away. Admins only. */
-  updateUserAdmin(
-    userId: ID,
-    patch: { role?: "member" | "admin"; deactivated?: boolean; canInvite?: boolean },
-  ) {
-    return this.http.json(endpoints.updateUserAdmin, { params: { id: userId }, body: patch });
-  }
-
   setInteractivityUrl(appId: ID, url: string) {
     return this.http.json(endpoints.setInteractivityUrl, { params: { id: appId }, body: { url } });
-  }
-
-  createInvite(body: CreateInviteBody = {}) {
-    return this.http.json(endpoints.createInvite, { body });
-  }
-
-  /** Emails someone an invite of their own, one use for 7 days (G10). */
-  emailInvite(email: string) {
-    return this.http.json(endpoints.emailInvite, { body: { email } });
-  }
-
-  callLog() {
-    return this.http.json(endpoints.callLog);
-  }
-
-  /**
-   * Whether the server is keeping up: sizes, queues and timings, never what is
-   * in them. The owner and admins only (OPS-10).
-   */
-  workspaceStatus() {
-    return this.http.json(endpoints.workspaceStatus);
-  }
-
-  /** The copy of the workspace its owner can download, if one is being made or kept. */
-  workspaceCopy() {
-    return this.http.json(endpoints.workspaceCopy);
-  }
-
-  /** Starts a copy for the owner to download, or gives the one being made. */
-  makeWorkspaceCopy() {
-    return this.http.json(endpoints.makeWorkspaceCopy);
   }
 
   /**
@@ -1031,21 +927,6 @@ export class Api {
       params: { id },
       query: { download: ticket(issued) },
     });
-  }
-
-  /** A page of what administrators have changed, newest first. */
-  listAudit(before?: string) {
-    return this.http.json(endpoints.listAudit, { query: { before } });
-  }
-
-  /** Every invite for an administrator; one's own for everyone else. Newest first. */
-  listInvites() {
-    return this.http.json(endpoints.listInvites);
-  }
-
-  /** Stops an invite letting anyone else in. Already-revoked is not an error. */
-  revokeInvite(code: string) {
-    return this.http.json(endpoints.revokeInvite, { params: { code } });
   }
 
   /** A page of Activity's Reactions tab: others' reactions to this account's messages (K13). */
