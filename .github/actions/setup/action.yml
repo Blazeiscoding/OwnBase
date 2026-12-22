@@ -21,7 +21,7 @@ inputs:
     default: "false"
   task-cache:
     description: >-
-      The job's name in its Turbo task-cache key (checks, unit-server-1, ...).
+      The job's name in its Turbo task-cache key (checks, unit-server, ...).
       Empty: no task cache.
     default: ""
   restore-task-cache:

@@ -212,23 +212,20 @@ jobs:
         include:
           - part: typecheck and the rest
             cache: checks
+            workers: "2"
             run: >-
               pnpm typecheck --concurrency=2 &&
               pnpm exec turbo run test --filter=@ownbase/protocol --filter=@ownbase/client-core
               --filter=@ownbase/desktop --filter=@ownbase/ee --filter=@ownbase/cloud --concurrency=2 &&
               pnpm exec turbo run build --filter=@ownbase/web --filter=@ownbase/desktop --concurrency=2
-          - part: server 1 of 2
-            cache: unit-server-1
-            run: pnpm exec turbo run test --filter=@ownbase/server --only -- --shard=1/2
-          - part: server 2 of 2
-            cache: unit-server-2
-            run: pnpm exec turbo run test --filter=@ownbase/server --only -- --shard=2/2
-          - part: ui 1 of 2
-            cache: unit-ui-1
-            run: pnpm exec turbo run test --filter=@ownbase/ui --only -- --shard=1/2
-          - part: ui 2 of 2
-            cache: unit-ui-2
-            run: pnpm exec turbo run test --filter=@ownbase/ui --only -- --shard=2/2
+          - part: server
+            cache: unit-server
+            workers: "4"
+            run: pnpm exec turbo run test --filter=@ownbase/server --only
+          - part: ui
+            cache: unit-ui
+            workers: "4"
+            run: pnpm exec turbo run test --filter=@ownbase/ui --only
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # Names the key without restoring: these jobs start cold.
@@ -239,7 +236,7 @@ jobs:
           restore-task-cache: "false"
       - run: ${{ matrix.run }}
         env:
-          VITEST_MAX_WORKERS: "2"
+          VITEST_MAX_WORKERS: ${{ matrix.workers }}
       # Only on main: a tag's or a pull request's entry is one no pull request
       # can restore. The key is the one ci.yml restores, from the setup action.
       - name: Save the task cache for pull requests
@@ -265,14 +262,10 @@ jobs:
           key: entry-modules-${{ github.sha }}
 
   browser:
-    name: browser (e2e ${{ matrix.shard }} of 3)
+    name: browser (chromium)
     needs: [server]
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup
@@ -287,7 +280,7 @@ jobs:
           mkdir -p apps/server-cli/dist
           tar -xzf release/ownbase-server-*.tar.gz -C apps/server-cli/dist
       - uses: ./.github/actions/browsers
-      - run: pnpm test:e2e --project=chromium --shard=${{ matrix.shard }}/3
+      - run: pnpm test:e2e --project=chromium --workers=2
 
   windows:
     needs: [plan]
