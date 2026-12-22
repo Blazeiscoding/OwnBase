@@ -94,6 +94,28 @@ test("a tag, a run by hand, a second try at a commit or another job's end needs 
     refused({ needs: results("abandoned", { unit: result }) }, new RegExp(`unit ended as`));
 });
 
+test("the repeated tests may be skipped only when plan said so", () => {
+  const needs = (tests, over = {}) => ({
+    ...results("success", { unit: "skipped", browser: "skipped", ...over }),
+    plan: { result: "success", outputs: { build: "true", tests } },
+  });
+  const answer = (needs, over = {}) => macGate(facts({ needs, ...over }));
+  assert.deepEqual(answer(needs("skip")), { mac: "built" });
+  assert.deepEqual(answer(needs("skip"), { event: "pull_request", ref: "refs/pull/1/merge" }), {
+    mac: "built",
+  });
+  // Together with a Mac job that never got a runner.
+  assert.deepEqual(answer({ ...needs("skip"), mac: { result: "abandoned" } }), { mac: "missing" });
+  for (const tests of ["repeat", "", undefined])
+    assert.match(answer(needs(tests)).refused, /unit ended as skipped/);
+  // A cancelled or failed one stops it all the same, and so does another job's skip.
+  for (const result of ["cancelled", "abandoned", "failure"])
+    assert.match(answer(needs("skip", { browser: result })).refused, /browser ended as/);
+  assert.match(answer(needs("skip", { windows: "skipped" })).refused, /windows ended as skipped/);
+  for (const over of [{ ref: "refs/tags/v1.0.0" }, { event: "workflow_dispatch" }])
+    assert.match(answer(needs("skip"), over).refused, /unit ended as skipped/);
+});
+
 test("the follower reruns the newest run from main until the newest release has a Mac build", () => {
   const now = Date.parse("2026-12-22T18:00:00Z");
   const run = (over) => ({

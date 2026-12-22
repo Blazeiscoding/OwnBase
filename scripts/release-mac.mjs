@@ -31,6 +31,9 @@ const NO_RUNNER = "The job was not acquired by Runner of type hosted even after 
  */
 const MAY_LACK_RUNNER = ["abandoned", "cancelled"];
 
+/** The jobs that repeat Checks' tests, which plan may say to skip (release-tested.mjs). */
+const REPEATS = ["unit", "browser"];
+
 /** Why `job` was not simply left without a runner, or null when it was. */
 function ranOrStopped(job, annotations) {
   if (job.status !== "completed" || job.conclusion !== "cancelled")
@@ -48,19 +51,30 @@ function ranOrStopped(job, annotations) {
 /**
  * Whether the release goes on, and with a Mac build or not:
  * `{ mac: "built" | "missing" }`, or `{ refused: why }`.
- * @param needs the workflow's `needs` context: each job's result
+ * A job that repeats Checks' tests may be skipped, but only on plan's word;
+ * for any other reason, or with any other result, it stops the release.
+ * @param needs the workflow's `needs` context: each job's result and outputs
  * @param jobs this attempt's jobs, as the REST API lists them
  * @param annotations the mac job's annotations
  * @param tagged the version tags already on this commit
  */
 export function macGate({ needs, event, ref, jobs = [], annotations = [], tagged = [] }) {
-  for (const [name, { result }] of Object.entries(needs))
-    if (name !== "mac" && result !== "success") return { refused: `${name} ended as ${result}` };
+  // A tag and a run by hand run every test, whatever plan says.
+  const main = event === "push" && ref === "refs/heads/main";
+  const tested =
+    (main || event === "pull_request") &&
+    needs.plan?.result === "success" &&
+    needs.plan.outputs?.tests === "skip";
+  for (const [name, { result }] of Object.entries(needs)) {
+    if (name === "mac" || result === "success") continue;
+    if (tested && result === "skipped" && REPEATS.includes(name)) continue;
+    return { refused: `${name} ended as ${result}` };
+  }
   const result = needs.mac?.result;
   if (result === "success") return { mac: "built" };
   if (!MAY_LACK_RUNNER.includes(result)) return { refused: `the mac job ended as ${result}` };
   // A pull request publishes nothing; it only proves this path.
-  if (event !== "pull_request" && !(event === "push" && ref === "refs/heads/main"))
+  if (event !== "pull_request" && !main)
     return { refused: "only a release from main may go out without its Mac build" };
   // A rerun is there to bring the Mac build, not a second release without it.
   if (tagged.length > 0)
