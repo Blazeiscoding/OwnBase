@@ -1,12 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { text as readText } from "node:stream/consumers";
 import { bytes, endpoint, json, type User } from "@ownbase/protocol";
 import type { EarlierWords, ExtensionContext, Keep, ServerExtension } from "../src/extensions.js";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * What the server gives an extension that keeps records (P12): people and
@@ -22,14 +20,14 @@ let base: string;
 type Account = { token: string; user: User };
 
 beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), "ownbase-records-"));
+  directory = tempDir("records");
 });
 
 afterEach(async () => {
   vi.useRealTimers();
   await server?.stop();
   server = undefined;
-  rmSync(directory, { recursive: true, force: true });
+  removeDir(directory);
 });
 
 const DAY = 24 * 3600_000;
@@ -76,18 +74,12 @@ function recorder(keep: Keep = { userIds: [], channelIds: [] }) {
 }
 
 async function start(extensions: ServerExtension[], over: { allowPrivateHooks?: boolean } = {}) {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: directory,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-    logger: false,
     retentionDays: 30,
     extensions,
     ...over,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
 async function call(path: string, token?: string, body?: unknown, method = "POST") {

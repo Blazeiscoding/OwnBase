@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type Message, type ServerToClient } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { closeSockets, startServer } from "./harness.js";
 
 type Person = { token: string; user: { id: string } };
 let server: WorkspaceServer;
@@ -13,15 +15,8 @@ let channelId: string;
 const sockets: WebSocket[] = [];
 
 async function request(path: string, token?: string, body?: unknown, method = "POST") {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, data: (await response.json()) as any };
+  const { status, body: data } = await harness.request(base, path, { body, method, token });
+  return { status, data };
 }
 
 async function register(handle: string): Promise<Person> {
@@ -83,14 +78,9 @@ async function mentions(person: Person) {
 }
 
 beforeEach(async () => {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   author = await register("author");
   reader = await register("reader");
   other = await register("other");
@@ -99,7 +89,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.restoreAllMocks();
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server.stop();
 });
 

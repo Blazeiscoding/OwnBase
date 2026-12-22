@@ -1,13 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import WebSocket from "ws";
-import { PROTOCOL_VERSION, type ReadySnapshot, type ServerToClient } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { ReadySnapshot, ServerToClient } from "@ownbase/protocol";
+import type { WorkspaceServer } from "../src/server.js";
 import type { Limits } from "../src/limits.js";
+import * as harness from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * AI with the workspace's own model (K30). No model is reached from tests: a
@@ -137,19 +136,7 @@ const send = async (auth: string, channelId: string, text: string, extra = {}) =
 const summarise = (auth: string, body: Record<string, unknown>) =>
   request("/api/ai/summary", auth, { language: "en", ...body });
 
-async function listen(token: string) {
-  const ws = new WebSocket(base.replace("http", "ws") + "/ws");
-  sockets.push(ws);
-  const frames: ServerToClient[] = [];
-  ws.on("message", (data) => frames.push(JSON.parse(String(data)) as ServerToClient));
-  ws.on("open", () =>
-    ws.send(
-      JSON.stringify({ type: "hello", token, lastSeq: null, protocolVersion: PROTOCOL_VERSION }),
-    ),
-  );
-  await expect.poll(() => frames.some((f) => f.type === "ready")).toBe(true);
-  return frames;
-}
+const listen = (token: string) => harness.connect(base, token, sockets);
 
 const snapshotOf = (frames: ServerToClient[]): ReadySnapshot =>
   frames.find((f) => f.type === "ready") as ReadySnapshot;
@@ -158,31 +145,26 @@ const snapshotOf = (frames: ServerToClient[]): ReadySnapshot =>
 const lastPrompt = () => asked.at(-1)!.body.messages.at(-1)!.content;
 
 async function setUp(rateLimits: Partial<Limits> | false = false, refusePrivateAddresses = false) {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: root,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    logger: false,
     rateLimits,
     refusePrivateAddresses,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   owner = await register("owner", "Olive Owner");
   sam = await register("sam", "Sam Rivera");
   general = server.store.channels.byName("general")!.id;
 }
 
 beforeEach(async () => {
-  root = mkdtempSync(join(tmpdir(), "ownbase-ai-"));
+  root = tempDir("ai");
   await startStub();
 });
 
 afterEach(async () => {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server?.stop();
   await new Promise((resolve) => stub.close(resolve));
-  rmSync(root, { recursive: true, force: true });
+  removeDir(root);
 });
 
 describe("AI settings", () => {

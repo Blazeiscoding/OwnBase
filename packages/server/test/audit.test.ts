@@ -1,11 +1,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createServer, type Server } from "node:http";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { AuditEntry } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import { APP_SCOPES } from "@ownbase/protocol";
+import * as harness from "./harness.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /** An app endpoint that accepts every url_verification challenge. */
 let endpoint: Server;
@@ -30,27 +29,13 @@ async function call<T = any>(path: string, token: string | null, method = "GET",
 }
 
 async function start() {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: directory,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
     allowPrivateHooks: true,
-    rateLimits: false,
-    logger: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
-async function register(handle: string) {
-  const res = await call<{ token: string; user: { id: string } }>(
-    "/api/auth/register",
-    null,
-    "POST",
-    { handle, displayName: handle, password: "password123" },
-  );
-  return { token: res.data.token, id: res.data.user.id };
-}
+const register = (handle: string) => harness.register(base, handle);
 
 /** The record, newest first, as an administrator reads it. */
 async function audit(): Promise<AuditEntry[]> {
@@ -76,7 +61,7 @@ beforeAll(async () => {
 afterAll(() => new Promise<void>((r) => endpoint.close(() => r())));
 
 beforeEach(async () => {
-  directory = mkdtempSync(join(tmpdir(), "ownbase-audit-"));
+  directory = tempDir("audit");
   await start();
   owner = await register("owner");
   member = await register("member");
@@ -85,7 +70,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await server?.stop();
   server = undefined;
-  rmSync(directory, { recursive: true, force: true });
+  removeDir(directory);
 });
 
 describe("the administrative record", () => {
