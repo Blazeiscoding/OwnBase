@@ -2,6 +2,13 @@ import type { CommandLineExtension } from "../../extensions.js";
 import { SERVER_VERSION } from "../../version.js";
 import { flagsHelp } from "../flags.js";
 
+/** `text` without the newlines it ends with, if any. */
+function withoutTrailingNewlines(text: string): string {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === "\n") end--;
+  return text.slice(0, end);
+}
+
 /** --help: every command and flag, then what the build's extensions add. */
 export function printHelp(extensions: readonly CommandLineExtension[]): void {
   console.log(`ownbase-server v${SERVER_VERSION}
@@ -97,5 +104,5 @@ Calls between networks
   OWNBASE_CLOUDFLARE_TURN_KEY_ID and OWNBASE_CLOUDFLARE_TURN_API_TOKEN for
   Cloudflare's. OWNBASE_ICE_SERVERS adds STUN servers, or a relay whose
   password every member may see.
-${extensions.map((extension) => `\n${extension.help.replace(/\n+$/, "")}\n`).join("")}`);
+${extensions.map((extension) => `\n${withoutTrailingNewlines(extension.help)}\n`).join("")}`);
 }
