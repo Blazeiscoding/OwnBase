@@ -1258,6 +1258,7 @@ test("a long conversation opens at its first unread, and keeps its place as olde
   await expect(page.getByRole("separator", { name: "New messages" })).toBeInViewport();
 
   // Older messages loading above leave the message at the top where it was.
+  // It is not the top one any more: Load older sat over it, and rows do now.
   const loaded = await rows.count();
   const reading = await history.evaluate((el) => {
     el.scrollTop = 0;
@@ -1266,7 +1267,14 @@ test("a long conversation opens at its first unread, and keeps its place as olde
   });
   await expect.poll(() => rows.count()).toBeGreaterThan(loaded);
   await settled();
-  await expect.poll(topOfView).toEqual(reading);
+  await expect
+    .poll(() =>
+      history.evaluate((el, id) => {
+        const row = el.querySelector<HTMLElement>(`[data-mid="${id}"]`);
+        return row && Math.round(row.offsetTop - el.scrollTop);
+      }, reading.id),
+    )
+    .toBe(reading.offset);
 
   // So does a picture above the view arriving: its place was kept for it.
   const pictureRow = rows.filter({ hasText: "The site plan" });
