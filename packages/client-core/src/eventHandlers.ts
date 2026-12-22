@@ -66,16 +66,31 @@ export type DurableHandlers<T extends DurableType> = {
 /** A handler for every kind of durable event. */
 export type AllDurableHandlers = DurableHandlers<DurableType>;
 
+/** An ephemeral event's handler, as the client calls it: with whichever kind came. */
+export type EphemeralHandler = (
+  event: EphemeralEvent,
+  s: WorkspaceState,
+) => Partial<WorkspaceState> | void;
+
+/** A durable event's handler, as the client calls it. */
+export type DurableHandler = (
+  event: WorkspaceEvent,
+  s: WorkspaceState,
+  patch: Partial<WorkspaceState>,
+  seq: number,
+  step: DurableStep,
+) => void;
+
 /**
- * The handler for an event the server sent. Its kind is whatever the frame
- * says, so only the table's own entries count: a kind called "toString"
- * must not find what every object has. A kind this client does not know
- * throws, as `unhandled` does.
+ * Handlers by their event's kind, to look up with `handlerFor`. A map, since
+ * the kind is whatever the frame says: one called "toString" must not find
+ * what every object has.
  */
-export function handlerFor<K extends string, H>(
-  table: Readonly<Record<K, H>>,
-  event: { type: K },
-): H {
-  if (!Object.hasOwn(table, event.type)) unhandled(event as never);
-  return table[event.type];
+export function handlerTable<H>(handlers: object): ReadonlyMap<string, H> {
+  return new Map(Object.entries(handlers) as [string, H][]);
+}
+
+/** The handler for this event. A kind this client does not know throws, as `unhandled` does. */
+export function handlerFor<H>(table: ReadonlyMap<string, H>, event: { type: string }): H {
+  return table.get(event.type) ?? unhandled(event as never);
 }

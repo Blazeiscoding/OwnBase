@@ -164,11 +164,12 @@
     {
       "path": "packages/client-core/src/eventHandlers.ts",
       "plain": "Describes how the app engine hands each kind of news from the server to the part that deals with it.",
-      "summary": "Types for the client's event tables: a handler per durable and per ephemeral event kind, each table checked to cover every kind.",
+      "summary": "The client's event tables: a handler per durable and per ephemeral event kind, each table checked to cover every kind, and the lookup of the one for an event.",
       "details": [
         "An ephemeral handler gets the event and the state as it was, and may return a patch, which the client applies for it; one that must do something after the state changes sets it itself.",
         "A durable handler gets the event, the state, the patch it adds to and the event's seq, plus a DurableStep: whether the event is already in the snapshot this connection began with, changed(channelId) to mark a conversation's content changed, and heard(tell) to run something once the patch is applied. The state, patch and seq are passed on their own rather than in DurableStep, which keeps the handlers small in the entry bundle.",
-        "AllDurableHandlers and AllEphemeralHandlers ask for every kind in the protocol, so a new event without a handler does not compile."
+        "AllDurableHandlers and AllEphemeralHandlers ask for every kind in the protocol, so a new event without a handler does not compile.",
+        "handlerTable turns the merged handlers into a Map, and handlerFor looks an event's kind up there, so a kind named like something every object has, such as toString, is unknown and throws like any other."
       ],
       "concepts": ["event handlers", "code health"]
     },

@@ -32,7 +32,6 @@ import {
   type SidebarSection,
   type User,
   type ViewSubmitted,
-  type WorkspaceEvent,
 } from "@ownbase/protocol";
 import { Api, ApiError } from "./api.js";
 import { AccountActions } from "./account.js";
@@ -44,9 +43,11 @@ import { Lists } from "./lists.js";
 import { directoryEvents, joined } from "./directoryEvents.js";
 import {
   handlerFor,
+  handlerTable,
   type AllDurableHandlers,
   type AllEphemeralHandlers,
-  type DurableStep,
+  type DurableHandler,
+  type EphemeralHandler,
   type EphemeralHandlers,
 } from "./eventHandlers.js";
 import { MessageActions } from "./messageActions.js";
@@ -181,9 +182,9 @@ export class WorkspaceClient {
   /** Pins, saves, votes, reactions, snoozes, notification choices and thread follows not yet answered. */
   private writes = new OptimisticWrites();
   /** What each kind of durable event changes, from the modules that own it. */
-  private readonly durable: AllDurableHandlers;
+  private readonly durable: ReadonlyMap<string, DurableHandler>;
   /** What each kind of ephemeral event changes, from the modules that own it. */
-  private readonly ephemeral: AllEphemeralHandlers;
+  private readonly ephemeral: ReadonlyMap<string, EphemeralHandler>;
 
   constructor(
     public readonly baseUrl: string,
@@ -216,7 +217,7 @@ export class WorkspaceClient {
       () => this.stopped,
     );
     this.calls = new Calls(this.api, this.store, (msg) => this.sendSocket(msg));
-    this.durable = {
+    this.durable = handlerTable({
       ...messageEvents({
         arrived: (s, patch, message) => this.arrived(s, patch, message),
         events: this.events,
@@ -227,8 +228,8 @@ export class WorkspaceClient {
         history: this.history,
       }),
       ...directoryEvents(this.writes),
-    } satisfies AllDurableHandlers;
-    this.ephemeral = {
+    } satisfies AllDurableHandlers);
+    this.ephemeral = handlerTable({
       ...this.settings.ephemeral,
       ...this.preferences.ephemeral,
       ...this.readMarks.ephemeral,
@@ -237,7 +238,7 @@ export class WorkspaceClient {
       ...this.commands.ephemeral,
       ...this.modals.ephemeral,
       ...this.ownEphemeral(),
-    } satisfies AllEphemeralHandlers;
+    } satisfies AllEphemeralHandlers);
     // A session that has ended keeps nothing it downloaded (F07).
     this.store.subscribe((now, before) => {
       if (now.status !== before.status && isSignedOut(now.status)) this.files.invalidateAll();
@@ -700,14 +701,11 @@ export class WorkspaceClient {
     };
     /** The server's word on writes of this device's, told once the event is applied. */
     const heard: (() => void)[] = [];
-    const handle = handlerFor(this.durable, event) as (
-      event: WorkspaceEvent,
-      s: WorkspaceState,
-      patch: Partial<WorkspaceState>,
-      seq: number,
-      step: DurableStep,
-    ) => void;
-    handle(event, s, patch, seq, { inSnapshot, changed, heard: (tell) => heard.push(tell) });
+    handlerFor(this.durable, event)(event, s, patch, seq, {
+      inSnapshot,
+      changed,
+      heard: (tell) => heard.push(tell),
+    });
     if (isMessageEvent(event)) {
       const message = { ...envelope, event };
       Object.assign(
@@ -721,11 +719,7 @@ export class WorkspaceClient {
   }
 
   private applyEphemeral(event: EphemeralEvent): void {
-    const handle = handlerFor(this.ephemeral, event) as (
-      event: EphemeralEvent,
-      s: WorkspaceState,
-    ) => Partial<WorkspaceState> | void;
-    const patch = handle(event, this.store.getState());
+    const patch = handlerFor(this.ephemeral, event)(event, this.store.getState());
     if (patch) this.store.setState(patch);
   }
 
