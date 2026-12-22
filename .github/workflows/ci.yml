@@ -175,9 +175,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # Two commits deep, as in the checks job: what the pull request changed.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
       - uses: ./.github/actions/setup
       - run: pnpm lint
+      # Files nothing loads, dependencies nothing imports and exports only
+      # their own file uses (knip.jsonc).
+      - name: Find unused code
+        if: ${{ !cancelled() }}
+        run: pnpm knip
+      # Warnings beside the functions, never a failure.
+      - name: Name the long functions this change adds or lengthens
+        if: github.event_name == 'pull_request' && !cancelled()
+        run: node scripts/long-functions.mjs --since HEAD^1
 
   # The two suites that take minutes, the server's and ui's, each in two
   # halves on runners of their own. More runners rather than more workers:

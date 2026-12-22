@@ -41,12 +41,21 @@ The `lint` job runs `pnpm lint`: oxlint, with only rules that catch bugs, config
 - `ownbase/no-real-sleep` (`scripts/lint-rules.mjs`), in tests: no `new Promise((r) => setTimeout(r, ms))`, `setTimeout` from `node:timers/promises` or Playwright's `waitForTimeout`. A sleep makes a test slow and, on a loaded runner, flaky; wait for the condition (`vi.waitFor`, `expect.poll`, an event) or use fake timers. A zero delay (one turn of the event loop) and a pause between polls inside a loop are allowed. The 67 sleeps that were there when the rule came in are counted per file in `scripts/test-sleep-allowances.mjs`, each file with why it waits; a file may not go over its count, so lower it when you take one out.
 - From oxlint's react plugin: `rules-of-hooks` and `exhaustive-deps`, in packages/ui, apps/web and apps/desktop.
 - From oxlint's jsx-a11y plugin: eslint-plugin-jsx-a11y's recommended set, in `.tsx` files. Two options differ: an `article` may be a Tab stop (messages in a feed), and a label finds its text up to four levels down. Two of oxlint's checks are wrong where they are turned off by a comment: `role-has-required-aria-props` asks a `<input type="checkbox" role="switch">` for `aria-checked`, which its checked state already gives, and `autocomplete-valid` does not know `nickname`.
+- From oxlint's import plugin: `no-cycle`, so no two modules load each other. A cycle through `import type` or `import()` is allowed; it loads nothing early. Move what both files need into a third.
 
 The typed rules read the `tsconfig.json` nearest each file; a file no tsconfig includes (the Playwright suites, `scripts/*.mts`, a few `vitest.config.ts`) is checked with default options. So the job builds nothing and needs no task cache. A disable comment the rules no longer need fails the job. oxlint reads `eslint-disable` comments as its own, with the rules' ESLint names (`@typescript-eslint/no-deprecated`, `react-hooks/exhaustive-deps`); new ones may say `oxlint-disable`.
 
 The switch from ESLint was checked by planting a violation of every rule above in throwaway files and running both: they reported the same 86 lines, except that a hook missing a dependency is reported at the effect and not at its dependency list, and that TypeScript 7's DOM types no longer mark `navigator.platform` and `navigator.vendor` deprecated, so one disable comment for it went.
 
 Every TypeScript file in the repo is linted. A rule is turned off only by a disable comment on the line, with its reason after `--`.
+
+### Unused code
+
+The `lint` job also runs `pnpm knip`, which fails on a file nothing loads, a dependency nothing imports, and an `export` only its own file uses. `knip.jsonc` lists what something other than an import starts (a page's script tag, a service worker's URL, a script run by hand) and the dependencies used by name or path, each with why. A test counts as a use. Drop the `export` when only the file itself uses the name (`pnpm knip --fix --fix-type exports,types` does it), and the code when nothing does. What a package exports from its own entry points is not checked. knip is pinned to an exact version, as oxfmt is.
+
+### Long functions
+
+On a pull request the `lint` job names each function over 150 lines (blank lines and comments not counted) that the change adds, or makes at least 10 lines longer, as a warning beside it. It never fails: a feature's list of routes is long and fine. `pnpm lint:long` lists them all, longest first.
 
 ## WebKit and Firefox
 
