@@ -92,5 +92,8 @@ export function handlerTable<H>(handlers: object): ReadonlyMap<string, H> {
 
 /** The handler for this event. A kind this client does not know throws, as `unhandled` does. */
 export function handlerFor<H>(table: ReadonlyMap<string, H>, event: { type: string }): H {
-  return table.get(event.type) ?? unhandled(event as never);
+  const handle = table.get(event.type);
+  // A check CodeQL knows, too: it asks for one before a name from outside picks what is called.
+  if (typeof handle !== "function") return unhandled(event as never);
+  return handle;
 }
