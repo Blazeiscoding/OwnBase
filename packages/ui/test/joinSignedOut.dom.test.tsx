@@ -87,7 +87,7 @@ describe("why a workspace stopped", () => {
   it("is not news while this window signs out on purpose", async () => {
     const leaving = client();
     let during: string | undefined = "unset";
-    vi.spyOn(leaving.api, "logout").mockImplementation(async () => {
+    spyOnEndpoint(leaving.api, endpoints.logout).mockImplementation(async () => {
       during = signedOutHow(leaving, "auth_failed");
       return { ok: true };
     });

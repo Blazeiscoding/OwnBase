@@ -151,7 +151,7 @@ describe("forgot your password", () => {
 describe("a mailed link to set a new password", () => {
   it("sets it, then asks for a sign-in with it, the saved one not reopened", async () => {
     const check = vi.spyOn(Api.prototype, "checkResetLink").mockResolvedValue({ ok: true });
-    const me = vi.spyOn(Api.prototype, "me");
+    const me = spyOnEndpoint(Api.prototype, endpoints.me);
     const reset = vi
       .spyOn(Api.prototype, "resetPasswordWithLink")
       .mockResolvedValue({ handle: "maya" });

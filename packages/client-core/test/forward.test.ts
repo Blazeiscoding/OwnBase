@@ -52,9 +52,11 @@ function until(
 /** Alice, online, with #general loaded and a public #news of Bob's that she can read. */
 async function online() {
   const bob = new Api(base, bobToken);
-  const { channel: news } = await bob.createChannel({
-    type: "public",
-    name: `news-${Math.random().toString(36).slice(2, 8)}`,
+  const { channel: news } = await bob.call(endpoints.createChannel, {
+    body: {
+      type: "public",
+      name: `news-${Math.random().toString(36).slice(2, 8)}`,
+    },
   });
   const client = new WorkspaceClient(base, aliceToken);
   onTestFinished(() => client.destroy());

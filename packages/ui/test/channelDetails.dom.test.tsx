@@ -62,16 +62,24 @@ function details(channel: Channel = design, initialTab?: "members", self: User =
     status: "online",
   });
   const api = {
-    members: vi
-      .spyOn(client.api, "channelMembers")
-      .mockResolvedValue({ memberIds: [sam.id, alex.id] }),
-    update: vi
-      .spyOn(client.api, "updateChannel")
-      .mockImplementation(async (_id, patch) => ({ channel: { ...channel, ...patch } }) as never),
-    leave: vi.spyOn(client.api, "leaveChannel").mockResolvedValue({ ok: true } as never),
-    remove: vi.spyOn(client.api, "removeChannelMember").mockResolvedValue({ ok: true } as never),
-    manager: vi.spyOn(client.api, "setChannelManager").mockResolvedValue({ channel } as never),
-    invite: vi.spyOn(client.api, "inviteMember").mockResolvedValue({ ok: true } as never),
+    members: spyOnEndpoint(client.api, endpoints.channelMembers).mockResolvedValue({
+      memberIds: [sam.id, alex.id],
+    }),
+    update: spyOnEndpoint(client.api, endpoints.updateChannel).mockImplementation(
+      async ({ body: patch }) => ({ channel: { ...channel, ...patch } }) as never,
+    ),
+    leave: spyOnEndpoint(client.api, endpoints.leaveChannel).mockResolvedValue({
+      ok: true,
+    } as never),
+    remove: spyOnEndpoint(client.api, endpoints.removeChannelMember).mockResolvedValue({
+      ok: true,
+    } as never),
+    manager: spyOnEndpoint(client.api, endpoints.setChannelManager).mockResolvedValue({
+      channel,
+    } as never),
+    invite: spyOnEndpoint(client.api, endpoints.inviteMember).mockResolvedValue({
+      ok: true,
+    } as never),
   };
   const onLeft = vi.fn();
   render(
@@ -141,7 +149,10 @@ describe("channel details", () => {
 
     await user.click(dialog.getByRole("button", { name: "Archive channel" }));
     await user.click(dialog.getByRole("button", { name: "Confirm archive" }));
-    expect(api.update).toHaveBeenCalledWith(design.id, { archived: true });
+    expect(api.update).toHaveBeenCalledWith({
+      params: { id: design.id },
+      body: { archived: true },
+    });
   });
 
   it("asks before leaving a private channel, which only an invitation reopens", async () => {
@@ -155,7 +166,7 @@ describe("channel details", () => {
 
     await user.click(dialog.getByRole("button", { name: "Leave channel" }));
     await user.click(dialog.getByRole("button", { name: "Confirm leave" }));
-    expect(api.leave).toHaveBeenCalledWith(leads.id);
+    expect(api.leave).toHaveBeenCalledWith({ params: { id: leads.id } });
     expect(onLeft).toHaveBeenCalledOnce();
   });
 
@@ -185,7 +196,7 @@ describe("channel details", () => {
     expect(dialog.getByRole("tab", { name: "Members (2)" })).toBeVisible();
 
     await user.click(dialog.getByRole("button", { name: "Confirm removal" }));
-    expect(api.remove).toHaveBeenLastCalledWith(design.id, alex.id);
+    expect(api.remove).toHaveBeenLastCalledWith({ params: { id: design.id, userId: alex.id } });
     expect(await dialog.findByRole("tab", { name: "Members (1)" })).toBeVisible();
   });
 });
@@ -283,7 +294,10 @@ describe("adding someone to a channel", () => {
     await user.type(box, "@pri");
     expect(options()).toEqual(["Priya Natarajan @priya"]);
     await user.keyboard("{Enter}");
-    expect(api.invite).toHaveBeenCalledWith("C_DESIGN", "U_PRIYA");
+    expect(api.invite).toHaveBeenCalledWith({
+      params: { id: "C_DESIGN" },
+      body: { userId: "U_PRIYA" },
+    });
     expect(await screen.findByText("Added Priya Natarajan to #design.")).toBeInTheDocument();
     expect(box).toHaveValue("");
     expect(options()).toEqual(["Lee Park @lee"]);

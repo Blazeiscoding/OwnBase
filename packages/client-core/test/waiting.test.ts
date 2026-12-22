@@ -63,7 +63,7 @@ async function bothSay(waiting: boolean) {
   const here = Object.keys(client.state.memberships).some((id) =>
     waitsForAttention(client.state, id, null),
   );
-  const there = (await member.unreadSummary()).unread;
+  const there = (await member.call(endpoints.unreadSummary)).unread;
   expect({ here, there }).toEqual({ here: waiting, there: waiting });
 }
 
@@ -92,18 +92,25 @@ describe("what waits for this account", () => {
     await bothSay(false);
 
     // Archived with something unread.
-    const { channel: plans } = await owner.createChannel({ type: "public", name: "plans" });
-    await member.joinChannel(plans.id);
+    const { channel: plans } = await owner.call(endpoints.createChannel, {
+      body: { type: "public", name: "plans" },
+    });
+    await member.call(endpoints.joinChannel, { params: { id: plans.id } });
     await expect.poll(() => plans.id in client.state.memberships).toBe(true);
     await readAll(plans.id);
     await ownerPosts(plans.id, "Plan");
     await bothSay(true);
-    await owner.updateChannel(plans.id, { archived: true });
+    await owner.call(endpoints.updateChannel, {
+      params: { id: plans.id },
+      body: { archived: true },
+    });
     await expect.poll(() => client.state.channels[plans.id]?.archived).toBe(true);
     await bothSay(false);
 
     // A direct conversation closed while unread, until someone writes again.
-    const { channel: dm } = await owner.createChannel({ type: "dm", memberIds: [memberId] });
+    const { channel: dm } = await owner.call(endpoints.createChannel, {
+      body: { type: "dm", memberIds: [memberId] },
+    });
     await ownerPosts(dm.id, "Hi");
     await bothSay(true);
     const closedAt = client.state.channelLastSeq[dm.id]!;
@@ -117,7 +124,7 @@ describe("what waits for this account", () => {
     await bothSay(true);
 
     // A DM with someone this account blocked.
-    await member.blockUser(ownerId);
+    await member.call(endpoints.blockUser, { params: { id: ownerId } });
     await expect.poll(() => client.state.blocked).toEqual([ownerId]);
     await bothSay(false);
   });

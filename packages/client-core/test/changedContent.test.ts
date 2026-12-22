@@ -100,7 +100,7 @@ describe("who is in a conversation", () => {
     await expect.poll(moved).toBeGreaterThan(0);
     const first = moved();
 
-    await new Api(base, joined.token).leaveChannel(general);
+    await new Api(base, joined.token).call(endpoints.leaveChannel, { params: { id: general } });
     await expect.poll(moved).toBeGreaterThan(first);
   });
 });

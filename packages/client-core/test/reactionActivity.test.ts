@@ -43,8 +43,10 @@ afterEach(async () => {
 });
 
 async function myMessage(text: string) {
-  const { channel } = await owner.createChannel({ type: "public", name: "design" });
-  await mine.joinChannel(channel.id);
+  const { channel } = await owner.call(endpoints.createChannel, {
+    body: { type: "public", name: "design" },
+  });
+  await mine.call(endpoints.joinChannel, { params: { id: channel.id } });
   const { message } = await mine.call(endpoints.sendMessage, {
     params: { id: channel.id },
     body: { text },

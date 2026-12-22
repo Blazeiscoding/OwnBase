@@ -3,9 +3,11 @@ import { screen, within } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, User } from "@ownbase/protocol";
 import { ClientContext } from "../src/context.js";
 import { BrowseChannelsDialog } from "../src/components/dialogs.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Browse channels: active and archived are two tabs, a channel is found by
@@ -55,8 +57,8 @@ function browse(memberCounts?: Record<string, number>) {
     memberships: { [general.id]: 0, [secret.id]: 0 },
     status: "online",
   });
-  const join = vi.spyOn(client.api, "joinChannel");
-  vi.spyOn(client.api, "listChannels").mockResolvedValue({
+  const join = spyOnEndpoint(client.api, endpoints.joinChannel);
+  spyOnEndpoint(client.api, endpoints.listChannels).mockResolvedValue({
     channels: [],
     memberCounts: memberCounts ?? {},
   });
@@ -102,7 +104,7 @@ describe("browse channels", () => {
 
     join.mockResolvedValueOnce({ ok: true });
     await user.click(dialog.getByRole("button", { name: "Join #design" }));
-    expect(join).toHaveBeenLastCalledWith(design.id);
+    expect(join).toHaveBeenLastCalledWith({ params: { id: design.id } });
     expect(onOpen).toHaveBeenCalledWith(design.id);
   });
 });

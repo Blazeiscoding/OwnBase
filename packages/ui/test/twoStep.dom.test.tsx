@@ -246,7 +246,7 @@ describe("signing in with two-step sign-in", () => {
 
   /** The card for a saved workspace whose sign-in has expired, through its password. */
   async function atSecondStep() {
-    vi.spyOn(Api.prototype, "me").mockRejectedValue(new ApiError(401, "unauthorized"));
+    spyOnEndpoint(Api.prototype, endpoints.me).mockRejectedValue(new ApiError(401, "unauthorized"));
     spyOnEndpoint(Api.prototype, endpoints.serverInfo).mockResolvedValue(info);
     const login = vi
       .spyOn(Api.prototype, "login")

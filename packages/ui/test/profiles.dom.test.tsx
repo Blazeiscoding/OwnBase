@@ -156,13 +156,15 @@ describe("your profile in settings", () => {
   it("takes a picture, removes it, and a time zone", { timeout: 60_000 }, async () => {
     const { client, user } = workspace({ self: { ...sam, timeZone: "Asia/Kolkata" } });
     const now = () => client.state.self!;
-    const setAvatar = vi
-      .spyOn(client.api, "setAvatar")
-      .mockImplementation(async () => ({ user: { ...now(), avatarVersion: "0011223344556677" } }));
-    const removeAvatar = vi.spyOn(client.api, "removeAvatar").mockImplementation(async () => {
-      const { avatarVersion: _gone, ...user } = now();
-      return { user };
-    });
+    const setAvatar = spyOnEndpoint(client.api, endpoints.setAvatar).mockImplementation(
+      async () => ({ user: { ...now(), avatarVersion: "0011223344556677" } }),
+    );
+    const removeAvatar = spyOnEndpoint(client.api, endpoints.removeAvatar).mockImplementation(
+      async () => {
+        const { avatarVersion: _gone, ...user } = now();
+        return { user };
+      },
+    );
     const updateMe = spyOnEndpoint(client.api, endpoints.updateMe).mockImplementation(
       async ({ body }) => ({
         user: { ...now(), timeZone: body.timeZone ?? undefined },
@@ -178,7 +180,7 @@ describe("your profile in settings", () => {
     const picker = container.querySelector<HTMLInputElement>('input[type="file"]')!;
     await user.upload(picker, new File(["png"], "me.png", { type: "image/png" }));
     await waitFor(() => expect(setAvatar).toHaveBeenCalled());
-    expect((setAvatar.mock.calls[0]![0] as Blob).type).toBe("image/webp");
+    expect(setAvatar.mock.calls[0]![0].body.type).toBe("image/webp");
     expect(await screen.findByRole("button", { name: "Change picture" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Remove" }));
     expect(removeAvatar).toHaveBeenCalled();

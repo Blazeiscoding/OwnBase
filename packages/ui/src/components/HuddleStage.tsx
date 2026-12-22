@@ -275,7 +275,7 @@ function useCallViews(): ReportDrawn {
   const queued = useRef(false);
   const send = useCallback(() => {
     queued.current = false;
-    client.setCallViews(drawnViews(tiles.current.values()));
+    client.calls.setCallViews(drawnViews(tiles.current.values()));
   }, [client]);
   const report = useCallback<ReportDrawn>(
     (key, drawn) => {
@@ -292,7 +292,7 @@ function useCallViews(): ReportDrawn {
     document.addEventListener("visibilitychange", send);
     return () => {
       document.removeEventListener("visibilitychange", send);
-      client.setCallViews(new Map());
+      client.calls.setCallViews(new Map());
     };
   }, [client, send]);
   return report;
@@ -678,7 +678,7 @@ function Presenting({ item, width, height }: { item: StageItem; width: number; h
         </p>
       </div>
       <button
-        onClick={() => void client.toggleScreenShare()}
+        onClick={() => void client.calls.toggleScreenShare()}
         className="flex shrink-0 items-center gap-2 rounded-xl bg-alert px-4 py-2 text-sm font-semibold text-ground transition-colors hover:bg-alert/85"
       >
         <Icon name="screen" size={16} />

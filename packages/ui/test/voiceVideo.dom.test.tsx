@@ -89,8 +89,8 @@ function setup(saved: unknown = null, huddle: HuddleState | null = null) {
     },
     notify: () => {},
   };
-  const setMicrophone = vi.spyOn(client, "setMicrophone").mockResolvedValue();
-  const setCamera = vi.spyOn(client, "setCamera").mockResolvedValue();
+  const setMicrophone = vi.spyOn(client.calls, "setMicrophone").mockResolvedValue();
+  const setCamera = vi.spyOn(client.calls, "setCamera").mockResolvedValue();
   const wrap = (ui: React.ReactNode) => (
     <PlatformContext.Provider value={platform}>
       <ClientContext.Provider value={client}>
@@ -251,7 +251,7 @@ describe("joining with the chosen devices", () => {
       noiseFilter: "yes",
       autoGainControl: 3,
     });
-    const join = vi.spyOn(client, "joinHuddle").mockResolvedValue();
+    const join = vi.spyOn(client.calls, "joinHuddle").mockResolvedValue();
     render(wrap(<HuddleButton channelId="C_GENERAL" />));
     await new Promise((resolve) => setTimeout(resolve, 0));
     await userEvent.setup().click(screen.getByRole("button", { name: "Start a huddle" }));

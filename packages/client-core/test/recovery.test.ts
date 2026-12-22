@@ -217,8 +217,14 @@ describe("connection recovery", () => {
         body: { text: "offline message" },
       })
     ).message;
-    await owner.updateChannel(channelId, { topic: "intermediate" });
-    await owner.updateChannel(channelId, { topic: "latest" });
+    await owner.call(endpoints.updateChannel, {
+      params: { id: channelId },
+      body: { topic: "intermediate" },
+    });
+    await owner.call(endpoints.updateChannel, {
+      params: { id: channelId },
+      body: { topic: "latest" },
+    });
     reconnect();
     await expect
       .poll(() => timelineMessages(client.state, channelId).some((m) => m.id === missed.id))
@@ -358,8 +364,13 @@ describe("connection recovery", () => {
   });
 
   it("drops a revoked private channel even when its access notice could not be read (F06)", async () => {
-    const { channel } = await owner.createChannel({ type: "private", name: "private-room" });
-    await owner.inviteMember(channel.id, memberId);
+    const { channel } = await owner.call(endpoints.createChannel, {
+      body: { type: "private", name: "private-room" },
+    });
+    await owner.call(endpoints.inviteMember, {
+      params: { id: channel.id },
+      body: { userId: memberId },
+    });
     await expect.poll(() => client.state.channels[channel.id]?.name).toBe("private-room");
     await owner.call(endpoints.sendMessage, {
       params: { id: channel.id },
@@ -377,7 +388,9 @@ describe("connection recovery", () => {
       if (userId === memberId) throw new Error("disk");
       return memberships(userId);
     });
-    await owner.removeChannelMember(channel.id, memberId);
+    await owner.call(endpoints.removeChannelMember, {
+      params: { id: channel.id, userId: memberId },
+    });
     await expect.poll(() => failed.mock.calls.length).toBeGreaterThan(0);
     failed.mockRestore();
 
@@ -527,16 +540,24 @@ describe("outbox durability", () => {
   });
 
   it("keeps a send the server refused refused across a restart, until the author retries", async () => {
-    const { channel } = await owner.createChannel({ type: "public", name: "plans" });
-    await client.api.joinChannel(channel.id);
+    const { channel } = await owner.call(endpoints.createChannel, {
+      body: { type: "public", name: "plans" },
+    });
+    await client.api.call(endpoints.joinChannel, { params: { id: channel.id } });
     await expect.poll(() => client.state.channels[channel.id]?.id).toBe(channel.id);
-    await owner.updateChannel(channel.id, { archived: true });
+    await owner.call(endpoints.updateChannel, {
+      params: { id: channel.id },
+      body: { archived: true },
+    });
     client.send(channel.id, "sent while archived");
     await expect
       .poll(() => client.state.pending[0]?.failureReason)
       .toBe("This conversation is archived.");
     // Reopened before the restart: sending now would be the app's choice, not theirs.
-    await owner.updateChannel(channel.id, { archived: false });
+    await owner.call(endpoints.updateChannel, {
+      params: { id: channel.id },
+      body: { archived: false },
+    });
 
     await restart();
     const restored = client.state.pending[0]!;
@@ -652,7 +673,9 @@ describe("sequence numbers with gaps in them", () => {
     // A private room the member is not in. Its events take sequence numbers
     // that will never be delivered here, so what arrives is not consecutive —
     // and nothing may assume it is.
-    const secret = (await owner.createChannel({ type: "private", name: "secret" })).channel;
+    const secret = (
+      await owner.call(endpoints.createChannel, { body: { type: "private", name: "secret" } })
+    ).channel;
     await disconnect();
     await owner.call(endpoints.sendMessage, {
       params: { id: secret.id },

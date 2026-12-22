@@ -120,7 +120,7 @@ function setup(saved: unknown = { joinMuted: false }) {
     },
     notify: () => {},
   };
-  const join = vi.spyOn(client, "joinHuddle").mockResolvedValue();
+  const join = vi.spyOn(client.calls, "joinHuddle").mockResolvedValue();
   const view = render(
     <PlatformContext.Provider value={platform}>
       <ClientContext.Provider value={client}>

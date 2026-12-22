@@ -90,7 +90,7 @@ describe("two-step sign-in on the client", () => {
     });
     expect(signed.user.handle).toBe("maya");
     expect(signed.recoveryCodesLeft).toBe(10);
-    expect((await new Api(base, signed.token).me()).user.handle).toBe("maya");
+    expect((await new Api(base, signed.token).call(endpoints.me)).user.handle).toBe("maya");
   });
 
   it("takes a recovery code in place of one, makes new ones, and turns off, each with a second step", async () => {

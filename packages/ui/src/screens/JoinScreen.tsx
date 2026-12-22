@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { endpoints } from "@ownbase/protocol";
 import type { ServerInfo } from "@ownbase/protocol";
 import { TITLE_BAR_HEIGHT } from "@ownbase/protocol/desktop";
 import { Api, ApiError, normalizeServerUrl } from "@ownbase/client-core";
@@ -166,7 +167,7 @@ export function JoinScreen({
     const attempt = ++probeAttempt.current;
     setStage({ view: "probing", url: saved.url });
     try {
-      await new Api(saved.url, saved.token).me();
+      await new Api(saved.url, saved.token).call(endpoints.me);
       if (probeAttempt.current !== attempt) return;
       onConnected(saved);
     } catch (err) {

@@ -122,7 +122,7 @@ function workspace(rings: Record<string, HuddleRing> = { C_DM: ring() }) {
     workspaceName: "Rocket Team",
   });
   // Joining opens a microphone, which jsdom has none of.
-  const join = vi.spyOn(client, "joinHuddle").mockResolvedValue();
+  const join = vi.spyOn(client.calls, "joinHuddle").mockResolvedValue();
   const notify = vi.fn();
   const platform: Platform = {
     kind: "web",
@@ -163,7 +163,7 @@ describe("a ring someone gets", () => {
 
   it("joins from Join, opening the conversation, and says no from Decline", async () => {
     const { client, join, shown, user } = workspace();
-    const declineRing = vi.spyOn(client, "declineRing");
+    const declineRing = vi.spyOn(client.calls, "declineRing");
     const onOpen = vi.fn();
     shown(<IncomingCall onOpen={onOpen} preview="full" tag="sam" />);
     await user.click(screen.getByRole("button", { name: "Join" }));

@@ -161,14 +161,19 @@ describe("the composer's suggestions", () => {
   it("run the app's own commands here, keeping the words when one fails", async () => {
     const { box, client, user } = await renderComposer();
     const run = spyOnEndpoint(client.api, endpoints.runCommand);
-    const update = vi.spyOn(client.api, "updateChannel").mockRejectedValueOnce(new Error("down"));
+    const update = spyOnEndpoint(client.api, endpoints.updateChannel).mockRejectedValueOnce(
+      new Error("down"),
+    );
     await user.type(box, "/topic Ship it{Enter}");
     expect(await screen.findByRole("alert")).toHaveTextContent(/The topic was not changed/);
     expect(box).toHaveValue("/topic Ship it");
     update.mockResolvedValueOnce({} as never);
     await user.keyboard("{Enter}");
     await waitFor(() => expect(box).toHaveValue(""));
-    expect(update).toHaveBeenLastCalledWith(design.id, { topic: "Ship it" });
+    expect(update).toHaveBeenLastCalledWith({
+      params: { id: design.id },
+      body: { topic: "Ship it" },
+    });
     expect(run).not.toHaveBeenCalled();
     expect(client.state.pending).toEqual([]);
   });

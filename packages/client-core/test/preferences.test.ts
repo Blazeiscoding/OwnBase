@@ -142,8 +142,10 @@ describe("a notification choice for a channel", () => {
   });
 
   it("does not bring back a channel this account has left while a choice was out", async () => {
-    const { channel } = await owner.createChannel({ name: "side-project", type: "public" });
-    await elsewhere.joinChannel(channel.id);
+    const { channel } = await owner.call(endpoints.createChannel, {
+      body: { name: "side-project", type: "public" },
+    });
+    await elsewhere.call(endpoints.joinChannel, { params: { id: channel.id } });
     await expect.poll(() => client.state.memberships[channel.id]).toBeDefined();
 
     let fail = () => {};
@@ -154,7 +156,7 @@ describe("a notification choice for a channel", () => {
         }),
     );
     void client.preferences.setChannelPrefs(channel.id, { muted: true });
-    await elsewhere.leaveChannel(channel.id);
+    await elsewhere.call(endpoints.leaveChannel, { params: { id: channel.id } });
     await expect.poll(() => client.state.prefs[channel.id]).toBeUndefined();
 
     fail();
@@ -202,7 +204,7 @@ describe("Do Not Disturb", () => {
 
     // The later one waits for the first, and goes once it has failed.
     fail();
-    await expect.poll(async () => (await elsewhere.me()).user.dndUntil).toBe(later);
+    await expect.poll(async () => (await elsewhere.call(endpoints.me)).user.dndUntil).toBe(later);
     // It used to put the whole profile back as it was before the first.
     expect(client.state.self?.dndUntil).toBe(later);
   });

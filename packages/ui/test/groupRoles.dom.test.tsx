@@ -166,10 +166,12 @@ describe("Workspace settings, Permissions", () => {
 describe("Channel details, Who can post", () => {
   function details(self: User, channel: Channel) {
     const workspace = client(self);
-    vi.spyOn(workspace.api, "channelMembers").mockResolvedValue({ memberIds: [maya.id, sam.id] });
-    const update = vi
-      .spyOn(workspace.api, "updateChannel")
-      .mockImplementation(async (_id, patch) => ({ channel: { ...channel, ...patch } }) as never);
+    spyOnEndpoint(workspace.api, endpoints.channelMembers).mockResolvedValue({
+      memberIds: [maya.id, sam.id],
+    });
+    const update = spyOnEndpoint(workspace.api, endpoints.updateChannel).mockImplementation(
+      async ({ body: patch }) => ({ channel: { ...channel, ...patch } }) as never,
+    );
     render(
       <ToastProvider>
         <ClientContext.Provider value={workspace}>
@@ -195,9 +197,12 @@ describe("Channel details, Who can post", () => {
     expect(update).not.toHaveBeenCalled();
     const picker = within(who).getByRole("group", { name: "Groups that can post" });
     await user.click(within(picker).getByRole("checkbox", { name: "@leads" }));
-    expect(update).toHaveBeenCalledWith(general.id, {
-      whoCanPost: "managers",
-      postGroups: [leads.id],
+    expect(update).toHaveBeenCalledWith({
+      params: { id: general.id },
+      body: {
+        whoCanPost: "managers",
+        postGroups: [leads.id],
+      },
     });
   });
 });
@@ -211,7 +216,9 @@ async function workspaceIn(self: User, channelId: string) {
   const workspace = client(self);
   writeRoute(workspace.baseUrl, { channelId, threadRootId: null }, "replace");
   vi.spyOn(workspace.history, "loadTimeline").mockResolvedValue();
-  vi.spyOn(workspace.api, "channelMembers").mockResolvedValue({ memberIds: [maya.id, sam.id] });
+  spyOnEndpoint(workspace.api, endpoints.channelMembers).mockResolvedValue({
+    memberIds: [maya.id, sam.id],
+  });
   render(
     <PlatformContext.Provider value={platform}>
       <ClientContext.Provider value={workspace}>

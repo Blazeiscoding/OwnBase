@@ -3,12 +3,10 @@ import {
   endpoints,
   extensionRoutes,
   type Endpoint,
-  type CreateChannelBody,
   type ID,
   type RegisterBody,
   type ReportReason,
   type SearchSort,
-  type UpdateChannelBody,
 } from "@ownbase/protocol";
 import { ApiError, Transport, type CallArgs } from "./transport.js";
 import { descriptionOf } from "./describedPicture.js";
@@ -89,10 +87,6 @@ export class Api {
     return this.call(endpoints.serverInfo);
   }
 
-  rtcConfig() {
-    return this.http.json(endpoints.rtcConfig);
-  }
-
   updateFriend(userId: ID, action: "request" | "accept" | "remove") {
     const route = {
       request: endpoints.requestFriend,
@@ -169,10 +163,6 @@ export class Api {
     return this.http.json(endpoints.joinAsGuest, { body: { displayName } });
   }
 
-  logout() {
-    return this.http.json(endpoints.logout);
-  }
-
   changePassword(currentPassword: string, newPassword: string) {
     return this.http.json(endpoints.changePassword, { body: { currentPassword, newPassword } });
   }
@@ -197,19 +187,6 @@ export class Api {
     return this.http.json(endpoints.checkResetLink, { body: { token } });
   }
 
-  /** Blocks someone for this account (E12); everyone it has blocked now. */
-  blockUser(userId: ID) {
-    return this.http.json(endpoints.blockUser, { params: { id: userId } });
-  }
-
-  unblockUser(userId: ID) {
-    return this.http.json(endpoints.unblockUser, { params: { id: userId } });
-  }
-
-  setKeywords(keywords: string[]) {
-    return this.http.json(endpoints.setKeywords, { body: { keywords } });
-  }
-
   /** Reports a message to the workspace's admins (E12), with why and anything to add. */
   reportMessage(messageId: ID, reason: ReportReason, note = "") {
     return this.http.json(endpoints.reportMessage, {
@@ -227,31 +204,6 @@ export class Api {
     return this.http.bytes(endpoints.workspaceIcon, { query: { v: version } }, { signal });
   }
 
-  me() {
-    return this.http.json(endpoints.me);
-  }
-
-  myProfile() {
-    return this.http.json(endpoints.myProfile);
-  }
-
-  phone(userId: ID) {
-    return this.http.json(endpoints.phone, { params: { id: userId } });
-  }
-
-  /** Keeps this picture as this account's own (E9): the image itself, made small first. */
-  setAvatar(image: Blob) {
-    return this.http.json(endpoints.setAvatar, { body: image });
-  }
-
-  removeAvatar() {
-    return this.http.json(endpoints.removeAvatar);
-  }
-
-  setGettingStarted(done: boolean) {
-    return this.http.json(endpoints.setGettingStarted, { body: { done } });
-  }
-
   /** A custom emoji's picture, by its id, which the browser may keep. */
   fetchCustomEmoji(id: ID) {
     return this.http.bytes(endpoints.customEmojiPicture, { params: { id } });
@@ -263,46 +215,6 @@ export class Api {
    */
   fetchAvatar(userId: ID, version: string) {
     return this.http.bytes(endpoints.avatar, { params: { id: userId }, query: { v: version } });
-  }
-
-  /** Every channel this account can see, with how many active people each room holds. */
-  listChannels(signal?: AbortSignal) {
-    return this.http.json(endpoints.listChannels, {}, { signal });
-  }
-
-  createChannel(body: CreateChannelBody) {
-    return this.http.json(endpoints.createChannel, { body });
-  }
-
-  updateChannel(id: ID, body: UpdateChannelBody) {
-    return this.http.json(endpoints.updateChannel, { params: { id }, body });
-  }
-
-  joinChannel(id: ID) {
-    return this.http.json(endpoints.joinChannel, { params: { id } });
-  }
-
-  leaveChannel(id: ID) {
-    return this.http.json(endpoints.leaveChannel, { params: { id } });
-  }
-
-  inviteMember(channelId: ID, userId: ID) {
-    return this.http.json(endpoints.inviteMember, { params: { id: channelId }, body: { userId } });
-  }
-
-  channelMembers(id: ID) {
-    return this.http.json(endpoints.channelMembers, { params: { id } });
-  }
-
-  setChannelManager(channelId: ID, userId: ID, manager: boolean) {
-    return this.http.json(endpoints.setChannelManager, {
-      params: { id: channelId, userId },
-      body: { manager },
-    });
-  }
-
-  removeChannelMember(channelId: ID, userId: ID) {
-    return this.http.json(endpoints.removeChannelMember, { params: { id: channelId, userId } });
   }
 
   listMessages(
@@ -365,11 +277,6 @@ export class Api {
 
   fetchFile(fileId: ID, signal?: AbortSignal) {
     return this.http.bytes(endpoints.file, { params: { id: fileId } }, { signal });
-  }
-
-  /** What waits in this workspace, for a device showing another one. */
-  unreadSummary() {
-    return this.http.json(endpoints.unreadSummary);
   }
 
   listFollowedThreads(opts: { cursor?: string; unreadOnly?: boolean } = {}, signal?: AbortSignal) {

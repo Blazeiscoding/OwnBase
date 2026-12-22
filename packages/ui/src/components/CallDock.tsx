@@ -57,7 +57,7 @@ export function CallDock({ where }: { where: string }) {
             type="button"
             aria-label="Mute microphone"
             aria-pressed={huddle.micMuted}
-            onClick={() => client.toggleMic()}
+            onClick={() => client.calls.toggleMic()}
             className={toggle(huddle.micMuted, "bg-alert/15 text-alert hover:bg-alert/25")}
           >
             <Icon name={huddle.micMuted ? "micOff" : "mic"} size={18} />
@@ -71,7 +71,7 @@ export function CallDock({ where }: { where: string }) {
             type="button"
             aria-label="Deafen"
             aria-pressed={deafened}
-            onClick={() => client.toggleDeafen()}
+            onClick={() => client.calls.toggleDeafen()}
             className={toggle(deafened, "bg-alert/15 text-alert hover:bg-alert/25")}
           >
             <Icon name={deafened ? "headphonesOff" : "headphones"} size={18} />
@@ -84,7 +84,7 @@ export function CallDock({ where }: { where: string }) {
             aria-pressed={huddle.cameraOn}
             onClick={() => {
               notice.clear();
-              void client.toggleCamera().catch((err: unknown) => {
+              void client.calls.toggleCamera().catch((err: unknown) => {
                 // Closing the browser's own prompt says nothing, as in the bar.
                 const message = captureFailure("camera", err);
                 if (message) notice.show({ message, kind: "error" });
@@ -97,7 +97,7 @@ export function CallDock({ where }: { where: string }) {
         </Tooltip>
         <button
           type="button"
-          onClick={() => client.leaveHuddle()}
+          onClick={() => client.calls.leaveHuddle()}
           className="ml-1 flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-alert px-3 text-[13px] font-semibold text-ground transition-colors hover:bg-alert/85"
         >
           <Icon name="leave" size={14} />

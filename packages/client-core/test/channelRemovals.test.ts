@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { endpoints } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, WorkspaceClient, unreadRemovalCount } from "../src/index.js";
 
@@ -48,8 +49,8 @@ afterEach(async () => {
 });
 
 const joined = async (name: string) => {
-  const { channel } = await owner.createChannel({ type: "public", name });
-  await client.api.joinChannel(channel.id);
+  const { channel } = await owner.call(endpoints.createChannel, { body: { type: "public", name } });
+  await client.api.call(endpoints.joinChannel, { params: { id: channel.id } });
   await expect.poll(() => channel.id in client.state.memberships).toBe(true);
   return channel;
 };
@@ -58,7 +59,9 @@ describe("notes of removals", () => {
   it("arrive as someone removes this account, and reading one clears it everywhere", async () => {
     expect(client.state.channelRemovals).toEqual({});
     const design = await joined("design");
-    await owner.removeChannelMember(design.id, memberId);
+    await owner.call(endpoints.removeChannelMember, {
+      params: { id: design.id, userId: memberId },
+    });
 
     await expect.poll(() => unreadRemovalCount(client.state)).toBe(1);
     const [note] = Object.values(client.state.channelRemovals);
