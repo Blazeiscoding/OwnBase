@@ -19,25 +19,36 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const TURBO_COMMAND = /\b(turbo run|pnpm (build|typecheck)(?![:\w]))/;
 
-/** The Turbo commands in ci.yml's text and the environment they share. */
+/**
+ * The Turbo commands in ci.yml's text, each with its environment. A test
+ * command's worker count, part of its hash, is the one written below it,
+ * before the next command: in its step or its matrix entry.
+ */
 export function checksCommands(yaml) {
-  const commands = new Set();
-  const workers = new Set();
+  const found = [];
   for (const line of yaml.split(/\r?\n/)) {
     const text = line.trim();
     if (text.startsWith("#")) continue;
-    const limit = text.match(/^VITEST_MAX_WORKERS: "?(\d+)"?$/);
-    if (limit) workers.add(limit[1]);
+    const limit = text.match(/^(?:VITEST_MAX_WORKERS|workers): "?(\d+)"?$/);
+    if (limit) {
+      const last = found.at(-1);
+      if (!last || last.env.VITEST_MAX_WORKERS)
+        throw new Error(`ci.yml has a worker count with no command of its own above it: ${text}`);
+      last.env.VITEST_MAX_WORKERS = limit[1];
+    }
     if (!TURBO_COMMAND.test(text)) continue;
     const command = text.match(/^(?:- )?run: (pnpm [^"'>|&;$]+)$/);
     if (!command)
       throw new Error(`ci.yml runs Turbo in a way this cannot read, on one plain line: ${text}`);
-    commands.add(command[1]);
+    found.push({ command: command[1], env: {} });
   }
-  if (commands.size === 0) throw new Error("ci.yml has no Turbo commands");
-  if (workers.size !== 1)
-    throw new Error(`ci.yml sets VITEST_MAX_WORKERS to ${workers.size} values, not one`);
-  return { commands: [...commands], env: { VITEST_MAX_WORKERS: [...workers][0] } };
+  if (found.length === 0) throw new Error("ci.yml has no Turbo commands");
+  const bare = found.find(
+    ({ command, env }) => /\brun test\b/.test(command) && !env.VITEST_MAX_WORKERS,
+  );
+  if (bare) throw new Error(`ci.yml gives no worker count below: ${bare.command}`);
+  // A build may be in several jobs; once is enough here.
+  return [...new Map(found.map((one) => [JSON.stringify(one), one])).values()];
 }
 
 /** Which of `files` belong to no task in `hashes`, and which hashes have no file. */
@@ -51,15 +62,14 @@ export function sortCache(files, hashes) {
 }
 
 function fill() {
-  const { commands, env } = checksCommands(
-    readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"),
-  );
-  if (process.argv.includes("--list")) return console.log(commands.join("\n"));
+  const commands = checksCommands(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"));
+  if (process.argv.includes("--list"))
+    return console.table(commands.map(({ command, env }) => ({ command, ...env })));
   const cache = resolve(root, process.env.TURBO_CACHE_DIR ?? ".turbo/cache");
   const runs = join(root, ".turbo/runs");
   rmSync(runs, { recursive: true, force: true });
   const failed = [];
-  for (const command of commands) {
+  for (const { command, env } of commands) {
     console.log(`::group::${command}`);
     const { status } = spawnSync(command, {
       cwd: root,

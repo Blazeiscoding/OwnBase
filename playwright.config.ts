@@ -12,22 +12,16 @@ export default defineConfig({
   globalSetup: "./tests/e2e/fresh-web.setup.ts",
   outputDir: "test-results/web",
   // Every scenario starts a workspace of its own (REV-08), so they can run in
-  // any order. That lets CI split them into shards that run side by side
-  // (`--shard`) by scenario rather than by file.
-  //
-  // CI runs the Chromium scenarios in three shards (ten, nine and nine),
-  // taken in order: the files by name, then each file's scenarios as written.
-  // The order spreads the slow ones so the shards take about the same time:
-  // the calls and drafts fill most of the first, the capped timeline (about
-  // 30 s) sits in the second, sign-in fills the last. Adding or removing a
-  // scenario shifts the boundaries; the CI log prints each scenario's time.
+  // any order and beside one another. CI runs two at a time (`--workers=2`);
+  // with three, the calls and long timelines are short of the runner's four
+  // cores. Locally one, to leave the computer usable.
   fullyParallel: true,
   workers: 1,
   // On CI a stray `test.only` fails the run instead of quietly skipping the
   // rest of the suite.
   forbidOnly: !!process.env.CI,
   // One line per test with how long it took, on CI too (where the default
-  // prints only dots), so the shards can be balanced from real times.
+  // prints only dots), so a slow one is easy to find.
   reporter: "list",
   timeout: 60_000,
   expect: { timeout: 10_000 },

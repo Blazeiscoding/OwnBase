@@ -11,11 +11,11 @@ name: Checks
 # workflows of their own, desktop.yml and container.yml, which start only when
 # what they check changes.
 #
-# The work is split into jobs that run side by side, so a run takes about as
-# long as its longest job rather than all of them in a row: the quick checks,
-# the linter, the long unit-test suites in four parts and the browser tests. The
-# repository is public, so standard runners' minutes are free; each extra job
-# costs its setup, about half a minute, and no wait.
+# The work is split into five jobs that run side by side. The account may run
+# twenty jobs at once, counting Desktop's, Container's and Release's, and a job
+# past that waits minutes for a runner, so each job here is filled to under
+# three minutes instead of split further. The runners have four cores.
+# docs/CI.md has the measured times.
 on:
   pull_request:
     paths:
@@ -41,8 +41,8 @@ env:
   # reason to, and the call only adds a request that can fail.
   TURBO_TELEMETRY_DISABLED: "1"
 jobs:
-  # Formatting, every typecheck, the three builds and what guards them, and
-  # the unit tests that take seconds.
+  # Formatting, every typecheck, the three builds and what guards them, the
+  # unit tests that take seconds, the linter and the visual check.
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -54,7 +54,7 @@ jobs:
       leftovers: ${{ steps.leftovers.outputs.ids }}
     steps:
       # Two commits deep: a pull request's run checks out the merge, whose
-      # first parent is main, to name the files it adds below.
+      # first parent is main, to name the files and long functions it adds.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 2
@@ -108,7 +108,8 @@ jobs:
         run: node scripts/check-product-name.mjs --repo
       - run: pnpm typecheck --concurrency=2
       # The server's and ui's suites take minutes, so they run in the unit
-      # job below, beside this one.
+      # jobs below, beside this one. Two packages at once with two workers each
+      # fill the four cores.
       - name: Unit tests of protocol, client-core, desktop and ee
         run: pnpm exec turbo run test --filter=@ownbase/protocol --filter=@ownbase/client-core --filter=@ownbase/desktop --filter=@ownbase/ee --filter=@ownbase/cloud --concurrency=2
         env:
@@ -146,6 +147,47 @@ jobs:
         with:
           path: .turbo/cache
           key: ${{ steps.setup.outputs.task-cache-key }}
+      # From here on each step also runs after an earlier one failed, so one
+      # run shows every problem.
+      # oxlint with type information (G11): forgotten awaits, promises handed
+      # to something that ignores them, hook rules and common accessibility
+      # mistakes. The typed rules read each package's tsconfig, not its build.
+      - name: Lint
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm lint
+      # Files nothing loads, dependencies nothing imports and exports only
+      # their own file uses (knip.jsonc).
+      - name: Find unused code
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm knip
+      # Warnings beside the functions, never a failure.
+      - name: Name the long functions this change adds or lengthens
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && github.event_name == 'pull_request' }}
+        run: node scripts/long-functions.mjs --since HEAD^1
+      # The main screens, in both themes on a desktop window and a phone,
+      # against pictures taken on Linux, and axe on each (UX-15). A change to
+      # how they look takes new pictures: see visual-baselines.yml. The build
+      # is the one above, unless a failure skipped that.
+      - name: Build the server for the visual check
+        id: visual-server
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm exec turbo run build --filter=ownbase-server
+      - name: Install Chromium for the visual check
+        id: visual-browser
+        if: ${{ !cancelled() && steps.visual-server.outcome == 'success' }}
+        uses: ./.github/actions/browsers
+      - name: Visual check
+        id: visual
+        if: ${{ !cancelled() && steps.visual-browser.outcome == 'success' }}
+        run: pnpm test:visual
+      - name: Upload the visual check's pictures
+        if: ${{ !cancelled() && steps.visual.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: browser-test-results-visual
+          path: test-results/
+          # A day to look at the failure, or less if a later run deletes it.
+          retention-days: 1
       # A known high or critical advisory in any dependency fails the checks
       # (G05). It runs last and even after a failure, so a new advisory never
       # hides what the steps above found. The registry's audit endpoint fails
@@ -168,36 +210,10 @@ jobs:
             "[.artifacts[] | select(.workflow_run.id != $GITHUB_RUN_ID and (.expired | not) and (.name | startswith(\"release-\") | not)) | .id] | join(\" \")")
           echo "ids=$ids" >> "$GITHUB_OUTPUT"
 
-  # oxlint with type information (G11): forgotten awaits, promises handed to
-  # something that ignores them, hook rules and common accessibility mistakes.
-  # The typed rules read each package's tsconfig, so nothing is built first.
-  lint:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      # Two commits deep, as in the checks job: what the pull request changed.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 2
-      - uses: ./.github/actions/setup
-      - run: pnpm lint
-      # Files nothing loads, dependencies nothing imports and exports only
-      # their own file uses (knip.jsonc).
-      - name: Find unused code
-        if: ${{ !cancelled() }}
-        run: pnpm knip
-      # Warnings beside the functions, never a failure.
-      - name: Name the long functions this change adds or lengthens
-        if: github.event_name == 'pull_request' && !cancelled()
-        run: node scripts/long-functions.mjs --since HEAD^1
-
-  # The two suites that take minutes, the server's and ui's, each in two
-  # halves on runners of their own. More runners rather than more workers:
-  # workers on one runner share its two cores, which brought back timing
-  # flakes when tried.
-  # Turbo runs only the one test task (--only), so the shard flag reaches
-  # Vitest alone and not the builds it would otherwise run first; ui's and the
-  # server's dependencies have no builds. Each half caches separately.
+  # The two suites that take minutes, the server's and ui's, each whole on a
+  # runner of its own with a worker for each of its four cores.
+  # Turbo runs only the one test task (--only); ui's and the server's
+  # dependencies have no builds.
   unit:
     name: unit (${{ matrix.part }})
     runs-on: ubuntu-latest
@@ -205,28 +221,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Release's task-cache job reads each command and its workers from here.
         include:
-          - part: server 1 of 2
-            key: server-1
-            run: pnpm exec turbo run test --filter=@ownbase/server --only -- --shard=1/2
-          - part: server 2 of 2
-            key: server-2
-            run: pnpm exec turbo run test --filter=@ownbase/server --only -- --shard=2/2
-          - part: ui 1 of 2
-            key: ui-1
-            run: pnpm exec turbo run test --filter=@ownbase/ui --only -- --shard=1/2
-          - part: ui 2 of 2
-            key: ui-2
-            run: pnpm exec turbo run test --filter=@ownbase/ui --only -- --shard=2/2
+          - part: server
+            run: pnpm exec turbo run test --filter=@ownbase/server --only
+            workers: "4"
+          - part: ui
+            run: pnpm exec turbo run test --filter=@ownbase/ui --only
+            workers: "4"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup
         id: setup
         with:
-          task-cache: unit-${{ matrix.key }}
-      - run: ${{ matrix.run }}
+          task-cache: unit-${{ matrix.part }}
+      - name: Unit tests of ${{ matrix.part }}
+        run: ${{ matrix.run }}
         env:
-          VITEST_MAX_WORKERS: "2"
+          VITEST_MAX_WORKERS: ${{ matrix.workers }}
       - name: Save successful task cache
         if: steps.setup.outputs.task-cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -234,10 +246,11 @@ jobs:
           path: .turbo/cache
           key: ${{ steps.setup.outputs.task-cache-key }}
 
-  # The browser suite in three parts, the visual check beside them, and the
-  # smoke set in WebKit and Firefox. Each builds the server and the client it
-  # serves, from the task cache when the checks job of an earlier run built
-  # the same source.
+  # The browser suite in Chromium, and the smoke set in WebKit and Firefox.
+  # Each builds the server and the client it serves, from the task cache when
+  # the checks job of an earlier run built the same source. Two scenarios at a
+  # time: each has browsers and a server of its own, and the calls in them
+  # encode video, so a third would leave them short of the four cores.
   browser:
     name: browser (${{ matrix.part }})
     runs-on: ubuntu-latest
@@ -246,33 +259,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: e2e 1 of 3
-            key: e2e-1
-            run: pnpm test:e2e --project=chromium --shard=1/3
-          - part: e2e 2 of 3
-            key: e2e-2
-            run: pnpm test:e2e --project=chromium --shard=2/3
-          - part: e2e 3 of 3
-            key: e2e-3
-            run: pnpm test:e2e --project=chromium --shard=3/3
-          # The main screens, in both themes on a desktop window and a phone,
-          # against pictures taken on Linux, and axe on each (UX-15). A change
-          # to how they look takes new pictures: see visual-baselines.yml.
-          - part: visual
-            key: visual
-            run: pnpm test:visual
+          - part: chromium
+            key: chromium
+            run: pnpm test:e2e --project=chromium --workers=2
+            browsers: chromium
+            cache: playwright
           # The scenarios tagged @smoke in WebKit, the engine of every browser
-          # on an iPhone, and in Firefox (G14). One job for both took six
-          # minutes; each browser alone takes about half the tests' time.
-          - part: webkit
-            key: webkit
-            run: pnpm test:e2e --project=webkit
-            browsers: webkit
-            cache: playwright-other
-          - part: firefox
-            key: firefox
-            run: pnpm test:e2e --project=firefox
-            browsers: firefox
+          # on an iPhone, and in Firefox (G14). The log names the browser
+          # beside each scenario.
+          - part: webkit and firefox
+            key: webkit-firefox
+            run: pnpm test:e2e --project=webkit --project=firefox --workers=2
+            browsers: webkit firefox
             cache: playwright-other
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -285,9 +283,10 @@ jobs:
       # main, and are only downloaded when the lockfile has moved on without them.
       - uses: ./.github/actions/browsers
         with:
-          browsers: ${{ matrix.browsers || 'chromium' }}
-          cache: ${{ matrix.cache || 'playwright' }}
-      - run: ${{ matrix.run }}
+          browsers: ${{ matrix.browsers }}
+          cache: ${{ matrix.cache }}
+      - name: Browser tests in ${{ matrix.part }}
+        run: ${{ matrix.run }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()
         with:

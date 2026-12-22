@@ -10,9 +10,8 @@ export default defineConfig({
   // What the tests launch must be built from the checkout (IMP-08).
   globalSetup: "./tests/e2e/fresh-desktop.setup.ts",
   testMatch: "desktop.spec.ts",
-  // Each scenario launches the packaged app on a data folder of its own, so
-  // CI can split the one file into shards that run side by side.
-  fullyParallel: true,
+  // One at a time: each scenario hosts a workspace on this computer, and two
+  // apps at once take each other's port.
   workers: 1,
   // On CI a stray `test.only` fails the run instead of quietly skipping the
   // rest of the suite.

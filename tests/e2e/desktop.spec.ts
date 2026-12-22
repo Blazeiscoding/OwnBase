@@ -38,6 +38,21 @@ async function call<T = any>(page: Page, channel: string, ...args: unknown[]): P
   return reply.value as T;
 }
 
+/**
+ * The app's first window, shown when the tests run on CI. Under OWNBASE_TEST
+ * the app keeps its windows hidden, so a run at a desk does not cover the
+ * screen. Chromium draws a hidden window about once a second, and Playwright
+ * waits for two frames alike before each click, so on CI every click took one
+ * to two seconds: the eight Windows scenarios took 163 seconds, and take 53
+ * to 72 with the window shown.
+ */
+async function firstWindow(app: ElectronApplication): Promise<Page> {
+  const page = await app.firstWindow();
+  if (process.env.CI)
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.show());
+  return page;
+}
+
 test.afterEach(async ({}, info) => {
   if (!launched) return;
   const { app, data } = launched;
@@ -81,7 +96,7 @@ test("packaged Windows app boots with sandbox, hosts a workspace, serves the web
   });
   launched = { app, data };
 
-  const page = await app.firstWindow();
+  const page = await firstWindow(app);
   expect(await app.evaluate(({ app }) => app.getName())).toBe("OwnBase");
   expect(await app.evaluate(({ app }) => app.getPath("userData"))).toBe(data);
   await expect(page).toHaveTitle("OwnBase");
@@ -335,7 +350,7 @@ test("restarting offers to host the last workspace again instead of reconnecting
     else app.process().kill("SIGKILL");
   };
   try {
-    let page = await app.firstWindow();
+    let page = await firstWindow(app);
     await expect(page.getByText("Find your workspace", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Host a workspace on this computer" }).click();
     await page.getByPlaceholder("e.g. Rocket Team").fill("Resume Test");
@@ -362,7 +377,7 @@ test("restarting offers to host the last workspace again instead of reconnecting
 
     // Relaunch with the same profile: no reconnecting to a stopped server.
     app = await electron.launch({ executablePath, env, args: FAKE_MEDIA });
-    page = await app.firstWindow();
+    page = await firstWindow(app);
     await expect(page.getByText("Find your workspace", { exact: true })).toBeVisible();
     const resume = page.getByRole("region", { name: "Hosted on this computer" });
     await expect(resume).toBeVisible();
@@ -502,7 +517,7 @@ async function launchApp(prefix: string) {
     chromiumSandbox: true,
   });
   launched = { app, data };
-  const page = await app.firstWindow();
+  const page = await firstWindow(app);
   await expect(page.getByText("Find your workspace", { exact: true })).toBeVisible();
   return { app, page, data, env };
 }
@@ -580,7 +595,7 @@ for (const closing of ["app quit", "tray quit", "stopped-hosting window close"] 
       env: first.env,
     });
     launched = { app, data: first.data };
-    page = await app.firstWindow();
+    page = await firstWindow(app);
     await expect(page.getByText("Find your workspace", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Start hosting Final Draft Test" }).click();
     await expect(page.locator("textarea")).toHaveValue(marker);
@@ -702,9 +717,6 @@ test("a window that keeps crashing comes back where it was, Try again included (
   });
 });
 
-// Desktop CI splits the Windows scenarios into two jobs by count, in file
-// order. This long one stays in the second half, so the two halves take about
-// as long as each other; the first boot and restart scenarios open the first.
 test("a workspace chosen to start with OwnBase starts when it opens, and at sign-in waits in the tray", async () => {
   const data = mkdtempSync(join(tmpdir(), "ownbase-desktop-launch-"));
   const scheduledBackups = mkdtempSync(join(tmpdir(), "ownbase-desktop-scheduled-"));
@@ -747,7 +759,7 @@ test("a workspace chosen to start with OwnBase starts when it opens, and at sign
     await closed;
   };
   try {
-    let page = await app.firstWindow();
+    let page = await firstWindow(app);
     await expect(page.getByText("Find your workspace", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Host a workspace on this computer" }).click();
     await page.getByPlaceholder("e.g. Rocket Team").fill("Launch Test");
@@ -849,7 +861,7 @@ test("a workspace chosen to start with OwnBase starts when it opens, and at sign
 
     // Opened by a person: the window opens, and hosting starts with it.
     app = await electron.launch({ executablePath, env, args: FAKE_MEDIA });
-    page = await app.firstWindow();
+    page = await firstWindow(app);
     await expect.poll(() => named(hosted.port).catch(() => null)).toBe("Launch Test");
     await expect(page.locator("textarea")).toBeVisible();
     await call(page, "hosting:setStartOnLaunch", null);
