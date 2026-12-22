@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient, type User } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
-import { removeDir, tempDir } from "./harness.js";
+import { closeSockets, removeDir, tempDir } from "./harness.js";
 
 /**
  * A status that clears itself (UX-61): set with an end, the server clears it
@@ -12,7 +12,7 @@ const servers: WorkspaceServer[] = [];
 const sockets: WebSocket[] = [];
 const folders: string[] = [];
 afterEach(async () => {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   for (const server of servers.splice(0)) await server.stop();
   for (const folder of folders.splice(0)) removeDir(folder);
 });

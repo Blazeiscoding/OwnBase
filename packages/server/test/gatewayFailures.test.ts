@@ -3,7 +3,8 @@ import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
 import type { WorkspaceServer } from "../src/server.js";
 import { moveableClock, passGrace } from "./huddleClock.js";
-import { startServer } from "./harness.js";
+import * as harness from "./harness.js";
+import { closeSockets, startServer } from "./harness.js";
 
 /**
  * Socket callbacks run outside Fastify's error handler, so a read that throws
@@ -24,15 +25,8 @@ const failing = (message: string) => () => {
 };
 
 async function request(method: string, path: string, token?: string, body?: unknown) {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, data: (await response.json()) as any };
+  const { status, body: data } = await harness.request(base, path, { body, method, token });
+  return { status, data };
 }
 
 const healthy = async () => (await fetch(`${base}/api/health`)).status === 200;
@@ -84,7 +78,7 @@ async function start() {
 afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server?.stop();
 });
 

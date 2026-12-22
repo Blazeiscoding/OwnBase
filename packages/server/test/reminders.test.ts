@@ -3,7 +3,7 @@ import WebSocket from "ws";
 import { PROTOCOL_VERSION, type Reminder, type ServerToClient } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 import { REMINDER_LIMITS } from "../src/reminders/feature.js";
-import { removeDir, tempDir } from "./harness.js";
+import { closeSockets, removeDir, tempDir } from "./harness.js";
 
 /** Reminders (E4): set, moved, come due on time and after a restart, and dropped. */
 let server: WorkspaceServer | undefined;
@@ -28,7 +28,7 @@ async function start(options: { isolated?: boolean } = {}) {
 }
 
 async function stop() {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server?.stop();
   server = undefined;
 }

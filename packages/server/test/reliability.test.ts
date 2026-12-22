@@ -3,7 +3,7 @@ import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
 import type { WorkspaceServer } from "../src/server.js";
 import { hashToken } from "../src/auth.js";
-import { startServer } from "./harness.js";
+import { closeSockets, startServer } from "./harness.js";
 
 let server: WorkspaceServer;
 let base: string;
@@ -57,7 +57,7 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server.stop();
 });
 

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient, type SidebarSection } from "@ownbase/protocol";
 import type { WorkspaceServer } from "../src/server.js";
-import { removeDir, startServer, tempDir } from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Sidebar sections (E8): one account's own, named, in its order, holding
@@ -23,7 +23,7 @@ async function start() {
 }
 
 async function stop() {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server?.stop();
   server = undefined;
 }

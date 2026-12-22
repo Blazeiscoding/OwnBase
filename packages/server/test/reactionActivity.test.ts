@@ -3,7 +3,7 @@ import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 import { SearchStore } from "../src/search/store.js";
-import { removeDir, tempDir } from "./harness.js";
+import { closeSockets, removeDir, tempDir } from "./harness.js";
 
 /**
  * Activity's Reactions tab (K13): other people's reactions to your messages,
@@ -118,7 +118,7 @@ describe("reactions to your messages, over the API", () => {
   });
 
   afterEach(async () => {
-    for (const ws of sockets.splice(0)) ws.terminate();
+    closeSockets(sockets);
     await server?.stop();
     server = undefined;
     removeDir(dataDir);

@@ -12,6 +12,7 @@ import { request as httpRequest } from "node:http";
 import { join } from "node:path";
 import type { WorkspaceServer } from "../src/server.js";
 import { hashToken } from "../src/auth.js";
+import * as harness from "./harness.js";
 import { removeDir, startServer, tempDir } from "./harness.js";
 
 let server: WorkspaceServer;
@@ -25,17 +26,8 @@ async function start() {
     rateLimits: {},
   }));
 }
-async function request(path: string, method: string, body?: unknown) {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      authorization: `Bearer ${token}`,
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, body: (await response.json()) as any };
-}
+const request = (path: string, method: string, body?: unknown) =>
+  harness.request(base, path, { body, method, token });
 async function attachedMessage() {
   const form = new FormData();
   form.append("file", new Blob(["original attachment"]), "test.txt");

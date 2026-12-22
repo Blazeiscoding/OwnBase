@@ -5,7 +5,7 @@ import { PROTOCOL_VERSION, type ReadySnapshot, type ServerToClient } from "@ownb
 import { openDb, openDbAtVersion } from "../src/db.js";
 import { Store } from "../src/store.js";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
-import { removeDir, tempDir } from "./harness.js";
+import { closeSockets, removeDir, tempDir } from "./harness.js";
 
 /**
  * A starred conversation (UX-20): one member's own choice, kept with their
@@ -14,7 +14,7 @@ import { removeDir, tempDir } from "./harness.js";
 const servers: WorkspaceServer[] = [];
 const sockets: WebSocket[] = [];
 afterEach(async () => {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   for (const server of servers.splice(0)) await server.stop();
 });
 

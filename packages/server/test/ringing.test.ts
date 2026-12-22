@@ -8,7 +8,7 @@ import {
 } from "@ownbase/protocol";
 import type { WorkspaceServer } from "../src/server.js";
 import { moveableClock, passRing } from "./huddleClock.js";
-import { startServer } from "./harness.js";
+import { closeSockets, startServer } from "./harness.js";
 
 /**
  * Ringing for direct calls (E10): the first one into a direct message's
@@ -22,7 +22,7 @@ const sockets: WebSocket[] = [];
 
 afterEach(async () => {
   vi.useRealTimers();
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server?.stop();
 });
 

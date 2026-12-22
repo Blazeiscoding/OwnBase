@@ -5,7 +5,7 @@ import { PROTOCOL_VERSION, type Message, type ServerToClient } from "@ownbase/pr
 import { openDb, openDbAtVersion, SCHEMA_VERSION } from "../src/db.js";
 import type { WorkspaceServer } from "../src/server.js";
 import { Store } from "../src/store.js";
-import { removeDir, startServer, tempDir } from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Onboarding for new members (K26): the welcome message the workspace sends
@@ -18,7 +18,7 @@ const dirs: string[] = [];
 const sockets: WebSocket[] = [];
 
 afterEach(async () => {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server?.stop();
   server = undefined;
   for (const dir of dirs.splice(0)) removeDir(dir);

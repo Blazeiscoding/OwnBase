@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
 import type { WorkspaceServer } from "../src/server.js";
-import { startServer } from "./harness.js";
+import { closeSockets, startServer } from "./harness.js";
 
 /**
  * What a fan-out costs in session checks (REV-06, slice B). One publication
@@ -90,7 +90,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.restoreAllMocks();
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server.stop();
 });
 

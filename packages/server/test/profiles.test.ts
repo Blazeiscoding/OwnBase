@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient, type User } from "@ownbase/protocol";
 import type { WorkspaceServer } from "../src/server.js";
-import { removeDir, startServer, tempDir } from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Profiles (E9): a picture checked as the workspace icon is and served to
@@ -29,7 +29,7 @@ async function start() {
 }
 
 async function stop() {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server?.stop();
   server = undefined;
 }

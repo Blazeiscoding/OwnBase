@@ -3,7 +3,7 @@ import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
 import type { WorkspaceServer } from "../src/server.js";
 import { moveableClock, passGrace } from "./huddleClock.js";
-import { startServer } from "./harness.js";
+import { closeSockets, startServer } from "./harness.js";
 
 /**
  * A place in a huddle belongs to the device in the call. When that device's
@@ -17,7 +17,7 @@ const sockets: WebSocket[] = [];
 
 afterEach(async () => {
   vi.useRealTimers();
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server?.stop();
 });
 

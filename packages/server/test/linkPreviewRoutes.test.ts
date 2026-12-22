@@ -10,7 +10,7 @@ import {
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 import { appDelivery } from "../src/events/registry.js";
 import type { FetchedPreview } from "../src/linkPreview.js";
-import { removeDir, tempDir } from "./harness.js";
+import { closeSockets, removeDir, tempDir } from "./harness.js";
 
 /** An event's Slack Events API shape, or null when no app is told of it. */
 const toSlackEvent = (event: WorkspaceEvent) => appDelivery(event)?.slack(event) ?? null;
@@ -157,7 +157,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server.stop();
   removeDir(root);
 });

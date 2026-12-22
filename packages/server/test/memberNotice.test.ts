@@ -10,7 +10,7 @@ import {
   type User,
 } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
-import { removeDir, tempDir } from "./harness.js";
+import { closeSockets, removeDir, tempDir } from "./harness.js";
 
 /**
  * A plan's member notice (P5): the host says how many members the plan
@@ -23,7 +23,7 @@ const sockets: WebSocket[] = [];
 type Account = { token: string; user: User };
 
 afterEach(async () => {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server?.stop();
   server = undefined;
 });

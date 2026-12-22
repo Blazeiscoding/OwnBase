@@ -14,7 +14,7 @@ import {
   type WorkspaceChange,
   type WorkspaceServer,
 } from "../src/server.js";
-import { removeDir, tempDir } from "./harness.js";
+import { closeSockets, removeDir, tempDir } from "./harness.js";
 
 /**
  * Workspace settings (UX-60): the owner and admins rename the workspace and
@@ -28,7 +28,7 @@ let base = "";
 const sockets: WebSocket[] = [];
 
 afterEach(async () => {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server?.stop();
   server = undefined;
   const folder = dataDir;

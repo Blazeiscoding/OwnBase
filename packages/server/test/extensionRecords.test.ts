@@ -3,8 +3,8 @@ import { createServer, type Server } from "node:http";
 import { text as readText } from "node:stream/consumers";
 import { bytes, endpoint, json, type User } from "@ownbase/protocol";
 import type { EarlierWords, ExtensionContext, Keep, ServerExtension } from "../src/extensions.js";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
-import { removeDir, tempDir } from "./harness.js";
+import type { WorkspaceServer } from "../src/server.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * What the server gives an extension that keeps records (P12): people and
@@ -74,18 +74,12 @@ function recorder(keep: Keep = { userIds: [], channelIds: [] }) {
 }
 
 async function start(extensions: ServerExtension[], over: { allowPrivateHooks?: boolean } = {}) {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: directory,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-    logger: false,
     retentionDays: 30,
     extensions,
     ...over,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
 async function call(path: string, token?: string, body?: unknown, method = "POST") {

@@ -8,7 +8,7 @@ import {
   type UserGroup,
 } from "@ownbase/protocol";
 import type { WorkspaceServer } from "../src/server.js";
-import { startServer } from "./harness.js";
+import { closeSockets, startServer } from "./harness.js";
 
 /**
  * User groups (J13): admins make them; mentioning one names each of its
@@ -120,7 +120,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server.stop();
 });
 

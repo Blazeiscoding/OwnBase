@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import type { WorkspaceServer } from "../src/server.js";
 import { APP_SCOPES, PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
-import { startServer } from "./harness.js";
+import { closeSockets, startServer } from "./harness.js";
 
 let server: WorkspaceServer;
 let base: string;
@@ -83,7 +83,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.restoreAllMocks();
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server.stop();
 });
 

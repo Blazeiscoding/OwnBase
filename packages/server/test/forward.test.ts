@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import type { WorkspaceServer } from "../src/server.js";
-import { removeDir, startServer, tempDir } from "./harness.js";
+import * as harness from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Forwarding a message (E1): a new message, with words of its own or none,
@@ -21,15 +22,8 @@ let general: string;
 const sockets: WebSocket[] = [];
 
 async function request(path: string, auth: string, body?: unknown, method = "POST") {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      authorization: `Bearer ${auth}`,
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, body: (await response.json()) as any };
+  const answer = await harness.request(base, path, { body, method, token: auth });
+  return { status: answer.status, body: answer.body };
 }
 
 const send = (auth: string, channel: string, body: Record<string, unknown>) =>
@@ -41,15 +35,7 @@ const post = async (auth: string, channel: string, body: Record<string, unknown>
   return res.body.message;
 };
 
-const register = async (handle: string) => {
-  const res = await fetch(`${base}/api/auth/register`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ handle, displayName: handle, password: "password123" }),
-  });
-  const created = (await res.json()) as any;
-  return { token: created.token as string, id: created.user.id as string };
-};
+const register = (handle: string) => harness.register(base, handle);
 
 const channel = async (type: "public" | "private", name: string, memberIds: string[]) =>
   (await request("/api/channels", owner.token, { type, name, memberIds })).body.channel
@@ -85,7 +71,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server.stop();
   removeDir(root);
 });

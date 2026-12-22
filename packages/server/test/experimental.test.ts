@@ -4,6 +4,7 @@ import WebSocket from "ws";
 import { PROTOCOL_VERSION } from "@ownbase/protocol";
 import { backupWorkspace, restoreWorkspace } from "../src/backups/backup.js";
 import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
 import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
@@ -17,27 +18,10 @@ let base: string;
 let owner: { token: string; id: string };
 let admin: { token: string; id: string };
 
-async function request(path: string, body?: unknown, method = "GET", auth = owner.token) {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      authorization: `Bearer ${auth}`,
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, body: (await response.json()) as any };
-}
+const request = (path: string, body?: unknown, method = "GET", auth = owner.token) =>
+  harness.request(base, path, { body, method, token: auth });
 
-async function register(handle: string) {
-  const made = await fetch(`${base}/api/auth/register`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ handle, displayName: handle, password: "password123" }),
-  });
-  const body = (await made.json()) as any;
-  return { token: body.token as string, id: body.user.id as string };
-}
+const register = (handle: string) => harness.register(base, handle);
 
 async function start() {
   ({ server, base } = await startServer({

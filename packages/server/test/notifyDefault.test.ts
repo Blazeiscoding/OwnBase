@@ -4,7 +4,7 @@ import WebSocket from "ws";
 import { DatabaseSync } from "node:sqlite";
 import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
 import type { WorkspaceServer } from "../src/server.js";
-import { removeDir, startServer, tempDir } from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * What conversations notify about unless one is set on its own (v53), and the
@@ -25,7 +25,7 @@ async function start() {
 }
 
 async function stop() {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server?.stop();
   server = undefined;
 }

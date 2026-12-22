@@ -8,7 +8,7 @@ import { PushSender, PUSH_LIMITS, type PostPush } from "../src/push/sender.js";
 import type { PushSubscription } from "../src/push/store.js";
 import { b64url, makeVapidKeys } from "../src/push/webPush.js";
 import { createWorkspaceServer, type ServerOptions, type WorkspaceServer } from "../src/server.js";
-import { removeDir, tempDir } from "./harness.js";
+import { closeSockets, removeDir, tempDir } from "./harness.js";
 
 /**
  * Pushes to closed browsers (G09): subscriptions kept per session and gone
@@ -75,7 +75,7 @@ async function start(options: Partial<ServerOptions> = {}) {
 }
 
 async function stop() {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server?.stop();
   server = undefined;
 }
