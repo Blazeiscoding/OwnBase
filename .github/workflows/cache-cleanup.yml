@@ -5,17 +5,14 @@ name: Cache clean-up
 # among them, and checks start cold. On 2026-12-10 the caches stood at
 # 11.9 GB; the first clean-up deleted 211 entries, 8.0 GB.
 #
-# It runs when a pull request closes, whose caches no later run can restore;
-# after each workflow on main that saves caches, whose newer entries replace
-# older ones; and once a day, for branches deleted without a pull request and
-# anything a run missed.
+# It runs after each workflow on main that saves caches, whose newer entries
+# replace older ones, and once a day for anything those missed. A merged pull
+# request's caches go in the first of them: CodeQL runs on every merge that
+# changes more than Markdown. One closed without merging waits for the next of
+# either. There is no trigger for the close itself: only pull_request_target
+# would have a token that may delete for every pull request, and GitHub blocks
+# it on public repositories, so it never once ran here.
 on:
-  # pull_request_target runs this workflow as main has it, with main checked
-  # out, never the pull request's code, so its write token is safe here. It
-  # also fires for pull requests from forks, which pull_request would give a
-  # read-only token.
-  pull_request_target:
-    types: [closed]
   workflow_run:
     workflows: [Release, "Dependency caches", CodeQL]
     types: [completed]

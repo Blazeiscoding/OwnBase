@@ -1317,9 +1317,9 @@
     {
       "path": ".github/workflows/cache-cleanup.yml",
       "plain": "Deletes saved copies on GitHub that no check will use again, so the repository stays under GitHub's storage limit.",
-      "summary": "Runs scripts/clean-caches.mjs when a pull request closes, after cache-saving workflows on main, and daily.",
+      "summary": "Runs scripts/clean-caches.mjs after cache-saving workflows on main, and daily.",
       "details": [
-        "Triggered by pull_request_target (closed), which runs main's copy of the workflow with main checked out and never the pull request's code; by workflow_run after Release, Dependency caches and CodeQL on main; by a daily schedule; and by hand. One run at a time. On 2026-12-10 the caches stood at 11.9 GB against GitHub's 10 GB limit, and the first clean-up deleted 211 entries, 8.0 GB."
+        "Triggered by workflow_run after Release, Dependency caches and CodeQL on main; by a daily schedule; and by hand. One run at a time. On 2026-12-10 the caches stood at 11.9 GB against GitHub's 10 GB limit, and the first clean-up deleted 211 entries, 8.0 GB."
       ],
       "concepts": ["configuration", "CI"]
     },

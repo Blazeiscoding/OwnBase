@@ -120,6 +120,24 @@ test("main's one task cache for every job replaces each job's own", () => {
   ]);
 });
 
+test("on main only the newest of CodeQL's databases stays, for each version and job", () => {
+  const database = (job, version, sha, run) =>
+    `codeql-overlay-base-database-2-${job}-javascript-${version}-${sha}-${run}-1`;
+  const [job, other] = ["673738e94a8102ad", "0123456789abcdef"];
+  const caches = [
+    cache(MAIN, database(job, "2.27.7", SHA, 51055505449), at(0)),
+    cache(MAIN, database(job, "2.27.7", "1".repeat(40), 51108792490), at(10)),
+    // The same commit analysed twice.
+    cache(MAIN, database(job, "2.27.7", SHA, 51059042283), at(5)),
+    cache(MAIN, database(job, "2.27.6", SHA, 50330602689), at(0)),
+    cache(MAIN, database(other, "2.27.7", SHA, 50330602690), at(0)),
+  ];
+  assert.deepEqual(keys(plan(caches, nothingOpen)), [
+    database(job, "2.27.7", SHA, 51055505449),
+    database(job, "2.27.7", SHA, 51059042283),
+  ]);
+});
+
 test("BuildKit's entries go on every ref, open pull requests' too", () => {
   const caches = [
     cache(MAIN, "index-container-image-1-f921bd05#113", at(0)),

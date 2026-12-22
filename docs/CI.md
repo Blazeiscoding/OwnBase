@@ -95,17 +95,17 @@ Each client's build writes `entry-modules.json` at the app's root, beside `dist/
 
 ## Cache clean-up
 
-GitHub keeps up to 10 GB of Actions caches per repository. Past that it deletes the oldest entries first, main's own among them, and checks start cold. On 2026-12-10 the caches stood at 11.9 GB. The first clean-up deleted 211 entries, 8.0 GB, and left about 3.9 GB.
+GitHub keeps up to 10 GB of Actions caches per repository. Past that it deletes the oldest entries first, main's own among them, and checks start cold. On 2026-12-10 the caches stood at 11.9 GB. The first clean-up deleted 211 entries, 8.0 GB, and left about 3.9 GB. By 2026-12-22 they were back at 10.4 GB, 8.4 GB of it 33 CodeQL databases, one for each commit on main, which the clean-up did not recognise as replacing one another.
 
 The "Cache clean-up" workflow (`cache-cleanup.yml`) runs `scripts/clean-caches.mjs`, which deletes:
 
 - a pull request's caches once it is closed or merged, since only its own later runs could restore them;
 - a branch's caches once the branch is gone;
-- on main, every entry a newer one with the same name has replaced, where the name is the key without its last segment when that segment is a hash or a version pair (`electron-Linux-X64-45.3.4_26.18.0`); a task cache's name is its system and job alone (`turbo-Linux-X64-main`), since no run restores one saved under an older Node version or lockfile;
+- on main, every entry a newer one with the same name has replaced, where the name is the key without its last segment when that segment is a hash or a version pair (`electron-Linux-X64-45.3.4_26.18.0`); a task cache's name is its system and job alone (`turbo-Linux-X64-main`), since no run restores one saved under an older Node version or lockfile, and a CodeQL database's is its key without the commit, run and attempt it ends in;
 - on main, a task cache of one job alone, once there is a `main` one, which holds every job's tasks;
 - every BuildKit entry, on any ref, since the image builds no longer use the Actions cache.
 
-It runs when a pull request closes, after Release, Dependency caches and CodeQL finish on main, and once a day. `node scripts/clean-caches.mjs --dry-run` with `GH_TOKEN` and `GITHUB_REPOSITORY` set lists what it would delete.
+It runs after Release, Dependency caches and CodeQL finish on main, and once a day. It has no trigger for a pull request closing: that takes `pull_request_target`, which GitHub blocks on public repositories by default, so every such run failed to start from the first, on 2026-12-10. CodeQL runs on nearly every merge, so a merged pull request's caches go within minutes; one closed without merging waits for the next run. `node scripts/clean-caches.mjs --dry-run` with `GH_TOKEN` and `GITHUB_REPOSITORY` set lists what it would delete.
 
 Two changes keep less in the cache to begin with. The Electron entry is keyed on versions, not the lockfile, as above. The container image's builds no longer read or write the Actions cache. The next commit's build never reused those layers: `SOURCE_DATE_EPOCH`, the commit's time, is part of every step's cache key, so even `pnpm fetch` with an unchanged lockfile ran again (Release runs of 2026-12-04), and each build saved about 177 MB of blobs. The builds within one job still share the builder's own cache, which the second build and `tests/docker-reuse.mjs` use.
 
