@@ -70,10 +70,12 @@ afterEach(async () => {
 
 describe("the workspace's icon", () => {
   it("follows a change an admin makes, on every device and for everyone", async () => {
-    const { iconVersion } = await owner.setWorkspaceIcon(new Blob([png()], { type: "image/png" }));
+    const { iconVersion } = await owner.call(endpoints.setWorkspaceIcon, {
+      body: new Blob([png()], { type: "image/png" }),
+    });
     for (const client of [member, ownerElsewhere])
       await expect.poll(() => client.state.iconVersion).toBe(iconVersion);
-    expect(await owner.removeWorkspaceIcon()).toEqual({ iconVersion: null });
+    expect(await owner.call(endpoints.removeWorkspaceIcon)).toEqual({ iconVersion: null });
     for (const client of [member, ownerElsewhere])
       await expect.poll(() => client.state.iconVersion).toBeNull();
   });
@@ -85,7 +87,9 @@ describe("the workspace's icon", () => {
       code: "no_icon",
     });
     const bytes = png(5);
-    const { iconVersion } = await owner.setWorkspaceIcon(new Blob([bytes], { type: "image/png" }));
+    const { iconVersion } = await owner.call(endpoints.setWorkspaceIcon, {
+      body: new Blob([bytes], { type: "image/png" }),
+    });
     expect((await anyone.call(endpoints.serverInfo)).iconVersion).toBe(iconVersion);
     const image = await anyone.workspaceIcon(iconVersion);
     expect(image.type).toBe("image/png");
@@ -94,11 +98,17 @@ describe("the workspace's icon", () => {
 
   it("is refused to a member, who sees nothing change, and refused when it is not an image", async () => {
     await expect(
-      member.api.setWorkspaceIcon(new Blob([png()], { type: "image/png" })),
+      member.api.call(endpoints.setWorkspaceIcon, {
+        body: new Blob([png()], { type: "image/png" }),
+      }),
     ).rejects.toMatchObject({ code: "admin_only" });
-    await expect(member.api.removeWorkspaceIcon()).rejects.toMatchObject({ code: "admin_only" });
+    await expect(member.api.call(endpoints.removeWorkspaceIcon)).rejects.toMatchObject({
+      code: "admin_only",
+    });
     await expect(
-      owner.setWorkspaceIcon(new Blob(["<svg/>"], { type: "image/svg+xml" })),
+      owner.call(endpoints.setWorkspaceIcon, {
+        body: new Blob(["<svg/>"], { type: "image/svg+xml" }),
+      }),
     ).rejects.toMatchObject({ status: 415, code: "unsupported_icon_type" });
     expect(member.state.iconVersion).toBeNull();
   });

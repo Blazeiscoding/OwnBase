@@ -54,7 +54,7 @@ describe("workspace permissions", () => {
     expect(selfMayCreateChannel(member.state, "public")).toBe(true);
 
     expect(
-      await owner.setWorkspacePermissions({
+      await owner.settings.setWorkspacePermissions({
         notifyChannel: "admins",
         createPublicChannels: "admins",
       }),
@@ -69,7 +69,7 @@ describe("workspace permissions", () => {
   });
 
   it("say why a send was refused, and keep its words", async () => {
-    await owner.setWorkspacePermissions({ notifyChannel: "admins" });
+    await owner.settings.setWorkspacePermissions({ notifyChannel: "admins" });
     await expect.poll(() => member.state.workspacePermissions.notifyChannel).toBe("admins");
     const general = Object.values(member.state.channels).find((c) => c.name === "general")!;
     member.send(general.id, "<!channel> lunch?");
@@ -100,9 +100,9 @@ describe("an announcement channel", () => {
 /** User groups as roles (K33): what a member may do follows the groups they are in. */
 describe("permissions held by groups", () => {
   it("follow the member into and out of the group", async () => {
-    const leads = await owner.createUserGroup({ handle: "leads", name: "Leads" });
+    const leads = await owner.settings.createUserGroup({ handle: "leads", name: "Leads" });
     if (leads instanceof Error) throw leads;
-    await owner.setWorkspacePermissions({ createPublicChannels: { groups: [leads.id] } });
+    await owner.settings.setWorkspacePermissions({ createPublicChannels: { groups: [leads.id] } });
     const news = await owner.createChannel({ type: "public", name: "news" });
     if (news instanceof Error) throw news;
     await owner.updateChannel(news.id, { whoCanPost: "managers", postGroups: [leads.id] });
@@ -113,7 +113,7 @@ describe("permissions held by groups", () => {
     expect(selfMayCreateChannel(member.state, "public")).toBe(false);
     expect(selfMayPostIn(member.state, news.id)).toBe(false);
 
-    await owner.updateUserGroup(leads.id, { memberIds: [memberId] });
+    await owner.settings.updateUserGroup(leads.id, { memberIds: [memberId] });
     await expect.poll(() => selfMayCreateChannel(member.state, "public")).toBe(true);
     expect(selfMayPostIn(member.state, news.id)).toBe(true);
     expect(selfGroupIds(member.state)).toEqual([leads.id]);

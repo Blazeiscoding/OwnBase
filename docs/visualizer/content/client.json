@@ -29,7 +29,7 @@
       "plain": "Turns each thing you do, like signing in, searching or uploading a file, into a request to the server and reads its answer.",
       "summary": "Api: call for any REST endpoint in the endpoint table, and methods for the calls that do more than send it.",
       "details": [
-        "call(endpoint, input) sends any entry of endpoints through the Transport, typed by the table, so no path, response shape or timeout is written here. Parts of the client call it directly rather than through a method of their own per endpoint; since code-health item 2 (December 2026) AdminActions, AppActions, AccountActions and Lists do, and the one-line methods they used are gone. serverInfo stays, for the join screen, which asks a server before there is a client. The methods left are older one-line ones still to go the same way, and those that do more: tickets, uploads, extension routes, sign-in.",
+        "call(endpoint, input) sends any entry of endpoints through the Transport, typed by the table, so no path, response shape or timeout is written here. Parts of the client call it directly rather than through a method of their own per endpoint; since code-health item 2 (December 2026) AdminActions, AppActions, AccountActions, Lists, WorkspaceSettings, Preferences, Modals and Commands do, and the one-line methods they used are gone. serverInfo stays, for the join screen, which asks a server before there is a client. The methods left are older one-line ones still to go the same way, and those that do more: tickets, uploads, extension routes, sign-in.",
         "Routes an extension offers (sign-in with another service, settings panels) are called at the path the server gave, checked by serverPath, with the shape extensionRoutes declares.",
         "downloadUrl and workspaceCopyUrl ask for a one-time ticket and build the address with it, so a native download carries no session token; nothing is asked of /api/server-info first.",
         "uploadFile sends a form through the transport's upload, which reports progress; postToWebhook posts to a webhook's own URL without the session, as any other tool would (UX-63).",
@@ -65,7 +65,7 @@
       "plain": "The heart of the app engine, which keeps you connected to one workspace, holds the app's copy of it and sends your messages.",
       "summary": "Coordinates one live workspace connection, applies what the server says to the local state the UI renders, and hands each kind of work to a part it owns.",
       "details": [
-        "Since G12 the client keeps the socket, the ready snapshot, typing, drafts and profile changes itself, and owns ten parts it hands the rest to: workspaceState.ts (the store's shape), commands.ts, modals.ts, calls.ts, workspaceSettings.ts, preferences.ts, messageActions.ts, readMarks.ts, sender.ts and historyLoader.ts. Each part gets the api, the store and what else it needs passed in; none is public. The UI still calls only WorkspaceClient, whose methods for those parts are one-line calls into them, so its public face did not change.",
+        "Since G12 the client keeps the socket, the ready snapshot, typing, drafts and profile changes itself, and owns ten parts it hands the rest to: workspaceState.ts (the store's shape), commands.ts, modals.ts, calls.ts, workspaceSettings.ts, preferences.ts, messageActions.ts, readMarks.ts, sender.ts and historyLoader.ts. Each part gets the api, the store and what else it needs passed in. Since code-health item 2 the UI calls a part itself, as client.settings, client.preferences, client.modals and client.commands beside client.admin, client.apps, client.account and client.lists, so an action is written once rather than again as a one-line method here. The parts still private are reached through the client's own methods.",
         "A huddle goes on through a dropped socket: holdHuddle keeps the session (its media does not pass through the socket) and only a refusal that will not stop ends it. On the next ready snapshot resumeHuddle asks to go on with huddle.join: if the snapshot still lists this device in the room, every peer connection stays; if not, it closes its peers and dials again once let in. A refused rejoin, or huddle.moved from the server, ends the call and sets huddleEnded with the reason, which useHuddleEndedNotice shows once.",
         "WorkspaceClient combines Api, FileCache and a Zustand store. The store holds authenticated identity, users, channels, memberships, read cursors, loaded history, drafts, pending sends, app replies, forms and huddle state.",
         "The WebSocket hello includes the session token, protocol version and last observed event sequence. Ready snapshots and replay events rebuild the replica; reconnect delay grows up to 30 seconds, and each wait is a random part of it so clients do not all return at once. Authentication, forced-password and protocol refusals stop ordinary reconnect loops.",
@@ -120,7 +120,7 @@
     {
       "path": "packages/client-core/src/commands.ts",
       "plain": "Runs slash commands and keeps the private answers they give, only on this screen.",
-      "summary": "Commands loads the / hint list, runs a server command and keeps private answers within limits.",
+      "summary": "Commands (client.commands) loads the / hint list, runs a server command and keeps private answers within limits.",
       "details": [
         "runCommand posts the command; anything it says comes back over the socket as an ephemeral. A command that fails outright adds a local note in plain words.",
         "keepEphemeral keeps at most 20 answers per conversation, 100 and about 400,000 characters across the workspace, cuts one answer past 40,000 characters, and counts what it lets go so the conversation can say so (REV-04).",
@@ -131,7 +131,7 @@
     {
       "path": "packages/client-core/src/modals.ts",
       "plain": "Keeps the forms an app opens for you, one on top of another, and sends or closes them.",
-      "summary": "Modals holds the form stack an app opened and submits or dismisses it.",
+      "summary": "Modals (client.modals) holds the form stack an app opened and submits or dismisses it.",
       "details": [
         "The server says what is open, bottom first; forgetModals takes closed forms off and shows the one left on top.",
         "dismissModal and dismissAllModals tell the server so the person's other devices follow; the app is told nothing, as in Slack.",
@@ -154,7 +154,7 @@
     {
       "path": "packages/client-core/src/workspaceSettings.ts",
       "plain": "Changes what the workspace keeps for everyone in it, such as its name, icon, custom emoji and user groups.",
-      "summary": "WorkspaceSettings changes workspace-wide settings and keeps the store's copy as the server answers.",
+      "summary": "WorkspaceSettings (client.settings) changes workspace-wide settings and keeps the store's copy as the server answers.",
       "details": [
         "renameWorkspace, setAccessPolicy, setLinkPreviews, setWorkspaceIcon, removeWorkspaceIcon and setEmojiAdding show what the server kept as soon as it answers, rather than when the event arrives.",
         "Custom emoji (J12) and user groups (J13) are kept by name and by id; keepEmoji and forgetEmoji, keepGroup and forgetGroup are also what their events call, and forgetEmoji leaves a name that already belongs to a newer emoji."
@@ -197,7 +197,7 @@
     {
       "path": "packages/client-core/src/preferences.ts",
       "plain": "Saves this account's own choices: its sidebar sections and what notifies it.",
-      "summary": "Preferences holds sidebar sections, per-conversation notification choices, snoozing and the notify default.",
+      "summary": "Preferences (client.preferences) holds sidebar sections, per-conversation notification choices, snoozing and the notify default.",
       "details": [
         "Each choice shows at once and is saved through OptimisticWrites. A refused notification choice is kept in prefsWrites to try again, unless a later choice already replaced it.",
         "orderSidebarSections shows the new order at once; a refusal shows the list the server last told this device (E8).",
@@ -1378,7 +1378,7 @@
       "plain": "The names of the three notification levels, shared by the account's default in Settings and a conversation's own choice in its details.",
       "summary": "NOTIFY_LEVELS and notifyLevelLabel (v53).",
       "details": [
-        "NOTIFY_LEVELS words Every message, Direct messages and mentions, and Nothing. Account settings > Notifications offers them as Notify me about (client.setNotifyDefault); a channel's details add Use my default above them, chosen while ChannelPrefs.notifyChosen is false.",
+        "NOTIFY_LEVELS words Every message, Direct messages and mentions, and Nothing. Account settings > Notifications offers them as Notify me about (client.preferences.setNotifyDefault); a channel's details add Use my default above them, chosen while ChannelPrefs.notifyChosen is false.",
         "Which one counts for a message is effectiveNotifyLevel in the protocol: a conversation's own level once chosen, else the account's default, else mentions on a server without one."
       ],
       "concepts": ["notifications", "v53"]
@@ -1975,7 +1975,7 @@
       "summary": "Builds Star/Unstar and Mute/Unmute menu items over a conversation's preferences, and reports a refusal with Try again.",
       "details": [
         "starItem and muteItem name a choice by what it does now: Star channel, Unstar conversation, Mute channel, Unmute conversation. The sidebar row's More menu and the conversation's ⋯ menu share them.",
-        "Both save through WorkspaceClient.setChannelPrefs, so the choice shows at once, reaches the server in order with any other choice for that conversation, and reaches the account's other devices as a prefs event. saved waits until nothing for that conversation is being saved and says whether this choice was refused.",
+        "Both save through client.preferences.setChannelPrefs, so the choice shows at once, reaches the server in order with any other choice for that conversation, and reaches the account's other devices as a prefs event. saved waits until nothing for that conversation is being saved and says whether this choice was refused.",
         "A refusal puts back what the workspace has and shows a notice with Try again, since the row that made the choice may have moved by then. Star is offered only for a conversation this account is in, on a server that keeps stars (WorkspaceState.stars), because an older one would drop it without saying so.",
         "moveConversation puts a conversation in a section, or back with null, unstarring it; moveItems builds a menu's Move to group (E8)."
       ],
@@ -3252,12 +3252,12 @@
       "details": [
         "Drawn in the same SettingsWindow as Account settings, its sections (General, Who can join) on the left as tabs and the open one on the right. It loads on first use, so it adds nothing to the entry chunk.",
         "General has the workspace's name in a TextField with Save. Save is never disabled: sent empty or with a tab or line break, the field says what is wrong and takes the cursor; a server refusal lands under the field too. While nothing is typed, a rename made elsewhere replaces what the field shows. Once something is typed, a rename made elsewhere stops the next Save: the field names who renamed it (workspaceRenamedBy) and to what, and Save again keeps this name.",
-        "Who can join is a radio group of the three policies, each with a plain explanation, saved the moment one is chosen through WorkspaceClient.setAccessPolicy. The title row says \"Saved\" for two seconds through savedNote. A failed change shows what the server has and says why.",
+        "Who can join is a radio group of the three policies, each with a plain explanation, saved the moment one is chosen through client.settings.setAccessPolicy. The title row says \"Saved\" for two seconds through savedNote. A failed change shows what the server has and says why.",
         "While guests are allowed a line says that choosing either other rule signs every guest out. When guests have joined, leaving guest_allowed asks first with useConfirm, since signed-out guests have to join again.",
         "When this desktop app hosts the workspace on screen (hostedHere), Who can join says that Open to all in Manage hosting chooses who can join for the public link, and that Manage hosting shows and changes the same setting while the link is open.",
         "On a server without ReadySnapshot.workspaceSettings it shows the name, offers neither control, and says the workspace is changed where it is hosted.",
-        "General starts with the workspace icon (UX-60): the current icon or its square, Upload icon, which opens a hidden file input from the keyboard or a touch, and Remove, which asks nothing since uploading again puts it back. A chosen picture goes through prepareIcon and WorkspaceClient.setWorkspaceIcon at once, says Saved, and a refusal is said under the buttons, described by Upload icon, which takes focus. Neither button is ever disabled; aria-disabled marks one while its request runs. A server without ReadySnapshot.workspaceIcon gets no icon part.",
-        "General ends with Link previews (E2): one checkbox, saved the moment it changes through WorkspaceClient.setLinkPreviews, with a plain note that the server reads pages so no device contacts the site, that private addresses are never read, and that turning it off keeps previews already shown. A server without previews leaves it out.",
+        "General starts with the workspace icon (UX-60): the current icon or its square, Upload icon, which opens a hidden file input from the keyboard or a touch, and Remove, which asks nothing since uploading again puts it back. A chosen picture goes through prepareIcon and client.settings.setWorkspaceIcon at once, says Saved, and a refusal is said under the buttons, described by Upload icon, which takes focus. Neither button is ever disabled; aria-disabled marks one while its request runs. A server without ReadySnapshot.workspaceIcon gets no icon part.",
+        "General ends with Link previews (E2): one checkbox, saved the moment it changes through client.settings.setLinkPreviews, with a plain note that the server reads pages so no device contacts the site, that private addresses are never read, and that turning it off keeps previews already shown. A server without previews leaves it out.",
         "Storage (F13) draws WorkspaceStorage: the whole workspace's use, limit and largest file size, which only the owner and admins can read."
       ],
       "concepts": ["workspace settings", "join policy", "check on send", "UX-60"]

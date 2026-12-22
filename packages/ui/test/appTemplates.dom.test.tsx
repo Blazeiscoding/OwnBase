@@ -74,7 +74,9 @@ function appsDialog(apps: AppDetail[] = []) {
     status: "online",
   });
   const listApps = spyOnEndpoint(client.api, endpoints.listApps).mockResolvedValue({ apps });
-  vi.spyOn(client.api, "listCommands").mockResolvedValue({ commands: [] });
+  const listCommands = spyOnEndpoint(client.api, endpoints.listCommands).mockResolvedValue({
+    commands: [],
+  });
   const user = userEvent.setup();
   render(
     <ToastProvider>
@@ -86,7 +88,7 @@ function appsDialog(apps: AppDetail[] = []) {
     </ToastProvider>,
   );
   const dialog = screen.getByRole("dialog", { name: "Apps and integrations" });
-  return { client, user, dialog, listApps };
+  return { client, user, dialog, listApps, listCommands };
 }
 
 /** What the server answers when a template makes its app. */
@@ -174,7 +176,7 @@ describe("Apps and integrations' templates", () => {
 
   it("adds a slash command to an app that has one, with its secret, and runs it as a test", async () => {
     const deploy = app({ id: "A_DEPLOY", name: "Deploy Bot", botUserId: "U_DEPLOY" });
-    const { client, user, dialog, listApps } = appsDialog([deploy]);
+    const { client, user, dialog, listApps, listCommands } = appsDialog([deploy]);
     await within(dialog).findByText("Deploy Bot", { selector: "span" });
     await user.click(within(dialog).getByRole("tab", { name: "Slash command" }));
     const panel = within(dialog).getByRole("tabpanel", { name: "Slash command" });
@@ -227,7 +229,7 @@ describe("Apps and integrations' templates", () => {
       body: { command: "deploy", url: "https://bot.example.com/deploy" },
     });
     // The composer's hints know the new command.
-    await waitFor(() => expect(client.api.listCommands).toHaveBeenCalled());
+    await waitFor(() => expect(listCommands).toHaveBeenCalled());
     expect(listApps).toHaveBeenCalledTimes(2);
 
     const runCommand = spyOnEndpoint(client.api, endpoints.runCommand)

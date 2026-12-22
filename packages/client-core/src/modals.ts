@@ -1,3 +1,4 @@
+import { endpoints } from "@ownbase/protocol";
 import type { ID, ViewSubmitted } from "@ownbase/protocol";
 import type { StoreApi } from "zustand/vanilla";
 import { answerOf } from "./answers.js";
@@ -32,10 +33,15 @@ export class Modals {
     this.store.setState({ modal: kept.at(-1) ?? null, modalsBelow: kept.slice(0, -1) });
   }
 
+  /**
+   * Closes the form without answering it, going back to the one under it if
+   * there is one. The server is told so the person's other devices follow;
+   * the app is told nothing, as in Slack.
+   */
   dismissModal(viewId = this.state.modal?.id): void {
     if (!viewId || this.state.modal?.id !== viewId) return;
     this.forgetModals([viewId]);
-    void this.api.closeView(viewId).catch(() => {});
+    void this.api.call(endpoints.closeView, { params: { id: viewId } }).catch(() => {});
   }
 
   dismissAllModals(): void {
@@ -43,9 +49,13 @@ export class Modals {
     const root = modalsBelow[0] ?? modal;
     if (!root) return;
     this.forgetModals([...modalsBelow, ...(modal ? [modal] : [])].map((view) => view.id));
-    void this.api.closeView(root.id).catch(() => {});
+    void this.api.call(endpoints.closeView, { params: { id: root.id } }).catch(() => {});
   }
 
+  /**
+   * Sends the filled-in form. Field errors come back keyed by block so the UI
+   * can put each one under the field it belongs to; the form stays open then.
+   */
   async submitModal(
     values: Record<string, Record<string, string | string[]>>,
     viewId = this.state.modal?.id,
@@ -53,7 +63,9 @@ export class Modals {
     const modal = this.state.modal;
     if (!modal || modal.id !== viewId)
       return { ok: false, errors: {}, message: "This form is no longer available." };
-    const result = await answerOf(() => this.api.submitView(modal.id, values));
+    const result = await answerOf(() =>
+      this.api.call(endpoints.submitView, { params: { id: modal.id }, body: { values } }),
+    );
     // The server names what closed: none when the app changed the form or
     // stacked another on it. Only ever closing keeps a late answer from
     // reopening one.

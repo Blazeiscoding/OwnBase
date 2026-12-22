@@ -3,6 +3,7 @@ import { cleanup, fireEvent, renderHook, screen, waitFor, within } from "@testin
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { Api, ApiError, WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import { ConfirmProvider } from "../src/components/Confirm.js";
@@ -22,6 +23,7 @@ import type { HostingStatus, Platform } from "../src/platform.js";
 import { hostingStub } from "./hostingStub.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { AppNotices } from "./workspaceParts.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * The workspace's icon (UX-60): one part that shows it or the coloured
@@ -121,12 +123,12 @@ function client(
 /** Workspace settings on their own, for the owner, over stubbed calls. */
 function settings(state: Parameters<typeof client>[1] = {}) {
   const workspace = client(person("U_SAM", "Sam Rivera", "owner"), state);
-  const upload = vi
-    .spyOn(workspace.api, "setWorkspaceIcon")
-    .mockImplementation(async () => ({ iconVersion: "v-uploaded" }));
-  const remove = vi
-    .spyOn(workspace.api, "removeWorkspaceIcon")
-    .mockImplementation(async () => ({ iconVersion: null }));
+  const upload = spyOnEndpoint(workspace.api, endpoints.setWorkspaceIcon).mockImplementation(
+    async () => ({ iconVersion: "v-uploaded" }),
+  );
+  const remove = spyOnEndpoint(workspace.api, endpoints.removeWorkspaceIcon).mockImplementation(
+    async () => ({ iconVersion: null }),
+  );
   render(
     <PlatformContext.Provider value={platformWith()}>
       <ClientContext.Provider value={workspace}>
@@ -199,7 +201,7 @@ describe("the icon in Workspace settings", () => {
     const chosen = picture();
     await user.upload(picker!, chosen);
     expect(prepared.icon).toHaveBeenCalledWith(chosen);
-    expect(upload).toHaveBeenCalledWith(made);
+    expect(upload).toHaveBeenCalledWith({ body: made });
     expect(await within(dialog).findByText("Saved")).toBeVisible();
     expect(client.state.iconVersion).toBe("v-uploaded");
     await waitFor(() =>
