@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import { WorkspaceScreen } from "../src/screens/WorkspaceScreen.js";
@@ -11,6 +12,7 @@ import type { HostingLine } from "../src/components/Sidebar.js";
 import { writeRoute } from "../src/lib/route.js";
 import type { Platform } from "../src/platform.js";
 import { AppNotices } from "./workspaceParts.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * One place for banners, under the conversation's header (UX-25): one at a
@@ -78,9 +80,13 @@ function workspace(
     { channelId: opts.channelId ?? general.id, threadRootId: null },
     "replace",
   );
-  vi.spyOn(client, "loadTimeline").mockResolvedValue();
+  vi.spyOn(client.history, "loadTimeline").mockResolvedValue();
   vi.spyOn(client.api, "channelMembers").mockResolvedValue({ memberIds: [owner.id] });
-  vi.spyOn(client.api, "listPins").mockResolvedValue({ messages: [], nextCursor: null, total: 0 });
+  spyOnEndpoint(client.api, endpoints.listPins).mockResolvedValue({
+    messages: [],
+    nextCursor: null,
+    total: 0,
+  });
   const platform: Platform = {
     kind: "web",
     storage: { get: async () => null, set: async () => {} },

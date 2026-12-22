@@ -194,12 +194,12 @@ export const MessageTimeline = memo(function MessageTimeline({
       const container = scroller.current;
       const anchor = kind === "older" && container ? topAnchor(container) : null;
       if (kind === "newer") {
-        void client.loadNewer(channelId);
+        void client.history.loadNewer(channelId);
         return;
       }
       const ticket = {};
       if (kind === "initial") opening.current = ticket;
-      const load = client.loadTimeline(channelId, {
+      const load = client.history.loadTimeline(channelId, {
         older: kind === "older",
         // More missed than one page holds opens at the first of them, not the newest.
         unreadAfter:
@@ -503,7 +503,7 @@ export const MessageTimeline = memo(function MessageTimeline({
       document.visibilityState !== "visible"
     )
       return;
-    client.readLoadedTail(channelId);
+    client.readMarks.readLoadedTail(channelId);
   }, [readActive, client, channelId]);
 
   // Do not acknowledge a newer socket watermark until its history is on screen.
@@ -781,7 +781,7 @@ export function JumpToLatestBar({ channelId, onJump }: { channelId: ID; onJump?:
   function jump() {
     if (busy) return;
     onJump?.();
-    void client.jumpToLatest(channelId);
+    void client.history.jumpToLatest(channelId);
   }
   if (!anchored) return null;
   return (

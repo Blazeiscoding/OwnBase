@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, ChannelRemoval, Message, User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import { ActivityPanel } from "../src/components/ActivityPanel.js";
@@ -14,6 +15,7 @@ import { accessibilityProblems, drawnText } from "./accessibility.js";
 import { AppNotices } from "./workspaceParts.js";
 import { KEY_BINDINGS, type ActionContext } from "../src/lib/actions.js";
 import { Navigation } from "../src/lib/navigation.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Removed from a channel by someone else: a note in Activity's All, among the
@@ -126,20 +128,20 @@ function workspace(removals: ChannelRemoval[]) {
     status: "online",
     channelRemovals: Object.fromEntries(removals.map((r) => [r.id, r])),
   });
-  vi.spyOn(client.api, "activity").mockImplementation(async (mode) => ({
+  spyOnEndpoint(client.api, endpoints.activity).mockImplementation(async ({ query: { mode } }) => ({
     messages:
       mode === "unread"
         ? [newer, older].filter((m) => m.seq > client.state.memberships[m.channelId]!)
         : [],
     nextCursor: null,
   }));
-  vi.spyOn(client.api, "markRead").mockImplementation(async (_channelId, seq) => ({
+  spyOnEndpoint(client.api, endpoints.markRead).mockImplementation(async ({ body: { seq } }) => ({
     ok: true,
     seq,
   }));
-  const read = vi
-    .spyOn(client.api, "readChannelRemovals")
-    .mockImplementation(async (ids) => ({ ids }));
+  const read = spyOnEndpoint(client.api, endpoints.readChannelRemovals).mockImplementation(
+    async ({ body: { ids } }) => ({ ids }),
+  );
   return { client, read };
 }
 
@@ -191,7 +193,7 @@ describe("a note of a removal in Activity", () => {
       await within(panel).findByRole("button", { name: /removed you from #design/ }),
     );
     expect(onOpenChannel).toHaveBeenCalledExactlyOnceWith(design.id);
-    expect(read).toHaveBeenCalledExactlyOnceWith([fromDesign.id]);
+    expect(read).toHaveBeenCalledExactlyOnceWith({ body: { ids: [fromDesign.id] } });
     expect(client.state.channelRemovals).toEqual({ [fromPlans.id]: fromPlans });
     expect(within(panel).queryByRole("button", { name: /removed you from #design/ })).toBeNull();
   });
@@ -201,7 +203,7 @@ describe("a note of a removal in Activity", () => {
     const note = await within(panel).findByRole("button", { name: /removed you from #design/ });
     await user.hover(note);
     await user.click(within(note.closest("li")!).getByRole("button", { name: "Mark read" }));
-    expect(read).toHaveBeenCalledExactlyOnceWith([fromDesign.id]);
+    expect(read).toHaveBeenCalledExactlyOnceWith({ body: { ids: [fromDesign.id] } });
     await waitFor(() =>
       expect(document.activeElement).toHaveAccessibleName(expect.stringContaining("Standup moved")),
     );
@@ -219,7 +221,7 @@ describe("Activity's badge", () => {
     // Nothing unread in the open conversation, so only the note counts.
     setup.client.store.setState({ memberships: { [general.id]: 9, [ops.id]: 4 } });
     writeRoute(setup.client.baseUrl, { channelId: general.id, threadRootId: null }, "replace");
-    vi.spyOn(setup.client, "loadTimeline").mockResolvedValue();
+    vi.spyOn(setup.client.history, "loadTimeline").mockResolvedValue();
     render(
       <PlatformContext.Provider value={platform}>
         <ToastProvider>
@@ -257,7 +259,7 @@ describe("Activity's badge", () => {
     await user.click(
       await within(panel).findByRole("button", { name: /removed you from #design/ }),
     );
-    expect(read).toHaveBeenCalledExactlyOnceWith([fromDesign.id]);
+    expect(read).toHaveBeenCalledExactlyOnceWith({ body: { ids: [fromDesign.id] } });
     await waitFor(() =>
       expect(screen.queryByRole("img", { name: "Channels you were removed from" })).toBeNull(),
     );
@@ -284,13 +286,12 @@ describe("marking everything read with Shift+Esc", () => {
     const reply: Message = { ...message("M_REPLY", general.id, `<@${sam.id}> look`, 10, NOW) };
     reply.threadRootId = "M_ROOT";
     client.store.setState({ mentionCounts: { [general.id]: 1 } });
-    vi.mocked(client.api.activity).mockImplementation(async (mode) => ({
-      messages: mode === "mentions" ? [reply] : [],
+    spyOnEndpoint(client.api, endpoints.activity).mockImplementation(async ({ query }) => ({
+      messages: query.mode === "mentions" ? [reply] : [],
       nextCursor: null,
     }));
-    const threadRead = vi
-      .spyOn(client.api, "markThreadRead")
-      .mockImplementation(async (rootId, seq) => ({
+    const threadRead = spyOnEndpoint(client.api, endpoints.markThreadRead).mockImplementation(
+      async ({ params: { id: rootId }, body: { seq } }) => ({
         state: {
           rootId,
           channelId: general.id,
@@ -299,7 +300,8 @@ describe("marking everything read with Shift+Esc", () => {
           lastSeq: seq,
           revision: 1,
         },
-      }));
+      }),
+    );
     const toast = vi.fn(() => () => {});
     const ctx: ActionContext = {
       client,
@@ -320,8 +322,10 @@ describe("marking everything read with Shift+Esc", () => {
       ctx,
       new KeyboardEvent("keydown", { key: "Escape", shiftKey: true }),
     );
-    await waitFor(() => expect(read).toHaveBeenCalledWith([fromDesign.id]));
-    await waitFor(() => expect(threadRead).toHaveBeenCalledWith("M_ROOT", 10));
+    await waitFor(() => expect(read).toHaveBeenCalledWith({ body: { ids: [fromDesign.id] } }));
+    await waitFor(() =>
+      expect(threadRead).toHaveBeenCalledWith({ params: { id: "M_ROOT" }, body: { seq: 10 } }),
+    );
     expect(client.state.channelRemovals).toEqual({});
     await waitFor(() =>
       expect(toast).toHaveBeenCalledWith({

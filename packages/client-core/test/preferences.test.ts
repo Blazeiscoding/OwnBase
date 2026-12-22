@@ -5,7 +5,7 @@ import type { ChannelPrefs } from "@ownbase/protocol";
 import { Api, WorkspaceClient, ApiError } from "../src/index.js";
 import { timelineMessages } from "../src/messageCache.js";
 import { network } from "./network.js";
-import { spyOnEndpoint } from "./endpointSpy.js";
+import { pastSpies, spyOnEndpoint } from "./endpointSpy.js";
 
 const net = network();
 
@@ -56,12 +56,12 @@ afterEach(async () => {
 function holdNextPrefsRequest() {
   let fail = () => {};
   let pass = () => {};
-  const real = Api.prototype.call.bind(client.api) as Api["call"];
+  const real = pastSpies(client.api, endpoints.setChannelPrefs);
   spyOnEndpoint(client.api, endpoints.setChannelPrefs).mockImplementationOnce(
     (input) =>
       new Promise((resolve, reject) => {
         fail = () => reject(new Error("offline"));
-        pass = () => void real(endpoints.setChannelPrefs, input).then(resolve, reject);
+        pass = () => void real(input).then(resolve, reject);
       }),
   );
   return { fail: () => fail(), pass: () => pass() };
@@ -220,11 +220,11 @@ describe("choices that reach the server out of order, or not at all", () => {
   function holdNext(endpoint: Held) {
     let forward = () => {};
     let fail = () => {};
-    const real = Api.prototype.call.bind(client.api) as Api["call"];
+    const real = pastSpies(client.api, endpoints[endpoint]);
     spyOnEndpoint(client.api, endpoints[endpoint]).mockImplementationOnce(
       (input) =>
         new Promise((resolve, reject) => {
-          forward = () => void real(endpoints[endpoint], input).then(resolve, reject);
+          forward = () => void real(input).then(resolve, reject);
           fail = () => reject(new Error("offline"));
         }),
     );
@@ -232,8 +232,11 @@ describe("choices that reach the server out of order, or not at all", () => {
   }
 
   async function postedMessage() {
-    await client.loadTimeline(channelId);
-    const { message } = await owner.sendMessage(channelId, { text: "choose", nonce: "choose" });
+    await client.history.loadTimeline(channelId);
+    const { message } = await owner.call(endpoints.sendMessage, {
+      params: { id: channelId },
+      body: { text: "choose", nonce: "choose" },
+    });
     await expect
       .poll(() => timelineMessages(client.state, channelId).some((m) => m.id === message.id))
       .toBe(true);
@@ -242,15 +245,17 @@ describe("choices that reach the server out of order, or not at all", () => {
   const shownPinned = (id: string) =>
     timelineMessages(client.state, channelId).find((m) => m.id === id)!.pinned;
   const serverPinned = async (id: string) =>
-    (await owner.listPins(channelId)).messages.some((m) => m.id === id);
+    (
+      await owner.call(endpoints.listPins, { params: { id: channelId }, query: { limit: 30 } })
+    ).messages.some((m) => m.id === id);
   const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
   it("sends an unpin only once the pin before it is answered, and ends unpinned (GL-13)", async () => {
     const message = await postedMessage();
     const pin = holdNext("pinMessage");
     const unpin = spyOnEndpoint(client.api, endpoints.unpinMessage);
-    void client.togglePin(message);
-    const unpinning = client.togglePin({ ...message, pinned: true });
+    void client.messages.togglePin(message);
+    const unpinning = client.messages.togglePin({ ...message, pinned: true });
     await settle();
     // Nothing else goes out while the pin is unanswered.
     expect(unpin).not.toHaveBeenCalled();
@@ -266,8 +271,8 @@ describe("choices that reach the server out of order, or not at all", () => {
     const message = await postedMessage();
     spyOnEndpoint(client.api, endpoints.pinMessage).mockRejectedValueOnce(new Error("offline"));
     spyOnEndpoint(client.api, endpoints.unpinMessage).mockRejectedValueOnce(new Error("offline"));
-    const pinning = client.togglePin(message);
-    const unpinning = client.togglePin({ ...message, pinned: true });
+    const pinning = client.messages.togglePin(message);
+    const unpinning = client.messages.togglePin({ ...message, pinned: true });
     expect(await Promise.all([pinning, unpinning])).toEqual([
       expect.any(ApiError),
       expect.any(ApiError),
@@ -280,8 +285,8 @@ describe("choices that reach the server out of order, or not at all", () => {
   it("shows what the server kept when the pin lands and the unpin after it fails", async () => {
     const message = await postedMessage();
     spyOnEndpoint(client.api, endpoints.unpinMessage).mockRejectedValueOnce(new Error("offline"));
-    expect(await client.togglePin(message)).toBeNull();
-    expect(await client.togglePin({ ...message, pinned: true })).toBeInstanceOf(ApiError);
+    expect(await client.messages.togglePin(message)).toBeNull();
+    expect(await client.messages.togglePin({ ...message, pinned: true })).toBeInstanceOf(ApiError);
     expect(shownPinned(message.id)).toBe(true);
     expect(await serverPinned(message.id)).toBe(true);
   });
@@ -289,8 +294,8 @@ describe("choices that reach the server out of order, or not at all", () => {
   it("does not let the echo of an earlier choice flip the screen while a later one is unanswered", async () => {
     const message = await postedMessage();
     const unpin = holdNext("unpinMessage");
-    await client.togglePin(message);
-    const unpinning = client.togglePin({ ...message, pinned: true });
+    await client.messages.togglePin(message);
+    const unpinning = client.messages.togglePin({ ...message, pinned: true });
     // The pin's own echo arrives now; the unpin is still unanswered.
     await settle();
     expect(shownPinned(message.id)).toBe(false);
@@ -304,7 +309,7 @@ describe("choices that reach the server out of order, or not at all", () => {
   it("ends on the latest choice after reconnecting while it was unanswered", async () => {
     const message = await postedMessage();
     const pin = holdNext("pinMessage");
-    const pinning = client.togglePin(message);
+    const pinning = client.messages.togglePin(message);
     net.drop(memberToken);
     await expect.poll(() => client.state.status).toBe("reconnecting");
     net.networkBack();

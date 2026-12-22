@@ -147,7 +147,9 @@ describe("Account settings, Your uploads", () => {
 
   it("deletes a file's message after asking, and shows the list again", async () => {
     const { workspace, dialog, mine, user } = account(sam, three);
-    const remove = vi.spyOn(workspace.api, "deleteMessage").mockResolvedValue({ ok: true });
+    const remove = spyOnEndpoint(workspace.api, endpoints.deleteMessage).mockResolvedValue({
+      ok: true,
+    });
     const list = await within(dialog).findByRole("list", { name: "Your largest files" });
     mine.mockResolvedValue({
       ...three,
@@ -161,7 +163,7 @@ describe("Account settings, Your uploads", () => {
     });
     expect(ask).toHaveTextContent(/plan-1\.pdf goes with the message you sent it in/);
     await user.click(within(ask).getByRole("button", { name: "Delete message" }));
-    expect(remove).toHaveBeenCalledWith("M1");
+    expect(remove).toHaveBeenCalledWith({ params: { id: "M1" } });
     expect(
       await within(dialog).findByText("You've uploaded 2 files, 1.4 MB in all."),
     ).toBeVisible();

@@ -114,9 +114,13 @@ function workspace(
   vi.spyOn(Date, "now").mockReturnValue(NOW);
   const client = workspaceClient(self, others, notice);
   writeRoute(client.baseUrl, { channelId: general.id, threadRootId: null }, "replace");
-  vi.spyOn(client, "loadTimeline").mockResolvedValue();
+  vi.spyOn(client.history, "loadTimeline").mockResolvedValue();
   vi.spyOn(client.api, "channelMembers").mockResolvedValue({ memberIds: [self.id] });
-  vi.spyOn(client.api, "listPins").mockResolvedValue({ messages: [], nextCursor: null, total: 0 });
+  spyOnEndpoint(client.api, endpoints.listPins).mockResolvedValue({
+    messages: [],
+    nextCursor: null,
+    total: 0,
+  });
   const device = deviceStorage(opts.saved);
   const platform: Platform = { kind: "web", storage: device.storage, notify: () => {} };
   render(
