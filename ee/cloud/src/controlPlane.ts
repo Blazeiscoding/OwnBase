@@ -47,10 +47,19 @@ export interface ControlPlaneOptions {
 
 /**
  * The environment a workspace server is given: the system's, its relay, its
- * license and its offsite backups' keys. The bucket itself is passed as
- * --backup-offsite, a folder per workspace.
+ * license, its offsite backups' keys and where Node may cache compiled code.
+ * The bucket itself is passed as --backup-offsite, a folder per workspace.
  */
-const PASSED_ON = [/^PATH$/i, /^SYSTEMROOT$/i, /^TEMP$/i, /^TMP$/i, /^HOME$/, /^LANG$/, /^TZ$/];
+const PASSED_ON = [
+  /^PATH$/i,
+  /^SYSTEMROOT$/i,
+  /^TEMP$/i,
+  /^TMP$/i,
+  /^HOME$/,
+  /^LANG$/,
+  /^TZ$/,
+  /^NODE_COMPILE_CACHE$/,
+];
 const PASSED_ON_ENV = [...CLOUD_ENV, ...LICENSE_ENV.map(envName)];
 const passedOn = (key: string) =>
   PASSED_ON_ENV.includes(key) || PASSED_ON.some((pattern) => pattern.test(key));
@@ -137,6 +146,9 @@ export class ControlPlane {
     for (const [key, value] of Object.entries(this.opts.env ?? process.env))
       if (passedOn(key)) env[key] = value;
     env.OWNBASE_CLAIM_CODE = workspace.claimCode;
+    // One cache of the server's compiled code for every workspace, which all
+    // run the same bundle: each start skips compiling it (about 50 ms).
+    env.NODE_COMPILE_CACHE ??= join(this.opts.dataDir, "compile-cache");
     const offsite = (this.opts.env ?? process.env)[envName(FLAGS["backup-offsite"].env)]?.trim();
     return {
       slug: workspace.slug,

@@ -45,6 +45,12 @@ RUN mkdir -p /data /backups /app && chown ownbase:ownbase /data /backups /app
 USER ownbase
 WORKDIR /app
 COPY --from=build /repo/apps/server-cli/dist ./
+# Node keeps the server's compiled code here, so a start skips compiling the
+# 5 MB bundle (about 50 ms of a 200 ms start). Filled once now, as the image's
+# own Node, and kept current by the server as it runs; a cache that does not
+# match is ignored.
+ENV NODE_COMPILE_CACHE=/app/.compile-cache
+RUN node ownbase-server.js --help > /dev/null
 VOLUME /data
 EXPOSE 8543
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["node", "-e", "fetch('http://127.0.0.1:8543/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]

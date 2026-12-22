@@ -274,8 +274,11 @@ describe("keeping a copy", () => {
       now: () => now,
     });
     const made = copies.make()!;
-    for (let turns = 0; copies.state()?.state !== "ready"; turns++) {
-      expect(turns).toBeLessThan(10_000);
+    // Writing the copy is real disk work, so the limit is the clock's (Date is
+    // not faked here), not a number of turns a busy runner can use up first.
+    const giveUp = Date.now() + 10_000;
+    while (copies.state()?.state !== "ready") {
+      expect(Date.now()).toBeLessThan(giveUp);
       await new Promise((resolve) => setImmediate(resolve));
     }
     const zip = copies.open(made.id)!;
