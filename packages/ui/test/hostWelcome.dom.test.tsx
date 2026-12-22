@@ -95,7 +95,7 @@ afterEach(() => {
 
 describe("creating an account", () => {
   async function signUp(serverInfo: ServerInfo, role: User["role"]) {
-    vi.spyOn(Api.prototype, "serverInfo").mockResolvedValue(serverInfo);
+    spyOnEndpoint(Api.prototype, endpoints.serverInfo).mockResolvedValue(serverInfo);
     vi.spyOn(Api.prototype, "register").mockResolvedValue({
       token: "new-token",
       user: person("U_NEW", role),

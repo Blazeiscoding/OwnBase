@@ -307,9 +307,9 @@ describe("a copy to download (P4)", () => {
   /** Workspace settings for `role`, on a server that makes copies unless told otherwise. */
   function copyPage(role: User["role"] = "owner", options: { copies?: boolean } = {}) {
     const workspace = client(person("U_SAM", "Sam Rivera", role));
-    const info = vi
-      .spyOn(workspace.api, "serverInfo")
-      .mockResolvedValue({ workspaceCopies: options.copies ?? true } as never);
+    const info = spyOnEndpoint(workspace.api, endpoints.serverInfo).mockResolvedValue({
+      workspaceCopies: options.copies ?? true,
+    } as never);
     const current = spyOnEndpoint(workspace.api, endpoints.workspaceCopy).mockResolvedValue({
       copy: null,
     });

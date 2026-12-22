@@ -93,7 +93,7 @@ async function inviteWith(options: {
     ...(options.publicUrl ? { publicUrl: options.publicUrl } : {}),
     ...(options.email ? { email: true } : {}),
   };
-  const serverInfo = vi.spyOn(client.api, "serverInfo").mockResolvedValue(info);
+  const serverInfo = spyOnEndpoint(client.api, endpoints.serverInfo).mockResolvedValue(info);
   const listInvites = spyOnEndpoint(client.api, endpoints.listInvites).mockResolvedValue({
     invites: options.invites ?? [],
   });
@@ -301,7 +301,7 @@ describe("a link to a message, written in a message", () => {
       workspaceId: "W1",
       status: "online",
     });
-    vi.spyOn(client.api, "serverInfo").mockResolvedValue({
+    spyOnEndpoint(client.api, endpoints.serverInfo).mockResolvedValue({
       app: "ownbase",
       protocolVersion: 2,
       serverVersion: "0.0.0-test",

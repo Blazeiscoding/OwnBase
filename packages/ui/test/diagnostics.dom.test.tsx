@@ -171,7 +171,7 @@ describe("the diagnostics dialog", () => {
         C_GENERAL: { items: [secret], loaded: true, hasMore: false, hasMoreNewer: false },
       } as never,
     });
-    vi.spyOn(client.api, "serverInfo").mockResolvedValue({
+    spyOnEndpoint(client.api, endpoints.serverInfo).mockResolvedValue({
       app: "ownbase",
       protocolVersion: 2,
       serverVersion: "0.4.2",
@@ -239,7 +239,7 @@ describe("the diagnostics dialog", () => {
   ) {
     const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
     client.store.setState({ self, users: { [self.id]: self }, status: "online" });
-    vi.spyOn(client.api, "serverInfo").mockResolvedValue(info);
+    spyOnEndpoint(client.api, endpoints.serverInfo).mockResolvedValue(info);
     const status = spyOnEndpoint(client.api, endpoints.workspaceStatus).mockImplementation(answer);
     const calls = spyOnEndpoint(client.api, endpoints.callLog).mockResolvedValue({ entries: [] });
     setup?.(client, calls);

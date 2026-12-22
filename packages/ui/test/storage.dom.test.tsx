@@ -92,7 +92,7 @@ function client(self: User) {
     workspaceName: "Rocket Team",
     accessPolicy: "account_required",
   });
-  vi.spyOn(workspace.api, "listSessions").mockResolvedValue({ sessions: [] });
+  spyOnEndpoint(workspace.api, endpoints.listSessions).mockResolvedValue({ sessions: [] });
   return workspace;
 }
 
@@ -108,7 +108,7 @@ function wrap(workspace: WorkspaceClient, children: React.ReactNode) {
 
 function account(self: User, usage: MyStorageUsage) {
   const workspace = client(self);
-  const mine = vi.spyOn(workspace.api, "myStorageUsage").mockResolvedValue(usage);
+  const mine = spyOnEndpoint(workspace.api, endpoints.myStorageUsage).mockResolvedValue(usage);
   const everyone = spyOnEndpoint(workspace.api, endpoints.storageUsage);
   const onOpenMessage = vi.fn();
   wrap(

@@ -44,9 +44,13 @@ async function withTwoStep(handle: string) {
     password: "password123",
   });
   const api = new Api(base, made.token);
-  const { secret, uri } = await api.startTwoStep("password123");
+  const { secret, uri } = await api.call(endpoints.startTwoStep, {
+    body: { password: "password123" },
+  });
   expect(uri).toContain(`secret=${secret}`);
-  const { recoveryCodes } = await api.enableTwoStep(totp(secret, stepNow()));
+  const { recoveryCodes } = await api.call(endpoints.enableTwoStep, {
+    body: { code: totp(secret, stepNow()) },
+  });
   return { api, id: made.user.id, secret, recoveryCodes };
 }
 
@@ -75,7 +79,7 @@ afterAll(async () => {
 describe("two-step sign-in on the client", () => {
   it("signs in with a code after the password, the second step giving the session", async () => {
     const { api, secret } = await withTwoStep("maya");
-    expect(await api.twoStep()).toEqual({ enabled: true, recoveryCodesLeft: 10 });
+    expect(await api.call(endpoints.twoStep)).toEqual({ enabled: true, recoveryCodesLeft: 10 });
 
     const first = await new Api(base).login({ handle: "maya", password: "password123" });
     expect("token" in first).toBe(false);
@@ -97,16 +101,20 @@ describe("two-step sign-in on the client", () => {
     });
     expect(signed.recoveryCodesLeft).toBe(9);
 
-    const { recoveryCodes: fresh } = await api.newRecoveryCodes("password123", {
-      recoveryCode: recoveryCodes[1]!,
+    const { recoveryCodes: fresh } = await api.call(endpoints.newRecoveryCodes, {
+      body: { password: "password123", recoveryCode: recoveryCodes[1]! },
     });
     expect(fresh).toHaveLength(10);
-    expect(await api.twoStep()).toEqual({ enabled: true, recoveryCodesLeft: 10 });
+    expect(await api.call(endpoints.twoStep)).toEqual({ enabled: true, recoveryCodesLeft: 10 });
 
-    await expect(api.disableTwoStep("wrong-one")).rejects.toMatchObject({
+    await expect(
+      api.call(endpoints.disableTwoStep, { body: { password: "wrong-one" } }),
+    ).rejects.toMatchObject({
       code: "invalid_credentials",
     });
-    await api.disableTwoStep("password123", { recoveryCode: fresh[0]! });
+    await api.call(endpoints.disableTwoStep, {
+      body: { password: "password123", recoveryCode: fresh[0]! },
+    });
     const plain = await new Api(base).login({ handle: "sam", password: "password123" });
     expect("token" in plain).toBe(true);
   });

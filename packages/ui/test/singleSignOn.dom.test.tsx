@@ -90,7 +90,7 @@ function joinScreen(
   given: ServerInfo,
   opts: { kind?: Platform["kind"]; ssoCode?: string; saved?: SavedServer[] } = {},
 ) {
-  vi.spyOn(Api.prototype, "serverInfo").mockResolvedValue(given);
+  spyOnEndpoint(Api.prototype, endpoints.serverInfo).mockResolvedValue(given);
   const onConnected = vi.fn();
   const shell = platform(opts.kind ?? "web");
   render(
@@ -384,7 +384,9 @@ describe("linking an account in Account settings", () => {
     signIn: ServerInfo["signIn"] | null = info().signIn,
   ) {
     const client = workspace("member");
-    vi.spyOn(client.api, "serverInfo").mockResolvedValue(info({ signIn: signIn ?? undefined }));
+    spyOnEndpoint(client.api, endpoints.serverInfo).mockResolvedValue(
+      info({ signIn: signIn ?? undefined }),
+    );
     const status = vi.spyOn(client.api, "signInConnection").mockResolvedValue(state);
     const connect = vi
       .spyOn(client.api, "connectSignIn")

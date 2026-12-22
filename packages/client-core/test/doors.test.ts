@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 import type { User } from "@ownbase/protocol";
 import { ApiError, WorkspaceClient } from "../src/index.js";
 import { network } from "./network.js";
@@ -95,7 +97,7 @@ describe("changes whose answer the client keeps", () => {
 describe("account and admin changes that are refused", () => {
   it("answers with the server's refusal rather than throwing it", async () => {
     const { client } = signedIn();
-    vi.spyOn(client.api, "changePassword").mockRejectedValue(
+    spyOnEndpoint(client.api, endpoints.changePassword).mockRejectedValue(
       new ApiError(403, "invalid_credentials"),
     );
     expect(await client.account.changePassword("old", "new-password")).toMatchObject({
@@ -139,13 +141,15 @@ describe("account and admin changes that are refused", () => {
 describe("app changes", () => {
   it("answers with the server's refusal, or a network error, rather than throwing", async () => {
     const { client } = signedIn();
-    vi.spyOn(client.api, "createCommand").mockRejectedValue(
+    spyOnEndpoint(client.api, endpoints.createCommand).mockRejectedValue(
       new ApiError(409, "command_taken", "/deploy is already in use"),
     );
     expect(
       await client.apps.createCommand("A_DEPLOY", { command: "deploy", url: "https://x.test" }),
     ).toMatchObject({ status: 409, code: "command_taken", message: "/deploy is already in use" });
-    vi.spyOn(client.api, "deleteApp").mockRejectedValue(new TypeError("Failed to fetch"));
+    spyOnEndpoint(client.api, endpoints.deleteApp).mockRejectedValue(
+      new TypeError("Failed to fetch"),
+    );
     expect(await client.apps.remove("A_DEPLOY")).toMatchObject({ code: "network_error" });
   });
 });
@@ -153,8 +157,7 @@ describe("app changes", () => {
 describe("the largest file a workspace takes", () => {
   it("is asked once, and asked again after the server could not say", async () => {
     const { client } = signedIn();
-    const usage = vi
-      .spyOn(client.api, "myStorageUsage")
+    const usage = spyOnEndpoint(client.api, endpoints.myStorageUsage)
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
       .mockResolvedValue({ maxFileBytes: 1_000 } as never);
     expect(await client.maxFileBytes()).toBeNull();

@@ -11,6 +11,8 @@ import { forgetAudio } from "../src/lib/sounds.js";
 import type { Platform } from "../src/platform.js";
 import { render } from "./render.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /** The app's own notification sounds (K10). */
 const person = (id: string, displayName: string): User => ({
@@ -197,7 +199,7 @@ describe("notification sounds", () => {
     const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
     clients.push(client);
     client.store.setState({ self: sam, users: { [sam.id]: sam }, status: "online" });
-    vi.spyOn(client.api, "listSessions").mockResolvedValue({ sessions: [] });
+    spyOnEndpoint(client.api, endpoints.listSessions).mockResolvedValue({ sessions: [] });
     render(
       <PlatformContext.Provider value={platform}>
         <ClientContext.Provider value={client}>
