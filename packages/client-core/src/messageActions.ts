@@ -3,7 +3,7 @@ import type { StoreApi } from "zustand/vanilla";
 import { doneOf, failureOf, notConnected } from "./answers.js";
 import { ApiError, type Api } from "./api.js";
 import { patchMessage, withReaction } from "./messageCache.js";
-import type { OptimisticWrites } from "./optimisticWrites.js";
+import { unlessWriting, type OptimisticWrites } from "./optimisticWrites.js";
 import { pollChoicesKey, pollChoicesOfKey, serverPollChoices } from "./polls.js";
 import type { WorkspaceState } from "./workspaceState.js";
 import type { EphemeralHandlers } from "./eventHandlers.js";
@@ -21,10 +21,10 @@ export class MessageActions {
 
   /** What the server says this account saved and chose in polls, on this device or another. */
   readonly ephemeral: EphemeralHandlers<"saved" | "poll.choices"> = {
-    saved: (event, s) => {
-      if (!this.writes.heard({ kind: "save", messageId: event.messageId }, event.saved))
-        return { saved: withSaved(s.saved, event.messageId, event.saved) };
-    },
+    saved: (event, s) =>
+      unlessWriting(this.writes, { kind: "save", messageId: event.messageId }, event.saved, {
+        saved: withSaved(s.saved, event.messageId, event.saved),
+      }),
     "poll.choices": (event, s) => {
       const pollChoices = { ...s.pollChoices };
       if (event.choices.length > 0) pollChoices[event.messageId] = event.choices;

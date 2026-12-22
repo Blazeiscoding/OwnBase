@@ -10,7 +10,7 @@ import {
 import type { StoreApi } from "zustand/vanilla";
 import { answerOf, doneOf, notConnected } from "./answers.js";
 import type { Api, ApiError } from "./api.js";
-import type { OptimisticWrites, WriteSpec } from "./optimisticWrites.js";
+import { unlessWriting, type OptimisticWrites, type WriteSpec } from "./optimisticWrites.js";
 import type { WorkspaceState } from "./workspaceState.js";
 import type { EphemeralHandlers } from "./eventHandlers.js";
 
@@ -49,26 +49,25 @@ export class Preferences {
   readonly ephemeral: EphemeralHandlers<
     "prefs" | "notify.default" | "notify.schedule" | "notify.email" | "sidebar.sections"
   > = {
-    prefs: (event, s) => {
-      if (!this.writes.heard({ kind: "prefs", channelId: event.channelId }, event.prefs))
-        return { prefs: { ...s.prefs, [event.channelId]: event.prefs } };
-    },
-    "notify.default": (event) => {
-      if (!this.writes.heard({ kind: "notifyDefault" }, event.level))
-        return { notifyDefault: event.level };
-    },
-    "notify.schedule": (event) => {
-      if (!this.writes.heard({ kind: "notifySchedule" }, event.schedule))
-        return { notifySchedule: event.schedule };
-    },
-    "notify.email": (event) => {
-      if (!this.writes.heard({ kind: "notifyEmail" }, event.on)) return { notifyEmail: event.on };
-    },
+    prefs: (event, s) =>
+      unlessWriting(this.writes, { kind: "prefs", channelId: event.channelId }, event.prefs, {
+        prefs: { ...s.prefs, [event.channelId]: event.prefs },
+      }),
+    "notify.default": (event) =>
+      unlessWriting(this.writes, { kind: "notifyDefault" }, event.level, {
+        notifyDefault: event.level,
+      }),
+    "notify.schedule": (event) =>
+      unlessWriting(this.writes, { kind: "notifySchedule" }, event.schedule, {
+        notifySchedule: event.schedule,
+      }),
+    "notify.email": (event) =>
+      unlessWriting(this.writes, { kind: "notifyEmail" }, event.on, { notifyEmail: event.on }),
     // A reorder of this device's still on its way is not undone by an older word.
-    "sidebar.sections": (event) => {
-      if (!this.writes.heard({ kind: "sectionOrder" }, event.sections))
-        return { sidebarSections: event.sections };
-    },
+    "sidebar.sections": (event) =>
+      unlessWriting(this.writes, { kind: "sectionOrder" }, event.sections, {
+        sidebarSections: event.sections,
+      }),
   };
 
   private get state(): WorkspaceState {

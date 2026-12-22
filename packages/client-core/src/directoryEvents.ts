@@ -18,14 +18,18 @@ export function directoryEvents(
   | "user.joined"
   | "user.updated"
 > {
+  /** Skips an event the snapshot already holds. */
+  const fresh =
+    <E>(handle: Handler<E>): Handler<E> =>
+    (event, s, patch, seq, step) => {
+      if (!step.inSnapshot) handle(event, s, patch, seq, step);
+    };
   const channel = (
     event: DurableOf<"channel.created" | "channel.updated">,
     s: WorkspaceState,
     patch: Partial<WorkspaceState>,
     seq: number,
-    step: DurableStep,
   ) => {
-    if (step.inSnapshot) return;
     patch.channels = { ...s.channels, [event.channel.id]: event.channel };
     if (event.type === "channel.created" && event.channel.memberIds?.includes(s.self?.id ?? "")) {
       patch.memberships = { ...s.memberships, [event.channel.id]: 0 };
@@ -39,7 +43,6 @@ export function directoryEvents(
     _seq: number,
     step: DurableStep,
   ) => {
-    if (step.inSnapshot) return;
     const user = event.user;
     patch.users = { ...s.users, [user.id]: user };
     if (user.id === s.self?.id) {
@@ -48,10 +51,9 @@ export function directoryEvents(
     }
   };
   return {
-    "channel.created": channel,
-    "channel.updated": channel,
-    "member.joined": (event, s, patch, seq, step) => {
-      if (step.inSnapshot) return;
+    "channel.created": fresh(channel),
+    "channel.updated": fresh(channel),
+    "member.joined": fresh((event, s, patch, seq) => {
       patch.memberChanges = { ...s.memberChanges, [event.channelId]: seq };
       if (event.userId === s.self?.id) {
         // Joined with what was there read, as the server keeps it.
@@ -69,9 +71,8 @@ export function directoryEvents(
           [ch.id]: { ...ch, memberIds: [...ch.memberIds, event.userId] },
         };
       }
-    },
-    "member.left": (event, s, patch, seq, step) => {
-      if (step.inSnapshot) return;
+    }),
+    "member.left": fresh((event, s, patch, seq, step) => {
       patch.memberChanges = { ...s.memberChanges, [event.channelId]: seq };
       if (event.userId === s.self?.id) {
         step.changed(event.channelId);
@@ -94,9 +95,9 @@ export function directoryEvents(
           [ch.id]: { ...ch, memberIds: ch.memberIds.filter((id) => id !== event.userId) },
         };
       }
-    },
-    "user.joined": user,
-    "user.updated": user,
+    }),
+    "user.joined": fresh(user),
+    "user.updated": fresh(user),
   };
 }
 
@@ -104,6 +105,14 @@ export function directoryEvents(
  * `repliesRead` after joining a channel at `seq`: its replies until then are
  * not this account's to catch up on, as the server counts them on joining.
  */
+type Handler<E> = (
+  event: E,
+  s: WorkspaceState,
+  patch: Partial<WorkspaceState>,
+  seq: number,
+  step: DurableStep,
+) => void;
+
 export function joined(repliesRead: Record<ID, number>, channelId: ID, seq: number) {
   return { ...repliesRead, [channelId]: seq };
 }
