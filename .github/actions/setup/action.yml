@@ -1,0 +1,73 @@
+name: Node and the workspace
+description: >-
+  Sets up pnpm and Node 24 with pnpm's store cache, installs the workspace,
+  and restores a job's Turbo task cache. The checkout comes first, in the job.
+# Turbo's task-cache key is written here and nowhere else: ci.yml's jobs
+# restore and save under it, Release saves under it on main for pull requests
+# to restore, and scripts/clean-caches.mjs parses it (its TURBO pattern). The
+# key is runner OS and architecture, the actual Node version, the lockfile and
+# turbo.json, the job's name, and the commit last, so the clean-up keeps only
+# the newest of each job's.
+inputs:
+  install:
+    description: >-
+      "false" stops after Node, for a job that restores another cache (the
+      Electron downloads) before it installs, or that needs no packages.
+    default: "true"
+  electron:
+    description: >-
+      "true" lets the install download Electron's binary; every job that
+      does not launch or package the app skips it.
+    default: "false"
+  task-cache:
+    description: >-
+      The job's name in its Turbo task-cache key (checks, unit-server-1, ...).
+      Empty: no task cache.
+    default: ""
+  restore-task-cache:
+    description: >-
+      "false" only names the key, for Release, which starts cold and saves.
+    default: "true"
+outputs:
+  task-cache-key:
+    description: The key to save this job's task cache under.
+    value: ${{ steps.task-key.outputs.key }}
+  task-cache-hit:
+    description: Whether the restore found this commit's own archive.
+    value: ${{ steps.task-cache.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      id: node
+      with:
+        node-version: 24
+        cache: pnpm
+    - if: inputs.install == 'true'
+      shell: bash
+      run: pnpm install --frozen-lockfile
+      env:
+        ELECTRON_SKIP_BINARY_DOWNLOAD: ${{ inputs.electron != 'true' && '1' || '' }}
+    - name: Name the task cache
+      id: task-key
+      if: inputs.task-cache != ''
+      shell: bash
+      run: |
+        prefix="turbo-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ inputs.task-cache }}-"
+        echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+        echo "key=$prefix${{ github.sha }}" >> "$GITHUB_OUTPUT"
+    # Each job starts from its own last archive: this pull request's, or else
+    # main's, which Release saves. No fallback to another job's: GitHub
+    # searches every key in the pull request's scope before main's, so a unit
+    # job's archive, which holds none of the checks tasks, would win over
+    # main's checks archive. Turbo compares each task's input hash; the
+    # archive only carries its local cache.
+    - name: Restore task cache
+      id: task-cache
+      if: inputs.task-cache != '' && inputs.restore-task-cache == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: .turbo/cache
+        key: ${{ steps.task-key.outputs.key }}
+        restore-keys: ${{ steps.task-key.outputs.prefix }}
