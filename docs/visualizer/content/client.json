@@ -2130,6 +2130,18 @@
       "concepts": ["roving tabindex", "message accessibility", "DOM observation"]
     },
     {
+      "path": "packages/ui/src/lib/useTimelineScroll.ts",
+      "plain": "Decides where a conversation's list of messages scrolls to: the newest, where you were reading, a linked message or the first unread, and keeps your place as more loads.",
+      "summary": "MessageTimeline's scroll state machine: one state object with an explicit mode and the transitions written down in one place.",
+      "details": [
+        "The view is following (at the newest), reading (scrolled up), restoring (Back, Forward or a reload waiting for the remembered message) or jumping (a linked message centred, its scroll events ignored for half a second). `following` and `hold` in one ScrollState say which; the header comment lists every transition.",
+        "Loading older messages rides on any mode: the top row as the request goes out is put back after each render until the page arrives. Rows trimmed off the top of a live conversation give their height back. A conversation with more unread than fits opens at its New line, once, after its first load.",
+        "It also counts what arrives while scrolled up for the pill at the bottom, offers the New line above the view, notes the reading position as the reader scrolls (written 200 ms later or on leaving), and reads the tail only while at the newest with the window focused. Paging forward happens only when the reader scrolls down to the bottom of an anchored window.",
+        "Its layout effects keep the order MessageTimeline had: stay at the bottom, place at the New line, give back trimmed rows, restore the older-page anchor, centre a jump, then put back a remembered place."
+      ],
+      "concepts": ["scroll anchors", "reading position", "history paging", "state machine"]
+    },
+    {
       "path": "packages/ui/src/lib/useTabs.ts",
       "plain": "Makes tabs behave the same everywhere, including moving between them with the arrow keys.",
       "summary": "Implements consistent WAI-ARIA tab selection and keyboard movement.",
