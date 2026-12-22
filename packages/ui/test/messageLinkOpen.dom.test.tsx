@@ -76,8 +76,8 @@ function openAt(
     huddles,
     status: "online",
   });
-  const load = vi.spyOn(client, "loadTimeline").mockResolvedValue();
-  const jump = vi.spyOn(client, "jumpToMessage").mockImplementation(answer);
+  const load = vi.spyOn(client.history, "loadTimeline").mockResolvedValue();
+  const jump = vi.spyOn(client.history, "jumpToMessage").mockImplementation(answer);
   render(
     <PlatformContext.Provider value={platform}>
       <ToastProvider>

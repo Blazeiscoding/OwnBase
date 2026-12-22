@@ -7,9 +7,7 @@ import {
   type ID,
   type RegisterBody,
   type ReportReason,
-  type ScheduleMessageBody,
   type SearchSort,
-  type SendMessageBody,
   type UpdateChannelBody,
 } from "@ownbase/protocol";
 import { ApiError, Transport, type CallArgs } from "./transport.js";
@@ -220,11 +218,6 @@ export class Api {
     });
   }
 
-  /** Takes a preview off the sender's own message, for good. */
-  removeLinkPreview(id: ID) {
-    return this.http.json(endpoints.removeLinkPreview, { params: { id } });
-  }
-
   /**
    * The workspace's icon, which anyone may read, signed in or not. Asked for
    * by its version, so the browser keeps it until the version changes.
@@ -312,49 +305,12 @@ export class Api {
     return this.http.json(endpoints.removeChannelMember, { params: { id: channelId, userId } });
   }
 
-  markRead(channelId: ID, seq: number, signal?: AbortSignal) {
-    return this.http.json(
-      endpoints.markRead,
-      { params: { id: channelId }, body: { seq } },
-      { signal },
-    );
-  }
-
   listMessages(
     channelId: ID,
     opts: { before?: ID; limit?: number; threadRootId?: ID; signal?: AbortSignal } = {},
   ) {
     const { signal, ...query } = opts;
     return this.http.json(endpoints.listMessages, { params: { id: channelId }, query }, { signal });
-  }
-
-  /** A window of messages centred on one, for jumping to it. */
-  listMessagesAround(channelId: ID, messageId: ID, limit = 50, signal?: AbortSignal) {
-    return this.http.json(
-      endpoints.listMessagesAround,
-      { params: { id: channelId, messageId }, query: { limit } },
-      { signal },
-    );
-  }
-
-  /**
-   * A window centred on the first message after `seq`, where someone who had
-   * read up to it takes up reading again. 404 when nothing was said since.
-   */
-  listMessagesSince(channelId: ID, seq: number, limit = 50, signal?: AbortSignal) {
-    return this.http.json(
-      endpoints.listMessagesSince,
-      { params: { id: channelId, seq }, query: { limit } },
-      { signal },
-    );
-  }
-
-  listMessagesAfter(channelId: ID, afterId: ID, limit = 50, signal?: AbortSignal) {
-    return this.http.json(
-      endpoints.listMessagesAfter,
-      { params: { id: channelId, messageId: afterId }, query: { limit } },
-      { signal },
-    );
   }
 
   threadHistory(
@@ -368,40 +324,6 @@ export class Api {
       { params: { id: channelId, rootId }, query },
       { signal },
     );
-  }
-
-  /** One message, for the card under a link to it; a 404 when it is gone or not readable. */
-  getMessage(channelId: ID, messageId: ID, signal?: AbortSignal) {
-    return this.http.json(
-      endpoints.getMessage,
-      { params: { id: channelId, messageId } },
-      { signal },
-    );
-  }
-
-  /**
-   * A send carries a nonce, so one that waited too long for an answer can go
-   * again without posting twice.
-   */
-  sendMessage(channelId: ID, body: SendMessageBody) {
-    return this.http.json(endpoints.sendMessage, { params: { id: channelId }, body });
-  }
-
-  /** Refused as `message_changed` if the words are no longer `expectedText`. */
-  editMessage(id: ID, text: string, expectedText: string) {
-    return this.http.json(endpoints.editMessage, { params: { id }, body: { text, expectedText } });
-  }
-
-  deleteMessage(id: ID) {
-    return this.http.json(endpoints.deleteMessage, { params: { id } });
-  }
-
-  addReaction(messageId: ID, emoji: string) {
-    return this.http.json(endpoints.addReaction, { params: { id: messageId, emoji } });
-  }
-
-  removeReaction(messageId: ID, emoji: string) {
-    return this.http.json(endpoints.removeReaction, { params: { id: messageId, emoji } });
   }
 
   /**
@@ -445,70 +367,9 @@ export class Api {
     return this.http.bytes(endpoints.file, { params: { id: fileId } }, { signal });
   }
 
-  scheduleMessage(channelId: ID, body: ScheduleMessageBody) {
-    return this.http.json(endpoints.scheduleMessage, { params: { id: channelId }, body });
-  }
-
   /** What waits in this workspace, for a device showing another one. */
   unreadSummary() {
     return this.http.json(endpoints.unreadSummary);
-  }
-
-  listPins(channelId: ID, signal?: AbortSignal, cursor?: string, limit = 30) {
-    return this.http.json(
-      endpoints.listPins,
-      { params: { id: channelId }, query: { limit, cursor } },
-      { signal },
-    );
-  }
-
-  markUnread(channelId: ID, seq: number) {
-    return this.http.json(endpoints.markUnread, { params: { id: channelId }, body: { seq } });
-  }
-
-  markThreadUnread(rootId: ID, seq: number) {
-    return this.http.json(endpoints.markThreadUnread, { params: { id: rootId }, body: { seq } });
-  }
-
-  setThreadFollow(rootId: ID, following: boolean) {
-    return this.http.json(endpoints.setThreadFollow, {
-      params: { id: rootId },
-      body: { following },
-    });
-  }
-
-  setThreadMute(rootId: ID, muted: boolean) {
-    return this.http.json(endpoints.setThreadMute, { params: { id: rootId }, body: { muted } });
-  }
-
-  setReminder(messageId: ID, at: number) {
-    return this.http.json(endpoints.setReminder, { params: { id: messageId }, body: { at } });
-  }
-
-  cancelReminder(messageId: ID) {
-    return this.http.json(endpoints.cancelReminder, { params: { id: messageId } });
-  }
-
-  /** Reads notes that someone removed this account from channels; says which were there. */
-  readChannelRemovals(ids: ID[]) {
-    return this.http.json(endpoints.readChannelRemovals, { body: { ids } });
-  }
-
-  /** Replaces this account's choices in a poll; none takes the vote back (E6). */
-  votePoll(messageId: ID, choices: number[]) {
-    return this.http.json(endpoints.votePoll, { params: { id: messageId }, body: { choices } });
-  }
-
-  closePoll(messageId: ID) {
-    return this.http.json(endpoints.closePoll, { params: { id: messageId } });
-  }
-
-  listReminders(signal?: AbortSignal) {
-    return this.http.json(endpoints.listReminders, {}, { signal });
-  }
-
-  markThreadRead(rootId: ID, seq: number) {
-    return this.http.json(endpoints.markThreadRead, { params: { id: rootId }, body: { seq } });
   }
 
   listFollowedThreads(opts: { cursor?: string; unreadOnly?: boolean } = {}, signal?: AbortSignal) {
@@ -525,24 +386,11 @@ export class Api {
     );
   }
 
-  /** The newest message in each direct conversation this account is in, for the list of direct messages. */
-  latestDirectMessages(signal?: AbortSignal) {
-    return this.http.json(endpoints.latestDirectMessages, {}, { signal });
-  }
-
   // ---------- apps and integrations (admin only) ----------
 
   /** Posts to an incoming webhook's URL as any other tool would, so a test proves the URL works. */
   postToWebhook(url: string, payload: { text: string }): Promise<void> {
     return this.http.postToWebhook(endpoints.postToWebhook, url, payload);
-  }
-
-  /** Presses a button an app put on a message. */
-  runMessageAction(messageId: ID, actionId: string) {
-    return this.http.json(endpoints.runMessageAction, {
-      params: { id: messageId },
-      body: { actionId },
-    });
   }
 
   /**
@@ -555,31 +403,6 @@ export class Api {
       params: { id },
       query: { download: ticket(issued) },
     });
-  }
-
-  /** A page of Activity's Reactions tab: others' reactions to this account's messages (K13). */
-  reactionActivity(opts: { cursor?: string; signal?: AbortSignal } = {}) {
-    return this.http.json(
-      endpoints.reactionActivity,
-      { query: { cursor: opts.cursor } },
-      { signal: opts.signal },
-    );
-  }
-
-  /** Marks the reactions to this account's messages seen up to `upTo`, or up to now. */
-  seeReactions(upTo?: number) {
-    return this.http.json(endpoints.seeReactions, { body: upTo === undefined ? {} : { upTo } });
-  }
-
-  activity(
-    mode: "unread" | "mentions" | "threads",
-    opts: { cursor?: ID; signal?: AbortSignal } = {},
-  ) {
-    return this.http.json(
-      endpoints.activity,
-      { query: { mode, cursor: opts.cursor } },
-      { signal: opts.signal },
-    );
   }
 
   search(

@@ -1,6 +1,7 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import { render } from "./render.js";
 import { WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, Message, User } from "@ownbase/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ActivityPanel } from "../src/components/ActivityPanel.js";
@@ -10,6 +11,7 @@ import { ToastProvider } from "../src/components/Toast.js";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import type { Platform } from "../src/platform.js";
 import { held } from "./heldMessages.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Reading a thread moves the thread's cursor and nothing else: a channel
@@ -93,11 +95,10 @@ function workspace() {
     }),
     status: "online",
   });
-  vi.spyOn(client, "loadThread").mockResolvedValue(undefined);
-  const markRead = vi.spyOn(client, "markRead");
-  const markThreadRead = vi
-    .spyOn(client.api, "markThreadRead")
-    .mockImplementation(async (rootId, seq) => ({
+  vi.spyOn(client.history, "loadThread").mockResolvedValue(undefined);
+  const markRead = vi.spyOn(client.readMarks, "markRead");
+  const markThreadRead = spyOnEndpoint(client.api, endpoints.markThreadRead).mockImplementation(
+    async ({ params: { id: rootId }, body: { seq } }) => ({
       state: {
         rootId,
         channelId: design.id,
@@ -106,7 +107,8 @@ function workspace() {
         lastSeq: seq,
         revision: Date.now(),
       },
-    }));
+    }),
+  );
   const platform: Platform = {
     kind: "web",
     storage: { get: async () => null, set: async () => {} },
@@ -141,7 +143,12 @@ describe("an open thread", () => {
 
     // The panel reads what it shows once the window has focus.
     act(() => void window.dispatchEvent(new Event("focus")));
-    await waitFor(() => expect(markThreadRead).toHaveBeenCalledWith(root.id, reply.seq));
+    await waitFor(() =>
+      expect(markThreadRead).toHaveBeenCalledWith({
+        params: { id: root.id },
+        body: { seq: reply.seq },
+      }),
+    );
     expect(markRead).not.toHaveBeenCalled();
     expect(client.state.memberships[design.id]).toBe(root.seq);
     expect(client.state.threadFollows[root.id]).toMatchObject({
@@ -165,7 +172,7 @@ describe("an open thread", () => {
       },
     });
     // An answer from before the thread was read still lists both.
-    vi.spyOn(client.api, "activity").mockResolvedValue({
+    spyOnEndpoint(client.api, endpoints.activity).mockResolvedValue({
       messages: [reply, mention],
       nextCursor: null,
     });

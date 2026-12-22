@@ -83,8 +83,8 @@ function openThread(targetId?: string) {
     }),
     status: "online",
   });
-  const loadThread = vi.spyOn(client, "loadThread").mockResolvedValue(undefined);
-  const markThreadRead = vi.spyOn(client, "markThreadRead").mockImplementation(() => {});
+  const loadThread = vi.spyOn(client.history, "loadThread").mockResolvedValue(undefined);
+  const markThreadRead = vi.spyOn(client.readMarks, "markThreadRead").mockImplementation(() => {});
   const platform: Platform = {
     kind: "web",
     storage: { get: async () => null, set: async () => {} },

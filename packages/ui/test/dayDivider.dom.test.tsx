@@ -74,8 +74,8 @@ describe("a day divider", () => {
       ...held({ timelines: { [general.id]: { items, hasMore: false } } }),
       status: "online",
     });
-    vi.spyOn(client, "loadTimeline").mockResolvedValue(undefined);
-    vi.spyOn(client, "markRead").mockImplementation(() => {});
+    vi.spyOn(client.history, "loadTimeline").mockResolvedValue(undefined);
+    vi.spyOn(client.readMarks, "markRead").mockImplementation(() => {});
     const platform: Platform = {
       kind: "web",
       storage: { get: async () => null, set: async () => {} },
