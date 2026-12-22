@@ -1269,7 +1269,7 @@ export function addSqlFunctions(db: DatabaseSync): DatabaseSync {
 }
 
 /** How many prepared statements one connection keeps; past it the oldest used goes. */
-export const PREPARED_STATEMENTS_KEPT = 1000;
+const PREPARED_STATEMENTS_KEPT = 1000;
 
 /**
  * Keeps the statements `db.prepare` makes, by their SQL, so the same query

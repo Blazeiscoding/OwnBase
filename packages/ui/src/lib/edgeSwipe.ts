@@ -5,9 +5,9 @@ import { useLayoutEffect, useRef } from "react";
  * Wider than the strip Android keeps for its own Back gesture, so a swipe
  * that starts just inside it still reaches the page.
  */
-export const EDGE_ZONE = 40;
+const EDGE_ZONE = 40;
 /** How far a finger goes sideways before that is a swipe. */
-export const SWIPE_DISTANCE = 56;
+const SWIPE_DISTANCE = 56;
 /** How far it may go up or down first before it is a scroll instead. */
 const SLOP = 12;
 

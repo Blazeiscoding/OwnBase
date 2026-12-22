@@ -126,7 +126,7 @@ export async function openSaved<T = MediaStream>(
  * strong filter to follow, the browser's own suppression is left off rather
  * than run twice.
  */
-export function microphoneConstraints(
+function microphoneConstraints(
   settings: MicrophoneSettings = {},
   filtered = false,
 ): MediaStreamConstraints {

@@ -21,7 +21,7 @@ export interface PushSubscription {
 }
 
 /** Browsers one account may have subscribed at once; the oldest goes past it. */
-export const SUBSCRIPTIONS_PER_ACCOUNT = 10;
+const SUBSCRIPTIONS_PER_ACCOUNT = 10;
 
 /** Push subscriptions (G09), one per session, gone with it. */
 export class PushStore {

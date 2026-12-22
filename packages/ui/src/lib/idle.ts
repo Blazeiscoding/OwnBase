@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import type { WorkspaceClient } from "@ownbase/client-core";
 
 /** How long a device goes untouched before it says it is idle (E9). */
-export const IDLE_AFTER_MS = 10 * 60_000;
+const IDLE_AFTER_MS = 10 * 60_000;
 
 /** What counts as someone using this device. */
 const ACTIVITY = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"] as const;

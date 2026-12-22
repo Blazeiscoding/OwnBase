@@ -81,7 +81,7 @@ function displayBlock(raw: Block): Exclude<ModalBlock, { type: "field" }> | null
   }
 }
 
-export function blocksToText(blocks: unknown): string {
+function blocksToText(blocks: unknown): string {
   if (!Array.isArray(blocks)) return "";
   const parts: string[] = [];
 
@@ -243,7 +243,7 @@ const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 /** `YYYY-MM-DD`, and a day the calendar has: no 31 April. */
-export function isDate(value: string): boolean {
+function isDate(value: string): boolean {
   const m = DATE.exec(value);
   if (!m) return false;
   const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
@@ -254,7 +254,7 @@ export function isDate(value: string): boolean {
 }
 
 /** `HH:mm` on a 24-hour clock, as Slack's time picker sends it. */
-export function isTime(value: string): boolean {
+function isTime(value: string): boolean {
   return TIME.test(value);
 }
 

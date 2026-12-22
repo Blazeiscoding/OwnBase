@@ -46,7 +46,7 @@ const SECTION_NAMES: Record<Section, string> = {
  * What to do when the list of hosted workspaces cannot be read. The app says
  * why a list it read is unusable; any other failure's raw details stay out.
  */
-export function hostedListError(reason: unknown): string {
+function hostedListError(reason: unknown): string {
   return failureCode(reason) === "registry-unreadable"
     ? failureMessage(reason, "")
     : "Could not read the list of workspaces hosted on this computer, so none can start. Check that OwnBase’s settings file can be read, then open this again.";

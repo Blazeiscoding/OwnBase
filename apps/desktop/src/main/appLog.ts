@@ -9,7 +9,7 @@ import { Writable } from "node:stream";
  * failure there leaves no trace. It is cut back to nothing past this size,
  * like the update log: it is for what happened lately.
  */
-export const LOG_LIMIT = 256 * 1024;
+const LOG_LIMIT = 256 * 1024;
 
 const MASK = "REDACTED";
 
@@ -38,7 +38,7 @@ const SECRETS: [RegExp, string][] = [
 ];
 
 /** A line with whatever would still work if copied out of it masked. */
-export function redactLog(text: string): string {
+function redactLog(text: string): string {
   return SECRETS.reduce((line, [pattern, mask]) => line.replace(pattern, mask), text);
 }
 

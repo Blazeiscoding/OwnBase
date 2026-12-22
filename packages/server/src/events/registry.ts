@@ -23,7 +23,7 @@ import { threadEphemeral } from "../threads/events.js";
  */
 
 export type DurableType = WorkspaceEvent["type"];
-export type DurableOf<T extends DurableType> = Extract<WorkspaceEvent, { type: T }>;
+type DurableOf<T extends DurableType> = Extract<WorkspaceEvent, { type: T }>;
 
 export interface AppDelivery<E extends WorkspaceEvent> {
   /** Who caused it: an app is never sent what its own bot did. */
@@ -37,7 +37,7 @@ export interface AppDelivery<E extends WorkspaceEvent> {
   redact?(payload: Record<string, unknown>): Record<string, unknown>;
 }
 
-export interface DurableSpec<E extends WorkspaceEvent> {
+interface DurableSpec<E extends WorkspaceEvent> {
   /**
    * The conversation it happened in, whose readers hear it, live and on
    * replay; null for everyone signed in.
@@ -64,7 +64,7 @@ export type DurableRegistry = { [T in DurableType]: DurableEntry<T> };
  * - `admins`: the owner and admins;
  * - `device`: the one socket it answers, never fanned out.
  */
-export type Audience = "person" | "channel" | "everyone" | "members" | "admins" | "device";
+type Audience = "person" | "channel" | "everyone" | "members" | "admins" | "device";
 
 export type EphemeralRegistry = { [T in EphemeralEvent["type"]]: Audience };
 
@@ -75,7 +75,7 @@ export const DURABLE_EVENTS: DurableRegistry = {
   ...savedDurable,
 };
 
-export const EPHEMERAL_AUDIENCE = {
+const EPHEMERAL_AUDIENCE = {
   ...messageEphemeral,
   ...channelEphemeral,
   ...peopleEphemeral,

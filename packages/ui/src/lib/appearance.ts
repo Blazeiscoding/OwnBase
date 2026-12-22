@@ -14,7 +14,7 @@ import { useMediaQuery } from "./useMediaQuery.js";
 export const THEMES = ["system", "dark", "light"] as const;
 export type Theme = (typeof THEMES)[number];
 export const DENSITIES = ["comfortable", "compact"] as const;
-export type Density = (typeof DENSITIES)[number];
+type Density = (typeof DENSITIES)[number];
 /** How large what people write reads (K09): theme.css scales messages and the composer by it. */
 export const TEXT_SIZES = ["smaller", "default", "larger", "largest"] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];

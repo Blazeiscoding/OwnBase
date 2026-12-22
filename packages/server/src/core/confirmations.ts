@@ -1,5 +1,5 @@
 /** How long one proof of who someone is lasts. Counted from the proof, not from what it is used for. */
-export const CONFIRMED_FOR_MS = 10 * 60_000;
+const CONFIRMED_FOR_MS = 10 * 60_000;
 
 /**
  * Which sessions belong to someone who has lately shown who they are: by

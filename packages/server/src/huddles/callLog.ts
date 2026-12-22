@@ -1,7 +1,7 @@
 import type { CallLogEntry } from "@ownbase/protocol";
 
 /** How many lines the host can look back over; older ones fall off. */
-export const CALL_LOG_LIMIT = 500;
+const CALL_LOG_LIMIT = 500;
 
 /**
  * What happened in huddles lately, for the host working out why someone

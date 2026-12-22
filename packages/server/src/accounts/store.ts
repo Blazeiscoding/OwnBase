@@ -14,7 +14,7 @@ import { mayInvite, ROLES, toUser, userRow } from "../people/store.js";
 import type { Store } from "../store.js";
 
 /** How long a session survives without being used. */
-export const SESSION_TTL_MS = 30 * 24 * 3600_000;
+const SESSION_TTL_MS = 30 * 24 * 3600_000;
 
 const twoStepRow = shape({
   two_step_secret: "text?",

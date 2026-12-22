@@ -12,7 +12,7 @@ export interface MissedMailTiming {
   gapMs: number;
 }
 
-export const MISSED_MAIL_TIMING: MissedMailTiming = {
+const MISSED_MAIL_TIMING: MissedMailTiming = {
   delayMs: 15 * 60_000,
   gapMs: 60 * 60_000,
 };

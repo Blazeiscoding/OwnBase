@@ -67,7 +67,7 @@ export interface MessageAction {
 const always = () => true;
 
 /** Every action on one message, each declared once, in the order the shortcut list gives their keys. */
-export const MESSAGE_ACTIONS = [
+const MESSAGE_ACTIONS = [
   {
     id: "edit",
     label: "Edit message",

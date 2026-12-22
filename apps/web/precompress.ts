@@ -18,7 +18,7 @@ const MIN_BYTES = 1024;
 const brotli = promisify(brotliCompress);
 const gzipped = promisify(gzip);
 
-export interface Precompressed {
+interface Precompressed {
   file: string;
   bytes: number;
   br?: number;
@@ -65,7 +65,7 @@ async function compress(file: string): Promise<Precompressed | undefined> {
  * build waits on the biggest bundle once rather than on every file in turn;
  * the result keeps the order the files were found in.
  */
-export async function precompressDirectory(dir: string): Promise<Precompressed[]> {
+async function precompressDirectory(dir: string): Promise<Precompressed[]> {
   const found: string[] = [];
   for await (const file of files(dir)) if (COMPRESSIBLE.has(extname(file))) found.push(file);
   const sizes = await Promise.all(found.map(async (file) => (await stat(file)).size));

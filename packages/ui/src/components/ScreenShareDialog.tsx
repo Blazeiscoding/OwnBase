@@ -13,7 +13,7 @@ const TABS = ["windows", "screens"] as const;
 type Tab = (typeof TABS)[number];
 
 /** How long the pictures stay before they are taken again, while the picker is open. */
-export const REFRESH_MS = 3000;
+const REFRESH_MS = 3000;
 
 /**
  * The desktop app's screen picker, in the manner of Discord's: every window

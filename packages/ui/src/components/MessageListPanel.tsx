@@ -51,7 +51,7 @@ interface Props {
  * Right-hand panel listing a set of messages — pins for a channel, or the
  * user's saved items. Shares the thread panel's shape so the layout stays put.
  */
-export function MessageListPanel(props: Props) {
+function MessageListPanel(props: Props) {
   const users = useWorkspace((s) => s.users);
   const channels = useWorkspace((s) => s.channels);
   const selfId = useWorkspace((s) => s.self?.id);

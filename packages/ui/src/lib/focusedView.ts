@@ -27,13 +27,13 @@ export interface FocusedView {
 export const FOCUSED_VIEW_KEY = "ownbase-focused-view";
 
 /** How often the focused window writes its record again. */
-export const FOCUSED_VIEW_REFRESH_MS = 30_000;
+const FOCUSED_VIEW_REFRESH_MS = 30_000;
 
 /** A record older than this was left by a window that went without saying (a crash). */
 const STALE_MS = 2 * FOCUSED_VIEW_REFRESH_MS + 15_000;
 
 /** This window, for the life of the page. */
-export const THIS_WINDOW = Math.random().toString(36).slice(2, 12);
+const THIS_WINDOW = Math.random().toString(36).slice(2, 12);
 
 function read(): FocusedView | null {
   try {
@@ -75,7 +75,7 @@ export function writeFocusedView(
 }
 
 /** Takes back this window's record, leaving one another window wrote since. */
-export function clearFocusedView(window = THIS_WINDOW): void {
+function clearFocusedView(window = THIS_WINDOW): void {
   try {
     if (read()?.window === window) localStorage.removeItem(FOCUSED_VIEW_KEY);
   } catch {

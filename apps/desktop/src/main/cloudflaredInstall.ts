@@ -114,7 +114,7 @@ export function downloadedCloudflared(
 }
 
 /** A regular file's contents in an uncompressed tar archive, found by its name. */
-export function fileInTar(tar: Buffer, name: string): Buffer | null {
+function fileInTar(tar: Buffer, name: string): Buffer | null {
   for (let offset = 0; offset + 512 <= tar.length;) {
     const header = tar.subarray(offset, offset + 512);
     if (header.every((byte) => byte === 0)) return null;
@@ -191,7 +191,7 @@ function pickAsset(release: unknown, name: string): { url: string; size: number;
 }
 
 /** Whether a cloudflared runs on this computer: it answers with its version. */
-export function cloudflaredRuns(path: string): Promise<boolean> {
+function cloudflaredRuns(path: string): Promise<boolean> {
   return new Promise((resolve) => {
     let output = "";
     const keep = (chunk: Buffer) => {

@@ -8,7 +8,7 @@ export interface LinkedMessage {
 }
 
 /** As many cards as a message gets link previews. */
-export const MAX_LINKED_MESSAGES = 3;
+const MAX_LINKED_MESSAGES = 3;
 
 // The links `Mrkdwn` draws: Slack's <url|label> and <url>, and bare addresses.
 const LINK = /<(https?:\/\/[^\s|<>]+)(?:\|[^<>\n]+)?>|(https?:\/\/[^\s<>]+)/g;

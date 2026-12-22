@@ -23,7 +23,7 @@ const wireId = z.string().min(1).max(80);
 const secret = z.string().regex(/^[0-9a-f]{64}$/);
 const workspaceName = z.string().trim().min(1).max(80);
 
-export const personWire = z.object({
+const personWire = z.object({
   id: wireId,
   handle: z.string().min(1).max(64),
   displayName: z.string().max(DISPLAY_NAME_MAX),
@@ -40,7 +40,7 @@ export const personWire = z.object({
 });
 export type PersonWire = z.infer<typeof personWire>;
 
-export const fileWire = z.object({
+const fileWire = z.object({
   id: wireId,
   name: z.string().min(1).max(255),
   mime: z.string().max(255),
@@ -51,7 +51,7 @@ export const fileWire = z.object({
 });
 export type FileWire = z.infer<typeof fileWire>;
 
-export const messageWire = z.object({
+const messageWire = z.object({
   id: wireId,
   userId: wireId,
   text: z.string().max(MESSAGE_TEXT_MAX),
@@ -64,7 +64,7 @@ export const messageWire = z.object({
 });
 export type MessageWire = z.infer<typeof messageWire>;
 
-export const wireEvent = z.discriminatedUnion("type", [
+const wireEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("person"), person: personWire }),
   z.object({ type: z.literal("joined"), userId: wireId }),
   z.object({ type: z.literal("left"), userId: wireId }),
@@ -96,7 +96,6 @@ export const eventsBody = z.object({
   /** The sender's workspace name now, so a rename reaches the other side. */
   workspaceName: workspaceName.optional(),
 });
-export type EventsBody = z.infer<typeof eventsBody>;
 
 export const eventsAnswer = z.object({ receivedUpto: z.number().int().nonnegative() });
 
@@ -112,7 +111,6 @@ export const acceptRequest = z.object({
   workspaceId: wireId,
   workspaceName,
 });
-export type AcceptRequest = z.infer<typeof acceptRequest>;
 
 export const acceptAnswer = z.object({
   workspaceId: wireId,

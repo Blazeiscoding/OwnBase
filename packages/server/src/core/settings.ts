@@ -56,7 +56,7 @@ export interface Setting<T> {
 }
 
 /** The `meta` row that holds each workspace permission. */
-export const PERMISSION_ROWS: Record<WorkspacePermission, string> = {
+const PERMISSION_ROWS: Record<WorkspacePermission, string> = {
   createPublicChannels: "permission_create_public",
   createPrivateChannels: "permission_create_private",
   notifyChannel: "permission_notify_channel",
@@ -198,7 +198,7 @@ interface SettingValues {
 }
 
 /** Every workspace setting, each declared once. */
-export const SETTINGS: { [K in keyof SettingValues]: Setting<SettingValues[K]> } = {
+const SETTINGS: { [K in keyof SettingValues]: Setting<SettingValues[K]> } = {
   /** The workspace's id: made once, kept through renames, moves and restores. */
   workspaceId: {
     read: (row) => row("workspace_id") || null,

@@ -10,7 +10,7 @@ import type { PersonWire } from "./wire.js";
  * another server is using right now: no second use can start while it is
  * checked, and a check that fails puts it back.
  */
-export type StoredLinkState = "invited" | "claiming" | "joining" | "active" | "ended";
+type StoredLinkState = "invited" | "claiming" | "joining" | "active" | "ended";
 
 const linkRow = shape({
   id: "text",

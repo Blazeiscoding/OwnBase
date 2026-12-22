@@ -133,7 +133,7 @@ export function sidebarGroups(s: LayoutState, activeId: ID | null): SidebarGroup
 }
 
 /** Unread and not muted, or naming this account: what Alt+Shift+Up/Down stop at. */
-export function rowWaits(s: LayoutState, id: ID): boolean {
+function rowWaits(s: LayoutState, id: ID): boolean {
   return (isUnread(s, id) && !(s.prefs[id]?.muted ?? false)) || (s.mentionCounts[id] ?? 0) > 0;
 }
 
@@ -143,7 +143,7 @@ export function rowWaits(s: LayoutState, id: ID): boolean {
  * while the sidebar shows unread only. The open conversation stays as it is
  * read, so its row does not vanish under the reader; it goes once they leave.
  */
-export function rowShown(
+function rowShown(
   s: LayoutState,
   collapsed: Set<string>,
   section: string,

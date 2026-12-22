@@ -7,7 +7,7 @@ import type { ChatTurn } from "./client.js";
  */
 
 /** A language tag's name in English, which every model reads; the tag itself if unknown. */
-export function languageName(tag: string): string {
+function languageName(tag: string): string {
   try {
     return new Intl.DisplayNames(["en"], { type: "language" }).of(tag) ?? tag;
   } catch {

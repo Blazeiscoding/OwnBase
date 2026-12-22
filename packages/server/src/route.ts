@@ -35,7 +35,7 @@ type CallerOf<E extends EndpointSpec> = E["access"] extends "public" | "bot" | "
  * not its answer, which is what the handler returns. A sent reply is
  * thenable, so returning one would satisfy any declared answer.
  */
-export interface JsonReply {
+interface JsonReply {
   header(name: string, value: string): JsonReply;
   status(statusCode: number): JsonReply;
   hasHeader(name: string): boolean;
@@ -147,7 +147,7 @@ function slackToken(req: FastifyRequest): string | null {
  * node:sqlite's SQLITE_FULL, primary code 13 under any extended one, or a
  * file write's ENOSPC.
  */
-export function isDiskFull(err: unknown): boolean {
+function isDiskFull(err: unknown): boolean {
   if (typeof err !== "object" || err === null) return false;
   const { code, errcode } = err as { code?: unknown; errcode?: unknown };
   if (code === "ENOSPC") return true;

@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { editRefusal, type ID, type Message } from "@ownbase/protocol";
 
 /** How long a request waits for its message's row to appear. */
-export const EDIT_REQUEST_MS = 10_000;
+const EDIT_REQUEST_MS = 10_000;
 
 const rows = new Map<ID, () => void>();
 let waiting: { messageId: ID; until: number } | null = null;

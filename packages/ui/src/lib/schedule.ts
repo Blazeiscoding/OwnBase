@@ -13,7 +13,7 @@ export function localDateTime(date: Date): string {
 }
 
 /** Past this, a device's clock is far enough off to say so where a time is chosen. */
-export const CLOCK_SKEW_NOTED_MS = 5 * 60_000;
+const CLOCK_SKEW_NOTED_MS = 5 * 60_000;
 
 /**
  * What a device clock that far off the workspace's does to a time chosen on

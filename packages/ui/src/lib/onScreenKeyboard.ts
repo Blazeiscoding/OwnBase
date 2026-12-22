@@ -5,7 +5,7 @@ import { useEffect } from "react";
  * difference is taken for an on-screen keyboard, rather than the browser's own
  * bars coming and going. A phone's keyboard is at least 200 px tall.
  */
-export const KEYBOARD_HEIGHT = 150;
+const KEYBOARD_HEIGHT = 150;
 
 /** Inputs no keyboard comes up for. */
 const NOT_TYPED = new Set([

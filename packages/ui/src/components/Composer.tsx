@@ -1073,8 +1073,6 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   );
 }
 
-export { CONNECTION_NOTICE_MS };
-
 /**
  * Says above the message box that the workspace cannot be reached, where
  * someone writing looks, rather than only in the sidebar, which a phone keeps

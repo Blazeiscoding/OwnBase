@@ -7,10 +7,10 @@ import type { NotesSetup } from "./feature.js";
  * then still comes in: their device sends what it had when it heard, so the
  * last words are not lost. Nothing begun later is taken.
  */
-export const NOTES_GRACE_MS = 3000;
+const NOTES_GRACE_MS = 3000;
 
 /** One piece of what someone said, written down. */
-export interface NotesLine {
+interface NotesLine {
   userId: ID;
   /** When the piece began, as their device said. */
   at: number;

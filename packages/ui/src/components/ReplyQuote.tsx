@@ -16,7 +16,7 @@ import { useUserGroups } from "../lib/userGroups.js";
  * A quoted message's words on one line: names for mentions, labels for links,
  * and none of the formatting marks, which one short line cannot show.
  */
-export function quoteLine(
+function quoteLine(
   text: string,
   users: Record<ID, User>,
   channels: Record<ID, Channel>,

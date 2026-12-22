@@ -10,7 +10,7 @@ import { inputClass } from "./TextField.js";
 import { useToast } from "./Toast.js";
 
 /** How many matches show at once; the rest are found by typing more. */
-export const SHOWN = 6;
+const SHOWN = 6;
 
 /**
  * Finds someone by name or handle and adds them, one at a time: a box that

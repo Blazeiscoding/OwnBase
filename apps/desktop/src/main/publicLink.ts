@@ -14,7 +14,7 @@ import {
  * to find its public address. Cloudflare already carries the tunnel, so its
  * STUN server adds nobody new.
  */
-export const OPEN_TO_ALL_ICE_SERVERS = [{ urls: "stun:stun.cloudflare.com:3478" }];
+const OPEN_TO_ALL_ICE_SERVERS = [{ urls: "stun:stun.cloudflare.com:3478" }];
 
 /** What the hosting controller tells its public link about the run, read at each use. */
 export interface PublicLinkRun {
@@ -28,8 +28,6 @@ export interface PublicLinkRun {
   /** OwnBase is quitting. */
   quitting: boolean;
 }
-
-export type PublicLink = ReturnType<typeof createPublicLink>;
 
 /**
  * The running workspace's public link: the tunnel that carries it, the

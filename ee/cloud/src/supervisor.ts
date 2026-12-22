@@ -19,7 +19,7 @@ export interface ProcessSpec {
   env: NodeJS.ProcessEnv;
 }
 
-export type ProcessState = "starting" | "running" | "waiting" | "stopped";
+type ProcessState = "starting" | "running" | "waiting" | "stopped";
 
 export interface ProcessStatus {
   state: ProcessState;
@@ -34,11 +34,11 @@ export interface ProcessStatus {
 /** Waits between starts after a server stops on its own, longest last. */
 export const BACKOFF_MS = [1_000, 2_000, 5_000, 10_000, 30_000, 60_000];
 /** A server that ran this long was healthy; the next stop starts the waits over. */
-export const STEADY_MS = 60_000;
+const STEADY_MS = 60_000;
 /** How long a server has to answer its health check after starting. */
-export const HEALTHY_WITHIN_MS = 30_000;
+const HEALTHY_WITHIN_MS = 30_000;
 /** How long a server has to stop when asked, before it is killed. */
-export const STOP_WITHIN_MS = 10_000;
+const STOP_WITHIN_MS = 10_000;
 
 interface Running {
   spec: ProcessSpec;

@@ -9,7 +9,7 @@ import type { Store } from "../store.js";
 import { SocketTickets } from "./socketTickets.js";
 
 /** Sockets one app may hold open at once, as on Slack. */
-export const SOCKETS_PER_APP = 10;
+const SOCKETS_PER_APP = 10;
 
 /**
  * How often each socket is pinged. Slack's Socket Mode client reconnects when

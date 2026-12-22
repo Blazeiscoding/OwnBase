@@ -15,7 +15,7 @@ const kit = preloadable<EmojiKit>(() =>
     ([set, preferences]) => ({ ...set, ...preferences }),
   ),
 );
-export const loadEmoji = kit.load;
+const loadEmoji = kit.load;
 
 /** The kit once it has arrived, or null. It is asked for while `wanted`. */
 export function useEmoji(wanted: boolean): EmojiKit | null {

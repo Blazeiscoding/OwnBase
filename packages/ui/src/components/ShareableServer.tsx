@@ -128,7 +128,7 @@ export function ShareableServerProvider(props: { platform: Platform; children: R
  * Another server holding the same ids, as a restored copy of this workspace
  * does, is none of these. Null outside a workspace.
  */
-export function useWorkspaceAddresses(): ReadonlySet<string> | null {
+function useWorkspaceAddresses(): ReadonlySet<string> | null {
   return useContext(WorkspaceAddressesContext);
 }
 

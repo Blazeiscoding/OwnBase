@@ -20,7 +20,7 @@ import { Field, inputCls } from "./TextField.js";
 type KeyChange = { kind: "keep" } | { kind: "replace"; value: string } | { kind: "remove" };
 
 /** The server an address points at, as the line under it names it. */
-export function hostOf(address: string): string | null {
+function hostOf(address: string): string | null {
   try {
     const url = new URL(address.trim());
     return /^https?:$/.test(url.protocol) && url.host ? url.host : null;

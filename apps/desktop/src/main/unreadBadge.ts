@@ -27,7 +27,7 @@ export interface UnreadSurfaces {
 const THROTTLE_MS = 250;
 
 /** The overlay image for what waits, or none. */
-export function badgeFile({ count, dot }: Unread): string | null {
+function badgeFile({ count, dot }: Unread): string | null {
   if (count > 9) return "badge-9plus.png";
   if (count > 0) return `badge-${count}.png`;
   return dot ? "badge-dot.png" : null;

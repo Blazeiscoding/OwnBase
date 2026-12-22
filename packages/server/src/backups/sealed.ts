@@ -30,7 +30,7 @@ import { readZipDirectory, zipArchive } from "./zip.js";
 export const ENCRYPTED_SUFFIX = ".encrypted";
 
 /** True when the file at `path` starts the way an encrypted backup does. */
-export async function isEncryptedBackup(path: string): Promise<boolean> {
+async function isEncryptedBackup(path: string): Promise<boolean> {
   if (!(await stat(path)).isFile()) return false;
   const handle = await open(path, "r");
   try {

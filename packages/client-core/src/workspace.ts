@@ -43,7 +43,7 @@ import {
 import { MessageActions } from "./messageActions.js";
 import { messageEvents } from "./messageEvents.js";
 import { Modals } from "./modals.js";
-import { LocalLedger } from "./localWork.js";
+import { LOCAL_WORK, LocalLedger, type LocalWorkHost } from "./localWork.js";
 import { FileCache, picturePreviewKey, previewImageKey } from "./fileCache.js";
 import { HistoryLoader } from "./historyLoader.js";
 import { AvatarCache } from "./avatars.js";
@@ -62,22 +62,11 @@ import {
   type OwnedRecords,
 } from "./messageCache.js";
 import { answerOf, doneOf, failureOf } from "./answers.js";
-import { type StoredPending } from "./outbox.js";
 import { OptimisticWrites } from "./optimisticWrites.js";
 import { Preferences } from "./preferences.js";
 import { ReadMarks } from "./readMarks.js";
 import { Sender, type SendAnswer } from "./sender.js";
 import type { PollDraft } from "./polls.js";
-
-/** How `LocalWork` reaches the outbox and drafts, which nothing else should change. */
-export const LOCAL_WORK = Symbol("localWork");
-
-export interface LocalWorkHost {
-  outboxSnapshot(): StoredPending[];
-  restoreOutbox(entries: StoredPending[]): void;
-  adoptRefusal(nonce: string, reason: string): void;
-  hydrateDrafts(drafts: Record<string, string>, stored?: Record<string, number>): void;
-}
 
 /**
  * Someone typing is shown for this long after they last said so, and says so

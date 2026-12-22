@@ -1,7 +1,7 @@
 // Uploading reads this, and it is in the first download.
 
 /** A picture as the composer sends it: a file that carries what it shows, in the sender's words. */
-export interface DescribedPicture extends File {
+interface DescribedPicture extends File {
   readonly description: string;
 }
 

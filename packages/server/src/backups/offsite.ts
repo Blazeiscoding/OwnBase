@@ -82,7 +82,7 @@ export function parseOffsiteUrl(raw: string): Pick<OffsiteTarget, "origin" | "bu
 }
 
 /** Percent-encoding as Signature Version 4 wants it: everything but A–Z a–z 0–9 - _ . ~ */
-export function encodeRfc3986(text: string): string {
+function encodeRfc3986(text: string): string {
   return encodeURIComponent(text).replace(
     /[!'()*]/g,
     (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
@@ -154,7 +154,7 @@ export function signRequest(request: {
 }
 
 /** The bytes of `stream` in pieces of exactly `size`, and the rest last. */
-export async function* pieces(stream: Readable, size: number): AsyncGenerator<Buffer> {
+async function* pieces(stream: Readable, size: number): AsyncGenerator<Buffer> {
   let held: Buffer[] = [];
   let length = 0;
   for await (const chunk of stream) {

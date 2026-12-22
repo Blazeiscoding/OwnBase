@@ -65,7 +65,7 @@ const SHA512 = /^[A-Za-z0-9+/]{86}==$/;
  * Stage 2, once every release on R2 is signed, refuses a missing signature
  * too: there, `sig === null` with keys throws like a signature that fails.
  */
-export function verifyLatest(
+function verifyLatest(
   bodyText: string,
   sig: string | null,
   keys: readonly KeyObject[] = UPDATE_KEYS,

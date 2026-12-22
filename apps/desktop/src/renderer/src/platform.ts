@@ -51,7 +51,7 @@ export function invoker(bridge: Pick<OwnBaseBridge, "invoke">): Call {
  * and a failure changes nothing anyone could act on, so it is let go here,
  * the one place the page makes such a call.
  */
-export function teller(call: Call) {
+function teller(call: Call) {
   return <C extends Channel>(channel: C, ...args: Args<C>): void =>
     void call(channel, ...args).catch(() => {});
 }
@@ -87,12 +87,12 @@ function callTree(call: Call, wanted: string): Record<string, unknown> {
 }
 
 /** Every hosting call, as `DesktopHosting` declares them. */
-export function hostingCalls(call: Call): DesktopHosting {
+function hostingCalls(call: Call): DesktopHosting {
   return callTree(call, "hosting") as unknown as DesktopHosting;
 }
 
 /** Every update call, as `DesktopUpdates` declares them. */
-export function updateCalls(call: Call): DesktopUpdates {
+function updateCalls(call: Call): DesktopUpdates {
   return callTree(call, "updates") as unknown as DesktopUpdates;
 }
 

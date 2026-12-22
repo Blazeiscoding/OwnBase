@@ -12,7 +12,7 @@ import { useToast } from "./Toast.js";
 const RESTART_FAILED = "OwnBase could not restart. Quit and open it again to update.";
 
 /** Where the app's own updates have got, followed as they change; null until known. */
-export function useUpdateStatus(): UpdateStatus | null {
+function useUpdateStatus(): UpdateStatus | null {
   const updates = usePlatform().updates;
   const [status, setStatus] = useState<UpdateStatus | null>(null);
   useEffect(() => {
@@ -37,7 +37,7 @@ export function useUpdateStatus(): UpdateStatus | null {
  * dialog. Resolves to why it did not restart, or null when it is restarting
  * or the person chose to wait.
  */
-export function useRestartToUpdate(): () => Promise<string | null> {
+function useRestartToUpdate(): () => Promise<string | null> {
   const updates = usePlatform().updates;
   const confirm = useConfirm();
   return useCallback(async () => {

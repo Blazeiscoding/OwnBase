@@ -49,7 +49,7 @@ import {
 const nodeSaml = () => import("@node-saml/node-saml");
 
 /** Who signs people in, as the owner set it up. */
-export interface SamlSettings extends LinkSettings {
+interface SamlSettings extends LinkSettings {
   /** The provider's single sign-on address, which requests are sent to by redirect. */
   signInUrl: string;
   /** The provider's entity ID: its assertions name it as their issuer. */
@@ -118,7 +118,7 @@ const USERNAME = [
 ];
 
 /** One or more certificates, as PEM or as their base64 alone, or null for anything else. */
-export function parseCertificates(text: string): string[] | null {
+function parseCertificates(text: string): string[] | null {
   const isCertificate = (base64: string) => {
     if (!/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) return false;
     try {
@@ -165,7 +165,7 @@ class SamlRefusal extends Error {}
  * a signed assertion counts as verified: the provider is the company's
  * directory, and SAML has no flag for it.
  */
-export function claimsOf(profile: Profile, issuer: string): Claims {
+function claimsOf(profile: Profile, issuer: string): Claims {
   if (!profile.nameID) throw new SamlRefusal("The sign-in service did not say who you are.");
   // A transient NameID is new at every sign-in, so nobody could be linked by it.
   if (profile.nameIDFormat === NAMEID_TRANSIENT)
@@ -189,7 +189,7 @@ export function claimsOf(profile: Profile, issuer: string): Claims {
 }
 
 /** What went wrong, for the person signing in, from node-saml's refusal. */
-export async function reasonFor(error: unknown): Promise<string> {
+async function reasonFor(error: unknown): Promise<string> {
   if (error instanceof SamlRefusal) return error.message;
   if (error instanceof (await nodeSaml()).SamlStatusError)
     return "The sign-in service did not sign you in. Try again, or ask the workspace's owner.";

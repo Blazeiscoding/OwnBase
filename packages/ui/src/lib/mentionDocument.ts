@@ -38,7 +38,7 @@ export const channelMentionLabel = (channel: Channel | undefined) =>
   `#${channel?.name ?? "unknown"}`;
 
 /** A run of the shown text: ordinary text, or a mention standing for its token. */
-export interface MentionSegment {
+interface MentionSegment {
   /** What the box shows. */
   shown: string;
   /** What is stored: the same text, or the mention's token. */

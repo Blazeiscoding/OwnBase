@@ -40,7 +40,7 @@ const FIELDS_BYTES = MAGIC.length + 1 + 3 + 4 + SALT_BYTES;
 export const HEADER_BYTES = FIELDS_BYTES + DIGEST_BYTES + DIGEST_BYTES;
 
 /** scrypt's cost: N = 2^log2N. */
-export interface ScryptCost {
+interface ScryptCost {
   log2N: number;
   r: number;
   p: number;
@@ -50,9 +50,9 @@ export interface ScryptCost {
  * 2^17 × 8 needs 128 MiB and about half a second, OWASP's suggestion for
  * scrypt. Spent once per file, not per part.
  */
-export const DEFAULT_COST: ScryptCost = { log2N: 17, r: 8, p: 1 };
+const DEFAULT_COST: ScryptCost = { log2N: 17, r: 8, p: 1 };
 /** 64 KiB, as age uses: little held in memory, a tag for every 64 KiB. */
-export const DEFAULT_CHUNK_BYTES = 64 * 1024;
+const DEFAULT_CHUNK_BYTES = 64 * 1024;
 
 /** What sealing a backup needs. The cost and part size are for tests to make smaller. */
 export interface BackupEncryption {

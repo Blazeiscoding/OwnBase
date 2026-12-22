@@ -19,7 +19,7 @@ interface Saved {
 }
 
 /** Where the desktop app is downloaded, as its own update notices say. */
-export const DESKTOP_DOWNLOAD_URL = "https://ownbase.site/#download";
+const DESKTOP_DOWNLOAD_URL = "https://ownbase.site/#download";
 
 /**
  * Where the list's last known state is copied, outside the device store and

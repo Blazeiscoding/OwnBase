@@ -84,7 +84,7 @@ type HelperEvent =
   | { event: "error"; message: string };
 
 /** One line the helper wrote on stderr, or null for anything it did not mean. */
-export function parseEvent(line: string): HelperEvent | null {
+function parseEvent(line: string): HelperEvent | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(line);

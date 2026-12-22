@@ -45,7 +45,7 @@ export interface DiagnosticsInput {
 }
 
 /** Where the desktop app's own log starts in a report. */
-export const APP_LOG_HEADING = "App log (ownbase.log, times in UTC)";
+const APP_LOG_HEADING = "App log (ownbase.log, times in UTC)";
 
 /**
  * A plain-text report for whoever helps when something is wrong: versions,

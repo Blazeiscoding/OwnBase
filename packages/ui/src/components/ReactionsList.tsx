@@ -14,7 +14,7 @@ import { When } from "./When.js";
  * Who reacted, as an entry says it: one name, two, or the newest and how
  * many others.
  */
-export function reactorsText(
+function reactorsText(
   entry: Pick<ReactionActivity, "userIds" | "count">,
   users: Record<ID, User>,
 ): string {

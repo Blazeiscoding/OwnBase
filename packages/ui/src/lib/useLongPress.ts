@@ -3,7 +3,7 @@ import type React from "react";
 import { TOUCH_QUERY, screenMatches } from "./layout.js";
 
 /** How long a finger rests before a hold counts, as a message's is (MessageItem). */
-export const LONG_PRESS_MS = 450;
+const LONG_PRESS_MS = 450;
 /** How far it may drift meanwhile, in CSS pixels, before it is a scroll. */
 const DRIFT = 10;
 

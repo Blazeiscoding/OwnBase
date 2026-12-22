@@ -12,7 +12,7 @@ const ReactionPicker = lazy(() =>
 );
 
 /** Slack's huddle reactions, named for a screen reader, which reads an emoji's own name only now and then. */
-export const QUICK_REACTIONS = [
+const QUICK_REACTIONS = [
   ["👍", "Thumbs up"],
   ["❤️", "Heart"],
   ["😂", "Laughing"],
@@ -22,7 +22,7 @@ export const QUICK_REACTIONS = [
 ] as const;
 
 /** Whether the person asked for less motion: then a reaction stands still on its tile. */
-export const lessMotion = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const lessMotion = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 /** An emoji as text, or a workspace's own `:name:` as its picture while it exists. */
 function ReactionEmoji({ emoji }: { emoji: string }) {

@@ -23,7 +23,7 @@ export const fromB64url = (text: string): Buffer => Buffer.from(text, "base64url
 /** The record size written in the header. One record holds the whole message. */
 const RECORD_SIZE = 4096;
 /** Header (86 bytes), the padding delimiter and the GCM tag, around the message itself. */
-export const PUSH_OVERHEAD = 86 + 1 + 16;
+const PUSH_OVERHEAD = 86 + 1 + 16;
 /** The longest message one record carries. Push services take no more than 4096 bytes. */
 export const MAX_PUSH_PLAINTEXT = RECORD_SIZE - PUSH_OVERHEAD;
 

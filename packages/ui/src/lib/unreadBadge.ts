@@ -9,7 +9,7 @@ export interface UnreadBadge {
 export const NO_BADGE: UnreadBadge = { count: 0, dot: false };
 
 /** The page's name, as index.html gives it. */
-export const APP_TITLE = "OwnBase";
+const APP_TITLE = "OwnBase";
 
 /** A tab's title: "(3) OwnBase", "• OwnBase", or the name alone. */
 export function titleFor(badge: UnreadBadge): string {

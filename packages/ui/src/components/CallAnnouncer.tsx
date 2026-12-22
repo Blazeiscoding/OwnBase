@@ -13,7 +13,7 @@ import { useKeyed } from "../lib/useKeyed.js";
 export const LEAVE_GRACE_MS = 2500;
 
 /** What is read for people who came and went together. */
-export function describeArrivals(joined: string[], left: string[]): string {
+function describeArrivals(joined: string[], left: string[]): string {
   const parts: string[] = [];
   if (joined.length) parts.push(`${namesList(joined)} joined the huddle.`);
   if (left.length) parts.push(`${namesList(left)} left the huddle.`);

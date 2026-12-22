@@ -31,7 +31,7 @@ const base64url = (bytes: Uint8Array) =>
     .replace(/=+$/, "");
 
 /** Whether this page can begin one: it needs WebCrypto, which plain http does not have. */
-export function canSignInWithSso(): boolean {
+function canSignInWithSso(): boolean {
   return typeof crypto !== "undefined" && !!crypto.subtle && typeof sessionStorage !== "undefined";
 }
 
@@ -57,7 +57,7 @@ export async function beginSingleSignOn(
 }
 
 /** The code came back to a device or tab that did not begin its sign-in, or began it too long ago. */
-export class NotStartedHere extends Error {
+class NotStartedHere extends Error {
   constructor() {
     super("This sign-in was not started here, or took too long. Press the sign-in button again.");
   }
@@ -83,7 +83,7 @@ export function redeemSingleSignOn(serverUrl: string, code: string): Promise<Sig
  * The secret a sign-in to `serverUrl` began with here, once: null when none
  * did, or it was too long ago.
  */
-export function takeSingleSignOn(serverUrl: string): { verifier: string; redeem: string } | null {
+function takeSingleSignOn(serverUrl: string): { verifier: string; redeem: string } | null {
   let pending: Pending | null = null;
   try {
     pending = JSON.parse(sessionStorage.getItem(KEY) ?? "null") as Pending | null;

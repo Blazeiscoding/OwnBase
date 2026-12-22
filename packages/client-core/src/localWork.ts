@@ -19,11 +19,22 @@ import {
   OUTBOX_TOMBSTONES_KEPT,
   outboxRevision,
   storedPending,
+  type StoredPending,
   type StoredOutbox,
   type StoredOutboxEntry,
 } from "./outbox.js";
-import { LOCAL_WORK, type WorkspaceClient } from "./workspace.js";
+import type { WorkspaceClient } from "./workspace.js";
 import type { PendingMessage } from "./workspaceState.js";
+
+/** How `LocalWork` reaches the outbox and drafts, which nothing else should change. */
+export const LOCAL_WORK = Symbol("localWork");
+
+export interface LocalWorkHost {
+  outboxSnapshot(): StoredPending[];
+  restoreOutbox(entries: StoredPending[]): void;
+  adoptRefusal(nonce: string, reason: string): void;
+  hydrateDrafts(drafts: Record<string, string>, stored?: Record<string, number>): void;
+}
 
 /**
  * Whether a message just sent is kept on this device (F01, GL-02): in the
@@ -107,7 +118,7 @@ function validUnstored(value: unknown): value is Record<string, UnstoredSend> {
 }
 
 /** Stored draft times, keeping only what reads as a time. */
-export function readDraftTimes(value: unknown): Record<string, number> {
+function readDraftTimes(value: unknown): Record<string, number> {
   const times: Record<string, number> = {};
   if (!value || typeof value !== "object" || Array.isArray(value)) return times;
   for (const [key, at] of Object.entries(value))

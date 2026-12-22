@@ -30,12 +30,12 @@ import {
 } from "./webPush.js";
 
 /** Who runs the server, as push services are told, unless `--push-contact` says. */
-export const DEFAULT_PUSH_CONTACT = "https://ownbase.site";
+const DEFAULT_PUSH_CONTACT = "https://ownbase.site";
 /** The most of a message's words a push carries. */
-export const PUSH_BODY_LENGTH = 180;
+const PUSH_BODY_LENGTH = 180;
 
 /** What the service worker is handed: what to show, and where a click goes. */
-export interface PushPayload {
+interface PushPayload {
   title: string;
   body: string;
   /** One notification per conversation: a newer push replaces the one before. */
@@ -45,7 +45,7 @@ export interface PushPayload {
 }
 
 /** Cut at a whole character, with an ellipsis, so a long message stays one line or two. */
-export function cutWords(text: string, max = PUSH_BODY_LENGTH): string {
+function cutWords(text: string, max = PUSH_BODY_LENGTH): string {
   const flat = text.replace(/\s+/g, " ").trim();
   const chars = [...flat];
   return chars.length <= max ? flat : `${chars.slice(0, max - 1).join("")}…`;

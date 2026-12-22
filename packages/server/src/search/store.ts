@@ -53,7 +53,7 @@ export interface RankCursor {
 
 const CURSOR_ID = /^[A-Za-z0-9_-]{1,100}$/;
 
-export function writeRankCursor(at: RankCursor): string {
+function writeRankCursor(at: RankCursor): string {
   return [
     "r",
     at.now,
