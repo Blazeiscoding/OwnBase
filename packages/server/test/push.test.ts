@@ -7,8 +7,9 @@ import { hashToken } from "../src/auth.js";
 import { PushSender, PUSH_LIMITS, type PostPush } from "../src/push/sender.js";
 import type { PushSubscription } from "../src/push/store.js";
 import { b64url, makeVapidKeys } from "../src/push/webPush.js";
-import { createWorkspaceServer, type ServerOptions, type WorkspaceServer } from "../src/server.js";
-import { closeSockets, removeDir, tempDir } from "./harness.js";
+import type { ServerOptions, WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Pushes to closed browsers (G09): subscriptions kept per session and gone
@@ -60,18 +61,12 @@ afterEach(async () => {
 });
 
 async function start(options: Partial<ServerOptions> = {}) {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    logger: false,
-    rateLimits: false,
     pushAllowPrivate: true,
     pushLimits: { retryBaseMs: 10 },
     ...options,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
 async function stop() {
@@ -80,17 +75,8 @@ async function stop() {
   server = undefined;
 }
 
-async function request(path: string, body?: unknown, method = "POST", auth = owner.token) {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(auth ? { authorization: `Bearer ${auth}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, body: (await response.json()) as any };
-}
+const request = (path: string, body?: unknown, method = "POST", auth = owner.token) =>
+  harness.request(base, path, { body, method, token: auth });
 
 async function register(handle: string, displayName: string) {
   const made = await request(

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient, type User } from "@ownbase/protocol";
 import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
 import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /**
@@ -34,41 +35,15 @@ async function stop() {
   server = undefined;
 }
 
-async function request(
+const request = (
   path: string,
   body?: unknown,
   method = "POST",
   auth: string | null = owner.token,
   type = "application/json",
-) {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(auth ? { authorization: `Bearer ${auth}` } : {}),
-      ...(body === undefined ? {} : { "content-type": type }),
-    },
-    body: body === undefined ? undefined : Buffer.isBuffer(body) ? body : JSON.stringify(body),
-  });
-  const bytes = Buffer.from(await response.arrayBuffer());
-  const text = bytes.toString("utf8");
-  let json: any = {};
-  try {
-    json = text ? JSON.parse(text) : {};
-  } catch {
-    // A picture, not JSON.
-  }
-  return { status: response.status, body: json, bytes, headers: response.headers };
-}
+) => harness.request(base, path, { body, method, token: auth, type });
 
-async function register(handle: string) {
-  const made = await fetch(`${base}/api/auth/register`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ handle, displayName: handle, password: "password123" }),
-  });
-  const body = (await made.json()) as any;
-  return { token: body.token as string, id: body.user.id as string };
-}
+const register = (handle: string) => harness.register(base, handle);
 
 /** A socket signed in as `auth`, and every frame it hears. */
 async function connect(auth: string) {

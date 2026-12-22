@@ -20,16 +20,15 @@ afterEach(async () => {
 
 async function start(maxFileSize?: number) {
   directory = tempDir("product");
-  server = await createWorkspaceServer({
+  const { server: started, base } = await startServer({
     dataDir: directory,
-    port: 0,
-    host: "127.0.0.1",
-    mdns: false,
+    rateLimits: {},
     accessPolicy: "invite_only",
     maxFileSize,
     iceServers: [{ urls: "turn:relay.example.org:3478", username: "team", credential: "secret" }],
   });
-  return `http://127.0.0.1:${server.port}`;
+  server = started;
+  return base;
 }
 async function request(base: string, path: string, token?: string, method = "GET", body?: unknown) {
   const res = await fetch(base + path, {
