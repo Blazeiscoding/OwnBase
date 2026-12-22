@@ -2,9 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { WORKSPACE_NAME_MAX } from "@ownbase/protocol";
 import { type Platform } from "../platform.js";
 import { formatDay, formatTime } from "../lib/format.js";
-import { isImeKey } from "../lib/textInput.js";
 import { inputClass } from "./TextField.js";
-import { buttonClass } from "./Button.js";
+import { InlineEditForm } from "./InlineEditForm.js";
 
 export type Hosting = NonNullable<Platform["hosting"]>;
 
@@ -163,76 +162,28 @@ export function RenameForm(props: {
   onSave: (name: string) => Promise<string | null>;
   onCancel: () => void;
 }) {
-  const [draft, setDraft] = useState(props.name);
-  const [error, setError] = useState<string | null>(null);
-  const field = useRef<HTMLInputElement>(null);
-  const errorId = `rename-error-${props.folder}`;
-  const waiting = props.saving || props.blocked;
   return (
-    <form
-      aria-label={`Rename ${props.name}`}
-      noValidate
-      className="min-w-0 flex-1"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (waiting) return;
-        if (!draft.trim()) {
-          setError("Give the workspace a name.");
-          field.current?.focus();
-        } else if (draft.trim() === props.name) props.onCancel();
-        else
-          void props.onSave(draft).then((refusal) => {
-            setError(refusal);
-            if (refusal) field.current?.focus();
-          });
+    <InlineEditForm
+      label={`Rename ${props.name}`}
+      errorId={`rename-error-${props.folder}`}
+      initial={props.name}
+      saving={props.saving}
+      waiting={props.saving || props.blocked}
+      read={(draft) =>
+        !draft.trim()
+          ? { problem: "Give the workspace a name." }
+          : draft.trim() === props.name
+            ? null
+            : { value: draft }
+      }
+      onSave={props.onSave}
+      onCancel={props.onCancel}
+      field={{
+        label: `New name for ${props.name}`,
+        maxLength: WORKSPACE_NAME_MAX,
+        className: inputClass("regular", "min-w-0 flex-1"),
       }}
-    >
-      <div className="flex gap-2">
-        <input
-          ref={field}
-          // eslint-disable-next-line jsx-a11y/no-autofocus -- Rename swaps the line for this field, which takes focus in its place
-          autoFocus
-          aria-label={`New name for ${props.name}`}
-          maxLength={WORKSPACE_NAME_MAX}
-          value={draft}
-          // Read-only rather than disabled while saving, so focus stays here.
-          readOnly={props.saving}
-          aria-invalid={!!error}
-          aria-errormessage={error ? errorId : undefined}
-          aria-describedby={error ? errorId : undefined}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            setError(null);
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== "Escape" || isImeKey(event.nativeEvent)) return;
-            event.preventDefault();
-            props.onCancel();
-          }}
-          className={inputClass("regular", "min-w-0 flex-1")}
-        />
-        <button
-          type="submit"
-          aria-disabled={waiting || undefined}
-          className={buttonClass("secondary", "shrink-0")}
-        >
-          {props.saving ? "Saving…" : "Save"}
-        </button>
-        <button
-          type="button"
-          disabled={props.saving}
-          onClick={props.onCancel}
-          className={buttonClass("quiet", "shrink-0")}
-        >
-          Cancel
-        </button>
-      </div>
-      {error && (
-        <p id={errorId} role="alert" className="mt-1 text-xs text-alert">
-          {error}
-        </p>
-      )}
-    </form>
+    />
   );
 }
 

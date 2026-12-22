@@ -24,7 +24,8 @@ import { fileURLToPath } from "node:url";
 const HASH = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;
 const VERSIONS = /^[0-9][\w.-]*_[0-9][\w.-]*$/;
 const BUILDKIT = /^(buildkit-blob-|index-container-image-)/;
-// turbo-<os>-<arch>-node-<version>-<lockfile and turbo.json hash>-<job>, as ci.yml keys it.
+// turbo-<os>-<arch>-node-<version>-<lockfile and turbo.json hash>-<job>, as
+// .github/actions/setup/action.yml keys it.
 const TURBO = /^(turbo-[^-]+-[^-]+)-node-[^-]+-[0-9a-f]{64}-(.+)$/;
 
 /** The name entries replace one another under, or null for a key that is never replaced. */
