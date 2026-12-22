@@ -65,7 +65,7 @@ import { SERVER_VERSION } from "./version.js";
 import type { WorkspaceIcon } from "./core/workspaceIcon.js";
 
 export type { ServerOptions } from "./options.js";
-export { GUEST_SESSION_TTL_MS } from "./accounts/feature.js";
+export { GUEST_SESSION_TTL_MS } from "./accounts/guests.js";
 export { SERVER_VERSION };
 
 export interface WorkspaceServer {
