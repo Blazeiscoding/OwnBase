@@ -7,6 +7,7 @@ import { UNREAD, solidPng } from "../support/server.js";
 import { base, eachScenarioHasAWorkspace } from "../support/workspace.js";
 import { register, signIn, takesTyping } from "../support/auth.js";
 import {
+  atRest,
   expectInsideViewport,
   expectMainCovered,
   expectTooltipInsideViewport,
@@ -1161,4 +1162,132 @@ test("somebody with only a keyboard signs in, switches channel, replies, reacts,
     }
     rmSync(keyboardData, { recursive: true, force: true });
   }
+});
+
+test("a long conversation opens at its first unread, and keeps its place as older messages and a picture load above", async ({
+  page,
+}) => {
+  const login = async (handle: string) =>
+    (await (
+      await fetch(`${base}/api/auth/login`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ handle, password: "password123" }),
+      })
+    ).json()) as { token: string };
+  const alice = await login("alice");
+  const bobby = await login("bobby");
+  const as = (token: string) => ({
+    authorization: `Bearer ${token}`,
+    "content-type": "application/json",
+  });
+  const { channels } = await (
+    await fetch(`${base}/api/channels`, { headers: as(alice.token) })
+  ).json();
+  const general = channels.find((c: { name: string }) => c.name === "general");
+  const post = async (body: object) => {
+    const response = await fetch(`${base}/api/channels/${general.id}/messages`, {
+      method: "POST",
+      headers: as(alice.token),
+      body: JSON.stringify(body),
+    });
+    expect(response.status).toBe(201);
+    return ((await response.json()) as { message: { seq: number } }).message;
+  };
+  const upload = new FormData();
+  // Copied into a plain Uint8Array: a Buffer may sit on shared memory, which a Blob does not take.
+  upload.append(
+    "file",
+    new Blob([new Uint8Array(solidPng(640, 360))], { type: "image/png" }),
+    "plan.png",
+  );
+  const { file } = await (
+    await fetch(`${base}/api/channels/${general.id}/files`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${alice.token}` },
+      body: upload,
+    })
+  ).json();
+  // Two pages and more that Bobby has read, a picture among them, then more
+  // unread than one screen holds, fewer than one page.
+  let readUpTo = 0;
+  for (let i = 1; i <= 100; i++) {
+    readUpTo = (await post({ text: `Read note ${i}` })).seq;
+    if (i === 90) await post({ text: "The site plan", fileIds: [file.id] });
+  }
+  for (let i = 1; i <= 45; i++) await post({ text: `Unread note ${i}` });
+  const marked = await fetch(`${base}/api/channels/${general.id}/read`, {
+    method: "POST",
+    headers: as(bobby.token),
+    body: JSON.stringify({ seq: readUpTo }),
+  });
+  expect(marked.ok).toBe(true);
+  // Files wait until the test lets them through.
+  const held: { url: string; release: () => void }[] = [];
+  let letThrough = false;
+  await page.route("**/api/files/**", (route) => {
+    if (letThrough) return route.continue();
+    held.push({ url: route.request().url(), release: () => void route.continue() });
+  });
+
+  await signIn(page, "bobby");
+  await expect(page.locator(".channel-header h2")).toHaveText("#general");
+  const history = page.getByLabel("Message history", { exact: true });
+  const rows = page.locator("[data-mid]");
+  /** The message at the top of the view, and how far above the top its row starts. */
+  const topOfView = () =>
+    history.evaluate((el) => {
+      for (const row of el.querySelectorAll<HTMLElement>("[data-mid]")) {
+        if (row.offsetTop + row.offsetHeight > el.scrollTop)
+          return { id: row.dataset.mid!, offset: Math.round(row.offsetTop - el.scrollTop) };
+      }
+      return null;
+    });
+  const settled = async () => {
+    await expect(history).toHaveAttribute("aria-busy", "false");
+    await atRest(page);
+  };
+
+  // More unread than fits opens at the New line, not at the newest.
+  await expect(page.getByRole("separator", { name: "New messages" })).toBeInViewport();
+  await expect(page.getByText("Unread note 45", { exact: true })).not.toBeInViewport();
+  // The New line sits near the top of the newest page, so the page before it
+  // loads straight away, and the line stays where it was.
+  await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(100);
+  await settled();
+  await expect(page.getByRole("separator", { name: "New messages" })).toBeInViewport();
+
+  // Older messages loading above leave the message at the top where it was.
+  const loaded = await rows.count();
+  const reading = await history.evaluate((el) => {
+    el.scrollTop = 0;
+    const row = el.querySelector<HTMLElement>("[data-mid]")!;
+    return { id: row.dataset.mid!, offset: Math.round(row.offsetTop - el.scrollTop) };
+  });
+  await expect.poll(() => rows.count()).toBeGreaterThan(loaded);
+  await settled();
+  await expect.poll(topOfView).toEqual(reading);
+
+  // So does a picture above the view arriving: its place was kept for it.
+  const pictureRow = rows.filter({ hasText: "The site plan" });
+  await history.evaluate((el) => {
+    const row = [...el.querySelectorAll<HTMLElement>("[data-mid]")].find((r) =>
+      r.textContent?.includes("The site plan"),
+    )!;
+    el.scrollTop = row.offsetTop + row.offsetHeight + 40;
+  });
+  await expect.poll(() => held.some(({ url }) => url.includes(file.id))).toBe(true);
+  await settled();
+  const beforePicture = await topOfView();
+  letThrough = true;
+  for (const { release } of held.splice(0)) release();
+  await expect
+    .poll(() =>
+      pictureRow
+        .locator("img")
+        .evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)
+        .catch(() => false),
+    )
+    .toBe(true);
+  expect(await topOfView()).toEqual(beforePicture);
 });

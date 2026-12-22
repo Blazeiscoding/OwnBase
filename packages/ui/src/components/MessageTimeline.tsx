@@ -167,6 +167,7 @@ export const MessageTimeline = memo(function MessageTimeline({
    * on screen. Setting the ref renders nothing, and the history request's
    * own state can end where it began within one render: a conversation held
    * here answers before React renders, and that render then commits nothing.
+   * The first load ending needs it too, for the view to go to the New line.
    */
   const [, lookForPosition] = useReducer((renders: number) => renders + 1, 0);
   /** Where this conversation is being read now, noted as the reader scrolls. */
@@ -209,8 +210,11 @@ export const MessageTimeline = memo(function MessageTimeline({
         historyAnchor.current = anchor;
       if (kind === "initial")
         void load.then(() => {
-          if (opening.current === ticket && client.state.timelines[channelId]?.loaded)
+          if (opening.current === ticket && client.state.timelines[channelId]?.loaded) {
             initialLoaded.current = channelId;
+            // The rows have drawn already, so the New line is placed by this render.
+            lookForPosition();
+          }
         });
     },
     [client, channelId],

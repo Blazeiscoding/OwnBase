@@ -15,12 +15,12 @@ export default defineConfig({
   // any order. That lets CI split them into shards that run side by side
   // (`--shard`) by scenario rather than by file.
   //
-  // CI runs the Chromium scenarios in three shards of nine, taken in order:
-  // the files by name, then each file's scenarios as written. The order
-  // spreads the slow ones so the shards take about the same time: the calls
-  // and drafts fill most of the first, the capped timeline (about 30 s) ends
-  // the second, sign-in fills the last. Adding or removing a scenario shifts
-  // the boundaries; the CI log prints each scenario's time.
+  // CI runs the Chromium scenarios in three shards (ten, nine and nine),
+  // taken in order: the files by name, then each file's scenarios as written.
+  // The order spreads the slow ones so the shards take about the same time:
+  // the calls and drafts fill most of the first, the capped timeline (about
+  // 30 s) sits in the second, sign-in fills the last. Adding or removing a
+  // scenario shifts the boundaries; the CI log prints each scenario's time.
   fullyParallel: true,
   workers: 1,
   // On CI a stray `test.only` fails the run instead of quietly skipping the
