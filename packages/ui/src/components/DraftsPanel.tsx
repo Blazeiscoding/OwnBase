@@ -7,6 +7,7 @@ import { conversationName, formatFull } from "../lib/format.js";
 import { usePanelFocus } from "../lib/usePanelFocus.js";
 import { dropRepeatClick } from "../lib/repeatClick.js";
 import { Icon } from "./Icon.js";
+import { PanelShell } from "./PanelShell.js";
 import { ListStatus } from "./ListStatus.js";
 import { PanelLink } from "./MessageListPanel.js";
 import { Tooltip } from "./Tooltip.js";
@@ -72,26 +73,18 @@ export function DraftsPanel(props: {
   }
 
   return (
-    <aside
-      ref={panel}
-      aria-label="Drafts"
-      className="flex w-[380px] max-w-full shrink-0 flex-col border-l border-edge"
-    >
-      <header className="flex h-12 shrink-0 items-center gap-1 pl-4 pr-2 shadow-[0_1px_0_var(--color-edge)]">
-        <h2 ref={heading} tabIndex={-1} className="flex-1 text-[15px] font-semibold outline-none">
-          Drafts
-        </h2>
-        {props.onScheduled && (
+    <PanelShell
+      label="Drafts"
+      focus={{ panel, heading }}
+      title="Drafts"
+      actions={
+        props.onScheduled && (
           <PanelLink icon="clock" label="Scheduled" onClick={props.onScheduled} />
-        )}
-        <button
-          onClick={props.onClose}
-          aria-label="Close drafts"
-          className="flex size-8 items-center justify-center rounded-lg text-ink-faint transition-colors hover:bg-ink/[0.06] hover:text-ink"
-        >
-          <Icon name="close" size={16} />
-        </button>
-      </header>
+        )
+      }
+      closeLabel="Close drafts"
+      onClose={props.onClose}
+    >
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         <ListStatus
           // Drafts are on this device already: nothing to load.
@@ -133,7 +126,7 @@ export function DraftsPanel(props: {
           </ul>
         )}
       </div>
-    </aside>
+    </PanelShell>
   );
 }
 
