@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCAL_WORK, reconnectWait } from "../src/workspace.js";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { backupWorkspace, restoreWorkspace } from "@ownbase/server/backup";
-import { SEND_RETRY_WINDOW_MS } from "@ownbase/protocol";
+import { endpoints, SEND_RETRY_WINDOW_MS } from "@ownbase/protocol";
 import { Api, ApiError, OUTBOX_LIMIT, WorkspaceClient } from "../src/index.js";
 import { timelineMessages } from "../src/messageCache.js";
 import { network } from "./network.js";
@@ -176,7 +176,7 @@ describe("connection recovery", () => {
     await owner.editMessage(edited.id, "after edit", edited.text);
     await owner.deleteMessage(deleted.id);
     await owner.addReaction(edited.id, "yes");
-    await owner.pinMessage(edited.id);
+    await owner.call(endpoints.pinMessage, { params: { id: edited.id } });
     const reply = (
       await owner.sendMessage(channelId, { text: "offline reply", threadRootId: edited.id })
     ).message;

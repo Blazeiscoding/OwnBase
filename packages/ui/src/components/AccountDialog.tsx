@@ -775,7 +775,7 @@ function NotificationSettings() {
             <button
               className={buttonClass("secondary")}
               onClick={() =>
-                void client.snoozeNotificationsUntil(null).then((error) => {
+                void client.preferences.snoozeNotificationsUntil(null).then((error) => {
                   if (error)
                     toast({ message: failureText("Could not resume notifications.", error) });
                 })
@@ -794,7 +794,7 @@ function NotificationSettings() {
                     : `Pause for ${option.label}`
                 }
                 onClick={() => {
-                  void client.snoozeNotificationsUntil(option.until()).then((error) => {
+                  void client.preferences.snoozeNotificationsUntil(option.until()).then((error) => {
                     if (error)
                       toast({ message: failureText("Could not pause notifications.", error) });
                   });
@@ -913,7 +913,7 @@ function DefaultLevelSettings() {
               checked={level === option.value}
               onChange={() => {
                 setFailed(null);
-                void client.setNotifyDefault(option.value).then((error) => {
+                void client.preferences.setNotifyDefault(option.value).then((error) => {
                   if (!error) saved();
                   else setFailed(failureText("Your choice was not saved.", error, "Try again."));
                 });
