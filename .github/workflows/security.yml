@@ -4,7 +4,7 @@ name: Security scan
 # nothing else scans, and the request-body fuzz at a hundred times its
 # pull-request depth. An advisory published on a quiet week shows here
 # instead of on the next pull request. It runs by hand too, and on a pull
-# request that changes this file, so a change to it is proved before it is
+# request that changes this file or the setup action, so a change to it is proved before it is
 # relied on. docs/CI.md ("Weekly security scan") says how to handle a
 # finding.
 on:
@@ -16,6 +16,7 @@ on:
   pull_request:
     paths:
       - ".github/workflows/security.yml"
+      - ".github/actions/setup/**"
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -77,14 +78,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-        env:
-          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+      - uses: ./.github/actions/setup
       - name: Fuzz request bodies
         working-directory: packages/server
         run: pnpm exec vitest run test/bodyFuzz.test.ts
