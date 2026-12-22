@@ -13,7 +13,7 @@
         "Discovery lists each announcement on up, txt-update and srv-update (a workspace announcing again under the same name, as when its icon changes) and drops it on down; it passes on an icon version only when isIconVersion accepts it.",
         "Owns discovery, the embedded server adapter, native dialogs/downloads/media, settings, worker jobs, network/wake refresh, renderer recovery and coordinated quit.",
         "The embedded server still runs in Electron main. hostedServer.ts starts it, and stops it again if setup fails after it is listening (Q12).",
-        "The app's own page is granted the microphone and camera, display capture, notifications and full screen, and nothing else. Full screen was refused until the huddle stage needed it: a refused request never settles, so the stage's Full screen button did nothing. Screen sharing goes through the in-app picker (screenShare.ts): the display-media handler shares the source it just chose, or nothing, with no system picker. screen:choose also carries the picker's Share sound, which the handler passes on only where screenSoundSupported and the page asked for audio.",
+        "createWindow puts windowSecurity.ts's permission, display-media and navigation rules on each window it makes. screen:choose carries the picker's Share sound, which the display-media handler passes on only where screenSoundSupported and the page asked for audio.",
         "hosting:icon answers a listed hosted workspace's icon as a data URL, or null (UX-60).",
         "Makes the window in the theme the page last told it through window:setTheme (kept in the main process's own settings, read from the page's appearance setting before the page has said), and paints it again on that call and on nativeTheme's updated event.",
         "microphone:list, microphone:open and microphone:close reach SystemMicrophones (microphone.ts) behind the same trusted-window guard; open hands the page its end of a MessageChannelMain. A page that navigates, crashes or closes lets go of its microphones, and quitting ends every helper.",
@@ -299,6 +299,18 @@
         "windowColours reads the renderer's appearance setting as the renderer does: White and Onyx as chosen, the old high-contrast theme as Onyx, anything else, nothing saved included, as the system's choice. It imports nothing from Electron, so it is tested alone."
       ],
       "concepts": ["window chrome", "pure policy", "theme"]
+    },
+    {
+      "path": "apps/desktop/src/main/windowSecurity.ts",
+      "plain": "Decides what the desktop window's page may use, such as the microphone or screen sharing, and keeps the window from leaving the app's own page.",
+      "summary": "Holds the window's permission, display-media and navigation rules, the renderer's sandbox boundary, apart from createWindow.",
+      "details": [
+        "grantsPermission allows the microphone and camera, display capture, notifications and full screen, and nothing else, and only to the app's own page in its top frame. Full screen was refused until the huddle stage needed it: a refused request never settles, so the stage's Full screen button did nothing.",
+        "guardWindow sets the session's permission request and check handlers, which also require the asking contents to be the main window's now; a check with no address is judged by the page the contents show.",
+        "Screen sharing goes through the in-app picker (screenShare.ts): the display-media handler shares the source it just chose, or nothing, with no system picker. On a Wayland desktop the system's picker opens instead and hands back only the one chosen there.",
+        "Every will-navigate is refused, so the window never leaves the app's page; links open in the system browser through createWindow's window-open handler. It uses only Electron's types, so tests pass a fake session."
+      ],
+      "concepts": ["sandbox boundary", "permissions", "screen sharing", "pure policy"]
     },
     {
       "path": "apps/desktop/src/main/loginItem.ts",
@@ -1033,6 +1045,15 @@
       "summary": "Tests native sender and event-recipient authorization.",
       "details": [
         "Covers wrong/navigated/subframe/destroyed windows, trusted page matching and setting key validation."
+      ],
+      "concepts": ["regression test", "desktop"]
+    },
+    {
+      "path": "apps/desktop/test/windowSecurity.test.ts",
+      "plain": "Tests that the desktop window's page gets only the permissions it needs, and that no other page or frame gets any.",
+      "summary": "Tests the window's permission trust decision through a fake session.",
+      "details": [
+        "One test: the app's page in its top frame gets the permissions the app needs; another window, a frame inside the page, another page or a permission not needed is refused, and a check with no address falls back to the page's own."
       ],
       "concepts": ["regression test", "desktop"]
     },
