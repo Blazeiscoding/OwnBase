@@ -12,6 +12,7 @@ import { ApiError, type Api } from "./api.js";
 import { threadRootMessage, timelineMessages } from "./messageCache.js";
 import type { OptimisticWrites, WriteSpec } from "./optimisticWrites.js";
 import type { WorkspaceState } from "./workspaceState.js";
+import type { EphemeralHandlers } from "./eventHandlers.js";
 
 /**
  * How far this account has read: each conversation's cursor, and each
@@ -25,6 +26,16 @@ export class ReadMarks {
     private readonly writes: OptimisticWrites,
     private readonly isStopped: () => boolean,
   ) {}
+
+  /** What the server says this account has read, on this device or another. */
+  readonly ephemeral: EphemeralHandlers<
+    "channel.read" | "channel.unread" | "thread.follow" | "channel.removals.read"
+  > = {
+    "channel.read": (event) => this.channelRead(event),
+    "channel.unread": (event) => this.channelUnread(event),
+    "thread.follow": (event) => this.applyThreadFollow(event.state),
+    "channel.removals.read": (event) => this.forgetRemovals(event.ids),
+  };
 
   private get state(): WorkspaceState {
     return this.store.getState();

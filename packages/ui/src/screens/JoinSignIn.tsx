@@ -645,6 +645,7 @@ function CredentialsStep({
                 ref={firstField}
                 value={displayName}
                 onChange={(e) => edit({ displayName: e.target.value })}
+                // oxlint-disable-next-line jsx-a11y/autocomplete-valid -- nickname is a valid token in the HTML standard; oxlint's list lacks it
                 autoComplete="nickname"
                 maxLength={DISPLAY_NAME_MAX}
                 aria-describedby={`${id}-guest-name-hint`}
@@ -713,6 +714,7 @@ function CredentialsStep({
                   id={`${id}-display-name`}
                   value={displayName}
                   onChange={(e) => edit({ displayName: e.target.value })}
+                  // oxlint-disable-next-line jsx-a11y/autocomplete-valid -- nickname is a valid token in the HTML standard; oxlint's list lacks it
                   autoComplete="nickname"
                   aria-describedby={`${id}-display-name-hint`}
                   className={fieldCls}

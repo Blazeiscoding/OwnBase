@@ -17,6 +17,7 @@ import type {
   ScreenShareQuality,
 } from "./huddle.js";
 import type { WorkspaceState } from "./workspaceState.js";
+import type { EphemeralHandlers } from "./eventHandlers.js";
 
 class HuddleJoinRefusedError extends Error {}
 /** A rejoin given up because the socket dropped again; the next one asks afresh. */
@@ -32,6 +33,61 @@ export class Calls {
     private readonly store: StoreApi<WorkspaceState>,
     private readonly sendSocket: (msg: unknown) => void,
   ) {}
+
+  /** Who is in each huddle, who is being rung and each call's notes, as a connection's snapshot gives them. */
+  fromSnapshot(snap: ReadySnapshot): Partial<WorkspaceState> {
+    return {
+      huddles: snap.huddles,
+      rings: Object.fromEntries(snap.huddleRings.map((ring) => [ring.channelId, ring])),
+      huddleNotes: Object.fromEntries((snap.huddleNotes ?? []).map((n) => [n.channelId, n])),
+    };
+  }
+
+  /** What the server tells this device about huddles. */
+  readonly ephemeral: EphemeralHandlers<
+    | "huddle.participants"
+    | "huddle.ring"
+    | "huddle.ask.refused"
+    | "huddle.notes"
+    | "huddle.moved"
+    | "huddle.join.result"
+    | "huddle.signal"
+    | "huddle.react"
+  > = {
+    "huddle.participants": (event, s) => {
+      const huddles = { ...s.huddles };
+      if (event.userIds.length > 0) huddles[event.channelId] = event.userIds;
+      else delete huddles[event.channelId];
+      this.store.setState({ huddles });
+      this.participantsChanged(event);
+    },
+    "huddle.ring": (event, s) => {
+      // Over once it rings nobody; the server forgets it then too.
+      const rings = { ...s.rings };
+      const before = rings[event.ring.channelId];
+      if (event.ring.ringing.length > 0) rings[event.ring.channelId] = event.ring;
+      else delete rings[event.ring.channelId];
+      const message = this.ringNoticeFor(before, event.ring);
+      return {
+        rings,
+        ...(message
+          ? { ringNotice: { channelId: event.ring.channelId, message, at: Date.now() } }
+          : {}),
+      };
+    },
+    "huddle.ask.refused": (event) => this.askRefused(event),
+    "huddle.notes": (event, s) => {
+      const huddleNotes = { ...s.huddleNotes };
+      if (event.notes) huddleNotes[event.channelId] = event.notes;
+      else delete huddleNotes[event.channelId];
+      this.store.setState({ huddleNotes });
+      this.notesChanged();
+    },
+    "huddle.moved": (event) => this.moved(event),
+    "huddle.join.result": (event) => this.joinResult(event),
+    "huddle.signal": (event) => this.signal(event),
+    "huddle.react": (event) => this.reacted(event),
+  };
 
   private get state(): WorkspaceState {
     return this.store.getState();
