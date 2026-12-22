@@ -565,6 +565,21 @@ test("OwnBase keeps a capped live timeline pinned and supports keyboard and narr
   expect(previewBox!.x + previewBox!.width).toBeLessThanOrEqual(390);
   expect(await history.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath("ownbase-narrow.png") });
+  // A picture loads a little before it scrolls into view, and is let go of far away.
+  const picture = preview.getByRole("img");
+  await expect(picture).toBeVisible();
+  const scrollToBelowView = (pixels: number) =>
+    preview.evaluate((el, pixels) => {
+      const view = el.closest('[aria-label="Message history"]')!;
+      view.scrollTop +=
+        el.getBoundingClientRect().top - view.getBoundingClientRect().bottom - pixels;
+    }, pixels);
+  await scrollToBelowView(600);
+  await expect(picture).toHaveCount(0);
+  await scrollToBelowView(100);
+  await expect(picture).toHaveCount(1);
+  await expect(preview).not.toBeInViewport();
+  await history.evaluate((el) => (el.scrollTop = el.scrollHeight));
 
   // A phone on its side is wide enough for the sidebar but too short for it:
   // it becomes the same drawer, and the header gives some height back.

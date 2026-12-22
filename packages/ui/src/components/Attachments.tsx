@@ -84,7 +84,9 @@ function ImageAttachment({ file, onOpen }: { file: FileMeta; onOpen: () => void 
     if (!element || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(
       ([entry]) => setVisible(entry?.isIntersecting ?? false),
-      { rootMargin: "160px 0px" },
+      // rootMargin only grows the window. A message list or panel scrolls in a
+      // box of its own, and scrollMargin is what grows that.
+      { rootMargin: "160px 0px", scrollMargin: "160px 0px" },
     );
     observer.observe(element);
     return () => observer.disconnect();
@@ -112,11 +114,23 @@ function ImagePreview({
   useEffect(() => setDecodeFailed(false), [url, file.id]);
   // A preview's size is the picture's turned upright, which the stored one may not be.
   const box = fitted(file.preview?.width ?? file.width, file.preview?.height ?? file.height);
+  // Size is reserved from the stored dimensions, so nothing jumps on load.
+  // The ratio, not a fixed height, keeps that reservation right when a
+  // narrow column scales the preview down.
+  const size = {
+    width: box.width,
+    maxWidth: "100%",
+    aspectRatio: `${box.width} / ${box.height}`,
+  };
   if (error || decodeFailed)
     return (
       <div
         className="rounded-xl border border-edge bg-lifted p-3 text-sm"
-        style={{ maxWidth: MAX_W }}
+        // Never smaller than the picture. One failing just above the view would
+        // shrink out of reach, grow back into it and ask again, over and over,
+        // moving the messages below each time. A picture too narrow for the
+        // words keeps its height alone.
+        style={box.width < 220 ? { maxWidth: MAX_W, minHeight: box.height } : size}
       >
         <p className="break-all font-medium">{file.name}</p>
         <p role="status" className="my-2 text-ink-dim">
@@ -144,10 +158,7 @@ function ImagePreview({
       onClick={onOpen}
       aria-label={`Open image ${file.name}`}
       title={file.name}
-      // Size is reserved from the stored dimensions, so nothing jumps on load.
-      // The ratio, not a fixed height, keeps that reservation right when a
-      // narrow column scales the preview down.
-      style={{ width: box.width, maxWidth: "100%", aspectRatio: `${box.width} / ${box.height}` }}
+      style={size}
       className="group/img relative overflow-hidden rounded-xl border border-edge bg-lifted transition-colors hover:border-ink-faint/40"
     >
       {url ? (
