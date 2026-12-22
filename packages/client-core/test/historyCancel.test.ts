@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, Message } from "@ownbase/protocol";
 import { ApiError, WorkspaceClient, type Api } from "../src/index.js";
 import { timelineMessages } from "../src/messageCache.js";
 import { network } from "./network.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 network({ offline: true });
 
@@ -82,8 +84,8 @@ describe("history requests (REV-05)", () => {
     const list = vi
       .spyOn(c.api, "listMessages")
       .mockImplementation((_id, opts) => pages.start(opts?.signal));
-    const first = c.loadTimeline("C1");
-    const second = c.loadTimeline("C1");
+    const first = c.history.loadTimeline("C1");
+    const second = c.history.loadTimeline("C1");
     expect(list).toHaveBeenCalledTimes(1);
     pages.calls[0]!.answer({ messages: [message("M1")], readThroughSeq: 1, seq: 1 });
     await Promise.all([first, second]);
@@ -94,15 +96,15 @@ describe("history requests (REV-05)", () => {
     const c = client();
     const pages = held<Page>();
     vi.spyOn(c.api, "listMessages").mockImplementation((_id, opts) => pages.start(opts?.signal));
-    vi.spyOn(c.api, "listMessagesAround").mockResolvedValue({
+    spyOnEndpoint(c.api, endpoints.listMessagesAround).mockResolvedValue({
       messages: [message("M5", "C1", 5)],
       hasMoreOlder: true,
       hasMoreNewer: true,
       threadRootId: null,
       seq: 1,
     });
-    const tail = c.loadTimeline("C1");
-    await c.jumpToMessage("C1", "M5");
+    const tail = c.history.loadTimeline("C1");
+    await c.history.jumpToMessage("C1", "M5");
     expect(pages.calls[0]!.signal?.aborted).toBe(true);
     await expect(tail).resolves.toBeUndefined();
     expect(timelineMessages(c.state, "C1").map((m) => m.id)).toEqual(["M5"]);
@@ -111,7 +113,7 @@ describe("history requests (REV-05)", () => {
   it("still reports a failure that was nobody's choice", async () => {
     const c = client();
     vi.spyOn(c.api, "listMessages").mockRejectedValue(new ApiError(500, "http_error"));
-    await c.loadTimeline("C1");
+    await c.history.loadTimeline("C1");
     expect(c.state.timelineStatus.C1).toEqual({ loading: null, error: "initial" });
   });
 });

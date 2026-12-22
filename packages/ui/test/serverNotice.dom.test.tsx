@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, MemberNotice, ServerNotice, User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import { NOTICE_SNOOZE_MS } from "../src/lib/noticeSnooze.js";
@@ -9,6 +10,7 @@ import { WorkspaceScreen } from "../src/screens/WorkspaceScreen.js";
 import { writeRoute } from "../src/lib/route.js";
 import type { Platform } from "../src/platform.js";
 import { AppNotices } from "./workspaceParts.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * What the server's extensions tell the owner and admins (P6), under the
@@ -95,9 +97,13 @@ function workspace(
     memberNotice: opts.memberNotice ?? null,
   });
   writeRoute(client.baseUrl, { channelId: general.id, threadRootId: null }, "replace");
-  vi.spyOn(client, "loadTimeline").mockResolvedValue();
+  vi.spyOn(client.history, "loadTimeline").mockResolvedValue();
   vi.spyOn(client.api, "channelMembers").mockResolvedValue({ memberIds: [self.id] });
-  vi.spyOn(client.api, "listPins").mockResolvedValue({ messages: [], nextCursor: null, total: 0 });
+  spyOnEndpoint(client.api, endpoints.listPins).mockResolvedValue({
+    messages: [],
+    nextCursor: null,
+    total: 0,
+  });
   const saved = new Map(Object.entries(opts.saved ?? {}));
   const platform: Platform = {
     kind: "web",

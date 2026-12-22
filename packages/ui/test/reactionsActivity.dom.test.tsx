@@ -2,12 +2,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, Message, ReactionActivity, User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import { ActivityPanel } from "../src/components/ActivityPanel.js";
 import { ToastProvider } from "../src/components/Toast.js";
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Activity's Reactions tab (K13): who reacted to your messages with what,
@@ -114,17 +116,24 @@ function activity(entries: ReactionActivity[] = [party, eyes, thumbs], unseen = 
     reactionActivity: { seenAt: SEEN, unseen, revision: 0 },
   });
   let shown = entries;
-  const page = vi.spyOn(client.api, "reactionActivity").mockImplementation(async () => ({
-    reactions: shown,
+  const page = spyOnEndpoint(client.api, endpoints.reactionActivity).mockImplementation(
+    async () => ({
+      reactions: shown,
+      nextCursor: null,
+      seenAt: client.state.reactionActivity.seenAt,
+      unseen: client.state.reactionActivity.unseen,
+    }),
+  );
+  const see = spyOnEndpoint(client.api, endpoints.seeReactions).mockImplementation(
+    async ({ body }) => ({
+      seenAt: body.upTo ?? Date.now(),
+      unseen: 0,
+    }),
+  );
+  spyOnEndpoint(client.api, endpoints.activity).mockResolvedValue({
+    messages: [],
     nextCursor: null,
-    seenAt: client.state.reactionActivity.seenAt,
-    unseen: client.state.reactionActivity.unseen,
-  }));
-  const see = vi.spyOn(client.api, "seeReactions").mockImplementation(async (upTo) => ({
-    seenAt: upTo ?? Date.now(),
-    unseen: 0,
-  }));
-  vi.spyOn(client.api, "activity").mockResolvedValue({ messages: [], nextCursor: null });
+  });
   const onJump = vi.fn();
   render(
     <PlatformContext.Provider value={platform}>
@@ -174,7 +183,7 @@ describe("Activity's Reactions tab", () => {
   it("sees them on opening, so the tab stops counting, while their dots stay until it closes", async () => {
     const { panel, user, see, client } = activity();
     await user.click(within(panel).getByRole("tab", { name: /^Reactions ?2 ?new$/ }));
-    await waitFor(() => expect(see).toHaveBeenCalledExactlyOnceWith(party.at));
+    await waitFor(() => expect(see).toHaveBeenCalledExactlyOnceWith({ body: { upTo: party.at } }));
     await waitFor(() =>
       expect(client.state.reactionActivity).toMatchObject({ seenAt: party.at, unseen: 0 }),
     );
@@ -209,7 +218,7 @@ describe("Activity's Reactions tab", () => {
     );
     const arrived = await within(panel).findByRole("button", { name: /reacted 🎉/ });
     expect(arrived).toHaveTextContent(", new");
-    await waitFor(() => expect(see).toHaveBeenCalledExactlyOnceWith(party.at));
+    await waitFor(() => expect(see).toHaveBeenCalledExactlyOnceWith({ body: { upTo: party.at } }));
 
     show([party]);
     act(() =>

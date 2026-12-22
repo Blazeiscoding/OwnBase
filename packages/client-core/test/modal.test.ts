@@ -112,7 +112,10 @@ async function open(appName: string, hookPath: string) {
       },
     ],
   });
-  await admin.runMessageAction(message.ts as string, "open");
+  await admin.call(endpoints.runMessageAction, {
+    params: { id: message.ts as string },
+    body: { actionId: "open" },
+  });
   const action = [...received]
     .reverse()
     .find((entry) => entry.path === hookPath && entry.payload.type === "block_actions")!;

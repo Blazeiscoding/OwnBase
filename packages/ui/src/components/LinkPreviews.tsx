@@ -55,7 +55,7 @@ function PreviewCard({
   const wide = !!image && isWide(image);
 
   function remove() {
-    void client.removeLinkPreview(message, preview.id).then((error) => {
+    void client.messages.removeLinkPreview(message, preview.id).then((error) => {
       if (error)
         toast({
           message: failureText("The preview was not removed.", error, "Try again."),

@@ -1,4 +1,5 @@
 import {
+  endpoints,
   SEND_RETRY_WINDOW_MS,
   isInAppCommand,
   parseCommand,
@@ -278,7 +279,10 @@ export class Sender {
         ...(poll ? { poll } : {}),
         ...(gif ? { gif } : {}),
       };
-      const { message } = await this.api.sendMessage(channelId, body);
+      const { message } = await this.api.call(endpoints.sendMessage, {
+        params: { id: channelId },
+        body,
+      });
       if (!this.stopped && this.state.status !== "auth_failed") {
         this.settleSent(message);
       }

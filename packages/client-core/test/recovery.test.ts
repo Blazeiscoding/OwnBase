@@ -9,6 +9,7 @@ import { endpoints, SEND_RETRY_WINDOW_MS } from "@ownbase/protocol";
 import { Api, ApiError, OUTBOX_LIMIT, WorkspaceClient } from "../src/index.js";
 import { timelineMessages } from "../src/messageCache.js";
 import { network } from "./network.js";
+import { pastSpies, spyOnEndpoint } from "./endpointSpy.js";
 
 const net = network();
 
@@ -43,7 +44,7 @@ beforeEach(async () => {
   client.connect();
   await expect.poll(() => client.state.status).toBe("online");
   channelId = Object.values(client.state.channels).find((c) => c.name === "general")!.id;
-  await client.loadTimeline(channelId);
+  await client.history.loadTimeline(channelId);
 });
 
 afterEach(async () => {
@@ -66,7 +67,12 @@ function reconnect() {
 
 describe("connection recovery", () => {
   it("starts over from a whole snapshot when applying an event fails, rather than replaying it again", async () => {
-    const doomed = (await owner.sendMessage(channelId, { text: "to be deleted" })).message;
+    const doomed = (
+      await owner.call(endpoints.sendMessage, {
+        params: { id: channelId },
+        body: { text: "to be deleted" },
+      })
+    ).message;
     await expect
       .poll(() => timelineMessages(client.state, channelId).some((m) => m.id === doomed.id))
       .toBe(true);
@@ -78,7 +84,7 @@ describe("connection recovery", () => {
     const snapshots = () => net.heard(memberToken).filter((frame) => frame.type === "ready");
     expect(snapshots()).toHaveLength(1);
 
-    await owner.deleteMessage(doomed.id);
+    await owner.call(endpoints.deleteMessage, { params: { id: doomed.id } });
     await expect.poll(() => client.state.status).toBe("reconnecting");
     net.networkBack();
     await expect.poll(() => snapshots().length).toBe(2);
@@ -139,12 +145,15 @@ describe("connection recovery", () => {
       client.connect();
       await expect.poll(() => client.state.status).toBe("online");
       channelId = Object.values(client.state.channels).find((c) => c.name === "general")!.id;
-      await client.loadTimeline(channelId);
+      await client.history.loadTimeline(channelId);
       const texts = () => timelineMessages(client.state, channelId).map((m) => m.text);
 
       const backupDir = join(root, "backup");
       await backupWorkspace({ dataDir, out: backupDir });
-      await owner.sendMessage(channelId, { text: "lost by the server" });
+      await owner.call(endpoints.sendMessage, {
+        params: { id: channelId },
+        body: { text: "lost by the server" },
+      });
       await expect.poll(texts).toContain("lost by the server");
       await disconnect();
       const heard = client.state.lastSeq;
@@ -153,9 +162,15 @@ describe("connection recovery", () => {
       await restoreWorkspace({ backupDir, dataDir });
       await start(port);
       // Past what this client heard, so its seq alone no longer gives it away.
-      await owner.sendMessage(channelId, { text: "said since" });
+      await owner.call(endpoints.sendMessage, {
+        params: { id: channelId },
+        body: { text: "said since" },
+      });
       while (server.store.currentSeq() <= heard)
-        await owner.sendMessage(channelId, { text: "and more" });
+        await owner.call(endpoints.sendMessage, {
+          params: { id: channelId },
+          body: { text: "and more" },
+        });
       reconnect();
       await expect.poll(() => client.state.status).toBe("online");
       await expect.poll(texts).toContain("said since");
@@ -168,19 +183,40 @@ describe("connection recovery", () => {
   });
 
   it("replays changes into already-loaded history without rolling back snapshot metadata", async () => {
-    const edited = (await owner.sendMessage(channelId, { text: "before edit" })).message;
-    const deleted = (await owner.sendMessage(channelId, { text: "before delete" })).message;
+    const edited = (
+      await owner.call(endpoints.sendMessage, {
+        params: { id: channelId },
+        body: { text: "before edit" },
+      })
+    ).message;
+    const deleted = (
+      await owner.call(endpoints.sendMessage, {
+        params: { id: channelId },
+        body: { text: "before delete" },
+      })
+    ).message;
     await expect.poll(() => timelineMessages(client.state, channelId).length).toBe(2);
-    await client.loadThread(edited.id, channelId);
+    await client.history.loadThread(edited.id, channelId);
     await disconnect();
-    await owner.editMessage(edited.id, "after edit", edited.text);
-    await owner.deleteMessage(deleted.id);
-    await owner.addReaction(edited.id, "yes");
+    await owner.call(endpoints.editMessage, {
+      params: { id: edited.id },
+      body: { text: "after edit", expectedText: edited.text },
+    });
+    await owner.call(endpoints.deleteMessage, { params: { id: deleted.id } });
+    await owner.call(endpoints.addReaction, { params: { id: edited.id, emoji: "yes" } });
     await owner.call(endpoints.pinMessage, { params: { id: edited.id } });
     const reply = (
-      await owner.sendMessage(channelId, { text: "offline reply", threadRootId: edited.id })
+      await owner.call(endpoints.sendMessage, {
+        params: { id: channelId },
+        body: { text: "offline reply", threadRootId: edited.id },
+      })
     ).message;
-    const missed = (await owner.sendMessage(channelId, { text: "offline message" })).message;
+    const missed = (
+      await owner.call(endpoints.sendMessage, {
+        params: { id: channelId },
+        body: { text: "offline message" },
+      })
+    ).message;
     await owner.updateChannel(channelId, { topic: "intermediate" });
     await owner.updateChannel(channelId, { topic: "latest" });
     reconnect();
@@ -205,7 +241,14 @@ describe("connection recovery", () => {
     await disconnect();
     const missed: string[] = [];
     for (let i = 0; i < 5; i++)
-      missed.push((await owner.sendMessage(channelId, { text: `missed ${i}` })).message.id);
+      missed.push(
+        (
+          await owner.call(endpoints.sendMessage, {
+            params: { id: channelId },
+            body: { text: `missed ${i}` },
+          })
+        ).message.id,
+      );
     const synced = net.hold(memberToken, (frame) => frame.type === "synced");
     // How many of the missed messages each telling carried.
     const told: number[] = [];
@@ -225,13 +268,21 @@ describe("connection recovery", () => {
 
   it("reloads history after replay expiry, keeping drafts and sending what was lost", async () => {
     client.setDraft(channelId, "Keep my draft");
-    vi.spyOn(client.api, "sendMessage").mockRejectedValueOnce(new Error("offline"));
+    spyOnEndpoint(client.api, endpoints.sendMessage).mockRejectedValueOnce(new Error("offline"));
     client.send(channelId, "Keep my pending message");
     await expect.poll(() => client.state.pending[0]?.failed).toBe(true);
     const nonce = client.state.pending[0]!.nonce;
     await disconnect();
-    await owner.sendMessage(channelId, { text: "pruned event" });
-    const newest = (await owner.sendMessage(channelId, { text: "after pruning" })).message;
+    await owner.call(endpoints.sendMessage, {
+      params: { id: channelId },
+      body: { text: "pruned event" },
+    });
+    const newest = (
+      await owner.call(endpoints.sendMessage, {
+        params: { id: channelId },
+        body: { text: "after pruning" },
+      })
+    ).message;
     server.store.pruneEvents(1);
     reconnect();
     await expect
@@ -249,8 +300,14 @@ describe("connection recovery", () => {
 
   it("says so when history reloaded after replay expiry fails, rather than loading forever", async () => {
     await disconnect();
-    await owner.sendMessage(channelId, { text: "pruned event" });
-    await owner.sendMessage(channelId, { text: "after pruning" });
+    await owner.call(endpoints.sendMessage, {
+      params: { id: channelId },
+      body: { text: "pruned event" },
+    });
+    await owner.call(endpoints.sendMessage, {
+      params: { id: channelId },
+      body: { text: "after pruning" },
+    });
     server.store.pruneEvents(1);
     const listMessages = vi
       .spyOn(client.api, "listMessages")
@@ -261,7 +318,7 @@ describe("connection recovery", () => {
       .toEqual({ loading: null, error: "initial" });
     expect(client.state.timelines[channelId]).toBeUndefined();
     listMessages.mockRestore();
-    await client.loadTimeline(channelId);
+    await client.history.loadTimeline(channelId);
     expect(client.state.timelineStatus[channelId]).toBeUndefined();
     expect(timelineMessages(client.state, channelId).at(-1)?.text).toBe("after pruning");
   });
@@ -282,9 +339,9 @@ describe("connection recovery", () => {
 
   it("retries a lost acknowledgement with the same nonce and only one persisted message", async () => {
     await disconnect();
-    const send = client.api.sendMessage.bind(client.api);
-    vi.spyOn(client.api, "sendMessage").mockImplementationOnce(async (...args) => {
-      await send(...args);
+    const send = pastSpies(client.api, endpoints.sendMessage);
+    spyOnEndpoint(client.api, endpoints.sendMessage).mockImplementationOnce(async (input) => {
+      await send(input);
       throw new Error("response lost");
     });
     client.send(channelId, "Only once");
@@ -304,8 +361,11 @@ describe("connection recovery", () => {
     const { channel } = await owner.createChannel({ type: "private", name: "private-room" });
     await owner.inviteMember(channel.id, memberId);
     await expect.poll(() => client.state.channels[channel.id]?.name).toBe("private-room");
-    await owner.sendMessage(channel.id, { text: "Private history" });
-    await client.loadTimeline(channel.id);
+    await owner.call(endpoints.sendMessage, {
+      params: { id: channel.id },
+      body: { text: "Private history" },
+    });
+    await client.history.loadTimeline(channel.id);
     expect(timelineMessages(client.state, channel.id)).toHaveLength(1);
     const elsewhere = new WorkspaceClient(owner.baseUrl, ownerToken);
     elsewhere.connect();
@@ -348,7 +408,9 @@ describe("outbox durability", () => {
   }
 
   it("sends work the author committed to before a restart, exactly once", async () => {
-    vi.spyOn(client.api, "sendMessage").mockRejectedValueOnce(new Error("network is down"));
+    spyOnEndpoint(client.api, endpoints.sendMessage).mockRejectedValueOnce(
+      new Error("network is down"),
+    );
     client.send(channelId, "survives a restart");
     await expect.poll(() => client.state.pending[0]?.failed).toBe(true);
     const nonce = client.state.pending[0]!.nonce;
@@ -364,10 +426,15 @@ describe("outbox durability", () => {
     // With the socket down the client cannot learn from the broadcast either,
     // so the restart is its only route back to the truth.
     await disconnect();
-    vi.spyOn(client.api, "sendMessage").mockImplementationOnce(async (channel, body) => {
-      await new Api(client.baseUrl, memberToken).sendMessage(channel, body);
-      throw new Error("the acknowledgement was lost");
-    });
+    spyOnEndpoint(client.api, endpoints.sendMessage).mockImplementationOnce(
+      async ({ params: { id: channel }, body }) => {
+        await new Api(client.baseUrl, memberToken).call(endpoints.sendMessage, {
+          params: { id: channel },
+          body,
+        });
+        throw new Error("the acknowledgement was lost");
+      },
+    );
     client.send(channelId, "acknowledged but unheard");
     await expect.poll(() => client.state.pending[0]?.failed).toBe(true);
 
@@ -400,7 +467,9 @@ describe("outbox durability", () => {
 
   it("keeps every send it took, and refuses the one past the limit before taking it", async () => {
     await disconnect();
-    vi.spyOn(client.api, "sendMessage").mockRejectedValue(new Error("network is down"));
+    spyOnEndpoint(client.api, endpoints.sendMessage).mockRejectedValue(
+      new Error("network is down"),
+    );
     for (let i = 1; i <= OUTBOX_LIMIT; i++)
       expect(client.send(channelId, `queued ${i}`).kind).toBe("queued");
     await expect.poll(() => client.state.pending.every((p) => p.failed)).toBe(true);
@@ -434,14 +503,14 @@ describe("outbox durability", () => {
       createdAt: now - age,
       attachments: [],
     });
-    const send = vi.spyOn(client.api, "sendMessage");
+    const send = spyOnEndpoint(client.api, endpoints.sendMessage);
     client[LOCAL_WORK].restoreOutbox([
       entry("stale-1", "written long ago", SEND_RETRY_WINDOW_MS + 60_000),
       entry("fresh-1", "written just inside the window", SEND_RETRY_WINDOW_MS - 60_000),
     ]);
     // The one inside the window goes on its own, as any restored send does.
     await expect.poll(() => client.state.pending.map((p) => p.nonce)).toEqual(["stale-1"]);
-    expect(send.mock.calls.map(([, body]) => body.nonce)).toEqual(["fresh-1"]);
+    expect(send.mock.calls.map(([{ body }]) => body.nonce)).toEqual(["fresh-1"]);
     // The other waits, and says why.
     const stale = client.state.pending[0]!;
     expect(stale).toMatchObject({ failed: true, refused: false });
@@ -505,7 +574,7 @@ describe("reconnecting more than once", () => {
     for (let round = 0; round < 4; round++) {
       await disconnect();
       const text = `round ${round}`;
-      await owner.sendMessage(channelId, { text });
+      await owner.call(endpoints.sendMessage, { params: { id: channelId }, body: { text } });
       sent.push(text);
       reconnect();
       await expect.poll(() => client.state.status).toBe("online");
@@ -585,10 +654,24 @@ describe("sequence numbers with gaps in them", () => {
     // and nothing may assume it is.
     const secret = (await owner.createChannel({ type: "private", name: "secret" })).channel;
     await disconnect();
-    await owner.sendMessage(secret.id, { text: "not for you" });
-    await owner.sendMessage(secret.id, { text: "nor this" });
-    const visible = (await owner.sendMessage(channelId, { text: "after the gap" })).message;
-    await owner.sendMessage(secret.id, { text: "nor this either" });
+    await owner.call(endpoints.sendMessage, {
+      params: { id: secret.id },
+      body: { text: "not for you" },
+    });
+    await owner.call(endpoints.sendMessage, {
+      params: { id: secret.id },
+      body: { text: "nor this" },
+    });
+    const visible = (
+      await owner.call(endpoints.sendMessage, {
+        params: { id: channelId },
+        body: { text: "after the gap" },
+      })
+    ).message;
+    await owner.call(endpoints.sendMessage, {
+      params: { id: secret.id },
+      body: { text: "nor this either" },
+    });
 
     reconnect();
     await expect
@@ -613,7 +696,10 @@ describe("sequence numbers with gaps in them", () => {
 
 describe("a server that has gone backwards", () => {
   it("starts again rather than waiting for sequence numbers that will not come", async () => {
-    await owner.sendMessage(channelId, { text: "before the rollback" });
+    await owner.call(endpoints.sendMessage, {
+      params: { id: channelId },
+      body: { text: "before the rollback" },
+    });
     await expect.poll(() => timelineMessages(client.state, channelId).length).toBe(1);
     await disconnect();
 
@@ -622,7 +708,12 @@ describe("a server that has gone backwards", () => {
     client.store.setState({
       lastSeq: server.store.currentSeq() + 5000,
     });
-    const after = (await owner.sendMessage(channelId, { text: "after the rollback" })).message;
+    const after = (
+      await owner.call(endpoints.sendMessage, {
+        params: { id: channelId },
+        body: { text: "after the rollback" },
+      })
+    ).message;
 
     reconnect();
     await expect.poll(() => client.state.status).toBe("online");

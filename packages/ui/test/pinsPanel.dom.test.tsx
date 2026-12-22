@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
 import { endpoints } from "@ownbase/protocol";
 import type { Channel, Message, User } from "@ownbase/protocol";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { PinsPanel } from "../src/components/MessageListPanel.js";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import type { Platform } from "../src/platform.js";
@@ -79,12 +79,12 @@ function renderPins(listPins: (cursor?: string) => Promise<Page>, self: User = s
     storage: { get: async () => null, set: async () => {} },
     notify: () => {},
   };
-  const spy = vi
-    .spyOn(client.api, "listPins")
-    .mockImplementation(async (_channel, _signal, cursor) => {
+  const spy = spyOnEndpoint(client.api, endpoints.listPins).mockImplementation(
+    async ({ query: { cursor } }) => {
       const page = await listPins(cursor);
       return { ...page, total: page.messages.length };
-    });
+    },
+  );
   render(
     <ToastProvider>
       <PlatformContext.Provider value={platform}>

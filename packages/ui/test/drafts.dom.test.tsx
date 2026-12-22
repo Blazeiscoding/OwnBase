@@ -267,9 +267,9 @@ describe("opening a draft from the Drafts panel", () => {
       ...held({ timelines: { [general.id]: { items: [root, release] } } }),
     });
     writeRoute(client.baseUrl, { channelId: general.id, threadRootId: null }, "replace");
-    vi.spyOn(client, "loadTimeline").mockResolvedValue();
-    vi.spyOn(client, "loadThread").mockResolvedValue();
-    const jump = vi.spyOn(client, "jumpToMessage").mockResolvedValue(null);
+    vi.spyOn(client.history, "loadTimeline").mockResolvedValue();
+    vi.spyOn(client.history, "loadThread").mockResolvedValue();
+    const jump = vi.spyOn(client.history, "jumpToMessage").mockResolvedValue(null);
     spyOnEndpoint(client.api, endpoints.listScheduled).mockResolvedValue({ scheduled: [queued] });
     render(
       tree(
@@ -309,7 +309,7 @@ describe("opening a draft from the Drafts panel", () => {
     const { client, user, jump } = screenWith();
     jump.mockResolvedValue(new ApiError(0, "network_error"));
     const panel = await openDrafts(user);
-    const load = vi.mocked(client.loadTimeline);
+    const load = vi.mocked(client.history.loadTimeline);
     const before = load.mock.calls.length;
     await user.click(within(panel).getByRole("button", { name: /^Thread in/ }));
     await screen.findByRole("complementary", { name: "Thread" });

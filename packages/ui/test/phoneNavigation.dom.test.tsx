@@ -11,6 +11,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, Message, User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import { WorkspaceScreen } from "../src/screens/WorkspaceScreen.js";
@@ -20,6 +21,7 @@ import { writeRoute } from "../src/lib/route.js";
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems, labelInName } from "./accessibility.js";
 import { AppNotices } from "./workspaceParts.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * On a phone (UX-70, UX-71): a bar along the bottom with Home, DMs, Activity
@@ -88,8 +90,11 @@ function workspace(options: { phone?: boolean; self?: User; kind?: Platform["kin
     status: "online",
   });
   writeRoute(client.baseUrl, { channelId: general.id, threadRootId: null }, "replace");
-  vi.spyOn(client, "loadTimeline").mockResolvedValue();
-  vi.spyOn(client.api, "activity").mockResolvedValue({ messages: [], nextCursor: null });
+  vi.spyOn(client.history, "loadTimeline").mockResolvedValue();
+  spyOnEndpoint(client.api, endpoints.activity).mockResolvedValue({
+    messages: [],
+    nextCursor: null,
+  });
   const platform: Platform = {
     kind: options.kind ?? "web",
     storage: { get: async () => null, set: async () => {} },
@@ -358,7 +363,9 @@ describe("the Direct messages panel", () => {
   ) {
     const client = new WorkspaceClient("http://127.0.0.1:9", "synthetic-test-token");
     clients.push(client);
-    const read = vi.spyOn(client.api, "latestDirectMessages").mockImplementation(latest);
+    const read = spyOnEndpoint(client.api, endpoints.latestDirectMessages).mockImplementation(
+      latest,
+    );
     client.store.setState({
       self: owner,
       users: { [owner.id]: owner, [bobby.id]: bobby },
