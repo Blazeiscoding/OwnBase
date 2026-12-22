@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { join } from "node:path";
 import WebSocket from "ws";
-import { PROTOCOL_VERSION, type ReadySnapshot, type ServerToClient } from "@ownbase/protocol";
+import type { ReadySnapshot, ServerToClient } from "@ownbase/protocol";
 import { openDb, openDbAtVersion } from "../src/db.js";
 import { Store } from "../src/store.js";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
-import { closeSockets, removeDir, tempDir } from "./harness.js";
+import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * A starred conversation (UX-20): one member's own choice, kept with their
@@ -19,53 +20,18 @@ afterEach(async () => {
 });
 
 async function start() {
-  const server = await createWorkspaceServer({
-    dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-  });
+  const { server, base } = await startServer({ dataDir: ":memory:", rateLimits: {} });
   servers.push(server);
-  const base = `http://127.0.0.1:${server.port}`;
-  const call = async (path: string, token: string, body?: unknown, method = "POST") => {
-    const response = await fetch(base + path, {
-      method,
-      headers: {
-        authorization: `Bearer ${token}`,
-        ...(body === undefined ? {} : { "content-type": "application/json" }),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    return { status: response.status, body: (await response.json()) as any };
-  };
-  const register = async (handle: string) => {
-    const response = await fetch(`${base}/api/auth/register`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ handle, displayName: handle, password: "password123" }),
-    });
-    const created = (await response.json()) as any;
-    return { token: created.token as string, id: created.user.id as string };
-  };
+  const call = (path: string, token: string, body?: unknown, method = "POST") =>
+    harness.request(base, path, { body, method, token });
+  const register = (handle: string) => harness.register(base, handle);
   const star = (channelId: string, token: string, body: unknown) =>
     call(`/api/channels/${channelId}/prefs`, token, body, "PATCH");
   return { server, base, call, register, star };
 }
 
 /** A socket signed in as the token's account, with every frame it hears. */
-async function listen(base: string, token: string) {
-  const ws = new WebSocket(base.replace("http", "ws") + "/ws");
-  sockets.push(ws);
-  const frames: ServerToClient[] = [];
-  ws.on("message", (data) => frames.push(JSON.parse(String(data)) as ServerToClient));
-  ws.on("open", () =>
-    ws.send(
-      JSON.stringify({ type: "hello", token, lastSeq: null, protocolVersion: PROTOCOL_VERSION }),
-    ),
-  );
-  await expect.poll(() => frames.some((f) => f.type === "ready")).toBe(true);
-  return frames;
-}
+const listen = (base: string, token: string) => harness.connect(base, token, sockets);
 
 const ready = (frames: ServerToClient[]) =>
   frames.find((f): f is ReadySnapshot => f.type === "ready")!;
