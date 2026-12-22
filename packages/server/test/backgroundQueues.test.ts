@@ -147,10 +147,13 @@ describe("background queues (REV-01)", () => {
         "--input-type=module",
         "-e",
         `import { createWorkspaceServer } from ${JSON.stringify(serverModule)};
+         // The five-second delivery timer ticks at once, so this need not wait for it.
+         const every = globalThis.setInterval;
+         globalThis.setInterval = (work, ms, ...rest) => every(work, ms === 5_000 ? 20 : ms, ...rest);
          const server = await createWorkspaceServer({ dataDir: ":memory:", host: "127.0.0.1", port: 0, mdns: false });
-         server.store.deliveries.due = () => { throw new Error("disk read"); };
-         // Two ticks of the five-second delivery timer.
-         await new Promise((resolve) => setTimeout(resolve, 11_000));
+         let reads = 0;
+         server.store.deliveries.due = () => { reads++; throw new Error("disk read"); };
+         while (reads < 3) await new Promise((resolve) => setTimeout(resolve, 20));
          const health = await fetch("http://127.0.0.1:" + server.port + "/api/health");
          await server.stop();
          console.log("survived " + health.status);`,
