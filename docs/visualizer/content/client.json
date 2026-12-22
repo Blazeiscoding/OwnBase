@@ -823,6 +823,7 @@
       "summary": "The join screen's sign-in card: password, registration, guest, single sign-on and two-step sign-in.",
       "details": [
         "AuthCard handles signing in, registration, invites and initial-owner claiming through the typed API. A new account that comes back as owner founded the workspace, and onConnected says so (Connected.founded), so the workspace opens on inviting people (UX-42).",
+        "The card is in one step at a time, a reducer's single value: credentials, forgot, reset, secondStep, mustReplace or recoveryNote, each drawn by a component of its own. A step left behind cannot linger under the next, and a step's own fields (the code, the new password) start empty each time it opens. The credentials form's fields are one object kept while other steps show, so back from a reset the username, the emptied password, Sign in and the note that the password is set change in one update.",
         "Every answer carries an attempt number, so a late answer after Back, another submit or unmount does nothing, as the screen's probes do (Q06).",
         "Where the server advertises guest_allowed, Join as guest comes first and asks only for a display name, beside Sign in and Create account. An answer to an abandoned or superseded attempt is ignored, and a refusal leaves the form ready to retry.",
         "Its errors say whether the server was reached (UX-05): no answer is Could not reach the server, a wait that ran out says the server took too long, and an answer it has no words for repeats the server's own message, or says the server had a problem (5xx) or turned it down, with the code.",
@@ -2041,6 +2042,57 @@
       "concepts": ["readable mentions", "native undo", "caret ownership", "shared input behavior"]
     },
     {
+      "path": "packages/ui/src/lib/useDraftSync.ts",
+      "plain": "Keeps what you type in the message box saved as a draft, so it is still there after switching conversations, closing the window or using another window.",
+      "summary": "Owns the composer's words and their saved draft: restore on switch, take late or other-window drafts, debounced save and save on leave.",
+      "details": [
+        "Typing updates the box at once and is saved to the client after a 250 ms debounce. A box nobody has typed in takes a draft that loads late from disk or changes in another window, but never over typing not saved yet.",
+        "N03: a layout cleanup that runs only when the conversation changes, and capture-phase pagehide, visibilitychange and the desktop's prepare-close hook, hand over the last visible words before the page's own write, so a final keystroke inside the debounce is not lost.",
+        "The box starts again from the saved draft whenever the conversation or the scheduling scope (account and workspace) changes. edit marks words as typed; clear empties the box and the draft after a send is taken."
+      ],
+      "concepts": ["draft ownership", "capture before persist", "N03"]
+    },
+    {
+      "path": "packages/ui/src/lib/useFileDrop.ts",
+      "plain": "Lets you drop files anywhere on a conversation or thread to attach them, and shows where they will land.",
+      "summary": "Turns drags over the composer's conversation or thread into a drop area and a file list.",
+      "details": [
+        "Listens on the nearest main or aside around the composer, counting nested enter and leave events so only the outermost leave ends the drag; only drags carrying files count.",
+        "The callback is read when the drop happens, so the composer's current archived state and limits decide what is attached."
+      ],
+      "concepts": ["drag and drop", "attachments"]
+    },
+    {
+      "path": "packages/ui/src/lib/useScheduledSend.ts",
+      "plain": "Schedules a message to send later, and checks again on a request whose answer was lost before the box takes anything new.",
+      "summary": "Owns Send later's state and the recovery of an unsure scheduled send for one composer.",
+      "details": [
+        "The picker's open state, the busy flag, the note and the error are one status that a new conversation or account resets in one step; an answer for the conversation left is dropped when it comes, and its upload is aborted.",
+        "Before the box takes anything it reads the request kept on the device from ScheduledSends. While that is loading, or a request is unsure, blocksSend holds sends and attachments; a kept request's words come back into an empty draft. Check, Keep as draft and retry act on it.",
+        "Scheduling saves the draft, then the exact request (with nonce, file ids and time) before posting, so a retry reuses its identity. Once taken, onScheduled lets the composer clear what went with it."
+      ],
+      "concepts": ["scheduling recovery", "message composing"]
+    },
+    {
+      "path": "packages/ui/src/lib/patched.ts",
+      "plain": "A small helper that changes part of a component's state without redrawing it when nothing actually changed.",
+      "summary": "Applies a partial change to a state object, keeping the same object when every value is already so.",
+      "details": [
+        "Composer's staging state and Send later's status are single objects. A redraw that changes nothing is not harmless there: a lazily loaded part such as the voice button swaps from its loading wrapper to the loaded component on the next redraw and loses what it held, so an update that changes nothing keeps the same object, as separate useStates would."
+      ],
+      "concepts": ["state updates", "re-render"]
+    },
+    {
+      "path": "packages/ui/src/components/CommandCheck.tsx",
+      "plain": "Asks you to confirm what a command such as /remind will do before it does it.",
+      "summary": "The composer's confirmation for a command that asks before it acts, loaded with the app's own commands.",
+      "details": [
+        "Shows what the command said with Schedule and Keep editing; the composer hides it once the words it was asked with change.",
+        "It arrives in the same fetch as lib/appCommands.ts, which the workspace starts as it opens, and a command can only ask after that has arrived, so the composer draws it directly."
+      ],
+      "concepts": ["slash commands", "lazy loading"]
+    },
+    {
       "path": "packages/ui/src/lib/threadPosition.ts",
       "plain": "Remembers where you were reading in up to 100 recent threads until the app closes.",
       "summary": "Keeps reading anchors for recently visited threads during this app session.",
@@ -2177,8 +2229,8 @@
       "plain": "The box where you type a message, add files, mention people, format text, answer a message in place and schedule it to send later.",
       "summary": "Owns visible message text, attachments, mentions, formatting and scheduling intent.",
       "details": [
-        "Channel and thread composers use different draft keys. Typing updates local React text immediately and hands it to the client after a 250 ms debounce; an untouched composer can receive a restored or other-window draft without overwriting newer typing.",
-        "N03 uses layout cleanup plus capture-phase pagehide/visibility/native-close hooks to hand over the actual last visible text before persistence runs. This closes the gap where a final debounced keystroke could disappear on normal navigation or close.",
+        "Channel and thread composers use different draft keys; useDraftSync keeps the words and their saved draft. The files attached, their note, a refused send's reason and the preview are one reducer state that a new conversation replaces in one step, keeping the files left behind for coming back.",
+        "Files dropped anywhere on the conversation or thread come through useFileDrop; Send later and the recovery of a request whose answer was lost come through useScheduledSend; formatting keys through FormattingToolbar's useFormatting, shared with the message editor.",
         "Send validates content and limits, then queues through WorkspaceClient. The words remain owned until localWork acknowledges the send or recovery record, and refusal keeps an actionable notice rather than silently dropping the message.",
         "The composer supports Unicode-aware mention suggestions, slash-command hints, emoji, formatting preview, drag/paste attachments, progress and reply broadcast choice. IME and code-block Enter rules prevent premature actions; pending caret moves are tied to the text they were computed for.",
         "The field shows mentions as names (choosing @here shows @here) through useMentionField, while text, drafts and sends keep <!here> and <@USER_ID>. A mention already completed is not offered again; the character limit counts the stored text the server receives.",
@@ -2654,7 +2706,8 @@
         "formatText wraps or inserts syntax and returns the corresponding selection so composer/editor behavior stays consistent.",
         "formatList makes each line the selection touches a bulleted or numbered item (numbered from 1), changes items of the other kind, or takes the markers off when every line already has that kind's; a caret keeps its place in its line's words. listShortcut reads Ctrl/Cmd+Shift+8 and +7 from the key's code, as Shift changes the key, and the toolbar has a button for each.",
         "The toolbar supplies supported formatting and preview affordances; TEXT_FORMATS and LIST_FORMATS hold each format's marker and key once, for the buttons' hints, formattingShortcut and listShortcut, and the shortcut sheet, and MESSAGE_LIMIT keeps validation aligned.",
-        "Its emoji button opens the same EmojiPicker the reactions use, loaded on first use, with a loading line meanwhile and a message if it cannot load. Escape, its own button or a press anywhere outside it closes it, and a press outside leaves focus where it landed."
+        "Its emoji button opens the same EmojiPicker the reactions use, loaded on first use, with a loading line meanwhile and a message if it cannot load. Escape, its own button or a press anywhere outside it closes it, and a press outside leaves focus where it landed.",
+        "useFormatting gives the composer and the message editor the same toolbar handlers and Ctrl/Cmd formatting keys; each passes how its box takes the result (the composer refuses while a send is held or scheduling, the editor while saving)."
       ],
       "concepts": ["formatting", "shared input behavior", "message limit"]
     },
