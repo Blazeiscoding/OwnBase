@@ -54,7 +54,9 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("a link to claim a workspace", () => {
   it("opens on creating the account, with the claim code filled in and sent", async () => {
-    const register = vi.spyOn(Api.prototype, "register").mockRejectedValue(new Error("stop here"));
+    const register = spyOnEndpoint(Api.prototype, endpoints.register).mockRejectedValue(
+      new Error("stop here"),
+    );
     joinScreen(unclaimed, "claim-0123456789abcdef");
     await screen.findByRole("heading", { name: "Acme" });
     const code = screen.getByLabelText("Workspace claim code");
@@ -69,7 +71,7 @@ describe("a link to claim a workspace", () => {
     await user.type(screen.getByLabelText("Password"), "password123");
     await user.click(screen.getByRole("button", { name: /^(Join workspace|Create workspace)$/ }));
     await waitFor(() => expect(register).toHaveBeenCalled());
-    expect(register.mock.calls[0]![0]).toMatchObject({
+    expect(register.mock.calls[0]![0].body).toMatchObject({
       handle: "ada",
       claimCode: "claim-0123456789abcdef",
     });
@@ -77,10 +79,12 @@ describe("a link to claim a workspace", () => {
 
   it("names the workspace as its first account makes it, before the first invite", async () => {
     const order: string[] = [];
-    const register = vi.spyOn(Api.prototype, "register").mockImplementation(async () => {
-      order.push("register");
-      return { token: "made-now", user: { handle: "riley", role: "owner" } } as never;
-    });
+    const register = spyOnEndpoint(Api.prototype, endpoints.register).mockImplementation(
+      async () => {
+        order.push("register");
+        return { token: "made-now", user: { handle: "riley", role: "owner" } } as never;
+      },
+    );
     const rename = spyOnEndpoint(Api.prototype, endpoints.renameWorkspace).mockImplementation(
       async ({ body: { name } }) => {
         order.push("rename");
@@ -106,12 +110,12 @@ describe("a link to claim a workspace", () => {
     await waitFor(() => expect(onConnected).toHaveBeenCalled());
     expect(order).toEqual(["register", "rename"]);
     expect(rename).toHaveBeenCalledWith({ body: { name: "Riley Studio" } });
-    expect(register.mock.calls[0]![0]).not.toHaveProperty("workspaceName");
+    expect(register.mock.calls[0]![0].body).not.toHaveProperty("workspaceName");
     expect(onConnected.mock.calls[0]![0]).toMatchObject({ workspaceName: "Riley Studio" });
   });
 
   it("says where the claim code is, without a link", async () => {
-    vi.spyOn(Api.prototype, "register").mockRejectedValue(
+    spyOnEndpoint(Api.prototype, endpoints.register).mockRejectedValue(
       new ApiError(403, "claim_required", "claim_required"),
     );
     joinScreen(unclaimed);

@@ -297,7 +297,7 @@ function createPreferences(platform: Platform) {
       // Joins with the answer even if keeping it failed.
       const devices = devicesOf({ ...saved, ...choice });
       const microphone = microphoneOf(devices);
-      await client.joinHuddle(channelId, {
+      await client.calls.joinHuddle(channelId, {
         muted: joinMuted,
         ...(talk.mode === "push" ? { pushToTalk: { releaseMs: talk.releaseMs } } : {}),
         ...(Object.keys(microphone).length > 0 ? { microphone } : {}),

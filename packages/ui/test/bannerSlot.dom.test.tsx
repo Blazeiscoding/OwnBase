@@ -81,7 +81,7 @@ function workspace(
     "replace",
   );
   vi.spyOn(client.history, "loadTimeline").mockResolvedValue();
-  vi.spyOn(client.api, "channelMembers").mockResolvedValue({ memberIds: [owner.id] });
+  spyOnEndpoint(client.api, endpoints.channelMembers).mockResolvedValue({ memberIds: [owner.id] });
   spyOnEndpoint(client.api, endpoints.listPins).mockResolvedValue({
     messages: [],
     nextCursor: null,

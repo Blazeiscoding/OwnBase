@@ -78,6 +78,7 @@ const platformWith = (store = storage()): Platform => ({
 
 const clients: WorkspaceClient[] = [];
 let objectUrls = 0;
+let fetchIcon: ReturnType<typeof spyOnEndpoint<typeof endpoints.workspaceIcon>>;
 Element.prototype.scrollIntoView ??= () => {};
 beforeEach(() => {
   // jsdom makes no object URLs; each fetched icon gets a name of its own.
@@ -86,7 +87,7 @@ beforeEach(() => {
     value: vi.fn(() => `blob:icon-${++objectUrls}`),
   });
   Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
-  vi.spyOn(Api.prototype, "workspaceIcon").mockImplementation(
+  fetchIcon = spyOnEndpoint(Api.prototype, endpoints.workspaceIcon).mockImplementation(
     async () => new Blob(["picture"], { type: "image/webp" }),
   );
 });
@@ -123,10 +124,10 @@ function client(
 /** Workspace settings on their own, for the owner, over stubbed calls. */
 function settings(state: Parameters<typeof client>[1] = {}) {
   const workspace = client(person("U_SAM", "Sam Rivera", "owner"), state);
-  const upload = spyOnEndpoint(workspace.api, endpoints.setWorkspaceIcon).mockImplementation(
+  const upload = spyOnEndpoint(Api.prototype, endpoints.setWorkspaceIcon).mockImplementation(
     async () => ({ iconVersion: "v-uploaded" }),
   );
-  const remove = spyOnEndpoint(workspace.api, endpoints.removeWorkspaceIcon).mockImplementation(
+  const remove = spyOnEndpoint(Api.prototype, endpoints.removeWorkspaceIcon).mockImplementation(
     async () => ({ iconVersion: null }),
   );
   render(
@@ -210,7 +211,7 @@ describe("the icon in Workspace settings", () => {
         expect.stringMatching(/^blob:icon-/),
       ),
     );
-    expect(Api.prototype.workspaceIcon).toHaveBeenCalledWith("v-uploaded");
+    expect(fetchIcon).toHaveBeenCalledWith({ query: { v: "v-uploaded" } });
     expect(within(dialog).getByRole("button", { name: "Remove" })).toBeVisible();
     expect(await accessibilityProblems(dialog)).toEqual([]);
   });

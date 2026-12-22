@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { endpoints } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, WorkspaceClient } from "../src/index.js";
 import { selfTimedOutIn, slowmodeUntil } from "../src/moderation.js";
@@ -27,8 +28,12 @@ beforeEach(async () => {
   });
   const base = `http://127.0.0.1:${server.port}`;
   const api = new Api(base);
-  const a = await api.register({ handle: "maya", displayName: "Maya", password: "password123" });
-  const b = await api.register({ handle: "sam", displayName: "Sam", password: "password123" });
+  const a = await api.call(endpoints.register, {
+    body: { handle: "maya", displayName: "Maya", password: "password123" },
+  });
+  const b = await api.call(endpoints.register, {
+    body: { handle: "sam", displayName: "Sam", password: "password123" },
+  });
   ownerId = a.user.id;
   memberId = b.user.id;
   owner = new WorkspaceClient(base, a.token);

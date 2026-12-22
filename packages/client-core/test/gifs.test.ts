@@ -229,10 +229,14 @@ beforeAll(async () => {
   });
   base = `http://127.0.0.1:${server.port}`;
   ownerToken = (
-    await new Api(base).register({ handle: "owner", displayName: "Owner", password: "password123" })
+    await new Api(base).call(endpoints.register, {
+      body: { handle: "owner", displayName: "Owner", password: "password123" },
+    })
   ).token;
   peerToken = (
-    await new Api(base).register({ handle: "peer", displayName: "Peer", password: "password123" })
+    await new Api(base).call(endpoints.register, {
+      body: { handle: "peer", displayName: "Peer", password: "password123" },
+    })
   ).token;
 });
 

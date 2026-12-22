@@ -23,8 +23,12 @@ beforeEach(async () => {
   });
   const base = `http://127.0.0.1:${server.port}`;
   const api = new Api(base);
-  const a = await api.register({ handle: "owner", displayName: "Owner", password: "password123" });
-  const b = await api.register({ handle: "maya", displayName: "Maya", password: "password123" });
+  const a = await api.call(endpoints.register, {
+    body: { handle: "owner", displayName: "Owner", password: "password123" },
+  });
+  const b = await api.call(endpoints.register, {
+    body: { handle: "maya", displayName: "Maya", password: "password123" },
+  });
   owner = new Api(base, a.token);
   mine = new Api(base, b.token);
   // One account on two devices.
@@ -43,8 +47,10 @@ afterEach(async () => {
 });
 
 async function myMessage(text: string) {
-  const { channel } = await owner.createChannel({ type: "public", name: "design" });
-  await mine.joinChannel(channel.id);
+  const { channel } = await owner.call(endpoints.createChannel, {
+    body: { type: "public", name: "design" },
+  });
+  await mine.call(endpoints.joinChannel, { params: { id: channel.id } });
   const { message } = await mine.call(endpoints.sendMessage, {
     params: { id: channel.id },
     body: { text },

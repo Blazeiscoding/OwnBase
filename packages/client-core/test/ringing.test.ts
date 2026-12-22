@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
-import { PROTOCOL_VERSION } from "@ownbase/protocol";
+import { endpoints, PROTOCOL_VERSION } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, WorkspaceClient, type HuddleState, type WorkspaceState } from "../src/index.js";
 
@@ -75,7 +75,9 @@ async function socket(token: string, url = base) {
 }
 
 async function directMessage() {
-  const made = await new Api(base, alice.token).createChannel({ type: "dm", memberIds: [bob.id] });
+  const made = await new Api(base, alice.token).call(endpoints.createChannel, {
+    body: { type: "dm", memberIds: [bob.id] },
+  });
   return made.channel.id;
 }
 
@@ -89,7 +91,9 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${server.port}`;
   const api = new Api(base);
   const register = async (handle: string) => {
-    const made = await api.register({ handle, displayName: handle, password: "password123" });
+    const made = await api.call(endpoints.register, {
+      body: { handle, displayName: handle, password: "password123" },
+    });
     return { token: made.token, id: made.user.id };
   };
   alice = await register("alice");
@@ -136,7 +140,7 @@ describe("rings on the client", () => {
     });
     try {
       // Nothing ringing: nothing to say.
-      laptop.declineRing(channelId);
+      laptop.calls.declineRing(channelId);
       // One ringing someone else is not this account's to decline.
       laptop.store.setState({
         rings: {
@@ -151,7 +155,7 @@ describe("rings on the client", () => {
           },
         },
       });
-      laptop.declineRing(channelId);
+      laptop.calls.declineRing(channelId);
       expect(sent.filter((message) => message.type === "huddle.decline")).toEqual([]);
     } finally {
       spy.mockRestore();
@@ -169,7 +173,7 @@ describe("rings on the client", () => {
     const callee = await online(bob.token);
     await until(callee, (s) => !!s.rings?.[channelId], "the ring");
 
-    callee.declineRing(channelId);
+    callee.calls.declineRing(channelId);
     const said = await until(inCall, (s) => s.ringNotice !== null, "the notice");
     expect(said.ringNotice).toMatchObject({ channelId, message: "bob declined" });
     await until(elsewhere, (s) => !s.rings?.[channelId], "the other device to hear it end");
@@ -187,18 +191,24 @@ describe("rings on the client", () => {
     onTestFinished(() => other.stop());
     const url = `http://127.0.0.1:${other.port}`;
     const api = new Api(url);
-    const carol = await api.register({
-      handle: "carol",
-      displayName: "Carol",
-      password: "password123",
+    const carol = await api.call(endpoints.register, {
+      body: {
+        handle: "carol",
+        displayName: "Carol",
+        password: "password123",
+      },
     });
-    const dave = await api.register({
-      handle: "dave",
-      displayName: "Dave",
-      password: "password123",
+    const dave = await api.call(endpoints.register, {
+      body: {
+        handle: "dave",
+        displayName: "Dave",
+        password: "password123",
+      },
     });
     const quiet = (
-      await new Api(url, carol.token).createChannel({ type: "dm", memberIds: [dave.user.id] })
+      await new Api(url, carol.token).call(endpoints.createChannel, {
+        body: { type: "dm", memberIds: [dave.user.id] },
+      })
     ).channel.id;
     const carols = await online(carol.token, url);
     carols.store.setState({ huddle: { channelId: quiet } as HuddleState });
@@ -214,13 +224,13 @@ describe("rings on the client", () => {
   it("forget how a ring went once this device joins a huddle", async () => {
     const quiet = new WorkspaceClient(base, alice.token);
     onTestFinished(() => quiet.destroy());
-    const { user } = await quiet.api.me();
+    const { user } = await quiet.api.call(endpoints.me);
     quiet.store.setState({
       self: user,
       ringNotice: { channelId: "C_ELSEWHERE", message: "No answer", at: 1 },
     });
     // Node has no microphone, so the join goes no further; the notice is gone already.
-    const joining = quiet.joinHuddle("C_ANOTHER").catch(() => {});
+    const joining = quiet.calls.joinHuddle("C_ANOTHER").catch(() => {});
     expect(quiet.state.ringNotice).toBeNull();
     await joining;
   });
@@ -238,7 +248,9 @@ describe("asking someone into a channel's call (K18)", () => {
     const url = `http://127.0.0.1:${other.port}`;
     const api = new Api(url);
     const made = async (handle: string) =>
-      api.register({ handle, displayName: handle, password: "password123" });
+      api.call(endpoints.register, {
+        body: { handle, displayName: handle, password: "password123" },
+      });
     const [maya, sam, priya] = [await made("maya"), await made("sam"), await made("priya")];
     const general = other.store.channels.byName("general")!.id;
     const mayas = await online(maya.token, url);
@@ -261,7 +273,7 @@ describe("asking someone into a channel's call (K18)", () => {
       ringing: [sam.user.id],
       askedBy: { [sam.user.id]: maya.user.id },
     });
-    sams.declineRing(general);
+    sams.calls.declineRing(general);
     const said = await until(mayas, (s) => s.ringNotice !== null, "the notice");
     expect(said.ringNotice).toMatchObject({ channelId: general, message: "sam can't join now" });
     await until(priyas, (s) => !s.rings[general], "the ring to end for priya");

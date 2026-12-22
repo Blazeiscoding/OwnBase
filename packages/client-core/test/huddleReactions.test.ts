@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { endpoints } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, WorkspaceClient } from "../src/index.js";
 import { HuddleSession, REACTION_SHOWN_MS } from "../src/huddle.js";
@@ -45,10 +46,12 @@ afterEach(async () => {
 });
 
 async function person(handle: string) {
-  const account = await new Api(base).register({
-    handle,
-    displayName: handle,
-    password: "password123",
+  const account = await new Api(base).call(endpoints.register, {
+    body: {
+      handle,
+      displayName: handle,
+      password: "password123",
+    },
   });
   const client = new WorkspaceClient(base, account.token);
   clients.push(client);
@@ -62,19 +65,19 @@ describe("reactions and raised hands in a huddle", () => {
   it("shows a hand raised before someone joined, and a reaction to everyone in the call", async () => {
     const maya = await person("maya");
     const priya = await person("priya");
-    await maya.client.joinHuddle(channelId);
-    await priya.client.joinHuddle(channelId);
+    await maya.client.calls.joinHuddle(channelId);
+    await priya.client.calls.joinHuddle(channelId);
 
-    priya.client.toggleHand();
+    priya.client.calls.toggleHand();
     await expect.poll(() => maya.client.state.huddle?.hands).toEqual([priya.id]);
     await expect.poll(() => priya.client.state.huddle?.hands).toEqual([priya.id]);
 
     // Alex joins later, and sees it from the moment the call shows.
     const alex = await person("alex");
-    await alex.client.joinHuddle(channelId);
+    await alex.client.calls.joinHuddle(channelId);
     expect(alex.client.state.huddle?.hands).toEqual([priya.id]);
 
-    maya.client.reactInHuddle("👍");
+    maya.client.calls.react("👍");
     for (const someone of [maya, priya, alex])
       await expect
         .poll(() => someone.client.state.huddle?.reactions)
@@ -83,7 +86,7 @@ describe("reactions and raised hands in a huddle", () => {
       .poll(() => alex.client.state.huddle?.reactions, { timeout: REACTION_SHOWN_MS + 2000 })
       .toEqual([]);
 
-    priya.client.toggleHand();
+    priya.client.calls.toggleHand();
     await expect.poll(() => alex.client.state.huddle?.hands).toEqual([]);
     expect(net.sent(priya.token).filter((m) => m.type === "huddle.hand")).toEqual([
       { type: "huddle.hand", channelId, raised: true },

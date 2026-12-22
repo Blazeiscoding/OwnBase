@@ -1,4 +1,4 @@
-import type { ID } from "@ownbase/protocol";
+import { endpoints, type ID } from "@ownbase/protocol";
 import type { Api } from "./api.js";
 
 /** The message a file is attached to, and its conversation. */
@@ -98,6 +98,14 @@ export class FileCache {
     }
   }
 
+  private bytes(
+    endpoint: typeof endpoints.previewImage | typeof endpoints.filePreview | typeof endpoints.file,
+    id: ID,
+    { signal }: AbortController,
+  ): Promise<Blob> {
+    return this.api.callBytes(endpoint, { params: { id } }, { signal });
+  }
+
   /** A slot covers the full body transfer, not just receipt of the headers. */
   private fetch(fileId: ID, controller: AbortController): Promise<Blob> {
     return new Promise((resolve, reject) => {
@@ -113,10 +121,10 @@ export class FileCache {
           try {
             resolve(
               await (fileId.startsWith("preview:")
-                ? this.api.fetchPreviewImage(fileId.slice("preview:".length), controller.signal)
+                ? this.bytes(endpoints.previewImage, fileId.slice("preview:".length), controller)
                 : fileId.startsWith("picture:")
-                  ? this.api.fetchFilePreview(fileId.slice("picture:".length), controller.signal)
-                  : this.api.fetchFile(fileId, controller.signal)),
+                  ? this.bytes(endpoints.filePreview, fileId.slice("picture:".length), controller)
+                  : this.bytes(endpoints.file, fileId, controller)),
             );
           } catch (err) {
             reject(err);
