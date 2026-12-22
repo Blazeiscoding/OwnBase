@@ -1,4 +1,5 @@
 import { crc32, deflateSync } from "node:zlib";
+import { endpoints } from "@ownbase/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, WorkspaceClient } from "../src/index.js";
@@ -85,7 +86,7 @@ describe("the workspace's icon", () => {
     });
     const bytes = png(5);
     const { iconVersion } = await owner.setWorkspaceIcon(new Blob([bytes], { type: "image/png" }));
-    expect((await anyone.serverInfo()).iconVersion).toBe(iconVersion);
+    expect((await anyone.call(endpoints.serverInfo)).iconVersion).toBe(iconVersion);
     const image = await anyone.workspaceIcon(iconVersion);
     expect(image.type).toBe("image/png");
     expect(new Uint8Array(await image.arrayBuffer())).toEqual(bytes);

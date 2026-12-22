@@ -1,4 +1,5 @@
 import { createServer, type Server, type ServerResponse } from "node:http";
+import { endpoints } from "@ownbase/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, WorkspaceClient } from "../src/index.js";
@@ -91,8 +92,13 @@ async function post(path: string, token: string, body: unknown) {
 }
 
 async function open(appName: string, hookPath: string) {
-  const app = await admin.createApp({ name: appName, scopes: [...APP_SCOPES] });
-  await admin.setInteractivityUrl(app.app.id, `http://127.0.0.1:${hookPort}${hookPath}`);
+  const app = await admin.call(endpoints.createApp, {
+    body: { name: appName, scopes: [...APP_SCOPES] },
+  });
+  await admin.call(endpoints.setInteractivityUrl, {
+    params: { id: app.app.id },
+    body: { url: `http://127.0.0.1:${hookPort}${hookPath}` },
+  });
   const message = await post("/api/chat.postMessage", app.token, {
     channel: channelId,
     text: "Open a synthetic form",

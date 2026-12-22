@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { StorageUsage } from "@ownbase/protocol";
 import { connect } from "node:net";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import type { ServerOptions } from "../src/options.js";
 import { ulid } from "../src/ids.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs")>();
@@ -26,17 +26,14 @@ async function start(
   abandonedUploadTtlMs?: number,
   httpTimeouts?: ServerOptions["httpTimeouts"],
 ) {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
     maxFileSize: MAX_FILE,
     maxStorageBytes,
     abandonedUploadTtlMs,
     httpTimeouts,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+    rateLimits: {},
+  }));
 }
 
 async function stop() {
@@ -83,13 +80,13 @@ async function usage(): Promise<StorageUsage> {
 const blobsOnDisk = () => readdirSync(join(dataDir, "files"));
 
 beforeEach(() => {
-  dataDir = mkdtempSync(join(tmpdir(), "ownbase-storage-"));
+  dataDir = tempDir("storage");
 });
 
 afterEach(async () => {
   vi.useRealTimers();
   await stop();
-  rmSync(dataDir, { recursive: true, force: true });
+  removeDir(dataDir);
 });
 
 describe("workspace storage quota", () => {

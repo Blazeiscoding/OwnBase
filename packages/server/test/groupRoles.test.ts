@@ -2,14 +2,15 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import {
   DEFAULT_WORKSPACE_PERMISSIONS,
-  PROTOCOL_VERSION,
   type Channel,
   type EphemeralEvent,
   type ServerToClient,
   type UserGroup,
   type WorkspaceEvent,
 } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { closeSockets, startServer } from "./harness.js";
 
 /**
  * User groups as roles (K33): a workspace permission or an announcement
@@ -38,15 +39,7 @@ async function call<T = any>(path: string, token: string | null, method = "GET",
   return { status: res.status, data: (text.startsWith("{") ? JSON.parse(text) : text) as T };
 }
 
-async function register(handle: string): Promise<Account> {
-  const made = await call<{ token: string; user: { id: string } }>(
-    "/api/auth/register",
-    null,
-    "POST",
-    { handle, displayName: handle, password: "password123" },
-  );
-  return { token: made.data.token, id: made.data.user.id };
-}
+const register = (handle: string): Promise<Account> => harness.register(base, handle);
 
 async function joinAsGuest(): Promise<Account> {
   server.setAccessPolicy("guest_allowed");
@@ -57,19 +50,7 @@ async function joinAsGuest(): Promise<Account> {
   return { token: joined.data.token, id };
 }
 
-async function connect(token: string) {
-  const ws = new WebSocket(base.replace("http", "ws") + "/ws");
-  sockets.push(ws);
-  const frames: ServerToClient[] = [];
-  ws.on("message", (data) => frames.push(JSON.parse(String(data)) as ServerToClient));
-  ws.on("open", () =>
-    ws.send(
-      JSON.stringify({ type: "hello", token, lastSeq: null, protocolVersion: PROTOCOL_VERSION }),
-    ),
-  );
-  await expect.poll(() => frames.some((f) => f.type === "ready")).toBe(true);
-  return frames;
-}
+const connect = (token: string) => harness.connect(base, token, sockets);
 
 /** Every event a socket was told, kept in the log or not. */
 const events = (frames: ServerToClient[]) =>
@@ -103,16 +84,10 @@ const inChannel = (channelId: string, userId: string) =>
 let leads: UserGroup;
 
 beforeEach(async () => {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
     accessPolicy: "account_required",
-    rateLimits: false,
-    logger: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   maya = await register("maya");
   ana = await register("ana");
   sam = await register("sam");
@@ -120,7 +95,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  for (const ws of sockets.splice(0)) ws.close();
+  closeSockets(sockets);
   await server.stop();
 });
 

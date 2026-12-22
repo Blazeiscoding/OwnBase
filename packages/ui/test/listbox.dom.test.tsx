@@ -9,6 +9,8 @@ import { ClientContext, PlatformContext } from "../src/context.js";
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { QUEUED } from "./sendAnswers.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 const person = (id: string, handle: string, displayName: string): User => ({
   id,
@@ -158,7 +160,7 @@ describe("the composer's suggestions", () => {
 
   it("run the app's own commands here, keeping the words when one fails", async () => {
     const { box, client, user } = await renderComposer();
-    const run = vi.spyOn(client.api, "runCommand");
+    const run = spyOnEndpoint(client.api, endpoints.runCommand);
     const update = vi.spyOn(client.api, "updateChannel").mockRejectedValueOnce(new Error("down"));
     await user.type(box, "/topic Ship it{Enter}");
     expect(await screen.findByRole("alert")).toHaveTextContent(/The topic was not changed/);

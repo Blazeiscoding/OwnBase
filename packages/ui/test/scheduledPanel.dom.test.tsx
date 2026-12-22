@@ -2,10 +2,12 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { ApiError, WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, ScheduledMessage, User } from "@ownbase/protocol";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ScheduledPanel } from "../src/components/ScheduledPanel.js";
 import { ClientContext } from "../src/context.js";
 import { chooseTime } from "./chooseTime.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * The Scheduled panel: its first load, a failed load and Refresh, keeping
@@ -63,16 +65,20 @@ function renderPanel(list: () => Promise<{ scheduled: ScheduledMessage[] }>) {
     status: "online",
   });
   const api = {
-    list: vi.spyOn(client.api, "listScheduled").mockImplementation(list),
-    cancel: vi.spyOn(client.api, "cancelScheduled").mockResolvedValue({ ok: true } as never),
-    reschedule: vi
-      .spyOn(client.api, "rescheduleMessage")
-      .mockImplementation(async (id, sendAt) => ({
-        scheduled: { ...queued(id, "moved"), sendAt },
-      })),
-    edit: vi
-      .spyOn(client.api, "editScheduledMessage")
-      .mockImplementation(async (id, body) => ({ scheduled: { ...queued(id, body.text) } })),
+    list: spyOnEndpoint(client.api, endpoints.listScheduled).mockImplementation(list),
+    cancel: spyOnEndpoint(client.api, endpoints.cancelScheduled).mockResolvedValue({
+      ok: true,
+    } as never),
+    reschedule: spyOnEndpoint(client.api, endpoints.rescheduleMessage).mockImplementation(
+      async ({ params: { id }, body: { sendAt } }) => ({
+        scheduled: { ...queued(id as string, "moved"), sendAt },
+      }),
+    ),
+    edit: spyOnEndpoint(client.api, endpoints.editScheduledMessage).mockImplementation(
+      async ({ params: { id }, body: { text } }) => ({
+        scheduled: { ...queued(id as string, text) },
+      }),
+    ),
   };
   render(
     <ClientContext.Provider value={client}>
@@ -115,7 +121,7 @@ describe("the Scheduled panel", () => {
 
     await user.click(within(panel).getByRole("button", { name: "Remove" }));
     await user.click(within(panel).getByRole("button", { name: "Remove message" }));
-    expect(api.cancel).toHaveBeenCalledWith("S1");
+    expect(api.cancel).toHaveBeenCalledWith({ params: { id: "S1" } });
     await waitFor(() => expect(within(panel).queryByText("Standup notes")).toBeNull());
   });
 
@@ -130,7 +136,12 @@ describe("the Scheduled panel", () => {
     const before = Date.now();
     await user.click(within(panel).getAllByRole("button", { name: "Send now" }).at(-1)!);
     expect(api.reschedule).toHaveBeenCalledOnce();
-    const [id, sendAt] = api.reschedule.mock.calls[0]!;
+    const [
+      {
+        params: { id },
+        body: { sendAt },
+      },
+    ] = api.reschedule.mock.calls[0]!;
     expect(id).toBe("S1");
     expect(sendAt).toBeGreaterThanOrEqual(before);
     expect(sendAt).toBeLessThanOrEqual(Date.now());
@@ -155,7 +166,10 @@ describe("the Scheduled panel", () => {
 
     await chooseTime("2099-01-05", "09:00", named);
     await user.click(within(panel).getByRole("button", { name: "Save time" }));
-    expect(api.reschedule).toHaveBeenCalledWith("S1", new Date("2099-01-05T09:00").getTime());
+    expect(api.reschedule).toHaveBeenCalledWith({
+      params: { id: "S1" },
+      body: { sendAt: new Date("2099-01-05T09:00").getTime() },
+    });
   });
 
   it("edits the text against what it started from, and keeps the draft when another device changed it", async () => {
@@ -171,9 +185,9 @@ describe("the Scheduled panel", () => {
     api.edit.mockRejectedValueOnce(new ApiError(409, "scheduled_changed"));
     queue = [queued("S1", "Standup at 9:30")];
     await user.click(within(panel).getByRole("button", { name: "Save text" }));
-    expect(api.edit).toHaveBeenCalledWith("S1", {
-      text: "Standup moved to 10",
-      expectedText: "Standup notes",
+    expect(api.edit).toHaveBeenCalledWith({
+      params: { id: "S1" },
+      body: { text: "Standup moved to 10", expectedText: "Standup notes" },
     });
     expect(await within(panel).findByRole("alert")).toHaveTextContent(
       "The text changed on another device, so this edit was not saved. Your edit is still here.",

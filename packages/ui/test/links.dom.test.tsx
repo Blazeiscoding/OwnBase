@@ -12,6 +12,8 @@ import { webPlatform, type HostingStatus, type Platform } from "../src/platform.
 import { hostingStub } from "./hostingStub.js";
 import { workspaceAddressTrustKey } from "@ownbase/client-core/addressTrust";
 import { accessibilityProblems } from "./accessibility.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 const owner: User = {
   id: "U_SAM",
@@ -91,14 +93,14 @@ async function inviteWith(options: {
     ...(options.publicUrl ? { publicUrl: options.publicUrl } : {}),
     ...(options.email ? { email: true } : {}),
   };
-  const serverInfo = vi.spyOn(client.api, "serverInfo").mockResolvedValue(info);
-  const listInvites = vi
-    .spyOn(client.api, "listInvites")
-    .mockResolvedValue({ invites: options.invites ?? [] });
-  const createInvite = vi
-    .spyOn(client.api, "createInvite")
-    .mockImplementation(options.createInvite ?? (async () => ({ invite: madeInvite })));
-  const revokeInvite = vi.spyOn(client.api, "revokeInvite").mockResolvedValue({
+  const serverInfo = spyOnEndpoint(client.api, endpoints.serverInfo).mockResolvedValue(info);
+  const listInvites = spyOnEndpoint(client.api, endpoints.listInvites).mockResolvedValue({
+    invites: options.invites ?? [],
+  });
+  const createInvite = spyOnEndpoint(client.api, endpoints.createInvite).mockImplementation(
+    options.createInvite ?? (async () => ({ invite: madeInvite })),
+  );
+  const revokeInvite = spyOnEndpoint(client.api, endpoints.revokeInvite).mockResolvedValue({
     invite: { ...(options.invites?.[0] ?? madeInvite), status: "revoked" },
   });
   const hosting = options.hosting;
@@ -144,7 +146,7 @@ describe("inviting someone", () => {
     // Nothing to press first: no generate step.
     expect(dialog.queryByRole("button", { name: /Generate/ })).toBeNull();
     expect(createInvite).toHaveBeenCalledTimes(1);
-    expect(createInvite).toHaveBeenCalledWith({ expiresInHours: 24 * 7 });
+    expect(createInvite).toHaveBeenCalledWith({ body: { expiresInHours: 24 * 7 } });
     expect(dialog.getByText("Expires in 7 days · Any number of people")).toBeVisible();
     expect(dialog.getByRole("img", { name: "QR code for the invite link" })).toBeVisible();
 
@@ -170,7 +172,7 @@ describe("inviting someone", () => {
     await user.selectOptions(within(form).getByLabelText("Expires after"), "1 day");
     await user.selectOptions(within(form).getByLabelText("Number of uses"), "5 uses");
     await user.click(within(form).getByRole("button", { name: "Make a new link" }));
-    expect(createInvite).toHaveBeenLastCalledWith({ expiresInHours: 24, maxUses: 5 });
+    expect(createInvite).toHaveBeenLastCalledWith({ body: { expiresInHours: 24, maxUses: 5 } });
     expect(await dialog.findByText("http://192.168.1.20:8543/#/join/FIVE5555")).toBeVisible();
     expect(dialog.getByText("Expires in 1 day · 5 of 5 uses left")).toBeVisible();
     expect(dialog.queryByRole("form", { name: "New invite link" })).toBeNull();
@@ -182,7 +184,7 @@ describe("inviting someone", () => {
     await user.selectOptions(within(again).getByLabelText("Expires after"), "Never");
     await user.selectOptions(within(again).getByLabelText("Number of uses"), "No limit");
     await user.click(within(again).getByRole("button", { name: "Make a new link" }));
-    expect(createInvite).toHaveBeenLastCalledWith({});
+    expect(createInvite).toHaveBeenLastCalledWith({ body: {} });
     expect(await dialog.findByText("Never expires · Any number of people")).toBeVisible();
   });
 
@@ -244,7 +246,7 @@ describe("inviting someone", () => {
         name: "Revoke",
       }),
     );
-    expect(revokeInvite).toHaveBeenCalledWith("OLD-CODE");
+    expect(revokeInvite).toHaveBeenCalledWith({ params: { code: "OLD-CODE" } });
   });
 
   it("tells someone who cannot create invite codes what joining takes", async () => {
@@ -257,7 +259,9 @@ describe("inviting someone", () => {
     };
     const client = new WorkspaceClient("http://192.168.1.20:8543", "test-token-not-a-credential");
     client.store.setState({ self: member, users: { U_ALEX: member }, status: "online" });
-    vi.spyOn(client.api, "listInvites").mockResolvedValue({ invites: [] });
+    const listInvites = spyOnEndpoint(client.api, endpoints.listInvites).mockResolvedValue({
+      invites: [],
+    });
     render(
       <PlatformContext.Provider value={webPlatform()}>
         <ClientContext.Provider value={client}>
@@ -274,7 +278,7 @@ describe("inviting someone", () => {
     expect(within(dialog).getByRole("button", { name: "Copy address" })).toBeVisible();
     expect(within(dialog).queryByRole("button", { name: "Make an invite link" })).toBeNull();
     expect(within(dialog).queryByText(/\/#\/join\//)).toBeNull();
-    await waitFor(() => expect(client.api.listInvites).toHaveBeenCalled());
+    await waitFor(() => expect(listInvites).toHaveBeenCalled());
     expect(await accessibilityProblems(dialog)).toEqual([]);
   });
 });
@@ -297,7 +301,7 @@ describe("a link to a message, written in a message", () => {
       workspaceId: "W1",
       status: "online",
     });
-    vi.spyOn(client.api, "serverInfo").mockResolvedValue({
+    spyOnEndpoint(client.api, endpoints.serverInfo).mockResolvedValue({
       app: "ownbase",
       protocolVersion: 2,
       serverVersion: "0.0.0-test",
