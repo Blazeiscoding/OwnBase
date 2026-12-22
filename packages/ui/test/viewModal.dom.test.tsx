@@ -2,11 +2,13 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, ModalField, ModalView, User, ViewSubmitted } from "@ownbase/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ViewModal } from "../src/components/ViewModal.js";
 import { ClientContext } from "../src/context.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 const sam: User = {
   id: "U_SAM",
@@ -66,7 +68,7 @@ function renderForm() {
   const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
   client.store.setState({ self: sam, users: { [sam.id]: sam }, modal: view, status: "online" });
   const submit = vi
-    .spyOn(client, "submitModal")
+    .spyOn(client.modals, "submitModal")
     .mockResolvedValue({ ok: false, errors: { amount: "Enter an amount above zero." } });
   render(
     <ClientContext.Provider value={client}>
@@ -122,9 +124,10 @@ describe("an app's form", () => {
   it("starts each replacement view with its own answers and sends only those", async () => {
     const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
     client.store.setState({ self: sam, users: { [sam.id]: sam }, modal: view, status: "online" });
-    const submit = vi
-      .spyOn(client.api, "submitView")
-      .mockResolvedValue({ ok: true, closedViewIds: ["V_APP_B"] });
+    const submit = spyOnEndpoint(client.api, endpoints.submitView).mockResolvedValue({
+      ok: true,
+      closedViewIds: ["V_APP_B"],
+    });
     render(
       <ClientContext.Provider value={client}>
         <ViewModal />
@@ -147,9 +150,14 @@ describe("an app's form", () => {
     await user.clear(screen.getByRole("textbox", { name: "Amount" }));
     await user.type(screen.getByRole("textbox", { name: "Amount" }), "Answer for B");
     await user.click(screen.getByRole("button", { name: "Submit" }));
-    expect(submit).toHaveBeenCalledWith("V_APP_B", {
-      amount: { value: "Answer for B" },
-      reason: { value: "" },
+    expect(submit).toHaveBeenCalledWith({
+      params: { id: "V_APP_B" },
+      body: {
+        values: {
+          amount: { value: "Answer for B" },
+          reason: { value: "" },
+        },
+      },
     });
     expect(client.state.modal).toBeNull();
   });
@@ -161,7 +169,7 @@ describe("an app's form", () => {
       client.store.setState({ self: sam, users: { [sam.id]: sam }, modal: view, status: "online" });
       let resolve!: (result: ViewSubmitted) => void;
       let reject!: (error: Error) => void;
-      vi.spyOn(client.api, "submitView").mockReturnValueOnce(
+      spyOnEndpoint(client.api, endpoints.submitView).mockReturnValueOnce(
         new Promise((done, fail) => {
           resolve = done;
           reject = fail;
@@ -213,8 +221,7 @@ describe("an app's form", () => {
     const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
     client.store.setState({ self: sam, modal: view, status: "online" });
     let finish!: (result: ViewSubmitted) => void;
-    const submit = vi
-      .spyOn(client.api, "submitView")
+    const submit = spyOnEndpoint(client.api, endpoints.submitView)
       .mockReturnValueOnce(
         new Promise((resolve) => {
           finish = resolve;
@@ -330,7 +337,7 @@ describe("an app's form with choices", () => {
       status: "online",
     });
     const submit = vi
-      .spyOn(client, "submitModal")
+      .spyOn(client.modals, "submitModal")
       .mockResolvedValue({ ok: true, closedViewIds: [form.id] });
     render(
       <ClientContext.Provider value={client}>
@@ -413,7 +420,9 @@ describe("a stack of app forms", () => {
   function renderStack() {
     const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
     client.store.setState({ self: sam, users: { [sam.id]: sam }, modal: view, status: "online" });
-    const closeView = vi.spyOn(client.api, "closeView").mockResolvedValue({ ok: true });
+    const closeView = spyOnEndpoint(client.api, endpoints.closeView).mockResolvedValue({
+      ok: true,
+    });
     render(
       <ClientContext.Provider value={client}>
         <ViewModal />
@@ -432,13 +441,13 @@ describe("a stack of app forms", () => {
     expect(screen.getByRole("dialog", { name: "File an expense" })).toBeVisible();
     expect(screen.getByRole("textbox", { name: "Amount" })).toHaveValue("42");
     // The server is told, so the person's other devices go back too.
-    expect(closeView).toHaveBeenCalledWith("V_CONFIRM");
+    expect(closeView).toHaveBeenCalledWith({ params: { id: "V_CONFIRM" } });
     expect(client.state.modalsBelow).toEqual([]);
   });
 
   it("keeps what was typed when the app changes the form, dropping what it refused", async () => {
     const { client, user } = renderStack();
-    vi.spyOn(client, "submitModal").mockResolvedValue({
+    vi.spyOn(client.modals, "submitModal").mockResolvedValue({
       ok: false,
       errors: { amount: "Enter an amount above zero." },
     });

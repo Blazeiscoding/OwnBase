@@ -26,7 +26,7 @@ function choose(
   patch: Partial<ChannelPrefs>,
   failure: string,
 ) {
-  void client.setChannelPrefs(id, patch).then((error) => {
+  void client.preferences.setChannelPrefs(id, patch).then((error) => {
     if (error)
       toast({
         message: failureText(failure, error),

@@ -45,17 +45,17 @@ afterEach(async () => {
  */
 describe("user groups", () => {
   it("follow what an admin makes, changes and deletes", async () => {
-    const made = await owner.createUserGroup({ handle: "design", name: "Design" });
+    const made = await owner.settings.createUserGroup({ handle: "design", name: "Design" });
     if (made instanceof Error) throw made;
     expect(owner.state.userGroups[made.id]).toEqual(made);
     await expect.poll(() => member.state.userGroups[made.id]).toEqual(made);
 
-    const changed = await owner.updateUserGroup(made.id, { memberIds: [memberId] });
+    const changed = await owner.settings.updateUserGroup(made.id, { memberIds: [memberId] });
     if (changed instanceof Error) throw changed;
     expect(changed.memberIds).toEqual([memberId]);
     await expect.poll(() => member.state.userGroups[made.id]?.memberIds).toEqual([memberId]);
 
-    expect(await owner.deleteUserGroup(made.id)).toBeNull();
+    expect(await owner.settings.deleteUserGroup(made.id)).toBeNull();
     expect(owner.state.userGroups).toEqual({});
     await expect.poll(() => member.state.userGroups).toEqual({});
   });

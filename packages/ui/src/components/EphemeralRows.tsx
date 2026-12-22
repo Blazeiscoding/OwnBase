@@ -23,7 +23,7 @@ export function EphemeralRow({ message, channelId }: { message: EphemeralMessage
           <span className="text-[12px] text-ink-faint">Only visible to you</span>
           <Tooltip label="Dismiss">
             <button
-              onClick={() => client.dismissEphemeral(channelId, message.id)}
+              onClick={() => client.commands.dismissEphemeral(channelId, message.id)}
               className="ml-auto rounded p-1 text-ink-faint opacity-0 transition-opacity hover:bg-ink/[0.05] hover:text-ink focus-visible:opacity-100 group-hover:opacity-100"
               aria-label="Dismiss"
             >
@@ -56,7 +56,7 @@ export function DroppedEphemeralsNotice({ channelId, count }: { channelId: ID; c
             : `OwnBase cleared ${count} older private answers here to make room.`}
         </span>
         <button
-          onClick={() => client.dismissDroppedEphemerals(channelId)}
+          onClick={() => client.commands.dismissDroppedEphemerals(channelId)}
           className="ml-auto rounded px-2 py-0.5 text-xs text-copper hover:bg-ink/[0.05]"
           aria-label="Dismiss note about cleared answers"
         >

@@ -4,16 +4,8 @@ import {
   endpoints,
   SOCKET_CLOSE,
   SOCKET_REFUSALS,
-  type AccessPolicy,
   type Channel,
   type ChannelPrefs,
-  type WorkspacePermissions,
-  type CustomEmoji,
-  type CreateUserGroupBody,
-  type UpdateUserGroupBody,
-  type UserGroup,
-  type NotifyLevel,
-  type NotifySchedule,
   type EphemeralEvent,
   type EventEnvelope,
   type ID,
@@ -29,9 +21,7 @@ import {
   type UpdateChannelBody,
   type UpdateMeBody,
   type ThreadFollow,
-  type SidebarSection,
   type User,
-  type ViewSubmitted,
 } from "@ownbase/protocol";
 import { Api, ApiError } from "./api.js";
 import { AccountActions } from "./account.js";
@@ -141,11 +131,11 @@ export class WorkspaceClient {
   readonly admin: AdminActions;
   readonly apps: AppActions;
   readonly lists: Lists;
-  private readonly commands: Commands;
-  private readonly modals: Modals;
+  readonly commands: Commands;
+  readonly modals: Modals;
   private readonly calls: Calls;
-  private readonly settings: WorkspaceSettings;
-  private readonly preferences: Preferences;
+  readonly settings: WorkspaceSettings;
+  readonly preferences: Preferences;
   private readonly messageActions: MessageActions;
   private readonly readMarks: ReadMarks;
   private readonly sender: Sender;
@@ -844,32 +834,6 @@ export class WorkspaceClient {
     if (changed) this.store.setState({ typing });
   }
 
-  // ---------- actions ----------
-
-  /**
-   * Closes the form without answering it, going back to the one under it if
-   * there is one. The server is told so the person's other devices follow;
-   * the app is told nothing, as in Slack.
-   */
-  dismissModal(viewId = this.state.modal?.id): void {
-    this.modals.dismissModal(viewId);
-  }
-
-  dismissAllModals(): void {
-    this.modals.dismissAllModals();
-  }
-
-  /**
-   * Sends the filled-in form. Field errors come back keyed by block so the UI
-   * can put each one under the field it belongs to; the form stays open then.
-   */
-  submitModal(
-    values: Record<string, Record<string, string | string[]>>,
-    viewId = this.state.modal?.id,
-  ): Promise<ViewSubmitted | ApiError> {
-    return this.modals.submitModal(values, viewId);
-  }
-
   /** Visible history is protected while inactive caches are evicted by recency. */
   focusConversation(channelId: ID | null): void {
     this.readMarks.focusConversation(channelId);
@@ -1095,144 +1059,12 @@ export class WorkspaceClient {
   }
 
   /**
-   * Renames the workspace, for its owner and admins, and shows the name the
-   * server kept as soon as it answers, rather than when its event arrives.
-   */
-  renameWorkspace(name: string): Promise<string | ApiError> {
-    return this.settings.renameWorkspace(name);
-  }
-
-  /**
-   * Changes who may join, for its owner and admins, and shows what the server
-   * kept as soon as it answers. Leaving guests allowed signs every guest out.
-   */
-  setAccessPolicy(policy: AccessPolicy): Promise<ApiError | null> {
-    return this.settings.setAccessPolicy(policy);
-  }
-
-  /** Turns link previews on or off, for its owner and admins, and shows the answer at once. */
-  setLinkPreviews(enabled: boolean): Promise<ApiError | null> {
-    return this.settings.setLinkPreviews(enabled);
-  }
-
-  /**
    * Takes a preview off one of this account's messages. It goes from view at
    * once; the server's `message.updated` says the same, and a refusal puts it
    * back and resolves with why.
    */
   removeLinkPreview(message: Message, previewId: ID): Promise<ApiError | null> {
     return this.messageActions.removeLinkPreview(message, previewId);
-  }
-
-  /**
-   * Sets the workspace's icon, for its owner and admins, and shows the new
-   * one as soon as the server keeps it, rather than when its event arrives.
-   */
-  setWorkspaceIcon(image: Blob): Promise<ApiError | null> {
-    return this.settings.setWorkspaceIcon(image);
-  }
-
-  /**
-   * Adds a section to this account's sidebar, last, and gives it once the
-   * server has it; the refusal instead, such as at the limit (E8).
-   */
-  createSidebarSection(name: string): Promise<SidebarSection | ApiError> {
-    return this.preferences.createSidebarSection(name);
-  }
-
-  renameSidebarSection(id: ID, name: string): Promise<ApiError | null> {
-    return this.preferences.renameSidebarSection(id, name);
-  }
-
-  /** Deletes one of this account's sections; its conversations go back where they would be. */
-  deleteSidebarSection(id: ID): Promise<ApiError | null> {
-    return this.preferences.deleteSidebarSection(id);
-  }
-
-  /**
-   * Puts this account's sections in a new order, shown at once. A refusal,
-   * such as a section added on another device meanwhile, shows the list the
-   * server last told this one.
-   */
-  orderSidebarSections(ids: ID[]): Promise<ApiError | null> {
-    return this.preferences.orderSidebarSections(ids);
-  }
-
-  /**
-   * Adds a custom emoji under `name` (J12): a PNG, GIF or WebP picture,
-   * shown here as soon as the server keeps it. Gives the emoji, or the
-   * refusal, such as a name already taken.
-   */
-  addCustomEmoji(name: string, image: Blob): Promise<CustomEmoji | ApiError> {
-    return this.settings.addCustomEmoji(name, image);
-  }
-
-  /** Removes a custom emoji, for whoever added it and for admins, at once here too. */
-  removeCustomEmoji(emoji: CustomEmoji): Promise<ApiError | null> {
-    return this.settings.removeCustomEmoji(emoji);
-  }
-
-  /** Keeps what is named to the owner and admins, or opens it to everyone (K23). */
-  setWorkspacePermissions(patch: Partial<WorkspacePermissions>): Promise<ApiError | null> {
-    return this.settings.setWorkspacePermissions(patch);
-  }
-
-  /** Keeps adding custom emoji to the owner and admins, or opens it to every member. */
-  setEmojiAdding(adminsOnly: boolean): Promise<ApiError | null> {
-    return this.settings.setEmojiAdding(adminsOnly);
-  }
-
-  /**
-   * Makes a user group (J13), for admins: a handle no person or group has, a
-   * name and its people. Gives the group, or the refusal.
-   */
-  createUserGroup(body: CreateUserGroupBody): Promise<UserGroup | ApiError> {
-    return this.settings.createUserGroup(body);
-  }
-
-  /** Renames a user group, or replaces who is in it, at once here too. */
-  updateUserGroup(id: ID, body: UpdateUserGroupBody): Promise<UserGroup | ApiError> {
-    return this.settings.updateUserGroup(id, body);
-  }
-
-  deleteUserGroup(id: ID): Promise<ApiError | null> {
-    return this.settings.deleteUserGroup(id);
-  }
-
-  /** Removes the workspace's icon, for its owner and admins, at once here too. */
-  removeWorkspaceIcon(): Promise<ApiError | null> {
-    return this.settings.removeWorkspaceIcon();
-  }
-
-  /**
-   * Shows a notification choice for one channel at once, then saves it. If
-   * the server refuses, the channel shows what the server has, and the
-   * choice is kept in `prefsWrites` to try again, unless a later choice has
-   * already replaced it: an earlier request failing never undoes a later one.
-   */
-  setChannelPrefs(channelId: ID, patch: Partial<ChannelPrefs>): Promise<ApiError | null> {
-    return this.preferences.setChannelPrefs(channelId, patch);
-  }
-
-  /** Tries again to save the notification choice for a channel that failed. */
-  retryChannelPrefs(channelId: ID): void {
-    this.preferences.retryChannelPrefs(channelId);
-  }
-
-  /** Snooze notifications for `minutes`, or pass null to clear Do Not Disturb. */
-  snoozeNotifications(minutes: number | null): Promise<ApiError | null> {
-    return this.preferences.snoozeNotifications(minutes);
-  }
-
-  /**
-   * Pause notifications until an epoch ms time; null resumes them now. The
-   * server ends with the latest snooze chosen here, whatever order the
-   * requests reach it in; if that one is refused, only the snooze goes back,
-   * to what the server last said, and the rest of the profile is left as it
-   * now is.
-   */
-  snoozeNotificationsUntil(dndUntil: number | null): Promise<ApiError | null> {
-    return this.preferences.snoozeNotificationsUntil(dndUntil);
   }
 
   // ---------- huddles ----------
@@ -1447,15 +1279,6 @@ export class WorkspaceClient {
     this.readMarks.markThreadUnread(rootId, seq);
   }
 
-  /** Forgets that private replies were let go here, once the notice is dismissed. */
-  dismissDroppedEphemerals(channelId: ID): void {
-    this.commands.dismissDroppedEphemerals(channelId);
-  }
-
-  dismissEphemeral(channelId: ID, id: ID): void {
-    this.commands.dismissEphemeral(channelId, id);
-  }
-
   /** Whether this device has gone idle, as it last told the server (E9). */
   private idle = false;
 
@@ -1506,39 +1329,18 @@ export class WorkspaceClient {
     return doneOf(() => this.api.setGettingStarted(done));
   }
 
-  /**
-   * What conversations notify about unless one was set on its own (v53),
-   * shown at once; put back when the server refused, resolving with why.
-   */
-  setNotifyDefault(level: NotifyLevel): Promise<ApiError | null> {
-    return this.preferences.setNotifyDefault(level);
-  }
-
-  /**
-   * The hours this account allows notifications (K12), or null for always,
-   * shown at once; put back when the server refused, resolving with why.
-   */
-  /** Whether this account is mailed about direct messages and mentions it missed. */
-  setNotifyEmail(on: boolean): Promise<ApiError | null> {
-    return this.preferences.setNotifyEmail(on);
-  }
-
-  setNotifySchedule(schedule: NotifySchedule | null): Promise<ApiError | null> {
-    return this.preferences.setNotifySchedule(schedule);
-  }
-
   private changeSelf(request: () => Promise<{ user: User }>): Promise<ApiError | null> {
     return doneOf(async () => this.keepUser((await request()).user));
   }
 
   /** Away by hand, until set back (E9). */
   setAway(away: boolean): Promise<ApiError | null> {
-    return this.changeSelf(() => this.api.updateMe({ away }));
+    return this.changeSelf(() => this.api.call(endpoints.updateMe, { body: { away } }));
   }
 
   /** A time zone for this account, such as one chosen in settings; null forgets it (E9). */
   setTimeZone(timeZone: string | null): Promise<ApiError | null> {
-    return this.changeSelf(() => this.api.updateMe({ timeZone }));
+    return this.changeSelf(() => this.api.call(endpoints.updateMe, { body: { timeZone } }));
   }
 
   /** Keeps a new profile picture for this account, made small first (E9). */
@@ -1573,7 +1375,7 @@ export class WorkspaceClient {
 
   /** Changes this account's name or status; resolves with the server's refusal, or null. */
   updateProfile(body: UpdateMeBody): Promise<ApiError | null> {
-    return this.changeSelf(() => this.api.updateMe(body));
+    return this.changeSelf(() => this.api.call(endpoints.updateMe, { body }));
   }
 
   /** This account's phone number, and whether its title comes from the identity provider (K27). */

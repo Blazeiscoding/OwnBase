@@ -3,10 +3,12 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, Message, ThreadFollow, User } from "@ownbase/protocol";
 import { ClientContext } from "../src/context.js";
 import { ActivityPanel } from "../src/components/ActivityPanel.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Activity worth opening (UX-52): All, Mentions and Threads; rows grouped by
@@ -130,7 +132,7 @@ function hanasActivity(options: { threads?: boolean; more?: boolean } = {}) {
   vi.spyOn(client.api, "markThreadRead").mockImplementation(async (rootId, seq) => ({
     state: { ...client.state.threadFollows[rootId]!, lastReadSeq: seq, revision: 2 },
   }));
-  vi.spyOn(client.api, "saveMessage").mockResolvedValue({ ok: true });
+  spyOnEndpoint(client.api, endpoints.saveMessage).mockResolvedValue({ ok: true });
   const onJump = vi.fn();
   render(
     <ClientContext.Provider value={client}>
