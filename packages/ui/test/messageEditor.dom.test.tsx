@@ -2,9 +2,10 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { ApiError, WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, FileMeta, ForwardReference, Message, User } from "@ownbase/protocol";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { MessageEditor } from "../src/components/MessageEditor.js";
 import { MessageItem } from "../src/components/MessageItem.js";
+import { messageParts } from "../src/components/GifSlot.js";
 import { ConfirmProvider } from "../src/components/Confirm.js";
 import { ToastProvider } from "../src/components/Toast.js";
 import { ClientContext, PlatformContext } from "../src/context.js";
@@ -52,6 +53,11 @@ const original: Message = {
 } as unknown as Message;
 
 const draftKey = "C1:edit:M1";
+
+// The forwarded card comes with the parts only some messages carry, which the
+// app fetches as a workspace opens. Fetched on first use here, it could arrive
+// after the editor on a busy machine, and the card was not there yet.
+beforeAll(() => messageParts.load());
 
 /** The edit as kept between sessions. */
 const kept = (client: WorkspaceClient) => {
