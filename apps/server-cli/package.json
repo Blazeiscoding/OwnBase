@@ -22,6 +22,6 @@
     "@ownbase/web": "workspace:*",
     "@types/node": "^24.19.4",
     "tsup": "^9.0.0",
-    "typescript": "^5.9.2"
+    "typescript": "7.1.2"
   }
 }
