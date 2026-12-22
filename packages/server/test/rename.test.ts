@@ -1,10 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/index.js";
+import { removeDir, tempDir } from "./harness.js";
 
 /**
  * The host renaming a workspace while it runs: the desktop app's host dialog
@@ -20,12 +18,12 @@ describe("renaming a workspace while it runs", () => {
     for (const ws of sockets.splice(0)) ws.terminate();
     await server?.stop();
     server = undefined;
-    if (dataDir) rmSync(dataDir, { recursive: true, force: true });
+    if (dataDir) removeDir(dataDir);
     dataDir = undefined;
   });
 
   async function start(workspaceName?: string) {
-    dataDir ??= mkdtempSync(join(tmpdir(), "ownbase-rename-"));
+    dataDir ??= tempDir("rename");
     server = await createWorkspaceServer({
       dataDir,
       host: "127.0.0.1",

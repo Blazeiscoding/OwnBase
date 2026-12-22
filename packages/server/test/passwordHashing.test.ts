@@ -2,6 +2,7 @@ import { scryptSync } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 import * as auth from "../src/auth.js";
+import { startServer } from "./harness.js";
 
 /**
  * Stored hashes name the cost that made them (H03): old ones without a name
@@ -41,13 +42,10 @@ function storeBareHash(password: string) {
 }
 
 beforeEach(async () => {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+    rateLimits: {},
+  }));
   owner = (
     await request("/api/auth/register", undefined, "POST", {
       handle: "owner",

@@ -1,10 +1,8 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient, type SidebarSection } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Sidebar sections (E8): one account's own, named, in its order, holding
@@ -19,15 +17,9 @@ let general: string;
 const sockets: WebSocket[] = [];
 
 async function start() {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-    logger: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
 async function stop() {
@@ -98,7 +90,7 @@ const prefs = (channelId: string, patch: Record<string, unknown>, auth = owner.t
 const names = (sections: SidebarSection[]) => sections.map((s) => s.name);
 
 beforeEach(async () => {
-  dataDir = mkdtempSync(join(tmpdir(), "ownbase-sections-"));
+  dataDir = tempDir("sections");
   await start();
   owner = await register("owner");
   peer = await register("peer");
@@ -107,7 +99,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await stop();
-  rmSync(dataDir, { recursive: true, force: true });
+  removeDir(dataDir);
 });
 
 describe("the section list", () => {

@@ -1,11 +1,10 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION } from "@ownbase/protocol";
 import { backupWorkspace, restoreWorkspace } from "../src/backups/backup.js";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Workspace settings → Experimental: features still being tried out, for the
@@ -41,15 +40,9 @@ async function register(handle: string) {
 }
 
 async function start() {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-    logger: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
 /** SQLite's synchronous setting on the server's own connection: 2 is FULL, 1 NORMAL. */
@@ -90,7 +83,7 @@ async function restart() {
 }
 
 beforeEach(async () => {
-  dataDir = mkdtempSync(join(tmpdir(), "ownbase-experimental-"));
+  dataDir = tempDir("experimental");
   await start();
   owner = await register("owner");
   admin = await register("admin");
@@ -100,7 +93,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await server?.stop();
   server = undefined;
-  rmSync(dataDir, { recursive: true, force: true });
+  removeDir(dataDir);
 });
 
 describe("experimental features", () => {
@@ -192,7 +185,7 @@ describe("the event log's id", () => {
   it("is new once a backup is restored, whose seqs go on from where it was taken", async () => {
     const before = await logId();
     await server!.stop();
-    const out = mkdtempSync(join(tmpdir(), "ownbase-log-id-"));
+    const out = tempDir("log-id");
     let superseded: string | null = null;
     try {
       const backupDir = join(out, "backup");
@@ -201,8 +194,8 @@ describe("the event log's id", () => {
       await start();
       expect(await logId()).not.toBe(before);
     } finally {
-      rmSync(out, { recursive: true, force: true });
-      if (superseded) rmSync(superseded, { recursive: true, force: true });
+      removeDir(out);
+      if (superseded) removeDir(superseded);
     }
   });
 });

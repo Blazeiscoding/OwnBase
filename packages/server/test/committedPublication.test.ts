@@ -6,7 +6,8 @@ import {
   type Message,
   type ServerToClient,
 } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import { startServer } from "./harness.js";
 
 /**
  * After a change commits, its events must reach everyone who may see them,
@@ -94,14 +95,9 @@ const deleted = (events: EventEnvelope[]) =>
   events.flatMap((e) => (e.event.type === "message.deleted" ? [e.event.messageId] : []));
 
 beforeEach(async () => {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   author = await register("author");
   reader = await register("reader");
   channelId = server.store.channels.byName("general")!.id;

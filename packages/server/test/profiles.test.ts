@@ -1,12 +1,11 @@
-import { mkdtempSync, rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient, type User } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Profiles (E9): a picture checked as the workspace icon is and served to
@@ -23,16 +22,10 @@ const sockets: WebSocket[] = [];
 let titleFromProvider = false;
 
 async function start() {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     extensions: [{ name: "provider", titleFromProvider: () => titleFromProvider }],
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-    logger: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
 async function stop() {
@@ -144,7 +137,7 @@ const me = async (auth = owner.token) =>
 
 beforeEach(async () => {
   titleFromProvider = false;
-  dataDir = mkdtempSync(join(tmpdir(), "ownbase-profiles-"));
+  dataDir = tempDir("profiles");
   await start();
   owner = await register("owner");
   peer = await register("peer");
@@ -152,7 +145,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await stop();
-  rmSync(dataDir, { recursive: true, force: true });
+  removeDir(dataDir);
 });
 
 describe("a profile picture", () => {

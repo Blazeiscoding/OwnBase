@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type Message, type ServerToClient } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import { startServer } from "./harness.js";
 
 /**
  * What publishing a message costs (REV-06, slice A). Text naming nobody reads
@@ -76,14 +77,9 @@ function cost() {
 }
 
 beforeEach(async () => {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   people = [];
   for (let i = 0; i < MEMBERS; i++)
     people.push(

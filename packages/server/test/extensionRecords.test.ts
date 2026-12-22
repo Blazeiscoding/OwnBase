@@ -1,12 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { text as readText } from "node:stream/consumers";
 import { bytes, endpoint, json, type User } from "@ownbase/protocol";
 import type { EarlierWords, ExtensionContext, Keep, ServerExtension } from "../src/extensions.js";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import { removeDir, tempDir } from "./harness.js";
 
 /**
  * What the server gives an extension that keeps records (P12): people and
@@ -22,14 +20,14 @@ let base: string;
 type Account = { token: string; user: User };
 
 beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), "ownbase-records-"));
+  directory = tempDir("records");
 });
 
 afterEach(async () => {
   vi.useRealTimers();
   await server?.stop();
   server = undefined;
-  rmSync(directory, { recursive: true, force: true });
+  removeDir(directory);
 });
 
 const DAY = 24 * 3600_000;

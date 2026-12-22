@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
@@ -10,10 +9,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { request as httpRequest } from "node:http";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import { hashToken } from "../src/auth.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 let server: WorkspaceServer;
 let directory: string;
@@ -21,13 +20,10 @@ let base: string;
 let token: string;
 let channelId: string;
 async function start() {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: directory,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+    rateLimits: {},
+  }));
 }
 async function request(path: string, method: string, body?: unknown) {
   const response = await fetch(base + path, {
@@ -56,7 +52,7 @@ async function attachedMessage() {
   return { message: body.message, fileId: file.id, path: join(directory, "files", file.id) };
 }
 beforeEach(async () => {
-  directory = mkdtempSync(join(tmpdir(), "ownbase-cleanup-"));
+  directory = tempDir("cleanup");
   await start();
   token = (
     await request("/api/auth/register", "POST", {
@@ -70,7 +66,7 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.restoreAllMocks();
   await server.stop();
-  rmSync(directory, { recursive: true, force: true });
+  removeDir(directory);
 });
 
 describe("committed file cleanup", () => {

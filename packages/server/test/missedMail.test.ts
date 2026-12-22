@@ -1,11 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 import { linkIn, startSmtpSink, type SmtpSink } from "./smtpSink.js";
+import { removeDir, tempDir } from "./harness.js";
 
 /**
  * Mail about what someone missed (item 37): direct messages and mentions an
@@ -127,7 +125,7 @@ async function connect(auth: string) {
 }
 
 beforeEach(async () => {
-  dataDir = mkdtempSync(join(tmpdir(), "ownbase-missed-mail-"));
+  dataDir = tempDir("missed-mail");
   sink = await startSmtpSink();
 });
 
@@ -136,7 +134,7 @@ afterEach(async () => {
   await server?.stop();
   server = undefined;
   await sink.stop();
-  rmSync(dataDir, { recursive: true, force: true });
+  removeDir(dataDir);
 });
 
 describe("mail about what someone missed", () => {

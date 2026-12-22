@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDb, openDbAtVersion } from "../src/db.js";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import { removeDir, tempDir } from "./harness.js";
 
 /**
  * A scheduled message keeps what it was accepted with: its files, which
@@ -69,14 +68,14 @@ const deliverNow = (id: string) => {
 };
 
 beforeEach(async () => {
-  dataDir = mkdtempSync(join(tmpdir(), "ownbase-scheduled-files-"));
+  dataDir = tempDir("scheduled-files");
   await start();
 });
 
 afterEach(async () => {
   await server?.stop();
   server = undefined;
-  rmSync(dataDir, { recursive: true, force: true });
+  removeDir(dataDir);
 });
 
 describe("a file waiting in a scheduled message", () => {

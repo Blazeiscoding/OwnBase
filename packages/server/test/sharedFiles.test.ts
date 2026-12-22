@@ -1,10 +1,8 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { type SharedFile } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * The file browser's list (E7): the files shared in conversations the reader
@@ -19,15 +17,9 @@ let general: string;
 const sockets: WebSocket[] = [];
 
 async function start() {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-    logger: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
 async function request(path: string, body?: unknown, method = "POST", auth = owner.token) {
@@ -95,7 +87,7 @@ const names = async (query: Record<string, string> = {}, auth = owner.token) =>
   (await listed(query, auth)).files.map((f) => f.file.name);
 
 beforeEach(async () => {
-  dataDir = mkdtempSync(join(tmpdir(), "ownbase-files-"));
+  dataDir = tempDir("files");
   await start();
   owner = await register("owner");
   peer = await register("peer");
@@ -106,7 +98,7 @@ afterEach(async () => {
   for (const ws of sockets.splice(0)) ws.terminate();
   await server?.stop();
   server = undefined;
-  rmSync(dataDir, { recursive: true, force: true });
+  removeDir(dataDir);
 });
 
 describe("the file list", () => {

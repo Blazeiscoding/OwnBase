@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, readdirSync, rmSync, statfsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, statfsSync } from "node:fs";
 import { join } from "node:path";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 import { DiskFloor, defaultFloorBytes, type DiskStat } from "../src/storageBudget.js";
+import { removeDir, tempDir } from "./harness.js";
 
 /**
  * The free-disk floor: uploads are refused before they take the last of the
@@ -79,7 +79,7 @@ describe("uploading near a full disk", () => {
   }
 
   beforeEach(() => {
-    dataDir = mkdtempSync(join(tmpdir(), "ownbase-disk-floor-"));
+    dataDir = tempDir("disk-floor");
     // 1 MiB above the default floor of a 10 GiB disk.
     vi.mocked(statfsSync).mockImplementation((() => disk(10 * GiB, GiB + MiB)) as never);
   });
@@ -88,7 +88,7 @@ describe("uploading near a full disk", () => {
     vi.mocked(statfsSync).mockReset();
     await server?.stop();
     server = undefined;
-    rmSync(dataDir, { recursive: true, force: true });
+    removeDir(dataDir);
   });
 
   it("refuses an upload that would go below the floor, and keeps nothing of it", async () => {
@@ -108,11 +108,11 @@ describe("a database that finds the disk full", () => {
   afterEach(async () => {
     await server?.stop();
     server = undefined;
-    rmSync(dataDir, { recursive: true, force: true });
+    removeDir(dataDir);
   });
 
   it("answers 507 disk_full in plain words, not 500 internal", async () => {
-    dataDir = mkdtempSync(join(tmpdir(), "ownbase-disk-full-"));
+    dataDir = tempDir("disk-full");
     server = await createWorkspaceServer({
       dataDir,
       host: "127.0.0.1",

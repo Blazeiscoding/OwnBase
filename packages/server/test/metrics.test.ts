@@ -1,11 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { Writable } from "node:stream";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import { removeDir, tempDir } from "./harness.js";
 
 /**
  * GET /metrics for whoever keeps the server running (G15): there only when
@@ -18,7 +16,7 @@ let base: string;
 const sockets: WebSocket[] = [];
 
 async function start(metricsToken?: string, logger: false | { stream: Writable } = false) {
-  directory = mkdtempSync(join(tmpdir(), "ownbase-metrics-"));
+  directory = tempDir("metrics");
   server = await createWorkspaceServer({
     dataDir: directory,
     host: "127.0.0.1",
@@ -35,7 +33,7 @@ afterEach(async () => {
   for (const ws of sockets.splice(0)) ws.close();
   await server?.stop();
   server = undefined;
-  if (directory) rmSync(directory, { recursive: true, force: true });
+  if (directory) removeDir(directory);
   directory = undefined;
 });
 

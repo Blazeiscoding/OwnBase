@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import WebSocket from "ws";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Forwarding a message (E1): a new message, with words of its own or none,
@@ -76,16 +74,10 @@ const read = async (auth: string, channelId: string, id: string) =>
   );
 
 beforeEach(async () => {
-  root = mkdtempSync(join(tmpdir(), "ownbase-forward-"));
-  server = await createWorkspaceServer({
+  root = tempDir("forward");
+  ({ server, base } = await startServer({
     dataDir: root,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    logger: false,
-    rateLimits: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   owner = await register("owner");
   peer = await register("peer");
   outsider = await register("outsider");
@@ -95,7 +87,7 @@ beforeEach(async () => {
 afterEach(async () => {
   for (const ws of sockets.splice(0)) ws.terminate();
   await server.stop();
-  rmSync(root, { recursive: true, force: true });
+  removeDir(root);
 });
 
 describe("forwarding a message", () => {

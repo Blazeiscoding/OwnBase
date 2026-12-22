@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import { APP_SCOPES, PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
+import { startServer } from "./harness.js";
 
 let server: WorkspaceServer;
 let base: string;
@@ -75,13 +76,10 @@ function failEvent(number = 1) {
 }
 beforeEach(async () => {
   token = "";
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+    rateLimits: {},
+  }));
 });
 afterEach(async () => {
   vi.restoreAllMocks();

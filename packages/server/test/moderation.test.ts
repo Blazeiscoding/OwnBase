@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import { startServer } from "./harness.js";
 
 /**
  * Slowmode and time outs (K24): a channel's managers slow its pace, and an
@@ -71,15 +72,9 @@ const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-    logger: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   maya = await register("maya");
   priya = await register("priya");
   sam = await register("sam");

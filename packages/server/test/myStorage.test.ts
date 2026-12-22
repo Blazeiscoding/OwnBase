@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { MyStorageUsage } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Storage where it belongs (F13): each person sees their own uploads, and
@@ -61,17 +59,11 @@ const mine = (who: Account) => call<MyStorageUsage>("/api/me/storage", who.token
 const general = () => server.store.channels.byName("general")!.id;
 
 async function start(maxStorageBytes?: number) {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-    logger: false,
     maxFileSize: 1024 * 1024,
     maxStorageBytes,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   ana = await register("ana");
   sam = await register("sam");
   lee = await register("lee");
@@ -81,12 +73,12 @@ async function start(maxStorageBytes?: number) {
 }
 
 beforeEach(() => {
-  dataDir = mkdtempSync(join(tmpdir(), "ownbase-my-storage-"));
+  dataDir = tempDir("my-storage");
 });
 
 afterEach(async () => {
   await server?.stop();
-  rmSync(dataDir, { recursive: true, force: true });
+  removeDir(dataDir);
 });
 
 describe("your uploads", () => {

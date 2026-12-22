@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/index.js";
+import { type WorkspaceServer } from "../src/index.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * What a desktop host changes while its workspace runs, when it opens the
@@ -16,20 +14,16 @@ describe("a workspace opened to all while it runs", () => {
   afterEach(async () => {
     await server?.stop();
     server = undefined;
-    if (dataDir) rmSync(dataDir, { recursive: true, force: true });
+    if (dataDir) removeDir(dataDir);
     dataDir = undefined;
   });
 
   async function start() {
-    dataDir = mkdtempSync(join(tmpdir(), "ownbase-open-"));
-    server = await createWorkspaceServer({
+    dataDir = tempDir("open");
+    ({ server, base } = await startServer({
       dataDir,
-      host: "127.0.0.1",
-      port: 0,
-      mdns: false,
-      logger: false,
-    });
-    base = `http://127.0.0.1:${server.port}`;
+      rateLimits: {},
+    }));
   }
 
   async function serverInfo() {

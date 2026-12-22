@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { backupWorkspace, verifyBackup, type BackupManifest } from "../src/backups/backup.js";
@@ -13,6 +12,7 @@ import {
   pruneBackups,
 } from "../src/backups/backupSchedule.js";
 import { createWorkspaceServer, type ServerOptions, type WorkspaceServer } from "../src/server.js";
+import { removeDir, tempDir } from "./harness.js";
 
 let server: WorkspaceServer | undefined;
 let root: string;
@@ -89,7 +89,7 @@ function gate() {
 }
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "ownbase-scheduled-backups-"));
+  root = tempDir("scheduled-backups");
   dataDir = join(root, "data");
   backupDir = join(root, "backups");
 });
@@ -99,7 +99,7 @@ afterEach(async () => {
   await server?.stop();
   server = undefined;
   token = "";
-  rmSync(root, { recursive: true, force: true });
+  removeDir(root);
 });
 
 describe("backup folder names", () => {

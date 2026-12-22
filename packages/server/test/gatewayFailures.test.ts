@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import { moveableClock, passGrace } from "./huddleClock.js";
+import { startServer } from "./harness.js";
 
 /**
  * Socket callbacks run outside Fastify's error handler, so a read that throws
@@ -63,14 +64,9 @@ async function connect(token: string) {
 }
 
 async function start() {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   people = [];
   for (let i = 0; i < 2; i++)
     people.push(

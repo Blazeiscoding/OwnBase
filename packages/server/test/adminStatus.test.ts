@@ -1,11 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type WorkspaceStatus } from "@ownbase/protocol";
 import { SCHEMA_VERSION } from "../src/db.js";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * How the server is running, for its owner and admins (OPS-10): the queues,
@@ -18,23 +16,17 @@ let base: string;
 const sockets: WebSocket[] = [];
 
 beforeEach(async () => {
-  directory = mkdtempSync(join(tmpdir(), "ownbase-admin-status-"));
-  server = await createWorkspaceServer({
+  directory = tempDir("admin-status");
+  ({ server, base } = await startServer({
     dataDir: directory,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    logger: false,
-    rateLimits: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 });
 
 afterEach(async () => {
   for (const ws of sockets.splice(0)) ws.close();
   await server?.stop();
   server = undefined;
-  rmSync(directory, { recursive: true, force: true });
+  removeDir(directory);
 });
 
 async function call(token: string | null, path: string, method = "GET", body?: unknown) {

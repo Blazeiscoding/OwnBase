@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { DatabaseSync } from "node:sqlite";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   backupWorkspace,
@@ -14,6 +13,7 @@ import {
 import { SCHEMA_VERSION } from "../src/db.js";
 import { createWorkspaceServer, type ServerOptions, type WorkspaceServer } from "../src/server.js";
 import { APP_SCOPES } from "@ownbase/protocol";
+import { removeDir, tempDir } from "./harness.js";
 
 let server: WorkspaceServer | undefined;
 let root: string;
@@ -45,7 +45,7 @@ async function start(extra: Partial<ServerOptions> = {}) {
 }
 
 beforeEach(async () => {
-  root = mkdtempSync(join(tmpdir(), "ownbase-backup-"));
+  root = tempDir("backup");
   dataDir = join(root, "data");
   await start();
 });
@@ -54,7 +54,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   await server?.stop();
   server = undefined;
-  rmSync(root, { recursive: true, force: true });
+  removeDir(root);
 });
 
 /**
@@ -214,7 +214,7 @@ describe("backup and restore", () => {
     expect(manifest.files).toHaveLength(1);
 
     // Lose the workspace entirely, then bring it back from the backup alone.
-    rmSync(dataDir, { recursive: true, force: true });
+    removeDir(dataDir);
     const { supersededDir } = await restoreWorkspace({ backupDir: out, dataDir });
     expect(supersededDir).toBeNull();
     await start();

@@ -1,10 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { MESSAGE_TEXT_MAX, APP_SCOPES } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/index.js";
+import { removeDir, tempDir } from "./harness.js";
 
 /** Every way into a conversation meets the same rules (untangle U4). */
 
@@ -18,7 +16,7 @@ afterEach(async () => {
   await app?.stop();
   server = undefined;
   app = undefined;
-  if (dataDir) rmSync(dataDir, { recursive: true, force: true });
+  if (dataDir) removeDir(dataDir);
   dataDir = undefined;
 });
 
@@ -72,7 +70,7 @@ class StubApp {
 }
 
 async function start(rateLimits?: Parameters<typeof createWorkspaceServer>[0]["rateLimits"]) {
-  dataDir = mkdtempSync(join(tmpdir(), "ownbase-posting-"));
+  dataDir = tempDir("posting");
   app = new StubApp();
   await app.start();
   server = await createWorkspaceServer({

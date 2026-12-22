@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import WebSocket from "ws";
 import {
   PROTOCOL_VERSION,
@@ -17,6 +14,7 @@ import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 import { CONTENT_SECURITY_POLICY } from "../src/securityHeaders.js";
 import { GIF_MEDIA_MAX } from "../src/gifs/feature.js";
 import type { Limits } from "../src/limits.js";
+import { removeDir, tempDir } from "./harness.js";
 
 /**
  * GIF search on the server (K21). No provider can be reached and no key held
@@ -250,7 +248,7 @@ const sendGif = (auth: string, gif: Partial<GifResult>, text = "") =>
   });
 
 beforeEach(async () => {
-  root = mkdtempSync(join(tmpdir(), "ownbase-gifs-"));
+  root = tempDir("gifs");
   await startFake();
 });
 
@@ -258,7 +256,7 @@ afterEach(async () => {
   for (const ws of sockets.splice(0)) ws.terminate();
   await server?.stop();
   await new Promise((resolve) => fake.close(resolve));
-  rmSync(root, { recursive: true, force: true });
+  removeDir(root);
 });
 
 async function setUp(extra: Parameters<typeof start>[0] = {}) {

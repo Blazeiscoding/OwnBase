@@ -1,15 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { spawn } from "node:child_process";
-import {
-  createWriteStream,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-} from "node:fs";
+import { createWriteStream, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -18,6 +10,7 @@ import type { WorkspaceCopy } from "@ownbase/protocol";
 import { restoreWorkspace, verifyBackup } from "../src/backups/backup.js";
 import { WorkspaceCopies, withBackupFolder } from "../src/backups/workspaceCopy.js";
 import { createWorkspaceServer, type ServerOptions, type WorkspaceServer } from "../src/server.js";
+import { removeDir, tempDir } from "./harness.js";
 
 /** Free space the server is told it has, or null for the disk's own answer. */
 const disk = vi.hoisted(() => ({ free: null as number | null }));
@@ -123,7 +116,7 @@ async function ticket(token: string): Promise<string> {
 }
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "ownbase-copy-"));
+  root = tempDir("copy");
   dataDir = join(root, "data");
   copiesDir = join(root, "copies");
 });
@@ -134,7 +127,7 @@ afterEach(async () => {
   disk.free = null;
   await server?.stop();
   server = undefined;
-  rmSync(root, { recursive: true, force: true });
+  removeDir(root);
 });
 
 describe("a copy for the owner", () => {

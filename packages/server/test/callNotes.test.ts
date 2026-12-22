@@ -1,13 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ReadySnapshot, type ServerToClient } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import { CallNotes } from "../src/ai/notes.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Call notes with everyone's consent (K30b). Nobody's voice is accepted until
@@ -134,15 +132,9 @@ const speak = (token: string, words: string, startedAt = Date.now()) =>
   });
 
 async function setUp(transcriptionHost = "127.0.0.1") {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: root,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    logger: false,
-    rateLimits: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   const olive = await register("olive", "Olive Owner");
   const sam = await register("sam", "Sam Rivera");
   const priya = await register("priya", "Priya Shah");
@@ -183,7 +175,7 @@ async function postedNotes() {
 }
 
 beforeEach(async () => {
-  root = mkdtempSync(join(tmpdir(), "ownbase-notes-"));
+  root = tempDir("notes");
   await startStub();
 });
 
@@ -191,7 +183,7 @@ afterEach(async () => {
   for (const ws of sockets.splice(0)) ws.terminate();
   await server?.stop();
   await new Promise((resolve) => stub.close(resolve));
-  rmSync(root, { recursive: true, force: true });
+  removeDir(root);
 });
 
 describe("call notes", () => {

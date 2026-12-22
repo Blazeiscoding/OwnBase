@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import { codeFor, stepAt } from "../src/twoStep.js";
 import { APP_SCOPES } from "@ownbase/protocol";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Two-step sign-in (E11): set up with the password and a first code, asked
@@ -24,16 +22,11 @@ let now = Date.UTC(2026, 9, 23, 12, 0, 5);
 async function start(
   rateLimits: false | Record<string, { burst: number; perMinute: number }> = false,
 ) {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
     rateLimits,
-    logger: false,
     workspaceName: "Rocket Team",
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
 async function call(path: string, token: string | null, body?: unknown, method = "POST") {
@@ -82,7 +75,7 @@ const later = (steps: number) => {
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now });
-  dataDir = mkdtempSync(join(tmpdir(), "ownbase-two-step-"));
+  dataDir = tempDir("two-step");
   await start();
   owner = await register("owner");
   member = await register("maya");
@@ -92,7 +85,7 @@ afterEach(async () => {
   await server?.stop();
   server = undefined;
   vi.useRealTimers();
-  rmSync(dataDir, { recursive: true, force: true });
+  removeDir(dataDir);
 });
 
 describe("setting two-step sign-in up", () => {

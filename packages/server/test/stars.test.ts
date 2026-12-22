@@ -1,12 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ReadySnapshot, type ServerToClient } from "@ownbase/protocol";
 import { openDb, openDbAtVersion } from "../src/db.js";
 import { Store } from "../src/store.js";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import { removeDir, tempDir } from "./harness.js";
 
 /**
  * A starred conversation (UX-20): one member's own choice, kept with their
@@ -112,9 +111,9 @@ describe("a starred conversation", () => {
 describe("upgrading a workspace to stars (v40)", () => {
   let dir: string;
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "ownbase-stars-"));
+    dir = tempDir("stars");
   });
-  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  afterEach(() => removeDir(dir));
 
   it("keeps every member's choices and stars nothing", () => {
     const file = join(dir, "workspace.db");

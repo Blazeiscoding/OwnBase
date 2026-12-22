@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import { moveableClock, passGrace } from "./huddleClock.js";
+import { startServer } from "./harness.js";
 
 let server: WorkspaceServer;
 let base: string;
@@ -15,14 +16,10 @@ afterEach(async () => {
 });
 
 async function start(burst: number) {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
     rateLimits: { ephemeral: { burst, perMinute: 1 } },
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
 async function request(path: string, token?: string, body?: unknown, method = "POST") {

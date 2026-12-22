@@ -1,6 +1,3 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
@@ -8,6 +5,7 @@ import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
 import { openDb } from "../src/db.js";
 import { Store } from "../src/store.js";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import { removeDir, tempDir } from "./harness.js";
 
 /**
  * Someone removed from a channel by somebody else hears of it in Activity: a
@@ -119,7 +117,7 @@ describe("removal from a channel, over the API", () => {
     request(`/api/channels/${channelId}/members/${userId}`, undefined, "DELETE", auth);
 
   beforeEach(async () => {
-    dataDir = mkdtempSync(join(tmpdir(), "ownbase-removals-"));
+    dataDir = tempDir("removals");
     server = await createWorkspaceServer({ dataDir, host: "127.0.0.1", port: 0, mdns: false });
     base = `http://127.0.0.1:${server.port}`;
     const first = await request(
@@ -142,7 +140,7 @@ describe("removal from a channel, over the API", () => {
     for (const ws of sockets.splice(0)) ws.terminate();
     await server?.stop();
     server = undefined;
-    rmSync(dataDir, { recursive: true, force: true });
+    removeDir(dataDir);
   });
 
   it("tells the removed person's devices who removed them, and only theirs", async () => {

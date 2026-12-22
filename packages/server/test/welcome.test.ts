@@ -1,12 +1,11 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type Message, type ServerToClient } from "@ownbase/protocol";
 import { openDb, openDbAtVersion, SCHEMA_VERSION } from "../src/db.js";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import { Store } from "../src/store.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Onboarding for new members (K26): the welcome message the workspace sends
@@ -22,23 +21,17 @@ afterEach(async () => {
   for (const ws of sockets.splice(0)) ws.terminate();
   await server?.stop();
   server = undefined;
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of dirs.splice(0)) removeDir(dir);
 });
 
 /** A server for the welcome message. */
 async function start() {
-  const dataDir = mkdtempSync(join(tmpdir(), "ownbase-welcome-"));
+  const dataDir = tempDir("welcome");
   dirs.push(dataDir);
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-    logger: false,
     workspaceName: "Rocket Team",
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   const owner = await register("maya");
   return { owner };
 }
@@ -196,7 +189,7 @@ describe("getting started, kept for every device", () => {
   });
 
   it("counts everyone already there as done when a workspace upgrades", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "ownbase-welcome-upgrade-"));
+    const dir = tempDir("welcome-upgrade");
     dirs.push(dir);
     const path = join(dir, "workspace.db");
     // The last schema before Getting started, wherever later migrations put

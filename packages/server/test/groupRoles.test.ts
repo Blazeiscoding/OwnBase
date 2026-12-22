@@ -9,7 +9,8 @@ import {
   type UserGroup,
   type WorkspaceEvent,
 } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import { startServer } from "./harness.js";
 
 /**
  * User groups as roles (K33): a workspace permission or an announcement
@@ -103,16 +104,10 @@ const inChannel = (channelId: string, userId: string) =>
 let leads: UserGroup;
 
 beforeEach(async () => {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
     accessPolicy: "account_required",
-    rateLimits: false,
-    logger: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   maya = await register("maya");
   ana = await register("ana");
   sam = await register("sam");

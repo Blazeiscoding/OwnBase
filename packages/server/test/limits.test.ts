@@ -1,12 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient, APP_SCOPES } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/index.js";
 import { APP_CALLS_IN_FLIGHT, DEFAULT_LIMITS, RateLimiter } from "../src/limits.js";
+import { removeDir, tempDir } from "./harness.js";
 
 let server: WorkspaceServer | undefined;
 let dataDir: string | undefined;
@@ -15,7 +13,7 @@ let base = "";
 afterEach(async () => {
   await server?.stop();
   server = undefined;
-  if (dataDir) rmSync(dataDir, { recursive: true, force: true });
+  if (dataDir) removeDir(dataDir);
   dataDir = undefined;
 });
 
@@ -23,7 +21,7 @@ async function start(
   rateLimits?: Parameters<typeof createWorkspaceServer>[0]["rateLimits"],
   extra: { trustProxy?: boolean } = {},
 ) {
-  dataDir = mkdtempSync(join(tmpdir(), "ownbase-limits-"));
+  dataDir = tempDir("limits");
   server = await createWorkspaceServer({
     dataDir,
     host: "127.0.0.1",

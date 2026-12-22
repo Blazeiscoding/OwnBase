@@ -1,8 +1,5 @@
 import { createDecipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION } from "@ownbase/protocol";
@@ -11,6 +8,7 @@ import { PushSender, PUSH_LIMITS, type PostPush } from "../src/push/sender.js";
 import type { PushSubscription } from "../src/push/store.js";
 import { b64url, makeVapidKeys } from "../src/push/webPush.js";
 import { createWorkspaceServer, type ServerOptions, type WorkspaceServer } from "../src/server.js";
+import { removeDir, tempDir } from "./harness.js";
 
 /**
  * Pushes to closed browsers (G09): subscriptions kept per session and gone
@@ -52,13 +50,13 @@ beforeEach(async () => {
   await new Promise<void>((resolve) => sink.listen(0, "127.0.0.1", resolve));
   const address = sink.address();
   sinkUrl = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
-  dataDir = mkdtempSync(join(tmpdir(), "ownbase-push-"));
+  dataDir = tempDir("push");
 });
 
 afterEach(async () => {
   await stop();
   await new Promise((resolve) => sink.close(resolve));
-  rmSync(dataDir, { recursive: true, force: true });
+  removeDir(dataDir);
 });
 
 async function start(options: Partial<ServerOptions> = {}) {

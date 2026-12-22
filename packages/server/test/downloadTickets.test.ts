@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import { removeDir, tempDir } from "./harness.js";
 
 /**
  * Download tickets: the one-shot, short-lived stand-in for the Authorization
@@ -61,7 +59,7 @@ async function spend(fileId: string, ticket: string, method = "GET") {
 }
 
 beforeEach(async () => {
-  directory = mkdtempSync(join(tmpdir(), "ownbase-tickets-"));
+  directory = tempDir("tickets");
   server = await createWorkspaceServer({
     dataDir: directory,
     host: "127.0.0.1",
@@ -79,7 +77,7 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.restoreAllMocks();
   await server.stop();
-  rmSync(directory, { recursive: true, force: true });
+  removeDir(directory);
 });
 
 describe("download tickets", () => {

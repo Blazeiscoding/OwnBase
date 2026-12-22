@@ -1,8 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import {
@@ -13,6 +10,7 @@ import {
   type User,
 } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import { removeDir, tempDir } from "./harness.js";
 
 /**
  * A plan's member notice (P5): the host says how many members the plan
@@ -172,10 +170,10 @@ describe("the command line", () => {
   }
   const dataDirs: string[] = [];
   afterEach(() => {
-    for (const dir of dataDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+    for (const dir of dataDirs.splice(0)) removeDir(dir);
   });
   const serverArgs = () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "ownbase-notice-"));
+    const dataDir = tempDir("notice");
     dataDirs.push(dataDir);
     return ["--data", dataDir, "--port", "0", "--host", "127.0.0.1", "--no-mdns"];
   };

@@ -6,8 +6,9 @@ import {
   type Message,
   type ServerToClient,
 } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import { moveableClock, passRing } from "./huddleClock.js";
+import { startServer } from "./harness.js";
 
 /**
  * Ringing for direct calls (E10): the first one into a direct message's
@@ -26,15 +27,9 @@ afterEach(async () => {
 });
 
 async function start() {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-    logger: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
 async function request(path: string, token?: string, body?: unknown, method = "POST") {

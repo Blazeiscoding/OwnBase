@@ -1,6 +1,3 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
@@ -12,6 +9,7 @@ import {
   type ServerToClient,
 } from "@ownbase/protocol";
 import { createWorkspaceServer, type ServerOptions, type WorkspaceServer } from "../src/server.js";
+import { removeDir, tempDir } from "./harness.js";
 
 // The announcement on the local network, caught here rather than sent.
 const announced = vi.hoisted(() => [] as Array<{ name: string; iconVersion: string | null }>);
@@ -42,7 +40,7 @@ afterEach(async () => {
   server = undefined;
   const folder = dataDir;
   dataDir = undefined;
-  if (folder) rmSync(folder, { recursive: true, force: true });
+  if (folder) removeDir(folder);
 });
 
 /** A real PNG of one colour, made here so no test holds an image's bytes. */
@@ -128,7 +126,7 @@ const SVG = Buffer.from(
 );
 
 async function start(opts: Partial<ServerOptions> = {}) {
-  dataDir ??= mkdtempSync(join(tmpdir(), "ownbase-workspace-icon-"));
+  dataDir ??= tempDir("workspace-icon");
   server = await createWorkspaceServer({
     dataDir,
     host: "127.0.0.1",

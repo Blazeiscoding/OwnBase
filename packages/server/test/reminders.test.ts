@@ -1,11 +1,9 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type Reminder, type ServerToClient } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 import { REMINDER_LIMITS } from "../src/reminders/feature.js";
+import { removeDir, tempDir } from "./harness.js";
 
 /** Reminders (E4): set, moved, come due on time and after a restart, and dropped. */
 let server: WorkspaceServer | undefined;
@@ -94,7 +92,7 @@ const listed = async (auth = owner.token) =>
   }[];
 
 beforeEach(async () => {
-  dataDir = mkdtempSync(join(tmpdir(), "ownbase-reminders-"));
+  dataDir = tempDir("reminders");
   await start();
   const first = await fetch(`${base}/api/auth/register`, {
     method: "POST",
@@ -114,7 +112,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await stop();
-  rmSync(dataDir, { recursive: true, force: true });
+  removeDir(dataDir);
 });
 
 describe("a reminder", () => {

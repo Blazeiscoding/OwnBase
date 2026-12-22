@@ -1,7 +1,4 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
@@ -17,6 +14,7 @@ import {
   type WorkspaceChange,
   type WorkspaceServer,
 } from "../src/server.js";
+import { removeDir, tempDir } from "./harness.js";
 
 /**
  * Workspace settings (UX-60): the owner and admins rename the workspace and
@@ -35,11 +33,11 @@ afterEach(async () => {
   server = undefined;
   const folder = dataDir;
   dataDir = undefined;
-  if (folder) rmSync(folder, { recursive: true, force: true });
+  if (folder) removeDir(folder);
 });
 
 async function start(opts: { workspaceName?: string; accessPolicy?: AccessPolicy } = {}) {
-  dataDir ??= mkdtempSync(join(tmpdir(), "ownbase-workspace-settings-"));
+  dataDir ??= tempDir("workspace-settings");
   server = await createWorkspaceServer({
     dataDir,
     host: "127.0.0.1",

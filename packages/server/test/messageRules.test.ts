@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_MESSAGE_RULES, type MessageRules } from "@ownbase/protocol";
 import { listedWordIn } from "../src/messages/contentRules.js";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import { startServer } from "./harness.js";
 
 /**
  * Message rules (K25): words the workspace does not allow, links only from
@@ -63,16 +64,10 @@ const WORD_REFUSAL = {
 };
 
 beforeEach(async () => {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
     accessPolicy: "account_required",
-    rateLimits: false,
-    logger: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   maya = await register("maya");
   sam = await register("sam");
   priya = await register("priya");

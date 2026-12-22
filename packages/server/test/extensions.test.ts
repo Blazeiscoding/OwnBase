@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
@@ -15,6 +13,7 @@ import {
 import type { ExtensionContext, ServerExtension } from "../src/extensions.js";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 import { codeFor, stepAt } from "../src/twoStep.js";
+import { removeDir, tempDir } from "./harness.js";
 
 /**
  * The server's extension point (P6): whatever is handed over is registered
@@ -399,7 +398,7 @@ describe("an extension on the command line", () => {
   const entry = fileURLToPath(new URL("./fixtures/extensionEntry.ts", import.meta.url));
   const folders: string[] = [];
   afterEach(() => {
-    for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+    for (const folder of folders.splice(0)) removeDir(folder);
   });
   function cli(args: string[], env: Record<string, string> = {}) {
     const child = spawn(process.execPath, ["--import", "tsx", entry, ...args], {
@@ -418,7 +417,7 @@ describe("an extension on the command line", () => {
     };
   }
   const serverArgs = () => {
-    const folder = mkdtempSync(join(tmpdir(), "ownbase-extension-"));
+    const folder = tempDir("extension");
     folders.push(folder);
     return ["--data", join(folder, "data"), "--port", "0", "--host", "127.0.0.1", "--no-mdns"];
   };

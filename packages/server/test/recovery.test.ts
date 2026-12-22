@@ -1,11 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import { listAccounts, recoverAccount } from "../src/recover.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 let server: WorkspaceServer | undefined;
 let dataDir: string;
@@ -28,14 +26,11 @@ async function api(path: string, token?: string, method = "GET", body?: unknown)
 }
 
 async function start() {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
     workspaceName: "Recovery",
-  });
-  base = `http://127.0.0.1:${server.port}`;
+    rateLimits: {},
+  }));
 }
 
 async function stop() {
@@ -63,7 +58,7 @@ async function connectFrames(token: string): Promise<ServerToClient[]> {
 }
 
 beforeEach(async () => {
-  dataDir = mkdtempSync(join(tmpdir(), "ownbase-recover-"));
+  dataDir = tempDir("recover");
   await start();
   const owner = await api("/api/auth/register", undefined, "POST", {
     handle: "owner",
@@ -83,7 +78,7 @@ beforeEach(async () => {
 afterEach(async () => {
   for (const ws of sockets.splice(0)) ws.terminate();
   await stop();
-  rmSync(dataDir, { recursive: true, force: true });
+  removeDir(dataDir);
 });
 
 describe("password someone else chose", () => {

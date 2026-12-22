@@ -1,12 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 import type { ServerExtension } from "../src/extensions.js";
 import { codeFor, stepAt } from "../src/twoStep.js";
 import { confirmMail, inviteMail, resetMail } from "../src/email/mails.js";
 import { linkIn, startSmtpSink, type SmtpSink } from "./smtpSink.js";
+import { removeDir, tempDir } from "./harness.js";
 
 /**
  * Email (G10): an address on an account, confirmed by a mailed link; a
@@ -106,7 +104,7 @@ const signIn = (handle: string, password: string) =>
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now });
-  dataDir = mkdtempSync(join(tmpdir(), "ownbase-email-"));
+  dataDir = tempDir("email");
   sink = await startSmtpSink();
 });
 
@@ -115,7 +113,7 @@ afterEach(async () => {
   server = undefined;
   await sink.stop();
   vi.useRealTimers();
-  rmSync(dataDir, { recursive: true, force: true });
+  removeDir(dataDir);
 });
 
 describe("with no SMTP account", () => {

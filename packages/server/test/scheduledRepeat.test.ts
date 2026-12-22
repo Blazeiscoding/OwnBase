@@ -1,9 +1,7 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RepeatRule } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Repeating scheduled messages (K14): each send queues the next by the rule,
@@ -17,14 +15,9 @@ let base: string;
 let dataDir: string;
 
 async function start() {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
 async function stop() {
@@ -34,13 +27,13 @@ async function stop() {
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
-  dataDir = mkdtempSync(join(tmpdir(), "ownbase-repeat-"));
+  dataDir = tempDir("repeat");
 });
 
 afterEach(async () => {
   await stop();
   vi.useRealTimers();
-  rmSync(dataDir, { recursive: true, force: true });
+  removeDir(dataDir);
 });
 
 async function request(path: string, token: string, body?: unknown, method = "POST") {

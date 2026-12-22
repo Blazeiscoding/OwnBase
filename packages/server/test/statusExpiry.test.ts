@@ -1,10 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient, type User } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import { removeDir, tempDir } from "./harness.js";
 
 /**
  * A status that clears itself (UX-61): set with an end, the server clears it
@@ -16,7 +14,7 @@ const folders: string[] = [];
 afterEach(async () => {
   for (const ws of sockets.splice(0)) ws.terminate();
   for (const server of servers.splice(0)) await server.stop();
-  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+  for (const folder of folders.splice(0)) removeDir(folder);
 });
 
 async function start(dataDir = ":memory:") {
@@ -100,7 +98,7 @@ describe("a status that clears itself", () => {
   });
 
   it("clears as the server starts a status that ended while it was stopped", async () => {
-    const folder = mkdtempSync(join(tmpdir(), "ownbase-status-"));
+    const folder = tempDir("status");
     folders.push(folder);
     const first = await start(folder);
     const owner = await first.register("owner");

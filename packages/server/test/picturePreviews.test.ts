@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * A picture's preview (O22): the sending device makes it and the server keeps
@@ -68,21 +68,15 @@ const fetchPreview = async (fileId: string, token: string) => {
 };
 
 beforeEach(async () => {
-  directory = mkdtempSync(join(tmpdir(), "ownbase-previews-"));
-  server = await createWorkspaceServer({
+  directory = tempDir("previews");
+  ({ server, base } = await startServer({
     dataDir: directory,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    logger: false,
-    rateLimits: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 });
 
 afterEach(async () => {
   await server.stop();
-  rmSync(directory, { recursive: true, force: true });
+  removeDir(directory);
 });
 
 describe("picture previews (O22)", () => {

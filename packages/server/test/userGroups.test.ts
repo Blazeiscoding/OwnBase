@@ -7,7 +7,8 @@ import {
   type ServerToClient,
   type UserGroup,
 } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import { startServer } from "./harness.js";
 
 /**
  * User groups (J13): admins make them; mentioning one names each of its
@@ -109,15 +110,9 @@ async function activity(person: Person, mode: "mentions" | "unread" = "mentions"
 }
 
 beforeEach(async () => {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    logger: false,
-    rateLimits: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   owner = await register("owner");
   alice = await register("alice");
   bob = await register("bob");

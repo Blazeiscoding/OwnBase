@@ -7,7 +7,8 @@ import {
   type Invite,
   type ServerToClient,
 } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import { startServer } from "./harness.js";
 
 /**
  * Workspace permissions and announcement channels (K23): what the owner and
@@ -68,16 +69,10 @@ const texts = (channelId: string) =>
   server.store.messages.list({ channelId, limit: 50 }).map((m) => m.text);
 
 beforeEach(async () => {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
     accessPolicy: "account_required",
-    rateLimits: false,
-    logger: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   maya = await register("maya");
   sam = await register("sam");
   priya = await register("priya");

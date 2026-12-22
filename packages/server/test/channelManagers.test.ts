@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import { startServer } from "./harness.js";
 
 /**
  * Who may manage a room, over HTTP, for every kind of person: the room's
@@ -56,15 +57,9 @@ const setManager = (roomId: string, who: Person, manager: boolean, by: Person) =
   request(`/api/channels/${roomId}/managers/${who.id}`, by.token, "PATCH", { manager });
 
 beforeEach(async () => {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    logger: false,
-    rateLimits: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   owner = await register("owner");
   admin = await register("admin");
   creator = await register("creator");

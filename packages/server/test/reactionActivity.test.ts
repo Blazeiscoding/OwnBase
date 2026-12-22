@@ -1,11 +1,9 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 import { SearchStore } from "../src/search/store.js";
+import { removeDir, tempDir } from "./harness.js";
 
 /**
  * Activity's Reactions tab (K13): other people's reactions to your messages,
@@ -111,7 +109,7 @@ describe("reactions to your messages, over the API", () => {
     page.reactions.map((r) => [r.message.text, r.emoji, r.userIds, r.count]);
 
   beforeEach(async () => {
-    dataDir = mkdtempSync(join(tmpdir(), "ownbase-reaction-activity-"));
+    dataDir = tempDir("reaction-activity");
     server = await createWorkspaceServer({ dataDir, host: "127.0.0.1", port: 0, mdns: false });
     base = `http://127.0.0.1:${server.port}`;
     maya = await register("maya");
@@ -123,7 +121,7 @@ describe("reactions to your messages, over the API", () => {
     for (const ws of sockets.splice(0)) ws.terminate();
     await server?.stop();
     server = undefined;
-    rmSync(dataDir, { recursive: true, force: true });
+    removeDir(dataDir);
   });
 
   it("lists others' reactions to my messages, grouped per message and emoji, newest first", async () => {

@@ -1,7 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import WebSocket from "ws";
 import {
   PROTOCOL_VERSION,
@@ -13,6 +10,7 @@ import {
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
 import { appDelivery } from "../src/events/registry.js";
 import type { FetchedPreview } from "../src/linkPreview.js";
+import { removeDir, tempDir } from "./harness.js";
 
 /** An event's Slack Events API shape, or null when no app is told of it. */
 const toSlackEvent = (event: WorkspaceEvent) => appDelivery(event)?.slack(event) ?? null;
@@ -149,7 +147,7 @@ async function listen(token: string) {
 }
 
 beforeEach(async () => {
-  root = mkdtempSync(join(tmpdir(), "ownbase-previews-"));
+  root = tempDir("previews");
   fetched = [];
   await start();
   owner = await register("owner");
@@ -161,7 +159,7 @@ beforeEach(async () => {
 afterEach(async () => {
   for (const ws of sockets.splice(0)) ws.terminate();
   await server.stop();
-  rmSync(root, { recursive: true, force: true });
+  removeDir(root);
 });
 
 describe("link previews", () => {
