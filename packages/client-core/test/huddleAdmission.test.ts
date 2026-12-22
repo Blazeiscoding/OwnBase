@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { endpoints } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, WorkspaceClient } from "../src/index.js";
 import { HuddleSession } from "../src/huddle.js";
 import { network } from "./network.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 const net = network();
 
@@ -35,10 +37,12 @@ beforeEach(async () => {
     rateLimits: { ephemeral: { burst: 1, perMinute: 1 } },
   });
   const base = `http://127.0.0.1:${server.port}`;
-  const account = await new Api(base).register({
-    handle: "caller",
-    displayName: "Caller",
-    password: "password123",
+  const account = await new Api(base).call(endpoints.register, {
+    body: {
+      handle: "caller",
+      displayName: "Caller",
+      password: "password123",
+    },
   });
   token = account.token;
   client = new WorkspaceClient(base, account.token);
@@ -59,7 +63,7 @@ afterEach(async () => {
 
 /** From here on, what the client sends never reaches the server, which the test answers for. */
 function holdJoin() {
-  vi.spyOn(client.api, "rtcConfig").mockResolvedValue({ iceServers: [] });
+  spyOnEndpoint(client.api, endpoints.rtcConfig).mockResolvedValue({ iceServers: [] });
   net.lose(token);
   const before = net.sent(token).length;
   return () => net.sent(token).slice(before);
@@ -86,7 +90,7 @@ function result(requestId: string, accepted: boolean) {
 describe("huddle join acknowledgement", () => {
   it("keeps a muted microphone off before and after admission and resets it for the next join", async () => {
     const sent = holdJoin();
-    const first = client.joinHuddle(channelId, { muted: true });
+    const first = client.calls.joinHuddle(channelId, { muted: true });
     await expect
       .poll(() => sent().filter((message) => message.type === "huddle.join").length)
       .toBe(1);
@@ -98,10 +102,10 @@ describe("huddle join acknowledgement", () => {
     await first;
     expect(client.state.huddle?.micMuted).toBe(true);
     expect(tracks[0]!.enabled).toBe(false);
-    client.leaveHuddle();
+    client.calls.leaveHuddle();
     expect(tracks[0]!.stop).toHaveBeenCalledOnce();
 
-    const second = client.joinHuddle(channelId);
+    const second = client.calls.joinHuddle(channelId);
     await expect
       .poll(() => sent().filter((message) => message.type === "huddle.join").length)
       .toBe(2);
@@ -113,11 +117,13 @@ describe("huddle join acknowledgement", () => {
   });
 
   it("rejects a real rate-limited join, releases the microphone and keeps the connection usable", async () => {
-    await client.joinHuddle(channelId);
+    await client.calls.joinHuddle(channelId);
     expect(client.state.huddle?.channelId).toBe(channelId);
     expect(server.huddles.participants(channelId)).toEqual([client.state.self!.id]);
-    client.leaveHuddle();
-    await expect(client.joinHuddle(channelId)).rejects.toThrow(/Wait \d+ seconds, then try again/);
+    client.calls.leaveHuddle();
+    await expect(client.calls.joinHuddle(channelId)).rejects.toThrow(
+      /Wait \d+ seconds, then try again/,
+    );
 
     expect(tracks).toHaveLength(2);
     expect(tracks.every((track) => track.stop.mock.calls.length === 1)).toBe(true);
@@ -130,7 +136,7 @@ describe("huddle join acknowledgement", () => {
   it("does not dial cached participants or publish local joined state before admission", async () => {
     const sent = holdJoin();
     client.store.setState({ huddles: { [channelId]: ["cached-peer"] } });
-    const joining = client.joinHuddle(channelId);
+    const joining = client.calls.joinHuddle(channelId);
     await expect.poll(() => sent().some((message) => message.type === "huddle.join")).toBe(true);
     expect(tracks[0]!.stop).not.toHaveBeenCalled();
     expect(client.state.huddle).toBeNull();
@@ -146,12 +152,12 @@ describe("huddle join acknowledgement", () => {
 
   it("fences a stale refusal from a cancelled attempt and releases both microphones", async () => {
     const sent = holdJoin();
-    const first = client.joinHuddle(channelId);
+    const first = client.calls.joinHuddle(channelId);
     const firstRejected = expect(first).rejects.toThrow("cancelled");
     await expect
       .poll(() => sent().filter((message) => message.type === "huddle.join").length)
       .toBe(1);
-    const second = client.joinHuddle(channelId);
+    const second = client.calls.joinHuddle(channelId);
     await firstRejected;
     await expect
       .poll(() => sent().filter((message) => message.type === "huddle.join").length)
@@ -161,14 +167,14 @@ describe("huddle join acknowledgement", () => {
     expect(tracks[1]!.stop).not.toHaveBeenCalled();
     result(joins[1]!.requestId!, true);
     await second;
-    client.leaveHuddle();
+    client.calls.leaveHuddle();
     expect(tracks.every((track) => track.stop.mock.calls.length === 1)).toBe(true);
   });
 
   it("bounds an unanswered join, releases media and sends an unconditional departure", async () => {
     const sent = holdJoin();
     vi.useFakeTimers();
-    const joining = client.joinHuddle(channelId);
+    const joining = client.calls.joinHuddle(channelId);
     const rejected = expect(joining).rejects.toThrow("Check your connection");
     await vi.advanceTimersByTimeAsync(0);
     expect(sent().some((message) => message.type === "huddle.join")).toBe(true);
@@ -184,9 +190,9 @@ describe("how big the call draws everyone (E13b)", () => {
   it("gives the call's session what the call draws, though the call's view came first", async () => {
     const setViews = vi.spyOn(HuddleSession.prototype, "setViews");
     const drawn = new Map([["U_PRIYA", { camera: 300, screen: 0 }]]);
-    client.setCallViews(drawn);
+    client.calls.setCallViews(drawn);
     const sent = holdJoin();
-    const joining = client.joinHuddle(channelId);
+    const joining = client.calls.joinHuddle(channelId);
     await expect
       .poll(() => sent().filter((message) => message.type === "huddle.join").length)
       .toBe(1);
@@ -197,7 +203,7 @@ describe("how big the call draws everyone (E13b)", () => {
     await joining;
 
     const closed = new Map();
-    client.setCallViews(closed);
+    client.calls.setCallViews(closed);
     expect(setViews).toHaveBeenLastCalledWith(closed);
   });
 });

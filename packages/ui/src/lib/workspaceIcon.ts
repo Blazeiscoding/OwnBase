@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Api } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import { useClient, useWorkspace } from "../context.js";
 import type { Platform } from "../platform.js";
 
@@ -26,7 +27,7 @@ function iconUrl(baseUrl: string, version: string): Promise<string | null> {
     return known;
   }
   const request = new Api(baseUrl)
-    .workspaceIcon(version)
+    .callBytes(endpoints.workspaceIcon, { query: { v: version } })
     .then((blob) => URL.createObjectURL(blob))
     // A workspace whose icon cannot be fetched shows its coloured square,
     // and asks again the next time it is shown.

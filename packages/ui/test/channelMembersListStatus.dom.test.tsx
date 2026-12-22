@@ -2,11 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
+import { endpoints } from "@ownbase/protocol";
 import type { Channel, User } from "@ownbase/protocol";
 import { ClientContext } from "../src/context.js";
 import { ChannelDetailsDialog } from "../src/components/ChannelDetailsDialog.js";
 import { AppNotices } from "./workspaceParts.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 const sam: User = {
   id: "U_SAM",
@@ -88,8 +90,7 @@ describe("Channel members list status", () => {
     const { client, user, renderMembers } = membersDialog();
     const firstLoad = deferred<{ memberIds: string[] }>();
     const retryLoad = deferred<{ memberIds: string[] }>();
-    const channelMembers = vi
-      .spyOn(client.api, "channelMembers")
+    const channelMembers = spyOnEndpoint(client.api, endpoints.channelMembers)
       .mockImplementationOnce(() => firstLoad.promise)
       .mockImplementationOnce(() => retryLoad.promise);
     const dialog = await renderMembers();

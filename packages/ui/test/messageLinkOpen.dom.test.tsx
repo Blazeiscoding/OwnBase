@@ -128,7 +128,7 @@ describe("a link to a conversation (K03)", () => {
         [engineering.id]: [lee.id],
       },
     );
-    const join = vi.spyOn(client, "joinHuddle").mockResolvedValue();
+    const join = vi.spyOn(client.calls, "joinHuddle").mockResolvedValue();
     await screen.findByRole("textbox", { name: "Message #engineering" });
     expect(await screen.findByText("Lee Park is in the call in #engineering.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Join" })).toBeTruthy();

@@ -92,7 +92,7 @@ function picker(
       peers: [],
     },
   });
-  const share = vi.spyOn(client, "toggleScreenShare").mockResolvedValue();
+  const share = vi.spyOn(client.calls, "toggleScreenShare").mockResolvedValue();
   render(
     <PlatformContext.Provider value={platform}>
       <ClientContext.Provider value={client}>

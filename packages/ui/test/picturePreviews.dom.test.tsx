@@ -2,9 +2,10 @@ import { cleanup, screen, waitFor } from "@testing-library/react";
 import { render } from "./render.js";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { WorkspaceClient } from "@ownbase/client-core";
-import type { FileMeta } from "@ownbase/protocol";
+import { endpoints, type FileMeta } from "@ownbase/protocol";
 import { ClientContext } from "../src/context.js";
 import { Lightbox, MessageAttachments } from "../src/components/Attachments.js";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /** A picture sent with a smaller copy (O22) is shown by it, and opened and saved whole. */
 const photo: FileMeta = {
@@ -39,10 +40,12 @@ describe("picture previews (O22)", () => {
     URL.revokeObjectURL = vi.fn();
     const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
     onTestFinished(() => client.destroy());
-    const fetchFile = vi.spyOn(client.api, "fetchFile").mockResolvedValue(new Blob(["whole"]));
-    const fetchPreview = vi
-      .spyOn(client.api, "fetchFilePreview")
-      .mockResolvedValue(new Blob(["small"]));
+    const fetchFile = spyOnEndpoint(client.api, endpoints.file).mockResolvedValue(
+      new Blob(["whole"]),
+    );
+    const fetchPreview = spyOnEndpoint(client.api, endpoints.filePreview).mockResolvedValue(
+      new Blob(["small"]),
+    );
 
     render(
       <ClientContext.Provider value={client}>
@@ -51,8 +54,8 @@ describe("picture previews (O22)", () => {
     );
     await screen.findByRole("img", { name: "beach.jpg" });
     await screen.findByRole("img", { name: "small.png" });
-    expect(fetchPreview.mock.calls.map(([id]) => id)).toEqual([photo.id]);
-    expect(fetchFile.mock.calls.map(([id]) => id)).toEqual([screenshot.id]);
+    expect(fetchPreview.mock.calls.map(([{ params }]) => params.id)).toEqual([photo.id]);
+    expect(fetchFile.mock.calls.map(([{ params }]) => params.id)).toEqual([screenshot.id]);
     // Its box is the preview's, which is the photo turned upright.
     const box = screen.getByRole("button", { name: "Open image beach.jpg" });
     expect(box.style.aspectRatio).toBe("225 / 300");
@@ -63,7 +66,9 @@ describe("picture previews (O22)", () => {
         <Lightbox file={photo} onClose={() => {}} />
       </ClientContext.Provider>,
     );
-    await waitFor(() => expect(fetchFile.mock.calls.map(([id]) => id)).toContain(photo.id));
+    await waitFor(() =>
+      expect(fetchFile.mock.calls.map(([{ params }]) => params.id)).toContain(photo.id),
+    );
   });
 
   it("reads out a picture's description in place of its file name, in a message and full size", async () => {
@@ -73,7 +78,7 @@ describe("picture previews (O22)", () => {
     URL.revokeObjectURL = vi.fn();
     const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
     onTestFinished(() => client.destroy());
-    vi.spyOn(client.api, "fetchFile").mockResolvedValue(new Blob(["whole"]));
+    spyOnEndpoint(client.api, endpoints.file).mockResolvedValue(new Blob(["whole"]));
     const described = { ...screenshot, description: "The launch plan on a whiteboard" };
 
     render(

@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
+import { endpoints } from "@ownbase/protocol";
 import type { Message, NotifySchedule } from "@ownbase/protocol";
 import {
   Api,
@@ -63,7 +64,9 @@ beforeAll(async () => {
   server = await createWorkspaceServer({ dataDir, port: 0, mdns: false, rateLimits: false });
   base = `http://127.0.0.1:${server.port}`;
   token = (
-    await new Api(base).register({ handle: "sam", displayName: "Sam", password: "password123" })
+    await new Api(base).call(endpoints.register, {
+      body: { handle: "sam", displayName: "Sam", password: "password123" },
+    })
   ).token;
 });
 

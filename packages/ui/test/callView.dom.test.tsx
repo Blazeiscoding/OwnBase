@@ -102,7 +102,9 @@ async function workspace(roomForChat: boolean) {
   });
   writeRoute(client.baseUrl, { channelId: general.id, threadRootId: null }, "replace");
   vi.spyOn(client.history, "loadTimeline").mockResolvedValue();
-  vi.spyOn(client.api, "channelMembers").mockResolvedValue({ memberIds: [owner.id, maya.id] });
+  spyOnEndpoint(client.api, endpoints.channelMembers).mockResolvedValue({
+    memberIds: [owner.id, maya.id],
+  });
   spyOnEndpoint(client.api, endpoints.listPins).mockResolvedValue({
     messages: [],
     nextCursor: null,

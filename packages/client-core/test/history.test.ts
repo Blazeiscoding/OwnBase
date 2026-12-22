@@ -61,11 +61,15 @@ beforeEach(async () => {
   });
   const base = `http://127.0.0.1:${server.port}`;
   const api = new Api(base);
-  const a = await api.register({ handle: "owner", displayName: "Owner", password: "password123" });
-  const b = await api.register({
-    handle: "member",
-    displayName: "Member",
-    password: "password123",
+  const a = await api.call(endpoints.register, {
+    body: { handle: "owner", displayName: "Owner", password: "password123" },
+  });
+  const b = await api.call(endpoints.register, {
+    body: {
+      handle: "member",
+      displayName: "Member",
+      password: "password123",
+    },
   });
   owner = new Api(base, a.token);
   memberId = b.user.id;
@@ -488,8 +492,13 @@ describe("opening where reading stopped (X3)", () => {
 
 describe("scoped history invalidation", () => {
   async function privateRoom() {
-    const { channel } = await owner.createChannel({ type: "private", name: "private-room" });
-    await owner.inviteMember(channel.id, memberId);
+    const { channel } = await owner.call(endpoints.createChannel, {
+      body: { type: "private", name: "private-room" },
+    });
+    await owner.call(endpoints.inviteMember, {
+      params: { id: channel.id },
+      body: { userId: memberId },
+    });
     await expect.poll(() => !!client.state.channels[channel.id]).toBe(true);
     return channel.id;
   }
@@ -510,7 +519,9 @@ describe("scoped history invalidation", () => {
     const loadingTimeline = client.history.loadTimeline(privateId);
     const loadingThread = client.history.loadThread(root.id, privateId);
     await Promise.all([timeline.captured, thread.captured]);
-    await owner.removeChannelMember(privateId, memberId);
+    await owner.call(endpoints.removeChannelMember, {
+      params: { id: privateId, userId: memberId },
+    });
     await expect.poll(() => client.state.channels[privateId]).toBeUndefined();
     timeline.release();
     thread.release();

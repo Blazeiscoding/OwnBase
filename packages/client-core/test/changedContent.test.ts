@@ -23,11 +23,15 @@ beforeEach(async () => {
   });
   const base = `http://127.0.0.1:${server.port}`;
   const api = new Api(base);
-  const a = await api.register({ handle: "owner", displayName: "Owner", password: "password123" });
-  const b = await api.register({
-    handle: "member",
-    displayName: "Member",
-    password: "password123",
+  const a = await api.call(endpoints.register, {
+    body: { handle: "owner", displayName: "Owner", password: "password123" },
+  });
+  const b = await api.call(endpoints.register, {
+    body: {
+      handle: "member",
+      displayName: "Member",
+      password: "password123",
+    },
   });
   owner = new Api(base, a.token);
   client = new WorkspaceClient(base, b.token);
@@ -92,15 +96,17 @@ describe("who is in a conversation", () => {
 
     // A new account joins the public channels.
     const base = `http://127.0.0.1:${server.port}`;
-    const joined = await new Api(base).register({
-      handle: "newcomer",
-      displayName: "Newcomer",
-      password: "password123",
+    const joined = await new Api(base).call(endpoints.register, {
+      body: {
+        handle: "newcomer",
+        displayName: "Newcomer",
+        password: "password123",
+      },
     });
     await expect.poll(moved).toBeGreaterThan(0);
     const first = moved();
 
-    await new Api(base, joined.token).leaveChannel(general);
+    await new Api(base, joined.token).call(endpoints.leaveChannel, { params: { id: general } });
     await expect.poll(moved).toBeGreaterThan(first);
   });
 });

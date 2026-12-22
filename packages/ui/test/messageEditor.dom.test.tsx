@@ -327,7 +327,7 @@ describe("a message with files, being edited", () => {
       status: "online",
     });
     // Still loading: the preview is drawn, its picture never comes.
-    vi.spyOn(client.api, "fetchFile").mockReturnValue(new Promise(() => {}));
+    spyOnEndpoint(client.api, endpoints.file).mockReturnValue(new Promise(() => {}));
     render(
       <ToastProvider>
         <ConfirmProvider>

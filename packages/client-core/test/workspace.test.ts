@@ -55,9 +55,13 @@ beforeAll(async () => {
 
   const api = new Api(base);
   aliceToken = (
-    await api.register({ handle: "alice", displayName: "Alice", password: "password123" })
+    await api.call(endpoints.register, {
+      body: { handle: "alice", displayName: "Alice", password: "password123" },
+    })
   ).token;
-  const bob = await api.register({ handle: "bob", displayName: "Bob", password: "password123" });
+  const bob = await api.call(endpoints.register, {
+    body: { handle: "bob", displayName: "Bob", password: "password123" },
+  });
   bobToken = bob.token;
   bobId = bob.user.id;
 });
@@ -329,13 +333,15 @@ describe("WorkspaceClient", () => {
 
   it("keeps a message that arrives while the first page is on its way", async () => {
     const api = new Api(base, aliceToken);
-    const { channel } = await api.createChannel({ type: "public", name: "first-page-race" });
+    const { channel } = await api.call(endpoints.createChannel, {
+      body: { type: "public", name: "first-page-race" },
+    });
     await api.call(endpoints.sendMessage, {
       params: { id: channel.id },
       body: { text: "before anyone looked" },
     });
     const bob = new Api(base, bobToken);
-    await bob.joinChannel(channel.id);
+    await bob.call(endpoints.joinChannel, { params: { id: channel.id } });
 
     const client = new WorkspaceClient(base, aliceToken);
     onTestFinished(() => client.destroy());
@@ -391,7 +397,9 @@ describe("WorkspaceClient", () => {
   it("keeps a bounded window of messages while scrolling a long channel", async () => {
     // A channel far longer than the window, so paging has to drop the far end.
     const api = new Api(base, aliceToken);
-    const { channel } = await api.createChannel({ type: "public", name: "scrollback" });
+    const { channel } = await api.call(endpoints.createChannel, {
+      body: { type: "public", name: "scrollback" },
+    });
     for (let i = 0; i < 400; i++) {
       await api.call(endpoints.sendMessage, {
         params: { id: channel.id },
