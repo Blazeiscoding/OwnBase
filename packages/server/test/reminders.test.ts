@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { PROTOCOL_VERSION, type Reminder, type ServerToClient } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { Reminder, ServerToClient } from "@ownbase/protocol";
+import type { WorkspaceServer } from "../src/server.js";
 import { REMINDER_LIMITS } from "../src/reminders/feature.js";
-import { closeSockets, removeDir, tempDir } from "./harness.js";
+import * as harness from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /** Reminders (E4): set, moved, come due on time and after a restart, and dropped. */
 let server: WorkspaceServer | undefined;
@@ -15,16 +16,12 @@ let channelId: string;
 const sockets: WebSocket[] = [];
 
 async function start(options: { isolated?: boolean } = {}) {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
     isolated: options.isolated,
     // Filling an account's reminders posts more messages than a person may at once.
     rateLimits: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
 async function stop() {
@@ -33,36 +30,10 @@ async function stop() {
   server = undefined;
 }
 
-async function request(path: string, body?: unknown, method = "POST", auth = owner.token) {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      authorization: `Bearer ${auth}`,
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, body: (await response.json()) as any };
-}
+const request = (path: string, body?: unknown, method = "POST", auth = owner.token) =>
+  harness.request(base, path, { body, method, token: auth });
 
-async function connect(auth: string) {
-  const ws = new WebSocket(base.replace("http", "ws") + "/ws");
-  sockets.push(ws);
-  const frames: ServerToClient[] = [];
-  ws.on("message", (data) => frames.push(JSON.parse(String(data)) as ServerToClient));
-  ws.on("open", () =>
-    ws.send(
-      JSON.stringify({
-        type: "hello",
-        token: auth,
-        lastSeq: null,
-        protocolVersion: PROTOCOL_VERSION,
-      }),
-    ),
-  );
-  await expect.poll(() => frames.some((f) => f.type === "ready")).toBe(true);
-  return frames;
-}
+const connect = (auth: string) => harness.connect(base, auth, sockets);
 
 /** Reminder events this socket was told, newest last. */
 const told = (frames: ServerToClient[]) =>

@@ -3,6 +3,7 @@ import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
 import type { WorkspaceServer } from "../src/server.js";
 import { listAccounts, recoverAccount } from "../src/recover.js";
+import * as harness from "./harness.js";
 import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 let server: WorkspaceServer | undefined;
@@ -13,17 +14,8 @@ let peerToken: string;
 let peerId: string;
 const sockets: WebSocket[] = [];
 
-async function api(path: string, token?: string, method = "GET", body?: unknown) {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, body: (await response.json()) as any };
-}
+const api = (path: string, token?: string, method = "GET", body?: unknown) =>
+  harness.request(base, path, { body, method, token });
 
 async function start() {
   ({ server, base } = await startServer({

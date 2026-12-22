@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { ServerToClient } from "@ownbase/protocol";
+import type { WorkspaceServer } from "../src/server.js";
 import { SearchStore } from "../src/search/store.js";
-import { closeSockets, removeDir, tempDir } from "./harness.js";
+import * as harness from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Activity's Reactions tab (K13): other people's reactions to your messages,
@@ -20,18 +21,8 @@ describe("reactions to your messages, over the API", () => {
   let priya: Person;
   const sockets: WebSocket[] = [];
 
-  async function request(auth: string, path: string, body?: unknown, method = "POST") {
-    const response = await fetch(base + path, {
-      method,
-      headers: {
-        authorization: `Bearer ${auth}`,
-        ...(body === undefined ? {} : { "content-type": "application/json" }),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    const text = await response.text();
-    return { status: response.status, body: (text ? JSON.parse(text) : {}) as any };
-  }
+  const request = (auth: string, path: string, body?: unknown, method = "POST") =>
+    harness.request(base, path, { body, method, token: auth });
 
   async function register(handle: string): Promise<Person> {
     const made = await request(
@@ -43,24 +34,7 @@ describe("reactions to your messages, over the API", () => {
     return { token: made.body.token, id: made.body.user.id };
   }
 
-  async function connect(auth: string) {
-    const ws = new WebSocket(base.replace("http", "ws") + "/ws");
-    sockets.push(ws);
-    const frames: ServerToClient[] = [];
-    ws.on("message", (data) => frames.push(JSON.parse(String(data)) as ServerToClient));
-    ws.on("open", () =>
-      ws.send(
-        JSON.stringify({
-          type: "hello",
-          token: auth,
-          lastSeq: null,
-          protocolVersion: PROTOCOL_VERSION,
-        }),
-      ),
-    );
-    await expect.poll(() => frames.some((f) => f.type === "ready")).toBe(true);
-    return frames;
-  }
+  const connect = (auth: string) => harness.connect(base, auth, sockets);
   const ready = (frames: ServerToClient[]) => frames.find((f) => f.type === "ready") as any;
   const told = (frames: ServerToClient[]) =>
     frames.flatMap((f) =>
@@ -110,8 +84,7 @@ describe("reactions to your messages, over the API", () => {
 
   beforeEach(async () => {
     dataDir = tempDir("reaction-activity");
-    server = await createWorkspaceServer({ dataDir, host: "127.0.0.1", port: 0, mdns: false });
-    base = `http://127.0.0.1:${server.port}`;
+    ({ server, base } = await startServer({ dataDir, rateLimits: {} }));
     maya = await register("maya");
     sam = await register("sam");
     priya = await register("priya");
