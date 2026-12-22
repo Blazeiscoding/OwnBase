@@ -30,6 +30,7 @@ on:
       - "tests/e2e/fresh*.ts"
       - "scripts/check-web-precompressed*.mjs"
       - ".github/workflows/desktop.yml"
+      - ".github/actions/setup/**"
       - "!**/*.md"
   workflow_dispatch:
     inputs:
@@ -59,11 +60,10 @@ jobs:
         with:
           # Include the PR merge commit's parents for the installer-input diff.
           fetch-depth: 2
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      # Node first: the Electron downloads are restored before the install.
+      - uses: ./.github/actions/setup
         with:
-          node-version: 24
-          cache: pnpm
+          install: "false"
       # Keyed on the Electron and electron-builder versions, not the whole
       # lockfile. Only release.yml saves these, on main; a pull request
       # restores main's entry and saves none. There are no restore-keys: an
@@ -119,11 +119,10 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      # Node first: the Electron downloads are restored before the install.
+      - uses: ./.github/actions/setup
         with:
-          node-version: 24
-          cache: pnpm
+          install: "false"
       # As in the windows job: main's entry, restored only.
       - name: Name the Electron cache
         id: electron-key
