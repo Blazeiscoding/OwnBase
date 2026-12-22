@@ -83,9 +83,9 @@ describe("My keywords in Account settings", () => {
   it("adds several at once, without repeats, and saves them for the account", async () => {
     const user = userEvent.setup();
     const client = workspace(["release"]);
-    const setKeywords = vi
-      .spyOn(client.api, "setKeywords")
-      .mockImplementation(async (keywords) => ({ keywords }));
+    const setKeywords = spyOnEndpoint(client.api, endpoints.setKeywords).mockImplementation(
+      async ({ body: { keywords } }) => ({ keywords }),
+    );
     const section = settings(client);
     expect(within(section).getByRole("list", { name: "Your keywords" })).toHaveTextContent(
       "release",
@@ -94,7 +94,9 @@ describe("My keywords in Account settings", () => {
 
     const field = within(section).getByRole("textbox", { name: "Add keywords" });
     await user.type(field, " launch day, Release ,  ship it {Enter}");
-    expect(setKeywords).toHaveBeenLastCalledWith(["release", "launch day", "ship it"]);
+    expect(setKeywords).toHaveBeenLastCalledWith({
+      body: { keywords: ["release", "launch day", "ship it"] },
+    });
     await waitFor(() => expect(field).toHaveValue(""));
     const list = within(section).getByRole("list", { name: "Your keywords" });
     expect(
@@ -104,7 +106,7 @@ describe("My keywords in Account settings", () => {
     ).toEqual(["release", "launch day", "ship it"]);
 
     await user.click(within(list).getByRole("button", { name: "Remove launch day" }));
-    expect(setKeywords).toHaveBeenLastCalledWith(["release", "ship it"]);
+    expect(setKeywords).toHaveBeenLastCalledWith({ body: { keywords: ["release", "ship it"] } });
     await waitFor(() =>
       expect(within(section).queryByRole("button", { name: "Remove launch day" })).toBeNull(),
     );

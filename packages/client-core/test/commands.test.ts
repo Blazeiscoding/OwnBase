@@ -75,7 +75,9 @@ describe("the / hint list", () => {
     server = await createWorkspaceServer({ dataDir, port: 0, mdns: false, rateLimits: false });
     base = `http://127.0.0.1:${server.port}`;
     token = (
-      await new Api(base).register({ handle: "ada", displayName: "Ada", password: "password123" })
+      await new Api(base).call(endpoints.register, {
+        body: { handle: "ada", displayName: "Ada", password: "password123" },
+      })
     ).token;
   });
 

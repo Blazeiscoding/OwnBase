@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { endpoints } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, WorkspaceClient } from "../src/index.js";
 
@@ -18,11 +19,15 @@ beforeEach(async () => {
   });
   base = `http://127.0.0.1:${server.port}`;
   const api = new Api(base);
-  const a = await api.register({ handle: "owner", displayName: "Owner", password: "password123" });
-  const b = await api.register({
-    handle: "member",
-    displayName: "Member",
-    password: "password123",
+  const a = await api.call(endpoints.register, {
+    body: { handle: "owner", displayName: "Owner", password: "password123" },
+  });
+  const b = await api.call(endpoints.register, {
+    body: {
+      handle: "member",
+      displayName: "Member",
+      password: "password123",
+    },
   });
   memberId = b.user.id;
   owner = new WorkspaceClient(base, a.token);

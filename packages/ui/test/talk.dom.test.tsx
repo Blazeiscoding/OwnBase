@@ -134,12 +134,12 @@ function setup({
     ...(callKeys ? { callKeys } : {}),
   };
   const calls = {
-    mic: vi.spyOn(client, "toggleMic").mockImplementation(() => {}),
-    deafen: vi.spyOn(client, "toggleDeafen").mockImplementation(() => {}),
-    press: vi.spyOn(client, "pressTalk").mockImplementation(() => {}),
-    release: vi.spyOn(client, "releaseTalk").mockImplementation(() => {}),
-    toggleTalk: vi.spyOn(client, "toggleTalk").mockImplementation(() => {}),
-    pushToTalk: vi.spyOn(client, "setPushToTalk").mockImplementation(() => {}),
+    mic: vi.spyOn(client.calls, "toggleMic").mockImplementation(() => {}),
+    deafen: vi.spyOn(client.calls, "toggleDeafen").mockImplementation(() => {}),
+    press: vi.spyOn(client.calls, "pressTalk").mockImplementation(() => {}),
+    release: vi.spyOn(client.calls, "releaseTalk").mockImplementation(() => {}),
+    toggleTalk: vi.spyOn(client.calls, "toggleTalk").mockImplementation(() => {}),
+    pushToTalk: vi.spyOn(client.calls, "setPushToTalk").mockImplementation(() => {}),
   };
   const wrap = (ui: React.ReactNode) => (
     <PlatformContext.Provider value={platform}>

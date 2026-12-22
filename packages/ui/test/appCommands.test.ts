@@ -69,10 +69,12 @@ describe("the commands the app runs", () => {
 
   it("add the people mentioned, and name who could not be added", async () => {
     const client = workspace();
-    const invite = vi.spyOn(client.api, "inviteMember").mockImplementation(async (_c, id) => {
-      if (id === "U_KAI") throw new ApiError(403, "admin_only");
-      return { ok: true };
-    });
+    const invite = spyOnEndpoint(client.api, endpoints.inviteMember).mockImplementation(
+      async ({ body: { userId: id } }) => {
+        if (id === "U_KAI") throw new ApiError(403, "admin_only");
+        return { ok: true };
+      },
+    );
     expect(
       await runAppCommand("invite", "<@U_SAM> and <@U_KAI> <@U_SAM>", { client, channelId: "C1" }),
     ).toEqual({ ok: false, said: "Added Sam Rivera. Could not add Kai to #design." });

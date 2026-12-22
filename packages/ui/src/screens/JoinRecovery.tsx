@@ -1,5 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { EMAIL_MAX, PASSWORD_MAX, PASSWORD_MIN, isEmailAddress } from "@ownbase/protocol";
+import {
+  endpoints,
+  EMAIL_MAX,
+  PASSWORD_MAX,
+  PASSWORD_MIN,
+  isEmailAddress,
+} from "@ownbase/protocol";
 import { Api, ApiError } from "@ownbase/client-core";
 import { buttonClass } from "../components/Button.js";
 import { inputClass, TextField } from "../components/TextField.js";
@@ -44,7 +50,7 @@ export function ForgotPasswordForm(props: { url: string; onBack: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      await new Api(props.url).forgotPassword(typed);
+      await new Api(props.url).call(endpoints.forgotPassword, { body: { email: typed } });
       if (alive.current) setSentTo(typed);
     } catch (err) {
       if (!alive.current) return;
@@ -130,7 +136,7 @@ export function NewPasswordForm(props: {
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
-    new Api(props.url).checkResetLink(props.token).then(
+    new Api(props.url).call(endpoints.checkResetLink, { body: { token: props.token } }).then(
       () => alive.current && setGone(false),
       (err: unknown) =>
         // Only a server that says so: one that cannot be reached is told again on Set.
@@ -156,7 +162,9 @@ export function NewPasswordForm(props: {
     setBusy(true);
     setError(null);
     try {
-      const { handle } = await new Api(props.url).resetPasswordWithLink(props.token, password);
+      const { handle } = await new Api(props.url).call(endpoints.resetPasswordWithLink, {
+        body: { token: props.token, password },
+      });
       if (alive.current) props.onDone(handle);
     } catch (err) {
       if (!alive.current) return;

@@ -3,12 +3,9 @@ import {
   endpoints,
   extensionRoutes,
   type Endpoint,
-  type CreateChannelBody,
   type ID,
-  type RegisterBody,
   type ReportReason,
   type SearchSort,
-  type UpdateChannelBody,
 } from "@ownbase/protocol";
 import { ApiError, Transport, type CallArgs } from "./transport.js";
 import { descriptionOf } from "./describedPicture.js";
@@ -42,8 +39,10 @@ function ticket(result: { token: unknown }): string {
 }
 
 /**
- * A workspace server's REST API, a method for each endpoint in `endpoints`.
- * Paths, bodies, answers and timeouts all come from there.
+ * A workspace server's REST API. `call` and `callBytes` reach any endpoint in
+ * `endpoints`, whose paths, bodies, answers and timeouts come from there. A
+ * method here does more than that: it builds a form or an address, checks a
+ * path the server gave, or fills in part of the request.
  */
 export class Api {
   private readonly http: Transport;
@@ -62,9 +61,9 @@ export class Api {
   }
 
   /**
-   * Calls any endpoint by its declaration. For a part of the app fetched
-   * when first wanted, such as GIF search (K21), so its calls stay out of the
-   * first download rather than each being a method here.
+   * Calls any endpoint by its declaration, so an endpoint needs no method
+   * here and a part of the app fetched when first wanted, such as GIF search
+   * (K21), keeps its calls out of the first download.
    */
   call<E extends Endpoint>(endpoint: E, ...args: CallArgs<E>) {
     return this.http.json(endpoint, ...args);
@@ -84,15 +83,6 @@ export class Api {
     });
   }
 
-  /** What a server says about itself; the join screen asks it before signing in. */
-  serverInfo() {
-    return this.call(endpoints.serverInfo);
-  }
-
-  rtcConfig() {
-    return this.http.json(endpoints.rtcConfig);
-  }
-
   updateFriend(userId: ID, action: "request" | "accept" | "remove") {
     const route = {
       request: endpoints.requestFriend,
@@ -102,10 +92,6 @@ export class Api {
     return this.http.json(route, { params: { id: userId } });
   }
 
-  register(body: RegisterBody) {
-    return this.http.json(endpoints.register, { body });
-  }
-
   /**
    * Signs in with a password. This client always says it can answer a second
    * step (E11); an account with two-step sign-in then gets a challenge in
@@ -113,14 +99,6 @@ export class Api {
    */
   login(body: { handle: string; password: string; knownDevice?: string }) {
     return this.http.json(endpoints.login, { body: { ...body, twoStep: true } });
-  }
-
-  /**
-   * The second step of signing in (E11): the first step's challenge, and a
-   * code from the authenticator app or one of the recovery codes.
-   */
-  signInSecondStep(body: { challenge: string } & ({ code: string } | { recoveryCode: string })) {
-    return this.http.json(endpoints.signInSecondStep, { body });
   }
 
   /**
@@ -165,144 +143,12 @@ export class Api {
     return this.http.json(endpoint({ ...extensionRoutes.settingsAction, path: serverPath(path) }));
   }
 
-  joinAsGuest(displayName: string) {
-    return this.http.json(endpoints.joinAsGuest, { body: { displayName } });
-  }
-
-  logout() {
-    return this.http.json(endpoints.logout);
-  }
-
-  changePassword(currentPassword: string, newPassword: string) {
-    return this.http.json(endpoints.changePassword, { body: { currentPassword, newPassword } });
-  }
-
-  /** Opens a mailed link that confirms an address (G10). No sign-in needed. */
-  confirmEmail(token: string) {
-    return this.http.json(endpoints.confirmEmail, { body: { token } });
-  }
-
-  /** Asks for a link to set a new password (G10). The answer says nothing of who has an account. */
-  forgotPassword(email: string) {
-    return this.http.json(endpoints.forgotPassword, { body: { email } });
-  }
-
-  /** Sets a new password with a mailed link's token (G10). */
-  resetPasswordWithLink(token: string, password: string) {
-    return this.http.json(endpoints.resetPasswordWithLink, { body: { token, password } });
-  }
-
-  /** Whether a mailed link to set a new password still works, without using it (G10). */
-  checkResetLink(token: string) {
-    return this.http.json(endpoints.checkResetLink, { body: { token } });
-  }
-
-  /** Blocks someone for this account (E12); everyone it has blocked now. */
-  blockUser(userId: ID) {
-    return this.http.json(endpoints.blockUser, { params: { id: userId } });
-  }
-
-  unblockUser(userId: ID) {
-    return this.http.json(endpoints.unblockUser, { params: { id: userId } });
-  }
-
-  setKeywords(keywords: string[]) {
-    return this.http.json(endpoints.setKeywords, { body: { keywords } });
-  }
-
   /** Reports a message to the workspace's admins (E12), with why and anything to add. */
   reportMessage(messageId: ID, reason: ReportReason, note = "") {
     return this.http.json(endpoints.reportMessage, {
       params: { id: messageId },
       body: { reason, ...(note.trim() ? { note: note.trim() } : {}) },
     });
-  }
-
-  /**
-   * The workspace's icon, which anyone may read, signed in or not. Asked for
-   * by its version, so the browser keeps it until the version changes.
-   * Rejects with `no_icon` when the workspace has none.
-   */
-  workspaceIcon(version: string, signal?: AbortSignal) {
-    return this.http.bytes(endpoints.workspaceIcon, { query: { v: version } }, { signal });
-  }
-
-  me() {
-    return this.http.json(endpoints.me);
-  }
-
-  myProfile() {
-    return this.http.json(endpoints.myProfile);
-  }
-
-  phone(userId: ID) {
-    return this.http.json(endpoints.phone, { params: { id: userId } });
-  }
-
-  /** Keeps this picture as this account's own (E9): the image itself, made small first. */
-  setAvatar(image: Blob) {
-    return this.http.json(endpoints.setAvatar, { body: image });
-  }
-
-  removeAvatar() {
-    return this.http.json(endpoints.removeAvatar);
-  }
-
-  setGettingStarted(done: boolean) {
-    return this.http.json(endpoints.setGettingStarted, { body: { done } });
-  }
-
-  /** A custom emoji's picture, by its id, which the browser may keep. */
-  fetchCustomEmoji(id: ID) {
-    return this.http.bytes(endpoints.customEmojiPicture, { params: { id } });
-  }
-
-  /**
-   * Someone's picture, named by its version, which the browser may keep:
-   * another picture has another version.
-   */
-  fetchAvatar(userId: ID, version: string) {
-    return this.http.bytes(endpoints.avatar, { params: { id: userId }, query: { v: version } });
-  }
-
-  /** Every channel this account can see, with how many active people each room holds. */
-  listChannels(signal?: AbortSignal) {
-    return this.http.json(endpoints.listChannels, {}, { signal });
-  }
-
-  createChannel(body: CreateChannelBody) {
-    return this.http.json(endpoints.createChannel, { body });
-  }
-
-  updateChannel(id: ID, body: UpdateChannelBody) {
-    return this.http.json(endpoints.updateChannel, { params: { id }, body });
-  }
-
-  joinChannel(id: ID) {
-    return this.http.json(endpoints.joinChannel, { params: { id } });
-  }
-
-  leaveChannel(id: ID) {
-    return this.http.json(endpoints.leaveChannel, { params: { id } });
-  }
-
-  inviteMember(channelId: ID, userId: ID) {
-    return this.http.json(endpoints.inviteMember, { params: { id: channelId }, body: { userId } });
-  }
-
-  channelMembers(id: ID) {
-    return this.http.json(endpoints.channelMembers, { params: { id } });
-  }
-
-  setChannelManager(channelId: ID, userId: ID, manager: boolean) {
-    return this.http.json(endpoints.setChannelManager, {
-      params: { id: channelId, userId },
-      body: { manager },
-    });
-  }
-
-  removeChannelMember(channelId: ID, userId: ID) {
-    return this.http.json(endpoints.removeChannelMember, { params: { id: channelId, userId } });
   }
 
   listMessages(
@@ -351,25 +197,6 @@ export class Api {
     const form = new FormData();
     form.append("file", preview, "preview");
     return this.http.upload(endpoints.uploadFilePreview, { params: { id: fileId } }, form);
-  }
-
-  /** A picture's smaller copy (O22), by the picture's id. */
-  fetchFilePreview(fileId: ID, signal?: AbortSignal) {
-    return this.http.bytes(endpoints.filePreview, { params: { id: fileId } }, { signal });
-  }
-
-  /** A link preview's picture, which the server fetched from the page (E2). */
-  fetchPreviewImage(previewId: ID, signal?: AbortSignal) {
-    return this.http.bytes(endpoints.previewImage, { params: { id: previewId } }, { signal });
-  }
-
-  fetchFile(fileId: ID, signal?: AbortSignal) {
-    return this.http.bytes(endpoints.file, { params: { id: fileId } }, { signal });
-  }
-
-  /** What waits in this workspace, for a device showing another one. */
-  unreadSummary() {
-    return this.http.json(endpoints.unreadSummary);
   }
 
   listFollowedThreads(opts: { cursor?: string; unreadOnly?: boolean } = {}, signal?: AbortSignal) {

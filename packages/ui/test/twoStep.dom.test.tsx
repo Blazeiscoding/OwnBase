@@ -246,12 +246,12 @@ describe("signing in with two-step sign-in", () => {
 
   /** The card for a saved workspace whose sign-in has expired, through its password. */
   async function atSecondStep() {
-    vi.spyOn(Api.prototype, "me").mockRejectedValue(new ApiError(401, "unauthorized"));
+    spyOnEndpoint(Api.prototype, endpoints.me).mockRejectedValue(new ApiError(401, "unauthorized"));
     spyOnEndpoint(Api.prototype, endpoints.serverInfo).mockResolvedValue(info);
     const login = vi
       .spyOn(Api.prototype, "login")
       .mockResolvedValue({ twoStep: { challenge: "C1", expiresAt: Date.now() + 300_000 } });
-    const second = vi.spyOn(Api.prototype, "signInSecondStep").mockResolvedValue({
+    const second = spyOnEndpoint(Api.prototype, endpoints.signInSecondStep).mockResolvedValue({
       token: "test-token-not-a-credential",
       user: sam,
       recoveryCodesLeft: 10,
@@ -303,7 +303,7 @@ describe("signing in with two-step sign-in", () => {
 
     fireEvent.change(code, { target: { value: "123 456" } });
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(second).toHaveBeenLastCalledWith({ challenge: "C1", code: "123 456" });
+    expect(second).toHaveBeenLastCalledWith({ body: { challenge: "C1", code: "123 456" } });
     await vi.waitFor(() =>
       expect(onConnected).toHaveBeenCalledWith(
         expect.objectContaining({ url: rocket.url, handle: "sam" }),
@@ -324,7 +324,9 @@ describe("signing in with two-step sign-in", () => {
     });
     await user.type(field, "abcd-efgh");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(second).toHaveBeenLastCalledWith({ challenge: "C1", recoveryCode: "abcd-efgh" });
+    expect(second).toHaveBeenLastCalledWith({
+      body: { challenge: "C1", recoveryCode: "abcd-efgh" },
+    });
 
     expect(await screen.findByRole("status")).toHaveTextContent(
       "You signed in with a recovery code. You have 1 left, and each works once.",

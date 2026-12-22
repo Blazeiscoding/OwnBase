@@ -175,7 +175,7 @@ function RingCard({ ring, onOpen }: { ring: HuddleRing; onOpen: (channelId: ID) 
       <div className="flex shrink-0 gap-2 max-sm:w-full">
         <button
           type="button"
-          onClick={() => client.declineRing(ring.channelId)}
+          onClick={() => client.calls.declineRing(ring.channelId)}
           className={buttonClass("danger", "px-3 max-sm:flex-1")}
         >
           <Icon name="phoneOff" size={16} />

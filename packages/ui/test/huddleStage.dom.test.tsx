@@ -337,7 +337,7 @@ describe("the call", () => {
     Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 2 });
     try {
       const { client } = stage({ peers: [peer("U_PRIYA", { cameraStream: stream() })] });
-      const told = vi.spyOn(client, "setCallViews");
+      const told = vi.spyOn(client.calls, "setCallViews");
       await act(async () => {});
       // You and Priya, one above the other; her tile in device pixels, at twice the CSS.
       const tile = Math.floor(bestFit(2, 1000, 600).width / (16 / 9));
@@ -360,7 +360,7 @@ describe("the call", () => {
       const shared = stage({
         peers: [peer("U_PRIYA", { cameraStream: stream(), screenStream: stream() })],
       });
-      const toldShare = vi.spyOn(shared.client, "setCallViews");
+      const toldShare = vi.spyOn(shared.client.calls, "setCallViews");
       await act(async () => {});
       const withRow = toldShare.mock.lastCall![0].get("U_PRIYA")!;
       expect(withRow.camera).toBeGreaterThan(0);

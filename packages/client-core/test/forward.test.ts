@@ -52,9 +52,11 @@ function until(
 /** Alice, online, with #general loaded and a public #news of Bob's that she can read. */
 async function online() {
   const bob = new Api(base, bobToken);
-  const { channel: news } = await bob.createChannel({
-    type: "public",
-    name: `news-${Math.random().toString(36).slice(2, 8)}`,
+  const { channel: news } = await bob.call(endpoints.createChannel, {
+    body: {
+      type: "public",
+      name: `news-${Math.random().toString(36).slice(2, 8)}`,
+    },
   });
   const client = new WorkspaceClient(base, aliceToken);
   onTestFinished(() => client.destroy());
@@ -71,10 +73,15 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${server.port}`;
   const api = new Api(base);
   aliceToken = (
-    await api.register({ handle: "alice", displayName: "Alice", password: "password123" })
+    await api.call(endpoints.register, {
+      body: { handle: "alice", displayName: "Alice", password: "password123" },
+    })
   ).token;
-  bobToken = (await api.register({ handle: "bob", displayName: "Bob", password: "password123" }))
-    .token;
+  bobToken = (
+    await api.call(endpoints.register, {
+      body: { handle: "bob", displayName: "Bob", password: "password123" },
+    })
+  ).token;
 });
 
 afterAll(async () => {

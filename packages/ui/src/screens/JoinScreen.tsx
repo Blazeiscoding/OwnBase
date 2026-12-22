@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { endpoints } from "@ownbase/protocol";
 import type { ServerInfo } from "@ownbase/protocol";
 import { TITLE_BAR_HEIGHT } from "@ownbase/protocol/desktop";
 import { Api, ApiError, normalizeServerUrl } from "@ownbase/client-core";
@@ -111,7 +112,7 @@ export function JoinScreen({
     }
     let disposed = false;
     void new Api(origin)
-      .serverInfo()
+      .call(endpoints.serverInfo)
       .then((info) => {
         if (disposed || incompatibleWorkspace(origin, info)) return;
         setSelfServed({ url: origin, info });
@@ -166,7 +167,7 @@ export function JoinScreen({
     const attempt = ++probeAttempt.current;
     setStage({ view: "probing", url: saved.url });
     try {
-      await new Api(saved.url, saved.token).me();
+      await new Api(saved.url, saved.token).call(endpoints.me);
       if (probeAttempt.current !== attempt) return;
       onConnected(saved);
     } catch (err) {
@@ -201,7 +202,7 @@ export function JoinScreen({
     const attempt = ++probeAttempt.current;
     setStage({ view: "probing", url });
     try {
-      const info = await new Api(url).serverInfo();
+      const info = await new Api(url).call(endpoints.serverInfo);
       // A slower probe the user cancelled, or moved on from, must not win.
       if (probeAttempt.current !== attempt) return;
       const incompatible = incompatibleWorkspace(url, info);

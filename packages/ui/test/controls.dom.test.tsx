@@ -92,8 +92,8 @@ describe("the huddle bar", () => {
       },
     });
     const calls = {
-      mic: vi.spyOn(client, "toggleMic").mockImplementation(() => {}),
-      leave: vi.spyOn(client, "leaveHuddle").mockImplementation(() => {}),
+      mic: vi.spyOn(client.calls, "toggleMic").mockImplementation(() => {}),
+      leave: vi.spyOn(client.calls, "leaveHuddle").mockImplementation(() => {}),
     };
     render(
       <PlatformContext.Provider value={platform}>
