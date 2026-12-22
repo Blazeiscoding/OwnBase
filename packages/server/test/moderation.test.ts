@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { closeSockets, startServer } from "./harness.js";
 
 /**
  * Slowmode and time outs (K24): a channel's managers slow its pace, and an
@@ -35,15 +37,7 @@ async function call<T = any>(path: string, token: string | null, method = "GET",
   };
 }
 
-async function register(handle: string): Promise<Account> {
-  const made = await call<{ token: string; user: { id: string } }>(
-    "/api/auth/register",
-    null,
-    "POST",
-    { handle, displayName: handle, password: "password123" },
-  );
-  return { token: made.data.token, id: made.data.user.id };
-}
+const register = (handle: string): Promise<Account> => harness.register(base, handle);
 
 async function connect(token: string) {
   const ws = new WebSocket(base.replace("http", "ws") + "/ws");
@@ -71,15 +65,9 @@ const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-    logger: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   maya = await register("maya");
   priya = await register("priya");
   sam = await register("sam");
@@ -90,7 +78,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server.stop();
   vi.useRealTimers();
 });

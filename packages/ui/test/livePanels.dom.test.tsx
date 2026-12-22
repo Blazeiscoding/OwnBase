@@ -5,6 +5,8 @@ import { WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, Message, ThreadFollow, User } from "@ownbase/protocol";
 import { ClientContext } from "../src/context.js";
 import { SavedPanel, ThreadsPanel } from "../src/components/MessageListPanel.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * Saved and Threads keep themselves current while open (UX-08): a save on
@@ -82,9 +84,10 @@ describe("the Saved panel", () => {
     const client = offlineClient();
     let saved = [message("M1", "Saved earlier", 1)];
     client.store.setState({ saved: { M1: true } });
-    const spy = vi
-      .spyOn(client.api, "listSaved")
-      .mockImplementation(async () => ({ messages: saved, nextCursor: null }));
+    const spy = spyOnEndpoint(client.api, endpoints.listSaved).mockImplementation(async () => ({
+      messages: saved,
+      nextCursor: null,
+    }));
     render(
       <ClientContext.Provider value={client}>
         <SavedPanel onClose={vi.fn()} onJump={vi.fn()} />

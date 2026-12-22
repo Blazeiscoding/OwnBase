@@ -1,12 +1,12 @@
-import { mkdtempSync, rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient, type User } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Profiles (E9): a picture checked as the workspace icon is and served to
@@ -23,59 +23,27 @@ const sockets: WebSocket[] = [];
 let titleFromProvider = false;
 
 async function start() {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     extensions: [{ name: "provider", titleFromProvider: () => titleFromProvider }],
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-    logger: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
 async function stop() {
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server?.stop();
   server = undefined;
 }
 
-async function request(
+const request = (
   path: string,
   body?: unknown,
   method = "POST",
   auth: string | null = owner.token,
   type = "application/json",
-) {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(auth ? { authorization: `Bearer ${auth}` } : {}),
-      ...(body === undefined ? {} : { "content-type": type }),
-    },
-    body: body === undefined ? undefined : Buffer.isBuffer(body) ? body : JSON.stringify(body),
-  });
-  const bytes = Buffer.from(await response.arrayBuffer());
-  const text = bytes.toString("utf8");
-  let json: any = {};
-  try {
-    json = text ? JSON.parse(text) : {};
-  } catch {
-    // A picture, not JSON.
-  }
-  return { status: response.status, body: json, bytes, headers: response.headers };
-}
+) => harness.request(base, path, { body, method, token: auth, type });
 
-async function register(handle: string) {
-  const made = await fetch(`${base}/api/auth/register`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ handle, displayName: handle, password: "password123" }),
-  });
-  const body = (await made.json()) as any;
-  return { token: body.token as string, id: body.user.id as string };
-}
+const register = (handle: string) => harness.register(base, handle);
 
 /** A socket signed in as `auth`, and every frame it hears. */
 async function connect(auth: string) {
@@ -144,7 +112,7 @@ const me = async (auth = owner.token) =>
 
 beforeEach(async () => {
   titleFromProvider = false;
-  dataDir = mkdtempSync(join(tmpdir(), "ownbase-profiles-"));
+  dataDir = tempDir("profiles");
   await start();
   owner = await register("owner");
   peer = await register("peer");
@@ -152,7 +120,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await stop();
-  rmSync(dataDir, { recursive: true, force: true });
+  removeDir(dataDir);
 });
 
 describe("a profile picture", () => {

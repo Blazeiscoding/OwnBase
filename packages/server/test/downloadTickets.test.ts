@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * Download tickets: the one-shot, short-lived stand-in for the Authorization
@@ -16,25 +15,11 @@ let owner: { token: string; id: string };
 let member: { token: string; id: string };
 
 async function request(path: string, token?: string, method = "GET", body?: unknown) {
-  const res = await fetch(base + path, {
-    method,
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: res.status, data: (await res.json()) as any };
+  const { status, body: data } = await harness.request(base, path, { body, method, token });
+  return { status, data };
 }
 
-async function register(handle: string) {
-  const { data } = await request("/api/auth/register", undefined, "POST", {
-    handle,
-    displayName: handle,
-    password: "password123",
-  });
-  return { token: data.token as string, id: data.user.id as string };
-}
+const register = (handle: string) => harness.register(base, handle);
 
 async function upload(channelId: string, token: string, text = "the quarterly numbers") {
   const form = new FormData();
@@ -61,17 +46,12 @@ async function spend(fileId: string, ticket: string, method = "GET") {
 }
 
 beforeEach(async () => {
-  directory = mkdtempSync(join(tmpdir(), "ownbase-tickets-"));
-  server = await createWorkspaceServer({
+  directory = tempDir("tickets");
+  ({ server, base } = await startServer({
     dataDir: directory,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    logger: false,
     // The cap test issues more tickets in a row than rationing lets through.
     rateLimits: false,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   owner = await register("owner");
   member = await register("member");
 });
@@ -79,7 +59,7 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.restoreAllMocks();
   await server.stop();
-  rmSync(directory, { recursive: true, force: true });
+  removeDir(directory);
 });
 
 describe("download tickets", () => {

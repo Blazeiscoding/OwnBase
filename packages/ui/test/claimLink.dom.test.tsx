@@ -7,6 +7,8 @@ import type { ServerInfo } from "@ownbase/protocol";
 import { JoinScreen } from "../src/screens/JoinScreen.js";
 import type { Platform } from "../src/platform.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * A link to claim a workspace nobody owns yet, <server>/#/claim/<code>, as
@@ -33,7 +35,7 @@ const web: Platform = {
 };
 
 function joinScreen(info: ServerInfo, claimCode?: string) {
-  vi.spyOn(Api.prototype, "serverInfo").mockResolvedValue(info);
+  spyOnEndpoint(Api.prototype, endpoints.serverInfo).mockResolvedValue(info);
   const onConnected = vi.fn();
   render(
     <JoinScreen

@@ -1,11 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient, APP_SCOPES } from "@ownbase/protocol";
-import {
-  createWorkspaceServer,
-  GUEST_SESSION_TTL_MS,
-  type WorkspaceServer,
-} from "../src/server.js";
+import { GUEST_SESSION_TTL_MS, type WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { closeSockets, startServer } from "./harness.js";
 
 /** The searcher's zone, which the server reads `before:` and `after:` in. */
 const TZ = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -22,36 +20,19 @@ const sockets: WebSocket[] = [];
 
 afterEach(async () => {
   vi.useRealTimers();
-  for (const ws of sockets.splice(0)) ws.terminate();
+  closeSockets(sockets);
   await server?.stop();
   server = undefined;
 });
 
 async function start(opts: { accessPolicy?: "invite_only" | "guest_allowed" } = {}) {
-  server = await createWorkspaceServer({
-    dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-    logger: false,
-    ...opts,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  ({ server, base } = await startServer({ dataDir: ":memory:", ...opts }));
   return server;
 }
 
 async function call(method: string, path: string, token?: string, body?: unknown) {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await response.text();
-  return { status: response.status, data: (text ? JSON.parse(text) : {}) as any };
+  const { status, body: data } = await harness.request(base, path, { body, method, token });
+  return { status, data };
 }
 
 async function register(handle: string): Promise<Person> {

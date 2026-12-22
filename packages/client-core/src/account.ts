@@ -18,19 +18,21 @@ export class AccountActions {
   constructor(private readonly api: Api) {}
 
   sessions() {
-    return answerOf(async () => (await this.api.listSessions()).sessions);
+    return answerOf(async () => (await this.api.call(endpoints.listSessions)).sessions);
   }
 
   signOutDevice(sessionId: ID) {
-    return doneOf(() => this.api.revokeSession(sessionId));
+    return doneOf(() => this.api.call(endpoints.revokeSession, { params: { id: sessionId } }));
   }
 
   signOutOtherDevices() {
-    return doneOf(() => this.api.revokeOtherSessions());
+    return doneOf(() => this.api.call(endpoints.revokeOtherSessions));
   }
 
   changePassword(currentPassword: string, newPassword: string) {
-    return doneOf(() => this.api.changePassword(currentPassword, newPassword));
+    return doneOf(() =>
+      this.api.call(endpoints.changePassword, { body: { currentPassword, newPassword } }),
+    );
   }
 
   /**
@@ -59,32 +61,32 @@ export class AccountActions {
    * one included; the token returned replaces it.
    */
   keepAsAccount(body: { handle: string; password: string }) {
-    return answerOf(() => this.api.createAccountFromGuest(body));
+    return answerOf(() => this.api.call(endpoints.createAccountFromGuest, { body }));
   }
 
   /** The server's public key, which this browser subscribes to pushes with. */
   pushKey() {
-    return answerOf(async () => (await this.api.pushKey()).publicKey);
+    return answerOf(async () => (await this.api.call(endpoints.pushKey)).publicKey);
   }
 
   /** Has the server push to this browser while OwnBase is closed, for this session. */
   keepPushSubscription(body: PushSubscriptionBody) {
-    return doneOf(() => this.api.addPushSubscription(body));
+    return doneOf(() => this.api.call(endpoints.addPushSubscription, { body }));
   }
 
   /** Stops pushes to this browser. */
   stopPushes() {
-    return doneOf(() => this.api.removePushSubscription());
+    return doneOf(() => this.api.call(endpoints.removePushSubscription));
   }
 
   /** This account's own uploads, and whether the workspace is running out of room (F13). */
   myStorageUsage(signal?: AbortSignal) {
-    return answerOf(() => this.api.myStorageUsage(signal));
+    return answerOf(() => this.api.call(endpoints.myStorageUsage, {}, { signal }));
   }
 
   /** Whether this account asks for a code at sign-in, and how many recovery codes it has left (E11). */
   twoStep() {
-    return answerOf(() => this.api.twoStep());
+    return answerOf(() => this.api.call(endpoints.twoStep));
   }
 
   /**
@@ -92,20 +94,26 @@ export class AccountActions {
    * authenticator app scans for it. Nothing changes until `enableTwoStep`.
    */
   startTwoStep(password: string) {
-    return answerOf(() => this.api.startTwoStep(password));
+    return answerOf(() => this.api.call(endpoints.startTwoStep, { body: { password } }));
   }
 
   /** The recovery codes, shown once. */
   enableTwoStep(code: string) {
-    return answerOf(async () => (await this.api.enableTwoStep(code)).recoveryCodes);
+    return answerOf(
+      async () => (await this.api.call(endpoints.enableTwoStep, { body: { code } })).recoveryCodes,
+    );
   }
 
   newRecoveryCodes(password: string, second?: SecondProof) {
-    return answerOf(async () => (await this.api.newRecoveryCodes(password, second)).recoveryCodes);
+    return answerOf(
+      async () =>
+        (await this.api.call(endpoints.newRecoveryCodes, { body: { password, ...second } }))
+          .recoveryCodes,
+    );
   }
 
   disableTwoStep(password: string, second?: SecondProof) {
-    return doneOf(() => this.api.disableTwoStep(password, second));
+    return doneOf(() => this.api.call(endpoints.disableTwoStep, { body: { password, ...second } }));
   }
 
   /**
@@ -114,8 +122,8 @@ export class AccountActions {
    */
   emailAddress() {
     return answerOf(async () => {
-      const info = await this.api.serverInfo();
-      return info.email ? await this.api.emailAddress() : null;
+      const info = await this.api.call(endpoints.serverInfo);
+      return info.email ? await this.api.call(endpoints.emailAddress) : null;
     });
   }
 
@@ -125,16 +133,18 @@ export class AccountActions {
    * workspace asks it to sign in again instead (P9).
    */
   setEmailAddress(email: string, password: string | undefined, second?: SecondProof) {
-    return doneOf(() => this.api.setEmailAddress(email, password, second));
+    return doneOf(() =>
+      this.api.call(endpoints.setEmailAddress, { body: { email, password, ...second } }),
+    );
   }
 
   removeEmailAddress() {
-    return doneOf(() => this.api.removeEmailAddress());
+    return doneOf(() => this.api.call(endpoints.removeEmailAddress));
   }
 
   /** Mails a new link to the address waiting to be confirmed (G10). */
   resendEmailLink() {
-    return doneOf(() => this.api.resendEmailLink());
+    return doneOf(() => this.api.call(endpoints.resendEmailLink));
   }
 
   /**
@@ -143,7 +153,7 @@ export class AccountActions {
    */
   linkedSignIns() {
     return answerOf(async () => {
-      const info = await this.api.serverInfo();
+      const info = await this.api.call(endpoints.serverInfo);
       const methods = (info.signIn?.methods ?? []).filter((m) => m.connect);
       const states = await Promise.all(
         methods.map(async (m) => [m.id, await this.api.signInConnection(m.connect!)] as const),

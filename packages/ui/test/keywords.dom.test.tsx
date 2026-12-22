@@ -11,6 +11,8 @@ import { startNotifications } from "../src/lib/notifications.js";
 import type { Platform } from "../src/platform.js";
 import { render } from "./render.js";
 import { accessibilityProblems } from "./accessibility.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /** Keyword alerts (K11): the list in Account settings, the mark in a message, the notification. */
 const person = (id: string, displayName: string): User => ({
@@ -66,7 +68,7 @@ const platform = (notify: Platform["notify"] = () => {}): Platform => ({
 });
 
 function settings(client: WorkspaceClient) {
-  vi.spyOn(client.api, "listSessions").mockResolvedValue({ sessions: [] });
+  spyOnEndpoint(client.api, endpoints.listSessions).mockResolvedValue({ sessions: [] });
   render(
     <PlatformContext.Provider value={platform()}>
       <ClientContext.Provider value={client}>

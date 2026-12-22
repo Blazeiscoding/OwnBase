@@ -6,6 +6,8 @@ import { Api, ApiError } from "@ownbase/client-core";
 import type { ServerInfo, User } from "@ownbase/protocol";
 import { JoinScreen } from "../src/screens/JoinScreen.js";
 import type { HostingStatus, Platform, SavedServer } from "../src/platform.js";
+import { endpoints } from "@ownbase/protocol";
+import { spyOnEndpoint } from "./endpointSpy.js";
 
 /**
  * A sign-in the person gave up on must not finish for them later: its answer
@@ -92,7 +94,7 @@ describe("a password someone was made to replace", () => {
     };
     // The saved sign-in has expired, so the workspace asks for the password again.
     vi.spyOn(Api.prototype, "me").mockRejectedValue(new ApiError(401, "unauthorized"));
-    vi.spyOn(Api.prototype, "serverInfo").mockResolvedValue(info);
+    spyOnEndpoint(Api.prototype, endpoints.serverInfo).mockResolvedValue(info);
     vi.spyOn(Api.prototype, "login").mockResolvedValue({
       token: "test-token-not-a-credential",
       user: sam,
