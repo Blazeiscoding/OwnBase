@@ -123,7 +123,7 @@ async function markAllRead(ctx: ActionContext) {
 }
 
 /** Every workspace-wide action, each declared once, in the order Ctrl+K lists them. */
-export const ACTIONS = [
+const ACTIONS = [
   {
     id: "new-message",
     label: "New message",

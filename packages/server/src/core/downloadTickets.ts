@@ -2,7 +2,7 @@ import type { DownloadTicket, ID } from "@ownbase/protocol";
 import { hashToken, newSessionToken } from "../auth.js";
 
 /** How long a ticket lasts: long enough for the download it was asked for to start. */
-export const DOWNLOAD_TICKET_TTL_MS = 60_000;
+const DOWNLOAD_TICKET_TTL_MS = 60_000;
 
 /** Tickets one account holds at once; past that its oldest goes. */
 const TICKETS_PER_ACCOUNT = 64;

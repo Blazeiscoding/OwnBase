@@ -374,7 +374,7 @@ const INSTALLED_WITH = { winget: "winget", homebrew: "Homebrew" } as const;
  * install is the main process's, so a window opened again while it runs
  * shows it too.
  */
-export function InstallCloudflared(props: {
+function InstallCloudflared(props: {
   install: NonNullable<HostingStatus["cloudflaredInstall"]>;
   onInstall: () => Promise<void>;
   disabled: boolean;

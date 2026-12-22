@@ -2,7 +2,7 @@ import { useId, type ReactNode } from "react";
 import type { AccessPolicy } from "@ownbase/protocol";
 
 /** Who may join, each said plainly: what it lets in, and what it keeps out. */
-export const JOIN_POLICIES: { id: AccessPolicy; title: string; hint: string }[] = [
+const JOIN_POLICIES: { id: AccessPolicy; title: string; hint: string }[] = [
   {
     id: "invite_only",
     title: "People with an invite",

@@ -4,7 +4,7 @@
  * and nothing else of protocol (backupImports.test.ts). A test holds the two
  * to the same texts.
  */
-export const GROUP_TOKEN = /<!subteam\^([A-Za-z0-9_-]+)(?:\|([^<>\n]*))?>/g;
+const GROUP_TOKEN = /<!subteam\^([A-Za-z0-9_-]+)(?:\|([^<>\n]*))?>/g;
 
 /**
  * Characters of writing systems that put no spaces between words (protocol's
@@ -20,7 +20,7 @@ export const GROUP_TOKEN = /<!subteam\^([A-Za-z0-9_-]+)(?:\|([^<>\n]*))?>/g;
  * dictionaries change with ICU), and because it splits a run of katakana one
  * way inside a sentence and another way when it is searched for alone.
  */
-export const UNSPACED_RANGES: [first: number, last: number][] = [
+const UNSPACED_RANGES: [first: number, last: number][] = [
   [0x0e00, 0x0eff], // Thai, Lao
   [0x1000, 0x109f], // Myanmar
   [0x1100, 0x11ff], // Hangul jamo

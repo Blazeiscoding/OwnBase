@@ -97,7 +97,7 @@ export interface GateLimits {
  * people arriving together, and the wait is short enough that the client's
  * request is still open when the answer comes.
  */
-export const DERIVATION_LIMITS: GateLimits = { atOnce: 2, waiting: 16, waitMs: 5_000 };
+const DERIVATION_LIMITS: GateLimits = { atOnce: 2, waiting: 16, waitMs: 5_000 };
 
 const busy = () =>
   new HttpError(

@@ -13,7 +13,7 @@ import type { WorkspaceState } from "./workspaceState.js";
 type EphemeralType = EphemeralEvent["type"];
 
 /** An ephemeral event of one kind. */
-export type EphemeralOf<T extends EphemeralType> = Extract<EphemeralEvent, { type: T }>;
+type EphemeralOf<T extends EphemeralType> = Extract<EphemeralEvent, { type: T }>;
 
 /**
  * Handlers for some kinds of ephemeral event: each is given the event and

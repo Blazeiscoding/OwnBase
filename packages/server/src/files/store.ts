@@ -5,7 +5,7 @@ import { shape, type RowOf } from "../core/rows.js";
 import { ulid } from "../ids.js";
 import type { Store } from "../store.js";
 
-export const fileRow = shape({
+const fileRow = shape({
   id: "text",
   channel_id: "text",
   user_id: "text",

@@ -248,7 +248,7 @@ export class MessageActions {
   }
 }
 
-export function withSaved(saved: Record<ID, true>, messageId: ID, on: boolean): Record<ID, true> {
+function withSaved(saved: Record<ID, true>, messageId: ID, on: boolean): Record<ID, true> {
   const next = { ...saved };
   if (on) next[messageId] = true;
   else delete next[messageId];

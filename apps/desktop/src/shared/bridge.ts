@@ -45,12 +45,12 @@ type Merged<U> = (U extends unknown ? (each: U) => void : never) extends (all: i
   : never;
 
 /** The hosting calls, declared once in protocol's `DesktopHosting`. */
-export type HostingCalls = Merged<ChannelsOf<DesktopHosting, "hosting">>;
+type HostingCalls = Merged<ChannelsOf<DesktopHosting, "hosting">>;
 
 /** The update calls, declared once in protocol's `DesktopUpdates`. */
-export type UpdateCalls = Merged<ChannelsOf<DesktopUpdates, "updates">>;
+type UpdateCalls = Merged<ChannelsOf<DesktopUpdates, "updates">>;
 
-export interface Calls extends HostingCalls, UpdateCalls {
+interface Calls extends HostingCalls, UpdateCalls {
   "file:download": (url: string) => void;
   /** What waits, for the taskbar button, the dock and the tray (J16). */
   "unread:set": (badge: { count: number; dot: boolean }) => void;

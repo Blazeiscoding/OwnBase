@@ -18,7 +18,7 @@ import { buttonClass } from "../components/Button.js";
 import { useConfirm } from "../components/Confirm.js";
 
 /** How long the network is looked through before the join screen suggests other ways in. */
-export const SCAN_PATIENCE_MS = 10_000;
+const SCAN_PATIENCE_MS = 10_000;
 
 /** Something that went wrong, and what the reader can do about it. */
 export interface Notice {

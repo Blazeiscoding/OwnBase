@@ -79,7 +79,7 @@ function resultNow(stored: unknown, op: StoreOp): unknown {
 }
 
 /** What an op makes of the stored value, and what its caller is given back. */
-export function applyOp(stored: unknown, op: StoreOp): { value: unknown; result: unknown } {
+function applyOp(stored: unknown, op: StoreOp): { value: unknown; result: unknown } {
   switch (op.kind) {
     case "set":
       return { value: op.value ?? null, result: undefined };

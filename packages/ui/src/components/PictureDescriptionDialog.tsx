@@ -47,7 +47,7 @@ export function DescribePicture({
  * screen reader reads the words in place of the file's name. Saving empty
  * words takes a description away.
  */
-export function PictureDescriptionDialog({
+function PictureDescriptionDialog({
   name,
   initial,
   onSave,

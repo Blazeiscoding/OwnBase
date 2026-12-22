@@ -27,7 +27,7 @@ const ALLOWED_PERMISSIONS: ReadonlySet<string> = new Set([
  * frame, and only one the app needs. The caller has already checked that the
  * asking contents are the main window's.
  */
-export function grantsPermission(
+function grantsPermission(
   trusted: (url: string) => boolean,
   permission: string,
   url: string,

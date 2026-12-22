@@ -69,7 +69,7 @@ export function parsePublicUrl(raw: string, flag = "--public-url"): string {
 }
 
 /** The shortest metrics token accepted, so a guessable one is refused at start (G15). */
-export const METRICS_TOKEN_MIN_LENGTH = 16;
+const METRICS_TOKEN_MIN_LENGTH = 16;
 
 /** --metrics-token (G15): the token `GET /metrics` asks for. */
 export function parseMetricsToken(raw: string | undefined): string | undefined {
@@ -210,7 +210,7 @@ export function parseMemberNotice(raw: {
 }
 
 /** Shorter than this, a passphrase can be guessed from a stolen backup however slow the key is. */
-export const BACKUP_PASSPHRASE_MIN = 12;
+const BACKUP_PASSPHRASE_MIN = 12;
 
 /**
  * The backup passphrase (H04): OWNBASE_BACKUP_PASSPHRASE, or the file that

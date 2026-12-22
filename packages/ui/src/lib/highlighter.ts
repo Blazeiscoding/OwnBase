@@ -135,14 +135,14 @@ function kindOf(node: Node): SyntaxKind | null {
 }
 
 /** Past these, a block is drawn plain: colouring it would hold up the timeline. */
-export const MAX_COLOURED_CHARACTERS = 50_000;
+const MAX_COLOURED_CHARACTERS = 50_000;
 export const MAX_COLOURED_LINES = 1_000;
 /**
  * The longest run without a space a coloured block may hold. Prism's time
  * grows with the square of such a run: a pasted key, base64 or a minified
  * line of 48 kB took over 3 s.
  */
-export const MAX_COLOURED_WORD = 500;
+const MAX_COLOURED_WORD = 500;
 
 /**
  * `code` cut into runs of one colour each, in order, or null for a block too

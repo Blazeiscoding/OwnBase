@@ -16,7 +16,7 @@ export const TEXT_MAX = 500;
 const setting = z.string().max(TEXT_MAX).optional();
 
 /** What the owner's single sign-on panel sends: what changes, nothing else. */
-export const ssoSettingsBody = z.object({
+const ssoSettingsBody = z.object({
   name: setting,
   issuer: setting,
   clientId: setting,
@@ -29,10 +29,10 @@ export const ssoSettingsBody = z.object({
 });
 
 /** The longest certificates a SAML provider's settings may hold, as text. */
-export const CERTIFICATES_MAX = 20_000;
+const CERTIFICATES_MAX = 20_000;
 
 /** What the owner's SAML panel sends: what changes, nothing else. */
-export const samlSettingsBody = z.object({
+const samlSettingsBody = z.object({
   name: setting,
   signInUrl: setting,
   issuer: setting,

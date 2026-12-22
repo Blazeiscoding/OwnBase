@@ -29,7 +29,7 @@ export function advertise(opts: {
 }
 
 /** What the announcement says of the workspace: the icon's version only when it has one. */
-export function discoveryTxt(opts: {
+function discoveryTxt(opts: {
   name: string;
   instanceId: string;
   iconVersion: string | null;

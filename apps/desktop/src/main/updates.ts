@@ -179,7 +179,7 @@ interface Kept {
   lastOffer: LastOffer | null;
 }
 
-export function readKept(value: unknown): Kept {
+function readKept(value: unknown): Kept {
   const kept = (value ?? {}) as Record<string, unknown>;
   const offer = kept.lastOffer as Record<string, unknown> | null | undefined;
   return {

@@ -7,7 +7,7 @@ import { relative, resolve, sep } from "node:path";
  * the page above all, names the current build's files, so a browser asks
  * about it every time and is answered 304 while it has not changed.
  */
-export const ASSETS_DIR = "assets";
+const ASSETS_DIR = "assets";
 export const HASHED_ASSET_CACHE = "public, max-age=31536000, immutable";
 export const REVALIDATED_CACHE = "no-cache";
 

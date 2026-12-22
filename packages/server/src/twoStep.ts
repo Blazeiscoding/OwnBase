@@ -8,9 +8,9 @@ import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto
  */
 
 /** How long one code lasts, in seconds. */
-export const TWO_STEP_PERIOD = 30;
-export const TWO_STEP_DIGITS = 6;
-export const RECOVERY_CODES = 10;
+const TWO_STEP_PERIOD = 30;
+const TWO_STEP_DIGITS = 6;
+const RECOVERY_CODES = 10;
 
 const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
@@ -32,7 +32,7 @@ export function base32(bytes: Buffer): string {
 }
 
 /** A base32 key back as bytes; spaces, case and padding do not matter. */
-export function fromBase32(text: string): Buffer {
+function fromBase32(text: string): Buffer {
   const clean = text.replace(/[\s=]/g, "").toUpperCase();
   let bits = 0;
   let value = 0;

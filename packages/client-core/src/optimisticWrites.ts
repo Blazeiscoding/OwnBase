@@ -111,7 +111,7 @@ export function unlessWriting<P>(
 }
 
 /** Why a write was not sent: its client had been closed. */
-export const CLOSED = new ApiError(0, "aborted", "The workspace client was closed.");
+const CLOSED = new ApiError(0, "aborted", "The workspace client was closed.");
 
 /**
  * Changes shown before the server has them (GL-13). Per key, one request is

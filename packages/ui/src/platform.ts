@@ -39,7 +39,6 @@ export type {
   ShareableSource,
   StartedWorkspace,
   SystemMicrophoneDevice,
-  UpdateRestart,
   UpdateStatus,
 } from "@ownbase/protocol/desktop";
 

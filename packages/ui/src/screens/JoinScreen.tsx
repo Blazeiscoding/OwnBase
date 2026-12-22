@@ -17,8 +17,6 @@ import type { SignedOutFrom } from "../lib/signOut.js";
 import { BrowseCard, type Notice } from "./JoinBrowse.js";
 import { AuthCard, endedNote, type Connected } from "./JoinSignIn.js";
 
-export type { Connected } from "./JoinSignIn.js";
-
 interface Props {
   platform: Platform;
   savedServers: SavedServer[];

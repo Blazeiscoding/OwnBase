@@ -12,7 +12,7 @@ import { namesList } from "./catchUp.js";
 export type HuddleView = "call" | "chat";
 
 /** Anyone sending video, which is when the call has more than faces to show. */
-export function huddleHasVideo(huddle: HuddleState | null): boolean {
+function huddleHasVideo(huddle: HuddleState | null): boolean {
   if (!huddle) return false;
   return (
     huddle.localCameraStream !== null ||
@@ -84,7 +84,7 @@ export function aloneLine(
 }
 
 /** How long a line about a ring stays beside the others in a call (K18). */
-export const RING_NOTICE_MS = 10_000;
+const RING_NOTICE_MS = 10_000;
 
 /**
  * How a ring went, such as "Sam can't join now", while it is news: alone in

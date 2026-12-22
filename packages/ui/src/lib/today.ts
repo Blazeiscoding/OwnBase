@@ -8,7 +8,7 @@ import { useSyncExternalStore } from "react";
  * next midnight, and looked at again when the window comes back (a computer
  * that slept through midnight) and every hour (a clock or zone change).
  */
-export function startOfToday(now = Date.now()): number {
+function startOfToday(now = Date.now()): number {
   const d = new Date(now);
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 }

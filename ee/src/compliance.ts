@@ -41,7 +41,7 @@ const SENT = "compliance:stream:state";
 /** Entries sent at once. */
 const BATCH = 100;
 /** How long after a failed delivery it is tried again. */
-export const RETRY_MS = 60_000;
+const RETRY_MS = 60_000;
 /** A webhook's signing secret is at least this long. */
 const SECRET_MIN = 16;
 const DAY = 24 * 60 * 60 * 1000;

@@ -17,7 +17,7 @@ import { imageSize, imageTypeOf, type ImageType } from "./imageSize.js";
  */
 
 /** How many links in one message get a preview, first ones first. */
-export const MAX_PREVIEWS = 3;
+const MAX_PREVIEWS = 3;
 /** The most of a page read; its head is near the start. */
 const PAGE_BYTES = 512 * 1024;
 /**
@@ -33,7 +33,7 @@ const TIMEOUT_MS = 5000;
 
 const LIMITS = { title: 200, description: 300, siteName: 80 };
 
-export type PreviewImageType = ImageType;
+type PreviewImageType = ImageType;
 
 export interface FetchedPreview {
   /** The address as the message has it. */

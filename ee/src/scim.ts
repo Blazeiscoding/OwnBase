@@ -46,9 +46,9 @@ import { handleFrom } from "./sso.js";
  */
 
 /** As the audit log names the changes provisioning makes. */
-export const PROVISIONING = "SCIM provisioning";
+const PROVISIONING = "SCIM provisioning";
 /** The most people one page of a list holds. */
-export const PAGE_MAX = 200;
+const PAGE_MAX = 200;
 /** How often "last used" is written down, at most. */
 const USED_EVERY_MS = 60 * 60 * 1000;
 const SCIM_JSON = "application/scim+json; charset=utf-8";
@@ -98,7 +98,7 @@ const day = (at: number) =>
 const textOf = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 
 /** The name a person goes by here, from what the provider says. */
-export function displayNameFrom(attributes: Attributes): string {
+function displayNameFrom(attributes: Attributes): string {
   const name = attribute(attributes, "name");
   const parts = isObject(name)
     ? [textOf(attribute(name, "givenName")), textOf(attribute(name, "familyName"))]
@@ -113,7 +113,7 @@ export function displayNameFrom(attributes: Attributes): string {
 }
 
 /** The phone number shown here: the provider's primary one, else a work one, else the first. */
-export function phoneFrom(attributes: Attributes): string {
+function phoneFrom(attributes: Attributes): string {
   const numbers = attribute(attributes, "phoneNumbers");
   if (!Array.isArray(numbers)) return "";
   const given = numbers.filter(isObject).filter((n) => textOf(attribute(n, "value")));

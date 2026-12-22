@@ -7,7 +7,7 @@ import { operatingSystem } from "./account.js";
  * where and the system travel in the address: the diagnostics report names
  * the workspace's address and people, so it is pasted by hand or not at all.
  */
-export const BUG_FORM = "https://github.com/Blazeiscoding/OwnBase/issues/new";
+const BUG_FORM = "https://github.com/Blazeiscoding/OwnBase/issues/new";
 
 /** The form's "Where it happens" options this app can be, word for word. */
 export const REPORT_WHERE = ["Desktop app", "In a web browser", "On a phone's browser"] as const;

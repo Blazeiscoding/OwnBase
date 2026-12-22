@@ -1,8 +1,8 @@
 import type { ComponentProps } from "react";
 import { CountBadge } from "./Motion.js";
 
-export type BadgeTone = "quiet" | "mention";
-export type BadgeSize = "small" | "regular";
+type BadgeTone = "quiet" | "mention";
+type BadgeSize = "small" | "regular";
 
 /** Each a whole set, since two utilities for one property are settled by Tailwind's order. */
 const COUNT: Record<BadgeSize, string> = {

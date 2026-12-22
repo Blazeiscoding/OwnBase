@@ -23,7 +23,7 @@ const toastItem = preloadable<Item>(() =>
 );
 export const loadToastItem = toastItem.load;
 
-export interface ToastAction {
+interface ToastAction {
   /** Names the action, so the button never reads "OK". */
   label: string;
   run: () => void | Promise<void>;

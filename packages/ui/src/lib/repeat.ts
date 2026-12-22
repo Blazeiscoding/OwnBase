@@ -17,7 +17,7 @@ export const WEEKDAYS = [
 ] as const;
 
 /** "1st", "2nd", "23rd", "31st". */
-export function ordinal(n: number): string {
+function ordinal(n: number): string {
   const tens = n % 100;
   if (tens >= 11 && tens <= 13) return `${n}th`;
   return `${n}${["th", "st", "nd", "rd"][n % 10] ?? "th"}`;

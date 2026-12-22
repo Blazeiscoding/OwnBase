@@ -16,7 +16,7 @@ import { Dialog, DialogScroll } from "./Dialog.js";
 import { inputCls } from "./TextField.js";
 
 /** A name from a file's name, as Slack suggests one: "Party Parrot.gif" gives party-parrot. */
-export function nameFromFile(fileName: string): string {
+function nameFromFile(fileName: string): string {
   return fileName
     .replace(/\.[^.]*$/, "")
     .toLowerCase()

@@ -30,9 +30,9 @@ export const FLOW_MS = 10 * 60 * 1000;
 /** The code a sign-in comes back with, and the link to start linking, wait this long for their use. */
 export const CODE_MS = 2 * 60 * 1000;
 /** A code mailed before linking (S3) works this long, once. */
-export const MAILED_CODE_MS = 10 * 60 * 1000;
+const MAILED_CODE_MS = 10 * 60 * 1000;
 /** Wrong codes one attempt to link takes before it is given up. */
-export const MAILED_CODE_TRIES = 5;
+const MAILED_CODE_TRIES = 5;
 /**
  * Sign-ins and codes waiting at once, at most: the oldest give way. Starting
  * one needs no account, so each start is rationed by the caller's address
@@ -69,7 +69,7 @@ export interface LinkSettings {
 }
 
 /** How a sign-in began: from the app's button, or to link a signed-in person's account. */
-export interface Begun {
+interface Begun {
   /** Signing in: which client began, and the challenge its code is redeemed for. */
   client?: "web" | "desktop";
   challenge?: string;
@@ -137,7 +137,7 @@ export const redirect = <R extends Reply>(reply: R, location: string, status = 3
   reply.code(status).header("location", location).header("cache-control", "no-store").send() as R;
 
 /** A username for someone new, from what the provider calls them, not one taken. */
-export function handleFor(claims: Claims, taken: (handle: string) => boolean): string {
+function handleFor(claims: Claims, taken: (handle: string) => boolean): string {
   return handleFrom(
     claims.preferred_username?.split("@")[0] || claims.email?.split("@")[0] || claims.name || "",
     taken,
@@ -168,7 +168,7 @@ export function handleFrom(from: string, taken: (handle: string) => boolean): st
 }
 
 /** "acme.com, @acme.co.uk" as domains, or null for one that is not a domain. */
-export function parseDomains(text: string): string[] | null {
+function parseDomains(text: string): string[] | null {
   const domains = text
     .split(/[\s,]+/)
     .map((domain) => domain.trim().toLowerCase().replace(/^@/, ""))
@@ -201,7 +201,7 @@ export function applyLinkSettings<S extends LinkSettings>(
 }
 
 /** The settings panel's fields for who gets in. */
-export function linkFields(s: LinkSettings): SettingsField[] {
+function linkFields(s: LinkSettings): SettingsField[] {
   return [
     {
       key: "newAccounts",
@@ -282,7 +282,7 @@ function inWords(items: string[]): string {
 }
 
 /** One of the routes every way of signing in has, at its own path. */
-export type AccountRoute<S extends Omit<EndpointSpec, "path">> = Endpoint<S & { path: string }>;
+type AccountRoute<S extends Omit<EndpointSpec, "path">> = Endpoint<S & { path: string }>;
 
 export interface SignInFlow<Extra> {
   /** The extension's context, once registered. */

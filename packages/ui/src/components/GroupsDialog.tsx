@@ -224,7 +224,7 @@ function GroupList({
 }
 
 /** A handle made from a name until someone types one: "Design ops" is design-ops. */
-export function handleFromName(name: string): string {
+function handleFromName(name: string): string {
   return name
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
@@ -240,7 +240,7 @@ export function handleFromName(name: string): string {
  * client knows every person (an admin's snapshot holds them all) and every
  * group, so a taken one is found as it is typed. The server checks again.
  */
-export function handleProblem(
+function handleProblem(
   handle: string,
   users: Record<ID, User>,
   groups: Record<ID, UserGroup>,
@@ -274,7 +274,7 @@ const listed = (items: readonly string[]) =>
  * when it holds nothing: the permissions that name it and the channels it
  * posts in. Deleting the group takes them away.
  */
-export function groupHolds(
+function groupHolds(
   group: UserGroup,
   permissions: Record<WorkspacePermission, Parameters<typeof holderGroups>[0]>,
   channels: Record<ID, Channel>,

@@ -2,7 +2,7 @@ import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import { Icon, type IconName } from "./Icon.js";
 import { Tooltip } from "./Tooltip.js";
 
-export type IconButtonSize = "small" | "regular";
+type IconButtonSize = "small" | "regular";
 
 const SIZES: Record<IconButtonSize, { box: string; icon: number }> = {
   // 24 px, the smallest target axe's target-size rule accepts: a card's or a chip's corner.

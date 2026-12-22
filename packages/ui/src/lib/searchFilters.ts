@@ -114,7 +114,7 @@ export const DATE_PRESETS = [
 const calendarDay = dateFormat({ timeZone: "UTC" });
 
 /** A YYYY-MM-DD day in the reader's own date style. */
-export function dayLabel(day: string): string {
+function dayLabel(day: string): string {
   const [year, month, date] = day.split("-").map(Number) as [number, number, number];
   return calendarDay.format(Date.UTC(year, month - 1, date));
 }

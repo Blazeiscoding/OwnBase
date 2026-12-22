@@ -47,7 +47,7 @@ export const EPHEMERAL_CUT_NOTE = "\n\n_(The rest of this answer was too long to
  * adding a second row.
  * Returns the answers kept and, per conversation, how many were let go.
  */
-export function keepEphemeral(
+function keepEphemeral(
   ephemerals: Record<ID, EphemeralMessage[]>,
   dropped: Record<ID, number>,
   incoming: EphemeralMessage,

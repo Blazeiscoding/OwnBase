@@ -23,7 +23,7 @@ export interface ChatTurn {
 export class ModelProblem extends Error {}
 
 /** How long a model may take: a small model on a laptop can need most of this for a long thread. */
-export const MODEL_TIMEOUT_MS = 90_000;
+const MODEL_TIMEOUT_MS = 90_000;
 /** The most of an answer read. An answer is a few hundred words at most. */
 const ANSWER_MAX_BYTES = 1024 * 1024;
 

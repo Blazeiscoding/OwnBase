@@ -6,7 +6,7 @@
  * a bug rather than a defence. `perMinute` is the rate it refills at, which is
  * what actually bounds sustained abuse.
  */
-export interface LimitRule {
+interface LimitRule {
   burst: number;
   perMinute: number;
 }

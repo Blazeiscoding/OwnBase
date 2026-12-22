@@ -80,7 +80,7 @@ export interface ActivityGroup {
  * order each group's newest message came, so the busiest place reads as one
  * heading ("5 new in #design") rather than five rows apart.
  */
-export function groupActivity(messages: Message[], byThread: boolean): ActivityGroup[] {
+function groupActivity(messages: Message[], byThread: boolean): ActivityGroup[] {
   const groups = new Map<string, ActivityGroup>();
   for (const message of messages) {
     const threadRootId = byThread ? message.threadRootId : null;
@@ -105,7 +105,7 @@ export type ActivityEntry =
  * messages are still to load, a note older than the oldest shown waits for
  * them, so it does not sit above messages that came before it.
  */
-export function withRemovals(
+function withRemovals(
   groups: ActivityGroup[],
   removals: ChannelRemoval[],
   loadedSince: number | null,

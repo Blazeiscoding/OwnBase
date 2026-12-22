@@ -22,7 +22,7 @@ import {
   type LinkSettings,
 } from "./signInFlow.js";
 
-export { CODE_MS, FLOW_MS, handleFor, handleFrom, parseDomains } from "./signInFlow.js";
+export { handleFrom } from "./signInFlow.js";
 
 /**
  * Single sign-on with OpenID Connect (P9), part of the Enterprise edition.
@@ -45,7 +45,7 @@ export { CODE_MS, FLOW_MS, handleFor, handleFrom, parseDomains } from "./signInF
  */
 
 /** Who signs people in, as the owner set it up. */
-export interface SsoSettings extends LinkSettings {
+interface SsoSettings extends LinkSettings {
   issuer: string;
   clientId: string;
   clientSecret: string;

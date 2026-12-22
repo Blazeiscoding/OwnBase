@@ -8,13 +8,13 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
  * captured on its way cannot be replayed much later; changes are numbered,
  * so one replayed sooner changes nothing.
  */
-export const FEDERATION_SKEW_MS = 5 * 60_000;
+const FEDERATION_SKEW_MS = 5 * 60_000;
 
-export const TIMESTAMP_HEADER = "x-ownbase-timestamp";
-export const SIGNATURE_HEADER = "x-ownbase-signature";
+const TIMESTAMP_HEADER = "x-ownbase-timestamp";
+const SIGNATURE_HEADER = "x-ownbase-signature";
 
 /** The part of a path that is signed: from `/api/federation/`, without any query. */
-export function signedPath(url: string): string {
+function signedPath(url: string): string {
   const path = url.split("?")[0] ?? "";
   const at = path.indexOf("/api/federation/");
   return at === -1 ? path : path.slice(at);

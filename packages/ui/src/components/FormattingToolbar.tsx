@@ -73,7 +73,7 @@ const keyOf = (combo: string) => ({
 });
 
 /** The marker Ctrl/Cmd with this key puts round the selection. */
-export const formattingShortcut = (key: string, shift = false) =>
+const formattingShortcut = (key: string, shift = false) =>
   TEXT_FORMATS.find((format) => {
     const wanted = keyOf(format.combo);
     return wanted.key === key.toLowerCase() && wanted.shift === shift;
@@ -91,7 +91,7 @@ export const LIST_FORMATS = [
   { kind: "numbers", label: "Numbered list", combo: "Mod+Shift+7", code: "Digit7" },
 ] as const;
 
-export function listShortcut(event: { code: string; shiftKey: boolean }): ListKind | undefined {
+function listShortcut(event: { code: string; shiftKey: boolean }): ListKind | undefined {
   if (!event.shiftKey) return undefined;
   return LIST_FORMATS.find((list) => list.code === event.code)?.kind;
 }
@@ -137,7 +137,7 @@ export function formatList(text: string, start: number, end: number, kind: ListK
 }
 
 /** Keep composer and editor selection behavior identical. */
-export function formatText(
+function formatText(
   text: string,
   start: number,
   end: number,
@@ -179,11 +179,11 @@ export const QUOTE_FORMAT = {
   sheet: "Quote selected lines",
 } as const;
 
-export function linkShortcut(event: { key: string; shiftKey: boolean }): boolean {
+function linkShortcut(event: { key: string; shiftKey: boolean }): boolean {
   return event.shiftKey && event.key.toLowerCase() === "u";
 }
 
-export function quoteShortcut(event: { code: string; shiftKey: boolean }): boolean {
+function quoteShortcut(event: { code: string; shiftKey: boolean }): boolean {
   return event.shiftKey && event.code === QUOTE_FORMAT.code;
 }
 

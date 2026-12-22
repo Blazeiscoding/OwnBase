@@ -67,7 +67,7 @@ export type HostedServer = Pick<
 >;
 
 /** The server's readers and writer of a stopped workspace's database. */
-export interface StoppedWorkspaces {
+interface StoppedWorkspaces {
   read: typeof readStoppedWorkspace;
   icon: typeof readStoppedIcon;
   iconVersion: typeof readStoppedIconVersion;

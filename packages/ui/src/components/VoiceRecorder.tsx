@@ -219,7 +219,7 @@ export function VoiceRecorder({
 }
 
 /** Why recording did not start, in words to act on. */
-export function recordingFailure(err: unknown): string {
+function recordingFailure(err: unknown): string {
   const name = typeof err === "object" && err !== null && "name" in err ? String(err.name) : "";
   const secure = (globalThis as { isSecureContext?: boolean }).isSecureContext !== false;
   if (name === "NotAllowedError" || name === "SecurityError")

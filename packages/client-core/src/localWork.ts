@@ -118,7 +118,7 @@ function validUnstored(value: unknown): value is Record<string, UnstoredSend> {
 }
 
 /** Stored draft times, keeping only what reads as a time. */
-export function readDraftTimes(value: unknown): Record<string, number> {
+function readDraftTimes(value: unknown): Record<string, number> {
   const times: Record<string, number> = {};
   if (!value || typeof value !== "object" || Array.isArray(value)) return times;
   for (const [key, at] of Object.entries(value))

@@ -178,7 +178,7 @@ export function currentRoute(
   return servesPage(serverUrl, location.origin) ? parseRouteHash(location.hash) : null;
 }
 
-export function sameRoute(a: WorkspaceRoute | null, b: WorkspaceRoute | null): boolean {
+function sameRoute(a: WorkspaceRoute | null, b: WorkspaceRoute | null): boolean {
   return (
     a?.channelId === b?.channelId &&
     (a?.threadRootId ?? null) === (b?.threadRootId ?? null) &&

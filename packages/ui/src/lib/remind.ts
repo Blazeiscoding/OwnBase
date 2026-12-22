@@ -47,7 +47,7 @@ function weekdayOf(word: string): number | null {
 }
 
 /** "9", "9am", "9:30 pm", "17:00", "noon": as "HH:MM", or null. */
-export function parseClock(words: string): string | null {
+function parseClock(words: string): string | null {
   const w = words.trim().toLowerCase().replace(/\./g, "");
   if (w === "noon") return "12:00";
   if (w === "midnight") return "00:00";

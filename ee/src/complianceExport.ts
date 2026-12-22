@@ -40,7 +40,7 @@ export interface EarlierVersion {
 }
 
 /** The export's format, for whoever reads `manifest.json`. */
-export const EXPORT_FORMAT = 1;
+const EXPORT_FORMAT = 1;
 
 /** Messages read at once, between which other requests are served. */
 const PAGE = 500;

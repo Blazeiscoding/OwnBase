@@ -58,7 +58,7 @@ type State =
  * A summary for this person alone (K30): asked for once it is shown, with
  * what it covers, its words, Copy, and links back to the messages it names.
  */
-export function SummaryView({ ask }: { ask: SummaryAsk }) {
+function SummaryView({ ask }: { ask: SummaryAsk }) {
   const client = useClient();
   const users = useWorkspace((s) => s.users);
   const channels = useWorkspace((s) => s.channels);

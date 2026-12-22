@@ -17,7 +17,7 @@ import type { ServerContext } from "../core/context.js";
  * What is lost may have reached people's apps, so each start with this on
  * gives the event log a new id (`eventLogId`), and they start over from it.
  */
-export function applyFasterWrites(db: DatabaseSync, on: boolean): void {
+function applyFasterWrites(db: DatabaseSync, on: boolean): void {
   db.exec(`PRAGMA synchronous = ${on ? "NORMAL" : "FULL"}`);
 }
 

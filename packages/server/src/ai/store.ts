@@ -17,7 +17,7 @@ export interface StoredAi {
   transcriptionModel: string;
 }
 
-export const NO_AI: StoredAi = {
+const NO_AI: StoredAi = {
   enabled: false,
   address: null,
   model: "",
@@ -29,7 +29,7 @@ export const NO_AI: StoredAi = {
 };
 
 /** The `ai` row, read field by field: one it cannot read leaves AI off. */
-export function readAi(row: string | null): StoredAi | null {
+function readAi(row: string | null): StoredAi | null {
   if (row === null) return null;
   let parsed: unknown;
   try {

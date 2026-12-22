@@ -17,7 +17,7 @@ export interface WindowPlace {
 
 export const WINDOW_PLACE_KEY = "windowPlace";
 
-export const DEFAULT_WINDOW_SIZE = { width: 1280, height: 820 } as const;
+const DEFAULT_WINDOW_SIZE = { width: 1280, height: 820 } as const;
 export const MIN_WINDOW_SIZE = { width: 760, height: 480 } as const;
 
 /** How much of the title bar must be on a screen for the window to be reachable there. */

@@ -80,7 +80,7 @@ export const slackDm = z.object({
   members: z.array(z.string()),
 });
 
-export const slackFile = z.object({
+const slackFile = z.object({
   id: words,
   name: words,
   title: words,
@@ -146,11 +146,7 @@ export class SlackFormatError extends Error {}
  * Reads `value` from `file` as `schema`, or says which field of which entry
  * is wrong: "general/2024-01-31.json, entry 4, ts: "noon" is not a Slack time".
  */
-export function parseSlack<T extends z.ZodType>(
-  schema: T,
-  value: unknown,
-  file: string,
-): z.output<T> {
+function parseSlack<T extends z.ZodType>(schema: T, value: unknown, file: string): z.output<T> {
   const parsed = schema.safeParse(value);
   if (parsed.success) return parsed.data;
   const issue = parsed.error.issues[0]!;

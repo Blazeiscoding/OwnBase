@@ -5,7 +5,7 @@ import { useConfirm } from "../components/Confirm.js";
  * What closing a dialog would lose, asked about before it goes: changes not
  * saved yet, or something shown once, such as recovery codes.
  */
-export interface DismissGuard {
+interface DismissGuard {
   title: string;
   body: string;
   /** The button that closes anyway; "Discard" when not given. */

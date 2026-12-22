@@ -17,11 +17,11 @@ import { Mailer, type Mail } from "./mailer.js";
 import { watchMissed } from "./missed.js";
 
 /** How long a link to set a new password works. */
-export const RESET_LINK_MS = 30 * 60_000;
+const RESET_LINK_MS = 30 * 60_000;
 /** How long a link to confirm an address works. */
-export const CONFIRM_LINK_MS = 24 * 3600_000;
+const CONFIRM_LINK_MS = 24 * 3600_000;
 /** How long an invite sent by email works. It works once. */
-export const EMAILED_INVITE_MS = 7 * 24 * 3600_000;
+const EMAILED_INVITE_MS = 7 * 24 * 3600_000;
 
 /**
  * Email (G10), when the host gave the server an SMTP account: an address on

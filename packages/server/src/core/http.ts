@@ -40,7 +40,7 @@ export interface HttpTimeouts {
  * without writing (90 s for an AI summary). WebSockets are not touched by
  * either: ws turns the idle limit off on the sockets it takes over.
  */
-export const HTTP_TIMEOUTS: HttpTimeouts = { requestMs: 330_000, idleMs: 120_000 };
+const HTTP_TIMEOUTS: HttpTimeouts = { requestMs: 330_000, idleMs: 120_000 };
 
 /** Node's own default, kept explicit since the headers come before anything is known. */
 const HEADERS_TIMEOUT_MS = 60_000;

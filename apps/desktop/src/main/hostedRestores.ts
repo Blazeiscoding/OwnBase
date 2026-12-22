@@ -10,8 +10,6 @@ import type { HostingOptions } from "./hosting.js";
 import { START_ON_LAUNCH_KEY, type HostingLaunch } from "./hostingLaunch.js";
 import { newFolder, type HostedWorkspace } from "./registry.js";
 
-export type HostedRestores = ReturnType<typeof createHostedRestores>;
-
 /**
  * Restores a backup as a workspace hosted here, as a new one or over one
  * still on this computer, held until it is put back in use. Every restore

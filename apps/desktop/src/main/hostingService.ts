@@ -116,7 +116,7 @@ const startServer: typeof createWorkspaceServer = async (options) =>
   (await import("@ownbase/server")).createWorkspaceServer(options);
 
 /** This computer's own IPv4 addresses with `port`, as teammates on its network reach it. */
-export function lanUrls(port: number): string[] {
+function lanUrls(port: number): string[] {
   const out: string[] = [];
   for (const ifaces of Object.values(networkInterfaces())) {
     for (const iface of ifaces ?? []) {
@@ -482,5 +482,3 @@ export function createHostingService(options: HostingServiceOptions) {
     cancelInstall: () => installer.cancel(),
   };
 }
-
-export type HostingService = ReturnType<typeof createHostingService>;

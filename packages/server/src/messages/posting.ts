@@ -41,7 +41,7 @@ export type Poster =
   | { kind: "appReply"; botUserId: ID }
   | { kind: "workspace"; botUserId: ID };
 
-export interface PostInput {
+interface PostInput {
   poster: Poster;
   channelId: ID;
   text: string;
@@ -67,7 +67,7 @@ export interface PostInput {
   call?: CallNotice;
 }
 
-export interface ScheduleInput {
+interface ScheduleInput {
   userId: ID;
   channelId: ID;
   text: string;
@@ -81,7 +81,7 @@ export interface ScheduleInput {
 }
 
 /** A refusal that names the scope the app's token would need, as Slack's does. */
-export class ScopeNeeded extends HttpError {
+class ScopeNeeded extends HttpError {
   constructor(
     code: "missing_scope" | "not_in_channel",
     readonly needed: AppScope,
@@ -110,7 +110,7 @@ export interface PostingDeps {
 }
 
 /** How many scheduled messages may wait: for one account, and in the workspace. */
-export interface QueueLimits {
+interface QueueLimits {
   perAccount: number;
   perWorkspace: number;
 }

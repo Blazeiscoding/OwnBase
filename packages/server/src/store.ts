@@ -24,7 +24,7 @@ import { SharingStore } from "./sharing/store.js";
 import { ThreadStore } from "./threads/store.js";
 
 /** How many of the newest events are kept for clients catching up; see `pruneEvents`. */
-export const EVENTS_KEPT = 20_000;
+const EVENTS_KEPT = 20_000;
 
 /** How many old events one step of pruning removes: about 50 ms of work at most. */
 export const EVENT_PRUNE_STEP = 2_000;

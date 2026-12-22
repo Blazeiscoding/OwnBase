@@ -11,10 +11,10 @@ import type { Store } from "../store.js";
 import type { Poster } from "./posting.js";
 
 /** Which of the workspace's message rules (K25) a refused message broke. */
-export type BrokenRule = "word" | "links" | "mentions";
+type BrokenRule = "word" | "links" | "mentions";
 
 /** A refusal by one of the workspace's message rules, which the audit history counts. */
-export class RuleRefusal extends HttpError {
+class RuleRefusal extends HttpError {
   constructor(
     readonly rule: BrokenRule,
     code: "word_not_allowed" | "links_not_allowed" | "too_many_mentions",
@@ -72,7 +72,7 @@ export function listedWordIn(words: readonly string[], text: string): string | n
 }
 
 /** How many people and groups a message mentions, each once. */
-export const mentionCount = (text: string): number =>
+const mentionCount = (text: string): number =>
   userMentionsIn(text).size + groupMentionsIn(text).size;
 
 /**

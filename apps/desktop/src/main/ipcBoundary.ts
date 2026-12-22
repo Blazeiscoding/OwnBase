@@ -90,7 +90,7 @@ export function appRecipients<W extends Recipient>(
 export const REFUSED = "This request did not come from the OwnBase window.";
 
 /** A call's arguments as they arrive: the window says what they are, but nothing checks it. */
-export type Untrusted<A extends unknown[]> = { [K in keyof A]: unknown };
+type Untrusted<A extends unknown[]> = { [K in keyof A]: unknown };
 
 /** How the main process answers one call: whatever the contract says it resolves to. */
 export type Handler<C extends Channel, Event = unknown> = (
