@@ -6,7 +6,9 @@ import {
   useImperativeHandle,
   useRef,
   useState,
+  type KeyboardEvent,
   type Ref,
+  type RefObject,
 } from "react";
 import type { GifChoice } from "@ownbase/protocol";
 import { ErrorBoundary } from "./ErrorBoundary.js";
@@ -254,6 +256,56 @@ export function formatQuote(text: string, start: number, end: number) {
     return { text: result, selectionStart: from, selectionEnd: from + block.length };
   const caret = Math.max(from, start + (block.length - (to - from)));
   return { text: result, selectionStart: caret, selectionEnd: caret };
+}
+
+/** A formatting change: the new text and what of it to select. */
+type Formatted = { text: string; selectionStart: number; selectionEnd: number };
+
+/**
+ * The formatting a message box offers, from its toolbar and from Ctrl/Cmd
+ * keys, shared by the composer and the message editor. `apply` puts the new
+ * text in the box with `start..end` selected, or refuses while the box is busy.
+ */
+export function useFormatting(
+  text: string,
+  box: RefObject<HTMLTextAreaElement | null>,
+  field: { selection(): { start: number; end: number } },
+  apply: (next: string, start: number, end: number) => void,
+) {
+  const toolbar = useRef<FormattingToolbarHandle>(null);
+  function around(change: (start: number, end: number) => Formatted) {
+    if (!box.current) return;
+    const { start, end } = field.selection();
+    const next = change(start, end);
+    apply(next.text, next.selectionStart, next.selectionEnd);
+  }
+  const onFormat = (marker: string, placeholder: string, block = false) =>
+    around((start, end) => formatText(text, start, end, marker, placeholder, block));
+  const onList = (kind: ListKind) => around((start, end) => formatList(text, start, end, kind));
+  const onQuote = () => around((start, end) => formatQuote(text, start, end));
+  const onLink = (url: string) => around((start, end) => formatLink(text, start, end, url));
+
+  /** Ctrl/Cmd with a formatting key: true when the key was taken. */
+  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>): boolean {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return false;
+    const marker = formattingShortcut(e.key, e.shiftKey);
+    const listed = marker ? undefined : listShortcut(e);
+    const act = marker
+      ? () => onFormat(marker, "text")
+      : listed
+        ? () => onList(listed)
+        : quoteShortcut(e)
+          ? onQuote
+          : linkShortcut(e)
+            ? () => toolbar.current?.openLink()
+            : null;
+    if (!act) return false;
+    e.preventDefault();
+    act();
+    return true;
+  }
+
+  return { toolbarProps: { ref: toolbar, onFormat, onList, onQuote, onLink }, onKeyDown };
 }
 
 /** What the composer and the editor can ask of their toolbar. */
