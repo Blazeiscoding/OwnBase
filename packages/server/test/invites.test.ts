@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Writable } from "node:stream";
 import type { Invite } from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { WorkspaceServer } from "../src/server.js";
 import * as auth from "../src/auth.js";
+import { startServer } from "./harness.js";
 
 let server: WorkspaceServer;
 let base: string;
@@ -44,16 +45,11 @@ beforeEach(async () => {
     },
   });
   // Invite-only, so a refused code is what actually keeps someone out.
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
     accessPolicy: "invite_only",
-    rateLimits: false,
     logger: { stream },
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
   const first = await register("owner");
   owner = { token: first.data.token, id: first.data.user.id };
   const joined = await register("member", (await invite(owner.token)).code);

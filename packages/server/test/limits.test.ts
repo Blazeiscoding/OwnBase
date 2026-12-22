@@ -4,7 +4,7 @@ import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient, APP_SCOPES } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/index.js";
 import { APP_CALLS_IN_FLIGHT, DEFAULT_LIMITS, RateLimiter } from "../src/limits.js";
-import { removeDir, tempDir } from "./harness.js";
+import { removeDir, startServer, tempDir } from "./harness.js";
 
 let server: WorkspaceServer | undefined;
 let dataDir: string | undefined;
@@ -22,18 +22,13 @@ async function start(
   extra: { trustProxy?: boolean } = {},
 ) {
   dataDir = tempDir("limits");
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    logger: false,
     rateLimits,
     ...extra,
     // The stand-in app below listens on loopback.
     allowPrivateHooks: true,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
 async function call<T>(

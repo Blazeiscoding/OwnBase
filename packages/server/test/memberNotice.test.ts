@@ -2,15 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
-import {
-  PROTOCOL_VERSION,
-  planMembers,
-  type MemberNotice,
-  type ServerToClient,
-  type User,
-} from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
-import { closeSockets, removeDir, tempDir } from "./harness.js";
+import { planMembers, type MemberNotice, type ServerToClient, type User } from "@ownbase/protocol";
+import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * A plan's member notice (P5): the host says how many members the plan
@@ -29,28 +24,15 @@ afterEach(async () => {
 });
 
 async function start(memberNotice?: MemberNotice) {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: ":memory:",
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    rateLimits: false,
-    logger: false,
     ...(memberNotice ? { memberNotice } : {}),
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
 async function call(path: string, token?: string, body?: unknown, method = "POST") {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, data: (await response.json()) as any };
+  const { status, body: data } = await harness.request(base, path, { body, method, token });
+  return { status, data };
 }
 
 async function register(handle: string, inviteCode?: string): Promise<Account> {
@@ -64,19 +46,11 @@ async function register(handle: string, inviteCode?: string): Promise<Account> {
   return data;
 }
 
-async function ready(token: string) {
-  const ws = new WebSocket(base.replace("http", "ws") + "/ws");
-  sockets.push(ws);
-  const frames: ServerToClient[] = [];
-  ws.on("message", (raw) => frames.push(JSON.parse(String(raw)) as ServerToClient));
-  ws.on("open", () =>
-    ws.send(
-      JSON.stringify({ type: "hello", token, lastSeq: null, protocolVersion: PROTOCOL_VERSION }),
-    ),
-  );
-  await expect.poll(() => frames.some((f) => f.type === "ready")).toBe(true);
-  return frames.find((f) => f.type === "ready") as Extract<ServerToClient, { type: "ready" }>;
-}
+const ready = async (token: string) =>
+  (await harness.connect(base, token, sockets)).find((f) => f.type === "ready") as Extract<
+    ServerToClient,
+    { type: "ready" }
+  >;
 
 const TEAM: MemberNotice = {
   members: 2,

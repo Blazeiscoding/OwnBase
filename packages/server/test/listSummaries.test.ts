@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { WorkspaceServer } from "../src/server.js";
+import * as harness from "./harness.js";
 import { startServer } from "./harness.js";
 
 /**
@@ -15,26 +16,10 @@ let owner: Account;
 let sam: Account;
 let priya: Account;
 
-async function request(path: string, body?: unknown, method = "POST", auth = owner.token) {
-  const response = await fetch(base + path, {
-    method,
-    headers: {
-      authorization: `Bearer ${auth}`,
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: response.status, body: (await response.json()) as any };
-}
+const request = (path: string, body?: unknown, method = "POST", auth = owner.token) =>
+  harness.request(base, path, { body, method, token: auth });
 
-async function register(handle: string): Promise<Account> {
-  const { body } = await request("/api/auth/register", {
-    handle,
-    displayName: handle,
-    password: "password123",
-  });
-  return { token: body.token, id: body.user.id };
-}
+const register = (handle: string): Promise<Account> => harness.register(base, handle);
 
 let nonce = 0;
 const post = async (channelId: string, text: string, auth: string, threadRootId?: string) =>

@@ -1,16 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import {
-  PROTOCOL_VERSION,
-  type Message,
-  type ReadySnapshot,
-  type ServerToClient,
-  type WorkspaceEvent,
-} from "@ownbase/protocol";
-import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import type { Message, ReadySnapshot, ServerToClient, WorkspaceEvent } from "@ownbase/protocol";
+import type { WorkspaceServer } from "../src/server.js";
 import { appDelivery } from "../src/events/registry.js";
 import type { FetchedPreview } from "../src/linkPreview.js";
-import { closeSockets, removeDir, tempDir } from "./harness.js";
+import * as harness from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /** An event's Slack Events API shape, or null when no app is told of it. */
 const toSlackEvent = (event: WorkspaceEvent) => appDelivery(event)?.slack(event) ?? null;
@@ -64,21 +59,15 @@ const PAGES: Record<string, Omit<FetchedPreview, "url">> = {
 };
 
 async function start(extra: Record<string, unknown> = {}) {
-  server = await createWorkspaceServer({
+  ({ server, base } = await startServer({
     dataDir: root,
-    host: "127.0.0.1",
-    port: 0,
-    mdns: false,
-    logger: false,
-    rateLimits: false,
     fetchLinkPreview: async (url: string) => {
       fetched.push(url);
       const shown = PAGES[url];
       return shown ? { url, ...shown } : null;
     },
     ...extra,
-  });
-  base = `http://127.0.0.1:${server.port}`;
+  }));
 }
 
 async function request(path: string, auth: string | null, body?: unknown, method = "POST") {
@@ -106,14 +95,7 @@ const post = async (auth: string, channel: string, text: string): Promise<Messag
   return res.body.message;
 };
 
-const register = async (handle: string) => {
-  const res = await request("/api/auth/register", null, {
-    handle,
-    displayName: handle,
-    password: "password123",
-  });
-  return { token: res.body.token as string, id: res.body.user.id as string };
-};
+const register = (handle: string) => harness.register(base, handle);
 
 /** One message as a reader of its conversation gets it now. */
 const read = async (auth: string, channelId: string, id: string): Promise<Message> =>
@@ -132,19 +114,7 @@ const previewsOf = async (channelId: string, id: string, urls: string[]) => {
 /** Everything the event log holds, as the raw text it is stored as. */
 const logged = () => JSON.stringify(server.store.eventsSince(0, owner.id, 100_000) ?? []);
 
-async function listen(token: string) {
-  const ws = new WebSocket(base.replace("http", "ws") + "/ws");
-  sockets.push(ws);
-  const frames: ServerToClient[] = [];
-  ws.on("message", (data) => frames.push(JSON.parse(String(data)) as ServerToClient));
-  ws.on("open", () =>
-    ws.send(
-      JSON.stringify({ type: "hello", token, lastSeq: null, protocolVersion: PROTOCOL_VERSION }),
-    ),
-  );
-  await expect.poll(() => frames.some((f) => f.type === "ready")).toBe(true);
-  return frames;
-}
+const listen = (token: string) => harness.connect(base, token, sockets);
 
 beforeEach(async () => {
   root = tempDir("previews");
