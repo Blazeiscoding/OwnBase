@@ -1338,7 +1338,7 @@
         "Removal protects self, owner, admins and privileged managers according to the actor's authority; manager assignment rejects inappropriate bot/deactivated/creator targets.",
         "Visibility must be checked separately by the server even when a management helper returns true.",
         "mayAddEmoji, mayRemoveEmoji and mayManageInvite are who may add or remove a workspace emoji and send or revoke an invite; changePersonRefusal names why an admin may not change someone's role or account. The server refuses with them and the UI offers only what they allow.",
-        "mayPostPoll and mayPostGif: a guest makes no polls and sends no GIFs; the server's posting refuses with these."
+        "mayPostPoll and mayPostGif: a guest makes no polls and sends no GIFs; the server's posting refuses with these, and the composer offers neither to a guest."
       ],
       "concepts": ["authorization", "delegated managers", "shared policy"]
     },
