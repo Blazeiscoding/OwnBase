@@ -5,12 +5,14 @@ import {
   type NotifyLevel,
   type NotifySchedule,
   type SidebarSection,
+  type ReadySnapshot,
 } from "@ownbase/protocol";
 import type { StoreApi } from "zustand/vanilla";
 import { answerOf, doneOf, notConnected } from "./answers.js";
 import type { Api, ApiError } from "./api.js";
 import type { OptimisticWrites, WriteSpec } from "./optimisticWrites.js";
 import type { WorkspaceState } from "./workspaceState.js";
+import type { EphemeralHandlers } from "./eventHandlers.js";
 
 function omitKeys<T extends object>(values: T, keys: string[]): Partial<T> {
   const out: Partial<T> = { ...values };
@@ -29,6 +31,45 @@ export class Preferences {
     private readonly writes: OptimisticWrites,
     private readonly isStopped: () => boolean,
   ) {}
+
+  /** The account's notification choices and sidebar sections, as a connection's snapshot gives them. */
+  fromSnapshot(snap: ReadySnapshot): Partial<WorkspaceState> {
+    return {
+      sidebarSections: snap.sidebarSections,
+      notifyDefault: snap.notifyDefault,
+      notifySchedule: snap.notifySchedule,
+      notifyEmail: snap.notifyEmail,
+    };
+  }
+
+  /**
+   * What this or another device of the account saved. A choice still being
+   * saved from here stays on top until its own answer comes back.
+   */
+  readonly ephemeral: EphemeralHandlers<
+    "prefs" | "notify.default" | "notify.schedule" | "notify.email" | "sidebar.sections"
+  > = {
+    prefs: (event, s) => {
+      if (!this.writes.heard({ kind: "prefs", channelId: event.channelId }, event.prefs))
+        return { prefs: { ...s.prefs, [event.channelId]: event.prefs } };
+    },
+    "notify.default": (event) => {
+      if (!this.writes.heard({ kind: "notifyDefault" }, event.level))
+        return { notifyDefault: event.level };
+    },
+    "notify.schedule": (event) => {
+      if (!this.writes.heard({ kind: "notifySchedule" }, event.schedule))
+        return { notifySchedule: event.schedule };
+    },
+    "notify.email": (event) => {
+      if (!this.writes.heard({ kind: "notifyEmail" }, event.on)) return { notifyEmail: event.on };
+    },
+    // A reorder of this device's still on its way is not undone by an older word.
+    "sidebar.sections": (event) => {
+      if (!this.writes.heard({ kind: "sectionOrder" }, event.sections))
+        return { sidebarSections: event.sections };
+    },
+  };
 
   private get state(): WorkspaceState {
     return this.store.getState();
