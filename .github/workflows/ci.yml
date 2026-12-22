@@ -80,13 +80,13 @@ jobs:
       - name: Test the build identity check
         run: node --test scripts/build-identity.test.mjs
       - name: Test the release manifest
-        run: node --test scripts/release-manifest.test.mjs scripts/release-changes.test.mjs scripts/release-feed.test.mjs scripts/release-mac.test.mjs
+        run: node --test scripts/release-manifest.test.mjs scripts/release-changes.test.mjs scripts/release-feed.test.mjs scripts/release-mac.test.mjs scripts/release-tested.test.mjs
       - name: Test the soak's cast
         run: node --test scripts/soak-cast.test.mjs
       - name: Test the product name check
         run: node --test scripts/check-product-name.test.mjs
       - name: Test the cache clean-up
-        run: node --test scripts/clean-caches.test.mjs
+        run: node --test scripts/clean-caches.test.mjs scripts/fill-task-cache.test.mjs
       - name: Test the entry report
         run: node --test scripts/entry-report.test.mjs
       # On an atlas it builds from this checkout. The copy in docs/ is the
