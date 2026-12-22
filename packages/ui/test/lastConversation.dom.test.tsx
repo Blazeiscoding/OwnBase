@@ -1,11 +1,14 @@
-import { describe, expect, it, vi } from "vitest";
-import { act, renderHook, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { useContext, useEffect, type ReactNode } from "react";
 import { WorkspaceClient } from "@ownbase/client-core";
-import type { User } from "@ownbase/protocol";
+import type { Channel, User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import { useLastConversation } from "../src/lib/lastConversation.js";
+import { NavigationContext } from "../src/lib/navigation.js";
 import type { Platform } from "../src/platform.js";
+import { WorkspaceScreen } from "../src/screens/WorkspaceScreen.js";
+import { AppNotices } from "./workspaceParts.js";
 
 const person = (id: string): User => ({
   id,
@@ -87,5 +90,93 @@ describe("the conversation someone last had open", () => {
     const failing = open(device({}, true).platform, "U_SAM");
     await waitFor(() => expect(failing.result.current.remembered).toBeNull());
     expect(() => act(() => failing.result.current.remember("C_DESIGN"))).not.toThrow();
+  });
+});
+
+describe("the conversation a workspace opens at", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    window.history.replaceState(null, "", "/");
+  });
+
+  const channel = (id: string, name: string): Channel => ({
+    id,
+    name,
+    type: "public",
+    topic: "",
+    description: "",
+    creatorId: "U_SAM",
+    archived: false,
+    createdAt: 0,
+  });
+
+  /**
+   * Presses #design once the last conversation is known, before the screen's
+   * own effect acts on it: a child's effects run first, as a press does when
+   * it comes between the screen being drawn and its effects.
+   */
+  function EarlyPress() {
+    const navigation = useContext(NavigationContext);
+    const { remembered } = useLastConversation();
+    useEffect(() => {
+      if (remembered && !navigation?.state.channelId)
+        navigation?.navigate({ to: "conversation", channelId: "C_DESIGN" });
+    }, [navigation, remembered]);
+    return null;
+  }
+
+  function start(banner?: ReactNode) {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const { platform } = device({ [slot("W_ROCKET", "U_SAM")]: "C_OPS" });
+    const client = new WorkspaceClient("http://127.0.0.1:9", "test-token-not-a-credential");
+    client.store.setState({
+      self: person("U_SAM"),
+      users: { U_SAM: person("U_SAM") },
+      workspaceId: "W_ROCKET",
+      channels: {
+        C_GENERAL: channel("C_GENERAL", "general"),
+        C_DESIGN: channel("C_DESIGN", "design"),
+        C_OPS: channel("C_OPS", "ops"),
+      },
+      memberships: { C_GENERAL: 0, C_DESIGN: 0, C_OPS: 0 },
+      status: "online",
+    });
+    vi.spyOn(client.history, "loadTimeline").mockResolvedValue();
+    render(
+      <PlatformContext.Provider value={platform}>
+        <ClientContext.Provider value={client}>
+          <AppNotices>
+            <WorkspaceScreen
+              client={client}
+              platform={platform}
+              onLeaveWorkspace={() => {}}
+              onSignedOut={() => {}}
+              banner={banner}
+            />
+          </AppNotices>
+        </ClientContext.Provider>
+      </PlatformContext.Provider>,
+    );
+    return client;
+  }
+
+  it("is the last one, unless another was pressed first", async () => {
+    const restored = start();
+    expect(await screen.findByRole("textbox", { name: "Message #ops" })).toBeInTheDocument();
+    cleanup();
+    restored.destroy();
+    window.history.replaceState(null, "", "/");
+
+    const pressed = start(<EarlyPress />);
+    expect(await screen.findByRole("textbox", { name: /^Message #/ })).toHaveAccessibleName(
+      "Message #design",
+    );
+    pressed.destroy();
   });
 });
