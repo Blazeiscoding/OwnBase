@@ -5,6 +5,7 @@ import {
   FEED_FILE,
   LATEST,
   LATEST_SIG,
+  latestOnR2,
   newerOnR2,
   readLatest,
   updaterFeed,
@@ -153,6 +154,32 @@ describe("newerOnR2", () => {
         newerOnR2(fakeFetch(body, 200, signature), "0.2.0-alpha.1", KEYS),
         what,
       ).rejects.toThrow(`${LATEST_SIG} does not match`);
+  });
+});
+
+describe("latestOnR2", () => {
+  const current = "0.2.0-alpha.21";
+  const carrying = (mac?: unknown) => JSON.stringify({ ...latestJson(), mac });
+
+  it("tells a Mac of the newest version with a Mac build, and every other system of the newest", async () => {
+    const look = (text: string, platform: NodeJS.Platform, from = current) =>
+      latestOnR2(fakeFetch(text, 200, signed(text)), from, platform, KEYS);
+    const without = carrying({ tag: "v0.2.0-alpha.21", url: "", size: 1, sha512: "" });
+    expect(await look(without, "darwin")).toBeNull();
+    expect(await look(without, "darwin", "0.2.0-alpha.20")).toBe("0.2.0-alpha.21");
+    expect(await look(without, "linux")).toBe("0.2.0-alpha.22");
+    // The Mac field is nothing to an app that updates itself.
+    expect(
+      (await newerOnR2(fakeFetch(without, 200, signed(without)), current, KEYS))?.version,
+    ).toBe("0.2.0-alpha.22");
+    await expect(look(carrying(), "darwin")).rejects.toThrow("names no Mac build");
+
+    const built = latestJson();
+    built.files["OwnBase-0.2.0-alpha.22-universal.dmg"] = {
+      ...built.files["latest.yml"]!,
+      url: `${DOWNLOADS}/v0.2.0-alpha.22/OwnBase-0.2.0-alpha.22-universal.dmg`,
+    };
+    expect(await look(JSON.stringify(built), "darwin")).toBe("0.2.0-alpha.22");
   });
 });
 

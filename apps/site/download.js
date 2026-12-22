@@ -82,17 +82,20 @@
     try {
       const res = await ask(MIRROR);
       if (!res.ok) return null;
-      const { tag, files } = await res.json();
+      const { tag, files, mac } = await res.json();
       if (typeof tag !== "string" || !files || typeof files !== "object") return null;
-      const pick = (pattern) => {
-        const name = Object.keys(files).find((n) => pattern.test(n));
-        const file = name ? files[name] : null;
-        return file && /^https:\/\/dl\.ownbase\.site\//.test(file.url) && file.size > 0
+      const checked = (file) =>
+        file && /^https:\/\/dl\.ownbase\.site\//.test(file.url) && file.size > 0
           ? { url: file.url, size: file.size }
           : null;
-      };
+      const pick = (pattern) => checked(files[Object.keys(files).find((n) => pattern.test(n))]);
       const release = { version: versionOf(tag) };
       for (const [row, pattern] of Object.entries(PATTERNS)) release[row] = pick(pattern);
+      // A release GitHub had no Mac to build on names the newest Mac build
+      // there is, from an earlier version.
+      if (!release.mac && checked(mac)) {
+        release.mac = { ...checked(mac), version: versionOf(mac.tag) };
+      }
       return release.windows || release.mac || release.server ? release : null;
     } catch {
       return null;
@@ -120,7 +123,7 @@
    */
   async function fromGitHub() {
     try {
-      const res = await ask(`https://api.github.com/repos/${REPO}/releases?per_page=20`, {
+      const res = await ask(`https://api.github.com/repos/${REPO}/releases?per_page=50`, {
         headers: { Accept: "application/vnd.github+json" },
       });
       // Rate limited or down: the GitHub links stay.
@@ -137,12 +140,17 @@
         remember({ none: true });
         return { none: true };
       }
-      const pick = (pattern) => {
-        const asset = (data.assets ?? []).find((a) => pattern.test(a.name));
+      const pick = (pattern, from = data) => {
+        const asset = (from.assets ?? []).find((a) => pattern.test(a.name));
         return asset ? { url: asset.browser_download_url, size: asset.size } : null;
       };
       const release = { version: versionOf(data.tag_name) };
       for (const [row, pattern] of Object.entries(PATTERNS)) release[row] = pick(pattern);
+      // As above: the newest Mac build may be an earlier release's.
+      const withMac = published.find((r) => !r.prerelease && pick(PATTERNS.mac, r));
+      if (!release.mac && withMac) {
+        release.mac = { ...pick(PATTERNS.mac, withMac), version: versionOf(withMac.tag_name) };
+      }
       remember(release);
       return release;
     } catch {
@@ -247,12 +255,16 @@
       return;
     }
 
-    const version = release.version ? `Version ${release.version}` : "Latest release";
+    // The Mac's file may be an earlier version than the rest.
+    const versionFor = (asset) => {
+      const version = asset.version || release.version;
+      return version ? `Version ${version}` : "Latest release";
+    };
     for (const name of Object.keys(FILES)) {
       const asset = release[name];
       if (!asset || !button(name)) continue;
       button(name).href = asset.url;
-      if (meta(name)) meta(name).textContent = `${version}, ${megabytes(asset.size)}`;
+      if (meta(name)) meta(name).textContent = `${versionFor(asset)}, ${megabytes(asset.size)}`;
     }
     if (release.windows && meta("windows")) {
       meta("windows").textContent +=
@@ -279,6 +291,6 @@
       get.textContent = offer.label;
     }
     const link = typeof offer.link === "function" ? offer.link(release) : offer.link;
-    if (note) say(note, offer.note(version, megabytes(asset.size)), link);
+    if (note) say(note, offer.note(versionFor(asset), megabytes(asset.size)), link);
   });
 })();

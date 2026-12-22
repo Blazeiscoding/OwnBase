@@ -821,6 +821,15 @@
       "concepts": ["tooling", "release integrity"]
     },
     {
+      "path": "scripts/release-mac.mjs",
+      "plain": "Decides when a release may go out without its Mac app, because GitHub had no Mac free, and when to try for the Mac app again.",
+      "summary": "The Release workflow's mac-gate job and the scheduled rerun that brings a missing Mac build.",
+      "details": [
+        "macGate() and followUp() are pure and tested. The gate accepts a missing Mac build only on main and pull requests, only for a job with no steps, no runner and GitHub's not-acquired message, and only for a commit not yet released; anything else fails the job. The follower reruns the newest main Release run in full, up to ten attempts, and leaves cancelled runs alone."
+      ],
+      "concepts": ["tooling", "release integrity"]
+    },
+    {
       "path": "scripts/release-install-gates.ps1",
       "plain": "Installs, upgrades and uninstalls the Windows app on throwaway profiles to prove data and links survive.",
       "summary": "Runs Windows installation, profile-marker, protocol, upgrade and data-preserving uninstall gates against disposable test profiles.",
@@ -1254,6 +1263,22 @@
       "summary": "Primes dependency/browser caches on main when the lock changes.",
       "details": [
         "Fills pnpm stores on Linux/Windows, and on Linux, in a matrix job, Chromium and then WebKit with Firefox, each with the .deb files of the system packages they need that the runner image lacks, under separate keys (playwright-, playwright-other-), which .github/actions/browsers hands to apt; it does not certify task outputs."
+      ],
+      "concepts": ["configuration", "CI"]
+    },
+    {
+      "path": "scripts/release-mac.test.mjs",
+      "plain": "Checks a release goes out without its Mac app only when GitHub never had a Mac for it.",
+      "summary": "node:test cases for release-mac.mjs's macGate() and followUp(), with saved GitHub API answers.",
+      "details": ["Run by the checks job in ci.yml and the manifest job in release.yml."],
+      "concepts": ["tooling regression"]
+    },
+    {
+      "path": ".github/workflows/release-mac-follow.yml",
+      "plain": "Every three hours, tries again to build the Mac app for a release that went out without it.",
+      "summary": "Runs scripts/release-mac.mjs follow on a schedule or by hand, with actions: write and nothing more.",
+      "details": [
+        "Does nothing while the newest release has a Mac build or a Release run is queued or running."
       ],
       "concepts": ["configuration", "CI"]
     },

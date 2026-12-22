@@ -592,7 +592,7 @@ const updates = new Updates({
   now: Date.now,
   settings: ownSettings,
   ...(installer ? { feed: installer } : {}),
-  latest: () => latestOnR2(fetchUpdates, app.getVersion()),
+  latest: () => latestOnR2(fetchUpdates, app.getVersion(), process.platform),
   hosting: () => {
     const status = hosting.status();
     return {

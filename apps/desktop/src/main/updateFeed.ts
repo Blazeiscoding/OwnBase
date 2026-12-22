@@ -145,16 +145,15 @@ async function signatureOnR2(
 }
 
 /**
- * The release latest.json names, when this copy may take it, or null. An
- * error when R2 cannot be reached, latest.json is wrong or its signature does
- * not check: then there is no update this time, and the caller logs why.
- * Nothing falls back to GitHub, or to an unsigned feed once one is signed.
+ * The release latest.json names, and latest.json itself. An error when R2
+ * cannot be reached, latest.json is wrong or its signature does not check:
+ * then there is no update this time, and the caller logs why. Nothing falls
+ * back to GitHub, or to an unsigned feed once one is signed.
  */
-export async function newerOnR2(
+async function newestOnR2(
   fetcher: (url: string, init: RequestInit) => Promise<Response>,
-  current: string,
-  keys: readonly KeyObject[] = UPDATE_KEYS,
-): Promise<R2Release | null> {
+  keys: readonly KeyObject[],
+): Promise<{ release: R2Release; body: unknown }> {
   const response = await fetcher(LATEST, {
     headers: { Accept: "application/json" },
     redirect: "error",
@@ -163,8 +162,30 @@ export async function newerOnR2(
   const text = await response.text();
   const sig = keys.length > 0 ? await signatureOnR2(fetcher) : null;
   const { body, signed } = verifyLatest(text, sig, keys);
-  const release = readLatest(body, signed);
+  return { release: readLatest(body, signed), body };
+}
+
+/** The release latest.json names, when this copy may take it, or null. */
+export async function newerOnR2(
+  fetcher: (url: string, init: RequestInit) => Promise<Response>,
+  current: string,
+  keys: readonly KeyObject[] = UPDATE_KEYS,
+): Promise<R2Release | null> {
+  const { release } = await newestOnR2(fetcher, keys);
   return isOffered(release.version, current) ? release : null;
+}
+
+/**
+ * The version of the newest Mac build: the release's own, or the one it
+ * carries under `mac` when GitHub had no Mac to build it on. Read only for
+ * the Mac app, so a mistake there never keeps the others from updating.
+ */
+function newestMacVersion(release: R2Release, body: unknown): string {
+  if (Object.keys(release.files).some((name) => name.endsWith("-universal.dmg")))
+    return release.version;
+  const tag = (body as { mac?: { tag?: unknown } | null }).mac?.tag;
+  if (typeof tag !== "string" || !TAG.test(tag)) throw new Error(`${LATEST} names no Mac build.`);
+  return tag.slice(1);
 }
 
 /** What updaterFeed uses of electron-updater's NsisUpdater or AppImageUpdater. */
@@ -290,14 +311,19 @@ export function updaterFeed(
 }
 
 /**
- * The version latest.json names, when newer than `current`. For the Mac app,
- * which cannot replace itself until it has a real signature, and the .deb,
- * which only the system's package tools may replace, so each only says one is
- * out and links to the website, whose download is the same R2 copy.
+ * The newest version there is for `platform`, when newer than `current`. For
+ * the Mac app, which cannot replace itself until it has a real signature, and
+ * the .deb, which only the system's package tools may replace, so each only
+ * says one is out and links to the website, whose download is the same R2
+ * copy. A release can go out before its Mac build; a Mac is not told of it.
  */
 export async function latestOnR2(
   fetcher: (url: string, init: RequestInit) => Promise<Response>,
   current: string,
+  platform: NodeJS.Platform,
+  keys: readonly KeyObject[] = UPDATE_KEYS,
 ): Promise<string | null> {
-  return (await newerOnR2(fetcher, current))?.version ?? null;
+  const { release, body } = await newestOnR2(fetcher, keys);
+  const version = platform === "darwin" ? newestMacVersion(release, body) : release.version;
+  return isOffered(version, current) ? version : null;
 }

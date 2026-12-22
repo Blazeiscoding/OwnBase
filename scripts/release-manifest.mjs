@@ -5,7 +5,7 @@
  * source, or from a version the tag does not name, so a downloaded build
  * always identifies the revision its tests ran against.
  *
- *   node scripts/release-manifest.mjs <dir> --revision <sha> --tag <tag> --notes <file> [--signed] [--changes <file>]
+ *   node scripts/release-manifest.mjs <dir> --revision <sha> --tag <tag> --notes <file> [--signed] [--changes <file>] [--without-mac <file>]
  *   node scripts/release-manifest.mjs bind <dir> <artifact> <file>...
  *
  * In <dir>, each `<artifact>.build.json` is the identity an artifact was built
@@ -24,6 +24,11 @@
  * `--changes` names a JSON file, `{ previousTag, changes: [{ number, title }] }`
  * as scripts/release-changes.mjs writes it, outside <dir>; the notes then open
  * with the pull requests merged since the release before.
+ * `--without-mac` says GitHub had no Mac to build on (scripts/release-mac.mjs
+ * decides that), and names the newest Mac build there is, as
+ * scripts/release-feed.mjs newest-mac writes it, for the notes to point to.
+ * Without it a release with no Mac build is refused, and with it one that has
+ * a Mac build is.
  */
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
@@ -187,6 +192,7 @@ export function prepareRelease({
   signed = false,
   notes: notesName = null,
   changes = null,
+  withoutMac = null,
 }) {
   const version = tagVersion(tag);
   const problems = [];
@@ -234,6 +240,11 @@ export function prepareRelease({
   const boundTo = new Map();
   for (const [name, kinds] of Object.entries(PUBLISHED)) {
     const staged = bindings.get(name);
+    if (name === "mac" && withoutMac) {
+      if (staged || known.has(name))
+        problems.push("a Mac build was staged, though the release was said to have none");
+      continue;
+    }
     if (!staged) {
       problems.push(`no ${kinds[0].kind} was staged (${name}.assets.json)`);
       continue;
@@ -298,6 +309,12 @@ export function prepareRelease({
 
   const sums = files.map((file) => `${sha256(join(dir, file))}  ${file}`).join("\n") + "\n";
   const notes = [
+    ...(withoutMac
+      ? [
+          `**This release has no Mac app**, because GitHub had no Mac free to build it on. On a Mac, take [OwnBase ${withoutMac.tag}](${REPOSITORY}/releases/tag/${withoutMac.tag}), the newest version with one ([download](${withoutMac.url})). A later release brings the Mac app up to date.`,
+          "",
+        ]
+      : []),
     ...(changes ? [whatChanged({ ...changes, tag })] : []),
     `Built and tested from ${revision}.`,
     "",
@@ -321,7 +338,7 @@ export function prepareRelease({
       ? "The Windows installer is code-signed."
       : "The Windows installer is not code-signed, so Windows SmartScreen may warn before it runs; check its SHA-256 against `SHA256SUMS` first.",
     "",
-    "The Mac app is signed ad hoc, not with an Apple Developer ID, and is not notarized. The first time it opens, macOS stops it; allow it under System Settings → Privacy & Security → Open Anyway.",
+    `${withoutMac ? `The Mac app in ${withoutMac.tag}` : "The Mac app"} is signed ad hoc, not with an Apple Developer ID, and is not notarized. The first time it opens, macOS stops it; allow it under System Settings → Privacy & Security → Open Anyway.`,
     "",
     "On Linux, make the AppImage runnable with `chmod +x OwnBase.AppImage`, then open it; it updates itself. It needs libfuse2 (`sudo apt install libfuse2t64` on Ubuntu). Ubuntu 24.04 and later refuse it the sandbox Chromium needs, so install the `.deb` there with `sudo apt install ./ownbase_*.deb`, which adds what it needs.",
     "",
@@ -406,9 +423,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href && process.arg
   const tag = option("tag");
   const notesPath = option("notes");
   const changesPath = option("changes");
+  const macPath = option("without-mac");
   if (!dir || !revision || !tag || !notesPath) {
     console.error(
-      "usage: release-manifest.mjs <dir> --revision <sha> --tag <tag> --notes <file> [--signed] [--changes <file>]",
+      "usage: release-manifest.mjs <dir> --revision <sha> --tag <tag> --notes <file> [--signed] [--changes <file>] [--without-mac <file>]",
     );
     process.exit(2);
   }
@@ -420,6 +438,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href && process.arg
       signed: rest.includes("--signed"),
       notes: dirname(resolve(notesPath)) === resolve(dir) ? basename(notesPath) : null,
       changes: changesPath ? JSON.parse(readFileSync(resolve(changesPath), "utf8")) : null,
+      withoutMac: macPath ? JSON.parse(readFileSync(resolve(macPath), "utf8")) : null,
     });
     writeFileSync(join(resolve(dir), SUMS), sums);
     writeFileSync(resolve(notesPath), notes);

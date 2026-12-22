@@ -80,7 +80,7 @@ jobs:
       - name: Test the build identity check
         run: node --test scripts/build-identity.test.mjs
       - name: Test the release manifest
-        run: node --test scripts/release-manifest.test.mjs scripts/release-changes.test.mjs scripts/release-feed.test.mjs
+        run: node --test scripts/release-manifest.test.mjs scripts/release-changes.test.mjs scripts/release-feed.test.mjs scripts/release-mac.test.mjs
       - name: Test the soak's cast
         run: node --test scripts/soak-cast.test.mjs
       - name: Test the product name check

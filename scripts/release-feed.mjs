@@ -3,7 +3,8 @@
  * Ed25519 signature, latest.json.sig, which apps/desktop/src/main/updateFeed.ts
  * checks with the public keys in apps/desktop/src/main/updateKey.ts.
  *
- *   node scripts/release-feed.mjs write <dir> --tag <tag>
+ *   node scripts/release-feed.mjs newest-mac --keys <updateKey.ts> --out <mac.json>
+ *   node scripts/release-feed.mjs write <dir> --tag <tag> [--without-mac <mac.json>]
  *   node scripts/release-feed.mjs sign <latest.json> --out <sig> --keys <updateKey.ts>
  *
  * `write` lists every file SHA256SUMS in <dir> names, and SHA256SUMS, each
@@ -12,6 +13,16 @@
  * it), into <dir>/feed/latest.json. The JSON is canonical (keys sorted, no
  * spaces), so writing it twice gives the same bytes. Folders in <dir> are not
  * release files, so the feed there is never counted as one.
+ *
+ * A release that went out without a Mac build (scripts/release-mac.mjs)
+ * carries the newest one there is under `mac`, beside `tag` and `files`:
+ * its tag, URL, size and SHA-512. Not in `files`, where installed apps refuse
+ * anything outside the release's own folder; they skip a field they do not
+ * know. `newest-mac` reads it from the latest.json now on dl.ownbase.site,
+ * and fails when that cannot be read, or when the app has keys and its
+ * signature is missing or wrong: `sign` would otherwise vouch for whatever
+ * someone had put there. `write` refuses a release with no Mac build unless
+ * --without-mac names that file.
  *
  * `sign` signs those bytes with the PEM private key in $UPDATE_SIGNING_KEY and
  * writes the signature, in base64, to <sig>. Without the key it signs nothing
@@ -25,6 +36,12 @@ import { createHash, createPrivateKey, createPublicKey, sign, verify } from "nod
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+
+const DOWNLOADS = "https://dl.ownbase.site";
+/** Names the newest release to installed apps and the website. */
+export const LATEST = `${DOWNLOADS}/latest.json`;
+/** The Mac disk image's name. */
+export const MAC_IMAGE = /^OwnBase-[^/]+-universal\.dmg$/;
 
 /** An Ed25519 public key's SPKI DER in base64: a fixed 16-character header, then the key. */
 const PUBLIC_KEY = /MCowBQYDK2VwAyEA[A-Za-z0-9+/]{43}=/g;
@@ -40,8 +57,55 @@ export function canonicalJson(value) {
   return JSON.stringify(value);
 }
 
-/** latest.json for the release in <dir>, as an object. */
-export function feedDocument(dir, tag) {
+/**
+ * The newest Mac build a latest.json names, `{ tag, url, size, sha512 }`: the
+ * release's own, or the one it carries. Throws when there is none, or when it
+ * is not the disk image of its tag on dl.ownbase.site.
+ */
+export function newestMac(latest) {
+  const own = Object.keys(latest?.files ?? {}).find((name) => MAC_IMAGE.test(name));
+  const { tag, url, size, sha512 } = own
+    ? { ...latest.files[own], tag: latest.tag }
+    : (latest?.mac ?? {});
+  if (
+    !/^v\d+\.\d+\.\d+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$/.test(tag) ||
+    url !== `${DOWNLOADS}/${tag}/OwnBase-${tag.slice(1)}-universal.dmg` ||
+    !Number.isSafeInteger(size) ||
+    size <= 0 ||
+    !/^[A-Za-z0-9+/]{86}==$/.test(sha512)
+  )
+    throw new Error(`${LATEST} names no Mac build.`);
+  return { tag, url, size, sha512 };
+}
+
+/**
+ * The newest Mac build on dl.ownbase.site now, checked to be there. With
+ * `keys` latest.json must carry a signature one of them accepts.
+ */
+export async function publishedMac(fetcher, keys) {
+  const ask = async (url, init) => {
+    const response = await fetcher(url, { redirect: "error", ...init });
+    if (!response.ok) throw new Error(`${url} answered ${response.status}.`);
+    return response;
+  };
+  const data = Buffer.from(await (await ask(LATEST)).arrayBuffer());
+  if (keys.length > 0) {
+    const signature = Buffer.from(await (await ask(`${LATEST}.sig`)).text(), "base64");
+    if (!keys.some((key) => verify(null, data, key, signature)))
+      throw new Error(`${LATEST}.sig does not match ${LATEST}.`);
+  }
+  const mac = newestMac(JSON.parse(data.toString("utf8")));
+  const there = await ask(mac.url, { method: "HEAD" });
+  if (Number(there.headers.get("content-length")) !== mac.size)
+    throw new Error(`${mac.url} is not ${mac.size} bytes long.`);
+  return mac;
+}
+
+/**
+ * latest.json for the release in <dir>, as an object. `mac` is the newest Mac
+ * build, for a release without one of its own, and only for that.
+ */
+export function feedDocument(dir, tag, mac = null) {
   const sums = readFileSync(join(dir, "SHA256SUMS"), "utf8");
   const names = sums
     .split("\n")
@@ -53,12 +117,15 @@ export function feedDocument(dir, tag) {
     const path = join(dir, name);
     const key = name.replaceAll(" ", ".");
     files[key] = {
-      url: `https://dl.ownbase.site/${tag}/${encodeURIComponent(key)}`,
+      url: `${DOWNLOADS}/${tag}/${encodeURIComponent(key)}`,
       size: statSync(path).size,
       sha512: createHash("sha512").update(readFileSync(path)).digest("base64"),
     };
   }
-  return { tag, files };
+  const own = Object.keys(files).some((name) => MAC_IMAGE.test(name));
+  if (own && mac) throw new Error("the release has a Mac build, though it was said to have none");
+  if (!own && !mac) throw new Error("the release has no Mac build, and nothing said it may");
+  return mac ? { tag, files, mac } : { tag, files };
 }
 
 /** The public keys written in a source file (updateKey.ts) or a built bundle. */
@@ -88,15 +155,35 @@ const option = (name) => {
   return at === -1 ? undefined : rest[at + 1];
 };
 
-if (main && command === "write") {
-  const tag = option("tag");
-  if (!target || !tag) {
-    console.error("usage: release-feed.mjs write <dir> --tag <tag>");
+if (main && command === "newest-mac") {
+  // No target: what follows the command is options.
+  const named = (name) => process.argv[process.argv.indexOf(`--${name}`) + 1];
+  if (!process.argv.includes("--keys") || !process.argv.includes("--out")) {
+    console.error("usage: release-feed.mjs newest-mac --keys <updateKey.ts> --out <mac.json>");
     process.exit(2);
   }
+  try {
+    const keys = shippedKeys(readFileSync(resolve(named("keys")), "utf8"));
+    const mac = await publishedMac(fetch, keys);
+    writeFileSync(resolve(named("out")), canonicalJson(mac));
+    console.log(`The newest Mac build is ${mac.tag}'s.`);
+  } catch (error) {
+    console.error(
+      `::error::No Mac build to point to: ${error instanceof Error ? error.message : error}`,
+    );
+    process.exit(1);
+  }
+} else if (main && command === "write") {
+  const tag = option("tag");
+  if (!target || !tag) {
+    console.error("usage: release-feed.mjs write <dir> --tag <tag> [--without-mac <mac.json>]");
+    process.exit(2);
+  }
+  const macPath = option("without-mac");
+  const mac = macPath ? JSON.parse(readFileSync(resolve(macPath), "utf8")) : null;
   const out = join(resolve(target), "feed", "latest.json");
   mkdirSync(dirname(out), { recursive: true });
-  writeFileSync(out, canonicalJson(feedDocument(resolve(target), tag)));
+  writeFileSync(out, canonicalJson(feedDocument(resolve(target), tag, mac)));
   console.log(`Wrote ${out}`);
 } else if (main && command === "sign") {
   const out = option("out");
@@ -127,6 +214,6 @@ if (main && command === "write") {
     process.exit(1);
   }
 } else if (main) {
-  console.error("usage: release-feed.mjs write|sign …");
+  console.error("usage: release-feed.mjs newest-mac|write|sign …");
   process.exit(2);
 }
