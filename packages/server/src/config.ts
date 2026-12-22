@@ -254,6 +254,22 @@ export function parseBackupPassphrase(settings: {
   return passphrase;
 }
 
+/**
+ * An amount that may have a fraction, such as megabytes or hours, naming the
+ * flag someone actually typed.
+ */
+export function parseNonNegativeNumber(
+  raw: string | undefined,
+  flag: string,
+  fallback: number,
+): number {
+  if (raw === undefined) return fallback;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0)
+    throw new ConfigError(`${flag} needs a non-negative number, not "${raw}"`);
+  return value;
+}
+
 /** A count of whole units, such as days, where a fraction would be silently rounded. */
 export function parseWholeNumber(raw: string | undefined, flag: string, fallback: number): number {
   if (raw === undefined) return fallback;
