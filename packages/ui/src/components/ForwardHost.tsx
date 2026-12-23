@@ -1,10 +1,10 @@
-import { createContext, lazy, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import type { ID } from "@ownbase/protocol";
 import type { ForwardSource } from "@ownbase/client-core";
-import { LazyDialog } from "./LazyView.js";
+import { LazyDialog, lazyView } from "./LazyView.js";
 
 // Kept out of the entry until someone forwards a message.
-const ForwardDialog = lazy(() =>
+const ForwardDialog = lazyView(() =>
   import("./ForwardDialog.js").then((module) => ({ default: module.ForwardDialog })),
 );
 

@@ -1,8 +1,8 @@
-import { lazy, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import type { ID } from "@ownbase/protocol";
 import { selfMay } from "@ownbase/client-core";
 import { useWorkspace } from "../context.js";
-import { LazyDialog, LazyPanel } from "../components/LazyView.js";
+import { LazyDialog, LazyPanel, lazyView } from "../components/LazyView.js";
 import { QuickSwitcherLoading, type EarlyTyping } from "../components/QuickSwitcherLoading.js";
 import { useToast } from "../components/Toast.js";
 import {
@@ -26,92 +26,92 @@ import {
 import { useRecentConversations } from "../lib/recentConversations.js";
 import { preloadable } from "../lib/preloadable.js";
 
-const ActivityPanel = lazy(() =>
+const ActivityPanel = lazyView(() =>
   import("../components/ActivityPanel.js").then((module) => ({ default: module.ActivityPanel })),
 );
-const DirectMessagesPanel = lazy(() =>
+const DirectMessagesPanel = lazyView(() =>
   import("../components/DirectMessagesPanel.js").then((module) => ({
     default: module.DirectMessagesPanel,
   })),
 );
-const PinsPanel = lazy(() =>
+const PinsPanel = lazyView(() =>
   import("../components/MessageListPanel.js").then((module) => ({ default: module.PinsPanel })),
 );
-const SavedPanel = lazy(() =>
+const SavedPanel = lazyView(() =>
   import("../components/MessageListPanel.js").then((module) => ({ default: module.SavedPanel })),
 );
-const ThreadsPanel = lazy(() =>
+const ThreadsPanel = lazyView(() =>
   import("../components/MessageListPanel.js").then((module) => ({ default: module.ThreadsPanel })),
 );
-const MembersPanel = lazy(() =>
+const MembersPanel = lazyView(() =>
   import("../components/MembersPanel.js").then((module) => ({ default: module.MembersPanel })),
 );
-const ScheduledPanel = lazy(() =>
+const ScheduledPanel = lazyView(() =>
   import("../components/ScheduledPanel.js").then((module) => ({ default: module.ScheduledPanel })),
 );
-const DraftsPanel = lazy(() =>
+const DraftsPanel = lazyView(() =>
   import("../components/DraftsPanel.js").then((module) => ({ default: module.DraftsPanel })),
 );
-const FilesPanel = lazy(() =>
+const FilesPanel = lazyView(() =>
   import("../components/FilesPanel.js").then((module) => ({ default: module.FilesPanel })),
 );
-const SummaryPanel = lazy(() =>
+const SummaryPanel = lazyView(() =>
   import("../components/Summary.js").then((module) => ({ default: module.SummaryPanel })),
 );
-const AppsDialog = lazy(() =>
+const AppsDialog = lazyView(() =>
   import("../components/AppsDialog.js").then((module) => ({ default: module.AppsDialog })),
 );
-const PeopleDialog = lazy(() =>
+const PeopleDialog = lazyView(() =>
   import("../components/PeopleDialog.js").then((module) => ({ default: module.PeopleDialog })),
 );
-const GroupsDialog = lazy(() =>
+const GroupsDialog = lazyView(() =>
   import("../components/GroupsDialog.js").then((module) => ({ default: module.GroupsDialog })),
 );
-const ReportsDialog = lazy(() =>
+const ReportsDialog = lazyView(() =>
   import("../components/ReportsDialog.js").then((module) => ({ default: module.ReportsDialog })),
 );
-const AccountDialog = lazy(() =>
+const AccountDialog = lazyView(() =>
   import("../components/AccountDialog.js").then((module) => ({ default: module.AccountDialog })),
 );
-const WorkspaceSettings = lazy(() =>
+const WorkspaceSettings = lazyView(() =>
   import("../components/WorkspaceSettings.js").then((module) => ({
     default: module.WorkspaceSettings,
   })),
 );
-const NewChannelDialog = lazy(() =>
+const NewChannelDialog = lazyView(() =>
   import("../components/dialogs.js").then((module) => ({ default: module.NewChannelDialog })),
 );
-const BrowseChannelsDialog = lazy(() =>
+const BrowseChannelsDialog = lazyView(() =>
   import("../components/dialogs.js").then((module) => ({
     default: module.BrowseChannelsDialog,
   })),
 );
-const GuestAccountDialog = lazy(() =>
+const GuestAccountDialog = lazyView(() =>
   import("../components/dialogs.js").then((module) => ({ default: module.GuestAccountDialog })),
 );
-const NewDmDialog = lazy(() =>
+const NewDmDialog = lazyView(() =>
   import("../components/dialogs.js").then((module) => ({ default: module.NewDmDialog })),
 );
-const InviteDialog = lazy(() =>
+const InviteDialog = lazyView(() =>
   import("../components/InviteDialog.js").then((module) => ({ default: module.InviteDialog })),
 );
-const FriendsDialog = lazy(() =>
+const FriendsDialog = lazyView(() =>
   import("../components/FriendsDialog.js").then((module) => ({ default: module.FriendsDialog })),
 );
-const ProfileDialog = lazy(() =>
+const ProfileDialog = lazyView(() =>
   import("../components/ProfileDialog.js").then((module) => ({ default: module.ProfileDialog })),
 );
-const ShortcutsDialog = lazy(() =>
+const ShortcutsDialog = lazyView(() =>
   import("../components/ShortcutsDialog.js").then((module) => ({
     default: module.ShortcutsDialog,
   })),
 );
-const DiagnosticsDialog = lazy(() =>
+const DiagnosticsDialog = lazyView(() =>
   import("../components/DiagnosticsDialog.js").then((module) => ({
     default: module.DiagnosticsDialog,
   })),
 );
-const ChannelDetailsDialog = lazy(() =>
+const ChannelDetailsDialog = lazyView(() =>
   import("../components/ChannelDetailsDialog.js").then((module) => ({
     default: module.ChannelDetailsDialog,
   })),
@@ -126,7 +126,7 @@ const ChannelDetailsDialog = lazy(() =>
 const switcher = preloadable(() =>
   import("../components/QuickSwitcher.js").then((module) => module.QuickSwitcher),
 );
-const LazySwitcher = lazy(() => switcher.load().then((loaded) => ({ default: loaded })));
+const LazySwitcher = lazyView(() => switcher.load().then((loaded) => ({ default: loaded })));
 function SwitcherDialog(props: ComponentProps<typeof LazySwitcher>) {
   // Chosen once, as for search: a swap would start the palette over.
   const [Loaded] = useState(switcher.loaded);
@@ -158,7 +158,7 @@ function SwitcherDialog(props: ComponentProps<typeof LazySwitcher>) {
 const search = preloadable(() =>
   import("../components/SearchDialog.js").then((module) => module.SearchDialog),
 );
-const LazySearch = lazy(() => search.load().then((loaded) => ({ default: loaded })));
+const LazySearch = lazyView(() => search.load().then((loaded) => ({ default: loaded })));
 function SearchDialog(props: ComponentProps<typeof LazySearch>) {
   // Chosen once: a swap would start the search over.
   const [Loaded] = useState(search.loaded);
@@ -179,7 +179,7 @@ function SearchDialog(props: ComponentProps<typeof LazySearch>) {
 const thread = preloadable(() =>
   import("../components/ThreadPanel.js").then((module) => module.ThreadPanel),
 );
-const LazyThreadPanel = lazy(() => thread.load().then((loaded) => ({ default: loaded })));
+const LazyThreadPanel = lazyView(() => thread.load().then((loaded) => ({ default: loaded })));
 function ThreadPanel(props: ComponentProps<typeof LazyThreadPanel>) {
   // Chosen once, as for search: a swap would start the thread over.
   const [Loaded] = useState(thread.loaded);

@@ -28,6 +28,7 @@ import { onlyEmoji } from "../lib/emoji.js";
 import { formatFull, formatTime } from "../lib/format.js";
 import { formatReminderTime, reminderPresets } from "../lib/schedule.js";
 import { useMessageReferences } from "../lib/messageReferences.js";
+import { preloadable } from "../lib/preloadable.js";
 import { startReply } from "../lib/replyTarget.js";
 import { nearestComposer, refocusComposer, useEditRequest } from "../lib/editRequest.js";
 import { useLongPress } from "../lib/useLongPress.js";
@@ -60,7 +61,7 @@ import { LinkPreviews } from "./LinkPreviews.js";
 import { GifSlot, LazyCallNote, messageParts } from "./GifSlot.js";
 import { LinkedMessages } from "./LinkedMessages.js";
 import { PollCard } from "./Polls.js";
-import { LazyDialog } from "./LazyView.js";
+import { LazyDialog, lazyView } from "./LazyView.js";
 import { useConfirm } from "./Confirm.js";
 import { Tooltip } from "./Tooltip.js";
 import { useToast } from "./Toast.js";
@@ -69,15 +70,22 @@ import { useToast } from "./Toast.js";
 const MessageEditor = lazy(() =>
   import("./MessageEditor.js").then((module) => ({ default: module.MessageEditor })),
 );
-// So is a reaction beyond the three the toolbar offers, and so does its picker.
-const ReactionPicker = lazy(() =>
-  import("./ReactionPicker.js").then((module) => ({ default: module.ReactionPicker })),
+// A reaction beyond the three the toolbar offers: its picker is fetched as the
+// workspace opens, and drawn directly once here, not after a loading state.
+const reactionPicker = preloadable(() => import("./ReactionPicker.js"));
+const LazyReactionPicker = lazy(() =>
+  reactionPicker.load().then((module) => ({ default: module.ReactionPicker })),
 );
+function ReactionPicker(props: ComponentProps<typeof LazyReactionPicker>) {
+  // Chosen once: a swap would start its search over.
+  const [Loaded] = useState(() => reactionPicker.loaded()?.ReactionPicker ?? LazyReactionPicker);
+  return <Loaded {...props} />;
+}
 const TimePopover = lazy(() =>
   import("./TimePopover.js").then((module) => ({ default: module.TimePopover })),
 );
 // Reporting a message is rarer still (E12).
-const ReportMessageDialog = lazy(() =>
+const ReportMessageDialog = lazyView(() =>
   import("./ReportMessageDialog.js").then((module) => ({ default: module.ReportMessageDialog })),
 );
 

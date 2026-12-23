@@ -1,12 +1,38 @@
-import { Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useLayoutEffect, useReducer, type ReactNode } from "react";
 import { Dialog } from "./Dialog.js";
 import { ErrorBoundary } from "./ErrorBoundary.js";
+
+/** Panels and dialogs on screen, each drawn again as any view's code arrives. */
+const waiting = new Set<() => void>();
+
+/**
+ * React's `lazy`, for a view inside LazyPanel or LazyDialog. By itself React
+ * leaves a loading state up for 300 ms, however soon the code is here, unless
+ * something draws again meanwhile.
+ */
+export const lazyView: typeof lazy = (load) =>
+  lazy(() => {
+    const loading = load();
+    // A step later than React hears of it, so that drawing again finds it.
+    const heard = () => queueMicrotask(() => waiting.forEach((draw) => draw()));
+    loading.then(heard, () => undefined);
+    return loading;
+  });
+
+function useArrivals() {
+  const [, draw] = useReducer((arrivals: number) => arrivals + 1, 0);
+  useLayoutEffect(() => {
+    waiting.add(draw);
+    return () => void waiting.delete(draw);
+  }, []);
+}
 
 /**
  * A side panel loaded on first use: says so while it loads, and offers a way
  * out if it cannot, since a failed download must not take the workspace with it.
  */
 export function LazyPanel(props: { name: string; onClose: () => void; children: ReactNode }) {
+  useArrivals();
   return (
     <ErrorBoundary
       fallback={
@@ -58,6 +84,7 @@ export function LazyDialog(props: {
   placeholder?: ReactNode;
   children: ReactNode;
 }) {
+  useArrivals();
   return (
     <ErrorBoundary
       fallback={
