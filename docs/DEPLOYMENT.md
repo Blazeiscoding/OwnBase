@@ -832,6 +832,25 @@ the same, 25 ms and 5 and 25 ms. The same hour before it, on the same CPU, ran
 the loop 28 ms late with a p99 of 39 ms, and on an Intel Xeon Platinum 8573C 41
 ms and 59 ms.
 
+Two changes on 23 December 2026 cut that work again. Who is typing and who is
+idle may now wait up to 200 ms for company, so several go out as one write, and
+the server remembers which sessions are signed in instead of asking the database
+again. `scripts/measure-fanout.mts` plays a busy hour, a message every two
+minutes from each person, and says what each kind of event costs. On a Windows
+11 PC with other work running, the middle of several runs in turn:
+
+| People acting                    | Server's CPU, of one core | Writes a second   | Send to receive, p99 | Runs of each |
+| -------------------------------- | ------------------------- | ----------------- | -------------------- | ------------ |
+| 200, at four times the busy hour | 14% before, 9% after      | 4,370 and 1,922   | 17 and 12 ms         | 3            |
+| 1,000                            | 63% before, 27% after     | 24,290 and 10,015 | 85 and 49 ms         | 4            |
+
+When all 1,000 come back at once, as after a restart (`--herd`), half are in
+after 2.2 s instead of 4.7 s, since connecting now asks the database once who is
+away, not once for each person online.
+
+This compares two builds on one machine; it does not say that a server should
+be given 1,000 people.
+
 Runners differ, and a busy shared machine is slower than the table. Three more
 hours ran on AMD EPYC 9V74 runners before `0b20c6d`. 200 people gave 12 and 106 ms from
 send to receive. Two 50-person hours at `4a218ec` gave a p99 of 32 and 177 ms,

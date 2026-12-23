@@ -1,7 +1,9 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
+import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gunzipSync } from "node:zlib";
 import WebSocket from "ws";
 import {
   PROTOCOL_VERSION,
@@ -446,6 +448,49 @@ describe("workspace server", () => {
       expect(allowed).toContain(method);
     }
     expect(res.headers.get("access-control-allow-origin")).toBe("http://localhost:5173");
+  });
+
+  it("compresses long JSON for a client that takes it, and never a secret", async () => {
+    const general = server.store.channels.byName("general")!;
+    await api(`/api/channels/${general.id}/messages`, {
+      token: aliceToken,
+      body: { text: "a long story ".repeat(200) },
+    });
+    // Node's own client, since fetch hides the encoding it undid.
+    const read = (path: string, encoding: string | undefined, method = "GET", body?: string) =>
+      new Promise<{ headers: IncomingHttpHeaders; body: Buffer }>((resolve, reject) => {
+        const req = httpRequest(
+          `http://127.0.0.1:${server.port}${path}`,
+          {
+            method,
+            headers: {
+              authorization: `Bearer ${aliceToken}`,
+              ...(encoding === undefined ? {} : { "accept-encoding": encoding }),
+              ...(body === undefined ? {} : { "content-type": "application/json" }),
+            },
+          },
+          (res) => {
+            const parts: Buffer[] = [];
+            res.on("data", (part: Buffer) => parts.push(part));
+            res.on("end", () => resolve({ headers: res.headers, body: Buffer.concat(parts) }));
+          },
+        );
+        req.on("error", reject);
+        req.end(body);
+      });
+    const page = `/api/channels/${general.id}/messages`;
+    const plain = await read(page, undefined);
+    const small = await read(page, "gzip, deflate, br");
+    expect(plain.headers["content-encoding"]).toBeUndefined();
+    expect(small.headers["content-encoding"]).toBe("gzip");
+    expect(small.headers.vary).toContain("Accept-Encoding");
+    expect(plain.headers.vary).toContain("Accept-Encoding");
+    expect(JSON.parse(gunzipSync(small.body).toString())).toEqual(
+      JSON.parse(plain.body.toString()),
+    );
+    expect(small.body.length).toBeLessThan(plain.body.length / 4);
+    expect((await read(page, "gzip;q=0")).headers["content-encoding"]).toBeUndefined();
+    expect((await read("/api/health", "gzip")).headers["content-encoding"]).toBeUndefined();
   });
 
   it("filters search with from:, in:, has: and date modifiers", async () => {

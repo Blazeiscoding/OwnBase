@@ -91,6 +91,16 @@ const SOCKET_DEFLATE = {
 } as const;
 
 /**
+ * How long word of someone typing, or of who is here, may wait, so that many
+ * such notices reach a socket as one write. Too short to notice, and anything
+ * else sent to the socket takes them along.
+ */
+const NOTICE_WAIT_MS = 200;
+
+const mayWait = (msg: ServerToClient): boolean =>
+  msg.type === "ephemeral" && (msg.event.type === "typing" || msg.event.type === "presence");
+
+/**
  * The most a reconnect's snapshot and replay may come to, half the
  * slow-reader limit. Every frame of a handshake is queued in the same turn,
  * so a replay near that limit closed the socket before any of it was sent,
@@ -163,6 +173,11 @@ export class Gateway implements OutboxSink {
   /** Connections holding frames this turn, and the turn's end that sends them. */
   private held = new Set<Duplex>();
   private releasing: NodeJS.Immediate | null = null;
+  /** Connections holding only notices that may wait, and the end of that wait. */
+  private waiting = new Set<Duplex>();
+  private waited: NodeJS.Timeout | null = null;
+  /** How many frames each socket was sent that may be compressed, which are written later. */
+  private compressing = new WeakMap<WebSocket, number>();
   /** Sessions asked about in this turn of the event loop; see `sessionCheck`. */
   private sessionsThisTurn = new Map<string, boolean | "unreadable">();
   private forgetSessions: NodeJS.Immediate | null = null;
@@ -318,7 +333,7 @@ export class Gateway implements OutboxSink {
     if (this.closePromise) return this.closePromise;
     this.closing = true;
     clearInterval(this.heartbeat);
-    this.flush();
+    this.flushAll();
     if (this.forgetSessions) clearImmediate(this.forgetSessions);
     this.forgetSessions = null;
     this.liveHuddles?.close();
@@ -389,7 +404,9 @@ export class Gateway implements OutboxSink {
    */
   presenceMap(): Record<ID, Presence> {
     const out: Record<ID, Presence> = {};
-    for (const id of this.byUser.keys()) out[id] = this.presenceOf(id);
+    // Asked once for everyone, not for each person online on every handshake.
+    const away = this.store.people.awayIds();
+    for (const id of this.byUser.keys()) out[id] = this.presenceOf(id, away.has(id));
     return out;
   }
 
@@ -401,10 +418,10 @@ export class Gateway implements OutboxSink {
    * themselves away, or when every device of theirs says it is idle; online
    * otherwise.
    */
-  private presenceOf(userId: ID): Presence {
+  private presenceOf(userId: ID, setAway?: boolean): Presence {
     const sockets = this.byUser.get(userId);
     if (!sockets || sockets.size === 0) return "offline";
-    if (this.store.people.isAway(userId)) return "away";
+    if (setAway ?? this.store.people.isAway(userId)) return "away";
     return [...sockets].every((client) => client.idle) ? "away" : "online";
   }
 
@@ -412,13 +429,19 @@ export class Gateway implements OutboxSink {
    * Tells everyone someone's presence when it is not what they were last
    * told, while they are connected; going offline is told as sockets close.
    */
-  refreshPresence(userId: ID): void {
+  private tellPresence(userId: ID): void {
     const now = this.presenceOf(userId);
     if (now === "offline" || this.told.get(userId) === now) return;
     this.told.set(userId, now);
     this.contained("presence", () =>
       this.tellEveryone({ type: "presence", userId, presence: now }),
     );
+  }
+
+  /** The same for a request that changed it, told before its answer as any change is. */
+  refreshPresence(userId: ID): void {
+    this.tellPresence(userId);
+    this.flushAll();
   }
 
   private onConnection(ws: WebSocket): void {
@@ -526,7 +549,7 @@ export class Gateway implements OutboxSink {
       } else if (msg.type === "idle") {
         if (!this.affordEphemeral(client.userId)) return;
         client.idle = msg.idle;
-        this.refreshPresence(client.userId);
+        this.tellPresence(client.userId);
       } else if (isHuddleFrame(msg)) {
         this.huddles.handle(msg, client);
       }
@@ -549,11 +572,11 @@ export class Gateway implements OutboxSink {
     set.add(client);
     if (firstSocket) {
       this.told.delete(client.userId);
-      this.refreshPresence(client.userId);
+      this.tellPresence(client.userId);
       this.presenceChanged();
     } else {
       // A device in use again makes someone away by idling online.
-      this.refreshPresence(client.userId);
+      this.tellPresence(client.userId);
     }
   }
 
@@ -575,7 +598,7 @@ export class Gateway implements OutboxSink {
       this.told.delete(client.userId);
     } else {
       // The devices left may all be idle.
-      this.contained("presence", () => this.refreshPresence(client.userId));
+      this.contained("presence", () => this.tellPresence(client.userId));
     }
     if (later) {
       for (const channelId of left) this.departures.huddles.add(channelId);
@@ -827,14 +850,15 @@ export class Gateway implements OutboxSink {
     authorized: SessionCheck = this.sessionCheck(),
   ): void {
     const frame = JSON.stringify(msg);
-    for (const c of this.reach(audience)) if (authorized(c)) this.sendRaw(c.ws, frame);
+    const later = mayWait(msg);
+    for (const c of this.reach(audience)) if (authorized(c)) this.sendRaw(c.ws, frame, later);
   }
 
   private send(ws: WebSocket, msg: ServerToClient): void {
     this.sendRaw(ws, JSON.stringify(msg));
   }
 
-  private sendRaw(ws: WebSocket, frame: string): void {
+  private sendRaw(ws: WebSocket, frame: string, later = false): void {
     // A slow reader must reconnect and replay instead of growing an unbounded
     // queue in the host's RAM.
     if (ws.bufferedAmount > SLOW_READER_BYTES) {
@@ -842,8 +866,14 @@ export class Gateway implements OutboxSink {
       return;
     }
     if (ws.readyState !== WebSocket.OPEN) return;
-    this.hold(ws);
-    ws.send(frame);
+    this.hold(ws, later);
+    // A character is three bytes at most, so this misses nothing compressed.
+    if (frame.length * 3 < SOCKET_DEFLATE.threshold) {
+      ws.send(frame);
+      return;
+    }
+    this.compressing.set(ws, (this.compressing.get(ws) ?? 0) + 1);
+    ws.send(frame, () => this.compressing.set(ws, (this.compressing.get(ws) ?? 1) - 1));
   }
 
   /**
@@ -851,19 +881,42 @@ export class Gateway implements OutboxSink {
    * so a burst of fan-outs reaches it as one write (J19). With 200 people a
    * write per frame per socket was the largest part of the server's work, and
    * the frames to one socket in one turn came three at a time on average.
-   * Order is kept, and every frame goes out in the turn that made it.
+   * Order is kept, and every frame goes out in the turn that made it, but for
+   * notices sent `later` (`mayWait`). Those stay until their wait ends or
+   * something else goes to the same socket, which they go before. In a busy
+   * hour with 1,000 people they are seven frames in ten, and a write for each
+   * was most of the server's work. They do not wait behind a frame being
+   * compressed, a snapshot say: that one is written whenever it is ready, and
+   * must not find its connection held.
    */
-  private hold(ws: WebSocket): void {
+  private hold(ws: WebSocket, later: boolean): void {
     const connection = this.connections.get(ws);
     if (!connection || this.held.has(connection)) return;
-    connection.cork();
-    this.held.add(connection);
-    this.releasing ??= setImmediate(() => this.flush());
+    const corked = this.waiting.has(connection);
+    if (later && !this.compressing.get(ws)) {
+      this.waiting.add(connection);
+      this.waited ??= setTimeout(() => this.flushAll(), NOTICE_WAIT_MS).unref();
+    } else {
+      this.waiting.delete(connection);
+      this.held.add(connection);
+      this.releasing ??= setImmediate(() => this.flush());
+    }
+    if (!corked) connection.cork();
+  }
+
+  /** Sends every held frame now, the notices that may wait too. */
+  private flushAll(): void {
+    if (this.waited) clearTimeout(this.waited);
+    this.waited = null;
+    for (const connection of this.waiting) this.held.add(connection);
+    this.waiting.clear();
+    this.flush();
   }
 
   /**
-   * Sends every held frame now: before an HTTP answer, so a change's events
-   * still reach sockets before the answer to the request that made it.
+   * Sends every held frame but notices that may wait: before an HTTP answer,
+   * so a change's events still reach sockets before the answer to the request
+   * that made it.
    */
   flush(): void {
     if (this.releasing) clearImmediate(this.releasing);

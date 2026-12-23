@@ -1,9 +1,13 @@
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
+import { openDb } from "../src/db.js";
 import type { WorkspaceServer } from "../src/server.js";
+import { Store } from "../src/store.js";
 import * as harness from "./harness.js";
-import { closeSockets, startServer } from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * What a fan-out costs in session checks (REV-06, slice B). One publication
@@ -147,5 +151,72 @@ describe("session checks in a fan-out (REV-06)", () => {
     }
     // The outsider's session was checked for the public message alone.
     expect(asked(spy).filter((id) => id === outsider.user.id)).toHaveLength(1);
+  });
+});
+
+describe("a session remembered as signed in", () => {
+  it("is not, from the moment it ends, however it ends and whoever ends it", () => {
+    const dir = tempDir("session-memory");
+    const db = openDb(join(dir, "workspace.db"));
+    try {
+      const store = new Store(db);
+      const { accounts } = store;
+      const user = store.people.create({
+        handle: "ana",
+        displayName: "Ana",
+        passwordHash: "",
+        salt: "",
+        role: "member",
+      });
+      const active = () => accounts.isSessionActive("ana's", user.id);
+      const signedIn = (ttlMs = 60_000) => {
+        accounts.createSession("ana's", user.id, "", ttlMs);
+        // Asked twice, so the second answer is the remembered one.
+        expect([active(), active()]).toEqual([true, true]);
+      };
+
+      signedIn();
+      expect(accounts.isSessionActive("ana's", "someone else")).toBe(false);
+      accounts.deleteSession("ana's");
+      expect(active()).toBe(false);
+
+      signedIn();
+      accounts.revokeSessions(user.id);
+      expect(active()).toBe(false);
+
+      signedIn();
+      db.prepare("UPDATE sessions SET expires_at = 1").run();
+      expect(active()).toBe(false);
+      accounts.pruneSessions();
+
+      signedIn();
+      store.people.update(user.id, { deactivated: true });
+      expect(active()).toBe(false);
+      // What a transaction read is not kept, since it may be undone.
+      db.exec("BEGIN");
+      store.people.update(user.id, { deactivated: false });
+      expect(active()).toBe(true);
+      db.exec("ROLLBACK");
+      expect(active()).toBe(false);
+      store.people.update(user.id, { deactivated: false });
+      accounts.deleteSession("ana's");
+
+      vi.useFakeTimers({ toFake: ["Date"] });
+      signedIn();
+      vi.setSystemTime(Date.now() + 60_000);
+      expect(active()).toBe(false);
+      accounts.pruneSessions();
+
+      signedIn();
+      const elsewhere = new DatabaseSync(join(dir, "workspace.db"));
+      elsewhere.exec("DELETE FROM sessions");
+      elsewhere.close();
+      vi.setSystemTime(Date.now() + 1);
+      expect(active()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+      db.close();
+      removeDir(dir);
+    }
   });
 });

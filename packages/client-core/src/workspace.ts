@@ -361,6 +361,7 @@ export class WorkspaceClient {
       this.ws = null;
       // A replay cut short ends here: what it applied is told now.
       this.store.endBatch();
+      this.history.dropEarly();
       if (event.code === SOCKET_CLOSE.comeBack) {
         this.reconnectDelay = 1000;
         this.expectedBackUntil = Date.now() + COME_BACK_MS;

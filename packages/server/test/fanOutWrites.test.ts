@@ -22,6 +22,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   closeSockets(sockets);
   await server.stop();
@@ -49,7 +50,7 @@ async function connect(token: string) {
   await expect.poll(() => frames.some((f) => f.type === "ready")).toBe(true);
   // The server's end of this connection is the socket whose far port is ours.
   const port = (ws as unknown as { _socket: Socket })._socket.localPort ?? -1;
-  return { frames, port };
+  return { frames, port, ws };
 }
 
 /** Each write a server-side socket makes to the network, by the port of the far end. */
@@ -138,5 +139,54 @@ describe("frames to one socket in one turn", () => {
 
     await expect.poll(() => frames.length - before).toBe(3);
     expect(counted.get(port)).toBe(1);
+  });
+
+  it("wait a moment when they only say who is typing or idle, and go before whatever follows", async () => {
+    const sam = await person("sam");
+    const kim = await person("kim");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { frames, port } = await connect(sam.token);
+    const { ws } = await connect(kim.token);
+    const general = server.store.channels.byName("general")!.id;
+    // Kim's connection is told about her own notices too, which shows they were made.
+    const said = async (message: object, pings: number) => {
+      ws.send(JSON.stringify(message));
+      ws.send(JSON.stringify({ type: "ping" }));
+      await expect.poll(() => pongs.length).toBe(pings);
+    };
+    const pongs: unknown[] = [];
+    ws.on("message", (raw) => {
+      if (String(raw) === '{"type":"pong"}') pongs.push(raw);
+    });
+    const kinds = () =>
+      frames.flatMap((f) =>
+        f.type === "ephemeral" && f.event.type !== "mentions"
+          ? [f.event.type]
+          : f.type === "event"
+            ? [f.envelope.event.type]
+            : [],
+      );
+    // Kim coming online, and Sam before, waited too.
+    vi.advanceTimersByTime(1000);
+    await expect.poll(kinds).toEqual(["presence", "presence"]);
+    const before = kinds().length;
+    const since = () => kinds().slice(before);
+    const counted = writes();
+
+    await said({ type: "typing", channelId: general }, 1);
+    await said({ type: "idle", idle: true }, 2);
+    expect(counted.get(port)).toBeUndefined();
+
+    // A message does not wait, and what was said before it does not come after it.
+    await post(kim.token, general, "Lunch at noon?");
+    await expect.poll(since).toEqual(["typing", "presence", "message.created"]);
+    expect(counted.get(port)).toBe(1);
+
+    // With nothing to go along with, the wait ends by itself.
+    await said({ type: "typing", channelId: general }, 3);
+    expect(counted.get(port)).toBe(1);
+    vi.advanceTimersByTime(1000);
+    await expect.poll(since).toEqual(["typing", "presence", "message.created", "typing"]);
+    expect(counted.get(port)).toBe(2);
   });
 });
