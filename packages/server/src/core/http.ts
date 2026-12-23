@@ -1,5 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { promisify } from "node:util";
+import { gzip } from "node:zlib";
 import Fastify, { type FastifyInstance } from "fastify";
 import cors from "@fastify/cors";
 import fastifyStatic from "@fastify/static";
@@ -14,6 +16,23 @@ export interface HttpOptions {
   webDistPath?: string;
   /** Shorter limits, for tests. */
   timeouts?: Partial<HttpTimeouts>;
+}
+
+/**
+ * An answer shorter than this fits in one packet either way. Longer ones are
+ * mostly pages of messages, some 20 kB each, which is more than a new
+ * connection sends before it waits for the other side: compressed, the first
+ * page arrives a round trip sooner. The web client's own files are compressed
+ * when they are built.
+ */
+const COMPRESS_FROM = 1024;
+const gzipped = promisify(gzip);
+
+/** Whether `accept-encoding` takes gzip, by name or by `*`, and has not refused it with q=0. */
+function acceptsGzip(header: string | string[] | undefined): boolean {
+  return String(header ?? "")
+    .split(",")
+    .some((part) => /^\s*(?:gzip|\*)\s*(?:;\s*q=(?!0(?:\.0*)?\s*$).*)?$/i.test(part));
 }
 
 export interface HttpTimeouts {
@@ -139,6 +158,23 @@ export async function createHttp(opts: HttpOptions): Promise<Http> {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
       if (!reply.hasHeader(name)) reply.header(name, value);
     }
+  });
+
+  // On Node's thread pool, so it does not hold up the event loop.
+  app.addHook("onSend", async (req, reply, payload) => {
+    if (typeof payload !== "string" || payload.length < COMPRESS_FROM) return payload;
+    if (!String(reply.getHeader("content-type") ?? "").startsWith("application/json"))
+      return payload;
+    // What must not be stored often holds a secret, which compressing beside
+    // words someone else chose could give away by its length (BREACH).
+    if (String(reply.getHeader("cache-control") ?? "").includes("no-store")) return payload;
+    if (reply.hasHeader("content-encoding")) return payload;
+    const vary = reply.getHeader("vary");
+    reply.header("vary", vary ? `${String(vary)}, Accept-Encoding` : "Accept-Encoding");
+    if (!acceptsGzip(req.headers["accept-encoding"])) return payload;
+    const compressed = await gzipped(payload, { level: 1 });
+    reply.header("content-encoding", "gzip").removeHeader("content-length");
+    return compressed;
   });
 
   // Slack-style integrations often post `payload=<json>` as a form rather than
