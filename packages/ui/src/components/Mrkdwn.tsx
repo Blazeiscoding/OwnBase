@@ -21,14 +21,14 @@ import {
   type User,
 } from "@ownbase/protocol";
 import type { Channel, CustomEmoji, UserGroup } from "@ownbase/protocol";
-import { ClientContext, OpenMessageContext } from "../context.js";
-import { CustomEmojiImage, customEmojiFor, useCustomEmoji } from "./CustomEmoji.js";
+import type { WorkspaceState } from "@ownbase/client-core";
+import { ClientContext, OpenMessageContext, sameParts } from "../context.js";
+import { CustomEmojiImage, customEmojiFor } from "./CustomEmoji.js";
 import { GroupMention } from "./GroupMention.js";
 import { codeLanguage, useHighlighter } from "../lib/codeColours.js";
 import { bareUrl, parseDeepLink } from "../lib/deeplink.js";
 import { channelMentionLabel, userMentionLabel } from "../lib/mentionDocument.js";
 import { useOwnAddress } from "./ShareableServer.js";
-import { useUserGroups } from "../lib/userGroups.js";
 
 interface Props {
   text: string;
@@ -63,9 +63,7 @@ export function Mrkdwn({
 }: Props) {
   const openMessage = useContext(OpenMessageContext);
   const ours = useOwnAddress();
-  const customEmoji = useCustomEmoji();
-  const groups = useUserGroups();
-  const keywords = useKeywords();
+  const { customEmoji, userGroups: groups, keywords } = useWords();
   const blocks = text.split(/```/);
   const terms = [...new Set(highlightTerms.filter((term) => term.trim().length > 0))].sort(
     (a, b) => b.length - a.length,
@@ -413,18 +411,31 @@ function renderInline(
   return out;
 }
 
-const NO_KEYWORDS: string[] = [];
-const unsubscribed = () => undefined;
+type Words = Pick<WorkspaceState, "customEmoji" | "userGroups" | "keywords">;
+const NO_WORDS: Words = { customEmoji: {}, userGroups: {}, keywords: [] };
+/** Outside a workspace nothing changes. */
+const noWorkspace = () => () => undefined;
 
-/** This account's keywords (K11), or none outside a workspace. */
-function useKeywords(): string[] {
+/**
+ * What the workspace gives words a meaning by: its custom emoji (J12) and
+ * user groups (J13), and this account's keywords (K11); none outside a
+ * workspace. One subscription, since every message on screen has it.
+ */
+function useWords(): Words {
   const client = useContext(ClientContext);
-  const read = () => client?.store.getState().keywords ?? NO_KEYWORDS;
-  return useSyncExternalStore(
-    (changed) => client?.store.subscribe(changed) ?? unsubscribed,
-    read,
-    read,
-  );
+  const last = useRef(NO_WORDS);
+  const read = () => {
+    if (!client) return NO_WORDS;
+    const {
+      customEmoji = NO_WORDS.customEmoji,
+      userGroups = NO_WORDS.userGroups,
+      keywords = NO_WORDS.keywords,
+    } = client.store.getState();
+    const words = { customEmoji, userGroups, keywords };
+    if (!sameParts(last.current, words)) last.current = words;
+    return last.current;
+  };
+  return useSyncExternalStore(client?.store.subscribe ?? noWorkspace, read, read);
 }
 
 /** Text with the given stretches of it marked. */

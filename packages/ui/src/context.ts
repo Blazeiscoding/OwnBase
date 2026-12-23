@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, useRef } from "react";
 import { useStore } from "zustand";
 import type { WorkspaceClient, WorkspaceState } from "@ownbase/client-core";
 import type { ID } from "@ownbase/protocol";
@@ -32,4 +32,26 @@ export function useClient(): WorkspaceClient {
 export function useWorkspace<T>(selector: (s: WorkspaceState) => T): T {
   const client = useClient();
   return useStore(client.store, selector);
+}
+
+/** Whether two sets of parts hold the same values. */
+export function sameParts<T extends object>(a: T, b: T): boolean {
+  for (const key in b) if (!Object.is(a[key], b[key])) return false;
+  return true;
+}
+
+/**
+ * Several slices of the workspace replica at once, by name: what
+ * `useWorkspace` for each would give, for one subscription. For what is drawn
+ * hundreds of times, as a message row is: every change to the replica asks
+ * every subscription whether its slice changed.
+ */
+export function useWorkspaceParts<T extends object>(selector: (s: WorkspaceState) => T): T {
+  const last = useRef<T | null>(null);
+  return useWorkspace((s) => {
+    const parts = selector(s);
+    if (last.current && sameParts(last.current, parts)) return last.current;
+    last.current = parts;
+    return parts;
+  });
 }

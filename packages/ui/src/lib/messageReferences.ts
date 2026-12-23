@@ -8,7 +8,7 @@ import {
   type Message,
   type User,
 } from "@ownbase/protocol";
-import { useWorkspace } from "../context.js";
+import { useWorkspaceParts } from "../context.js";
 import { bareUrl, parseDeepLink } from "./deeplink.js";
 
 const LINK = /https?:\/\/[^\s<>]+/g;
@@ -100,7 +100,7 @@ export function useMessageReferences(
     () => messageReferences({ userId, text, reactions, replyTo, forwardedFrom, poll }),
     [userId, text, reactions, replyTo, forwardedFrom, poll],
   );
-  const users = useWorkspace(usePick((s) => s.users, refs.userIds));
-  const channels = useWorkspace(usePick((s) => s.channels, refs.channelIds));
-  return { users, channels };
+  const users = usePick((s) => s.users, refs.userIds);
+  const channels = usePick((s) => s.channels, refs.channelIds);
+  return useWorkspaceParts((s) => ({ users: users(s), channels: channels(s) }));
 }
