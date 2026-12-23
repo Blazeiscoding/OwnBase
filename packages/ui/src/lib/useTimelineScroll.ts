@@ -70,13 +70,26 @@ interface Anchor {
   offset: number;
 }
 
-/** The first row reaching into the viewport, and where it currently sits. */
-function topAnchor(el: HTMLElement): Anchor | null {
-  for (const row of el.querySelectorAll<HTMLElement>("[data-mid]")) {
-    if (row.offsetTop + row.offsetHeight > el.scrollTop) {
-      return { id: row.dataset.mid!, offset: row.offsetTop - el.scrollTop };
-    }
+/**
+ * The first row of `list` reaching into the viewport, and where it currently
+ * sits. Found by halves, as this is asked on every frame of a scroll.
+ */
+function topAnchor(el: HTMLElement, list: HTMLElement): Anchor | null {
+  const parts = list.children as HTMLCollectionOf<HTMLElement>;
+  const top = el.scrollTop;
+  let from = 0;
+  let to = parts.length;
+  // What follows the newest message, such as who is typing, may take no room.
+  while (to > 0 && !parts[to - 1]!.dataset.mid) to--;
+  while (from < to) {
+    const middle = (from + to) >> 1;
+    const part = parts[middle]!;
+    if (part.offsetTop + part.offsetHeight > top) to = middle;
+    else from = middle + 1;
   }
+  // What is no message, such as Load older messages, is passed over.
+  for (let row = parts[from]; row; row = row.nextElementSibling as HTMLElement | undefined)
+    if (row.dataset.mid) return { id: row.dataset.mid, offset: row.offsetTop - top };
   return null;
 }
 
@@ -186,8 +199,8 @@ export function useTimelineScroll({
     (kind: "initial" | "older" | "newer") => {
       const loading = client.state.timelineStatus[channelId]?.loading;
       if (kind !== "initial" && loading && loading !== "latest") return;
-      const container = scroller.current;
-      const anchor = kind === "older" && container ? topAnchor(container) : null;
+      const [el, list] = [scroller.current, content.current];
+      const anchor = kind === "older" && el && list ? topAnchor(el, list) : null;
       if (kind === "newer") {
         void client.history.loadNewer(channelId);
         return;
@@ -315,16 +328,18 @@ export function useTimelineScroll({
 
   /** The conversation whose New line has been on screen; its pill is not offered again. */
   const lineSeen = useRef<ID | null>(null);
+  const hasLine = firstUnread !== -1;
   const checkUnreadAbove = useCallback(
     (el: HTMLElement) => {
-      const line = el.querySelector<HTMLElement>(NEW_LINE);
+      // Most scrolling is with nothing new, which needs no looking for.
+      const line = hasLine ? el.querySelector<HTMLElement>(NEW_LINE) : null;
       const box = el.getBoundingClientRect();
       const at = line?.getBoundingClientRect();
       if (at && at.bottom >= box.top + 4 && at.top <= box.bottom) lineSeen.current = channelId;
       const above = !!at && at.bottom < box.top + 4 && lineSeen.current !== channelId;
       setUnreadAbove((was) => (was === above ? was : above));
     },
-    [channelId],
+    [channelId, hasLine],
   );
   useEffect(() => {
     if (scroller.current) checkUnreadAbove(scroller.current);
@@ -482,7 +497,8 @@ export function useTimelineScroll({
     checkUnreadAbove(el);
     // Not while a position waits to be put back: that would overwrite it.
     if (!scroll.place) {
-      const anchor = scroll.following ? null : topAnchor(el);
+      const list = content.current;
+      const anchor = scroll.following || !list ? null : topAnchor(el, list);
       reading.current = {
         channelId,
         position: anchor ? { messageId: anchor.id, offset: anchor.offset } : null,

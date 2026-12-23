@@ -140,7 +140,8 @@ function useWorkspaceAddresses(): ReadonlySet<string> | null {
 export function useOwnAddress(): (serverUrl: string) => boolean {
   const known = useWorkspaceAddresses();
   const baseUrl = useContext(ClientContext)?.baseUrl;
-  const connected = baseUrl ? normalizeServerUrlSafe(baseUrl) : null;
+  // Read out of the address only when needed: every message on screen asks.
+  const connected = !known && baseUrl ? normalizeServerUrlSafe(baseUrl) : null;
   return useCallback(
     (serverUrl: string) => (known ? known.has(serverUrl) : serverUrl === connected),
     [known, connected],
