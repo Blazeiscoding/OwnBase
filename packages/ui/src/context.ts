@@ -1,4 +1,4 @@
-import { createContext, useContext, useRef } from "react";
+import { createContext, useCallback, useContext, useRef, useSyncExternalStore } from "react";
 import { useStore } from "zustand";
 import type { WorkspaceClient, WorkspaceState } from "@ownbase/client-core";
 import type { ID } from "@ownbase/protocol";
@@ -54,4 +54,38 @@ export function useWorkspaceParts<T extends object>(selector: (s: WorkspaceState
     last.current = parts;
     return parts;
   });
+}
+
+/**
+ * A slice of the workspace replica, heard once the screen has answered the
+ * change: a message coming into the conversation being read is unread only
+ * until the timeline has drawn it and marked it read, and what counts unread
+ * messages would draw, and take back, a badge nobody can see. Still within
+ * the same frame.
+ */
+export function useSettledWorkspace<T>(selector: (s: WorkspaceState) => T): T {
+  const { store } = useClient();
+  const subscribe = useCallback(
+    (heard: () => void) => {
+      let waiting = false;
+      let gone = false;
+      const answered = () => {
+        waiting = false;
+        if (!gone) heard();
+      };
+      const stop = store.subscribe(() => {
+        if (waiting) return;
+        waiting = true;
+        // React draws a change in a microtask, asked for as the store tells its
+        // listeners. One asked for from inside another comes after it.
+        queueMicrotask(() => queueMicrotask(answered));
+      });
+      return () => {
+        gone = true;
+        stop();
+      };
+    },
+    [store],
+  );
+  return useSyncExternalStore(subscribe, () => selector(store.getState()));
 }

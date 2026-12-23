@@ -39,7 +39,7 @@ import {
   useUnreadOnly,
 } from "../lib/sidebarLayout.js";
 import { protocolMismatch } from "../lib/connection.js";
-import { useClient, useWorkspace } from "../context.js";
+import { useClient, useSettledWorkspace, useWorkspace } from "../context.js";
 import { dueReminderCount, unreadRemovalCount, unreadThreadCount } from "@ownbase/client-core";
 import { channelTitle } from "../lib/format.js";
 import { listDrafts } from "../lib/drafts.js";
@@ -198,7 +198,7 @@ export function Sidebar(props: {
   // and not the sidebar with every row (O21). Presence is read by each
   // conversation's own mark (DmMark).
   const memberKey = useWorkspace((s) => Object.keys(s.memberships).join(KEY_SEP));
-  const unreadKey = useWorkspace((s) => unreadIds(s).join(KEY_SEP));
+  const unreadKey = useSettledWorkspace((s) => unreadIds(s).join(KEY_SEP));
   // Only direct messages are ordered, and closed, by their latest message.
   const dmSeqKey = useWorkspace((s) => directSeqs(s).join(KEY_SEP));
   const draftKey = useWorkspace((s) => draftIds(s.drafts).join(KEY_SEP));
@@ -274,7 +274,7 @@ export function Sidebar(props: {
   /** As rowWaits: unread and not muted, or naming this account. */
   const waits = (id: ID) => (unread(id) && !isMuted(id)) || mentions(id) > 0;
   const totalMentions = Object.values(mentionCounts).reduce((sum, n) => sum + n, 0);
-  const unreadConversations = useWorkspace(
+  const unreadConversations = useSettledWorkspace(
     (s) => Object.keys(s.memberships).filter((id) => waitsForAttention(s, id, null)).length,
   );
 
