@@ -999,6 +999,17 @@
       "concepts": ["tooling", "client benchmark"]
     },
     {
+      "path": "scripts/measure-interaction.mts",
+      "plain": "Measures how the browser client feels while it is in use on a slow computer: typing, switching conversations, messages coming in, scrolling back and opening things.",
+      "summary": "Drives the built web client in headless Chromium with its processor slowed, in a seeded workspace of 200 people and 60 channels, and prints the time to the next frame, main-thread time per message or per scroll, long tasks, DOM nodes and heap.",
+      "details": [
+        "The workspace is seeded once into --data and copied for each run, and --web names another build, so two builds can be measured in turn on the same content. Runs of one build vary by a tenth or more on a busy computer: alternate the builds and compare the spread, not one figure.",
+        "Each stage starts in a page of its own. Main-thread time comes from Chromium's own counters, less what the page used while nothing happened. Frames are watched only while scrolling, since asking for every frame makes the page draw ones it would not have.",
+        "--throttle=1 shows waits that do not depend on the computer, such as React keeping a loading state up for 300 ms. --trace writes a DevTools trace of each stage, which slows it down."
+      ],
+      "concepts": ["tooling", "client benchmark"]
+    },
+    {
       "path": "scripts/measure-memory.mts",
       "plain": "Measures how much memory the desktop app holds: at the welcome screen, in a workspace, in a huddle of four with and without cameras, and after leaving.",
       "summary": "Runs the built desktop app on a throwaway profile against a seeded workspace and reads every process's memory from Windows at each stage, with the page's heap and, on request, Chromium's own account by allocator.",
