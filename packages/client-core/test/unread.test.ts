@@ -71,6 +71,24 @@ async function incoming(text: string, threadRootId?: string) {
 
 const lastRead = () => client.state.memberships[channelId] ?? 0;
 
+it("tells the screens of a read once, and not again for the server's answer and echo", async () => {
+  await incoming("hello");
+  let told = 0;
+  const stop = client.store.subscribe((now, before) => {
+    if (now.memberships !== before.memberships) told++;
+  });
+  const heard = vi.spyOn(client.readMarks, "channelRead");
+  client.readMarks.readLoadedTail(channelId);
+  // The answer to the request, which only this client has.
+  await expect.poll(() => heard.mock.calls.length).toBeGreaterThan(0);
+  client.readMarks.ephemeral["channel.read"](
+    { type: "channel.read", channelId, seq: lastRead() },
+    client.state,
+  );
+  stop();
+  expect(told).toBe(1);
+});
+
 describe("mark unread", () => {
   it("holds a conversation unread against the automatic acknowledgement behind it", async () => {
     const first = await incoming("First");

@@ -429,12 +429,9 @@ export class ReadMarks {
     if (this.readHold.has(event.channelId)) return;
     const pending = this.pendingReads.get(event.channelId) ?? 0;
     if (pending <= event.seq) this.pendingReads.delete(event.channelId);
-    this.store.setState({
-      memberships: {
-        ...s.memberships,
-        [event.channelId]: Math.max(s.memberships[event.channelId] ?? 0, event.seq),
-      },
-    });
+    // Usually the echo, or the answer, of a read already shown here.
+    if ((s.memberships[event.channelId] ?? 0) >= event.seq) return;
+    this.store.setState({ memberships: { ...s.memberships, [event.channelId]: event.seq } });
   }
 
   /** A conversation marked unread, here or on another of this account's devices. */
