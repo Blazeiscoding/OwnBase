@@ -53,6 +53,7 @@ import {
 import { hostedButStopped } from "./lib/resume.js";
 import { forgetCachedIcon, useCachedWorkspaceIcons } from "./lib/workspaceIcon.js";
 import type { SignedOutFrom, SignedOutHow } from "./lib/signOut.js";
+import { forgetLastOpened, readAheadLastOpened } from "./lib/lastConversation.js";
 import { railOrder } from "./lib/workspaceRail.js";
 import { useOtherWorkspacesUnread } from "./lib/otherUnread.js";
 import type { LinkTarget, Navigation } from "./lib/navigation.js";
@@ -263,6 +264,7 @@ export function App({ platform }: { platform: Platform }) {
       const client = new WorkspaceClient(server.url, server.token);
       clientRef.current = client;
       client.connect();
+      void readAheadLastOpened(platform, client, target ?? null);
       // A sign-in this window already held, as against one just made.
       const held = list.some((s) => s.url === server.url && s.token === server.token);
       void changeServers({ kind: "use", server: { ...server, lastUsedAt: Date.now() }, held });
@@ -276,7 +278,7 @@ export function App({ platform }: { platform: Platform }) {
         welcome,
       });
     },
-    [changeServers],
+    [changeServers, platform],
   );
 
   const restoreServers = useCallback(async () => {
@@ -442,6 +444,7 @@ export function App({ platform }: { platform: Platform }) {
     (url: string) => {
       void changeServers({ kind: "forget", url });
       void forgetCachedIcon(platform, url);
+      void forgetLastOpened(platform, url);
     },
     [changeServers, platform],
   );
@@ -471,7 +474,10 @@ export function App({ platform }: { platform: Platform }) {
       // In its turn, so no change still on its way writes a sign-in back after it.
       const forgotten = savedServersRef.current.map((s) => s.url);
       await serversTurn(() => platform.storage.set(SAVED_SIGN_INS_KEY, []));
-      for (const url of forgotten) void forgetCachedIcon(platform, url);
+      for (const url of forgotten) {
+        void forgetCachedIcon(platform, url);
+        void forgetLastOpened(platform, url);
+      }
       if (ticket !== navigation.current) return;
       savedServersRef.current = [];
       restoredServers.current = true;

@@ -1,4 +1,5 @@
-import { writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { defineConfig, minifySync, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
@@ -19,6 +20,30 @@ const stampBuild: Plugin = {
   },
 };
 
+/**
+ * Gives first-paint.js a name with its hash in it, as every other script has.
+ * The page waits for it before anything else, and under its plain name the
+ * browser asked the server whether it had changed on every open: a round trip
+ * with nothing on screen.
+ */
+const FIRST_PAINT = readFileSync(join(import.meta.dirname, "public/first-paint.js"));
+const hashedFirstPaint = `assets/first-paint-${createHash("sha256")
+  .update(FIRST_PAINT)
+  .digest("hex")
+  .slice(0, 8)}.js`;
+const hashFirstPaint: Plugin = {
+  name: "ownbase-hash-first-paint",
+  apply: "build",
+  buildStart() {
+    this.emitFile({ type: "asset", fileName: hashedFirstPaint, source: FIRST_PAINT });
+  },
+  transformIndexHtml(html) {
+    const page = html.replace('src="/first-paint.js"', `src="/${hashedFirstPaint}"`);
+    if (page === html) throw new Error("index.html no longer loads /first-paint.js");
+    return page;
+  },
+};
+
 export default defineConfig({
   define: {
     __OWNBASE_BUILD__: JSON.stringify(identity),
@@ -33,6 +58,7 @@ export default defineConfig({
     tailwindcss(),
     clientEndpoints(),
     stampBuild,
+    hashFirstPaint,
     // What each module adds to the entry, for scripts/check-web-bundle.mjs.
     entryReport({
       file: join(import.meta.dirname, REPORT),

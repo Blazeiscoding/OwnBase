@@ -4,7 +4,11 @@ import { useContext, useEffect, type ReactNode } from "react";
 import { WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
-import { useLastConversation } from "../src/lib/lastConversation.js";
+import {
+  forgetLastOpened,
+  readAheadLastOpened,
+  useLastConversation,
+} from "../src/lib/lastConversation.js";
 import { NavigationContext } from "../src/lib/navigation.js";
 import type { Platform } from "../src/platform.js";
 import { WorkspaceScreen } from "../src/screens/WorkspaceScreen.js";
@@ -83,13 +87,37 @@ describe("the conversation someone last had open", () => {
     act(() => result.current.remember("C_DESIGN"));
     act(() => result.current.remember("C_DESIGN"));
     await waitFor(() => expect(values.get(slot("W_ROCKET", "U_SAM"))).toBe("C_DESIGN"));
-    expect(set).toHaveBeenCalledTimes(1);
+    // For the account, and by address for the next start to read ahead.
+    expect(set).toHaveBeenCalledTimes(2);
     act(() => result.current.remember("C_OPS"));
     await waitFor(() => expect(values.get(slot("W_ROCKET", "U_SAM"))).toBe("C_OPS"));
 
     const failing = open(device({}, true).platform, "U_SAM");
     await waitFor(() => expect(failing.result.current.remembered).toBeNull());
     expect(() => act(() => failing.result.current.remember("C_DESIGN"))).not.toThrow();
+  });
+});
+
+describe("reading ahead as a workspace connects", () => {
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("fetches where the workspace will open, and nothing for one message or once forgotten", async () => {
+    const { platform } = device();
+    const { client, result } = open(platform, "U_SAM");
+    const readAhead = vi.spyOn(client.history, "readAhead").mockImplementation(() => {});
+    const asked = async (target: Parameters<typeof readAheadLastOpened>[2]) => {
+      readAhead.mockClear();
+      await readAheadLastOpened(platform, client, target);
+      return readAhead.mock.calls.map(([channelId]) => channelId);
+    };
+    expect(await asked(null)).toEqual([]);
+    await waitFor(() => expect(result.current.remembered).toBeNull());
+    act(() => result.current.remember("C_DESIGN"));
+    expect(await asked(null)).toEqual(["C_DESIGN"]);
+    expect(await asked({ channelId: "C_OPS" })).toEqual(["C_OPS"]);
+    expect(await asked({ channelId: "C_OPS", messageId: "M_1" })).toEqual([]);
+    await forgetLastOpened(platform, client.baseUrl);
+    expect(await asked(null)).toEqual([]);
   });
 });
 
