@@ -404,7 +404,9 @@ export class Gateway implements OutboxSink {
    */
   presenceMap(): Record<ID, Presence> {
     const out: Record<ID, Presence> = {};
-    for (const id of this.byUser.keys()) out[id] = this.presenceOf(id);
+    // Asked once for everyone, not for each person online on every handshake.
+    const away = this.store.people.awayIds();
+    for (const id of this.byUser.keys()) out[id] = this.presenceOf(id, away.has(id));
     return out;
   }
 
@@ -416,10 +418,10 @@ export class Gateway implements OutboxSink {
    * themselves away, or when every device of theirs says it is idle; online
    * otherwise.
    */
-  private presenceOf(userId: ID): Presence {
+  private presenceOf(userId: ID, setAway?: boolean): Presence {
     const sockets = this.byUser.get(userId);
     if (!sockets || sockets.size === 0) return "offline";
-    if (this.store.people.isAway(userId)) return "away";
+    if (setAway ?? this.store.people.isAway(userId)) return "away";
     return [...sockets].every((client) => client.idle) ? "away" : "online";
   }
 
