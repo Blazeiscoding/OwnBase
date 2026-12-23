@@ -176,8 +176,8 @@ export class Gateway implements OutboxSink {
   /** Connections holding only notices that may wait, and the end of that wait. */
   private waiting = new Set<Duplex>();
   private waited: NodeJS.Timeout | null = null;
-  /** Sockets sent something big enough to be compressed, which is written later. */
-  private compressing = new WeakSet<WebSocket>();
+  /** How many frames each socket was sent that may be compressed, which are written later. */
+  private compressing = new WeakMap<WebSocket, number>();
   /** Sessions asked about in this turn of the event loop; see `sessionCheck`. */
   private sessionsThisTurn = new Map<string, boolean | "unreadable">();
   private forgetSessions: NodeJS.Immediate | null = null;
@@ -872,8 +872,8 @@ export class Gateway implements OutboxSink {
       ws.send(frame);
       return;
     }
-    this.compressing.add(ws);
-    ws.send(frame, () => this.compressing.delete(ws));
+    this.compressing.set(ws, (this.compressing.get(ws) ?? 0) + 1);
+    ws.send(frame, () => this.compressing.set(ws, (this.compressing.get(ws) ?? 1) - 1));
   }
 
   /**
@@ -893,7 +893,7 @@ export class Gateway implements OutboxSink {
     const connection = this.connections.get(ws);
     if (!connection || this.held.has(connection)) return;
     const corked = this.waiting.has(connection);
-    if (later && !this.compressing.has(ws)) {
+    if (later && !this.compressing.get(ws)) {
       this.waiting.add(connection);
       this.waited ??= setTimeout(() => this.flushAll(), NOTICE_WAIT_MS).unref();
     } else {
