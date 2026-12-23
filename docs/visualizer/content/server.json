@@ -2604,6 +2604,7 @@
       "summary": "AccountStore: sessions, passwords, two-step secrets and recovery codes, guest sessions and invites.",
       "details": [
         "Sessions are kept by token hash; a session unused for 30 days ends, a guest's after a day.",
+        "A session found signed in is remembered for the gateway's checks until it would expire; temporary triggers forget it as soon as it is deleted or cut short, or its account deactivated.",
         "An invite's status reads its creator's standing now: a deactivated creator or one no longer allowed to invite disables it."
       ],
       "concepts": ["sessions", "invites", "queries"]

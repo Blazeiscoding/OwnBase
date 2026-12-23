@@ -30,6 +30,7 @@ const sessionRow = shape({
   expires_at: "number",
   user_agent: "text",
 });
+const endRow = shape({ expires_at: "number" });
 const mustChangeRow = shape({ must_change_password: "number" });
 /** An account read through one of its sessions, with when that session was last written down. */
 const sessionUserRow = userRow.with({ session_seen_at: "number" });
@@ -303,18 +304,78 @@ export class AccountStore {
 
   /**
    * Checks a live socket without extending a session merely for receiving
-   * traffic. The gateway asks this for every session a fan-out reaches, so
-   * the query is compiled once and kept: compiling it per check was most of
-   * the server's time with 200 people (J06).
+   * traffic. The gateway asks this for every session a fan-out reaches, a
+   * fifth of the server's work with 1,000 people, so a session found signed
+   * in is remembered until it would expire, or until `activeSessions` hears
+   * that it ended. Inside a transaction, which may yet be undone, it is only
+   * read.
    */
   isSessionActive(tokenHash: string, userId: ID): boolean {
-    this.sessionActive ??= this.db.prepare(
-      `SELECT 1 FROM sessions s JOIN users u ON u.id = s.user_id
+    const now = Date.now();
+    if (this.db.isTransaction) return this.readSessionEnd(tokenHash, userId, now) !== null;
+    const active = this.activeSessions(now);
+    const known = active.get(tokenHash);
+    if (known && known.userId === userId && known.expiresAt > now) return true;
+    const expiresAt = this.readSessionEnd(tokenHash, userId, now);
+    if (expiresAt === null) return false;
+    active.set(tokenHash, { userId, expiresAt });
+    return true;
+  }
+
+  /** When a signed-in session expires, or null for one that is not signed in. */
+  private readSessionEnd(tokenHash: string, userId: ID, now: number): number | null {
+    this.sessionEnd ??= this.db.prepare(
+      `SELECT s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id
        WHERE s.token_hash = ? AND s.user_id = ? AND s.expires_at > ? AND u.deactivated = 0`,
     );
-    return this.sessionActive.get(tokenHash, userId, Date.now()) !== undefined;
+    return endRow.get(this.sessionEnd, tokenHash, userId, now)?.expires_at ?? null;
   }
-  private sessionActive: StatementSync | undefined;
+  private sessionEnd: StatementSync | undefined;
+
+  private remembered: {
+    active: Map<string, { userId: ID; expiresAt: number }>;
+    dataVersion: StatementSync;
+    version: number;
+    askedAt: number;
+  } | null = null;
+
+  /**
+   * The sessions known to be signed in, less any that ended since. Triggers
+   * that last as long as the connection, as for the list of everyone
+   * (people/store.ts), forget a session that is deleted or cut short and
+   * everyone when an account is deactivated, whoever wrote it. A write by
+   * another process moves SQLite's data_version, asked once a millisecond.
+   */
+  private activeSessions(now: number): Map<string, { userId: ID; expiresAt: number }> {
+    if (!this.remembered) {
+      const active = new Map<string, { userId: ID; expiresAt: number }>();
+      this.db.function("ownbase_session_ended", (tokenHash) => {
+        if (typeof tokenHash === "string") active.delete(tokenHash);
+        else active.clear();
+        return null;
+      });
+      this.db.exec(
+        `CREATE TEMP TRIGGER ownbase_session_deleted AFTER DELETE ON main.sessions
+           BEGIN SELECT ownbase_session_ended(OLD.token_hash); END;
+         CREATE TEMP TRIGGER ownbase_session_shortened AFTER UPDATE OF expires_at ON main.sessions
+           WHEN NEW.expires_at < OLD.expires_at
+           BEGIN SELECT ownbase_session_ended(OLD.token_hash); END;
+         CREATE TEMP TRIGGER ownbase_user_deactivated AFTER UPDATE OF deactivated ON main.users
+           WHEN NEW.deactivated != OLD.deactivated
+           BEGIN SELECT ownbase_session_ended(NULL); END;`,
+      );
+      const dataVersion = this.db.prepare("PRAGMA data_version");
+      this.remembered = { active, dataVersion, version: -1, askedAt: -1 };
+    }
+    const kept = this.remembered;
+    if (kept.askedAt !== now) {
+      kept.askedAt = now;
+      const { data_version } = kept.dataVersion.get() as { data_version: number };
+      if (data_version !== kept.version) kept.active.clear();
+      kept.version = data_version;
+    }
+    return kept.active;
+  }
 
   /**
    * Signs someone out everywhere. Deactivating an account has to do this:
