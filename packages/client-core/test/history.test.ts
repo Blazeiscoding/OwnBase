@@ -439,6 +439,41 @@ describe("timeline snapshot reconciliation", () => {
   });
 });
 
+describe("reading ahead while connecting", () => {
+  /** Another device of the member's, its first page asked for before its socket opens. */
+  async function readingAhead(between: () => Promise<void>) {
+    const device = new WorkspaceClient(client.baseUrl, memberToken);
+    const read = vi.spyOn(device.api, "listMessages");
+    try {
+      device.history.readAhead(channelId);
+      await read.mock.results[0]!.value;
+      await between();
+      device.connect();
+      await expect.poll(() => device.state.status).toBe("online");
+      await device.history.loadTimeline(channelId);
+      return { texts: timelineMessages(device.state, channelId).map((m) => m.text), read };
+    } finally {
+      device.destroy();
+    }
+  }
+  const say = (text: string) =>
+    owner.call(endpoints.sendMessage, { params: { id: channelId }, body: { text } });
+
+  it("opens on the page it already has when nothing happened since", async () => {
+    await say("before");
+    const { texts, read } = await readingAhead(async () => {});
+    expect(texts.at(-1)).toBe("before");
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks again when something happened before the snapshot, which would be in neither", async () => {
+    await say("before");
+    const { texts, read } = await readingAhead(async () => void (await say("in between")));
+    expect(texts.slice(-2)).toEqual(["before", "in between"]);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("opening where reading stopped (X3)", () => {
   async function said(count: number) {
     const messages: Message[] = [];

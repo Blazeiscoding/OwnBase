@@ -62,6 +62,16 @@ interface ThreadLoad {
   shared?: Promise<void>;
 }
 
+type EarlyAnswer = Awaited<ReturnType<Api["listMessages"]>>;
+
+/** A conversation's newest page, asked for before the workspace had answered. */
+interface EarlyPage {
+  channelId: ID;
+  controller: AbortController;
+  /** Null when it could not be read, which the ordinary request then finds out for itself. */
+  answer: Promise<EarlyAnswer | null>;
+}
+
 const stoppedOnPurpose = (controller: AbortController) => controller.signal.aborted;
 
 /**
@@ -100,6 +110,54 @@ export class HistoryLoader {
   private threadRecency = new Map<ID, true>();
   private activeConversation: ID | null = null;
   private activeThread: ID | null = null;
+  private early: EarlyPage | null = null;
+
+  /**
+   * Asks for the newest page of the conversation this device is about to open
+   * while the connection is still being made, so its messages do not wait for
+   * the snapshot first: one round trip less, and several where this is the
+   * first request to the server. Only ever a head start. The first
+   * conversation opened takes it, if it is that one and the page is no older
+   * than the snapshot; otherwise it is asked for as usual.
+   */
+  readAhead(channelId: ID): void {
+    if (this.stopped || this.early || this.state.lastSeq > 0) return;
+    const controller = new AbortController();
+    const answer = this.api
+      .listMessages(channelId, { limit: PAGE_SIZE, signal: controller.signal })
+      .catch(() => null);
+    this.early = { channelId, controller, answer };
+  }
+
+  /** Lets go of a page read ahead: it says nothing about a later connection. */
+  dropEarly(): void {
+    this.early?.controller.abort();
+    this.early = null;
+  }
+
+  /**
+   * The page read ahead for `channelId`, or null when there is none to use.
+   * Everything heard up to `ticket.startSeq` is in a page read at or after it,
+   * and everything later is held for the ticket; what came between an older
+   * page and the snapshot would be in neither.
+   */
+  private takeEarly(channelId: ID, ticket: TimelineLoad): Promise<EarlyAnswer | null> | null {
+    const early = this.early;
+    if (early?.channelId !== channelId) {
+      this.dropEarly();
+      return null;
+    }
+    this.early = null;
+    return this.earlyAnswer(early, ticket);
+  }
+
+  private async earlyAnswer(early: EarlyPage, ticket: TimelineLoad): Promise<EarlyAnswer | null> {
+    const stop = () => early.controller.abort();
+    ticket.controller.signal.addEventListener("abort", stop, { once: true });
+    const answer = await early.answer;
+    ticket.controller.signal.removeEventListener("abort", stop);
+    return answer && answer.seq >= ticket.startSeq ? answer : null;
+  }
 
   private abortHistoryLoads(): void {
     for (const hold of this.timelineHolds.values()) hold.controller.abort();
@@ -366,11 +424,14 @@ export class HistoryLoader {
     let answer: Awaited<ReturnType<Api["listMessages"]>>;
     let since: AnswerOf<(typeof endpoints)["listMessagesSince"]> | null = null;
     try {
-      answer = await this.api.listMessages(channelId, {
-        before,
-        limit: PAGE_SIZE,
-        signal: ticket.controller.signal,
-      });
+      const early = opts.older || opts.latest ? null : this.takeEarly(channelId, ticket);
+      answer =
+        (early && (await early)) ??
+        (await this.api.listMessages(channelId, {
+          before,
+          limit: PAGE_SIZE,
+          signal: ticket.controller.signal,
+        }));
       const oldest = answer.messages.at(-1);
       const missed = opts.unreadAfter;
       if (
@@ -721,6 +782,7 @@ export class HistoryLoader {
 
   /** Nothing still loading lands: the client is closing. */
   stop(): void {
+    this.dropEarly();
     this.historyEpoch++;
     this.abortHistoryLoads();
     this.timelineRequests.clear();
@@ -745,6 +807,8 @@ export class HistoryLoader {
    * snapshot says which conversations are still there.
    */
   reset(): void {
+    // The first snapshot is what a page read ahead was waiting for.
+    if (this.historyEpoch > 0) this.dropEarly();
     this.historyEpoch++;
     this.abortHistoryLoads();
     for (const id of this.timelineHolds.keys()) this.reloadChannels.add(id);
