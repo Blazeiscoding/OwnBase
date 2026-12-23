@@ -3,17 +3,14 @@ import { customEmojiName, mayAddEmoji, type CustomEmoji } from "@ownbase/protoco
 import { ClientContext } from "../context.js";
 
 const NONE: Record<string, CustomEmoji> = {};
-const unsubscribed = () => undefined;
+/** Outside a workspace nothing changes. */
+const noWorkspace = () => () => undefined;
 
 /** The workspace's custom emoji by name (J12), or none outside a workspace. */
 export function useCustomEmoji(): Record<string, CustomEmoji> {
   const client = useContext(ClientContext);
   const read = () => client?.store.getState().customEmoji ?? NONE;
-  return useSyncExternalStore(
-    (changed) => client?.store.subscribe(changed) ?? unsubscribed,
-    read,
-    read,
-  );
+  return useSyncExternalStore(client?.store.subscribe ?? noWorkspace, read, read);
 }
 
 /** The custom emoji a `:name:` token stands for, if the workspace has it. */
@@ -79,9 +76,5 @@ export function useEmojiAccess(): "add" | "list" | null {
     if (!role || role === "guest") return null;
     return mayAddEmoji(role, state.emojiAddingAdminsOnly) ? "add" : "list";
   };
-  return useSyncExternalStore(
-    (changed) => client?.store.subscribe(changed) ?? unsubscribed,
-    read,
-    read,
-  );
+  return useSyncExternalStore(client?.store.subscribe ?? noWorkspace, read, read);
 }

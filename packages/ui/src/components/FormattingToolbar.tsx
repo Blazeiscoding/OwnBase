@@ -6,6 +6,7 @@ import {
   useImperativeHandle,
   useRef,
   useState,
+  type ComponentProps,
   type KeyboardEvent,
   type Ref,
   type RefObject,
@@ -20,12 +21,25 @@ import { preloadable } from "../lib/preloadable.js";
 // The box asking for a link's address, fetched as the workspace opens.
 const linkBox = preloadable(() => import("./LinkBox.js"));
 const LazyLinkBox = lazy(() => linkBox.load().then((module) => ({ default: module.LinkBox })));
+function LinkBox(props: ComponentProps<typeof LazyLinkBox>) {
+  const [Loaded] = useState(() => linkBox.loaded()?.LinkBox ?? LazyLinkBox);
+  return <Loaded {...props} />;
+}
 
 // Every emoji is far too much for the first download; the workspace fetches it as it opens.
 const emojiPicker = preloadable(() => import("./EmojiPicker.js"));
-const EmojiPicker = lazy(() =>
+const LazyEmojiPicker = lazy(() =>
   emojiPicker.load().then((module) => ({ default: module.EmojiPicker })),
 );
+/**
+ * Drawn directly once here. Even then a lazy part stops at its loading state
+ * first, which React keeps up for 300 ms. Chosen once: a swap would start the
+ * search over.
+ */
+function EmojiPicker(props: ComponentProps<typeof LazyEmojiPicker>) {
+  const [Loaded] = useState(() => emojiPicker.loaded()?.EmojiPicker ?? LazyEmojiPicker);
+  return <Loaded {...props} />;
+}
 
 /**
  * What the toolbar's buttons and Ctrl/Cmd keys put round the selection, as in
@@ -497,7 +511,7 @@ export function FormattingToolbar({
       </div>
       {linking && (
         <Suspense fallback={null}>
-          <LazyLinkBox
+          <LinkBox
             inline={inline}
             onAdd={(url) => {
               setLinking(false);

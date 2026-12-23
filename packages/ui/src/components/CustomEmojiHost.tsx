@@ -1,8 +1,8 @@
-import { lazy, useEffect, useState } from "react";
-import { LazyDialog } from "./LazyView.js";
+import { useEffect, useState } from "react";
+import { LazyDialog, lazyView } from "./LazyView.js";
 
 // Kept out of the entry until someone opens it.
-const CustomEmojiDialog = lazy(() =>
+const CustomEmojiDialog = lazyView(() =>
   import("./CustomEmojiDialog.js").then((module) => ({ default: module.CustomEmojiDialog })),
 );
 

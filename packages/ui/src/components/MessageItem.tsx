@@ -23,11 +23,12 @@ import {
 } from "@ownbase/protocol";
 import { ApiError, draftKey, forwardSource, groupIdsOf, selfMay } from "@ownbase/client-core";
 import { failureText } from "../lib/failure.js";
-import { OpenMessageContext, useClient, useWorkspace } from "../context.js";
+import { OpenMessageContext, useClient, useWorkspace, useWorkspaceParts } from "../context.js";
 import { onlyEmoji } from "../lib/emoji.js";
 import { formatFull, formatTime } from "../lib/format.js";
 import { formatReminderTime, reminderPresets } from "../lib/schedule.js";
 import { useMessageReferences } from "../lib/messageReferences.js";
+import { preloadable } from "../lib/preloadable.js";
 import { startReply } from "../lib/replyTarget.js";
 import { nearestComposer, refocusComposer, useEditRequest } from "../lib/editRequest.js";
 import { useLongPress } from "../lib/useLongPress.js";
@@ -60,7 +61,7 @@ import { LinkPreviews } from "./LinkPreviews.js";
 import { GifSlot, LazyCallNote, messageParts } from "./GifSlot.js";
 import { LinkedMessages } from "./LinkedMessages.js";
 import { PollCard } from "./Polls.js";
-import { LazyDialog } from "./LazyView.js";
+import { LazyDialog, lazyView } from "./LazyView.js";
 import { useConfirm } from "./Confirm.js";
 import { Tooltip } from "./Tooltip.js";
 import { useToast } from "./Toast.js";
@@ -69,15 +70,22 @@ import { useToast } from "./Toast.js";
 const MessageEditor = lazy(() =>
   import("./MessageEditor.js").then((module) => ({ default: module.MessageEditor })),
 );
-// So is a reaction beyond the three the toolbar offers, and so does its picker.
-const ReactionPicker = lazy(() =>
-  import("./ReactionPicker.js").then((module) => ({ default: module.ReactionPicker })),
+// A reaction beyond the three the toolbar offers: its picker is fetched as the
+// workspace opens, and drawn directly once here, not after a loading state.
+const reactionPicker = preloadable(() => import("./ReactionPicker.js"));
+const LazyReactionPicker = lazy(() =>
+  reactionPicker.load().then((module) => ({ default: module.ReactionPicker })),
 );
+function ReactionPicker(props: ComponentProps<typeof LazyReactionPicker>) {
+  // Chosen once: a swap would start its search over.
+  const [Loaded] = useState(() => reactionPicker.loaded()?.ReactionPicker ?? LazyReactionPicker);
+  return <Loaded {...props} />;
+}
 const TimePopover = lazy(() =>
   import("./TimePopover.js").then((module) => ({ default: module.TimePopover })),
 );
 // Reporting a message is rarer still (E12).
-const ReportMessageDialog = lazy(() =>
+const ReportMessageDialog = lazyView(() =>
   import("./ReportMessageDialog.js").then((module) => ({ default: module.ReportMessageDialog })),
 );
 
@@ -150,16 +158,30 @@ const MessageRow = memo(function MessageRow({
   // Only what this row shows, so a change to anyone or anything else does not
   // render it again; your own role decides what you may do to it.
   const { users, channels } = useMessageReferences(message);
-  const selfId = useWorkspace((s) => s.self?.id);
-  const customEmoji = useCustomEmoji();
-  const canDelete = useWorkspace((s) => canDeleteMessage(s.self, message));
-  const mayPin = useWorkspace((s) => selfMay(s, "pinMessage"));
+  const {
+    selfId,
+    customEmoji,
+    canDelete,
+    mayPin,
+    threadMuted,
+    reminder,
+    translates,
+    isSaved,
+    userGroups,
+  } = useWorkspaceParts((s) => ({
+    selfId: s.self?.id,
+    customEmoji: s.customEmoji,
+    canDelete: canDeleteMessage(s.self, message),
+    mayPin: selfMay(s, "pinMessage"),
+    threadMuted: s.threadFollows[message.id]?.muted === true,
+    reminder: s.reminders[message.id] ?? null,
+    translates: s.ai?.translation === true,
+    isSaved: !!s.saved[message.id],
+    userGroups: s.userGroups,
+  }));
   const [editing, setEditing] = useState(false);
   const [picking, setPicking] = useState(false);
   const forwarding = useForward();
-  const threadMuted = useWorkspace((s) => s.threadFollows[message.id]?.muted === true);
-  const reminder = useWorkspace((s) => s.reminders[message.id] ?? null);
-  const translates = useWorkspace((s) => s.ai?.translation === true);
   const translation = useTranslation(message.id, message.text);
   const [reminding, setReminding] = useState(false);
   const [reporting, setReporting] = useState(false);
@@ -206,14 +228,12 @@ const MessageRow = memo(function MessageRow({
     [],
   );
   const shareable = useShareableServer();
-  const isSaved = useWorkspace((s) => !!s.saved[message.id]);
   const author = users[message.userId];
   const profileLabel = author ? `View ${author.displayName}'s profile` : "View profile";
   const mine = message.userId === selfId;
   const editable = editRefusal(selfId, message) === null;
   // The Drafts list asks for this to finish an unsaved edit.
   useEditRequest(message.id, editable, () => setEditing(true));
-  const userGroups = useWorkspace((s) => s.userGroups);
   // The groups this account is in now (J13): one joined later highlights old mentions too.
   const myGroups = useMemo(
     () => (selfId ? groupIdsOf({ userGroups }, selfId) : []),

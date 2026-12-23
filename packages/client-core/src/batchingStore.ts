@@ -28,6 +28,12 @@ export interface BatchingStore<T> extends StoreApi<T> {
   heldRecords(): WeakSet<object> | undefined;
 }
 
+/** Whether `patch` gives any part of `state` a new value. */
+function changes<T extends object>(state: T, patch: Partial<T>): boolean {
+  for (const key in patch) if (!Object.is(patch[key], state[key])) return true;
+  return false;
+}
+
 export function createBatchingStore<T extends object>(initial: () => T): BatchingStore<T> {
   type Listener = (state: T, previous: T) => void;
   const listeners = new Set<Listener>();
@@ -46,6 +52,9 @@ export function createBatchingStore<T extends object>(initial: () => T): Batchin
     const next =
       typeof partial === "function" ? (partial as (s: T) => T | Partial<T>)(state) : partial;
     if (Object.is(next, state)) return;
+    // A change that leaves every part as it was is told to nobody: each telling
+    // runs a selector for every part of every row on screen.
+    if (!replace && typeof next === "object" && next !== null && !changes(state, next as T)) return;
     const previous = state;
     state =
       replace || typeof next !== "object" || next === null ? (next as T) : { ...state, ...next };
