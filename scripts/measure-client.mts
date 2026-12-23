@@ -5,7 +5,7 @@
  * against a server in this process, on a workspace seeded from `--seed`.
  *
  *  - First usable conversation: from navigation to the composer being ready
- *    with the newest message on screen, in a fresh browser profile (cold: no
+ *    with the newest message on screen, by the page's own clock, in a fresh browser profile (cold: no
  *    HTTP cache) and on a reload (warm), with the bytes and requests it took.
  *  - Scrolling a picture channel from its newest message to its first: how
  *    long it took, the main thread's long tasks (over 50 ms), frames that took
@@ -17,7 +17,13 @@
  * local run (see the plan). Needs `pnpm --filter @ownbase/web build` first.
  *
  *   pnpm --filter @ownbase/server exec tsx ../../scripts/measure-client.mts \
- *     [--seed=1] [--history=400] [--pictures=60] [--rounds=5] [--out=client.json]
+ *     [--seed=1] [--history=400] [--pictures=60] [--rounds=5] [--latency=0] \
+ *     [--out=client.json]
+ *
+ * --latency puts that many milliseconds of round trip between the browser and
+ * the server, as the internet does; on this machine alone every request the
+ * start makes one after another is free, and none of them shows.
+ * --pictures=0 leaves the picture channel out and measures only the start.
  *
  * Set CHROMIUM to a browser executable to use one other than Playwright's own.
  */
@@ -25,6 +31,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { arch, cpus, platform, release, tmpdir, totalmem } from "node:os";
 import { join, resolve, sep } from "node:path";
+import { connect, createServer, type Socket } from "node:net";
 import { chromium, type Browser, type Page } from "@playwright/test";
 import { createWorkspaceServer, type WorkspaceServer } from "../packages/server/src/index.js";
 import { pngFromRows } from "../tests/e2e/support/server.js";
@@ -37,6 +44,7 @@ const params = {
   history: arg("history", 400),
   pictures: arg("pictures", 60),
   rounds: arg("rounds", 5),
+  latency: arg("latency", 0),
   pictureWidth: 1024,
   pictureHeight: 768,
 };
@@ -148,9 +156,57 @@ const OBSERVE = () => {
   requestAnimationFrame(frame);
 };
 
+/** Hands on what `from` says to `to`, in order, `ms` later. */
+function later(from: Socket, to: Socket, ms: number) {
+  from.on("data", (chunk) => void setTimeout(() => to.writable && to.write(chunk), ms));
+  from.on("end", () => void setTimeout(() => to.end(), ms));
+  from.on("error", () => to.destroy());
+  from.on("close", () => void setTimeout(() => to.destroy(), ms + 50));
+}
+
+/** A port that reaches `port` with `latency` milliseconds of round trip, opening included. */
+async function distant(port: number, latency: number) {
+  const proxy = createServer((near) => {
+    near.setNoDelay(true);
+    near.pause();
+    // Opening a connection costs a round trip of its own.
+    setTimeout(() => {
+      const far = connect(port, "127.0.0.1");
+      far.setNoDelay(true);
+      later(near, far, latency / 2);
+      later(far, near, latency / 2);
+      near.resume();
+    }, latency);
+  });
+  await new Promise<void>((ready) => proxy.listen(0, "127.0.0.1", ready));
+  const address = proxy.address();
+  if (!address || typeof address === "string") throw new Error("the proxy has no port");
+  return { port: address.port, close: () => proxy.close() };
+}
+
+/**
+ * Notes when the composer and the newest message are first both on the page,
+ * from the navigation's start. Asked from outside, the time would include the
+ * page's load event, which waits for parts nobody is waiting for.
+ */
+const NOTE_USABLE = (newestText: string) => {
+  const w = window as unknown as { __usable?: number };
+  const look = () => {
+    if (!document.querySelector("textarea")) return;
+    const history = document.querySelector('[aria-label="Message history"]');
+    if (!history?.textContent?.includes(newestText)) return;
+    observer.disconnect();
+    // After the frame that draws it.
+    requestAnimationFrame(() => setTimeout(() => (w.__usable = performance.now())));
+  };
+  const observer = new MutationObserver(look);
+  observer.observe(document, { childList: true, subtree: true, characterData: true });
+};
+
 const dir = realpathSync(mkdtempSync(join(tmpdir(), "ownbase-client-")));
 let server: WorkspaceServer | undefined;
 let browser: Browser | undefined;
+let proxy: Awaited<ReturnType<typeof distant>> | undefined;
 try {
   const stale = check(["web"]);
   if (stale.length)
@@ -216,6 +272,10 @@ try {
     });
     await call(`/api/channels/${gallery}/messages`, owner.token, { text: sentence(12) });
   }
+  // Caught up, so each conversation opens at its newest message; one with
+  // unread messages opens where they begin.
+  for (const id of [general, gallery])
+    await call(`/api/channels/${id}/read`, reader.token, { seq: server.store.currentSeq() });
   const seededMs = Date.now() - seeding;
 
   // CHROMIUM names a browser other than the one Playwright installed.
@@ -224,7 +284,10 @@ try {
   // profile from what that left in storage.
   const setup = await browser.newContext();
   const setupPage = await setup.newPage();
-  await setupPage.goto(base);
+  // Every page goes through the proxy; the seeding above does not have to.
+  proxy = params.latency > 0 ? await distant(server.port, params.latency) : undefined;
+  const site = proxy ? `http://127.0.0.1:${proxy.port}` : base;
+  await setupPage.goto(site);
   const signInTab = setupPage.getByRole("tab", { name: "Sign in", exact: true }).first();
   await setupPage.getByLabel("Username", { exact: true }).waitFor();
   if (await signInTab.isVisible().catch(() => false)) await signInTab.click();
@@ -232,13 +295,19 @@ try {
   await setupPage.getByLabel("Password", { exact: true }).fill("password123");
   await setupPage.getByRole("button", { name: "Sign in", exact: true }).last().click();
   await setupPage.locator("textarea").waitFor();
-  const signedIn = await setup.storageState();
+  // Sign-ins are kept in IndexedDB, which a storage state leaves out unless asked.
+  const signedIn = await setup.storageState({ indexedDB: true });
   await setup.close();
 
   const viewport = { width: 1280, height: 800 };
   const fresh = async () => {
     const context = await browser!.newContext({ storageState: signedIn, viewport });
+    // Nothing here takes ten seconds unless it is broken, and then waiting longer says no more.
+    context.setDefaultTimeout(10_000);
+    // tsx names inner functions through a helper of its own, which the page lacks.
+    await context.addInitScript({ content: "globalThis.__name = (fn) => fn;" });
     await context.addInitScript(OBSERVE);
+    await context.addInitScript(NOTE_USABLE, newest);
     return context;
   };
   /** What the page fetched since it loaded: bytes over the wire and requests. */
@@ -253,6 +322,10 @@ try {
         requests: entries.length,
       };
     });
+  const usableAt = (page: Page) =>
+    page
+      .waitForFunction(() => (window as unknown as { __usable?: number }).__usable)
+      .then((at) => at.jsonValue() as Promise<number>);
   const usable = async (page: Page, channel: string, newestText: string) => {
     await page.getByRole("textbox", { name: `Message #${channel}`, exact: true }).waitFor();
     await page.getByText(newestText, { exact: true }).waitFor();
@@ -267,17 +340,15 @@ try {
     const context = await fresh();
     const page = await context.newPage();
     try {
-      let began = Date.now();
-      await page.goto(`${base}/`);
+      await page.goto(`${site}/`);
       await usable(page, "general", newest);
-      cold.add(Date.now() - began);
+      cold.add(await usableAt(page));
       const first = await transfer(page);
       coldBytes.add(first.bytes / 1024);
       coldRequests.add(first.requests);
-      began = Date.now();
       await page.reload();
       await usable(page, "general", newest);
-      warm.add(Date.now() - began);
+      warm.add(await usableAt(page));
       warmBytes.add((await transfer(page)).bytes / 1024);
     } catch (error) {
       cold.fail(error);
@@ -294,11 +365,11 @@ try {
   const heapBefore = new Measure();
   const heapAfter = new Measure();
   const picturesHeld = new Measure();
-  for (let round = 0; round < params.rounds; round++) {
+  for (let round = 0; round < (params.pictures > 0 ? params.rounds : 0); round++) {
     const context = await fresh();
     const page = await context.newPage();
     try {
-      await page.goto(`${base}/`);
+      await page.goto(`${site}/`);
       await usable(page, "general", newest);
       await page.getByRole("navigation").getByRole("button", { name: "gallery" }).click();
       await page.getByRole("textbox", { name: "Message #gallery", exact: true }).waitFor();
@@ -398,8 +469,11 @@ try {
   const text = JSON.stringify(result, null, 2) + "\n";
   if (out) writeFileSync(out, text);
   process.stdout.write(text);
+  // A run where every round failed measured nothing.
+  if (cold.errors > 0 || scroll.errors > 0) process.exitCode = 1;
 } finally {
   await browser?.close();
+  proxy?.close();
   await server?.stop();
   if (dir.startsWith(realpathSync(tmpdir()) + sep) && existsSync(dir))
     rmSync(dir, { recursive: true, force: true });
