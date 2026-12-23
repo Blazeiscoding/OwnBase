@@ -8,6 +8,8 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ComponentProps,
+  type RefObject,
 } from "react";
 import { isRoom, type FileMeta, type ID } from "@ownbase/protocol";
 import { timelineMessages } from "@ownbase/client-core";
@@ -87,8 +89,11 @@ export const MessageTimeline = memo(function MessageTimeline({
   if (readBoundary.current.channelId !== channelId)
     readBoundary.current = { channelId, seq: client.state.memberships[channelId] ?? 0 };
   // Marked unread from a message here: the New line moves up to it at once.
-  const readCursor = useWorkspace((s) => s.memberships[channelId] ?? 0);
-  if (readCursor < readBoundary.current.seq) readBoundary.current.seq = readCursor;
+  // Reading on, as each message that comes in here does, draws nothing again.
+  const markedUnread = useWorkspace((s) =>
+    Math.min(s.memberships[channelId] ?? 0, readBoundary.current.seq),
+  );
+  if (markedUnread < readBoundary.current.seq) readBoundary.current.seq = markedUnread;
   // Going to the newest is shown by its own pill, not by the list.
   const status = useWorkspace((s) => s.timelineStatus[channelId]);
   const loadingHistory = status?.loading === "latest" ? null : (status?.loading ?? null);
@@ -302,10 +307,9 @@ export const MessageTimeline = memo(function MessageTimeline({
             // A reply shows what it answers above its author, as Discord does.
             !msg.replyTo;
           return (
-            <div
+            <TimelineRow
               key={msg.id}
-              data-mid={msg.id}
-              ref={msg.id === highlightMessageId ? highlightRef : undefined}
+              rowRef={msg.id === highlightMessageId ? highlightRef : undefined}
               className={
                 arrived.current.has(msg.id)
                   ? msg.userId === selfId
@@ -313,34 +317,18 @@ export const MessageTimeline = memo(function MessageTimeline({
                     : "animate-message-in"
                   : undefined
               }
-            >
-              {deletedEdits[i]!.map((gone) => (
-                <DeletedEditNote key={gone.id} channelId={channelId} messageId={gone.id} />
-              ))}
-              {newDay && <DayDivider ts={msg.createdAt} />}
-              {i === firstUnread && (
-                <div
-                  role="separator"
-                  aria-label="New messages"
-                  className="relative my-2 flex items-center gap-1 pl-4 pr-3.5"
-                >
-                  {/* Discord's red rule, with its tag at the end of the line. */}
-                  <span className="h-px flex-1 bg-[var(--mention-red)]" />
-                  <span className="badge-mention rounded-md px-1.5 text-[11px] font-semibold leading-4">
-                    New
-                  </span>
-                </div>
-              )}
-              <MessageItem
-                message={msg}
-                compact={compact}
-                onOpenThread={onOpenThread}
-                onChannelClick={onChannelClick}
-                onOpenImage={openImage}
-                onOpenProfile={onOpenProfile}
-                highlighted={msg.id === highlightMessageId}
-              />
-            </div>
+              channelId={channelId}
+              deletedEdits={deletedEdits[i]!.map((gone) => gone.id).join(" ")}
+              newDay={newDay}
+              newLine={i === firstUnread}
+              message={msg}
+              compact={compact}
+              onOpenThread={onOpenThread}
+              onChannelClick={onChannelClick}
+              onOpenImage={openImage}
+              onOpenProfile={onOpenProfile}
+              highlighted={msg.id === highlightMessageId}
+            />
           );
         })}
         {deletedEdits[items.length]!.map((gone) => (
@@ -392,6 +380,63 @@ export const MessageTimeline = memo(function MessageTimeline({
           onClose={() => setLightbox(null)}
         />
       )}
+    </div>
+  );
+});
+
+/**
+ * One message, with what goes above it: the day, the New line, and a note for
+ * an edit whose message went from here. Drawn again only when one of those
+ * changes, so a message coming in does not redo the hundreds before it.
+ */
+const TimelineRow = memo(function TimelineRow({
+  rowRef,
+  className,
+  channelId,
+  deletedEdits,
+  newDay,
+  newLine,
+  ...item
+}: {
+  rowRef: RefObject<HTMLDivElement | null> | undefined;
+  /** How it arrives, for one that came in while the reader was at the newest. */
+  className: string | undefined;
+  channelId: ID;
+  /** The deleted messages whose unsaved edits show above it, by id and space apart. */
+  deletedEdits: string;
+  newDay: boolean;
+  newLine: boolean;
+} & Pick<
+  ComponentProps<typeof MessageItem>,
+  | "message"
+  | "compact"
+  | "onOpenThread"
+  | "onChannelClick"
+  | "onOpenImage"
+  | "onOpenProfile"
+  | "highlighted"
+>) {
+  return (
+    <div ref={rowRef} data-mid={item.message.id} className={className}>
+      {deletedEdits &&
+        deletedEdits
+          .split(" ")
+          .map((id) => <DeletedEditNote key={id} channelId={channelId} messageId={id} />)}
+      {newDay && <DayDivider ts={item.message.createdAt} />}
+      {newLine && (
+        <div
+          role="separator"
+          aria-label="New messages"
+          className="relative my-2 flex items-center gap-1 pl-4 pr-3.5"
+        >
+          {/* Discord's red rule, with its tag at the end of the line. */}
+          <span className="h-px flex-1 bg-[var(--mention-red)]" />
+          <span className="badge-mention rounded-md px-1.5 text-[11px] font-semibold leading-4">
+            New
+          </span>
+        </div>
+      )}
+      <MessageItem {...item} />
     </div>
   );
 });

@@ -78,7 +78,13 @@ export function formatDay(ts: number): string {
 }
 
 export function sameDay(a: number, b: number): boolean {
-  return new Date(a).toDateString() === new Date(b).toDateString();
+  const day = new Date(a);
+  const other = new Date(b);
+  return (
+    day.getDate() === other.getDate() &&
+    day.getMonth() === other.getMonth() &&
+    day.getFullYear() === other.getFullYear()
+  );
 }
 
 /** DMs and group DMs are titled by the other members' names. */
