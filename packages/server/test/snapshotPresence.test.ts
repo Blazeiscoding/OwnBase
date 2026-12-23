@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import type { ServerToClient } from "@ownbase/protocol";
 import type { WorkspaceServer } from "../src/server.js";
@@ -48,5 +48,26 @@ describe("presence in a handshake", () => {
     expect(snapshot.presence).toEqual({ [ana.id]: "online", [ben.id]: "online" });
     // The accounts are all still there to be shown, as offline.
     expect(snapshot.users.map((u) => u.handle).sort()).toEqual(["ana", "ben", "cai"]);
+  });
+
+  it("says who set themselves away, without asking about each person online", async () => {
+    const ana = await register("ana");
+    const ben = await register("ben");
+    const cai = await register("cai");
+    await ready(ana.token);
+    await ready(ben.token);
+    await harness.request(base, "/api/me", {
+      method: "PATCH",
+      token: ben.token,
+      body: { away: true },
+    });
+
+    const asked = vi.spyOn(server!.store.people, "isAway");
+    expect((await ready(cai.token)).presence).toEqual({
+      [ana.id]: "online",
+      [ben.id]: "away",
+      [cai.id]: "online",
+    });
+    expect(asked.mock.calls.flat()).not.toContain(ana.id);
   });
 });

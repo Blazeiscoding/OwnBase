@@ -625,6 +625,12 @@ export class PeopleStore {
     return awayRow.get(this.db.prepare("SELECT away FROM users WHERE id = ?"), userId)?.away === 1;
   }
 
+  /** Everyone who did. */
+  awayIds(): Set<ID> {
+    const rows = idRow.all(this.db.prepare("SELECT id FROM users WHERE away = 1"));
+    return new Set(rows.map((row) => row.id));
+  }
+
   avatar(userId: ID): { type: string; bytes: Buffer; version: string } | null {
     const row = avatarRow.get(
       this.db.prepare(

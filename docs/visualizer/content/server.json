@@ -514,6 +514,7 @@
         "Who hears each event is the event registry's: publish reads a durable event's conversation from it, and tellPerson, tellChannel, tellEveryone, tellAdmins and tellDevice take only the events whose audience they are. Public channel events reach all signed-in readers; private and DM events current members. Session authorization is rechecked after admission, including heartbeat and delivery paths.",
         "It is the outbox's sink: anyoneOnline, isOnline, tellPerson, tellAdmins and updateChannelAccess.",
         "byUser groups a person's sockets for targeted updates. Presence lists only online accounts, avoiding a second full offline-account listing at every handshake.",
+        "What one socket is sent in one turn of the event loop goes out as one write. Notices of typing and presence wait up to 200 ms more, or go just before the next frame sent to that socket, so order is kept.",
         "Typing is ephemeral. A signed-in socket's huddle.* frames go to the live huddles (huddles/rooms.ts, given with useHuddles before attach), which it tells when a socket closes or is revoked; the handshake takes who is in which huddle and the rings from them.",
         "Socket callbacks contain thrown failures and close the affected connection with a retryable server error. Heartbeats, authentication timeout, payload limits and idempotent close bound abandoned connections.",
         "The ready snapshot also advertises stars, so a client offers Star only where it is kept (UX-20).",
@@ -2603,6 +2604,7 @@
       "summary": "AccountStore: sessions, passwords, two-step secrets and recovery codes, guest sessions and invites.",
       "details": [
         "Sessions are kept by token hash; a session unused for 30 days ends, a guest's after a day.",
+        "A session found signed in is remembered for the gateway's checks until it would expire; temporary triggers forget it as soon as it is deleted or cut short, or its account deactivated.",
         "An invite's status reads its creator's standing now: a deactivated creator or one no longer allowed to invite disables it."
       ],
       "concepts": ["sessions", "invites", "queries"]
