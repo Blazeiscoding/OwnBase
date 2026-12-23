@@ -240,12 +240,13 @@
       opacity: 0.6;
     }
   }
-  /* A badge pops out of nothing, past its size and back. */
+  /* A badge pops out of nothing, past its size and back. Neither this nor a
+     number's roll is blurred: with one for every message that comes in, the
+     blur was a third of what a message in another channel cost to draw. */
   @keyframes badge-in {
     from {
       opacity: 0;
       scale: 0;
-      filter: blur(var(--blur-small));
     }
   }
   /* A number that changes rolls up into place. */
@@ -253,7 +254,6 @@
     from {
       opacity: 0;
       translate: 0 var(--distance-base);
-      filter: blur(var(--blur-small));
     }
   }
   /* An icon that swaps for another grows out of a blur where the last one was. */
