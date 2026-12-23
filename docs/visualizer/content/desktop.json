@@ -936,6 +936,23 @@
       "concepts": ["tooling", "soak test"]
     },
     {
+      "path": "scripts/measure-fanout.mts",
+      "plain": "Measures what telling everyone about typing, presence and messages costs the server, for a chosen number of people.",
+      "summary": "Plays a busy hour, or a restart everyone comes back from, over real connections to a server in a process of its own.",
+      "details": [
+        "Splits the frames sent by kind of event, and gives the server's CPU, event loop use and writes, and how long messages, answers and connecting took.",
+        "Actions are drawn from a fixed seed before the run, so two builds are asked for the same and can be compared."
+      ],
+      "concepts": ["tooling", "fan-out benchmark"]
+    },
+    {
+      "path": "scripts/measure-fanout-server.mts",
+      "plain": "The server half of the fan-out benchmark, in a process of its own so its CPU is measured alone.",
+      "summary": "Starts a workspace server on a real disk database, seeds people, channels and sessions, and counts frames and writes.",
+      "details": ["Can record a CPU profile of the measured part only."],
+      "concepts": ["tooling", "fan-out benchmark"]
+    },
+    {
       "path": "scripts/measure-snapshot.mts",
       "plain": "Measures how long and how much data it takes to catch an app up when it connects, as a workspace grows.",
       "summary": "Seeds accounts, membership, conversations, saved messages and followed threads.",
