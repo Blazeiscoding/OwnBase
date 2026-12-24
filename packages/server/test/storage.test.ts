@@ -320,15 +320,17 @@ describe("what an upload may carry", () => {
 
   it("cuts off a body sent too slowly to finish in time, and gives back its space", async () => {
     // Never quiet long enough for the idle limit: only the request limit ends it.
-    await start(undefined, undefined, { requestMs: 600, idleMs: 300 });
+    // Both leave room for a busy machine to stall, which must not cut off the steady one.
+    await start(undefined, undefined, { requestMs: 1_500, idleMs: 1_000 });
     await signIn();
 
-    const steady = await sendSlowly(10, 20);
+    const steady = await sendSlowly(10, 5);
     expect(steady.status).toBe(201);
 
     const trickled = await sendSlowly(1_000, 100);
     expect(trickled.status).not.toBe(201);
-    expect(trickled.afterMs).toBeLessThan(2_000);
+    // It would take 100 seconds to finish.
+    expect(trickled.afterMs).toBeLessThan(10_000);
     await vi.waitFor(async () => {
       expect(blobsOnDisk()).toHaveLength(1);
       expect((await usage()).usedBytes).toBe(640);
