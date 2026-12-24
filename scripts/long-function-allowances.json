@@ -156,11 +156,17 @@
     "MembersTab": 250,
     "AboutTab": 230
   },
+  "packages/ui/src/components/ChannelRow.tsx": {
+    "ChannelRow": 160
+  },
   "packages/ui/src/components/Composer.tsx": {
     "Composer": 820
   },
   "packages/ui/src/components/ConfirmItsYou.tsx": {
     "ConfirmItsYouDialog": 220
+  },
+  "packages/ui/src/components/ConversationList.tsx": {
+    "ConversationList": 250
   },
   "packages/ui/src/components/CustomEmojiDialog.tsx": {
     "AddEmojiForm": 160
@@ -279,10 +285,6 @@
   "packages/ui/src/components/SharedChannel.tsx": {
     "SharedChannelSettings": 220,
     "ChannelSharing": 170
-  },
-  "packages/ui/src/components/Sidebar.tsx": {
-    "Sidebar": 700,
-    "ChannelRow": 160
   },
   "packages/ui/src/components/ThreadPanel.tsx": {
     "ThreadPanel": 410
