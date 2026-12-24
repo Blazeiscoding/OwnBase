@@ -6,7 +6,7 @@ import { useNavigationState } from "../lib/navigation.js";
 import { sidebarGroups, type SidebarGroups } from "../lib/sidebarLayout.js";
 
 /** The sidebar's conversations in their groups, and which this account is in, has not read, or has a draft in. */
-export interface SidebarConversations extends SidebarGroups {
+interface SidebarConversations extends SidebarGroups {
   members: Set<ID>;
   unread: Set<ID>;
   drafts: Set<ID>;

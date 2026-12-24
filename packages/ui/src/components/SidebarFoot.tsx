@@ -3,6 +3,7 @@ import { isSnoozed } from "@ownbase/client-core";
 import { useClient, useWorkspace } from "../context.js";
 import { offered, runAction, type ActionContext } from "../lib/actions.js";
 import { failureText } from "../lib/failure.js";
+import { useMinute } from "../lib/localTime.js";
 import { resumeTime, snoozeOptions } from "../lib/snooze.js";
 import { AccountMenu } from "./AccountMenu.js";
 import { Icon } from "./Icon.js";
@@ -18,7 +19,8 @@ const ScheduleNotice = lazy(() =>
 /** Discord's floating panel: you, across the foot of the rail and the list. */
 export function SidebarFoot({ actions }: { actions: ActionContext }) {
   const dndUntil = useWorkspace((s) => s.self?.dndUntil ?? null);
-  const snoozed = isSnoozed(dndUntil);
+  // A pause ends by the clock alone, with nothing else to draw this again.
+  const snoozed = isSnoozed(dndUntil, useMinute());
   const schedule = useWorkspace((s) => s.notifySchedule);
   return (
     <footer className="user-panel m-2 mt-0 shrink-0 rounded-xl border border-edge bg-raised p-1.5 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]">
