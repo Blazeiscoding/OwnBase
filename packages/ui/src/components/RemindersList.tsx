@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { ApiError, notificationBody } from "@ownbase/client-core";
+import { lazy, Suspense, useRef, useState } from "react";
+import { notificationBody } from "@ownbase/client-core";
 import type { ID, ReminderItem } from "@ownbase/protocol";
 import { useClient, useWorkspace } from "../context.js";
 import { conversationName } from "../lib/format.js";
@@ -12,6 +12,7 @@ import { ListStatus } from "./ListStatus.js";
 import { Tooltip } from "./Tooltip.js";
 import { useToast } from "./Toast.js";
 import { failureText } from "../lib/failure.js";
+import { useLoad } from "../lib/useLoad.js";
 
 const TimePopover = lazy(() =>
   import("./TimePopover.js").then((module) => ({ default: module.TimePopover })),
@@ -35,23 +36,16 @@ export function RemindersList({ onJump }: { onJump: (channelId: ID, messageId: I
       .sort()
       .join(","),
   );
-  const [items, setItems] = useState<ReminderItem[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
   /** The reminder whose time is being changed, and the row its choices hang from. */
   const [changing, setChanging] = useState<ReminderItem | null>(null);
   const anchor = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void client.reminders(controller.signal).then((reminders) => {
-      if (!(reminders instanceof ApiError)) {
-        setItems(reminders);
-        setFailed(false);
-      } else if (!controller.signal.aborted) setFailed(true);
-    });
-    return () => controller.abort();
-  }, [client, signature, attempt]);
+  const {
+    value: items,
+    error,
+    loading,
+    reload,
+  } = useLoad((signal) => client.reminders(signal), [client], { again: signature });
 
   function change(item: ReminderItem, at: Date) {
     setChanging(null);
@@ -107,11 +101,11 @@ export function RemindersList({ onJump }: { onJump: (channelId: ID, messageId: I
   return (
     <>
       <ListStatus
-        loading={items === null && !failed}
-        placeholder={items === null}
+        loading={!items && loading}
+        placeholder={!items}
         loadingLabel="Loading reminders…"
-        error={failed ? "Could not load reminders. Check your connection and try again." : null}
-        onRetry={() => setAttempt((n) => n + 1)}
+        error={error ? "Could not load reminders. Check your connection and try again." : null}
+        onRetry={reload}
         empty={
           items && shown.length === 0
             ? "No reminders. Choose Remind me about this… in a message's menu."

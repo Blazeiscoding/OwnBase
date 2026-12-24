@@ -1,0 +1,346 @@
+{
+  "apps/desktop/src/main/hostedBackups.ts": {
+    "createHostedBackups": 310
+  },
+  "apps/desktop/src/main/hostedRestores.ts": {
+    "createHostedRestores": 190
+  },
+  "apps/desktop/src/main/hosting.ts": {
+    "createHostingController": 690,
+    "start": 190,
+    "(unnamed)": 180
+  },
+  "apps/desktop/src/main/hostingLaunch.ts": {
+    "createHostingLaunch": 210
+  },
+  "apps/desktop/src/main/hostingService.ts": {
+    "createHostingService": 300
+  },
+  "apps/desktop/src/main/index.ts": {
+    "createWindow": 220
+  },
+  "apps/desktop/src/main/publicLink.ts": {
+    "createPublicLink": 270
+  },
+  "apps/desktop/src/main/tunnel.ts": {
+    "openTunnel": 250
+  },
+  "ee/src/compliance.ts": {
+    "compliance": 510
+  },
+  "ee/src/complianceExport.ts": {
+    "makeExport": 160
+  },
+  "ee/src/saml.ts": {
+    "samlSignOn": 270,
+    "register": 160
+  },
+  "ee/src/scim.ts": {
+    "provisioning": 490,
+    "register": 280
+  },
+  "ee/src/signInFlow.ts": {
+    "signInFlow": 500
+  },
+  "ee/src/sso.ts": {
+    "singleSignOn": 250
+  },
+  "packages/client-core/src/localWork.ts": {
+    "open": 450
+  },
+  "packages/client-core/src/messageCache.ts": {
+    "reduceMessages": 180
+  },
+  "packages/server/src/accounts/passwordPolicy.ts": {
+    "passwordPolicy": 170
+  },
+  "packages/server/src/admin/feature.ts": {
+    "registerAdmin": 170
+  },
+  "packages/server/src/admin/members.ts": {
+    "registerMemberAdmin": 220
+  },
+  "packages/server/src/admin/workspace.ts": {
+    "createWorkspace": 200
+  },
+  "packages/server/src/ai/feature.ts": {
+    "registerAi": 300
+  },
+  "packages/server/src/apps/calls.ts": {
+    "createAppCalls": 160
+  },
+  "packages/server/src/apps/commands.ts": {
+    "registerCommands": 160
+  },
+  "packages/server/src/apps/manage.ts": {
+    "registerAppManagement": 380
+  },
+  "packages/server/src/apps/replies.ts": {
+    "registerAppReplies": 200
+  },
+  "packages/server/src/apps/views.ts": {
+    "registerViews": 330
+  },
+  "packages/server/src/channels/feature.ts": {
+    "registerChannels": 290
+  },
+  "packages/server/src/email/feature.ts": {
+    "registerEmail": 280
+  },
+  "packages/server/src/files/feature.ts": {
+    "registerFiles": 370
+  },
+  "packages/server/src/gifs/feature.ts": {
+    "registerGifs": 390
+  },
+  "packages/server/src/groups/feature.ts": {
+    "registerGroups": 170
+  },
+  "packages/server/src/messages/feature.ts": {
+    "registerMessages": 430
+  },
+  "packages/server/src/messages/posting.ts": {
+    "createPosting": 330
+  },
+  "packages/server/src/messages/store.ts": {
+    "hydrate": 210
+  },
+  "packages/server/src/metrics.ts": {
+    "createMetrics": 250,
+    "(unnamed)": 210
+  },
+  "packages/server/src/people/feature.ts": {
+    "registerPeople": 190
+  },
+  "packages/server/src/route.ts": {
+    "createRouter": 200
+  },
+  "packages/server/src/server.ts": {
+    "startWorkspaceServer": 360
+  },
+  "packages/server/src/sharing/feature.ts": {
+    "registerSharing": 560
+  },
+  "packages/ui/src/App.tsx": {
+    "App": 550
+  },
+  "packages/ui/src/components/AccountDialog.tsx": {
+    "AccountDialog": 250,
+    "DevicesSection": 170
+  },
+  "packages/ui/src/components/ActivityPanel.tsx": {
+    "ActivityPanel": 320
+  },
+  "packages/ui/src/components/AiSettings.tsx": {
+    "AiSettings": 380
+  },
+  "packages/ui/src/components/AppSubscriptions.tsx": {
+    "SubscriptionList": 180
+  },
+  "packages/ui/src/components/AppTemplates.tsx": {
+    "CommandTemplate": 170
+  },
+  "packages/ui/src/components/AppsDialog.tsx": {
+    "AppsDialog": 410
+  },
+  "packages/ui/src/components/AudioPlayer.tsx": {
+    "AudioPlayer": 240
+  },
+  "packages/ui/src/components/AuditHistory.tsx": {
+    "describeAuditEntry": 270
+  },
+  "packages/ui/src/components/CallRelaySettings.tsx": {
+    "CallRelaySettings": 340
+  },
+  "packages/ui/src/components/ChannelDetailsDialog.tsx": {
+    "MembersTab": 250,
+    "AboutTab": 230
+  },
+  "packages/ui/src/components/Composer.tsx": {
+    "Composer": 820
+  },
+  "packages/ui/src/components/ConfirmItsYou.tsx": {
+    "ConfirmItsYouDialog": 210
+  },
+  "packages/ui/src/components/CustomEmojiDialog.tsx": {
+    "AddEmojiForm": 160
+  },
+  "packages/ui/src/components/DiagnosticsDialog.tsx": {
+    "DiagnosticsDialog": 160
+  },
+  "packages/ui/src/components/DirectMessagesPanel.tsx": {
+    "DirectMessagesPanel": 200
+  },
+  "packages/ui/src/components/EmailSettings.tsx": {
+    "EmailSettings": 260
+  },
+  "packages/ui/src/components/EmojiPicker.tsx": {
+    "Emoji": 350
+  },
+  "packages/ui/src/components/FilesPanel.tsx": {
+    "FilesPanel": 210
+  },
+  "packages/ui/src/components/FormattingToolbar.tsx": {
+    "FormattingToolbar": 230
+  },
+  "packages/ui/src/components/ForwardDialog.tsx": {
+    "ForwardDialog": 200
+  },
+  "packages/ui/src/components/GettingStarted.tsx": {
+    "GettingStarted": 230
+  },
+  "packages/ui/src/components/GifPicker.tsx": {
+    "GifPicker": 160
+  },
+  "packages/ui/src/components/GifSettings.tsx": {
+    "GifSettings": 260
+  },
+  "packages/ui/src/components/GroupsDialog.tsx": {
+    "GroupForm": 250
+  },
+  "packages/ui/src/components/HostBackups.tsx": {
+    "AutoBackupSettings": 190
+  },
+  "packages/ui/src/components/HostDialog.tsx": {
+    "HostDialog": 560
+  },
+  "packages/ui/src/components/HostInternet.tsx": {
+    "HostInternet": 330
+  },
+  "packages/ui/src/components/HostOverview.tsx": {
+    "HostOverview": 210
+  },
+  "packages/ui/src/components/HostedList.tsx": {
+    "HostedList": 260,
+    "(unnamed)": 200
+  },
+  "packages/ui/src/components/HuddleBar.tsx": {
+    "HuddleBar": 160
+  },
+  "packages/ui/src/components/HuddleControls.tsx": {
+    "HuddleControls": 500
+  },
+  "packages/ui/src/components/HuddleStage.tsx": {
+    "HuddleStage": 270
+  },
+  "packages/ui/src/components/InviteDialog.tsx": {
+    "InviteDialog": 390
+  },
+  "packages/ui/src/components/Lightbox.tsx": {
+    "LightboxView": 160
+  },
+  "packages/ui/src/components/LinkedSignIns.tsx": {
+    "LinkedSignIns": 160
+  },
+  "packages/ui/src/components/MenuPanel.tsx": {
+    "MenuPanel": 290
+  },
+  "packages/ui/src/components/MessageEditor.tsx": {
+    "MessageEditor": 240
+  },
+  "packages/ui/src/components/MessageItem.tsx": {
+    "MessageRow": 410
+  },
+  "packages/ui/src/components/MessageRulesSettings.tsx": {
+    "MessageRulesSettings": 210
+  },
+  "packages/ui/src/components/MessageTimeline.tsx": {
+    "MessageTimeline": 290
+  },
+  "packages/ui/src/components/MicrophoneCheck.tsx": {
+    "MicrophoneCheck": 170
+  },
+  "packages/ui/src/components/PeopleDialog.tsx": {
+    "PeopleDialog": 490
+  },
+  "packages/ui/src/components/PollCard.tsx": {
+    "PollCard": 170
+  },
+  "packages/ui/src/components/PollDialog.tsx": {
+    "PollDialog": 220
+  },
+  "packages/ui/src/components/ProfileDialog.tsx": {
+    "ProfileForm": 430,
+    "ProfileDialog": 290
+  },
+  "packages/ui/src/components/QuickSwitcher.tsx": {
+    "QuickSwitcher": 280
+  },
+  "packages/ui/src/components/ScheduledPanel.tsx": {
+    "ScheduledPanel": 430,
+    "(unnamed)": 180
+  },
+  "packages/ui/src/components/ScreenShareDialog.tsx": {
+    "ScreenShareDialog": 290
+  },
+  "packages/ui/src/components/SearchDialog.tsx": {
+    "SearchDialog": 290
+  },
+  "packages/ui/src/components/SearchFilters.tsx": {
+    "SearchFilters": 160
+  },
+  "packages/ui/src/components/SharedChannel.tsx": {
+    "SharedChannelSettings": 200,
+    "ChannelSharing": 170
+  },
+  "packages/ui/src/components/Sidebar.tsx": {
+    "Sidebar": 700,
+    "ChannelRow": 160
+  },
+  "packages/ui/src/components/ThreadPanel.tsx": {
+    "ThreadPanel": 410
+  },
+  "packages/ui/src/components/TimeField.tsx": {
+    "TimeField": 170
+  },
+  "packages/ui/src/components/TimePopover.tsx": {
+    "TimePopover": 190
+  },
+  "packages/ui/src/components/Tooltip.tsx": {
+    "Tooltip": 170
+  },
+  "packages/ui/src/components/TooltipBubble.tsx": {
+    "TooltipBubble": 180
+  },
+  "packages/ui/src/components/TwoStepSettings.tsx": {
+    "TwoStepSettings": 360
+  },
+  "packages/ui/src/components/ViewModal.tsx": {
+    "AppForm": 250
+  },
+  "packages/ui/src/components/VoiceRecorder.tsx": {
+    "VoiceRecorder": 180
+  },
+  "packages/ui/src/components/VoiceVideoSettings.tsx": {
+    "VoiceVideoSettings": 170
+  },
+  "packages/ui/src/components/dialogs.tsx": {
+    "NewDmDialog": 200,
+    "BrowseChannelsDialog": 160
+  },
+  "packages/ui/src/lib/callPreferences.ts": {
+    "createPreferences": 210
+  },
+  "packages/ui/src/lib/deviceStore.ts": {
+    "deviceStore": 170
+  },
+  "packages/ui/src/lib/useScheduledSend.ts": {
+    "useScheduledSend": 160
+  },
+  "packages/ui/src/lib/useTimelineScroll.ts": {
+    "useTimelineScroll": 320
+  },
+  "packages/ui/src/screens/JoinBrowse.tsx": {
+    "BrowseCard": 260
+  },
+  "packages/ui/src/screens/JoinScreen.tsx": {
+    "JoinScreen": 220
+  },
+  "packages/ui/src/screens/JoinSignIn.tsx": {
+    "CredentialsStep": 430,
+    "AuthCard": 180
+  },
+  "packages/ui/src/screens/WorkspaceScreen.tsx": {
+    "WorkspaceLayout": 450
+  }
+}

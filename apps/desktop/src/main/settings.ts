@@ -98,6 +98,7 @@ export function createSettingsStorage(
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
       throw new Error(
         "OwnBase could not open its settings file. Check that your account may read it.",
+        { cause: error },
       );
     }
     let value: unknown;

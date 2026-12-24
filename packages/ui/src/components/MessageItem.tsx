@@ -1,34 +1,17 @@
-import {
-  Fragment,
-  lazy,
-  memo,
-  Suspense,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ReactNode,
-} from "react";
-import { writeClipboard } from "../lib/useCopy.js";
+import { memo, Suspense, useContext, useMemo, useRef, useState } from "react";
 import {
   canDeleteMessage,
   editRefusal,
   namesUser,
-  pageLink,
   type FileMeta,
   type ID,
   type Message,
 } from "@ownbase/protocol";
 import { ApiError, draftKey, forwardSource, groupIdsOf, selfMay } from "@ownbase/client-core";
-import { failureText } from "../lib/failure.js";
 import { OpenMessageContext, useClient, useWorkspace, useWorkspaceParts } from "../context.js";
 import { onlyEmoji } from "../lib/emoji.js";
 import { formatFull, formatTime } from "../lib/format.js";
-import { formatReminderTime, reminderPresets } from "../lib/schedule.js";
 import { useMessageReferences } from "../lib/messageReferences.js";
-import { preloadable } from "../lib/preloadable.js";
 import { startReply } from "../lib/replyTarget.js";
 import { nearestComposer, refocusComposer, useEditRequest } from "../lib/editRequest.js";
 import { useLongPress } from "../lib/useLongPress.js";
@@ -37,23 +20,9 @@ import { showOriginal as untranslate, useTranslation } from "../lib/ai.js";
 import { Avatar } from "./Avatar.js";
 import { MessageAttachments } from "./Attachments.js";
 import { Mrkdwn } from "./Mrkdwn.js";
-import { CustomEmojiImage, customEmojiFor, useCustomEmoji } from "./CustomEmoji.js";
-import { useShareableServer } from "./ShareableServer.js";
-import { Dialog } from "./Dialog.js";
-import { ErrorBoundary } from "./ErrorBoundary.js";
 import { Icon } from "./Icon.js";
 import { Menu } from "./Menu.js";
-import {
-  TOOLBAR,
-  actionIcon,
-  actionLabel,
-  keyAction,
-  messageAction,
-  moreItems,
-  touchItems,
-  type MessageActionContext,
-} from "../lib/messageActions.js";
-import { CountBadge, useChanges } from "./Motion.js";
+import { keyAction, touchItems, type MessageActionContext } from "../lib/messageActions.js";
 import { ReplyQuote } from "./ReplyQuote.js";
 import { ForwardSlot } from "./ForwardSlot.js";
 import { useForward } from "./ForwardHost.js";
@@ -62,37 +31,23 @@ import { GifSlot, LazyCallNote, messageParts } from "./GifSlot.js";
 import { LinkedMessages } from "./LinkedMessages.js";
 import { PollCard } from "./Polls.js";
 import { LazyDialog, lazyView } from "./LazyView.js";
-import { useConfirm } from "./Confirm.js";
+import { AddReaction } from "./AddReaction.js";
+import { EditorSlot } from "./EditorSlot.js";
+import { MessageReactions } from "./MessageReactions.js";
+import { ReminderTimes, useMessageReminder } from "./MessageReminder.js";
+import { MessageToolbar, useMessageToolbar } from "./MessageToolbar.js";
+import { SheetReactions } from "./SheetReactions.js";
+import { TranslationNote } from "./TranslationNote.js";
+import { useCopyMessage } from "./useCopyMessage.js";
+import { useMessageDeletion } from "./useMessageDeletion.js";
+import { useMessageToggles } from "./useMessageToggles.js";
 import { Tooltip } from "./Tooltip.js";
 import { useToast } from "./Toast.js";
 
-// Editing a sent message is now and then, so the editor loads on first use.
-const MessageEditor = lazy(() =>
-  import("./MessageEditor.js").then((module) => ({ default: module.MessageEditor })),
-);
-// A reaction beyond the three the toolbar offers: its picker is fetched as the
-// workspace opens, and drawn directly once here, not after a loading state.
-const reactionPicker = preloadable(() => import("./ReactionPicker.js"));
-const LazyReactionPicker = lazy(() =>
-  reactionPicker.load().then((module) => ({ default: module.ReactionPicker })),
-);
-function ReactionPicker(props: ComponentProps<typeof LazyReactionPicker>) {
-  // Chosen once: a swap would start its search over.
-  const [Loaded] = useState(() => reactionPicker.loaded()?.ReactionPicker ?? LazyReactionPicker);
-  return <Loaded {...props} />;
-}
-const TimePopover = lazy(() =>
-  import("./TimePopover.js").then((module) => ({ default: module.TimePopover })),
-);
-// Reporting a message is rarer still (E12).
+// Reporting a message is rare (E12), so its dialog loads on first use.
 const ReportMessageDialog = lazyView(() =>
   import("./ReportMessageDialog.js").then((module) => ({ default: module.ReportMessageDialog })),
 );
-
-/** The three reactions most messages get; the picker has the rest. */
-const QUICK_REACTIONS = ["👍", "❤️", "😂"];
-/** The row a long press offers on a phone, where a thumb has room for more. */
-const SHEET_REACTIONS = ["👍", "❤️", "😂", "🎉", "👀", "🙏"];
 
 interface Props {
   message: Message;
@@ -154,7 +109,6 @@ const MessageRow = memo(function MessageRow({
   // A note about a call nobody answered is rare (E10), so it comes as the workspace opens.
   const CallNote = messageParts.loaded()?.CallNote ?? LazyCallNote;
   const client = useClient();
-  const confirm = useConfirm();
   // Only what this row shows, so a change to anyone or anything else does not
   // render it again; your own role decides what you may do to it.
   const { users, channels } = useMessageReferences(message);
@@ -183,27 +137,8 @@ const MessageRow = memo(function MessageRow({
   const [picking, setPicking] = useState(false);
   const forwarding = useForward();
   const translation = useTranslation(message.id, message.text);
-  const [reminding, setReminding] = useState(false);
+  const reminding = useMessageReminder(message.id);
   const [reporting, setReporting] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-  // The toolbar shows on hover; while its menu is open it stays, so the menu
-  // has a trigger to hang from and focus has somewhere to return to.
-  const [moreOpen, setMoreOpen] = useState(false);
-  /**
-   * The pointer is on this row, or focus is in it, or its menu was opened:
-   * only then is the toolbar made. It shows by the stylesheet, on hover and on
-   * focus, as before; this only spares the rows nobody is pointing at their
-   * nine buttons and six icons each, which was two thirds of every row and of
-   * what a long conversation held.
-   */
-  const [reached, setReached] = useState(false);
-  /**
-   * Its menu, or a dialog opened from it, has the pointer and focus for now.
-   * The toolbar stays meanwhile, so focus has its button to come back to.
-   */
-  const away =
-    moreOpen || picking || reminding || reporting || deleting || forwarding?.rowId === message.id;
   /** The touch menu, opened by its button or by holding the message. */
   const [touchMenu, setTouchMenu] = useState(false);
   /** The reactions it had when drawn; any other one pops in as it comes. */
@@ -215,19 +150,12 @@ const MessageRow = memo(function MessageRow({
     skip: (target) => !!target.closest("button, a, input, textarea, video, audio"),
   });
   const focusAfterRender = useFocusAfterRender();
-  /**
-   * The message box to type in once this row has gone after a deletion asked
-   * from it: the row, and the menu button focus went back to, go only when the
-   * deletion comes back from the server.
-   */
-  const afterDeletion = useRef<HTMLTextAreaElement | null | undefined>(undefined);
-  useEffect(
-    () => () => {
-      if (afterDeletion.current !== undefined) refocusComposer(afterDeletion.current);
-    },
-    [],
+  const deletion = useMessageDeletion(message.id, row);
+  const toggles = useMessageToggles(message, isSaved, threadMuted);
+  const toolbar = useMessageToolbar(
+    picking || reminding.open || reporting || deletion.deleting || forwarding?.rowId === message.id,
   );
-  const shareable = useShareableServer();
+  const copies = useCopyMessage(message, row);
   const author = users[message.userId];
   const profileLabel = author ? `View ${author.displayName}'s profile` : "View profile";
   const mine = message.userId === selfId;
@@ -271,44 +199,9 @@ const MessageRow = memo(function MessageRow({
     if (byKeyboard) shown.focus({ preventScroll: true });
   }
 
-  /**
-   * These toggles are optimistic and undo themselves when the server refuses.
-   * The row that started one is hover-only and may be gone by the time the
-   * refusal arrives, so the notice carries the news and the second attempt.
-   */
-  function reportRefusal(failure: string, run: () => Promise<ApiError | null>) {
-    void run().then((error) => {
-      if (!error) return;
-      toast({
-        message: failureText(failure, error),
-        action: { label: "Try again", run: () => reportRefusal(failure, run) },
-      });
-    });
-  }
-
-  /** A link that opens anywhere: in a browser at the web client, and in place inside the app. */
-  const link = () =>
-    pageLink(shareable.serverUrl, {
-      kind: "message",
-      channelId: message.channelId,
-      messageId: message.id,
-    });
   /** Whether this person's own reaction is already `emoji`, which choosing it again takes back. */
-  const reactedWith = (emoji: string) =>
+  const reacted = (emoji: string) =>
     !!selfId && message.reactions.some((g) => g.emoji === emoji && g.userIds.includes(selfId));
-  function react(emoji: string) {
-    reportRefusal("That reaction did not go through.", () =>
-      client.messages.toggleReaction(message, emoji),
-    );
-  }
-  function toggleSaved() {
-    // Trying again repeats this intent, whatever the state is by then.
-    const save = !isSaved;
-    reportRefusal(
-      save ? "Could not save that for later." : "Could not remove that from Saved.",
-      () => client.messages.toggleSaved(message.id, save),
-    );
-  }
   function markUnread() {
     // Inside a thread this is the thread's own unread state, and the root
     // shown at the top of the panel is itself the thread.
@@ -318,35 +211,6 @@ const MessageRow = memo(function MessageRow({
     // The row in the sidebar does not show it for the open conversation, so say so.
     toast({ message: "Marked unread from here.", kind: "success" });
   }
-  function remind(at: Date) {
-    setReminding(false);
-    const when = at.getTime();
-    void client.messages.setReminder(message.id, when).then((error) =>
-      toast(
-        !error
-          ? { message: `Reminder set for ${formatReminderTime(when)}.`, kind: "success" }
-          : {
-              message: failureText("Could not set that reminder.", error),
-              action: { label: "Try again", run: () => remind(at) },
-            },
-      ),
-    );
-  }
-  function finishReminder() {
-    void client.messages.cancelReminder(message.id).then((error) => {
-      if (error)
-        toast({
-          message: failureText("Could not remove that reminder.", error),
-          action: { label: "Try again", run: finishReminder },
-        });
-    });
-  }
-  function togglePin() {
-    reportRefusal(
-      message.pinned ? "Could not unpin that message." : "Could not pin that message.",
-      () => client.messages.togglePin(message),
-    );
-  }
   /** Typing carries on in the message box once the editor has gone. */
   function closeEditor() {
     const box = nearestComposer(row.current);
@@ -355,47 +219,6 @@ const MessageRow = memo(function MessageRow({
       refocusComposer(box);
       return null;
     });
-  }
-  async function deleteMessage() {
-    if (deleting) return;
-    const box = nearestComposer(row.current);
-    const go = await confirm({
-      title: "Delete this message?",
-      body: "Everyone in the conversation stops seeing it.",
-      confirmLabel: "Delete",
-      destructive: true,
-    });
-    if (!go) return;
-    setDeleting(true);
-    setDeleteError(null);
-    const refused = await client.deleteMessage(message.id);
-    setDeleting(false);
-    // A refusal is an answer, such as a message kept for the workspace's
-    // records (P12); anything else may have gone through.
-    if (refused)
-      setDeleteError(
-        refused.status >= 400 && refused.status < 500
-          ? failureText("The message was not deleted.", refused, "Try again.")
-          : "Could not tell if the message was deleted. Check your connection, then try again.",
-      );
-    else afterDeletion.current = box;
-  }
-  function copyLink() {
-    // The menu has closed by now, so a notice says whether it worked.
-    void writeClipboard(link()).then((ok) =>
-      toast(
-        ok ? { message: "Link copied.", kind: "success" } : { message: "Could not copy the link." },
-      ),
-    );
-  }
-  function copyText() {
-    const shown = row.current?.querySelector<HTMLElement>(".message-text");
-    const text = shown?.innerText ?? shown?.textContent ?? "";
-    void writeClipboard(text).then((ok) =>
-      toast(
-        ok ? { message: "Text copied.", kind: "success" } : { message: "Could not copy the text." },
-      ),
-    );
   }
   const forwarded = forwardSource(message);
   const actions: MessageActionContext = {
@@ -410,29 +233,22 @@ const MessageRow = memo(function MessageRow({
     saved: isSaved,
     threadMuted,
     reminder,
-    deleting,
+    deleting: deletion.deleting,
     canTranslate: translates && !mine && !!message.text.trim() && !message.call && !message.poll,
     translated: !!translation,
     reply,
     openThread: () => onOpenThread?.(message.id),
     pickReaction: () => setPicking(true),
-    copyText,
-    copyLink,
+    ...copies,
     // What the dialog passes on, as it was when Forward was chosen.
     forward: () => forwarded && forwarding?.open(message.id, forwarded),
-    toggleSaved,
-    remind: () => setReminding(true),
-    finishReminder,
+    ...toggles,
+    remind: () => reminding.setOpen(true),
+    finishReminder: reminding.finish,
     markUnread,
-    toggleThreadMute: () =>
-      reportRefusal(
-        threadMuted ? "Could not unmute that thread." : "Could not mute that thread.",
-        () => client.readMarks.setThreadMute(message.id, !threadMuted),
-      ),
-    togglePin,
     edit: () => setEditing(true),
     report: () => setReporting(true),
-    delete: () => void deleteMessage(),
+    delete: () => void deletion.ask(),
     toggleTranslation: () =>
       translation
         ? untranslate(message.id)
@@ -456,23 +272,10 @@ const MessageRow = memo(function MessageRow({
         run.run(actions, false);
       }}
       {...hold}
-      onPointerEnter={(event) => {
-        // A finger has no hover, and its actions are in the menu of their own.
-        if (event.pointerType !== "touch") setReached(true);
-      }}
-      onPointerLeave={(event) => {
-        if (away || event.currentTarget.contains(document.activeElement)) return;
-        setReached(false);
-      }}
-      onFocus={() => setReached(true)}
-      onBlur={(event) => {
-        // Focus going elsewhere in the row, or the pointer still here, keeps it.
-        if (away || event.currentTarget.contains(event.relatedTarget)) return;
-        if (!event.currentTarget.matches(":hover")) setReached(false);
-      }}
+      {...toolbar.rowProps}
       className={`message-row group relative py-0.5 pl-4 pr-12 transition-colors duration-75 hover:bg-ink/[0.03] ${
         compact ? "" : "mt-4"
-      } ${moreOpen ? "bg-ink/[0.03]" : ""} ${
+      } ${toolbar.moreOpen ? "bg-ink/[0.03]" : ""} ${
         mentionsMe ? "bg-mention shadow-[inset_2px_0_var(--color-copper)] hover:bg-mention" : ""
       } ${highlighted ? "bg-copper/15 hover:bg-copper/15" : ""}`}
     >
@@ -553,29 +356,11 @@ const MessageRow = memo(function MessageRow({
             </div>
           )}
           {editing ? (
-            <ErrorBoundary
-              fallback={
-                <p role="alert" className="mt-1 text-sm text-ink-dim">
-                  The editor could not load. Reload the app to try again.{" "}
-                  <button
-                    className="font-medium text-ink underline"
-                    onClick={() => setEditing(false)}
-                  >
-                    Cancel
-                  </button>
-                </p>
-              }
-            >
-              <Suspense
-                fallback={
-                  <p role="status" className="mt-1 text-sm text-ink-faint">
-                    Opening the editor…
-                  </p>
-                }
-              >
-                <MessageEditor message={message} onClose={closeEditor} />
-              </Suspense>
-            </ErrorBoundary>
+            <EditorSlot
+              message={message}
+              onClose={closeEditor}
+              onCancel={() => setEditing(false)}
+            />
           ) : message.poll ? (
             <PollCard
               message={message}
@@ -615,26 +400,7 @@ const MessageRow = memo(function MessageRow({
           )}
           {translation && !editing && (
             // Outside the words, so Copy text copies only what is shown above.
-            <p
-              role={translation.kind === "done" ? undefined : "status"}
-              className={`mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[12px] ${
-                translation.kind === "failed" ? "text-alert" : "text-ink-faint"
-              }`}
-            >
-              <Icon name="translate" size={12} />
-              {translation.kind === "asking"
-                ? "Translating…"
-                : translation.kind === "failed"
-                  ? translation.problem
-                  : "Translated by the workspace's AI."}
-              <button
-                type="button"
-                className="font-medium text-ink-dim underline-offset-2 hover:text-ink hover:underline"
-                onClick={() => untranslate(message.id)}
-              >
-                Show original
-              </button>
-            </p>
+            <TranslationNote messageId={message.id} translation={translation} />
           )}
           {message.gif && <GifSlot gif={message.gif} messageId={message.id} />}
           {/* An edit changes only the words, so the files and a forwarded
@@ -666,40 +432,22 @@ const MessageRow = memo(function MessageRow({
           {!editing && (
             <>
               <MessageActions message={message} />
-              {deleteError && (
+              {deletion.error && (
                 <p role="alert" className="mt-2 text-xs text-alert">
-                  {deleteError}
+                  {deletion.error}
                 </p>
               )}
             </>
           )}
 
           {message.reactions.length > 0 && (
-            <div role="group" aria-label="Reactions" className="mt-1.5 flex flex-wrap gap-1">
-              {message.reactions.map((g) => {
-                const reacted = selfId ? g.userIds.includes(selfId) : false;
-                // "you" last, as people say it, and never your own name.
-                const others = g.userIds
-                  .filter((id) => id !== selfId)
-                  .map((id) => users[id]?.displayName ?? "someone");
-                const names = new Intl.ListFormat(undefined, { type: "conjunction" }).format(
-                  reacted ? [...others, "you"] : others,
-                );
-                const count = g.userIds.length;
-                return (
-                  <ReactionChip
-                    key={g.emoji}
-                    emoji={g.emoji}
-                    count={count}
-                    reacted={reacted}
-                    fresh={!firstReactions.has(g.emoji)}
-                    title={names}
-                    aria-label={`${g.emoji} ${count} ${count === 1 ? "reaction" : "reactions"}, from ${names}`}
-                    onClick={() => react(g.emoji)}
-                  />
-                );
-              })}
-            </div>
+            <MessageReactions
+              reactions={message.reactions}
+              first={firstReactions}
+              users={users}
+              selfId={selfId}
+              onReact={toggles.react}
+            />
           )}
 
           {!inThread && message.threadRootId && (
@@ -734,56 +482,14 @@ const MessageRow = memo(function MessageRow({
         </div>
       </div>
 
-      {!editing && (reached || away) && (
-        <div
-          className={`message-toolbar surface-float absolute -top-4 right-4 z-10 max-w-[calc(100%-32px)] items-center gap-px overflow-x-auto rounded-lg p-0.5 ${
-            moreOpen ? "flex" : "hidden group-hover:flex group-focus-within:flex"
-          }`}
-        >
-          {QUICK_REACTIONS.map((e) => (
-            <ToolbarButton
-              key={e}
-              label={e}
-              title={`React with ${e}`}
-              pressed={reactedWith(e)}
-              onClick={() => react(e)}
-            />
-          ))}
-          {TOOLBAR.map(messageAction)
-            .filter((a) => a.available(actions))
-            .map((a, i) => (
-              <Fragment key={a.id}>
-                <ToolbarButton
-                  label={<Icon name={actionIcon(a, actions)} size={18} strokeWidth={2} />}
-                  title={a.title ?? actionLabel(a, actions)}
-                  keys={a.key}
-                  active={a.id === "save" && isSaved}
-                  onClick={(event) => a.run(actions, event.shiftKey)}
-                />
-                {/* The reactions, then a line, then the rest. */}
-                {i === 0 && (
-                  <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-edge" />
-                )}
-              </Fragment>
-            ))}
-          <Menu
-            label="More actions"
-            triggerLabel="More actions"
-            triggerContent={<Icon name="dots" size={18} strokeWidth={2} />}
-            tooltip="More actions"
-            items={moreItems(actions)}
-            // Wide enough that "Mark unread from this message" stays whole on one
-            // line with its U keycap beside it (272 cut it to "…this me…").
-            width={300}
-            onOpenChange={(open) => {
-              setMoreOpen(open);
-              // Kept while the menu takes the pointer and focus away, and for
-              // focus to come back to when it closes.
-              if (open) setReached(true);
-            }}
-            triggerClassName="icon-live flex size-7 items-center justify-center rounded-md text-ink-dim transition-colors hover:bg-ink/[0.08] hover:text-ink"
-          />
-        </div>
+      {!editing && toolbar.drawn && (
+        <MessageToolbar
+          actions={actions}
+          reacted={reacted}
+          onReact={toggles.react}
+          moreOpen={toolbar.moreOpen}
+          onMore={toolbar.onMore}
+        />
       )}
       {/* A touchscreen has no hover to raise the toolbar, so each message
           offers the same actions, with their names, in a menu of its own. */}
@@ -796,77 +502,26 @@ const MessageRow = memo(function MessageRow({
             onOpenChange={setTouchMenu}
             sheet
             header={(close) => (
-              <div className="flex items-center justify-between">
-                {SHEET_REACTIONS.map((emoji) => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    aria-label={`React with ${emoji}`}
-                    aria-pressed={reactedWith(emoji)}
-                    onClick={() => {
-                      close();
-                      react(emoji);
-                    }}
-                    className="flex size-11 items-center justify-center rounded-full text-2xl transition-transform active:scale-90"
-                  >
-                    {emoji}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  aria-label="Add a reaction"
-                  onClick={() => {
-                    close();
-                    setPicking(true);
-                  }}
-                  className="flex size-11 items-center justify-center rounded-full bg-ink/[0.06] text-ink-dim"
-                >
-                  <Icon name="smile" size={20} />
-                </button>
-              </div>
+              <SheetReactions
+                close={close}
+                reacted={reacted}
+                onReact={toggles.react}
+                onMore={actions.pickReaction}
+              />
             )}
             triggerClassName="flex size-9 items-center justify-center rounded-lg text-ink-faint transition-colors hover:bg-ink/[0.06] hover:text-ink"
           />
         </div>
       )}
       {picking && (
-        <ErrorBoundary
-          fallback={
-            <Dialog title="Add a reaction" onClose={() => setPicking(false)}>
-              <p role="alert" className="text-sm text-ink-dim">
-                The emoji picker could not load. Reload the app to try again.
-              </p>
-            </Dialog>
-          }
-        >
-          <Suspense fallback={null}>
-            <ReactionPicker anchor={row} onPick={react} onClose={() => setPicking(false)} />
-          </Suspense>
-        </ErrorBoundary>
+        <AddReaction anchor={row} onPick={toggles.react} onClose={() => setPicking(false)} />
       )}
-      {reminding && (
-        <ErrorBoundary
-          fallback={
-            <Dialog title="Remind me" onClose={() => setReminding(false)}>
-              <p role="alert" className="text-sm text-ink-dim">
-                Reminders could not load. Reload the app to try again.
-              </p>
-            </Dialog>
-          }
-        >
-          <Suspense fallback={null}>
-            <TimePopover
-              label="Remind me"
-              presets={reminderPresets()}
-              submitLabel={(at) =>
-                at ? `Remind me ${formatReminderTime(at.getTime())}` : "Set reminder"
-              }
-              anchor={row}
-              onClose={() => setReminding(false)}
-              onPick={remind}
-            />
-          </Suspense>
-        </ErrorBoundary>
+      {reminding.open && (
+        <ReminderTimes
+          anchor={row}
+          onPick={reminding.set}
+          onClose={() => reminding.setOpen(false)}
+        />
       )}
       {reporting && (
         <LazyDialog loading="Loading Report message" onClose={() => setReporting(false)}>
@@ -876,83 +531,6 @@ const MessageRow = memo(function MessageRow({
     </div>
   );
 });
-
-/**
- * One reaction under a message. A new one pops in, its count rolls when it
- * changes, and the emoji gives under your press when you add yours.
- */
-function ReactionChip({
-  emoji,
-  count,
-  reacted,
-  fresh,
-  ...button
-}: {
-  emoji: string;
-  count: number;
-  reacted: boolean;
-  /** Came after the message was drawn. */
-  fresh: boolean;
-} & ComponentProps<"button">) {
-  const pressed = useChanges(reacted);
-  const custom = useCustomEmoji();
-  // A reaction of the form :name: shows that emoji's picture while it exists (J12).
-  const known = customEmojiFor(custom, emoji);
-  return (
-    <button
-      {...button}
-      type="button"
-      aria-pressed={reacted}
-      className={`flex h-6 items-center gap-1.5 rounded-lg border px-1.5 text-[15px] transition-[color,background-color,border-color,scale] active:scale-95 ${
-        reacted
-          ? "border-copper/60 bg-copper/15"
-          : "border-transparent bg-lifted hover:border-ink-faint/40"
-      } ${fresh ? "animate-badge-in" : ""}`}
-    >
-      <span key={pressed} className={reacted && pressed ? "inline-block animate-press" : undefined}>
-        {known ? <CustomEmojiImage emoji={known} /> : emoji}
-      </span>
-      <CountBadge
-        count={count}
-        className={`tabular text-[12px] font-medium ${reacted ? "text-copper" : "text-ink-dim"}`}
-      />
-    </button>
-  );
-}
-
-function ToolbarButton(props: {
-  label: ReactNode;
-  title?: string;
-  /** The key that does the same while the message has focus. */
-  keys?: string;
-  active?: boolean;
-  /** For a toggle, whether it is on, as the reaction it adds already being yours. */
-  pressed?: boolean;
-  disabled?: boolean;
-  onClick: (event: React.MouseEvent) => void;
-}) {
-  const button = (
-    <button
-      onClick={props.onClick}
-      disabled={props.disabled}
-      aria-label={props.title}
-      aria-pressed={props.pressed}
-      // One colour or the other: of two text colours on one element, the stylesheet's order picks.
-      className={`icon-live flex size-7 items-center justify-center rounded-md text-[15px] transition-colors hover:bg-ink/[0.08] disabled:opacity-40 ${
-        props.active ? "text-copper" : "text-ink-dim hover:text-ink"
-      }`}
-    >
-      {props.label}
-    </button>
-  );
-  return props.title ? (
-    <Tooltip label={props.title} keys={props.keys}>
-      {button}
-    </Tooltip>
-  ) : (
-    button
-  );
-}
 
 /**
  * The buttons an app attached to a message. A link button is an ordinary
@@ -1017,7 +595,6 @@ function MessageActions({ message }: { message: Message }) {
   );
 }
 
-/** Says a guest wrote it: somebody who joined with a name alone, for a day. */
 /** Someone from the other workspace of a shared channel (K32), by that workspace's name. */
 function WorkspaceTag({ workspace }: { workspace: string }) {
   return (
@@ -1030,6 +607,7 @@ function WorkspaceTag({ workspace }: { workspace: string }) {
   );
 }
 
+/** Says a guest wrote it: somebody who joined with a name alone, for a day. */
 function GuestTag() {
   return (
     <span

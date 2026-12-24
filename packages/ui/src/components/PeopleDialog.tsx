@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   changePersonRefusal,
   isAdministrator,
@@ -28,6 +28,8 @@ import { useConfirm } from "./Confirm.js";
 import { When } from "./When.js";
 import { formatTime, sameDay } from "../lib/format.js";
 import { formatReminderTime } from "../lib/schedule.js";
+import { useLoad } from "../lib/useLoad.js";
+import { useAlive } from "../lib/useAlive.js";
 
 /** What an account change did, in a sentence that names the person. */
 export function changeNotice(
@@ -75,9 +77,13 @@ export function PeopleDialog({ onClose }: { onClose: () => void }) {
   const liveUsers = useWorkspace((s) => s.users);
   const presence = useWorkspace((s) => s.presence);
   /** The admin list, for when each account was last signed in, which the socket does not carry. */
-  const [people, setPeople] = useState<Person[] | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [loadError, setLoadError] = useState(false);
+  const {
+    value: people,
+    error: loadError,
+    loading,
+    reload,
+    set: setPeople,
+  } = useLoad(() => client.admin.people(), [client]);
   /** When someone stopped being here while the list was open. */
   const [leftAt, setLeftAt] = useState<Record<ID, number>>({});
   const [query, setQuery] = useState("");
@@ -95,30 +101,11 @@ export function PeopleDialog({ onClose }: { onClose: () => void }) {
   const confirmField = useRef<HTMLInputElement>(null);
   const [issued, setIssued] = useState<{ person: Person; password: string } | null>(null);
   const [reveal, setReveal] = useState(false);
-  const alive = useRef(true);
+  const alive = useAlive();
   const actionPanel = useRef<HTMLDivElement>(null);
   const clipboard = useCopy();
   const isAdmin = isAdministrator(self?.role);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    const people = await client.admin.people();
-    if (!alive.current) return;
-    setLoading(false);
-    if (people instanceof ApiError) {
-      setLoadError(true);
-      return;
-    }
-    setPeople(people);
-    setLoadError(false);
-  }, [client]);
-  useEffect(() => {
-    alive.current = true;
-    void load();
-    return () => {
-      alive.current = false;
-    };
-  }, [load]);
   // Someone who goes while the list is open was last seen now, not when it opened.
   const presenceBefore = useRef(presence);
   useEffect(() => {
@@ -194,14 +181,12 @@ export function PeopleDialog({ onClose }: { onClose: () => void }) {
       setReveal(false);
     } else if (kind === "timeout") {
       const timeout = answer as Timeout;
-      setPeople((list) => list?.map((p) => (p.id === person.id ? { ...p, timeout } : p)) ?? list);
+      setPeople((list) => list?.map((p) => (p.id === person.id ? { ...p, timeout } : p)));
       setNotice(
         `${person.displayName} is timed out until ${timeoutEnd(timeout.until)}. They can still read.`,
       );
     } else if (kind === "twoStep") {
-      setPeople(
-        (list) => list?.map((p) => (p.id === person.id ? { ...p, twoStep: false } : p)) ?? list,
-      );
+      setPeople((list) => list?.map((p) => (p.id === person.id ? { ...p, twoStep: false } : p)));
       setNotice(
         `${person.displayName}'s two-step sign-in is off. They can set it up again in Account settings.`,
       );
@@ -222,9 +207,7 @@ export function PeopleDialog({ onClose }: { onClose: () => void }) {
     if (!alive.current) return;
     setBusy(null);
     if (failed instanceof ApiError) return setError(changeError(failed, person.displayName));
-    setPeople(
-      (list) => list?.map((p) => (p.id === person.id ? { ...p, timeout: undefined } : p)) ?? list,
-    );
+    setPeople((list) => list?.map((p) => (p.id === person.id ? { ...p, timeout: undefined } : p)));
     setNotice(`${person.displayName}'s time out has ended. They can post again.`);
   }
 
@@ -483,11 +466,11 @@ export function PeopleDialog({ onClose }: { onClose: () => void }) {
 
           <ListStatus
             // The rows come from the socket, so only a retry after a failure is worth saying.
-            loading={loading && loadError}
+            loading={loading && !!loadError}
             loadingLabel="Loading when people were last here…"
             error={loadError ? "Could not load when people were last here." : null}
             retryLabel="Try again"
-            onRetry={() => void load()}
+            onRetry={reload}
             empty={
               visible.length === 0 && needle
                 ? inactiveCount > 0

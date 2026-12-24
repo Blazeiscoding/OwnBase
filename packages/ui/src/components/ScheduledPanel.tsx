@@ -14,6 +14,7 @@ import { usePanelFocus } from "../lib/usePanelFocus.js";
 import { useOpenList } from "../lib/pagedList.js";
 import { scheduledEditDraftKey } from "@ownbase/client-core";
 import { readScheduledEditDraft as draftText } from "../lib/drafts.js";
+import { useAlive } from "../lib/useAlive.js";
 
 /** Messages queued to go out later, with the option to call them back. */
 export function ScheduledPanel(props: {
@@ -50,14 +51,8 @@ export function ScheduledPanel(props: {
   useEffect(() => {
     if (!edited.current && savedEdit !== undefined) setEditText(savedEdit);
   }, [savedEdit]);
-  const alive = useRef(true);
+  const alive = useAlive();
   const mutating = useRef(false);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
   // A read that starts again hides what the last change said went wrong.
   useEffect(() => {
     if (loading) setError(null);

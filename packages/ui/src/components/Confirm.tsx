@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import type { ReactNode } from "react";
-import { preloadable } from "../lib/preloadable.js";
+import { preloadable, useArrived } from "../lib/preloadable.js";
 
 type Question = (typeof import("./ConfirmDialog.js"))["ConfirmDialog"];
 /**
@@ -119,20 +119,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 
   // Asked before the question's drawing has arrived: drawn once it has. If it
   // cannot come, the answer is no, and the next question asks for it afresh.
-  const [, dialogArrived] = useState(0);
-  useEffect(() => {
-    if (!pending || confirmDialog.loaded()) return;
-    let alive = true;
-    loadConfirmDialog().then(
-      () => alive && dialogArrived((version) => version + 1),
-      () => alive && settle(pending, false),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [pending, settle]);
-
-  const ConfirmDialog = confirmDialog.loaded();
+  const ConfirmDialog = useArrived(confirmDialog, pending, () => pending && settle(pending, false));
   return (
     <ConfirmContext.Provider value={service}>
       {children}

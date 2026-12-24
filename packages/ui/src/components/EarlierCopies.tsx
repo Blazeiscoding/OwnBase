@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import {
   failureMessage,
   failureWithReason,
@@ -7,6 +7,8 @@ import {
 } from "../platform.js";
 import { formatBytes, formatDay, formatTime } from "../lib/format.js";
 import { inventorySummary } from "../lib/restoreInventory.js";
+import { useLoad } from "../lib/useLoad.js";
+import { useAlive } from "../lib/useAlive.js";
 import { buttonClass } from "./Button.js";
 
 type Hosting = NonNullable<Platform["hosting"]>;
@@ -36,24 +38,12 @@ export function EarlierCopies(props: {
   onClose: () => void;
 }) {
   const { backups, restoreOver } = props.hosting;
-  const [found, setFound] = useState<HostedBackup[] | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
   /** The copy whose restore is being asked about; "chosen" for one picked in the system's dialog. */
   const [asking, setAsking] = useState<HostedBackup | "chosen" | null>(null);
   const [busy, setBusy] = useState(false);
-  const alive = useRef(true);
+  const alive = useAlive();
 
-  useEffect(() => {
-    alive.current = true;
-    if (!backups) return;
-    backups(props.folder).then(
-      (list) => alive.current && setFound(list),
-      (error: unknown) => alive.current && setFailed(failureMessage(error, "Try again.")),
-    );
-    return () => {
-      alive.current = false;
-    };
-  }, [backups, props.folder]);
+  const { value: found, error } = useLoad(() => backups?.(props.folder), [backups, props.folder]);
 
   async function restore() {
     if (!restoreOver || !asking || busy) return;
@@ -123,11 +113,11 @@ export function EarlierCopies(props: {
             Restoring an earlier copy replaces what {props.name} holds now. OwnBase keeps the
             current data in a folder next to it.
           </p>
-          {failed ? (
+          {error ? (
             <p role="alert" className="text-alert">
-              Could not read its backups. {failed}
+              Could not read its backups. {failureMessage(error, "Try again.")}
             </p>
-          ) : found === null ? (
+          ) : !found ? (
             <p role="status">Checking its backups…</p>
           ) : found.length === 0 ? (
             <p>Its backup folder has no backups.</p>

@@ -1,7 +1,7 @@
-import { useEffect, useId, useMemo, useState } from "react";
-import { ApiError } from "@ownbase/client-core";
+import { useId, useMemo, useState } from "react";
 import type { ID, User } from "@ownbase/protocol";
 import { useClient, useWorkspace } from "../context.js";
+import { useLoad } from "../lib/useLoad.js";
 import { AddPeople } from "./AddPeople.js";
 import { Avatar } from "./Avatar.js";
 import { Dialog } from "./Dialog.js";
@@ -19,22 +19,13 @@ export function AskToJoin({ channelId, onClose }: { channelId: ID; onClose: () =
   const blocked = useWorkspace((s) => s.blocked);
   const inCall = useWorkspace((s) => s.huddles[channelId]);
   const ringing = useWorkspace((s) => s.rings[channelId]?.ringing);
-  const [memberIds, setMemberIds] = useState<ID[] | null>(null);
-  const [failed, setFailed] = useState(false);
   const [asked, setAsked] = useState<ID[]>([]);
   const askedId = useId();
 
-  useEffect(() => {
-    let live = true;
-    void client.channelMembers(channelId).then((ids) => {
-      if (!live) return;
-      if (ids instanceof ApiError) setFailed(true);
-      else setMemberIds(ids);
-    });
-    return () => {
-      live = false;
-    };
-  }, [client, channelId]);
+  const { value: memberIds, error } = useLoad(
+    () => client.channelMembers(channelId),
+    [client, channelId],
+  );
 
   const where = `#${name ?? "this channel"}`;
   const candidates = useMemo(
@@ -61,11 +52,11 @@ export function AskToJoin({ channelId, onClose }: { channelId: ID; onClose: () =
       <p className="mb-4 text-sm text-ink-dim">
         Each person you choose gets a ring asking them to join the call in {where}.
       </p>
-      {failed ? (
+      {error ? (
         <p role="alert" className="text-sm text-alert">
           Could not load who is in {where}. Check your connection, then try again.
         </p>
-      ) : memberIds === null ? (
+      ) : !memberIds ? (
         <p role="status" className="text-sm text-ink-faint">
           Loading who is in {where}…
         </p>

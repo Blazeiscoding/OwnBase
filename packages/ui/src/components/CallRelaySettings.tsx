@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { DesktopErrorCode } from "@ownbase/protocol/desktop";
 import {
   failureCode,
@@ -8,6 +8,7 @@ import {
   type Platform,
 } from "../platform.js";
 import { probeRelay } from "../lib/relayProbe.js";
+import { useLoad } from "../lib/useLoad.js";
 import { inputClass, TextField } from "./TextField.js";
 import { buttonClass } from "./Button.js";
 import { Icon } from "./Icon.js";
@@ -73,7 +74,7 @@ export function CallRelaySettings(props: { relay: RelayApi; disabled?: boolean }
   const fields = useRef<Partial<Record<Field, HTMLInputElement | HTMLTextAreaElement | null>>>({});
   const urlsId = useId();
 
-  const show = useCallback((setting: CallRelaySetting) => {
+  function show(setting: CallRelaySetting) {
     setSaved(setting);
     setKind(setting.kind);
     setKeyId(setting.kind === "cloudflare" ? setting.keyId : "");
@@ -82,19 +83,18 @@ export function CallRelaySettings(props: { relay: RelayApi; disabled?: boolean }
     setApiToken("");
     setCredential("");
     setProblems({});
-  }, []);
+  }
 
-  useEffect(() => {
-    let live = true;
-    props.relay
-      .get()
-      .then((setting) => live && show(setting))
-      // Still offer to set one; saving says whether it can be kept.
-      .catch((reason: unknown) => live && show({ kind: "none", error: errorText(reason) }));
-    return () => {
-      live = false;
-    };
-  }, [props.relay, show]);
+  const { relay } = props;
+  useLoad(
+    () =>
+      relay
+        .get()
+        // Still offer to set one; saving says whether it can be kept.
+        .catch((reason: unknown): CallRelaySetting => ({ kind: "none", error: errorText(reason) })),
+    [relay],
+    { onValue: show },
+  );
 
   const addresses = () => urls.split(/\s+/).filter(Boolean);
   const draft = (): CallRelayDraft =>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { HostingStatus, LastHosted, Platform } from "../platform.js";
+import type { HostingStatus, Platform } from "../platform.js";
+import { useLoad } from "./useLoad.js";
 
 /** One live status shared by the host dialog and the surrounding workspace. */
 export function useHostingStatus(hosting: Platform["hosting"]) {
@@ -55,21 +56,10 @@ export function useHostingStatus(hosting: Platform["hosting"]) {
  * Read again whenever hosting starts or stops, since either can change it.
  */
 export function useLastHosted(hosting: Platform["hosting"], status: HostingStatus | null) {
-  const [lastHosted, setLastHosted] = useState<LastHosted | null>(null);
   const phase = status?.phase ?? null;
   const hosted = status?.running ? `${status.workspaceName ?? ""}:${status.port ?? ""}` : "";
-  useEffect(() => {
-    if (!hosting) return;
-    let alive = true;
-    hosting
-      .lastHosted()
-      .then((value) => {
-        if (alive) setLastHosted(value);
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [hosting, phase, hosted]);
-  return lastHosted;
+  const { value } = useLoad(() => hosting?.lastHosted(), [hosting], {
+    again: `${phase} ${hosted}`,
+  });
+  return value ?? null;
 }

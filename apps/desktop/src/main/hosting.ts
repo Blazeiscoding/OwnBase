@@ -462,6 +462,7 @@ export function createHostingController(options: HostingOptions) {
         if (error instanceof RegistryFormatError) throw error;
         throw new Error(
           "OwnBase could not read its list of hosted workspaces, so it will not start one. Check that its settings file can be read, then try again.",
+          { cause: error },
         );
       }
       let entry: HostedWorkspace;
@@ -548,6 +549,7 @@ export function createHostingController(options: HostingOptions) {
               created || requested.port !== undefined
                 ? `Port ${preferred} is already in use on this computer. Choose another, or leave the port empty to use one that is free.`
                 : `Port ${preferred}, chosen for ${entry.name}, is already in use on this computer, so it did not start. Close the program using it, or change ${entry.name}'s port. Its port was not changed.`,
+              { cause: error },
             );
           if (portChosen || (error as NodeJS.ErrnoException)?.code !== "EADDRINUSE") throw error;
           server = await options.startServer({ ...serverOptions, port: 0 });

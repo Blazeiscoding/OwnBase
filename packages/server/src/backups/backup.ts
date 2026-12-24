@@ -297,6 +297,7 @@ export async function backupWorkspace(opts: {
         throw new AggregateError(
           [failure, cleanupError],
           `${failure instanceof Error ? failure.message : String(failure)} The unfinished backup could not be removed. Check access to its destination before retrying.`,
+          { cause: cleanupError },
         );
       // The published copy is verified. A leftover journal must not turn it
       // into an unsuccessful copy; the next capture reconciles the journal.

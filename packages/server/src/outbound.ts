@@ -484,6 +484,7 @@ export function guardedFetch(opts: OutboundOptions): typeof fetch {
         err instanceof OutboundError && err.code === "blocked_host"
           ? new Error("this server does not call private addresses")
           : err;
+      // oxlint-disable-next-line preserve-caught-error -- a blocked address is reworded above, and its own error left out on purpose
       throw new TypeError("fetch failed", { cause });
     }
     const answer = new Headers();

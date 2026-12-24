@@ -12,6 +12,7 @@ import {
 } from "@ownbase/protocol";
 import { useClient, useWorkspace } from "../context.js";
 import { conversationName } from "../lib/format.js";
+import { useAlive } from "../lib/useAlive.js";
 import { Avatar } from "./Avatar.js";
 import { Dialog, DialogScroll } from "./Dialog.js";
 import { inputCls } from "./TextField.js";
@@ -141,7 +142,7 @@ function AppForm(props: {
   const [busy, setBusy] = useState(false);
   /** Set by a refused submission, so the first field the app refused takes focus. */
   const showError = useRef(false);
-  const alive = useRef(true);
+  const alive = useAlive();
   const submitting = useRef(false);
 
   const choices = useMemo(
@@ -151,13 +152,6 @@ function AppForm(props: {
       ),
     [view, users, channels, selfId],
   );
-
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
 
   useEffect(() => {
     if (!showError.current) return;

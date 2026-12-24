@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ApiError } from "@ownbase/client-core";
 import { useClient, usePlatform, useWorkspace } from "../context.js";
 import { failureText } from "../lib/failure.js";
@@ -14,6 +14,7 @@ import {
   subscriptionBody,
   type PushBlock,
 } from "../lib/webPush.js";
+import { useLoad } from "../lib/useLoad.js";
 
 /**
  * Account settings, Notifications: "Notify me when OwnBase is closed", for
@@ -28,27 +29,18 @@ export function PushSettings() {
   const account = selfId ? previewAccount(client.baseUrl, selfId) : null;
   const preview = previewFor(previews, account);
   const [block, setBlock] = useState<PushBlock>(() => pushBlock(browserPushEnvironment()));
-  const [on, setOn] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!account || block === "insecure" || block === "home-screen" || block === "unsupported") {
-      setOn(false);
-      return;
-    }
-    let live = true;
-    void (async () => {
-      const chosen = await pushTurnedOn(platform, account);
-      const subscription = chosen
-        ? await browserSubscription(navigator.serviceWorker).catch(() => null)
-        : null;
-      if (live) setOn(chosen && subscription !== null && Notification.permission === "granted");
-    })();
-    return () => {
-      live = false;
-    };
-  }, [account, block, platform]);
+  const unavailable = block === "insecure" || block === "home-screen" || block === "unsupported";
+  const { value: on, set: setOn } = useLoad(async () => {
+    if (!account || unavailable) return false;
+    const chosen = await pushTurnedOn(platform, account);
+    const subscription = chosen
+      ? await browserSubscription(navigator.serviceWorker).catch(() => null)
+      : null;
+    return chosen && subscription !== null && Notification.permission === "granted";
+  }, [account, unavailable, platform]);
 
   async function turnOn() {
     if (!account) return;
@@ -108,7 +100,6 @@ export function PushSettings() {
   }
 
   const checked = on === true;
-  const unavailable = block === "insecure" || block === "home-screen" || block === "unsupported";
   return (
     <section
       aria-labelledby="account-closed-notifications-title"
@@ -124,7 +115,7 @@ export function PushSettings() {
           role="switch"
           className="sr-only"
           checked={checked}
-          disabled={on === null || busy || unavailable || !account}
+          disabled={on === undefined || busy || unavailable || !account}
           onChange={(event) => void toggle(event.target.checked)}
         />
         <span

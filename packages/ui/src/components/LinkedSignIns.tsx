@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
-import type { SignInConnection, SignInMethod } from "@ownbase/protocol";
+import { useEffect, useId, useState } from "react";
+import type { SignInMethod } from "@ownbase/protocol";
 import { ApiError } from "@ownbase/client-core";
 import { useClient, useWorkspace } from "../context.js";
 import { failureText } from "../lib/failure.js";
+import { useLoad } from "../lib/useLoad.js";
+import { useAlive } from "../lib/useAlive.js";
 import { buttonClass } from "./Button.js";
 import { inputCls } from "./TextField.js";
 import { Swap } from "./Motion.js";
@@ -20,8 +22,6 @@ export function LinkedSignIns() {
   const client = useClient();
   const self = useWorkspace((s) => s.self);
   const id = useId();
-  const [methods, setMethods] = useState<SignInMethod[]>([]);
-  const [links, setLinks] = useState<Record<string, SignInConnection>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Linking was opened in a browser; what it says is asked again on coming back. */
@@ -33,31 +33,23 @@ export function LinkedSignIns() {
     attempt: string;
   } | null>(null);
   const [code, setCode] = useState("");
-  const alive = useRef(true);
+  const alive = useAlive();
   const owned = !!self && self.role !== "guest";
 
-  const load = useCallback(async () => {
-    const linked = await client.account.linkedSignIns();
-    // One that fails is asked again next time Account settings opens; nothing here is urgent.
-    if (!alive.current || linked instanceof ApiError) return;
-    setMethods(linked.methods);
-    setLinks(linked.links);
-  }, [client]);
-  useEffect(() => {
-    alive.current = true;
-    if (owned) void load();
-    return () => {
-      alive.current = false;
-    };
-  }, [load, owned]);
+  // One that fails is asked again next time Account settings opens; nothing here is urgent.
+  const {
+    value: found,
+    reload,
+    set: setFound,
+  } = useLoad(() => (owned ? client.account.linkedSignIns() : null), [client, owned]);
   useEffect(() => {
     if (!away) return;
-    const again = () => void load();
-    window.addEventListener("focus", again);
-    return () => window.removeEventListener("focus", again);
-  }, [away, load]);
+    window.addEventListener("focus", reload);
+    return () => window.removeEventListener("focus", reload);
+  }, [away, reload]);
 
-  if (!owned || methods.length === 0) return null;
+  if (!found || found.methods.length === 0) return null;
+  const { methods, links } = found;
 
   async function link(method: SignInMethod, proof?: { attempt: string; code: string }) {
     setBusy(true);
@@ -99,7 +91,7 @@ export function LinkedSignIns() {
     if (!alive.current) return;
     setBusy(false);
     if (now instanceof ApiError) setError(failureText("Could not unlink it.", now, "Try again."));
-    else setLinks((current) => ({ ...current, [method.id]: now }));
+    else setFound((all) => all && { ...all, links: { ...all.links, [method.id]: now } });
   }
 
   return (
