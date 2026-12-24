@@ -162,6 +162,18 @@ const mic = (name: string | RegExp = "Record a voice message") =>
   screen.getByRole("button", { name });
 
 describe("recording a voice message", () => {
+  // First in the file: the button is still being fetched as this box is drawn, as on a cold start.
+  it("carries on when the message box is drawn again", async () => {
+    await composer();
+    fireEvent.click(mic());
+    const region = await screen.findByRole("region", { name: "Voice message" });
+    await within(region).findByText(/^Recording\./);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "one more thing" } });
+    await wait(1000);
+    expect(screen.getByRole("region", { name: "Voice message" })).toBe(region);
+    expect(tracks[0]!.stopped).toBe(false);
+  });
+
   it("records from the chosen microphone on a click, stops on the next, and sends what it heard", async () => {
     const { send } = await composer();
     fireEvent.click(mic());

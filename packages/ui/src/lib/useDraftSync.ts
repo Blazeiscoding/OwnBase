@@ -20,6 +20,8 @@ export function useDraftSync(draftKey: string, scope: unknown) {
   /** What was typed, and the saved draft it was typed over, as of the last render. */
   const typed = useRef({ text, savedDraft });
   typed.current = { text, savedDraft };
+  /** The save that typing put off, until it is done or no longer wanted. */
+  const save = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   // Switching conversations swaps in that conversation's draft.
   useEffect(() => {
@@ -42,8 +44,8 @@ export function useDraftSync(draftKey: string, scope: unknown) {
   // composer can't blank out a draft that hasn't loaded yet.
   useEffect(() => {
     if (!edited.current || text === savedDraft) return;
-    const timer = setTimeout(() => client.setDraft(draftKey, text), 250);
-    return () => clearTimeout(timer);
+    save.current = setTimeout(() => client.setDraft(draftKey, text), 250);
+    return () => clearTimeout(save.current);
   }, [client, draftKey, text, savedDraft]);
 
   // That debounce is cancelled by every keystroke, including the last one
@@ -93,6 +95,8 @@ export function useDraftSync(draftKey: string, scope: unknown) {
     },
     /** Empties the box and the draft under `key`, as after a send is taken. */
     clear(key: string) {
+      // Due before the box is next drawn, it would bring the words back.
+      clearTimeout(save.current);
       setText("");
       edited.current = false;
       client.setDraft(key, "");

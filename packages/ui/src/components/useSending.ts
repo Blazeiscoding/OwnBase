@@ -29,8 +29,11 @@ export function useSending({ channelId, threadRootId, draftKey, scope, replyTarg
   /** Slowmode's, once fetched: whether the next message waits, saying how long if so. */
   const slowHold = useRef<() => boolean>(null);
 
-  // A new conversation starts with nothing said.
-  useEffect(() => refuse(null), [client, draftKey, scope]);
+  // A new conversation starts with nothing said and nothing chosen.
+  useEffect(() => {
+    refuse(null);
+    setAlsoToChannel(false);
+  }, [client, draftKey, scope]);
 
   /**
    * Slowmode's wait, then off as a reply when there is one, or a refusal said

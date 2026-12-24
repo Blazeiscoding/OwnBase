@@ -13,7 +13,6 @@ import { SidebarConnection } from "./SidebarConnection.js";
 import { SidebarFoot } from "./SidebarFoot.js";
 import { SidebarPlaces } from "./SidebarPlaces.js";
 import { Tooltip } from "./Tooltip.js";
-import { useSidebarConversations } from "./useSidebarConversations.js";
 import { WorkspaceMenu } from "./WorkspaceMenu.js";
 import { WorkspaceRail } from "./WorkspaceRail.js";
 
@@ -31,9 +30,6 @@ export function Sidebar(props: {
   const actions = useActionContext();
   const workspaceName = useWorkspace((s) => s.workspaceName);
   const guest = useWorkspace((s) => s.self?.role === "guest");
-  // Read here and not in the list, so a message or a read draws the foot again
-  // too: it looks at the clock only as it draws, and so drops a pause that ended.
-  const conversations = useSidebarConversations();
   const mentionCounts = useWorkspace((s) => s.mentionCounts);
   const totalMentions = Object.values(mentionCounts).reduce((sum, n) => sum + n, 0);
   const unreadOnly = useUnreadOnly();
@@ -101,7 +97,7 @@ export function Sidebar(props: {
             </Tooltip>
           </div>
 
-          <ConversationList conversations={conversations} actions={actions}>
+          <ConversationList actions={actions}>
             {props.gettingStarted}
             <SidebarPlaces actions={actions} mentions={totalMentions} />
           </ConversationList>

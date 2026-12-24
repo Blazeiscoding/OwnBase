@@ -125,6 +125,24 @@ describe("the workspace menu", () => {
   });
 });
 
+describe("paused notifications", () => {
+  it("stop saying so once the pause is over, with nothing else happening", () => {
+    vi.useFakeTimers();
+    try {
+      const { client } = sidebar({ admin: false });
+      const self = { ...client.state.self!, dndUntil: Date.now() + 5 * 60_000 };
+      act(() => client.store.setState({ self, users: { U_SAM: self } }));
+      expect(screen.getByText(/^Paused until/)).toBeVisible();
+      act(() => void vi.advanceTimersByTime(4 * 60_000));
+      expect(screen.getByText(/^Paused until/)).toBeVisible();
+      act(() => void vi.advanceTimersByTime(2 * 60_000));
+      expect(screen.queryByText(/^Paused until/)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("the account menu", () => {
   it("keeps what concerns only you apart from the workspace's", async () => {
     const { user } = sidebar({ admin: true });
@@ -369,7 +387,7 @@ describe("a direct message's row", () => {
 });
 
 describe("Activity's count of unread conversations", () => {
-  it("counts what waits as the window's title does: muted, archived and closed conversations aside", () => {
+  it("counts what waits as the window's title does: muted, archived and closed conversations aside", async () => {
     const { client } = sidebar({ admin: false });
     const room = (id: string, extra: Partial<Channel> = {}): Channel => ({
       id,
@@ -395,6 +413,6 @@ describe("Activity's count of unread conversations", () => {
         prefs: { C_QUIET: { muted: true }, C_SHUT: { hiddenSeq: 2 } } as never,
       }),
     );
-    expect(drawnText(screen.getByRole("img", { name: "Unread conversations" }))).toBe("1");
+    expect(drawnText(await screen.findByRole("img", { name: "Unread conversations" }))).toBe("1");
   });
 });

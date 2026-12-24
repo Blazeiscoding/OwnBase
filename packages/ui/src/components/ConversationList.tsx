@@ -18,16 +18,16 @@ import { SectionHeader } from "./SectionHeader.js";
 import { SectionNaming, useSectionMenu, type NamingSection } from "./SidebarSections.js";
 import { useConversationDrag } from "./useConversationDrag.js";
 import { useRowMenu } from "./useRowMenu.js";
-import type { SidebarConversations } from "./useSidebarConversations.js";
+import { useSidebarConversations } from "./useSidebarConversations.js";
 
 /** The part of the sidebar that scrolls: every conversation, in its section. */
 export function ConversationList(props: {
-  conversations: SidebarConversations;
   actions: ActionContext;
   /** Scrolls with the conversations, above them. */
   children: ReactNode;
 }) {
-  const { actions, conversations } = props;
+  const { actions } = props;
+  const conversations = useSidebarConversations();
   const { starred, sectioned, rooms, dms } = conversations;
   const nav = useNavigation();
   const activeChannelId = useNavigationState((s) => s.channelId);
