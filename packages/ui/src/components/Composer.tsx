@@ -4,7 +4,6 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -14,7 +13,6 @@ import {
   mayPostGif,
   mayPostPoll,
   MESSAGE_TEXT_MAX,
-  offeredCommands,
   parseCommand,
   type GifChoice,
   type ID,
@@ -44,20 +42,19 @@ import { insideCodeBlock, isImeKey, linkOverSelection, pasteRich } from "../lib/
 import { lastEditable, requestEdit } from "../lib/editRequest.js";
 import { shortcutLabel } from "../lib/shortcuts.js";
 import { useMentionField } from "../lib/useMentionField.js";
-import { useListbox } from "../lib/useListbox.js";
 import { SuggestionList, useSuggestions } from "./Suggestions.js";
 import { markdownLinks } from "../lib/markdownLinks.js";
-import { useToast } from "./Toast.js";
 import { preloadable } from "../lib/preloadable.js";
-import type { CommandOutcome } from "../lib/appCommands.js";
 import { useDraftSync } from "../lib/useDraftSync.js";
 import { useFileDrop } from "../lib/useFileDrop.js";
 import { useScheduledSend } from "../lib/useScheduledSend.js";
 import { ConnectionNotice } from "./ConnectionNotice.js";
 import { DropArea } from "./DropArea.js";
 import { FormattingToolbar, useFormatting } from "./FormattingToolbar.js";
+import { commandRefusal, InAppCommandCheck, useInAppCommands } from "./InAppCommands.js";
 import { ReplyBar, useReply } from "./ReplyBar.js";
 import { SendLaterButton, SendLaterNotices, SendLaterPicker } from "./SendLater.js";
+import { SlashCommandList, useSlashCommands } from "./SlashCommands.js";
 import { pastedFiles, StagedFiles, useStagedFiles } from "./StagedFiles.js";
 
 // Making a poll (E6) is now and then, so its window loads on first use.
@@ -79,13 +76,6 @@ const voiceButton = preloadable(() => import("./VoiceMessage.js"));
 const LazyVoiceButton = lazy(() =>
   voiceButton.load().then((module) => ({ default: module.VoiceButton })),
 );
-// And running a command the app answers itself, with the check one asks for
-// before it acts; fetched as the workspace opens.
-const appCommands = preloadable(() =>
-  Promise.all([import("../lib/appCommands.js"), import("./CommandCheck.js")]).then(
-    ([commands, check]) => ({ runAppCommand: commands.runAppCommand, ...check }),
-  ),
-);
 
 interface Props {
   channelId: ID;
@@ -106,7 +96,6 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   const { enterSends } = useComposerPreferences();
   const users = useWorkspace((s) => s.users);
   const channels = useWorkspace((s) => s.channels);
-  const commands = useWorkspace((s) => s.commands);
   const selfId = useWorkspace((s) => s.self?.id);
   const workspaceId = useWorkspace((s) => s.workspaceId);
   const channelType = useWorkspace((s) => s.channels[channelId]?.type);
@@ -154,22 +143,13 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
       setAlsoToChannel(false);
     },
   });
-  const { schedules, blocksSend: recoveryBlocksSend } = later;
+  const recoveryBlocksSend = later.blocksSend;
   const scheduleButton = useRef<HTMLButtonElement>(null);
   const limited = useWorkspace((s) => !!s.timeout || !!s.channels[channelId]?.slowmodeSeconds);
   /** Slowmode's, once fetched: whether the next message waits, saying how long if so. */
   const slowHold = useRef<() => boolean>(null);
   /** A time out stands in for the composer here; said by Limits once fetched. */
   const [timedOut, setTimedOut] = useState(false);
-  /** A command that says what it will do before it does it (/remind), for the words it was asked with. */
-  const [commandCheck, setCommandCheck] = useState<
-    | (Extract<CommandOutcome, { ok: "ask" }> & {
-        name: InAppCommandName;
-        key: string;
-        text: string;
-      })
-    | null
-  >(null);
   /**
    * A send whose words this box keeps until the device has them (GL-02):
    * its draft key, so a send from another conversation is never cleared here.
@@ -187,9 +167,18 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   /** The conversation this box writes to now, for a send that settles later. */
   const currentDraftKey = useRef(draftKey);
   currentDraftKey.current = draftKey;
-  const toast = useToast();
-  /** A command the app runs, still running: Enter again waits for it. */
-  const runningCommand = useRef(false);
+  const inApp = useInAppCommands({
+    channelId,
+    draftKey,
+    text,
+    schedules: later.schedules,
+    refuse: setSendRefusal,
+    onDone: () => {
+      suggestions.close();
+      clearSent(draftKey);
+    },
+    onLeft,
+  });
 
   // Declared further down; read when the conversation changes, not a reason to reset.
   const closeSuggestions = useEffectEvent(() => suggestions.close());
@@ -270,7 +259,6 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     cancelReply(client, draftKey);
   }
   const VoiceButton = voiceButton.loaded()?.VoiceButton ?? LazyVoiceButton;
-  const CommandCheck = appCommands.loaded()?.CommandCheck;
 
   function insertEmoji(emoji: string) {
     const next = field.replaceSelection(emoji);
@@ -305,31 +293,14 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     if (!now || now === document.body || now === before) box.current?.focus();
   }, [blocked]);
 
-  /**
-   * Commands are offered only while the first word is still being typed —
-   * once there is an argument the list would just be in the way.
-   */
-  const commandCandidates = useMemo(() => {
-    const m = /^\/([a-zA-Z0-9_-]*)$/.exec(text);
-    if (!m || guest) return [];
-    const q = m[1]!.toLowerCase();
-    return offeredCommands(commands, room).filter((c) => c.command.startsWith(q));
-  }, [text, commands, guest, room]);
-  const commandList = useListbox(commandCandidates.length);
-  function insertCommand(command: string) {
-    const next = `/${command} `;
-    rewrite(next, next.length);
-  }
-
-  const chooseCommand = commandList.choose;
-  useEffect(() => chooseCommand(0), [commandCandidates.length, chooseCommand]);
+  const slash = useSlashCommands({ text, room, guest, apply: rewrite });
 
   function send() {
     // Only this conversation's send waiting to be kept holds this one back.
     if (archived || later.locked() || recoveryBlocksSend || held) return;
     const trimmed = text.trim();
     if ((!trimmed && attached.length === 0) || text.length > MESSAGE_TEXT_MAX) return;
-    if (runningCommand.current) return;
+    if (inApp.running()) return;
     if (room && !mayNotify && broadcastsIn(trimmed).size > 0) return setSendRefusal(NOTIFY_REFUSAL);
     // "[words](address)", as Discord and Markdown write a link, goes as Mrkdwn's own.
     // Slowmode keeps it in the box, never sent by itself once the wait is over.
@@ -370,50 +341,12 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
 
   /** A command the app runs itself (U4); /poll opens the poll window, its words the question. */
   function runInApp(name: InAppCommandName, args: string) {
-    if (name === "poll" ? !mayPostPoll(role) : guest) {
-      setSendRefusal(
-        name === "poll"
-          ? "Guests cannot make polls. Create an account to make one."
-          : `Guests cannot use /${name}. Create an account to use it.`,
-      );
-      return;
-    }
-    if (name === "poll" && shared) {
-      setSendRefusal("Polls aren't available in channels shared with another workspace yet.");
-      return;
-    }
-    setSendRefusal(null);
+    const refusal = commandRefusal(name, role, shared);
+    setSendRefusal(refusal);
+    if (refusal) return;
     if (name === "poll") return setPollQuestion(args);
     if (name === "gif") return setGifWords(args);
-    runningCommand.current = true;
-    const key = draftKey;
-    void finishCommand(
-      name,
-      key,
-      appCommands
-        .load()
-        .then(({ runAppCommand }) => runAppCommand(name, args, { client, channelId, schedules })),
-    );
-  }
-
-  function finishCommand(name: InAppCommandName, key: string, running: Promise<CommandOutcome>) {
-    setCommandCheck(null);
-    return running
-      .catch((): CommandOutcome => ({
-        ok: false,
-        said: `/${name} could not start. Check your connection and try again.`,
-      }))
-      .then((outcome) => {
-        if (outcome.ok === "ask") return setCommandCheck({ ...outcome, name, key, text });
-        if (!outcome.ok) return setSendRefusal(outcome.said);
-        toast({ message: outcome.said, kind: "success" });
-        if (key === currentDraftKey.current) {
-          suggestions.close();
-          clearSent(key);
-        } else client.setDraft(key, "");
-        if (name === "leave") onLeft?.();
-      })
-      .finally(() => (runningCommand.current = false));
+    inApp.run(name, args);
   }
 
   /** Empties the box after a send is taken, and the draft it came from. */
@@ -437,15 +370,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
       send();
       return;
     }
-    if (commandCandidates.length > 0) {
-      if (commandList.move(e)) return;
-      if (e.key === "Tab") {
-        e.preventDefault();
-        insertCommand(commandCandidates[commandList.active]!.command);
-        return;
-      }
-      // Enter follows the send preference, rather than choosing a command.
-    }
+    if (slash.keyDown(e)) return;
     if (suggestions.keyDown(e)) return;
     if (
       e.key === "ArrowUp" &&
@@ -500,32 +425,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
           manager can reopen it in channel details.
         </p>
       )}
-      {!later.busy && commandCandidates.length > 0 && (
-        <ul
-          {...commandList.listProps}
-          aria-label="Commands"
-          // Every command, scrolling past eight or so, so "/" shows what there is.
-          className="surface-float absolute bottom-full left-5 right-5 z-10 mb-2 max-h-80 origin-bottom-left animate-menu-in overflow-y-auto rounded-xl p-1"
-        >
-          {commandCandidates.map((c, i) => (
-            // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- an option of a combobox: the field keeps focus and takes the keys (aria-activedescendant)
-            <li
-              key={c.command}
-              {...commandList.optionProps(i)}
-              onClick={() => insertCommand(c.command)}
-              className={`flex w-full cursor-pointer items-baseline gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm ${
-                i === commandList.active ? "bg-ink/[0.07]" : ""
-              }`}
-            >
-              <span className="font-mono font-medium text-ink">/{c.command}</span>
-              {c.usageHint && (
-                <span className="font-mono text-xs text-ink-faint">{c.usageHint}</span>
-              )}
-              <span className="min-w-0 flex-1 truncate text-xs text-ink-dim">{c.description}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      {!later.busy && <SlashCommandList slash={slash} />}
       {!later.busy && <SuggestionList suggestions={suggestions} />}
       {later.error && (
         <p role="alert" className="mb-2 text-sm text-ink-dim">
@@ -537,23 +437,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
           {sendRefusal}
         </p>
       )}
-      {/* Gone once the words it was asked with change. */}
-      {/* Asked for only once the app's commands have arrived, so it has too. */}
-      {CommandCheck && commandCheck?.key === draftKey && commandCheck.text === text && (
-        <CommandCheck
-          name={commandCheck.name}
-          said={commandCheck.said}
-          onGo={() => {
-            if (runningCommand.current) return;
-            runningCommand.current = true;
-            void finishCommand(commandCheck.name, commandCheck.key, commandCheck.go());
-          }}
-          onKeepEditing={() => {
-            setCommandCheck(null);
-            box.current?.focus();
-          }}
-        />
-      )}
+      <InAppCommandCheck commands={inApp} onKeepEditing={() => box.current?.focus()} />
       <SendLaterNotices later={later} />
       {gifWords !== null && (
         <ErrorBoundary fallback={<span hidden />}>
@@ -609,7 +493,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
             rows={1}
             placeholder={dragging ? "Drop files to attach" : placeholder}
             aria-label={placeholder}
-            {...(suggestions.open ? suggestions.list : commandList).ownerProps}
+            {...(suggestions.open ? suggestions.list : slash.list).ownerProps}
             onPaste={(e) => {
               const data = e.clipboardData;
               const files = pastedFiles(data);
