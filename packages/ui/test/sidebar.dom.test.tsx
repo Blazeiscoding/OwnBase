@@ -133,9 +133,9 @@ describe("paused notifications", () => {
       const self = { ...client.state.self!, dndUntil: Date.now() + 5 * 60_000 };
       act(() => client.store.setState({ self, users: { U_SAM: self } }));
       expect(screen.getByText(/^Paused until/)).toBeVisible();
-      act(() => vi.advanceTimersByTime(4 * 60_000));
+      act(() => void vi.advanceTimersByTime(4 * 60_000));
       expect(screen.getByText(/^Paused until/)).toBeVisible();
-      act(() => vi.advanceTimersByTime(2 * 60_000));
+      act(() => void vi.advanceTimersByTime(2 * 60_000));
       expect(screen.queryByText(/^Paused until/)).toBeNull();
     } finally {
       vi.useRealTimers();
