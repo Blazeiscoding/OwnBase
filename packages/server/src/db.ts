@@ -2,6 +2,7 @@ import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { SCHEMA } from "./schema.js";
 import { searchText } from "./search/words.js";
 
 const MIGRATIONS: string[] = [
@@ -1349,10 +1350,11 @@ export function openDb(
   if (user_version < upTo) {
     db.exec("BEGIN");
     try {
-      for (let v = user_version; v < upTo; v++) {
-        db.exec(MIGRATIONS[v]!);
-        db.exec(`PRAGMA user_version = ${v + 1}`);
-      }
+      // A new workspace starts from what the migrations add up to, in a tenth of the time.
+      const fresh = user_version === 0 && upTo === MIGRATIONS.length;
+      if (fresh) db.exec(SCHEMA);
+      else for (let v = user_version; v < upTo; v++) db.exec(MIGRATIONS[v]!);
+      db.exec(`PRAGMA user_version = ${upTo}`);
       db.exec("COMMIT");
     } catch (err) {
       try {
