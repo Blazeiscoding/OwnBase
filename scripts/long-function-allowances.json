@@ -157,7 +157,7 @@
     "AboutTab": 230
   },
   "packages/ui/src/components/Composer.tsx": {
-    "Composer": 820
+    "Composer": 480
   },
   "packages/ui/src/components/ConfirmItsYou.tsx": {
     "ConfirmItsYouDialog": 210
