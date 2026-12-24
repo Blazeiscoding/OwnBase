@@ -8,7 +8,7 @@ import type { Channel, User } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import { WorkspaceScreen } from "../src/screens/WorkspaceScreen.js";
 import { Banner } from "../src/components/Banner.js";
-import type { HostingLine } from "../src/components/Sidebar.js";
+import type { HostingLine } from "../src/components/HostingStatus.js";
 import { writeRoute } from "../src/lib/route.js";
 import type { Platform } from "../src/platform.js";
 import { AppNotices } from "./workspaceParts.js";

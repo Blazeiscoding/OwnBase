@@ -9,7 +9,7 @@ import { ConfirmProvider } from "../src/components/Confirm.js";
 import { InviteDialog } from "../src/components/InviteDialog.js";
 import { JoinScreen } from "../src/screens/JoinScreen.js";
 import { WorkspaceScreen } from "../src/screens/WorkspaceScreen.js";
-import type { HostingEntry } from "../src/components/Sidebar.js";
+import type { HostingEntry } from "../src/components/HostingStatus.js";
 import { writeRoute } from "../src/lib/route.js";
 import type { HostingStatus, Platform } from "../src/platform.js";
 import { hostingStub } from "./hostingStub.js";

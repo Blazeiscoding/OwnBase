@@ -4,7 +4,7 @@ import type { UnreadSummary } from "@ownbase/protocol";
 import { usePlatform, useWorkspace } from "../context.js";
 import { NO_BADGE, titleFor, unreadBadge, type UnreadBadge } from "../lib/unreadBadge.js";
 import { useUnreadOnIcon } from "../lib/unreadOnIcon.js";
-import type { OtherWorkspace } from "./Sidebar.js";
+import type { OtherWorkspace } from "./WorkspaceRail.js";
 
 type BadgingNavigator = Navigator & {
   setAppBadge?: (count?: number) => Promise<void>;
