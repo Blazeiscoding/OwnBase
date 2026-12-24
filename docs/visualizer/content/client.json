@@ -2264,7 +2264,7 @@
       "plain": "The box where you type a message, add files, mention people, format text, answer a message in place and schedule it to send later.",
       "summary": "Owns visible message text, attachments, mentions, formatting and scheduling intent.",
       "details": [
-        "Channel and thread composers use different draft keys; useDraftSync keeps the words and their saved draft. The files attached, their note, a refused send's reason and the preview are one reducer state that a new conversation replaces in one step, keeping the files left behind for coming back.",
+        "Channel and thread composers use different draft keys; useDraftSync keeps the words and their saved draft. It joins parts that each own one thing and start afresh with a new conversation: useStagedFiles, useReply, useSending and useKeptSend, useInAppCommands, useSlashCommands and useBoxFocus. What stays here is the order they come in: which of them a key goes to first, and what a send checks before it goes.",
         "Files dropped anywhere on the conversation or thread come through useFileDrop; Send later and the recovery of a request whose answer was lost come through useScheduledSend; formatting keys through FormattingToolbar's useFormatting, shared with the message editor.",
         "Send validates content and limits, then queues through WorkspaceClient. The words remain owned until localWork acknowledges the send or recovery record, and refusal keeps an actionable notice rather than silently dropping the message.",
         "The composer supports Unicode-aware mention suggestions, slash-command hints, emoji, formatting preview, drag/paste attachments, progress and reply broadcast choice. IME and code-block Enter rules prevent premature actions; pending caret moves are tied to the text they were computed for.",
@@ -2288,9 +2288,94 @@
       ]
     },
     {
+      "path": "packages/ui/src/components/StagedFiles.tsx",
+      "plain": "Holds the files you attach to a message until you send it, and shows them above your words.",
+      "summary": "useStagedFiles owns a composer's attached files and what it says about them; StagedFiles draws them.",
+      "details": [
+        "Up to ten files, none over the workspace's limit and none from a guest; each refusal is a note under the box.",
+        "Switching conversations keeps the files in memory, per workspace and conversation, and puts them back on return. A File cannot be saved with the draft, so a reload drops them.",
+        "A picture shows a preview, whose object URL is released when it goes, and can be described for screen readers."
+      ],
+      "concepts": ["attachments", "message composing"]
+    },
+    {
+      "path": "packages/ui/src/components/useSending.ts",
+      "plain": "Sends what you write, and keeps your words in the box until this device has saved the message.",
+      "summary": "useSending is what every send from a composer shares; useKeptSend holds sent words until the device keeps the send.",
+      "details": [
+        "Words, a voice message and a GIF all go through dispatch: slowmode's wait, the reply it is, whether the channel sees it too, and the reason when it is refused.",
+        "GL-02: useKeptSend refuses typing until localWork acknowledges the send. If the conversation changed meanwhile, only that conversation's saved draft is cleared, and only when it still holds the words sent."
+      ],
+      "concepts": ["draft ownership", "slowmode", "GL-02"]
+    },
+    {
+      "path": "packages/ui/src/components/useBoxFocus.ts",
+      "plain": "Puts the typing cursor in the message box when you open a conversation or choose Reply.",
+      "summary": "Owns when a composer's box takes focus.",
+      "details": [
+        "The box is disabled until its saved scheduling state has loaded, so a refused request waits and is granted then, unless somebody has moved focus on meanwhile."
+      ],
+      "concepts": ["focus management"]
+    },
+    {
+      "path": "packages/ui/src/components/ReplyBar.tsx",
+      "plain": "Shows whom your next message answers, whether they are notified, and a way to cancel.",
+      "summary": "useReply gives the message a composer answers in place; ReplyBar draws it.",
+      "details": [
+        "When the message is deleted while someone answers it, the reply is dropped, the words stay, and a notice says so."
+      ],
+      "concepts": ["replies"]
+    },
+    {
+      "path": "packages/ui/src/components/InAppCommands.tsx",
+      "plain": "Runs the slash commands the app answers itself, such as /away and /remind.",
+      "summary": "useInAppCommands runs one command at a time for a composer; commandRefusal says who may not use one.",
+      "details": [
+        "The words stay in the box when a command is not done. /remind says what it will do first, and that check goes once the words or the conversation change.",
+        "/poll and /gif open windows of their own, which the composer shows."
+      ],
+      "concepts": ["slash commands", "code splitting"]
+    },
+    {
+      "path": "packages/ui/src/components/SlashCommands.tsx",
+      "plain": "Lists the commands you can use when a message starts with a slash.",
+      "summary": "useSlashCommands and SlashCommandList, the composer's list of commands.",
+      "details": [
+        "Offered only while the first word is being typed, and never to a guest. Arrows move the choice and Tab takes it; Enter follows the send preference."
+      ],
+      "concepts": ["slash commands", "ARIA listbox"]
+    },
+    {
+      "path": "packages/ui/src/components/SendLater.tsx",
+      "plain": "The clock button for sending a message later, its choice of times, and what became of it.",
+      "summary": "Draws useScheduledSend's state in the composer: button, picker and notices.",
+      "details": [
+        "The picker and the notices for a request whose answer was lost load only when needed."
+      ],
+      "concepts": ["scheduled messages", "lazy loading"]
+    },
+    {
+      "path": "packages/ui/src/components/DropArea.tsx",
+      "plain": "Shows where files will land while you drag them over a conversation.",
+      "summary": "The overlay over a conversation or thread while files are dragged, placed by useFileDrop.",
+      "details": [
+        "Says instead that files cannot go there when the channel is archived or the person is a guest."
+      ],
+      "concepts": ["attachments", "drag and drop"]
+    },
+    {
+      "path": "packages/ui/src/components/ConnectionNotice.tsx",
+      "plain": "Says above the message box that the workspace cannot be reached, and that messages will go once it is back.",
+      "summary": "The composer's notice of a lost connection, shown after a short wait and said to be over for a moment.",
+      "details": [
+        "The live region stays mounted and only its words change, since one made together with its words is often not read out."
+      ],
+      "concepts": ["connection status", "ARIA live region"]
+    },
+    {
       "path": "packages/ui/src/components/ScheduleRecovery.tsx",
       "plain": "What the message box shows when it could not tell whether a message was scheduled: check again, or keep the draft.",
-      "summary": "UnsureScheduled and ScheduleReadFailed (E3), loaded by the Composer only when a scheduled send's answer was lost.",
+      "summary": "ScheduleRecovery (E3), loaded by SendLater only when a scheduled send's answer was lost.",
       "details": [
         "Check again sends the same request with the same nonce, so it cannot schedule the message twice. Keeping the draft warns that a message already scheduled still goes out."
       ],
