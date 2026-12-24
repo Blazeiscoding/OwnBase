@@ -13,6 +13,7 @@ import { isLoopbackUrl, shareableServer, type ShareableServer } from "../lib/dee
 import { useKeyed } from "../lib/useKeyed.js";
 import { normalizeServerUrlSafe } from "../lib/deeplinkHelpers.js";
 import { useHostingStatus } from "../lib/hosting.js";
+import { useLoad } from "../lib/useLoad.js";
 import { ApiError, trustedWorkspaceAddresses } from "@ownbase/client-core";
 
 /** Reasons to read the address this close together are one reason. */
@@ -88,18 +89,11 @@ export function ShareableServerProvider(props: { platform: Platform; children: R
   // Addresses this device has linked to the workspace, read once it is known.
   const workspaceId = useWorkspace((s) => s.workspaceId);
   const selfId = useWorkspace((s) => s.self?.id);
-  const [linked, setLinked] = useState<string[]>([]);
-  useEffect(() => {
-    setLinked([]);
-    if (!workspaceId || !selfId) return;
-    let live = true;
-    void trustedWorkspaceAddresses(props.platform, workspaceId, selfId).then((addresses) => {
-      if (live) setLinked(addresses);
-    });
-    return () => {
-      live = false;
-    };
-  }, [props.platform, workspaceId, selfId]);
+  const { platform } = props;
+  const { value: linked } = useLoad(
+    () => (workspaceId && selfId ? trustedWorkspaceAddresses(platform, workspaceId, selfId) : null),
+    [platform, workspaceId, selfId],
+  );
 
   const addresses = useMemo(() => {
     const known = [
@@ -107,7 +101,7 @@ export function ShareableServerProvider(props: { platform: Platform; children: R
       value.serverUrl,
       ...value.alternatives,
       ...(publicUrl ? [publicUrl] : []),
-      ...linked,
+      ...(linked ?? []),
     ];
     return new Set(known.flatMap((address) => normalizeServerUrlSafe(address) ?? []));
   }, [client.baseUrl, value, publicUrl, linked]);

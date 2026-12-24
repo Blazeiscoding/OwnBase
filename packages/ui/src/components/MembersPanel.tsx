@@ -1,8 +1,8 @@
-import { ApiError } from "@ownbase/client-core";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { ID, User } from "@ownbase/protocol";
 import { useClient, useWorkspace } from "../context.js";
 import { usePanelFocus } from "../lib/usePanelFocus.js";
+import { useLoad } from "../lib/useLoad.js";
 import { AvatarWithPresence } from "./Avatar.js";
 import { PanelShell } from "./PanelShell.js";
 import { ListStatus } from "./ListStatus.js";
@@ -25,27 +25,14 @@ export function MembersPanel(props: {
   const known = channel?.memberIds;
   /** Asked again, in place, when someone joins or leaves. */
   const moved = useWorkspace((s) => s.memberChanges[props.channelId] ?? 0);
-  const [loaded, setLoaded] = useState<ID[] | null>(known ?? null);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
   const { panel, heading } = usePanelFocus({ takeFocus: true });
 
-  useEffect(() => {
-    if (known) {
-      setLoaded(known);
-      return;
-    }
-    let active = true;
-    setFailed(false);
-    void client.channelMembers(props.channelId).then((ids) => {
-      if (!active) return;
-      if (ids instanceof ApiError) setFailed(true);
-      else setLoaded(ids);
-    });
-    return () => {
-      active = false;
-    };
-  }, [client, props.channelId, known, attempt, moved]);
+  const { value, error, loading, reload } = useLoad(
+    () => (known ? null : client.channelMembers(props.channelId)),
+    [client, props.channelId, known],
+    { again: moved },
+  );
+  const loaded = known ?? value;
 
   const { online, offline } = useMemo(() => {
     const people = (loaded ?? [])
@@ -70,13 +57,13 @@ export function MembersPanel(props: {
     >
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-4">
         <ListStatus
-          loading={loaded === null && !failed}
-          placeholder={loaded === null}
+          loading={!loaded && loading}
+          placeholder={!loaded}
           loadingLabel="Loading members…"
-          error={failed ? "Could not load the members. Check your connection and try again." : null}
-          onRetry={() => setAttempt((n) => n + 1)}
+          error={error ? "Could not load the members. Check your connection and try again." : null}
+          onRetry={reload}
         />
-        {loaded !== null && (
+        {loaded && (
           <>
             <MemberGroup
               title={`Online — ${online.length}`}

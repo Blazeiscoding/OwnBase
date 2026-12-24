@@ -21,6 +21,7 @@ import { buttonClass } from "./Button.js";
 import { Icon } from "./Icon.js";
 import { EmptyState } from "./EmptyState.js";
 import { useTabs } from "../lib/useTabs.js";
+import { useLoad } from "../lib/useLoad.js";
 
 export function NewChannelDialog(props: { onClose: () => void; onCreated: (ch: Channel) => void }) {
   const client = useClient();
@@ -322,14 +323,8 @@ export function BrowseChannelsDialog(props: { onClose: () => void; onOpen: (id: 
   const [error, setError] = useState<string | null>(null);
   // How many people each channel holds, read once on opening. Without a
   // connection the rows leave the count out.
-  const [counts, setCounts] = useState<Record<ID, number>>({});
-  useEffect(() => {
-    const controller = new AbortController();
-    void client.browseChannels(controller.signal).then((answer) => {
-      if (!(answer instanceof ApiError)) setCounts(answer.memberCounts);
-    });
-    return () => controller.abort();
-  }, [client]);
+  const { value: browsed } = useLoad((signal) => client.browseChannels(signal), [client]);
+  const counts: Record<ID, number> = browsed?.memberCounts ?? {};
   // Active and archived are two lists, not one with more in it, so they are
   // tabs as in Friends rather than a checkbox that quietly swaps the list.
   const tabs = useTabs({

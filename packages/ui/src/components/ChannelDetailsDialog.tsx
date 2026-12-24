@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { UnsavedGuard } from "../lib/dismissGuard.js";
 import {
   CHANNEL_DESCRIPTION_MAX,
@@ -33,6 +33,7 @@ import { AddPeople } from "./AddPeople.js";
 import { GroupPicker } from "./GroupPicker.js";
 import { ChannelSharing } from "./SharedChannel.js";
 import { NOTIFY_LEVELS, notifyLevelLabel } from "../lib/notifyLevels.js";
+import { useLoad } from "../lib/useLoad.js";
 
 type Tab = "about" | "members" | "notifications";
 const TABS: readonly Tab[] = ["about", "members", "notifications"];
@@ -224,35 +225,23 @@ interface TabContext {
   leave: () => Promise<void>;
 }
 
+const NO_ONE: ID[] = [];
+
 /** Who is in a channel, loaded again on Refresh or Try again. */
 function useChannelMembers(channelId: ID) {
   const client = useClient();
-  const [ids, setIds] = useState<ID[]>([]);
-  const [failed, setFailed] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    void client.channelMembers(channelId).then((ids) => {
-      if (!active) return;
-      setLoading(false);
-      if (ids instanceof ApiError) {
-        setFailed(true);
-        return;
-      }
-      setIds(ids);
-      setLoaded(true);
-      setFailed(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [client, channelId, attempt]);
-
-  return { ids, setIds, failed, loaded, loading, retry: () => setAttempt((n) => n + 1) };
+  const { value, error, loading, reload, set } = useLoad(
+    () => client.channelMembers(channelId),
+    [client, channelId],
+  );
+  return {
+    ids: value ?? NO_ONE,
+    setIds: (change: (ids: ID[]) => ID[]) => set((ids) => change(ids ?? NO_ONE)),
+    failed: !!error,
+    loaded: !!value,
+    loading,
+    retry: reload,
+  };
 }
 
 function AboutTab(

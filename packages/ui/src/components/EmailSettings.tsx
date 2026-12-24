@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { EMAIL_MAX, PASSWORD_MAX, isEmailAddress } from "@ownbase/protocol";
 import { ApiError, selfMay } from "@ownbase/client-core";
-import type { EmailAddressInfo } from "@ownbase/protocol";
 import { useClient, useWorkspace } from "../context.js";
 import { accountError } from "../lib/account.js";
 import { settingMark } from "../lib/accountSections.js";
 import { onEmailConfirmed } from "../lib/emailLinks.js";
 import { useSsoOnly } from "../lib/ssoOnly.js";
+import { useLoad } from "../lib/useLoad.js";
+import { useAlive } from "../lib/useAlive.js";
 import { TextField } from "./TextField.js";
 import { Swap } from "./Motion.js";
 import { buttonClass } from "./Button.js";
@@ -34,8 +35,6 @@ export function EmailSettings() {
   const self = useWorkspace((s) => s.self);
   const confirm = useConfirm();
   const id = useId();
-  /** Undefined until asked; null where the workspace sends no email. */
-  const [status, setStatus] = useState<EmailAddressInfo | null | undefined>(undefined);
   const [editing, setEditing] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -45,7 +44,7 @@ export function EmailSettings() {
   const [busy, setBusy] = useState(false);
   const [mistake, setMistake] = useState<Mistake | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const alive = useRef(true);
+  const alive = useAlive();
   const emailField = useRef<HTMLInputElement>(null);
   const passwordField = useRef<HTMLInputElement>(null);
   const codeField = useRef<HTMLInputElement>(null);
@@ -54,33 +53,28 @@ export function EmailSettings() {
   // Signed in by single sign-on alone, they sign in again instead of a password (P9).
   const ssoOnly = useSsoOnly();
 
-  const load = useCallback(async () => {
-    const answer = await client.account.emailAddress();
-    if (!alive.current) return;
-    // A failed check shows nothing new, as where the workspace sends no email.
-    // One that worked before is kept, and is asked again next time.
-    if (answer instanceof ApiError) return;
-    setStatus(answer);
-  }, [client]);
+  // Undefined until asked; null where the workspace sends no email. A check that
+  // fails shows nothing new, and is made again next time.
+  const { value: status, reload } = useLoad(
+    () => (owned ? client.account.emailAddress() : null),
+    [client, owned],
+  );
   useEffect(() => {
-    alive.current = true;
     if (!owned) return;
-    void load();
     // The link is often opened in another tab, app or device: coming back to
     // this window, or confirming it in this one, shows what it did.
     const again = () => {
-      if (document.visibilityState === "visible") void load();
+      if (document.visibilityState === "visible") reload();
     };
     window.addEventListener("focus", again);
     document.addEventListener("visibilitychange", again);
     const stop = onEmailConfirmed(again);
     return () => {
-      alive.current = false;
       window.removeEventListener("focus", again);
       document.removeEventListener("visibilitychange", again);
       stop();
     };
-  }, [load, owned]);
+  }, [reload, owned]);
   useEffect(() => {
     if (editing) emailField.current?.focus();
   }, [editing]);
@@ -135,7 +129,7 @@ export function EmailSettings() {
     }
     setEditing(false);
     setNotice(`A link is on its way to ${typed}. Open it to confirm the address.`);
-    void load();
+    reload();
   }
 
   async function resend(to: string) {
@@ -148,7 +142,7 @@ export function EmailSettings() {
     setBusy(false);
     if (failed) setMistake({ field: null, text: accountError(failed) });
     else setNotice(`A new link is on its way to ${to}. Open it within 24 hours.`);
-    void load();
+    reload();
   }
 
   async function remove() {
@@ -169,7 +163,7 @@ export function EmailSettings() {
       return;
     }
     setNotice("Your email address is removed.");
-    void load();
+    reload();
   }
 
   const titleId = `${id}-title`;

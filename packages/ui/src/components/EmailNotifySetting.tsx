@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
-import { ApiError, selfMay } from "@ownbase/client-core";
-import type { EmailAddressInfo } from "@ownbase/protocol";
+import { useState } from "react";
+import { selfMay } from "@ownbase/client-core";
 import { useClient, useWorkspace } from "../context.js";
 import { settingMark } from "../lib/accountSections.js";
 import { useSaved } from "../lib/savedNote.js";
 import { failureText } from "../lib/failure.js";
+import { useLoad } from "../lib/useLoad.js";
 
 /**
  * Whether this account is mailed about direct messages and mentions it has
@@ -17,21 +17,14 @@ export function EmailNotifySetting() {
   const self = useWorkspace((s) => s.self);
   const on = useWorkspace((s) => s.notifyEmail);
   const saved = useSaved();
-  /** Undefined until asked; null where the workspace sends no email. */
-  const [status, setStatus] = useState<EmailAddressInfo | null | undefined>(undefined);
   const [failed, setFailed] = useState<string | null>(null);
   const owned = !!self && selfMay({ self }, "twoStep");
 
-  useEffect(() => {
-    if (!owned) return;
-    let alive = true;
-    void client.account.emailAddress().then((answer) => {
-      if (alive && !(answer instanceof ApiError)) setStatus(answer);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [client, owned]);
+  /** Undefined until asked; null where the workspace sends no email. */
+  const { value: status } = useLoad(
+    () => (owned ? client.account.emailAddress() : null),
+    [client, owned],
+  );
 
   if (!owned || !status) return null;
   const confirmed = status.email !== null && status.verifiedAt !== null;

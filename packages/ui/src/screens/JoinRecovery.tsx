@@ -11,6 +11,8 @@ import { buttonClass } from "../components/Button.js";
 import { inputClass, TextField } from "../components/TextField.js";
 import { Swap } from "../components/Motion.js";
 import { emailLinkError } from "../lib/emailLinks.js";
+import { useLoad } from "../lib/useLoad.js";
+import { useAlive } from "../lib/useAlive.js";
 
 const labelCls = "mb-1.5 block text-[13px] font-medium text-ink-dim";
 const hintCls = "mt-1.5 text-xs text-ink-faint";
@@ -130,22 +132,18 @@ export function NewPasswordForm(props: {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
-  /** Undefined while the link is checked; true once it is known not to work. */
-  const [gone, setGone] = useState<boolean | undefined>(undefined);
   const [busy, setBusy] = useState(false);
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    new Api(props.url).call(endpoints.checkResetLink, { body: { token: props.token } }).then(
-      () => alive.current && setGone(false),
-      (err: unknown) =>
+  const alive = useAlive();
+  /** Undefined while the link is checked; true once it is known not to work. */
+  const { value: gone, set: setGone } = useLoad(
+    () =>
+      new Api(props.url).call(endpoints.checkResetLink, { body: { token: props.token } }).then(
+        () => false,
         // Only a server that says so: one that cannot be reached is told again on Set.
-        alive.current && setGone(err instanceof ApiError && err.code === "email_link_gone"),
-    );
-    return () => {
-      alive.current = false;
-    };
-  }, [props.url, props.token]);
+        (err: unknown) => err instanceof ApiError && err.code === "email_link_gone",
+      ),
+    [props.url, props.token],
+  );
 
   async function submit(event: React.SubmitEvent) {
     event.preventDefault();

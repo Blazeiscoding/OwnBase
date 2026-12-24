@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { ID, Message, User } from "@ownbase/protocol";
 import { ApiError, notificationBody, type WorkspaceClient } from "@ownbase/client-core";
 import { useClient, useWorkspace } from "../context.js";
@@ -10,6 +10,7 @@ import { Tooltip } from "./Tooltip.js";
 import { copyLinkItem, muteItem, starItem } from "../lib/conversationChoices.js";
 import { useShareableServer } from "./ShareableServer.js";
 import { useUnreadFrom } from "../lib/ai.js";
+import { useLoad } from "../lib/useLoad.js";
 
 /**
  * The last answer to each question the header asks, per client, so a
@@ -21,6 +22,12 @@ function remembered(client: WorkspaceClient): Map<string, unknown> {
   let known = answers.get(client);
   if (!known) answers.set(client, (known = new Map()));
   return known;
+}
+
+/** Keeps an answer for the next time its conversation is opened. */
+function remember<T>(client: WorkspaceClient, key: string, answer: T | ApiError): T | ApiError {
+  if (!(answer instanceof ApiError)) remembered(client).set(key, answer);
+  return answer;
 }
 
 /** How many faces the members button shows before its count. */
@@ -39,24 +46,19 @@ export function MemberStack(props: { channelId: ID; pressed: boolean; onToggle: 
   const users = useWorkspace((s) => s.users);
   const presence = useWorkspace((s) => s.presence);
   const key = `members:${props.channelId}`;
-  const [answer, setAnswer] = useState<{ key: string; ids: ID[] } | null>(null);
 
-  useEffect(() => {
-    if (known || !online) return;
-    let active = true;
-    void client.channelMembers(props.channelId).then((ids) => {
-      // The list it opens says what went wrong, and offers Retry.
-      if (ids instanceof ApiError) return;
-      remembered(client).set(key, ids);
-      if (active) setAnswer({ key, ids });
-    });
-    return () => {
-      active = false;
-    };
-  }, [client, props.channelId, key, known, moved, online]);
+  // One that fails leaves what is known: the list it opens says what went
+  // wrong, and offers Retry.
+  const { value: asked } = useLoad(
+    () =>
+      known || !online
+        ? null
+        : client.channelMembers(props.channelId).then((ids) => remember(client, key, ids)),
+    [client, props.channelId, key, known, online],
+    { again: moved },
+  );
 
-  const ids =
-    known ?? (answer?.key === key ? answer.ids : (remembered(client).get(key) as ID[] | undefined));
+  const ids = known ?? asked ?? (remembered(client).get(key) as ID[] | undefined);
   const people = useMemo(
     () =>
       (ids ?? [])
@@ -223,22 +225,20 @@ export function PinnedBar(props: { channelId: ID; open: boolean; onToggle: () =>
   // Names in the preview follow renames.
   useWorkspace((s) => s.users);
   const key = `pins:${props.channelId}`;
-  const [answer, setAnswer] = useState<{ key: string; pins: Pins } | null>(null);
 
-  useEffect(() => {
-    if (!online) return;
-    const controller = new AbortController();
-    void client.lists.pinSummary(props.channelId, controller.signal).then((pins) => {
-      // Nothing to show is the quiet answer; the menu still opens the panel.
-      if (pins instanceof ApiError) return;
-      remembered(client).set(key, pins);
-      if (!controller.signal.aborted) setAnswer({ key, pins });
-    });
-    return () => controller.abort();
-  }, [client, props.channelId, key, changed, online]);
+  // Nothing to show is the quiet answer to a failure; the menu still opens the panel.
+  const { value: asked } = useLoad(
+    (signal) =>
+      online
+        ? client.lists
+            .pinSummary(props.channelId, signal)
+            .then((pins) => remember(client, key, pins))
+        : null,
+    [client, props.channelId, key, online],
+    { again: changed },
+  );
 
-  const pins =
-    answer?.key === key ? answer.pins : (remembered(client).get(key) as Pins | undefined);
+  const pins = asked ?? (remembered(client).get(key) as Pins | undefined);
   if (!pins || pins.total === 0) return null;
   const count = `${pins.total} pinned`;
   const preview = pins.newest ? notificationBody(client.state, pins.newest) : "";

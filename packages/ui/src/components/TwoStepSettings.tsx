@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { PASSWORD_MAX, TWO_STEP_CODE_MAX } from "@ownbase/protocol";
 import { useDismissGuard } from "../lib/dismissGuard.js";
 import { ApiError, selfMay } from "@ownbase/client-core";
@@ -8,6 +8,8 @@ import { useCopy } from "../lib/useCopy.js";
 import { saveText } from "../lib/download.js";
 import { settingMark } from "../lib/accountSections.js";
 import { useSsoOnly } from "../lib/ssoOnly.js";
+import { useLoad } from "../lib/useLoad.js";
+import { useAlive } from "../lib/useAlive.js";
 import { inputCls } from "./TextField.js";
 import { QrCode } from "./QrCode.js";
 import { Swap } from "./Motion.js";
@@ -48,10 +50,6 @@ export function TwoStepSettings() {
   const self = useWorkspace((s) => s.self);
   const workspaceName = useWorkspace((s) => s.workspaceName);
   const id = useId();
-  const [status, setStatus] = useState<{ enabled: boolean; recoveryCodesLeft: number } | null>(
-    null,
-  );
-  const [loadError, setLoadError] = useState(false);
   const [stage, setStage] = useState<Stage>({ step: "idle" });
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -61,7 +59,7 @@ export function TwoStepSettings() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const alive = useRef(true);
+  const alive = useAlive();
   const field = useRef<HTMLInputElement>(null);
   const codeField = useRef<HTMLInputElement>(null);
   const codesPanel = useRef<HTMLDivElement>(null);
@@ -71,23 +69,12 @@ export function TwoStepSettings() {
   // Nor someone single sign-on signs in: their password signs them in nowhere.
   const ssoOnly = useSsoOnly();
 
-  const load = useCallback(async () => {
-    const status = await client.account.twoStep();
-    if (!alive.current) return;
-    if (status instanceof ApiError) {
-      setLoadError(true);
-      return;
-    }
-    setStatus(status);
-    setLoadError(false);
-  }, [client]);
-  useEffect(() => {
-    alive.current = true;
-    if (owned) void load();
-    return () => {
-      alive.current = false;
-    };
-  }, [load, owned]);
+  const {
+    value: status,
+    error: loadError,
+    reload,
+    set: setStatus,
+  } = useLoad(() => (owned ? client.account.twoStep() : null), [client, owned]);
   useEffect(() => (field.current ?? codesPanel.current)?.focus(), [stage]);
 
   function go(next: Stage) {
@@ -193,11 +180,7 @@ export function TwoStepSettings() {
       {loadError && (
         <p role="alert" className="mt-3 text-sm text-alert">
           Could not check two-step sign-in.{" "}
-          <button
-            type="button"
-            className="underline underline-offset-2"
-            onClick={() => void load()}
-          >
+          <button type="button" className="underline underline-offset-2" onClick={reload}>
             Try again
           </button>
         </p>
