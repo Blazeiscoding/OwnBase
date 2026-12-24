@@ -12,7 +12,7 @@ import {
   type Ref,
   type RefCallback,
 } from "react";
-import { preloadable } from "../lib/preloadable.js";
+import { preloadable, useArrived } from "../lib/preloadable.js";
 
 interface TriggerProps {
   ref?: Ref<HTMLElement>;
@@ -125,7 +125,6 @@ export function Tooltip({
   const travel = useRef<typeof lastHint | null>(null);
   const followsOn = useRef(false);
   const [open, setOpen] = useState(false);
-  const [, bubbleArrived] = useState(0);
   const off = useRef(disabled);
   off.current = disabled;
   const shown = open && !disabled;
@@ -209,17 +208,7 @@ export function Tooltip({
   const waiting = useCallback(() => closeTimer.current !== null || bubbleHovered.current, []);
 
   // Open before its text has arrived: draw it once it has.
-  useEffect(() => {
-    if (!open || hintText.loaded()) return;
-    let alive = true;
-    loadTooltipBubble().then(
-      () => alive && bubbleArrived((version) => version + 1),
-      () => undefined,
-    );
-    return () => {
-      alive = false;
-    };
-  }, [open]);
+  const LoadedBubble = useArrived(hintText, open);
 
   const child = cloneElement(children, {
     ref: mergedRef,
@@ -257,7 +246,6 @@ export function Tooltip({
     }),
   });
 
-  const LoadedBubble = hintText.loaded();
   return (
     <>
       {child}

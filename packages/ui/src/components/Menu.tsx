@@ -1,7 +1,7 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Icon, type IconName } from "./Icon.js";
 import { Tooltip } from "./Tooltip.js";
-import { preloadable } from "../lib/preloadable.js";
+import { preloadable, useArrived } from "../lib/preloadable.js";
 
 type Panel = (typeof import("./MenuPanel.js"))["MenuPanel"];
 /**
@@ -110,22 +110,9 @@ export function Menu({
     onOpenChange?.(next);
   };
   const trigger = useRef<HTMLButtonElement>(null);
-  const [, panelArrived] = useState(0);
-  const giveUp = useEffectEvent(() => setOpen(false));
-
   // Opened before its items have arrived: draw them once they have. If they
   // cannot come, it closes again, so the next press asks for them afresh.
-  useEffect(() => {
-    if (!open || menuPanel.loaded()) return;
-    let alive = true;
-    loadMenuPanel().then(
-      () => alive && panelArrived((version) => version + 1),
-      () => alive && giveUp(),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [open]);
+  const MenuPanel = useArrived(menuPanel, open, () => setOpen(false));
 
   const button = (
     <button
@@ -151,7 +138,6 @@ export function Menu({
     </button>
   );
 
-  const MenuPanel = menuPanel.loaded();
   return (
     <>
       {/* Always the same button, open or not: one put in its place as the menu

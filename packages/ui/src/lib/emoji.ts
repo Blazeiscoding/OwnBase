@@ -1,6 +1,5 @@
-import { useEffect, useState } from "react";
 import { CUSTOM_EMOJI_TOKEN } from "@ownbase/protocol";
-import { preloadable } from "./preloadable.js";
+import { preloadable, useArrived } from "./preloadable.js";
 
 /**
  * The emoji table, its search and this device's emoji choices, fetched on
@@ -15,23 +14,10 @@ const kit = preloadable<EmojiKit>(() =>
     ([set, preferences]) => ({ ...set, ...preferences }),
   ),
 );
-const loadEmoji = kit.load;
 
 /** The kit once it has arrived, or null. It is asked for while `wanted`. */
 export function useEmoji(wanted: boolean): EmojiKit | null {
-  const [, arrived] = useState(false);
-  useEffect(() => {
-    if (!wanted || kit.loaded()) return;
-    let current = true;
-    loadEmoji().then(
-      () => current && arrived(true),
-      () => undefined,
-    );
-    return () => {
-      current = false;
-    };
-  }, [wanted]);
-  return kit.loaded();
+  return useArrived(kit, wanted);
 }
 
 // What a message of emoji alone is made of: pictographs, flags' letters, skin

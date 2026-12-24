@@ -12,6 +12,7 @@ import { editDraftKey } from "@ownbase/client-core";
 import { readEditDraft, type EditDraft } from "../lib/drafts.js";
 import { markdownLinks } from "../lib/markdownLinks.js";
 import { formatCount } from "../lib/format.js";
+import { useAlive } from "../lib/useAlive.js";
 
 /** Refusals by the workspace's message rules (K25), said in the server's words. */
 const RULE_REFUSALS = new Set(["word_not_allowed", "links_not_allowed", "too_many_mentions"]);
@@ -30,7 +31,7 @@ export function MessageEditor({ message, onClose }: { message: Message; onClose:
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
-  const alive = useRef(true);
+  const alive = useAlive();
   const saving = useRef(false);
   const touched = useRef(false);
   // Changed to what this edit would save, as when a save whose answer was lost
@@ -41,12 +42,6 @@ export function MessageEditor({ message, onClose }: { message: Message; onClose:
   useLayoutEffect(() => {
     const end = box.current?.value.length ?? 0;
     box.current?.setSelectionRange(end, end);
-  }, []);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
   }, []);
   useEffect(() => {
     const other = readEditDraft(savedDraft);

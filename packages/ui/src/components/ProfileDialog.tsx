@@ -38,6 +38,7 @@ import {
   statusUntil,
   type ClearAfter,
 } from "../lib/status.js";
+import { useLoad } from "../lib/useLoad.js";
 
 const LABEL = "mb-1.5 block text-[13px] font-medium text-ink-dim";
 const NO_USERS = {};
@@ -81,19 +82,11 @@ export function ProfileDialog(props: {
   );
   const confirm = useConfirm();
   // A phone number is asked for by members only: a guest is never given one.
-  const [phone, setPhone] = useState("");
   const asksPhone = !!self && self.role !== "guest" && !user?.isBot;
-  useEffect(() => {
-    setPhone("");
-    if (!asksPhone) return;
-    let live = true;
-    void client.phoneOf(props.userId).then((answer) => {
-      if (live && typeof answer === "string") setPhone(answer);
-    });
-    return () => {
-      live = false;
-    };
-  }, [client, props.userId, asksPhone]);
+  const { value: phone } = useLoad(
+    () => (asksPhone ? client.phoneOf(props.userId) : null),
+    [client, props.userId, asksPhone],
+  );
   // The press on Message this card is waiting on. Once the card is closed, or
   // shows someone else, an earlier press has nothing left to finish: opening
   // its conversation then would pull the reader out of wherever they went (Q11).
@@ -402,19 +395,10 @@ export function ProfileForm() {
   const isGuest = self?.role === "guest";
   // The phone number and whether the organisation sets titles come apart
   // from the user; until they arrive the phone number is not sent.
-  const [extra, setExtra] = useState<{ phone: string; titleFromProvider: boolean } | null>(null);
   const [phone, setPhone] = useState("");
-  useEffect(() => {
-    let live = true;
-    void client.myProfile().then((answer) => {
-      if (!live || answer instanceof ApiError) return;
-      setExtra(answer);
-      setPhone(answer.phone);
-    });
-    return () => {
-      live = false;
-    };
-  }, [client]);
+  const { value: extra, set: setExtra } = useLoad(() => client.myProfile(), [client], {
+    onValue: (answer) => setPhone(answer.phone),
+  });
   const titleLocked = !!extra?.titleFromProvider && !isAdministrator(self?.role ?? null);
   const [choosingEmoji, setChoosingEmoji] = useState(false);
   const emojiButton = useRef<HTMLButtonElement>(null);

@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { EMAIL_MAX, isEmailAddress } from "@ownbase/protocol";
-import { ApiError } from "@ownbase/client-core";
 import { useClient } from "../context.js";
 import { failureText } from "../lib/failure.js";
+import { useLoad } from "../lib/useLoad.js";
+import { useAlive } from "../lib/useAlive.js";
 import { buttonClass } from "./Button.js";
 import { Swap } from "./Motion.js";
 import { TextField } from "./TextField.js";
@@ -17,25 +18,16 @@ import { useToast } from "./Toast.js";
 export function InviteByEmail({ onSent }: { onSent: () => void }) {
   const client = useClient();
   const toast = useToast();
-  const [on, setOn] = useState(false);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const field = useRef<HTMLInputElement>(null);
-  const alive = useRef(true);
+  const alive = useAlive();
 
-  useEffect(() => {
-    alive.current = true;
-    void client.serverInfo().then((info) => {
-      // One that fails leaves the link to copy; nothing here is urgent.
-      if (alive.current && !(info instanceof ApiError)) setOn(!!info.email);
-    });
-    return () => {
-      alive.current = false;
-    };
-  }, [client]);
+  // One that fails leaves the link to copy; nothing here is urgent.
+  const { value: server } = useLoad(() => client.serverInfo(), [client]);
 
-  if (!on) return null;
+  if (!server?.email) return null;
 
   async function send(event: React.SubmitEvent) {
     event.preventDefault();

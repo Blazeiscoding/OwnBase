@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ApiError, selfMayInvite } from "@ownbase/client-core";
 import {
   desktopLink,
@@ -21,6 +21,7 @@ import {
   reusableInvite,
 } from "../lib/invites.js";
 import { useClient, usePlatform, useWorkspace } from "../context.js";
+import { useLoad } from "../lib/useLoad.js";
 import { Swap } from "./Motion.js";
 import { BreakableAddress } from "./BreakableAddress.js";
 import { Dialog } from "./Dialog.js";
@@ -73,15 +74,12 @@ export function InviteDialog(props: {
   /** The workspace keeps inviting to its owner and admins (K23): members' codes stop working. */
   const adminsOnly = useWorkspace((s) => s.workspacePermissions.invitePeople === "admins");
   const [invite, setInvite] = useState<Invite | null>(null);
-  /** Undefined until the first answer; null when the list could not be read. */
-  const [invites, setInvites] = useState<Invite[] | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [changing, setChanging] = useState(false);
   const [hours, setHours] = useState<number | null>(DEFAULT_INVITE.hours);
   const [maxUses, setMaxUses] = useState<number | null>(DEFAULT_INVITE.maxUses);
   const opened = useRef(false);
-  const listRequest = useRef(0);
   const permissions = useMemo(
     () =>
       Object.values(users)
@@ -104,23 +102,18 @@ export function InviteDialog(props: {
         desktop: desktopLink(host, { kind: "join", code: invite.code }),
       }
     : null;
+  const {
+    value: listed,
+    error: unlisted,
+    reload: reloadInvites,
+  } = useLoad(() => client.admin.invites(), [client], { again: permissions });
+  /**
+   * Undefined until the first answer; null when the list could not be read. It
+   * is a convenience beside creating one, so that stops nobody inviting a colleague.
+   */
+  const invites = unlisted ? null : listed;
   // The list is fresher about uses than the answer that made the link.
   const shown = (invite && invites?.find((i) => i.code === invite.code)) || invite;
-
-  const loadInvites = useCallback(async () => {
-    const request = ++listRequest.current;
-    const invites = await client.admin.invites();
-    // The list is a convenience beside creating one; failing to load it
-    // should not stop anyone inviting a colleague.
-    if (request === listRequest.current) setInvites(invites instanceof ApiError ? null : invites);
-  }, [client]);
-
-  useEffect(() => {
-    void loadInvites();
-    return () => {
-      listRequest.current += 1;
-    };
-  }, [loadInvites, permissions]);
 
   useEffect(() => {
     if (!canInvite) setInvite(null);
@@ -144,7 +137,7 @@ export function InviteDialog(props: {
     }
     setInvite(invite);
     setChanging(false);
-    void loadInvites();
+    reloadInvites();
   }
 
   // Once the list has answered, or failed to: show a link without being asked.
@@ -171,7 +164,7 @@ export function InviteDialog(props: {
     if (!go) return;
     setError(null);
     const failed = await client.admin.revokeInvite(code);
-    void loadInvites();
+    reloadInvites();
     if (!failed) {
       if (code === invite?.code) setInvite(null);
     } else if (failed.code === "network_error") {
@@ -269,7 +262,7 @@ export function InviteDialog(props: {
               )}
             </div>
             {/* Right under the link, where a phone shows it without scrolling. */}
-            <InviteByEmail onSent={() => void loadInvites()} />
+            <InviteByEmail onSent={reloadInvites} />
             <div className="flex gap-4 border-t border-edge px-4 py-3">
               {!shareable.localOnly && (
                 <QrCode value={links.browser} label="QR code for the invite link" size={104} />

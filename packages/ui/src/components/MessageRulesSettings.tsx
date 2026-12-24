@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import {
   MESSAGE_RULE_MENTIONS_MAX,
   MESSAGE_RULE_WORD_MAX,
@@ -11,6 +11,8 @@ import { useClient } from "../context.js";
 import { UnsavedGuard } from "../lib/dismissGuard.js";
 import { failureText } from "../lib/failure.js";
 import { useSaved } from "../lib/savedNote.js";
+import { useLoad } from "../lib/useLoad.js";
+import { useAlive } from "../lib/useAlive.js";
 import { buttonClass } from "./Button.js";
 import { Field, inputCls } from "./TextField.js";
 
@@ -100,37 +102,25 @@ export function MessageRulesSettings() {
   const client = useClient();
   const saved = useSaved();
   const id = useId();
-  const [kept, setKept] = useState<MessageRules | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [loadProblem, setLoadProblem] = useState<string | null>(null);
   const [problem, setProblem] = useState<{ field: Spot; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const wordsBox = useRef<HTMLTextAreaElement>(null);
   const limitBox = useRef<HTMLInputElement>(null);
-  const alive = useRef(true);
+  const alive = useAlive();
 
-  useEffect(() => {
-    alive.current = true;
-    void client.admin.messageRules().then((answer) => {
-      if (!alive.current) return;
-      if (answer instanceof ApiError)
-        setLoadProblem(
-          failureText("The message rules could not be loaded.", answer, "Try again later."),
-        );
-      else {
-        setKept(answer);
-        setDraft(draftOf(answer));
-      }
-    });
-    return () => {
-      alive.current = false;
-    };
-  }, [client]);
+  const {
+    value: kept,
+    error: loadError,
+    set: setKept,
+  } = useLoad(() => client.admin.messageRules(), [client], {
+    onValue: (rules) => setDraft(draftOf(rules)),
+  });
 
-  if (loadProblem)
+  if (loadError)
     return (
       <p role="alert" className="text-sm text-alert">
-        {loadProblem}
+        {failureText("The message rules could not be loaded.", loadError, "Try again later.")}
       </p>
     );
   if (!kept || !draft) return <p className="text-sm text-ink-faint">Loading the message rules…</p>;

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import {
   GIF_ADDRESS_MAX,
   GIF_KEY_MAX,
@@ -16,6 +16,8 @@ import { useClient } from "../context.js";
 import { UnsavedGuard } from "../lib/dismissGuard.js";
 import { failureText } from "../lib/failure.js";
 import { useSaved } from "../lib/savedNote.js";
+import { useLoad } from "../lib/useLoad.js";
+import { useAlive } from "../lib/useAlive.js";
 import { buttonClass } from "./Button.js";
 import { Field, inputCls } from "./TextField.js";
 
@@ -109,21 +111,19 @@ export function GifSettings() {
   const client = useClient();
   const saved = useSaved();
   const id = useId();
-  const [kept, setKept] = useState<Settings | null>(null);
   const [provider, setProvider] = useState<GifProvider | null>(null);
   const [key, setKey] = useState("");
   const [address, setAddress] = useState("");
   const [rating, setRating] = useState<GifRating>("g");
   const [loading, setLoading] = useState<GifLoading>("proxy");
   const [searches, setSearches] = useState<GifSearches>("device");
-  const [loadProblem, setLoadProblem] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [tested, setTested] = useState<GifTestResult | "testing" | null>(null);
   const [busy, setBusy] = useState(false);
-  const alive = useRef(true);
+  const alive = useAlive();
 
+  /** Starts the form from what is kept. */
   function show(settings: Settings) {
-    setKept(settings);
     setProvider(settings.provider);
     setAddress(settings.address ?? "");
     setRating(settings.rating);
@@ -132,27 +132,16 @@ export function GifSettings() {
     setKey("");
   }
 
-  useEffect(() => {
-    alive.current = true;
-    void gifSearchFor(client)
-      .settings()
-      .then((answer) => {
-        if (!alive.current) return;
-        if (answer instanceof ApiError)
-          setLoadProblem(
-            failureText("The GIF settings could not be loaded.", answer, "Try again later."),
-          );
-        else show(answer);
-      });
-    return () => {
-      alive.current = false;
-    };
-  }, [client]);
+  const {
+    value: kept,
+    error: loadError,
+    set: setKept,
+  } = useLoad(() => gifSearchFor(client).settings(), [client], { onValue: show });
 
-  if (loadProblem)
+  if (loadError)
     return (
       <p role="alert" className="text-sm text-alert">
-        {loadProblem}
+        {failureText("The GIF settings could not be loaded.", loadError, "Try again later.")}
       </p>
     );
   if (!kept) return <p className="text-sm text-ink-faint">Loading the GIF settings…</p>;
@@ -201,6 +190,7 @@ export function GifSettings() {
     if (!alive.current) return;
     setBusy(false);
     if (answer instanceof ApiError) return setProblem(saveProblem(answer));
+    setKept(answer);
     show(answer);
     saved();
   }

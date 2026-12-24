@@ -10,7 +10,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { preloadable } from "../lib/preloadable.js";
+import { preloadable, useArrived } from "../lib/preloadable.js";
 
 type Item = (typeof import("./ToastItem.js"))["ToastItem"];
 /**
@@ -171,21 +171,9 @@ function ToastStack({ shown, dismiss }: { shown: Shown[]; dismiss: (id: number) 
 
   // A notice that came before its drawing did is drawn once that arrives.
   // Another notice asks again, should the first fetch have failed.
-  const [, itemArrived] = useState(0);
-  useEffect(() => {
-    if (shown.length === 0 || toastItem.loaded()) return;
-    let alive = true;
-    loadToastItem().then(
-      () => alive && itemArrived((version) => version + 1),
-      () => undefined,
-    );
-    return () => {
-      alive = false;
-    };
-  }, [shown]);
+  const ToastItem = useArrived(toastItem, shown.length > 0 && shown);
 
   const paused = holds.size > 0;
-  const ToastItem = toastItem.loaded();
   const item = (notice: Shown) =>
     ToastItem && (
       <ToastItem

@@ -15,6 +15,7 @@ import { Icon } from "../components/Icon.js";
 import { connectionFailure, incompatibleWorkspace } from "../lib/connection.js";
 import { normalizeServerUrlSafe } from "../lib/deeplinkHelpers.js";
 import type { SignedOutFrom } from "../lib/signOut.js";
+import { useLoad } from "../lib/useLoad.js";
 import { BrowseCard, type Notice } from "./JoinBrowse.js";
 import { AuthCard, endedNote, type Connected } from "./JoinSignIn.js";
 
@@ -80,11 +81,19 @@ export function JoinScreen({
   const [error, setError] = useState<Notice | null>(null);
   /** A sign-in that ended without anyone here giving it up, told on its form. */
   const [ended, setEnded] = useState<SignedOutFrom | null>(signedOut ?? null);
-  const [selfServed, setSelfServed] = useState<{ url: string; info: ServerInfo } | null>(null);
+  // A browser that was served *by* a workspace already knows where it is. Ask
+  // that origin quietly; if it is not a workspace (a dev server, a static
+  // host), nothing is shown and nothing is said.
+  const { value: selfServed, loading: askingSelf } = useLoad(async () => {
+    const origin = platform.kind === "web" ? selfOrigin() : null;
+    if (!origin) return null;
+    const info = await new Api(origin).call(endpoints.serverInfo);
+    return incompatibleWorkspace(origin, info) ? null : { url: origin, info };
+  }, [platform]);
   // Web only: whether the question "is this page served by a workspace?" has
   // been answered yet. Rendering the full list before it is answered shows a
   // screen that is about to be replaced.
-  const [selfChecked, setSelfChecked] = useState(platform.kind !== "web");
+  const selfChecked = platform.kind !== "web" || !askingSelf;
   /**
    * Which look at a workspace, or sign-in with a saved one, is current. An
    * answer to an older one is not acted on, nor one that comes after this
@@ -98,31 +107,6 @@ export function JoinScreen({
     },
     [],
   );
-
-  // A browser that was served *by* a workspace already knows where it is. Ask
-  // that origin quietly; if it is not a workspace (a dev server, a static
-  // host), nothing is shown and nothing is said.
-  useEffect(() => {
-    const origin = platform.kind === "web" ? selfOrigin() : null;
-    if (!origin) {
-      setSelfChecked(true);
-      return;
-    }
-    let disposed = false;
-    void new Api(origin)
-      .call(endpoints.serverInfo)
-      .then((info) => {
-        if (disposed || incompatibleWorkspace(origin, info)) return;
-        setSelfServed({ url: origin, info });
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!disposed) setSelfChecked(true);
-      });
-    return () => {
-      disposed = true;
-    };
-  }, [platform]);
 
   // With nowhere else to go, the workspace serving this page is the answer.
   useEffect(() => {
@@ -293,7 +277,7 @@ export function JoinScreen({
               lanSupported={!!platform.discoverLan}
               probing={stage.view === "probing" ? stage.url : null}
               error={error}
-              selfServed={selfServed}
+              selfServed={selfServed ?? null}
               onCancelProbe={cancelProbe}
               hostingStatus={hostingStatus}
               hostingStatusError={hostingStatusError}
