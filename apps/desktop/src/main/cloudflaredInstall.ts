@@ -476,7 +476,7 @@ export function createCloudflaredInstaller(options: InstallerOptions) {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       // Both, when a package manager failed first: either could be the one to fix.
-      throw new Error(failed ? `${failed} ${message}` : message);
+      throw new Error(failed ? `${failed} ${message}` : message, { cause: error });
     }
   }
 

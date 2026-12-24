@@ -346,6 +346,7 @@ export function compliance(opts: { licensed: () => boolean; now?: () => number }
         const code = (error as NodeJS.ErrnoException).code;
         throw new Error(
           `The syslog server could not be reached${code ? ` (${code})` : ""}: ${(error as Error).message}.`,
+          { cause: error },
         );
       }
     }

@@ -1,6 +1,8 @@
 // OwnBase's own lint rules, as an ESLint-style plugin that oxlint loads as
 // "ownbase" (.oxlintrc.json's jsPlugins). They use only the parts of ESLint's
 // rule API that oxlint's JavaScript plugins offer.
+import { posix } from "node:path";
+import serverAreas, { ASSEMBLY } from "./server-areas.mjs";
 import allowances from "./test-sleep-allowances.mjs";
 
 const SLEEP =
@@ -164,11 +166,56 @@ const nodeSamlTypesOnly = {
   },
 };
 
+// A feature of the server imports only the areas server-areas.mjs lists for it.
+const SERVER = "packages/server/src/";
+const serverAreasRule = {
+  meta: {
+    type: "problem",
+    docs: { description: "Keep the server's areas to the imports listed for them" },
+    schema: [],
+    messages: {
+      area: "{{from}} does not use {{to}}. Move what both need into core, or pass it in where the server is put together; if they belong together, add it in scripts/server-areas.mjs.",
+      assembly:
+        "{{file}} puts the server together, so {{from}} takes what it needs from it as an argument.",
+    },
+  },
+  create(context) {
+    const file = repoPath(context);
+    const [from, inside] = file.startsWith(SERVER) ? file.slice(SERVER.length).split("/") : [];
+    if (!inside) return {};
+    const uses = serverAreas[from];
+    const check = (node) => {
+      const source = node.source?.value;
+      if (typeof source !== "string" || !source.startsWith(".")) return;
+      const target = posix.join(posix.dirname(file), source);
+      if (!target.startsWith(SERVER)) return;
+      const [to, within] = target.slice(SERVER.length).split("/");
+      if (!within) {
+        const { name } = posix.parse(to);
+        // The command line starts the server, and naming one of its types loads nothing.
+        if (from !== "cli" && node.importKind !== "type" && ASSEMBLY.includes(name))
+          context.report({ node, messageId: "assembly", data: { from, file: `${name}.ts` } });
+        return;
+      }
+      if (to === from || to === "core" || to === "events" || uses?.includes(to)) return;
+      if (from === "events" && within === "events.js") return;
+      context.report({ node, messageId: "area", data: { from, to } });
+    };
+    return {
+      ImportDeclaration: check,
+      ExportNamedDeclaration: check,
+      ExportAllDeclaration: check,
+      ImportExpression: check,
+    };
+  },
+};
+
 export default {
   meta: { name: "ownbase" },
   rules: {
     "no-real-sleep": noRealSleep,
     "zod-namespace-import": zodNamespace,
     "node-saml-types-only": nodeSamlTypesOnly,
+    "server-areas": serverAreasRule,
   },
 };

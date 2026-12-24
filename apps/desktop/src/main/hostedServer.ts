@@ -86,6 +86,7 @@ export async function startHostedServer(
       throw new AggregateError(
         [error, stopError],
         "The workspace could not finish starting, and then could not be stopped. Quit OwnBase and open it again before starting this workspace.",
+        { cause: stopError },
       );
     }
     throw error;
