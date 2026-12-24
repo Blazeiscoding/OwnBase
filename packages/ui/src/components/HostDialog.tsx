@@ -5,7 +5,6 @@ import {
   failureCode,
   failureMessage,
   failureWithReason,
-  type HostedWorkspaces,
   type HostingStart,
   type StartedWorkspace,
 } from "../platform.js";
@@ -26,6 +25,7 @@ import {
   type Hosting,
   type SaveName,
 } from "./hostParts.js";
+import { useLoad } from "../lib/useLoad.js";
 import { StartupWhileStopped } from "./HostStartup.js";
 import { HostOverview } from "./HostOverview.js";
 import { HostInternet } from "./HostInternet.js";
@@ -56,29 +56,13 @@ function hostedListError(reason: unknown): string {
  * Every workspace hosted on this computer, read again whenever hosting
  * starts or stops. Null until read, and when it cannot be read.
  */
-function useHostedWorkspaces(hosting: Hosting, phase: string, revision: number) {
-  const [hosted, setHosted] = useState<HostedWorkspaces | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  useEffect(() => {
-    let alive = true;
-    hosting
-      .list()
-      .then((value) => {
-        if (!alive) return;
-        setHosted(value);
-        setFailed(null);
-      })
-      .catch((reason) => {
-        if (alive) {
-          setHosted(null);
-          setFailed(hostedListError(reason));
-        }
-      });
-    return () => {
-      alive = false;
-    };
-  }, [hosting, phase, revision]);
-  return { hosted, failed };
+function useHostedWorkspaces(hosting: Hosting, phase: string) {
+  const { value, error, reload } = useLoad(() => hosting.list(), [hosting], { again: phase });
+  return {
+    hosted: error ? null : (value ?? null),
+    failed: error && hostedListError(error),
+    refreshList: reload,
+  };
 }
 
 export function HostDialog(props: {
@@ -133,8 +117,7 @@ export function HostDialog(props: {
     void refresh();
   }, [refresh]);
 
-  const [listRevision, setListRevision] = useState(0);
-  const { hosted, failed: listFailed } = useHostedWorkspaces(props.hosting, phase, listRevision);
+  const { hosted, failed: listFailed, refreshList } = useHostedWorkspaces(props.hosting, phase);
   /** The running workspace's icon, which follows a change made in Workspace settings. */
   const liveIcon = useHostedIcon(
     props.hosting,
@@ -143,7 +126,6 @@ export function HostDialog(props: {
   );
   /** What the last backup or removal from the list did, until another starts. */
   const [backupNote, setBackupNote] = useState<{ ok: boolean; text: string } | null>(null);
-  const refreshList = () => setListRevision((n) => n + 1);
   /** The running workspace's name, while its form is open. */
   const renaming = useRowForm("rename");
 

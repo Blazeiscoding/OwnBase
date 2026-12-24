@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { linkChannelNames, MESSAGE_TEXT_MAX, type WelcomeMessage } from "@ownbase/protocol";
 import { ApiError } from "@ownbase/client-core";
 import { useClient, useWorkspace } from "../context.js";
@@ -6,6 +6,8 @@ import { UnsavedGuard } from "../lib/dismissGuard.js";
 import { failureText } from "../lib/failure.js";
 import { useSaved } from "../lib/savedNote.js";
 import { useCurrentWorkspaceIcon } from "../lib/workspaceIcon.js";
+import { useLoad } from "../lib/useLoad.js";
+import { useAlive } from "../lib/useAlive.js";
 import { buttonClass } from "./Button.js";
 import { Field, inputCls } from "./TextField.js";
 import { Mrkdwn } from "./Mrkdwn.js";
@@ -32,37 +34,23 @@ export function WelcomeSettings() {
   const channels = useWorkspace((s) => s.channels);
   const workspaceName = useWorkspace((s) => s.workspaceName);
   const icon = useCurrentWorkspaceIcon();
-  /** What the server holds, once read. */
-  const [kept, setKept] = useState<WelcomeMessage | null>(null);
   const [draft, setDraft] = useState<WelcomeMessage>({ enabled: false, text: "" });
-  const [loadProblem, setLoadProblem] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
-  const alive = useRef(true);
+  const alive = useAlive();
 
-  useEffect(() => {
-    alive.current = true;
-    void client.admin.welcomeMessage().then((answer) => {
-      if (!alive.current) return;
-      if (answer instanceof ApiError)
-        setLoadProblem(
-          failureText("The welcome message could not be loaded.", answer, "Try again later."),
-        );
-      else {
-        setKept(answer);
-        setDraft(answer);
-      }
-    });
-    return () => {
-      alive.current = false;
-    };
-  }, [client]);
+  /** What the server holds, once read. */
+  const {
+    value: kept,
+    error: loadError,
+    set: setKept,
+  } = useLoad(() => client.admin.welcomeMessage(), [client], { onValue: setDraft });
 
-  if (loadProblem)
+  if (loadError)
     return (
       <p role="alert" className="text-sm text-alert">
-        {loadProblem}
+        {failureText("The welcome message could not be loaded.", loadError, "Try again later.")}
       </p>
     );
   if (!kept) return <p className="text-sm text-ink-faint">Loading the welcome message…</p>;

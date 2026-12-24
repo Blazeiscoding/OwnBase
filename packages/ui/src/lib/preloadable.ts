@@ -1,3 +1,5 @@
+import { useEffect, useEffectEvent, useState } from "react";
+
 /**
  * A part of the app kept out of the first download but fetched as soon as a
  * workspace opens, so it is usually here before it is wanted.
@@ -32,4 +34,30 @@ export function preloadable<T>(fetch: () => Promise<T>): Preloadable<T> {
  */
 export function preloadAll(): void {
   for (const load of everyLoad) load().catch(() => undefined);
+}
+
+/**
+ * The part once it has arrived, or null, drawing again as it does. It is
+ * asked for while `wanted`, and again after a failure when `wanted` becomes
+ * another value. `onFail` hears of a part that could not come.
+ */
+export function useArrived<T>(
+  part: Preloadable<T>,
+  wanted: unknown,
+  onFail?: () => void,
+): T | null {
+  const [, arrived] = useState(0);
+  const failed = useEffectEvent(() => onFail?.());
+  useEffect(() => {
+    if (!wanted || part.loaded()) return;
+    let alive = true;
+    part.load().then(
+      () => alive && arrived((version) => version + 1),
+      () => alive && failed(),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [part, wanted]);
+  return part.loaded();
 }

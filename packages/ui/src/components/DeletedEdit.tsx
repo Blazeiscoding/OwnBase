@@ -3,7 +3,7 @@ import type { ID, Message } from "@ownbase/protocol";
 import { editDraftKey } from "@ownbase/client-core";
 import { useClient } from "../context.js";
 import { readEditDraft } from "../lib/drafts.js";
-import { preloadable } from "../lib/preloadable.js";
+import { preloadable, useArrived } from "../lib/preloadable.js";
 
 type Note = (typeof import("./DeletedEditNote.js"))["DeletedEditNote"];
 /**
@@ -69,18 +69,6 @@ export function placeDeletedEdits(
 
 /** Where a message being edited here was, once someone else deleted it. */
 export function DeletedEditNote(props: { channelId: ID; messageId: ID }) {
-  const Note = deletedEditNote.loaded();
-  const [, arrived] = useState(0);
-  useEffect(() => {
-    if (Note) return;
-    let alive = true;
-    loadDeletedEditNote().then(
-      () => alive && arrived((version) => version + 1),
-      () => undefined,
-    );
-    return () => {
-      alive = false;
-    };
-  }, [Note]);
+  const Note = useArrived(deletedEditNote, true);
   return Note && <Note {...props} />;
 }

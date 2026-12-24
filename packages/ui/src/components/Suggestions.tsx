@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type React from "react";
 import {
   groupMentionToken,
@@ -12,7 +12,7 @@ import { useEmoji } from "../lib/emoji.js";
 import type { Emoji } from "../lib/emojiSet.js";
 import { insideCodeBlock } from "../lib/textInput.js";
 import type { MentionDocument } from "../lib/mentionDocument.js";
-import { preloadable } from "../lib/preloadable.js";
+import { preloadable, useArrived } from "../lib/preloadable.js";
 import { useListbox } from "../lib/useListbox.js";
 
 /**
@@ -28,19 +28,7 @@ const choices = preloadable(() => import("./SuggestionChoices.js"));
 
 /** SuggestionChoices once it has arrived, or null. It is asked for while `wanted`. */
 function useChoices(wanted: boolean) {
-  const [, arrived] = useState(false);
-  useEffect(() => {
-    if (!wanted || choices.loaded()) return;
-    let current = true;
-    choices.load().then(
-      () => current && arrived(true),
-      () => undefined,
-    );
-    return () => {
-      current = false;
-    };
-  }, [wanted]);
-  return choices.loaded();
+  return useArrived(choices, wanted);
 }
 
 /** The box's mention field, as `useMentionField` returns it. */

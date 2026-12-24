@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   EXPERIMENTAL_FEATURES,
   type ExperimentalFeature,
@@ -8,6 +8,8 @@ import { ApiError } from "@ownbase/client-core";
 import { useClient } from "../context.js";
 import { failureText } from "../lib/failure.js";
 import { useSaved } from "../lib/savedNote.js";
+import { useLoad } from "../lib/useLoad.js";
+import { useAlive } from "../lib/useAlive.js";
 
 /** What each experimental feature is called, and what turning it on means. */
 const ABOUT: Record<ExperimentalFeature, { label: string; about: ReactNode }> = {
@@ -24,38 +26,27 @@ const ABOUT: Record<ExperimentalFeature, { label: string; about: ReactNode }> = 
 export function ExperimentalSettings() {
   const client = useClient();
   const saved = useSaved();
-  const [kept, setKept] = useState<Settings | null>(null);
   const [choosing, setChoosing] = useState<Partial<Settings>>({});
-  const [loadProblem, setLoadProblem] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const alive = useRef(true);
+  const alive = useAlive();
   const request = useRef(0);
 
-  useEffect(() => {
-    alive.current = true;
-    void client.admin.experimentalSettings().then((answer) => {
-      if (!alive.current) return;
-      if (answer instanceof ApiError)
-        setLoadProblem(
-          answer.code === "owner_only"
-            ? "Only the workspace's owner can see the experimental features."
-            : failureText(
-                "The experimental features could not be loaded.",
-                answer,
-                "Try again later.",
-              ),
-        );
-      else setKept(answer);
-    });
-    return () => {
-      alive.current = false;
-    };
-  }, [client]);
+  const {
+    value: kept,
+    error: loadError,
+    set: setKept,
+  } = useLoad(() => client.admin.experimentalSettings(), [client]);
 
-  if (loadProblem)
+  if (loadError)
     return (
       <p role="alert" className="text-sm text-alert">
-        {loadProblem}
+        {loadError instanceof ApiError && loadError.code === "owner_only"
+          ? "Only the workspace's owner can see the experimental features."
+          : failureText(
+              "The experimental features could not be loaded.",
+              loadError,
+              "Try again later.",
+            )}
       </p>
     );
   if (!kept) return <p className="text-sm text-ink-faint">Loading the experimental features…</p>;

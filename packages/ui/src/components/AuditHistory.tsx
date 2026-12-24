@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import {
   EXPERIMENTAL_FEATURE_NAMES,
   holdersInWords,
@@ -14,6 +14,7 @@ import { GIF_PROVIDER_NAMES } from "@ownbase/protocol/gifProviders";
 import { ApiError } from "@ownbase/client-core";
 import { useClient, useWorkspace } from "../context.js";
 import { formatDay, formatTime, possessive } from "../lib/format.js";
+import { useAlive } from "../lib/useAlive.js";
 import { ListStatus, useKeepsFocus } from "./ListStatus.js";
 
 /**
@@ -365,19 +366,12 @@ export function AuditHistory() {
   const selfId = useWorkspace((s) => s.self?.id);
   const section = useRef<HTMLElement>(null);
   const inFlight = useRef(false);
-  const alive = useRef(true);
+  const alive = useAlive();
   const [open, setOpen] = useState(false);
   const [entries, setEntries] = useState<AuditEntry[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<"initial" | "page" | null>(null);
-
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
 
   useLayoutEffect(() => {
     if (open) section.current?.focus({ preventScroll: true });

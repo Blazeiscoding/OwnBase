@@ -3,6 +3,7 @@ import { Api } from "@ownbase/client-core";
 import { endpoints } from "@ownbase/protocol";
 import { useClient, useWorkspace } from "../context.js";
 import type { Platform } from "../platform.js";
+import { useLoad } from "./useLoad.js";
 
 /**
  * Workspace icons, as the client shows them (UX-60).
@@ -53,19 +54,11 @@ export function useWorkspaceIconUrl(
   baseUrl: string | null | undefined,
   version: string | null | undefined,
 ): string | null {
-  const [shown, setShown] = useState<{ key: string; url: string | null } | null>(null);
-  const key = baseUrl && version ? `${baseUrl}\n${version}` : null;
-  useEffect(() => {
-    if (!baseUrl || !version) return;
-    let current = true;
-    void iconUrl(baseUrl, version).then((url) => {
-      if (current) setShown({ key: `${baseUrl}\n${version}`, url });
-    });
-    return () => {
-      current = false;
-    };
-  }, [baseUrl, version]);
-  return key && shown?.key === key ? shown.url : null;
+  const { value } = useLoad(
+    () => (baseUrl && version ? iconUrl(baseUrl, version) : null),
+    [baseUrl, version],
+  );
+  return value ?? null;
 }
 
 /** The icon of the workspace on screen, or null while there is none to show. */
@@ -244,6 +237,30 @@ export function useCachedWorkspaceIcons(
 /** Icons read from workspaces hosted here, by folder and version. */
 const hosted = new Map<string, Promise<string | null>>();
 
+function hostedIcon(
+  read: (folder: string) => Promise<string | null>,
+  folder: string,
+  version: string | undefined,
+): Promise<string | null> {
+  const id = `${folder}\n${version ?? ""}`;
+  const kept = version ? hosted.get(id) : undefined;
+  if (kept) return kept;
+  const request = read(folder)
+    // Only a picture of a type an icon may be, as the server checked it.
+    .then((url) => (url && /^data:image\/(png|jpeg|webp);base64,/.test(url) ? url : null))
+    .catch(() => null)
+    .then((url) => {
+      // One that could not be read is read again next time.
+      if (!url) hosted.delete(id);
+      return url;
+    });
+  if (version) {
+    hosted.set(id, request);
+    if (hosted.size > KEEP) hosted.delete(hosted.keys().next().value!);
+  }
+  return request;
+}
+
 /**
  * The icon of a workspace hosted on this computer, read from its own
  * database through the desktop app, running or not: a stopped one is not
@@ -256,34 +273,9 @@ export function useHostedIcon(
   version: string | null | undefined,
 ): string | null {
   const read = hosting?.icon;
-  const [shown, setShown] = useState<{ key: string; url: string | null } | null>(null);
-  const key = read && folder && version !== null ? `${folder}\n${version ?? ""}` : null;
-  useEffect(() => {
-    if (!read || !folder || version === null) return;
-    const id = `${folder}\n${version ?? ""}`;
-    let request = version ? hosted.get(id) : undefined;
-    if (!request) {
-      request = read(folder)
-        // Only a picture of a type an icon may be, as the server checked it.
-        .then((url) => (url && /^data:image\/(png|jpeg|webp);base64,/.test(url) ? url : null))
-        .catch(() => null)
-        .then((url) => {
-          // One that could not be read is read again next time.
-          if (!url) hosted.delete(id);
-          return url;
-        });
-      if (version) {
-        hosted.set(id, request);
-        if (hosted.size > KEEP) hosted.delete(hosted.keys().next().value!);
-      }
-    }
-    let current = true;
-    void request.then((url) => {
-      if (current) setShown({ key: id, url });
-    });
-    return () => {
-      current = false;
-    };
-  }, [read, folder, version]);
-  return key && shown?.key === key ? shown.url : null;
+  const { value } = useLoad(
+    () => (read && folder && version !== null ? hostedIcon(read, folder, version) : null),
+    [read, folder, version],
+  );
+  return value ?? null;
 }

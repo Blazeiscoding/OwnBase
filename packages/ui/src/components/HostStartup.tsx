@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { failureMessage } from "../platform.js";
 import { linkBtnCls, type Hosting } from "./hostParts.js";
+import { useLoad } from "../lib/useLoad.js";
 
 /**
  * Whether the running workspace starts when OwnBase opens, and whether the
@@ -23,7 +24,6 @@ export function StartWithComputer(props: {
   const setStart = props.hosting.setStartOnLaunch;
   const login = props.hosting.openAtLogin;
   const reopen = props.hosting.setReopenPublicOnLaunch;
-  const [atLogin, setAtLogin] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
   /** The choice just made, shown until the status agrees or saving fails. */
   const [chosen, setChosen] = useState<boolean | null>(null);
@@ -34,19 +34,7 @@ export function StartWithComputer(props: {
   useEffect(() => {
     if (reopenChosen !== null && reopenChosen === props.reopensPublic) setReopenChosen(null);
   }, [reopenChosen, props.reopensPublic]);
-  useEffect(() => {
-    if (!login) return;
-    let alive = true;
-    login.get().then(
-      (value) => {
-        if (alive) setAtLogin(value);
-      },
-      () => {},
-    );
-    return () => {
-      alive = false;
-    };
-  }, [login]);
+  const { value: atLogin, set: setAtLogin } = useLoad(() => login?.get(), [login]);
   async function save(action: () => Promise<unknown>, undo: () => void) {
     setSaving(true);
     props.onError(null);
@@ -79,7 +67,7 @@ export function StartWithComputer(props: {
         />
         <span>Start hosting {props.name} when OwnBase opens</span>
       </label>
-      {login && atLogin !== null && (
+      {login && atLogin !== undefined && (
         <label className="flex items-start gap-2 text-ink">
           <input
             type="checkbox"
@@ -120,7 +108,7 @@ export function StartWithComputer(props: {
         </label>
       )}
       <p className="text-xs text-ink-faint">
-        {atLogin === null
+        {atLogin === undefined
           ? `${props.name} starts whenever OwnBase opens.`
           : `With both on, ${props.name} comes back by itself after this computer restarts, as soon as you sign in. OwnBase waits in the tray.`}
       </p>
@@ -145,21 +133,8 @@ export function StartupWhileStopped(props: {
 }) {
   const setStart = props.hosting.setStartOnLaunch;
   const login = props.hosting.openAtLogin;
-  const [atLogin, setAtLogin] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
-  useEffect(() => {
-    if (!login) return;
-    let alive = true;
-    login.get().then(
-      (value) => {
-        if (alive) setAtLogin(value);
-      },
-      () => {},
-    );
-    return () => {
-      alive = false;
-    };
-  }, [login]);
+  const { value: atLogin, set: setAtLogin } = useLoad(() => login?.get(), [login]);
   if (!props.chosen && !props.launchError && !atLogin) return null;
 
   async function save(action: () => Promise<unknown>) {
@@ -204,7 +179,7 @@ export function StartupWhileStopped(props: {
           </p>
         )
       )}
-      {login && atLogin !== null && (
+      {login && atLogin !== undefined && (
         <label className="flex items-start gap-2 text-ink">
           <input
             type="checkbox"
