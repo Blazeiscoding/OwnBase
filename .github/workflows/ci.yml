@@ -54,7 +54,7 @@ jobs:
       leftovers: ${{ steps.leftovers.outputs.ids }}
     steps:
       # Two commits deep: a pull request's run checks out the merge, whose
-      # first parent is main, to name the files and long functions it adds.
+      # first parent is main, to name the files it adds.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 2
@@ -87,6 +87,8 @@ jobs:
         run: node --test scripts/check-product-name.test.mjs
       - name: Test the cache clean-up
         run: node --test scripts/clean-caches.test.mjs scripts/fill-task-cache.test.mjs
+      - name: Test the long-function check
+        run: node --test scripts/long-functions.test.mjs
       - name: Test the entry report
         run: node --test scripts/entry-report.test.mjs
       # On an atlas it builds from this checkout. The copy in docs/ is the
@@ -160,10 +162,10 @@ jobs:
       - name: Find unused code
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: pnpm knip
-      # Warnings beside the functions, never a failure.
-      - name: Name the long functions this change adds or lengthens
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && github.event_name == 'pull_request' }}
-        run: node scripts/long-functions.mjs --since HEAD^1
+      # Against scripts/long-function-allowances.json, which only shrinks.
+      - name: Stop functions growing long
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm lint:long --check
       # The main screens, in both themes on a desktop window and a phone,
       # against pictures taken on Linux, and axe on each (UX-15). A change to
       # how they look takes new pictures: see visual-baselines.yml. The build
