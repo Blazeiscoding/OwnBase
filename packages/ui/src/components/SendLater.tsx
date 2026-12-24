@@ -11,34 +11,17 @@ const TimePopover = lazy(() =>
   import("./TimePopover.js").then((module) => ({ default: module.TimePopover })),
 );
 // A scheduled send whose answer was lost, rare enough to load only then.
-const UnsureScheduled = lazy(() =>
-  import("./ScheduleRecovery.js").then((module) => ({ default: module.UnsureScheduled })),
-);
-const ScheduleReadFailed = lazy(() =>
-  import("./ScheduleRecovery.js").then((module) => ({ default: module.ScheduleReadFailed })),
+const ScheduleRecovery = lazy(() =>
+  import("./ScheduleRecovery.js").then((module) => ({ default: module.ScheduleRecovery })),
 );
 
 /** What became of a scheduled send, or of one from before whose answer was lost. */
 export function SendLaterNotices({ later }: { later: ScheduledSend }) {
   return (
     <>
-      {later.pending && (
+      {(later.pending || (!later.ready && later.error)) && (
         <Suspense fallback={null}>
-          <UnsureScheduled
-            files={later.pending.fileIds?.length ?? 0}
-            busy={later.busy}
-            onCheck={() => void later.recover()}
-            onKeep={() => void later.recover(true)}
-          />
-        </Suspense>
-      )}
-      {!later.ready && later.error && (
-        <Suspense fallback={null}>
-          <ScheduleReadFailed
-            busy={later.busy}
-            onRetry={later.retry}
-            onKeep={() => void later.recover(true)}
-          />
+          <ScheduleRecovery later={later} />
         </Suspense>
       )}
       {later.busy && (

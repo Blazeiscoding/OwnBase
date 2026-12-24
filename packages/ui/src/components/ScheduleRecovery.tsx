@@ -1,5 +1,29 @@
 import type { ReactNode } from "react";
+import type { ScheduledSend } from "../lib/useScheduledSend.js";
 import { Icon } from "./Icon.js";
+
+/** What to do about a request from before: one that is unsure, or one that could not be read. */
+export function ScheduleRecovery({ later }: { later: ScheduledSend }) {
+  return (
+    <>
+      {later.pending && (
+        <UnsureScheduled
+          files={later.pending.fileIds?.length ?? 0}
+          busy={later.busy}
+          onCheck={() => void later.recover()}
+          onKeep={() => void later.recover(true)}
+        />
+      )}
+      {!later.ready && later.error && (
+        <ScheduleReadFailed
+          busy={later.busy}
+          onRetry={later.retry}
+          onKeep={() => void later.recover(true)}
+        />
+      )}
+    </>
+  );
+}
 
 /** Keeping the draft rather than checking again, folded away below the way to check. */
 function KeepDraft(props: { busy: boolean; onKeep: () => void; children: ReactNode }) {
@@ -29,7 +53,7 @@ function KeepDraft(props: { busy: boolean; onKeep: () => void; children: ReactNo
  * A scheduled send whose answer was lost (E3): checking again cannot schedule
  * it twice. Shown only then, so it loads only then.
  */
-export function UnsureScheduled(props: {
+function UnsureScheduled(props: {
   files: number;
   busy: boolean;
   onCheck: () => void;
@@ -64,11 +88,7 @@ export function UnsureScheduled(props: {
 }
 
 /** The request kept on this device from an earlier try could not be read. */
-export function ScheduleReadFailed(props: {
-  busy: boolean;
-  onRetry: () => void;
-  onKeep: () => void;
-}) {
+function ScheduleReadFailed(props: { busy: boolean; onRetry: () => void; onKeep: () => void }) {
   return (
     <div className="mb-2 text-sm">
       <button
