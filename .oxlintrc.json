@@ -20,7 +20,8 @@
     ".claude/worktrees/**"
   ],
   "rules": {
-    "import/no-cycle": ["error", { "ignoreTypes": true }]
+    "import/no-cycle": ["error", { "ignoreTypes": true }],
+    "preserve-caught-error": "error"
   },
   "overrides": [
     {
@@ -39,6 +40,12 @@
         ],
         "ownbase/zod-namespace-import": "error",
         "ownbase/node-saml-types-only": "error"
+      }
+    },
+    {
+      "files": ["packages/server/src/**/*.ts"],
+      "rules": {
+        "ownbase/server-areas": "error"
       }
     },
     {
