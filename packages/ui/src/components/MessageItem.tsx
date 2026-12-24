@@ -595,7 +595,6 @@ function MessageActions({ message }: { message: Message }) {
   );
 }
 
-/** Says a guest wrote it: somebody who joined with a name alone, for a day. */
 /** Someone from the other workspace of a shared channel (K32), by that workspace's name. */
 function WorkspaceTag({ workspace }: { workspace: string }) {
   return (
@@ -608,6 +607,7 @@ function WorkspaceTag({ workspace }: { workspace: string }) {
   );
 }
 
+/** Says a guest wrote it: somebody who joined with a name alone, for a day. */
 function GuestTag() {
   return (
     <span

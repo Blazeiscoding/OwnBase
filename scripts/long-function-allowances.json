@@ -239,7 +239,7 @@
     "MessageEditor": 250
   },
   "packages/ui/src/components/MessageItem.tsx": {
-    "MessageRow": 670
+    "MessageRow": 410
   },
   "packages/ui/src/components/MessageRulesSettings.tsx": {
     "MessageRulesSettings": 220
@@ -274,7 +274,10 @@
     "ScreenShareDialog": 290
   },
   "packages/ui/src/components/SearchDialog.tsx": {
-    "SearchDialog": 620
+    "SearchDialog": 290
+  },
+  "packages/ui/src/components/SearchFilters.tsx": {
+    "SearchFilters": 160
   },
   "packages/ui/src/components/SharedChannel.tsx": {
     "SharedChannelSettings": 220,

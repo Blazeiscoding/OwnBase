@@ -2379,16 +2379,16 @@
     {
       "path": "packages/ui/src/components/MessageItem.tsx",
       "plain": "Shows one message with its author, time, text, files and reactions, plus the actions you are allowed to take.",
-      "summary": "Renders one message and its authorized actions with narrow replica subscriptions.",
+      "summary": "Renders one message and its authorized actions with narrow replica subscriptions; deleting, toggles, reminders, copying, the toolbar and the reactions are in files of their own beside it.",
       "details": [
         "Its toolbar, More menu, touch sheet and keys come from one list of message actions (lib/messageActions.ts), read through one context the row builds.",
         "The memoized row renders author, timestamps, mrkdwn, files, reactions, thread affordances and app buttons. useMessageReferences tracks only referenced users/channels, and self identity/role controls relevant actions.",
         "Reaction, pin and saved toggles report refused optimistic changes through a toast with a repeatable intent. Delete uses an explicit confirmation; mark unread delegates channel or thread cursor behavior to the client.",
         "Copying text/link waits for clipboard outcome. App link buttons navigate normally while interactive buttons call the app through the server and wait for its result; permissions remain enforced by the server.",
-        "The in-place editor is a lazy chunk with an inline loading status and a recoverable failure, keeping editing code out of the entry every visit downloads. The emoji picker for a reaction is a lazy chunk too, with a dialog that says so if it cannot load.",
+        "The in-place editor (EditorSlot) is a lazy chunk with an inline loading status and a recoverable failure, keeping editing code out of the entry every visit downloads. The emoji picker for a reaction (AddReaction) is a lazy chunk too, with a dialog that says so if it cannot load.",
         "The editor takes the place of the words only: a message's files and its ForwardCard stay under it, since an edit changes neither. Link previews and app buttons are hidden until the edit closes, as saving can change the previews.",
         "Reply answers a message in place (Shift leaves its author unnotified) and Reply in thread opens its thread, as in Discord; inside a thread, Reply answers one of its replies. A reply shows its quote above it through ReplyQuote, and a reply that notified you is marked as a mention is.",
-        "The toolbar is made only while the pointer is on the row or focus is in it (reached), and kept while its menu or a dialog opened from it is up (away), so focus has its button to come back to; the stylesheet still shows it on hover and focus. Made for every row, its nine buttons and six icons were two thirds of each row's elements and 22 MiB of a 300-message conversation (scripts/measure-memory.mts). A touch does not make it: a phone's actions are in the row's own menu.",
+        "The toolbar is made only while the pointer is on the row or focus is in it (useMessageToolbar), and kept while its menu or a dialog opened from it is up (away), so focus has its button to come back to; the stylesheet still shows it on hover and focus. Made for every row, its nine buttons and six icons were two thirds of each row's elements and 22 MiB of a 300-message conversation (scripts/measure-memory.mts). A touch does not make it: a phone's actions are in the row's own menu.",
         "The hover toolbar draws its icons at 18 px with a stroke of 2, beside the reaction emoji, and marks each button icon-live so its icon moves when pointed at. A saved message's bookmark takes the accent colour alone; with two text colours on the button, the stylesheet's order had left it looking unsaved.",
         "A message of only a few emoji (onlyEmoji in lib/emoji.ts) is shown at 32 px, as Slack and Discord show one.",
         "Forward… (E1) sits in the menu and the toolbar's More, offered only where the server forwards and where forwardSource finds something to pass on. It asks ForwardHost to open ForwardDialog, a lazy chunk, with the source as it was when chosen, and is not offered where no ForwardHost is mounted. A forward shows its ForwardCard under its files.",
@@ -2471,7 +2471,7 @@
     {
       "path": "packages/ui/src/components/SearchDialog.tsx",
       "plain": "The search window, which finds words in messages and file names. Results come straight under the box, filters are chips you add from From, In, Has and Date or by typing from:@name, and more results load as you scroll.",
-      "summary": "Searches server-side message text and attachment names, results first, with filters as removable chips (UX-51).",
+      "summary": "Searches server-side message text and attachment names, results first, with filters as removable chips (UX-51). Asking and paging are in useSearchResults, the chips and menus in SearchFilters, the order in SearchOrder and the rows in SearchResultList.",
       "details": [
         "Under the field sit the filters in force as chips, each one click to remove, then From, In and Has menus and a Date popover (Today, Last 7 days, Last 30 days, or a day either side) to add more; a ? button shows the modifier syntax. Typed modifiers become chips through lib/searchFilters.ts. The field and chips stay above the results, which scroll, so results start within about 90 px of the field at 1280x820.",
         "Results follow what is typed and the filters chosen a quarter-second after typing pauses, and the previous answer stays on show while the next question is out, its status line and marked words still those of the question it answers. Enter searches at once; a search is kept among the recent ones only when someone settles on it (Enter, a recent search repeated, a result opened). Words brought from the palette are searched at once and kept. Recent searches show before anything is asked, and repeating one turns its modifiers back into chips. With none kept yet, an EmptyState says what can be searched and how to add a filter.",
@@ -2753,7 +2753,7 @@
       "details": [
         "Shows EmojiPicker in a Popover anchored to the message with a pointer, and in a Dialog on a touchscreen, and closes as the reaction is sent.",
         "Touch users tap before opening the software keyboard, allowing the picker to show choices without the keyboard immediately covering them.",
-        "Kept out of the entry every visit downloads: MessageItem loads it the first time someone asks for more than the toolbar's three reactions, shows nothing new while it loads, and says the picker could not load if its chunk fails.",
+        "Kept out of the entry every visit downloads: AddReaction loads it the first time someone asks for more than the toolbar's three reactions, shows nothing new while it loads, and says the picker could not load if its chunk fails.",
         "ProfileForm opens it, titled Choose a status emoji and lined up with the button's start, to choose a status's one emoji; a pick replaces the one there."
       ],
       "concepts": ["emoji reactions", "touch input", "listbox", "lazy loading"]
