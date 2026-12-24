@@ -53,34 +53,21 @@ export function useStagedFiles(draftKey: string, scope: unknown, guest: boolean)
   /** Attaches files, up to ten; `said` goes beside any word about the limit. */
   function add(chosen: FileList | File[], said?: string) {
     const incoming = [...chosen];
-    if (guest) {
-      if (incoming.length > 0)
-        setNote("Guests cannot attach files. Create an account to share them.");
-      return;
-    }
+    if (incoming.length === 0) return;
+    if (guest) return setNote("Guests cannot attach files. Create an account to share them.");
     // One over the workspace's limit would only fail once uploaded.
     const { ok, over } = withinLimit(incoming, maxFileBytes);
+    const notes = [said];
     if (over.length > 0 && maxFileBytes !== null) {
       const names = over.map((f) => f.name).join(", ");
-      said = [
-        said,
+      notes.push(
         `${names} ${over.length === 1 ? "is" : "are"} over this workspace's ${formatBytes(maxFileBytes)} limit per file and ${over.length === 1 ? "was" : "were"} not attached.`,
-      ]
-        .filter(Boolean)
-        .join(" ");
-      incoming.splice(0, incoming.length, ...ok);
-      if (incoming.length === 0) setNote(said);
+      );
     }
-    if (incoming.length > 0) {
-      const notes = [
-        said,
-        files.length + incoming.length > 10
-          ? "A message can have up to 10 files. The extra files were not attached."
-          : undefined,
-      ].filter(Boolean);
-      setNote(notes.length ? notes.join(" ") : null);
-      setFiles((now) => [...now, ...incoming].slice(0, 10));
-    }
+    if (files.length + ok.length > 10)
+      notes.push("A message can have up to 10 files. The extra files were not attached.");
+    setNote(notes.filter(Boolean).join(" ") || null);
+    if (ok.length > 0) setFiles((now) => [...now, ...ok].slice(0, 10));
   }
 
   return {

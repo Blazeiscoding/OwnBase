@@ -20,9 +20,7 @@ import {
   type RepeatRule,
 } from "@ownbase/protocol";
 import {
-  OUTBOX_LIMIT,
   draftKey as draftKeyOf,
-  quoteOf,
   selfMayNotifyChannel,
   selfMayPostIn,
   threadReplies,
@@ -56,8 +54,10 @@ import { ReplyBar, useReply } from "./ReplyBar.js";
 import { SendLaterButton, SendLaterNotices, SendLaterPicker } from "./SendLater.js";
 import { SlashCommandList, useSlashCommands } from "./SlashCommands.js";
 import { pastedFiles, StagedFiles, useStagedFiles } from "./StagedFiles.js";
+import { useBoxFocus } from "./useBoxFocus.js";
+import { useKeptSend, useSending } from "./useSending.js";
 
-// Making a poll (E6) is now and then, so its window loads on first use.
+// Looking for a GIF, or making a poll (E6), is now and then, so each loads on first use.
 const GifCommand = lazy(() =>
   import("./GifCommand.js").then((module) => ({ default: module.GifCommand })),
 );
@@ -68,8 +68,6 @@ const PollDialog = lazy(() =>
 const Limits = lazy(() =>
   import("./Blocking.js").then((module) => ({ default: module.ComposerLimits })),
 );
-
-const OUTBOX_FULL = `${OUTBOX_LIMIT} messages are already waiting to send. You can send this one once they go out, or after you discard some.`;
 
 // The voice message button (K20), fetched as the workspace opens.
 const voiceButton = preloadable(() => import("./VoiceMessage.js"));
@@ -125,11 +123,16 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   const { text } = draft;
   const staged = useStagedFiles(draftKey, scheduleScope, guest);
   const attached = staged.files;
-  /** Why the last send was not taken, while the draft waits in the box. */
-  const [sendRefusal, setSendRefusal] = useState<string | null>(null);
+  const empty = !text.trim() && attached.length === 0;
+  const tooLong = text.length > MESSAGE_TEXT_MAX;
   const [preview, setPreview] = useState(false);
-  /** Replies only: also show this one in the channel's own timeline. */
-  const [alsoToChannel, setAlsoToChannel] = useState(false);
+  const { refusal, refuse, alsoToChannel, setAlsoToChannel, slowHold, dispatch } = useSending({
+    channelId,
+    threadRootId,
+    draftKey,
+    scope: scheduleScope,
+    replyTarget,
+  });
   const later = useScheduledSend({
     channelId,
     threadRootId,
@@ -143,55 +146,41 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
       setAlsoToChannel(false);
     },
   });
-  const recoveryBlocksSend = later.blocksSend;
+  const blocked = archived || later.blocksSend;
   const scheduleButton = useRef<HTMLButtonElement>(null);
   const limited = useWorkspace((s) => !!s.timeout || !!s.channels[channelId]?.slowmodeSeconds);
-  /** Slowmode's, once fetched: whether the next message waits, saying how long if so. */
-  const slowHold = useRef<() => boolean>(null);
   /** A time out stands in for the composer here; said by Limits once fetched. */
   const [timedOut, setTimedOut] = useState(false);
-  /**
-   * A send whose words this box keeps until the device has them (GL-02):
-   * its draft key, so a send from another conversation is never cleared here.
-   */
-  const [saving, setSaving] = useState<{ draftKey: string; nonce: string } | null>(null);
-  /**
-   * This box's words wait for the device, so typing is refused. Not by making
-   * the box read only: a phone drops its keyboard from a read-only box, and it
-   * stays down once the box takes typing again.
-   */
-  const held = saving?.draftKey === draftKey;
+  /** Sent words wait here for the device to keep them, so typing is refused. */
+  const { held, hold } = useKeptSend(draftKey);
   const box = useRef<HTMLTextAreaElement>(null);
+  const focusBox = () => box.current?.focus();
   const filePicker = useRef<HTMLInputElement>(null);
   const shell = useRef<HTMLDivElement>(null);
-  /** The conversation this box writes to now, for a send that settles later. */
-  const currentDraftKey = useRef(draftKey);
-  currentDraftKey.current = draftKey;
   const inApp = useInAppCommands({
     channelId,
     draftKey,
     text,
     schedules: later.schedules,
-    refuse: setSendRefusal,
+    refuse,
     onDone: () => {
       suggestions.close();
-      clearSent(draftKey);
+      clearSent();
     },
     onLeft,
   });
 
   // Declared further down; read when the conversation changes, not a reason to reset.
   const closeSuggestions = useEffectEvent(() => suggestions.close());
-  // A new conversation starts with nothing said, no preview and no suggestions.
+  // A new conversation starts with no preview and no suggestions.
   useEffect(() => {
-    setSendRefusal(null);
     setPreview(false);
     closeSuggestions();
   }, [client, draftKey, scheduleScope]);
 
   /** Attaches files, unless the box is busy with a scheduled send. */
   function addFiles(files: FileList | File[] | null, note?: string) {
-    if (!files || later.locked() || recoveryBlocksSend) return;
+    if (!files || later.locked() || later.blocksSend) return;
     staged.add(files, note);
   }
 
@@ -218,7 +207,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
 
   /** Rewrites the draft, selecting `start..end` of the new text. */
   function rewrite(next: string, start?: number, end = start) {
-    if (later.locked() || recoveryBlocksSend || held) return;
+    if (later.locked() || later.blocksSend || held) return;
     suggestions.close();
     field.edit(next, start, end);
   }
@@ -228,36 +217,11 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   // A voice message goes on its own, as a reply or in the thread like any send.
   // A voice message, or a GIF (K21), goes on its own, leaving whatever is in the box.
   function sendAlone(file: File | null, gif?: GifChoice) {
-    if (archived || recoveryBlocksSend) return false;
+    if (blocked) return false;
     const refused = `Could not send this ${gif ? "GIF" : "voice message"}. Try again.`;
-    if (!dispatch("", file ? [file] : [], refused, true, gif)) return false;
-    sent();
-    return true;
+    return dispatch("", file ? [file] : [], refused, true, gif) !== null;
   }
   const sendGif = (gif: GifChoice) => sendAlone(null, gif);
-  /**
-   * What every send shares: slowmode's wait, then off as a reply when there
-   * is one, or a refusal said in the box. The answer, unless refused.
-   */
-  function dispatch(words: string, files: File[], refused: string, held = true, gif?: GifChoice) {
-    if (held && slowHold.current?.()) return null;
-    const answer = client.send(channelId, words, {
-      threadRootId,
-      files,
-      gif,
-      alsoSendToChannel: alsoToChannel,
-      ...(replyTarget ? { replyTo: quoteOf(replyTarget.message, replyTarget.ping) } : {}),
-    });
-    if (answer.kind !== "refused") return answer;
-    setSendRefusal(answer.reason === "outbox_full" ? OUTBOX_FULL : refused);
-    return null;
-  }
-  function sent() {
-    setSendRefusal(null);
-    // A deliberate choice per reply, not a mode to get stuck in.
-    setAlsoToChannel(false);
-    cancelReply(client, draftKey);
-  }
   const VoiceButton = voiceButton.loaded()?.VoiceButton ?? LazyVoiceButton;
 
   function insertEmoji(emoji: string) {
@@ -265,43 +229,16 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     rewrite(next.stored, next.caret);
   }
 
-  // The box is disabled until its saved scheduling state has loaded, and a
-  // disabled box refuses focus. Signing in, or opening a thread, used to leave
-  // focus nowhere or on the button pressed. So a refused request waits, holding
-  // what had focus then, and is granted once the box can take it, unless
-  // somebody has moved on meanwhile.
-  const focusWanted = useRef<Element | null | undefined>(undefined);
-  useEffect(() => {
-    if (!autoFocus) return;
-    const before = document.activeElement;
-    box.current?.focus();
-    focusWanted.current = document.activeElement === box.current ? undefined : before;
-  }, [autoFocus, channelId, threadRootId]);
-
-  // Choosing Reply, even again on the same message, brings the box to hand.
-  const replyAsked = replyTarget ? `${replyTarget.message.id}:${replyTarget.asked}` : null;
-  useEffect(() => {
-    if (replyAsked) box.current?.focus();
-  }, [replyAsked]);
-
-  const blocked = archived || recoveryBlocksSend;
-  useEffect(() => {
-    if (blocked || focusWanted.current === undefined) return;
-    const before = focusWanted.current;
-    focusWanted.current = undefined;
-    const now = document.activeElement;
-    if (!now || now === document.body || now === before) box.current?.focus();
-  }, [blocked]);
+  useBoxFocus(box, draftKey, replyTarget, blocked, autoFocus);
 
   const slash = useSlashCommands({ text, room, guest, apply: rewrite });
 
   function send() {
     // Only this conversation's send waiting to be kept holds this one back.
-    if (archived || later.locked() || recoveryBlocksSend || held) return;
+    if (blocked || later.locked() || held) return;
+    if (empty || tooLong || inApp.running()) return;
     const trimmed = text.trim();
-    if ((!trimmed && attached.length === 0) || text.length > MESSAGE_TEXT_MAX) return;
-    if (inApp.running()) return;
-    if (room && !mayNotify && broadcastsIn(trimmed).size > 0) return setSendRefusal(NOTIFY_REFUSAL);
+    if (room && !mayNotify && broadcastsIn(trimmed).size > 0) return refuse(NOTIFY_REFUSAL);
     // "[words](address)", as Discord and Markdown write a link, goes as Mrkdwn's own.
     // Slowmode keeps it in the box, never sent by itself once the wait is over.
     // Refused, nothing was taken, so the words stay here rather than only in memory.
@@ -313,27 +250,16 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     );
     if (!answer) return;
     if (answer.kind === "in_app") return runInApp(answer.name, answer.args);
-    sent();
     suggestions.close();
     staged.clear();
     staged.setNote(null);
     // The words stay here, and in the saved draft, until the device keeps the
     // send itself: until then a closed window would lose them (GL-02).
-    if (answer.kind !== "queued" || !answer.kept) return clearSent(draftKey);
-    const { kept } = answer;
-    const sending = { draftKey, nonce: answer.nonce };
-    setSaving(sending);
-    void kept.then((outcome) => {
-      setSaving((now) => (now?.nonce === sending.nonce ? null : now));
-      if (sending.draftKey !== currentDraftKey.current) {
-        // The conversation changed meanwhile: its draft still goes with the send.
-        if (client.state.drafts[sending.draftKey]?.trim() === trimmed)
-          client.setDraft(sending.draftKey, "");
-        return;
-      }
-      clearSent(sending.draftKey);
+    if (answer.kind !== "queued" || !answer.kept) return clearSent();
+    hold(answer.nonce, answer.kept, trimmed, (outcome) => {
+      clearSent();
       if (outcome === "unsaved")
-        setSendRefusal(
+        refuse(
           "Your message is sending, but this device could not save a copy. Keep this window open until it has sent.",
         );
     });
@@ -341,17 +267,17 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
 
   /** A command the app runs itself (U4); /poll opens the poll window, its words the question. */
   function runInApp(name: InAppCommandName, args: string) {
-    const refusal = commandRefusal(name, role, shared);
-    setSendRefusal(refusal);
-    if (refusal) return;
+    const barred = commandRefusal(name, role, shared);
+    refuse(barred);
+    if (barred) return;
     if (name === "poll") return setPollQuestion(args);
     if (name === "gif") return setGifWords(args);
     inApp.run(name, args);
   }
 
   /** Empties the box after a send is taken, and the draft it came from. */
-  function clearSent(key: string) {
-    draft.clear(key);
+  function clearSent() {
+    draft.clear(draftKey);
     if (box.current) box.current.style.height = "auto";
   }
 
@@ -432,12 +358,12 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
           {later.error}
         </p>
       )}
-      {sendRefusal && (
+      {refusal && (
         <p role="alert" className="mb-2 text-sm text-ink-dim">
-          {sendRefusal}
+          {refusal}
         </p>
       )}
-      <InAppCommandCheck commands={inApp} onKeepEditing={() => box.current?.focus()} />
+      <InAppCommandCheck commands={inApp} onKeepEditing={focusBox} />
       <SendLaterNotices later={later} />
       {gifWords !== null && (
         <ErrorBoundary fallback={<span hidden />}>
@@ -448,25 +374,21 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
               onClose={(sent) => {
                 setGifWords(null);
                 // The /gif that asked for it is done with.
-                if (sent && parseCommand(text)?.name === "gif") clearSent(draftKey);
-                box.current?.focus();
+                if (sent && parseCommand(text)?.name === "gif") clearSent();
+                focusBox();
               }}
             />
           </Suspense>
         </ErrorBoundary>
       )}
       <fieldset
-        disabled={archived || later.busy || recoveryBlocksSend}
+        disabled={blocked || later.busy}
         className={`composer-box min-w-0 rounded-xl border bg-lifted transition-[border-color,box-shadow] duration-150 ${
           dragging ? "border-copper bg-copper/5" : "border-[var(--card-edge)]"
         }`}
       >
         {replyTarget && (
-          <ReplyBar
-            target={replyTarget}
-            draftKey={draftKey}
-            onCancelled={() => box.current?.focus()}
-          />
+          <ReplyBar target={replyTarget} draftKey={draftKey} onCancelled={focusBox} />
         )}
         {preview && (
           <section
@@ -527,7 +449,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
               // What was scheduled has been said; the next message starts afresh.
               later.clearNote();
               draft.edit(next.stored);
-              if (!later.locked() && !recoveryBlocksSend)
+              if (!later.locked() && !later.blocksSend)
                 suggestions.update(e.target.value, e.target.selectionStart, next);
               if (e.target.value.trim()) client.sendTyping(channelId);
             }}
@@ -544,10 +466,10 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
         {text.length > MESSAGE_TEXT_MAX - 1000 && (
           <p
             aria-live="polite"
-            className={`px-4 pb-2 text-right text-xs ${text.length > MESSAGE_TEXT_MAX ? "text-alert" : "text-ink-faint"}`}
+            className={`px-4 pb-2 text-right text-xs ${tooLong ? "text-alert" : "text-ink-faint"}`}
           >
             {formatCount(text.length)} / {formatCount(MESSAGE_TEXT_MAX)} characters
-            {text.length > MESSAGE_TEXT_MAX ? " · Shorten your message to send it." : ""}
+            {tooLong ? " · Shorten your message to send it." : ""}
           </p>
         )}
         {threadRootId && mayPostInChannel && (
@@ -597,7 +519,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
             key={draftKey}
             {...formatting.toolbarProps}
             placement="inline"
-            onLinkDone={() => box.current?.focus()}
+            onLinkDone={focusBox}
             onInsert={insertEmoji}
             onGif={mayPostGif(role) ? sendGif : undefined}
             preview={preview}
@@ -607,14 +529,14 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
             {/* Only where it fits whole: a narrow composer, such as a thread's, cut it off mid-word. */}
             <span className="composer-hint mr-2 hidden min-w-0 truncate text-[12px] text-ink-faint @lg:inline">
               {later.note ??
-                (text.trim() || attached.length > 0
-                  ? enterSends
+                (empty
+                  ? ""
+                  : enterSends
                     ? `${shortcutLabel("Enter")} to send · ${shortcutLabel("Shift+Enter")} for a new line`
-                    : `${shortcutLabel("Mod+Enter")} to send · ${shortcutLabel("Enter")} for a new line`
-                  : "")}
+                    : `${shortcutLabel("Mod+Enter")} to send · ${shortcutLabel("Enter")} for a new line`)}
             </span>
             {/* A scheduled send cannot answer in place, so it is not offered while replying. */}
-            {!guest && !replyTarget && (text.trim() || attached.length > 0) && (
+            {!guest && !replyTarget && !empty && (
               <SendLaterButton later={later} ref={scheduleButton} />
             )}
             {!guest && !archived && "MediaRecorder" in globalThis && (
@@ -636,9 +558,9 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
                   send();
-                  box.current?.focus();
+                  focusBox();
                 }}
-                disabled={(!text.trim() && attached.length === 0) || text.length > MESSAGE_TEXT_MAX}
+                disabled={empty || tooLong}
                 aria-label="Send message"
                 className="touch-target btn-shape flex size-8 items-center justify-center bg-copper text-ground hover:bg-copper-deep disabled:bg-transparent disabled:text-ink-faint/60"
               >
@@ -682,7 +604,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
               onClose={() => setPollQuestion(null)}
               onSent={() => {
                 // The /poll that opened it is done with.
-                if (parseCommand(text)?.name === "poll") clearSent(draftKey);
+                if (parseCommand(text)?.name === "poll") clearSent();
               }}
             />
           </Suspense>
