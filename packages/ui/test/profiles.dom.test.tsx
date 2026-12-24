@@ -8,7 +8,7 @@ import { ClientContext } from "../src/context.js";
 import { Avatar } from "../src/components/Avatar.js";
 import { ProfileDialog, ProfileForm } from "../src/components/ProfileDialog.js";
 import { ToastProvider } from "../src/components/Toast.js";
-import { AccountMenu } from "../src/components/Sidebar.js";
+import { AccountMenu } from "../src/components/AccountMenu.js";
 import { useIdleReport } from "../src/lib/idle.js";
 import { renderPart } from "./workspaceParts.js";
 import { accessibilityProblems } from "./accessibility.js";

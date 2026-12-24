@@ -22,13 +22,9 @@ import {
 import { ClientContext, OpenMessageContext, useClient, useWorkspace } from "../context.js";
 import { failureMessage, type Platform } from "../platform.js";
 import { channelTitle, conversationName } from "../lib/format.js";
-import {
-  HostingStatus,
-  Sidebar,
-  type HostingEntry,
-  type HostingLine,
-  type OtherWorkspace,
-} from "../components/Sidebar.js";
+import { HostingStatus, type HostingEntry, type HostingLine } from "../components/HostingStatus.js";
+import { Sidebar } from "../components/Sidebar.js";
+import type { OtherWorkspace } from "../components/WorkspaceRail.js";
 import { JumpToLatestBar, MessageTimeline } from "../components/MessageTimeline.js";
 import { Composer } from "../components/Composer.js";
 import { ForwardHost } from "../components/ForwardHost.js";

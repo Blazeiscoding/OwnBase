@@ -132,6 +132,13 @@ export function sidebarGroups(s: LayoutState, activeId: ID | null): SidebarGroup
   return { starred, sectioned, rooms, dms };
 }
 
+/** The section of this account's a conversation is in, if it is in one it still has. */
+export function sectionOf(s: Pick<WorkspaceState, "prefs" | "sidebarSections">, id: ID): ID | null {
+  const { sectionId, starred } = s.prefs[id] ?? {};
+  if (!sectionId || starred) return null;
+  return s.sidebarSections.some((section) => section.id === sectionId) ? sectionId : null;
+}
+
 /** Unread and not muted, or naming this account: what Alt+Shift+Up/Down stop at. */
 function rowWaits(s: LayoutState, id: ID): boolean {
   return (isUnread(s, id) && !(s.prefs[id]?.muted ?? false)) || (s.mentionCounts[id] ?? 0) > 0;

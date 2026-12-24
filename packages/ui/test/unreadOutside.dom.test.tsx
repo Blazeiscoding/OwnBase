@@ -7,7 +7,7 @@ import { ClientContext, PlatformContext } from "../src/context.js";
 import { UnreadOutside } from "../src/components/UnreadOutside.js";
 import { unreadOnIcon } from "../src/lib/unreadOnIcon.js";
 import type { Platform } from "../src/platform.js";
-import type { OtherWorkspace } from "../src/components/Sidebar.js";
+import type { OtherWorkspace } from "../src/components/WorkspaceRail.js";
 
 const general = { id: "C_GENERAL", type: "public", name: "general" } as Channel;
 const random = { id: "C_RANDOM", type: "public", name: "random" } as Channel;

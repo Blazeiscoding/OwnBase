@@ -6,7 +6,7 @@ import { ClientContext, PlatformContext } from "../src/context.js";
 import { WorkspaceScreen } from "../src/screens/WorkspaceScreen.js";
 import { writeRoute } from "../src/lib/route.js";
 import type { Platform } from "../src/platform.js";
-import type { OtherWorkspace } from "../src/components/Sidebar.js";
+import type { OtherWorkspace } from "../src/components/WorkspaceRail.js";
 import { AppNotices } from "./workspaceParts.js";
 import { endpoints } from "@ownbase/protocol";
 import { spyOnEndpoint } from "./endpointSpy.js";

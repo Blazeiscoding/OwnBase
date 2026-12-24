@@ -11,7 +11,7 @@ import { useHostingStatus, useLastHosted } from "./lib/hosting.js";
 import { useApplyAppearance } from "./lib/appearance.js";
 import { buttonClass } from "./components/Button.js";
 import { Banner, BannerAction } from "./components/Banner.js";
-import type { HostingEntry, HostingLine } from "./components/Sidebar.js";
+import type { HostingEntry, HostingLine } from "./components/HostingStatus.js";
 
 // Joining is the first screen once per device; someone returning opens straight
 // into their workspace, so it loads on first use and stays out of every start.
