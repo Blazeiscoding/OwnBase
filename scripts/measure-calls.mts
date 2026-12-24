@@ -532,7 +532,9 @@ try {
           if (i < onCamera)
             await page.getByRole("button", { name: "Camera", exact: true, pressed: false }).click();
         } catch (error) {
-          throw new Error(`${people[i]}, joining as number ${i + 1}: ${String(error)}`);
+          throw new Error(`${people[i]}, joining as number ${i + 1}: ${String(error)}`, {
+            cause: error,
+          });
         }
       }
       // Everyone is connected to everyone else, and sees each camera.
