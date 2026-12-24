@@ -55,7 +55,12 @@ function schemaOf(db: DatabaseSync): string[] {
     db
       .prepare("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY sql")
       .all() as unknown as { sql: string }[]
-  ).map((r) => r.sql.replace(/\s+/g, " ").trim());
+  ).map((r) =>
+    r.sql
+      .replace(/\s+/g, " ")
+      .replace(/ ?([(),]) ?/g, "$1")
+      .trim(),
+  );
 }
 
 describe("self-hosted product", () => {

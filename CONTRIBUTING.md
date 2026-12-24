@@ -317,7 +317,9 @@ tests/docker-reuse.mjs` (needs `docker buildx`) checks that a source edit
 reuses it and a lockfile edit does not, putting both files back afterwards.
 
 Keep protocol changes compatible with existing clients where practical. Add a
-new SQLite migration instead of modifying one already shipped. Test access
+new SQLite migration instead of modifying one already shipped, then run
+`pnpm --filter @ownbase/server test schema -u`, which writes what the migrations
+add up to into `packages/server/src/schema.ts` for new workspaces. Test access
 control with a member who should not see the affected resource. For performance
 changes, include the workload, hardware, and measurement; do not claim universal
 latency or memory guarantees from a local test.
