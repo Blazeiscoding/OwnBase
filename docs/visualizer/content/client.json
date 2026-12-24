@@ -2987,36 +2987,147 @@
       "plain": "The sidebar with your workspaces, starred conversations, channels, direct messages, unread marks and account menu.",
       "summary": "Combines workspace switching, conversation navigation, unread context and account actions.",
       "details": [
-        "A compact workspace rail and workspace menu expose remembered workspaces without presenting saved tokens to the visible navigation.",
         "Channel and DM rows show unread/muted/activity state and open places through the navigation store. Its menus are made from the action registry (lib/actions.ts), so an action shows only where this account may use it; it takes one prop, the owner's Getting started.",
-        "Snooze controls compute actual resume times and use the client's latest-choice behavior. Menu grouping saves vertical space so short windows retain room for conversations.",
         "A guest's sidebar leaves out Friends, Scheduled, New channel and direct messages, says Guest under the name, and offers Create an account in place of invites and account settings. Once the guest has posted, KeepAccountOffer sits above the account panel (UX-44).",
-        "A channel's row ends with Discord's two buttons while it is pointed at or holds the keyboard: invite and settings. On a touchscreen, which cannot point, the open conversation's row shows them all the time; with a pointer it does not, so its name is not cut short. Invite on a public channel opens the workspace's invite, since everyone in the workspace is in every public channel, and only for someone who may invite; on a private one it is Add people, which opens the channel's Members tab, for someone channelPermissions lets invite. The gear opens the channel's details, opening the channel first if it is not the one on screen. The buttons sit beside the row's button, not in it, and on a touchscreen show on the open channel only.",
-        "HostingStatus is this computer's hosting, under the workspace's name and its connection line (UX-25): a dot for live, starting or stopping, or trouble, what it is doing or what is wrong, and Manage (named Manage hosting for a screen reader). Manage stretches over the whole line through a before: overlay and carries the line's text as its title, since the word alone was too small to hit. A warning is an alert. It replaced a bar along the bottom of the window, and leaves out the workspace's name when the hosted workspace is the one on screen. The storage gate's waiting screen shows it too.",
-        "AccountMenu is exported for the phone's bottom bar, which opens the same menu from its own You button by passing trigger (its label, class and content); the menu then rises as a sheet on a touch phone. The sidebar's own trigger is unchanged.",
-        "The account menu opens with AccountHeading, whose menu it is: your picture with whether you are here, your name and your @handle (Guest for a guest). In the sidebar it is 256 px wide, wider than its trigger. A status that is set shows under Clear status, with until when, in a group named Status; Keyboard shortcuts shows the keys that open the sheet; Diagnostics has a dial (gauge).",
-        "Starred (UX-20) sits above Channels once something is starred, and goes when nothing is. A starred channel or direct message moves out of its usual section, as in Slack, and keeps its unread, mention, draft and muted marks. Starred lists by name, channels and people together, so a row stays where it was put rather than moving each time a message arrives. It folds away like Channels and Direct messages and is remembered on this device with them. An archived channel leaves it with its star kept, and comes back to it if the channel is brought back.",
-        "Every conversation's row ends with More (⋯), after invite and settings on a channel's: Star or Unstar, offered only where the server keeps stars, and Mute or Unmute, each named by what it does now. A right-click on the row, or the keyboard's menu key, opens the same menu. The row's buttons stay shown while the menu is open (data-menu-open), so the menu has a place to sit and focus a place to come back to. A row starred or unstarred from its own menu changes section, and focus follows it to its More button there, or to the header of a folded section it went into.",
-        "The workspace menu offers Workspace settings to the owner and admins, after People and Apps; members and guests do not see it (UX-60).",
-        "The rail draws each workspace through WorkspaceIcon: the one on screen with useCurrentWorkspaceIcon, the other saved sign-ins with the copy this device kept (OtherWorkspace.icon), each falling back to its square (UX-60).",
         "Its counts are Badges: Activity a red count of mentions or a quiet one of unread conversations, Threads a quiet count of threads with unread replies, a row's red mention count named with its channel, and a dot on a section's header button (Friends) for what is new. The rail's own badge is still CountBadge.",
+        "A one-to-one DM with someone blocked is left out, with its unread uncounted. The workspace menu offers Reported messages to admins on a server that takes reports, with how many wait as its hint, and its trigger shows a dot and says the count (E12).",
+        "Its parts are files of their own beside it: WorkspaceRail, WorkspaceMenu, SidebarConnection, HostingStatus, SidebarPlaces, ConversationList (with ChannelRow, SectionHeader and the hooks useRowMenu and useConversationDrag, and SidebarSections) and SidebarFoot. useSidebarConversations is read here and handed to the list, so a message or a read also redraws the foot, which looks at the clock only as it draws and so drops a pause that has ended."
+      ],
+      "concepts": ["workspace navigation", "unread state", "compact layout"]
+    },
+    {
+      "path": "packages/ui/src/components/HostingStatus.tsx",
+      "plain": "The line under the workspace's name saying what this computer's hosting is doing.",
+      "summary": "Draws the hosting line and its Manage button, and holds the types the app gives hosting to the sidebar in.",
+      "details": [
+        "HostingStatus is this computer's hosting, under the workspace's name and its connection line (UX-25): a dot for live, starting or stopping, or trouble, what it is doing or what is wrong, and Manage (named Manage hosting for a screen reader). Manage stretches over the whole line through a before: overlay and carries the line's text as its title, since the word alone was too small to hit. A warning is an alert. It replaced a bar along the bottom of the window, and leaves out the workspace's name when the hosted workspace is the one on screen. The storage gate's waiting screen shows it too."
+      ],
+      "concepts": ["hosting status", "UX-25"]
+    },
+    {
+      "path": "packages/ui/src/components/WorkspaceRail.tsx",
+      "plain": "The narrow strip of workspace icons at the sidebar's edge.",
+      "summary": "Lists this workspace, the device's other saved sign-ins with what waits there, and a way to add one.",
+      "details": [
+        "A compact workspace rail and workspace menu expose remembered workspaces without presenting saved tokens to the visible navigation.",
+        "The rail draws each workspace through WorkspaceIcon: the one on screen with useCurrentWorkspaceIcon, the other saved sign-ins with the copy this device kept (OtherWorkspace.icon), each falling back to its square (UX-60)."
+      ],
+      "concepts": ["workspace navigation", "unread state"]
+    },
+    {
+      "path": "packages/ui/src/components/WorkspaceMenu.tsx",
+      "plain": "The menu on the workspace's name.",
+      "summary": "Offers what concerns the workspace, from the action registry, and the other workspaces to switch to.",
+      "details": [
+        "The workspace menu offers Workspace settings to the owner and admins, after People and Apps; members and guests do not see it (UX-60)."
+      ],
+      "concepts": ["workspace navigation"]
+    },
+    {
+      "path": "packages/ui/src/components/SidebarConnection.tsx",
+      "plain": "The line saying the connection is lost, and that it is back.",
+      "summary": "Shows and says what the connection is doing while it is not simply online.",
+      "details": [
+        "Its status region is always there and only its words change, since one made together with its words is often not read out. Back online is said for a moment after a short drop; after a longer one the message box's own notice says it."
+      ],
+      "concepts": ["connection status", "accessibility"]
+    },
+    {
+      "path": "packages/ui/src/components/SidebarPlaces.tsx",
+      "plain": "Activity, Threads, Saved, Files and Drafts, above the channels.",
+      "summary": "The sidebar's own places, each with a count of what waits there; it watches those counts itself.",
+      "details": [
         "Activity's red badge counts due reminders with unread mentions, named for what it counts (E4).",
         "A Drafts row under Saved opens the Drafts panel, with a quiet count of the drafts it lists (E5). It shows only while there are drafts or the panel is open, so an empty row does not take a channel's place beside Getting started (UX-20).",
-        "A Files row under Saved is there while the file browser is open, as Drafts is, so it costs no channel's place beside Getting started (UX-20); onFiles is given only where the server lists shared files (E7).",
-        "Sidebar sections (E8): the account's sections sit between Starred and Channels in their order, each listing its conversations by name, channels and people together; a conversation naming a section the account no longer has goes back where it would be. An empty one says how to fill it. A section folds like the others, kept on this device as section:<id>. Its header menu renames it (SectionNameDialog, lazy), moves it up or down where it can go, and deletes it after asking. A row's menu has a Move to group (each other section, New section..., Remove from), and a row can be dragged with a pointer onto a section, Starred, or its own Channels or Direct messages; the place lights while it would take the row, and nothing happens where it already is. Focus follows a moved row, as it does a starred one.",
-        "Away (E9): on a server with profiles the account menu has Set yourself away, or Set yourself active once away by hand, and its heading and the footer show away as a ring; a direct message's row rings the dot of someone away.",
-        "A one-to-one DM with someone blocked is left out, with its unread uncounted. The workspace menu offers Reported messages to admins on a server that takes reports, with how many wait as its hint, and its trigger shows a dot and says the count (E12)."
+        "A Files row under Saved is there while the file browser is open, as Drafts is, so it costs no channel's place beside Getting started (UX-20); onFiles is given only where the server lists shared files (E7)."
       ],
-      "concepts": [
-        "workspace navigation",
-        "unread state",
-        "compact layout",
-        "Do Not Disturb",
-        "hosting status",
-        "UX-25",
-        "starred conversations",
-        "UX-20"
-      ]
+      "concepts": ["unread state", "drafts", "UX-20"]
+    },
+    {
+      "path": "packages/ui/src/components/ConversationList.tsx",
+      "plain": "The list of starred conversations, your own sections, channels and direct messages.",
+      "summary": "The part of the sidebar that scrolls: draws each group with its header and rows, folds them, and shows unread only.",
+      "details": [
+        "Starred (UX-20) sits above Channels once something is starred, and goes when nothing is. A starred channel or direct message moves out of its usual section, as in Slack, and keeps its unread, mention, draft and muted marks. Starred lists by name, channels and people together, so a row stays where it was put rather than moving each time a message arrives. It folds away like Channels and Direct messages and is remembered on this device with them. An archived channel leaves it with its star kept, and comes back to it if the channel is brought back.",
+        "It takes the conversations from Sidebar, already grouped, and hands each row plain values and one shared set of callbacks, so a row is drawn again only when what it shows changes (O21). useFollowMovedRow moves focus with a row that changes section."
+      ],
+      "concepts": ["starred conversations", "sidebar sections", "unread state", "UX-20"]
+    },
+    {
+      "path": "packages/ui/src/components/ChannelRow.tsx",
+      "plain": "One conversation's row in the sidebar, with its marks, buttons and menu.",
+      "summary": "Draws a conversation's name, unread and mention marks, huddle, draft and mute signs, and the buttons at its end.",
+      "details": [
+        "A channel's row ends with Discord's two buttons while it is pointed at or holds the keyboard: invite and settings. On a touchscreen, which cannot point, the open conversation's row shows them all the time; with a pointer it does not, so its name is not cut short. Invite on a public channel opens the workspace's invite, since everyone in the workspace is in every public channel, and only for someone who may invite; on a private one it is Add people, which opens the channel's Members tab, for someone channelPermissions lets invite. The gear opens the channel's details, opening the channel first if it is not the one on screen. The buttons sit beside the row's button, not in it, and on a touchscreen show on the open channel only.",
+        "Every conversation's row ends with More (⋯), after invite and settings on a channel's: Star or Unstar, offered only where the server keeps stars, and Mute or Unmute, each named by what it does now. A right-click on the row, or the keyboard's menu key, opens the same menu. The row's buttons stay shown while the menu is open (data-menu-open), so the menu has a place to sit and focus a place to come back to. A row starred or unstarred from its own menu changes section, and focus follows it to its More button there, or to the header of a folded section it went into.",
+        "It is memoised and its props are plain values. DmMark alone reads presence, so someone coming or going redraws their mark and not the row. The open row keeps itself in sight in a long sidebar."
+      ],
+      "concepts": ["unread state", "row actions", "memoisation"]
+    },
+    {
+      "path": "packages/ui/src/components/SectionHeader.tsx",
+      "plain": "The heading of a group in the sidebar, which folds it away.",
+      "summary": "Draws a group's name as its fold button, with its small icon buttons and, for a section of the account's own, its menu.",
+      "details": [
+        "Its toggle carries data-section-toggle, which focus finds it by when a row moves into a folded section."
+      ],
+      "concepts": ["sidebar sections", "focus"]
+    },
+    {
+      "path": "packages/ui/src/components/SidebarSections.tsx",
+      "plain": "Naming, moving and deleting your own sidebar sections.",
+      "summary": "SectionNaming is the window that names a section and what saving does; useSectionMenu makes a section's menu.",
+      "details": [
+        "Sidebar sections (E8): the account's sections sit between Starred and Channels in their order, each listing its conversations by name, channels and people together; a conversation naming a section the account no longer has goes back where it would be. An empty one says how to fill it. A section folds like the others, kept on this device as section:<id>. Its header menu renames it (SectionNameDialog, lazy), moves it up or down where it can go, and deletes it after asking. A row's menu has a Move to group (each other section, New section..., Remove from), and a row can be dragged with a pointer onto a section, Starred, or its own Channels or Direct messages; the place lights while it would take the row, and nothing happens where it already is. Focus follows a moved row, as it does a starred one."
+      ],
+      "concepts": ["sidebar sections"]
+    },
+    {
+      "path": "packages/ui/src/components/useSidebarConversations.ts",
+      "plain": "Works out which conversations the sidebar shows, in which group and order.",
+      "summary": "Groups the conversations with sidebarGroups, and says which this account is in, has not read, or has a draft in.",
+      "details": [
+        "It watches the maps a message changes only through strings made of what the rows show, which stay equal while that does, so a message elsewhere does not redraw the sidebar (O21)."
+      ],
+      "concepts": ["unread state", "sidebar sections", "performance"]
+    },
+    {
+      "path": "packages/ui/src/components/useConversationDrag.ts",
+      "plain": "Dragging a conversation to another place in the sidebar.",
+      "summary": "Holds the row being dragged and the place it would land, and saves the drop.",
+      "details": [
+        "dropZone makes a section's box a place to land; it lights only while it would take the row. The section, star and type are read from the store as the drag happens."
+      ],
+      "concepts": ["drag and drop", "sidebar sections"]
+    },
+    {
+      "path": "packages/ui/src/components/useRowMenu.ts",
+      "plain": "The menu on a conversation's row.",
+      "summary": "Makes a row's More menu as it opens: Mark as read, Star, Move to, Mute, Copy link and Close conversation.",
+      "details": [
+        "It reads the store as the menu is made and watches nothing, so no row costs a redraw for a menu that is shut."
+      ],
+      "concepts": ["row actions", "menus"]
+    },
+    {
+      "path": "packages/ui/src/components/SidebarFoot.tsx",
+      "plain": "The panel at the sidebar's foot: you, pausing notifications, and settings.",
+      "summary": "Holds the account menu, the pause control and its notice, the schedule's notice and the settings button.",
+      "details": [
+        "Snooze controls compute actual resume times and use the client's latest-choice behavior. Menu grouping saves vertical space so short windows retain room for conversations."
+      ],
+      "concepts": ["Do Not Disturb", "account"]
+    },
+    {
+      "path": "packages/ui/src/components/AccountMenu.tsx",
+      "plain": "The menu on your own name: status, away, settings and help.",
+      "summary": "Draws the account button and its menu, for the sidebar's foot and the phone's bottom bar.",
+      "details": [
+        "AccountMenu is exported for the phone's bottom bar, which opens the same menu from its own You button by passing trigger (its label, class and content); the menu then rises as a sheet on a touch phone. The sidebar's own trigger is unchanged.",
+        "The account menu opens with AccountHeading, whose menu it is: your picture with whether you are here, your name and your @handle (Guest for a guest). In the sidebar it is 256 px wide, wider than its trigger. A status that is set shows under Clear status, with until when, in a group named Status; Keyboard shortcuts shows the keys that open the sheet; Diagnostics has a dial (gauge).",
+        "Away (E9): on a server with profiles the account menu has Set yourself away, or Set yourself active once away by hand, and its heading and the footer show away as a ring; a direct message's row rings the dot of someone away."
+      ],
+      "concepts": ["account", "status", "presence"]
     },
     {
       "path": "packages/ui/src/components/PhoneNavigation.tsx",
