@@ -42,7 +42,8 @@ export function useStagedFiles(draftKey: string, scope: unknown, guest: boolean)
   // one's for coming back.
   useEffect(() => {
     const staged = stagedIn(client);
-    setFiles(staged.get(draftKey) ?? []);
+    // None before and none now is no change, and not drawn again.
+    setFiles((now) => staged.get(draftKey) ?? (now.length > 0 ? [] : now));
     setNote(null);
     return () => {
       if (filesNow.current.length > 0) staged.set(draftKey, filesNow.current);

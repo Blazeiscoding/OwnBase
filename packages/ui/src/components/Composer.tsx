@@ -172,9 +172,10 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
 
   // Declared further down; read when the conversation changes, not a reason to reset.
   const closeSuggestions = useEffectEvent(() => suggestions.close());
-  // A new conversation starts with no preview and no suggestions.
+  // A new conversation starts with no preview, no GIF to send and no suggestions.
   useEffect(() => {
     setPreview(false);
+    setGifWords(null);
     closeSuggestions();
   }, [client, draftKey, scheduleScope]);
 
@@ -222,7 +223,8 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     return dispatch("", file ? [file] : [], refused, true, gif) !== null;
   }
   const sendGif = (gif: GifChoice) => sendAlone(null, gif);
-  const VoiceButton = voiceButton.loaded()?.VoiceButton ?? LazyVoiceButton;
+  // Chosen once: a swap would throw away a recording being made.
+  const [VoiceButton] = useState(() => voiceButton.loaded()?.VoiceButton ?? LazyVoiceButton);
 
   function insertEmoji(emoji: string) {
     const next = field.replaceSelection(emoji);
