@@ -211,3 +211,5 @@ export function useScheduledSend({
     retry: () => setRestoreAttempt((attempt) => attempt + 1),
   };
 }
+
+export type ScheduledSend = ReturnType<typeof useScheduledSend>;

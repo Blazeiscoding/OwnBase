@@ -31,13 +31,11 @@ import {
   timelineMessages,
 } from "@ownbase/client-core";
 import { useClient, useWorkspace } from "../context.js";
-import { formatBytes, formatCount } from "../lib/format.js";
+import { formatCount } from "../lib/format.js";
 import { useComposerPreferences } from "../lib/composerPreferences.js";
-import { formatScheduleShort, schedulePresets } from "../lib/schedule.js";
-import { cancelReply, setReplyPing, useReplyTarget } from "../lib/replyTarget.js";
+import { cancelReply } from "../lib/replyTarget.js";
 import { Icon } from "./Icon.js";
 import { Menu } from "./Menu.js";
-import { iconFor } from "./Attachments.js";
 import { Mrkdwn } from "./Mrkdwn.js";
 import { Tooltip } from "./Tooltip.js";
 import { ErrorBoundary } from "./ErrorBoundary.js";
@@ -45,8 +43,6 @@ import { MentionTags } from "./MentionTags.js";
 import { insideCodeBlock, isImeKey, linkOverSelection, pasteRich } from "../lib/textInput.js";
 import { lastEditable, requestEdit } from "../lib/editRequest.js";
 import { shortcutLabel } from "../lib/shortcuts.js";
-import { useMaxFileBytes, withinLimit } from "../lib/fileLimit.js";
-import { BACK_ONLINE_MS, CONNECTION_NOTICE_MS, useConnectionDown } from "../lib/online.js";
 import { useMentionField } from "../lib/useMentionField.js";
 import { useListbox } from "../lib/useListbox.js";
 import { SuggestionList, useSuggestions } from "./Suggestions.js";
@@ -54,51 +50,27 @@ import { markdownLinks } from "../lib/markdownLinks.js";
 import { useToast } from "./Toast.js";
 import { preloadable } from "../lib/preloadable.js";
 import type { CommandOutcome } from "../lib/appCommands.js";
-import { patched } from "../lib/patched.js";
 import { useDraftSync } from "../lib/useDraftSync.js";
 import { useFileDrop } from "../lib/useFileDrop.js";
 import { useScheduledSend } from "../lib/useScheduledSend.js";
+import { ConnectionNotice } from "./ConnectionNotice.js";
+import { DropArea } from "./DropArea.js";
 import { FormattingToolbar, useFormatting } from "./FormattingToolbar.js";
+import { ReplyBar, useReply } from "./ReplyBar.js";
+import { SendLaterButton, SendLaterNotices, SendLaterPicker } from "./SendLater.js";
+import { pastedFiles, StagedFiles, useStagedFiles } from "./StagedFiles.js";
 
-// Choosing a time to send is now and then, so its picker loads on first use.
-const TimePopover = lazy(() =>
-  import("./TimePopover.js").then((module) => ({ default: module.TimePopover })),
-);
-// So is making a poll (E6).
+// Making a poll (E6) is now and then, so its window loads on first use.
 const GifCommand = lazy(() =>
   import("./GifCommand.js").then((module) => ({ default: module.GifCommand })),
 );
 const PollDialog = lazy(() =>
   import("./PollDialog.js").then((module) => ({ default: module.PollDialog })),
 );
-// Describing a picture before it goes: its button too, which shows once a picture is attached.
-const DescribePicture = lazy(() =>
-  import("./PictureDescriptionDialog.js").then((module) => ({
-    default: module.DescribePicture,
-  })),
-);
-// A scheduled send whose answer was lost, rare enough to load only then.
-const UnsureScheduled = lazy(() =>
-  import("./ScheduleRecovery.js").then((module) => ({ default: module.UnsureScheduled })),
-);
-const ScheduleReadFailed = lazy(() =>
-  import("./ScheduleRecovery.js").then((module) => ({ default: module.ScheduleReadFailed })),
-);
 // Slowmode and time outs (K24), with the other stand-ins for the composer.
 const Limits = lazy(() =>
   import("./Blocking.js").then((module) => ({ default: module.ComposerLimits })),
 );
-/**
- * Files attached in a conversation and not sent yet, per workspace and
- * conversation, so switching away and back finds them where they were. Kept
- * in memory only: a File cannot be saved with the draft, and a reload drops them.
- */
-const stagedFiles = new WeakMap<object, Map<string, File[]>>();
-function stagedIn(client: object): Map<string, File[]> {
-  let staged = stagedFiles.get(client);
-  if (!staged) stagedFiles.set(client, (staged = new Map()));
-  return staged;
-}
 
 const OUTBOX_FULL = `${OUTBOX_LIMIT} messages are already waiting to send. You can send this one once they go out, or after you discard some.`;
 
@@ -127,26 +99,6 @@ interface Props {
 /** Why a send that would notify the whole room is not sent; the words stay in the box. */
 const NOTIFY_REFUSAL =
   "Only owners and admins can notify the whole channel here. Remove @channel or @here to send this.";
-
-/**
- * What the box holds for one conversation besides its words: the files
- * attached, what it says about them or about a refused send, and whether it
- * shows the preview. A new conversation replaces it in one step.
- */
-interface Staging {
-  attached: File[];
-  attachmentNote: string | null;
-  /** Why the last send was not taken, while the draft waits in the box. */
-  sendRefusal: string | null;
-  preview: boolean;
-}
-/** A conversation's box as it starts: its files, nothing said, no preview. */
-const freshStaging = (attached: File[]): Staging => ({
-  attached,
-  attachmentNote: null,
-  sendRefusal: null,
-  preview: false,
-});
 
 /** Enter follows the device preference; @ opens mention autocomplete. */
 export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLeft }: Props) {
@@ -177,26 +129,16 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   /** What /gif looks for (K21); null while it shows nothing. */
   const [gifWords, setGifWords] = useState<string | null>(null);
   const draftKey = draftKeyOf(channelId, threadRootId);
-  /** The message the next send answers in place, chosen with Reply. */
-  const heldReply = useReplyTarget(client, draftKey);
-  const replyTarget = heldReply?.deleted ? undefined : heldReply;
-  const replyName = replyTarget
-    ? (users[replyTarget.message.userId]?.displayName ?? "unknown")
-    : "";
+  const replyTarget = useReply(draftKey);
   /** Whose request for which composer the device is asked for: it is kept per account. */
   const scheduleScope = selfId ? `${workspaceId ?? ""} ${selfId} ${draftKey}` : null;
   const draft = useDraftSync(draftKey, scheduleScope);
   const { text } = draft;
-  const [{ attached, attachmentNote, sendRefusal, preview }, setStaging] = useState(() =>
-    freshStaging(stagedIn(client).get(draftKey) ?? []),
-  );
-  /** Changes part of what the box holds. */
-  const stage = (change: Partial<Staging> | ((now: Staging) => Partial<Staging>)) =>
-    setStaging((now) => patched(now, typeof change === "function" ? change(now) : change));
-  const setSendRefusal = (sendRefusal: string | null) => stage({ sendRefusal });
-  /** What is attached now, for keeping it when the conversation changes. */
-  const attachedNow = useRef(attached);
-  attachedNow.current = attached;
+  const staged = useStagedFiles(draftKey, scheduleScope, guest);
+  const attached = staged.files;
+  /** Why the last send was not taken, while the draft waits in the box. */
+  const [sendRefusal, setSendRefusal] = useState<string | null>(null);
+  const [preview, setPreview] = useState(false);
   /** Replies only: also show this one in the channel's own timeline. */
   const [alsoToChannel, setAlsoToChannel] = useState(false);
   const later = useScheduledSend({
@@ -207,13 +149,12 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     setText: draft.setText,
     onScheduled: (request) => {
       if (draft.typed.current.text.trim() === request.text) draft.clear(draftKey);
-      stage({ attached: [] });
+      staged.clear();
       // As after sending: a deliberate choice per reply, not a mode.
       setAlsoToChannel(false);
     },
   });
   const { schedules, blocksSend: recoveryBlocksSend } = later;
-  const maxFileBytes = useMaxFileBytes(client, !guest);
   const scheduleButton = useRef<HTMLButtonElement>(null);
   const limited = useWorkspace((s) => !!s.timeout || !!s.channels[channelId]?.slowmodeSeconds);
   /** Slowmode's, once fetched: whether the next message waits, saying how long if so. */
@@ -252,58 +193,17 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
 
   // Declared further down; read when the conversation changes, not a reason to reset.
   const closeSuggestions = useEffectEvent(() => suggestions.close());
-  // Switching conversations swaps in the files attached there, keeping this
-  // one's for coming back. Its words come with useDraftSync.
+  // A new conversation starts with nothing said, no preview and no suggestions.
   useEffect(() => {
-    const staged = stagedIn(client);
-    const files = staged.get(draftKey) ?? [];
-    // Already so, as when the box first shows, it is not drawn again.
-    setStaging((now) =>
-      now.attached === files && !now.attachmentNote && !now.sendRefusal && !now.preview
-        ? now
-        : freshStaging(files),
-    );
+    setSendRefusal(null);
+    setPreview(false);
     closeSuggestions();
-    return () => {
-      if (attachedNow.current.length > 0) staged.set(draftKey, attachedNow.current);
-      else staged.delete(draftKey);
-    };
   }, [client, draftKey, scheduleScope]);
 
-  /** Attaches files, up to ten; `note` is said beside any word about the limit. */
+  /** Attaches files, unless the box is busy with a scheduled send. */
   function addFiles(files: FileList | File[] | null, note?: string) {
     if (!files || later.locked() || recoveryBlocksSend) return;
-    const incoming = [...files];
-    if (guest) {
-      if (incoming.length > 0)
-        stage({ attachmentNote: "Guests cannot attach files. Create an account to share them." });
-      return;
-    }
-    // One over the workspace's limit would only fail once uploaded.
-    const { ok, over } = withinLimit(incoming, maxFileBytes);
-    if (over.length > 0 && maxFileBytes !== null) {
-      const names = over.map((f) => f.name).join(", ");
-      note = [
-        note,
-        `${names} ${over.length === 1 ? "is" : "are"} over this workspace's ${formatBytes(maxFileBytes)} limit per file and ${over.length === 1 ? "was" : "were"} not attached.`,
-      ]
-        .filter(Boolean)
-        .join(" ");
-      incoming.splice(0, incoming.length, ...ok);
-      if (incoming.length === 0) stage({ attachmentNote: note });
-    }
-    if (incoming.length > 0) {
-      const notes = [
-        note,
-        attached.length + incoming.length > 10
-          ? "A message can have up to 10 files. The extra files were not attached."
-          : undefined,
-      ].filter(Boolean);
-      stage((now) => ({
-        attachmentNote: notes.length ? notes.join(" ") : null,
-        attached: [...now.attached, ...incoming].slice(0, 10),
-      }));
-    }
+    staged.add(files, note);
   }
 
   // Files dropped anywhere on the conversation, or on the thread, come here,
@@ -390,14 +290,6 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     focusWanted.current = document.activeElement === box.current ? undefined : before;
   }, [autoFocus, channelId, threadRootId]);
 
-  // What was typed stays, to send as an ordinary message or change first.
-  const replyGone = heldReply?.deleted === true;
-  useEffect(() => {
-    if (!replyGone) return;
-    cancelReply(client, draftKey);
-    toast({ message: "The message you were replying to was deleted.", kind: "info" });
-  }, [replyGone, client, draftKey, toast]);
-
   // Choosing Reply, even again on the same message, brings the box to hand.
   const replyAsked = replyTarget ? `${replyTarget.message.id}:${replyTarget.asked}` : null;
   useEffect(() => {
@@ -452,7 +344,8 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
     if (answer.kind === "in_app") return runInApp(answer.name, answer.args);
     sent();
     suggestions.close();
-    stage({ attached: [], attachmentNote: null });
+    staged.clear();
+    staged.setNote(null);
     // The words stay here, and in the saved draft, until the device keeps the
     // send itself: until then a closed window would lose them (GL-02).
     if (answer.kind !== "queued" || !answer.kept) return clearSent(draftKey);
@@ -598,33 +491,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   const composer = (
     <div ref={shell} className="composer-shell @container relative shrink-0 px-4 pb-5">
       {dropArea && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed z-40 animate-fade-in p-2"
-          style={{
-            top: dropArea.top,
-            left: dropArea.left,
-            width: dropArea.width,
-            height: dropArea.height,
-          }}
-        >
-          {/* A quiet dropzone: a dotted field, the file icon on a raised tile, two lines. */}
-          <div className="drop-field flex size-full flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-ink-faint/50 bg-ground/90 backdrop-blur-sm">
-            <span className="mb-2 flex size-12 items-center justify-center rounded-xl border border-edge bg-raised text-copper shadow-[var(--shadow-float)]">
-              <Icon name="attach" size={22} />
-            </span>
-            <p className="text-[15px] font-semibold text-ink">
-              {guest
-                ? "Guests cannot attach files"
-                : archived
-                  ? "This channel is archived"
-                  : `Drop to share in ${placeholder.startsWith("Message ") ? placeholder.slice(8) : "this thread"}`}
-            </p>
-            {!guest && !archived && (
-              <p className="text-[13px] text-ink-dim">Up to 10 files in one message</p>
-            )}
-          </div>
-        </div>
+        <DropArea area={dropArea} placeholder={placeholder} guest={guest} archived={archived} />
       )}
       <ConnectionNotice />
       {archived && (
@@ -687,35 +554,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
           }}
         />
       )}
-      {later.pending && (
-        <Suspense fallback={null}>
-          <UnsureScheduled
-            files={later.pending.fileIds?.length ?? 0}
-            busy={later.busy}
-            onCheck={() => void later.recover()}
-            onKeep={() => void later.recover(true)}
-          />
-        </Suspense>
-      )}
-      {!later.ready && later.error && (
-        <Suspense fallback={null}>
-          <ScheduleReadFailed
-            busy={later.busy}
-            onRetry={later.retry}
-            onKeep={() => void later.recover(true)}
-          />
-        </Suspense>
-      )}
-      {later.busy && (
-        <p role="status" className="mb-2 text-sm text-ink-faint">
-          Scheduling your message…
-        </p>
-      )}
-      {later.note && (
-        <p role="status" className="mb-2 text-sm text-ink-dim">
-          {later.note}
-        </p>
-      )}
+      <SendLaterNotices later={later} />
       {gifWords !== null && (
         <ErrorBoundary fallback={<span hidden />}>
           <Suspense fallback={null}>
@@ -739,47 +578,11 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
         }`}
       >
         {replyTarget && (
-          <div className="flex items-center gap-2 border-b border-edge py-1 pl-4 pr-1.5 text-[13px] text-ink-dim">
-            <Icon name="reply" size={14} className="shrink-0 text-ink-faint" />
-            <span className="min-w-0 flex-1 truncate">
-              Replying to <span className="font-semibold text-ink">{replyName}</span>
-            </span>
-            {replyTarget.message.userId !== selfId && (
-              <Tooltip
-                label={
-                  replyTarget.ping
-                    ? `${replyName} is notified. Click to reply without notifying them.`
-                    : `${replyName} is not notified. Click to notify them.`
-                }
-              >
-                <button
-                  type="button"
-                  aria-pressed={replyTarget.ping}
-                  aria-label={`Notify ${replyName}`}
-                  onClick={() => setReplyPing(client, draftKey, !replyTarget.ping)}
-                  className={`flex h-6 items-center gap-1 rounded-md px-1.5 text-[12px] font-medium transition-colors hover:bg-ink/[0.07] ${
-                    replyTarget.ping ? "text-copper" : "text-ink-faint"
-                  }`}
-                >
-                  <Icon name="at" size={13} />
-                  {replyTarget.ping ? "On" : "Off"}
-                </button>
-              </Tooltip>
-            )}
-            <Tooltip label="Cancel reply" keys="Esc">
-              <button
-                type="button"
-                aria-label="Cancel reply"
-                onClick={() => {
-                  cancelReply(client, draftKey);
-                  box.current?.focus();
-                }}
-                className="touch-target flex size-6 items-center justify-center rounded-md text-ink-faint transition-colors hover:bg-ink/[0.07] hover:text-ink"
-              >
-                <Icon name="close" size={14} />
-              </button>
-            </Tooltip>
-          </div>
+          <ReplyBar
+            target={replyTarget}
+            draftKey={draftKey}
+            onCancelled={() => box.current?.focus()}
+          />
         )}
         {preview && (
           <section
@@ -793,24 +596,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
             )}
           </section>
         )}
-        {attached.length > 0 && (
-          <ul className="flex flex-wrap gap-2 border-b border-edge p-2.5">
-            {attached.map((f, i) => (
-              <StagedFile
-                key={`${f.name}-${i}`}
-                file={f}
-                onRemove={() =>
-                  stage((now) => ({ attached: now.attached.filter((_, j) => j !== i) }))
-                }
-                onReplace={(described) =>
-                  stage((now) => ({
-                    attached: now.attached.map((g, j) => (j === i ? described : g)),
-                  }))
-                }
-              />
-            ))}
-          </ul>
-        )}
+        <StagedFiles staged={staged} />
         <div ref={setVoiceSlot} />
         <div className="relative">
           <MentionTags doc={field.doc} box={box} />
@@ -826,14 +612,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
             {...(suggestions.open ? suggestions.list : commandList).ownerProps}
             onPaste={(e) => {
               const data = e.clipboardData;
-              // Some browsers offer a pasted image only as an item, not among the files.
-              const files =
-                data.files.length > 0
-                  ? [...data.files]
-                  : [...data.items]
-                      .filter((item) => item.kind === "file")
-                      .map((item) => item.getAsFile())
-                      .filter((file): file is File => file !== null);
+              const files = pastedFiles(data);
               if (files.length === 0) {
                 const { start, end } = field.selection();
                 const linked =
@@ -873,9 +652,9 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
             className="message-input relative block max-h-[220px] w-full resize-none bg-transparent px-4 pb-1 pt-3 text-[length:calc(15px*var(--text-scale))] leading-normal outline-none placeholder:text-ink-faint"
           />
         </div>
-        {attachmentNote && (
+        {staged.note && (
           <p role="alert" className="px-4 pb-2 text-xs text-ink-dim">
-            {attachmentNote}
+            {staged.note}
           </p>
         )}
         {text.length > MESSAGE_TEXT_MAX - 1000 && (
@@ -938,7 +717,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
             onInsert={insertEmoji}
             onGif={mayPostGif(role) ? sendGif : undefined}
             preview={preview}
-            onTogglePreview={() => stage((now) => ({ preview: !now.preview }))}
+            onTogglePreview={() => setPreview((now) => !now)}
           />
           <span className="ml-auto flex min-w-0 items-center gap-0.5">
             {/* Only where it fits whole: a narrow composer, such as a thread's, cut it off mid-word. */}
@@ -952,20 +731,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
             </span>
             {/* A scheduled send cannot answer in place, so it is not offered while replying. */}
             {!guest && !replyTarget && (text.trim() || attached.length > 0) && (
-              <Tooltip label="Send later">
-                <button
-                  ref={scheduleButton}
-                  onClick={later.toggle}
-                  aria-label="Send later"
-                  aria-haspopup="dialog"
-                  aria-expanded={later.open}
-                  className={`touch-target flex size-8 items-center justify-center rounded-lg transition-colors hover:bg-ink/[0.07] hover:text-ink ${
-                    later.open ? "bg-ink/[0.08] text-ink" : "text-ink-faint"
-                  }`}
-                >
-                  <Icon name="clock" size={17} />
-                </button>
-              </Tooltip>
+              <SendLaterButton later={later} ref={scheduleButton} />
             )}
             {!guest && !archived && "MediaRecorder" in globalThis && (
               <ErrorBoundary fallback={<span hidden />}>
@@ -975,7 +741,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
                     key={draftKey}
                     slot={voiceSlot}
                     onSend={sendAlone}
-                    onNote={(attachmentNote) => stage({ attachmentNote })}
+                    onNote={staged.setNote}
                   />
                 </Suspense>
               </ErrorBoundary>
@@ -997,27 +763,12 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
             </Tooltip>
           </span>
           {later.open && !replyTarget && (
-            <ErrorBoundary
-              fallback={
-                <p role="alert" className="px-2 pt-1 text-xs text-ink-dim">
-                  Send later could not load. Reload the app to try again.
-                </p>
-              }
-            >
-              <Suspense fallback={null}>
-                <TimePopover
-                  label="Send later"
-                  presets={schedulePresets()}
-                  submitLabel={(at) =>
-                    at ? `Schedule for ${formatScheduleShort(at.getTime())}` : "Schedule message"
-                  }
-                  anchor={scheduleButton}
-                  onClose={later.close}
-                  onPick={(at, repeat) => schedule(at, repeat)}
-                  repeatable={attached.length === 0 ? true : "A message with files cannot repeat."}
-                />
-              </Suspense>
-            </ErrorBoundary>
+            <SendLaterPicker
+              anchor={scheduleButton}
+              withFiles={attached.length > 0}
+              onPick={schedule}
+              onClose={later.close}
+            />
           )}
         </div>
         <input
@@ -1070,117 +821,5 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
       )}
       {!timedOut && composer}
     </>
-  );
-}
-
-/**
- * Says above the message box that the workspace cannot be reached, where
- * someone writing looks, rather than only in the sidebar, which a phone keeps
- * in its drawer. What is sent meanwhile waits and goes once it is back.
- */
-function ConnectionNotice() {
-  const down = useConnectionDown();
-  const [shown, setShown] = useState(false);
-  /** Said for a moment once the workspace is back, after this notice said it was not. */
-  const [back, setBack] = useState(false);
-  useEffect(() => {
-    if (!down) {
-      if (!shown) return;
-      setShown(false);
-      setBack(true);
-      return;
-    }
-    setBack(false);
-    const timer = setTimeout(() => setShown(true), CONNECTION_NOTICE_MS);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a change in the connection says anything
-  }, [down]);
-  useEffect(() => {
-    if (!back) return;
-    const timer = setTimeout(() => setBack(false), BACK_ONLINE_MS);
-    return () => clearTimeout(timer);
-  }, [back]);
-  // The region is always there and only what is in it changes: one made
-  // together with its words is often not read out (see Toast). A drop too
-  // short for this notice has its return said by the sidebar.
-  return (
-    <div role="status">
-      {back && <p className="sr-only">Back online</p>}
-      {down && shown && (
-        <p className="mb-2 flex items-center gap-2 rounded-lg bg-copper/10 px-3 py-2 text-[13px] text-ink-dim">
-          <span
-            aria-hidden="true"
-            className="fc-fill size-1.5 shrink-0 animate-pulse rounded-full bg-copper"
-          />
-          <span>
-            <span className="font-medium text-ink">
-              {down === "offline" ? "You're offline." : "Reconnecting to the workspace…"}
-            </span>{" "}
-            Anything you send now goes out once you're connected again.
-          </span>
-        </p>
-      )}
-    </div>
-  );
-}
-
-/**
- * A file waiting to be sent: a picture shows itself, so the right one is
- * attached before it goes, and anything else shows its kind.
- */
-function StagedFile({
-  file,
-  onRemove,
-  onReplace,
-}: {
-  file: File;
-  onRemove: () => void;
-  /** Swaps in the same picture carrying a description. */
-  onReplace: (described: File) => void;
-}) {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (!file.type.startsWith("image/") || typeof URL.createObjectURL !== "function") return;
-    const next = URL.createObjectURL(file);
-    setUrl(next);
-    return () => {
-      setUrl(null);
-      URL.revokeObjectURL(next);
-    };
-  }, [file]);
-  return (
-    <li className="flex items-center gap-2 rounded-lg border border-edge bg-ground p-1 pr-1 text-sm">
-      {url ? (
-        <img
-          src={url}
-          alt=""
-          // A picture that will not decode shows its kind instead.
-          onError={() => setUrl(null)}
-          className="size-9 shrink-0 rounded-md object-cover"
-        />
-      ) : (
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-ink/[0.06] text-ink-faint">
-          <Icon name={iconFor(file.type, file.name)} size={16} />
-        </span>
-      )}
-      <span className="min-w-0 leading-tight">
-        <span className="block max-w-[160px] truncate">{file.name}</span>
-        <span className="block font-mono text-[11px] text-ink-faint">{formatBytes(file.size)}</span>
-      </span>
-      {file.type.startsWith("image/") && (
-        <ErrorBoundary fallback={null}>
-          <Suspense fallback={null}>
-            <DescribePicture file={file} onReplace={onReplace} />
-          </Suspense>
-        </ErrorBoundary>
-      )}
-      <button
-        onClick={onRemove}
-        aria-label={`Remove ${file.name}`}
-        className="touch-target flex size-6 shrink-0 items-center justify-center self-start rounded text-ink-faint transition-colors hover:text-alert"
-      >
-        <Icon name="close" size={14} />
-      </button>
-    </li>
   );
 }
