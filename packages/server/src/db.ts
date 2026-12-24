@@ -1146,6 +1146,7 @@ function backupBeforeUpgrade(
       `Could not back up this workspace before upgrading it, so it has not been upgraded ` +
         `and nothing has changed. ${(err as Error).message}. Free some disk space and start ` +
         `again, or take a backup yourself and start with --skip-upgrade-backup.`,
+      { cause: err },
     );
   }
   pruneUpgradeCopies(db, dir, basename(file), onPruneFailure);
