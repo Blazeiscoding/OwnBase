@@ -12,7 +12,7 @@ import { Badge } from "./Badge.js";
 import { Icon, type IconName } from "./Icon.js";
 import { hasOpenModal } from "./Modal.js";
 import { useNavigation, useNavigationState } from "../lib/navigation.js";
-import { AccountMenu } from "./Sidebar.js";
+import { AccountMenu } from "./AccountMenu.js";
 
 /**
  * What a phone adds to the workspace (UX-70, UX-71): a bar along the bottom

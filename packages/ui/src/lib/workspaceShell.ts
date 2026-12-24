@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
-import type { HostingEntry, HostingLine, OtherWorkspace } from "../components/Sidebar.js";
+import type { HostingEntry, HostingLine } from "../components/HostingStatus.js";
+import type { OtherWorkspace } from "../components/WorkspaceRail.js";
 import type { Platform } from "../platform.js";
 import type { SignedOutHow } from "./signOut.js";
 
