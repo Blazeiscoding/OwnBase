@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   readWorkspaceStorage,
   workspaceStorageKey,
   type WorkspaceStorageKey,
 } from "@ownbase/client-core";
 import { useClient, usePlatform, useWorkspace } from "../context.js";
+import { useLoad } from "./useLoad.js";
 
 /**
  * Where this account keeps `kind` for this workspace on this device, or null
@@ -33,20 +34,14 @@ export function useAccountRead<T>(
   unreadable: T,
 ): T | undefined {
   const platform = usePlatform();
-  const [read, setRead] = useState<{ key: string; value: T } | null>(null);
   const [answer] = useState(() => ({ parse, unreadable }));
-  useEffect(() => {
-    if (!key) return;
-    let alive = true;
-    void readWorkspaceStorage<unknown>(platform, key)
-      .then(answer.parse)
-      .catch(() => answer.unreadable)
-      .then((value) => {
-        if (alive) setRead({ key: key.key, value });
-      });
-    return () => {
-      alive = false;
-    };
-  }, [platform, key, answer]);
-  return key && read?.key === key.key ? read.value : undefined;
+  const { value } = useLoad<T>(
+    () =>
+      key &&
+      readWorkspaceStorage<unknown>(platform, key)
+        .then(answer.parse)
+        .catch(() => answer.unreadable),
+    [platform, key, answer],
+  );
+  return value;
 }

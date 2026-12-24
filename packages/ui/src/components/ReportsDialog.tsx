@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, readableText } from "@ownbase/client-core";
+import { useState } from "react";
+import { readableText } from "@ownbase/client-core";
 import { isRoom, type ReportedMessage, type ReportResolution, type User } from "@ownbase/protocol";
 import { useClient, useWorkspace } from "../context.js";
 import { accountError } from "../lib/account.js";
 import { REPORT_REASON_LABELS } from "../lib/blocking.js";
 import { channelTitle, formatFull, possessive } from "../lib/format.js";
+import { useLoad } from "../lib/useLoad.js";
+import { useAlive } from "../lib/useAlive.js";
 import { Avatar } from "./Avatar.js";
 import { Dialog } from "./Dialog.js";
 import { ListStatus } from "./ListStatus.js";
@@ -23,36 +25,18 @@ export function ReportsDialog({ onClose }: { onClose: () => void }) {
   const users = useWorkspace((s) => s.users);
   const open = useWorkspace((s) => s.openReports);
   const confirm = useConfirm();
-  const [reports, setReports] = useState<ReportedMessage[] | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+  // Asked again each time a report arrives or another admin settles one.
+  const {
+    value: reports,
+    error: loadError,
+    loading,
+    reload,
+    set: setReports,
+  } = useLoad(() => client.admin.reports(), [client], { again: open });
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const alive = useRef(true);
-  const version = useRef(0);
-
-  const load = useCallback(async () => {
-    const mine = ++version.current;
-    setLoading(true);
-    const reports = await client.admin.reports();
-    if (!alive.current || mine !== version.current) return;
-    setLoading(false);
-    if (reports instanceof ApiError) {
-      setLoadError(true);
-      return;
-    }
-    setReports(reports);
-    setLoadError(false);
-  }, [client]);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
-  // On opening, and each time a report arrives or another admin settles one.
-  useEffect(() => void load(), [load, open]);
+  const alive = useAlive();
 
   async function settle(item: ReportedMessage, action: ReportResolution) {
     if (busy) return;
@@ -81,7 +65,7 @@ export function ReportsDialog({ onClose }: { onClose: () => void }) {
       if (failed.code !== "confirm_cancelled") setError(accountError(failed));
       return;
     }
-    setReports((list) => list?.filter((other) => other.messageId !== item.messageId) ?? list);
+    setReports((list) => list?.filter((other) => other.messageId !== item.messageId));
     setNotice(
       action === "dismiss"
         ? "Dismissed. The message stays."
@@ -116,7 +100,7 @@ export function ReportsDialog({ onClose }: { onClose: () => void }) {
         loadingLabel="Loading reported messages…"
         error={loadError ? "Could not load reported messages." : null}
         retryLabel="Try again"
-        onRetry={() => void load()}
+        onRetry={reload}
         empty={
           reports && reports.length === 0
             ? "Nothing is waiting. Reports appear here as people send them."

@@ -17,6 +17,8 @@ import { memberNoticeText, UpgradeLink, usePlanMembers } from "./MemberNotice.js
 import { SavedContext, useSaved, useSavedNote } from "../lib/savedNote.js";
 import { IconProblem, prepareIcon } from "../lib/iconImage.js";
 import { useCurrentWorkspaceIcon } from "../lib/workspaceIcon.js";
+import { useLoad } from "../lib/useLoad.js";
+import { useAlive } from "../lib/useAlive.js";
 import { buttonClass } from "./Button.js";
 import { useConfirm } from "./Confirm.js";
 import { openCustomEmoji } from "./CustomEmojiHost.js";
@@ -57,18 +59,6 @@ type Section = (typeof SECTIONS)[number]["id"];
 /** The tab an extension's panel goes under. */
 const sectionOf = (panel: SettingsPanel): Section =>
   panel.section === "compliance" ? "compliance" : "signin";
-
-/** Whether this view is still on screen, for work that finishes after it may have closed. */
-function useAlive() {
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
-  return alive;
-}
 
 /**
  * The workspace's own settings, for its owner and admins (UX-60): its icon,
@@ -549,27 +539,16 @@ function CopySection() {
   const platform = usePlatform();
   const alive = useAlive();
   const owner = useWorkspace((s) => s.self?.role === "owner");
-  const [supported, setSupported] = useState(false);
-  const [copy, setCopy] = useState<WorkspaceCopy | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
 
-  useEffect(() => {
-    if (!owner) return;
-    let stop = false;
-    void (async () => {
-      const info = await client.serverInfo();
-      if (info instanceof ApiError || !info.workspaceCopies) return;
-      const copy = await client.admin.workspaceCopy();
-      // One that fails is offered again next time the window opens; nothing here is urgent.
-      if (stop || copy instanceof ApiError) return;
-      setSupported(true);
-      setCopy(copy);
-    })();
-    return () => {
-      stop = true;
-    };
+  /** Undefined until it is known the server can make one; null while there is none. */
+  const { value: copy, set: setCopy } = useLoad(async () => {
+    const info = owner ? await client.serverInfo() : null;
+    if (!info || info instanceof ApiError || !info.workspaceCopies) return undefined;
+    // One that fails is offered again next time the window opens; nothing here is urgent.
+    return client.admin.workspaceCopy();
   }, [client, owner]);
 
   const making = copy?.state === "making";
@@ -581,9 +560,9 @@ function CopySection() {
       });
     }, COPY_POLL_MS);
     return () => clearInterval(timer);
-  }, [client, making, alive]);
+  }, [client, making, alive, setCopy]);
 
-  if (!owner || !supported) return null;
+  if (!owner || copy === undefined) return null;
 
   async function make() {
     if (busy) return;

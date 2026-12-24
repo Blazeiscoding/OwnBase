@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
-import type { ID, MyStorageUsage, SharedFile } from "@ownbase/protocol";
-import { ApiError } from "@ownbase/client-core";
+import { useState } from "react";
+import type { ID, SharedFile } from "@ownbase/protocol";
 import { useClient, useWorkspace } from "../context.js";
 import { settingMark } from "../lib/accountSections.js";
 import { failureText } from "../lib/failure.js";
 import { conversationName, formatBytes, formatCount, formatDay } from "../lib/format.js";
+import { useLoad } from "../lib/useLoad.js";
 import { buttonClass } from "./Button.js";
 import { useConfirm } from "./Confirm.js";
 
@@ -34,22 +34,20 @@ export function YourUploads({
   const channels = useWorkspace((s) => s.channels);
   const users = useWorkspace((s) => s.users);
   const selfId = useWorkspace((s) => s.self?.id);
-  const [usage, setUsage] = useState<MyStorageUsage | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<ID | null>(null);
-  const [attempt, setAttempt] = useState(0);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    setError(null);
-    void client.account.myStorageUsage(controller.signal).then((answer) => {
-      if (controller.signal.aborted) return;
-      if (answer instanceof ApiError)
-        setError(failureText("Your uploads could not be loaded.", answer, "Try again."));
-      else setUsage(answer);
-    });
-    return () => controller.abort();
-  }, [client, attempt]);
+  const {
+    value: usage,
+    error: loadError,
+    loading,
+    reload,
+  } = useLoad((signal) => client.account.myStorageUsage(signal), [client]);
+  const error =
+    refusal ??
+    (loadError && !loading
+      ? failureText("Your uploads could not be loaded.", loadError, "Try again.")
+      : null);
 
   async function remove(shared: SharedFile) {
     if (deleting) return;
@@ -61,12 +59,12 @@ export function YourUploads({
     });
     if (!go) return;
     setDeleting(shared.messageId);
-    setError(null);
+    setRefusal(null);
     const refused = await client.deleteMessage(shared.messageId);
     setDeleting(null);
     if (refused)
-      setError(failureText(`${shared.file.name} was not deleted.`, refused, "Try again."));
-    else setAttempt((n) => n + 1);
+      setRefusal(failureText(`${shared.file.name} was not deleted.`, refused, "Try again."));
+    else reload();
   }
 
   const where = (shared: SharedFile) => {
@@ -146,7 +144,10 @@ export function YourUploads({
           <button
             type="button"
             className={buttonClass("secondary", "mt-2")}
-            onClick={() => setAttempt((n) => n + 1)}
+            onClick={() => {
+              setRefusal(null);
+              reload();
+            }}
           >
             Try again
           </button>

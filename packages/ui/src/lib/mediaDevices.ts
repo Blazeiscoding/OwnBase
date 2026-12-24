@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState, type RefObject } from "react";
+import { useEffect, type RefObject } from "react";
 import {
   listMediaDevices,
   type MediaDeviceLists,
   type WorkspaceClient,
 } from "@ownbase/client-core";
 import { microphoneOf, type CallDevices } from "./callPreferences.js";
+import { useLoad } from "./useLoad.js";
 
 const NONE: MediaDeviceLists = {
   microphones: [],
@@ -21,26 +22,12 @@ const NONE: MediaDeviceLists = {
  * the browser has been allowed a device and starts giving their names.
  */
 export function useMediaDevices(): MediaDeviceLists & { listed: boolean; refresh: () => void } {
-  const [lists, setLists] = useState<MediaDeviceLists | null>(null);
-  const refresh = useCallback(() => {
-    listMediaDevices().then(setLists, () => setLists(NONE));
-  }, []);
+  const { value, reload } = useLoad(() => listMediaDevices().catch(() => NONE), []);
   useEffect(() => {
-    let alive = true;
-    const list = () => {
-      listMediaDevices().then(
-        (next) => alive && setLists(next),
-        () => alive && setLists(NONE),
-      );
-    };
-    list();
-    navigator.mediaDevices?.addEventListener?.("devicechange", list);
-    return () => {
-      alive = false;
-      navigator.mediaDevices?.removeEventListener?.("devicechange", list);
-    };
-  }, []);
-  return { ...(lists ?? NONE), listed: lists !== null, refresh };
+    navigator.mediaDevices?.addEventListener?.("devicechange", reload);
+    return () => navigator.mediaDevices?.removeEventListener?.("devicechange", reload);
+  }, [reload]);
+  return { ...(value ?? NONE), listed: value !== undefined, refresh: reload };
 }
 
 /**

@@ -11,11 +11,14 @@ import { failureText } from "../lib/failure.js";
 import { useSaved } from "../lib/savedNote.js";
 import { UnsavedGuard, useDismissGuard } from "../lib/dismissGuard.js";
 import { useCopy, wasCopied } from "../lib/useCopy.js";
+import { useLoad } from "../lib/useLoad.js";
 import { buttonClass } from "./Button.js";
 import { useConfirm } from "./Confirm.js";
 import { Icon } from "./Icon.js";
 import { Swap } from "./Motion.js";
 import { TextField } from "./TextField.js";
+
+const NONE: SettingsPanel[] = [];
 
 /**
  * Settings the server's extensions add (P9), such as single sign-on in the
@@ -25,20 +28,12 @@ import { TextField } from "./TextField.js";
  */
 export function useExtensionPanels(enabled: boolean) {
   const client = useClient();
-  const [panels, setPanels] = useState<SettingsPanel[]>([]);
-  const [version, setVersion] = useState(0);
-  useEffect(() => {
-    if (!enabled) return;
-    let stop = false;
-    void client.admin.extensionSettings().then((panels) => {
-      // One that fails is asked again next time.
-      if (!stop && !(panels instanceof ApiError)) setPanels(panels);
-    });
-    return () => {
-      stop = true;
-    };
-  }, [client, enabled, version]);
-  return { panels, reload: () => setVersion((v) => v + 1) };
+  // One that fails is asked again next time.
+  const { value, reload } = useLoad(
+    () => (enabled ? client.admin.extensionSettings() : null),
+    [client, enabled],
+  );
+  return { panels: value ?? NONE, reload };
 }
 
 export function ExtensionPanels({

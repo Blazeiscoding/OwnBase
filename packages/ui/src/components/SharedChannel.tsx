@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import {
   CHANNEL_NAME_MAX,
   isAdministrator,
@@ -10,6 +10,8 @@ import { useClient, useWorkspace } from "../context.js";
 import { failureText } from "../lib/failure.js";
 import { formatFull } from "../lib/format.js";
 import { useCopy } from "../lib/useCopy.js";
+import { useLoad } from "../lib/useLoad.js";
+import { useAlive } from "../lib/useAlive.js";
 import { buttonClass } from "./Button.js";
 import { useConfirm } from "./Confirm.js";
 import { Icon } from "./Icon.js";
@@ -47,31 +49,23 @@ export function ChannelSharing({ channel }: { channel: Channel }) {
   const confirm = useConfirm();
   const { copy, label } = useCopy();
   const [code, setCode] = useState<{ code: string; expiresAt: number | null } | null>(null);
-  const [link, setLink] = useState<SharedChannelLink | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
+  const alive = useAlive();
 
   const shared = channel.sharing && !channel.sharing.ended;
 
   // Owners and admins need the link to stop it, or to see a code still out.
-  useEffect(() => {
-    if (!admin) return;
-    let active = true;
-    void client.admin.sharedChannels().then((links) => {
-      if (!active || links instanceof ApiError) return;
-      setLink(links.find((l) => l.channelId === channel.id && l.state !== "ended") ?? null);
-    });
-    return () => {
-      active = false;
-    };
-  }, [client, admin, channel.id, channel.sharing?.ended, channel.sharing?.workspace]);
+  const { value: link, set: setLink } = useLoad(
+    async () => {
+      if (!admin) return null;
+      const links = await client.admin.sharedChannels();
+      if (links instanceof ApiError) return links;
+      return links.find((l) => l.channelId === channel.id && l.state !== "ended") ?? null;
+    },
+    [client, admin, channel.id],
+    { again: `${channel.sharing?.ended} ${channel.sharing?.workspace}` },
+  );
 
   async function makeCode() {
     if (busy) return;
@@ -249,34 +243,14 @@ export function SharedChannelSettings() {
   const confirm = useConfirm();
   const channels = useWorkspace((s) => s.channels);
   const id = useId();
-  const [links, setLinks] = useState<SharedChannelLink[] | null>(null);
-  const [loadProblem, setLoadProblem] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [type, setType] = useState<"public" | "private">("private");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [joined, setJoined] = useState<string | null>(null);
-  const alive = useRef(true);
-
-  async function load() {
-    const answer = await client.admin.sharedChannels();
-    if (!alive.current) return;
-    if (answer instanceof ApiError)
-      setLoadProblem(
-        failureText("The shared channels could not be loaded.", answer, "Try again later."),
-      );
-    else setLinks(answer);
-  }
-
-  useEffect(() => {
-    alive.current = true;
-    void load();
-    return () => {
-      alive.current = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client]);
+  const alive = useAlive();
+  const { value: links, error, reload } = useLoad(() => client.admin.sharedChannels(), [client]);
 
   async function join(event: React.SubmitEvent) {
     event.preventDefault();
@@ -303,7 +277,7 @@ export function SharedChannelSettings() {
     setJoined(
       `#${answer.channel.name} is now shared with ${answer.link.peerName}. It is in your sidebar.`,
     );
-    void load();
+    reload();
   }
 
   async function stop(link: SharedChannelLink) {
@@ -325,7 +299,7 @@ export function SharedChannelSettings() {
     if (!alive.current) return;
     if (answer instanceof ApiError)
       return setProblem(failureText("Sharing was not stopped.", answer, "Try again."));
-    void load();
+    reload();
   }
 
   return (
@@ -407,9 +381,9 @@ export function SharedChannelSettings() {
 
       <div className="space-y-2">
         <h3 className="text-sm font-medium text-ink">Channels shared with other workspaces</h3>
-        {loadProblem ? (
+        {error ? (
           <p role="alert" className="text-sm text-alert">
-            {loadProblem}
+            {failureText("The shared channels could not be loaded.", error, "Try again later.")}
           </p>
         ) : !links ? (
           <p className="text-sm text-ink-faint">Loading…</p>

@@ -13,6 +13,8 @@ import { useClient } from "../context.js";
 import { UnsavedGuard } from "../lib/dismissGuard.js";
 import { failureText } from "../lib/failure.js";
 import { useSaved } from "../lib/savedNote.js";
+import { useLoad } from "../lib/useLoad.js";
+import { useAlive } from "../lib/useAlive.js";
 import { buttonClass } from "./Button.js";
 import { Field, inputCls } from "./TextField.js";
 
@@ -73,7 +75,6 @@ export function AiSettings() {
   const client = useClient();
   const saved = useSaved();
   const id = useId();
-  const [kept, setKept] = useState<Settings | null>(null);
   const [enabled, setEnabled] = useState(false);
   const [address, setAddress] = useState("");
   const [model, setModel] = useState("");
@@ -82,15 +83,14 @@ export function AiSettings() {
   const [translation, setTranslation] = useState(true);
   const [heard, setHeard] = useState("");
   const [heardModel, setHeardModel] = useState("");
-  const [loadProblem, setLoadProblem] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [tested, setTested] = useState<AiTestResult | "testing" | null>(null);
   const [busy, setBusy] = useState(false);
-  const alive = useRef(true);
+  const alive = useAlive();
   const keyInput = useRef<HTMLInputElement>(null);
 
+  /** Starts the form from what is kept. */
   function show(settings: Settings) {
-    setKept(settings);
     setEnabled(settings.enabled);
     setAddress(settings.address ?? "");
     setModel(settings.model);
@@ -101,31 +101,20 @@ export function AiSettings() {
     setKey({ kind: "keep" });
   }
 
-  useEffect(() => {
-    alive.current = true;
-    void aiFor(client)
-      .settings()
-      .then((answer) => {
-        if (!alive.current) return;
-        if (answer instanceof ApiError)
-          setLoadProblem(
-            failureText("The AI settings could not be loaded.", answer, "Try again later."),
-          );
-        else show(answer);
-      });
-    return () => {
-      alive.current = false;
-    };
-  }, [client]);
+  const {
+    value: kept,
+    error: loadError,
+    set: setKept,
+  } = useLoad(() => aiFor(client).settings(), [client], { onValue: show });
 
   useEffect(() => {
     if (key.kind === "replace" && key.value === "") keyInput.current?.focus();
   }, [key]);
 
-  if (loadProblem)
+  if (loadError)
     return (
       <p role="alert" className="text-sm text-alert">
-        {loadProblem}
+        {failureText("The AI settings could not be loaded.", loadError, "Try again later.")}
       </p>
     );
   if (!kept) return <p className="text-sm text-ink-faint">Loading the AI settings…</p>;
@@ -182,6 +171,7 @@ export function AiSettings() {
     if (!alive.current) return;
     setBusy(false);
     if (answer instanceof ApiError) return setProblem(saveProblem(answer));
+    setKept(answer);
     show(answer);
     saved();
   }

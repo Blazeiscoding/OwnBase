@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
 import type { WorkspaceClient } from "@ownbase/client-core";
+import { useLoad } from "./useLoad.js";
 
 /**
  * The largest file this workspace takes, so one over it is turned away as it
@@ -7,19 +7,9 @@ import type { WorkspaceClient } from "@ownbase/client-core";
  * could not be read.
  */
 export function useMaxFileBytes(client: WorkspaceClient, enabled = true): number | null {
-  const [max, setMax] = useState<number | null>(null);
-  useEffect(() => {
-    // A guest attaches nothing, and the server keeps its storage from guests.
-    if (!enabled) return;
-    let live = true;
-    void client.maxFileBytes().then((bytes) => {
-      if (live) setMax(bytes);
-    });
-    return () => {
-      live = false;
-    };
-  }, [client, enabled]);
-  return max;
+  // A guest attaches nothing, and the server keeps its storage from guests.
+  const { value } = useLoad(() => (enabled ? client.maxFileBytes() : null), [client, enabled]);
+  return value ?? null;
 }
 
 /** Splits files into those within `max` and those over it. */

@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { PASSWORD_MAX, type SignInMethod } from "@ownbase/protocol";
 import { ApiError } from "@ownbase/client-core";
 import { useClient, usePlatform, useWorkspace } from "../context.js";
 import { accountError } from "../lib/account.js";
 import { beginSingleSignOn } from "../lib/singleSignOn.js";
+import { useLoad } from "../lib/useLoad.js";
+import { useAlive } from "../lib/useAlive.js";
 import { buttonClass } from "./Button.js";
 import { Dialog } from "./Dialog.js";
 import { TextField } from "./TextField.js";
@@ -62,10 +64,7 @@ function ConfirmItsYouDialog({ onAnswer }: { onAnswer: (confirmed: boolean) => v
   const self = useWorkspace((s) => s.self);
   const workspaceName = useWorkspace((s) => s.workspaceName);
   const aboutId = useId();
-  const [ways, setWays] = useState<Ways | null>(null);
   const [password, setPassword] = useState("");
-  /** The account has two-step sign-in, so a code goes with the password (S3). */
-  const [twoStepOn, setTwoStepOn] = useState(false);
   const [second, setSecond] = useState<SecondStep>(NO_SECOND_STEP);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -75,30 +74,24 @@ function ConfirmItsYouDialog({ onAnswer }: { onAnswer: (confirmed: boolean) => v
   const [away, setAway] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   const codeField = useRef<HTMLInputElement>(null);
-  const alive = useRef(true);
+  const alive = useAlive();
 
-  const load = useCallback(async () => {
-    void client.account.twoStep().then((status) => {
-      // Without an answer the field comes if the workspace asks for it.
-      if (alive.current && !(status instanceof ApiError) && status.enabled) setTwoStepOn(true);
-    });
+  // Without an answer the password is asked for, which most people have.
+  const { value: ways, reload } = useLoad(async (): Promise<Ways | ApiError> => {
     const found = await client.account.linkedSignIns();
-    // Without an answer the password is asked for, which most people have.
-    if (!alive.current || found instanceof ApiError) return;
+    if (found instanceof ApiError) return found;
     const isLinked = (method: SignInMethod) => !!found.links[method.id]?.connected;
-    setWays({
+    return {
       ownerPasswordsOnly: found.ownerPasswordsOnly,
       linked: found.methods.filter(isLinked),
       unlinked: found.methods.filter((method) => !isLinked(method)),
-    });
-  }, [client]);
-  useEffect(() => {
-    alive.current = true;
-    void load();
-    return () => {
-      alive.current = false;
     };
-  }, [load]);
+  }, [client]);
+  // Without an answer the field for a code comes if the workspace asks for one.
+  const { value: twoStep } = useLoad(() => client.account.twoStep(), [client]);
+  const [codeAsked, setCodeAsked] = useState(false);
+  /** The account has two-step sign-in, so a code goes with the password (S3). */
+  const twoStepOn = codeAsked || !!twoStep?.enabled;
 
   async function confirm(event: React.SubmitEvent) {
     event.preventDefault();
@@ -126,14 +119,14 @@ function ConfirmItsYouDialog({ onAnswer }: { onAnswer: (confirmed: boolean) => v
     }
     const aboutCode = secondStepRefused(failed, second);
     if (aboutCode) {
-      setTwoStepOn(true);
+      setCodeAsked(true);
       setCodeError(aboutCode);
       codeField.current?.focus();
       codeField.current?.select();
       return;
     }
     // Single sign-on became the only way in since this opened.
-    if (failed.code === "sso_required") void load();
+    if (failed.code === "sso_required") reload();
     setError(
       failed.code === "invalid_credentials"
         ? "That isn't your password. Try again."

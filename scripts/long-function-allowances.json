@@ -132,7 +132,7 @@
     "ActivityPanel": 320
   },
   "packages/ui/src/components/AiSettings.tsx": {
-    "AiSettings": 390
+    "AiSettings": 380
   },
   "packages/ui/src/components/AppSubscriptions.tsx": {
     "SubscriptionList": 180
@@ -163,7 +163,7 @@
     "Composer": 820
   },
   "packages/ui/src/components/ConfirmItsYou.tsx": {
-    "ConfirmItsYouDialog": 220
+    "ConfirmItsYouDialog": 210
   },
   "packages/ui/src/components/ConversationList.tsx": {
     "ConversationList": 250
@@ -199,7 +199,7 @@
     "GifPicker": 160
   },
   "packages/ui/src/components/GifSettings.tsx": {
-    "GifSettings": 270
+    "GifSettings": 260
   },
   "packages/ui/src/components/GroupsDialog.tsx": {
     "GroupForm": 250
@@ -236,19 +236,19 @@
     "LightboxView": 160
   },
   "packages/ui/src/components/LinkedSignIns.tsx": {
-    "LinkedSignIns": 170
+    "LinkedSignIns": 160
   },
   "packages/ui/src/components/MenuPanel.tsx": {
     "MenuPanel": 290
   },
   "packages/ui/src/components/MessageEditor.tsx": {
-    "MessageEditor": 250
+    "MessageEditor": 240
   },
   "packages/ui/src/components/MessageItem.tsx": {
     "MessageRow": 670
   },
   "packages/ui/src/components/MessageRulesSettings.tsx": {
-    "MessageRulesSettings": 220
+    "MessageRulesSettings": 210
   },
   "packages/ui/src/components/MessageTimeline.tsx": {
     "MessageTimeline": 290
@@ -257,7 +257,7 @@
     "MicrophoneCheck": 170
   },
   "packages/ui/src/components/PeopleDialog.tsx": {
-    "PeopleDialog": 510
+    "PeopleDialog": 490
   },
   "packages/ui/src/components/PollCard.tsx": {
     "PollCard": 170
@@ -266,14 +266,14 @@
     "PollDialog": 220
   },
   "packages/ui/src/components/ProfileDialog.tsx": {
-    "ProfileForm": 440,
+    "ProfileForm": 430,
     "ProfileDialog": 290
   },
   "packages/ui/src/components/QuickSwitcher.tsx": {
     "QuickSwitcher": 280
   },
   "packages/ui/src/components/ScheduledPanel.tsx": {
-    "ScheduledPanel": 440,
+    "ScheduledPanel": 430,
     "(unnamed)": 180
   },
   "packages/ui/src/components/ScreenShareDialog.tsx": {
@@ -283,7 +283,7 @@
     "SearchDialog": 620
   },
   "packages/ui/src/components/SharedChannel.tsx": {
-    "SharedChannelSettings": 220,
+    "SharedChannelSettings": 200,
     "ChannelSharing": 170
   },
   "packages/ui/src/components/ThreadPanel.tsx": {
@@ -296,16 +296,16 @@
     "TimePopover": 190
   },
   "packages/ui/src/components/Tooltip.tsx": {
-    "Tooltip": 180
+    "Tooltip": 170
   },
   "packages/ui/src/components/TooltipBubble.tsx": {
     "TooltipBubble": 180
   },
   "packages/ui/src/components/TwoStepSettings.tsx": {
-    "TwoStepSettings": 380
+    "TwoStepSettings": 360
   },
   "packages/ui/src/components/ViewModal.tsx": {
-    "AppForm": 260
+    "AppForm": 250
   },
   "packages/ui/src/components/VoiceRecorder.tsx": {
     "VoiceRecorder": 180
@@ -315,7 +315,7 @@
   },
   "packages/ui/src/components/dialogs.tsx": {
     "NewDmDialog": 200,
-    "BrowseChannelsDialog": 170
+    "BrowseChannelsDialog": 160
   },
   "packages/ui/src/lib/callPreferences.ts": {
     "createPreferences": 210
@@ -333,7 +333,7 @@
     "BrowseCard": 260
   },
   "packages/ui/src/screens/JoinScreen.tsx": {
-    "JoinScreen": 230
+    "JoinScreen": 220
   },
   "packages/ui/src/screens/JoinSignIn.tsx": {
     "CredentialsStep": 430,

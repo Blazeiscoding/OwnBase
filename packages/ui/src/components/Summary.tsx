@@ -1,6 +1,4 @@
-import { useEffect, useState } from "react";
 import { pageLink, type AiSummary, type ID } from "@ownbase/protocol";
-import { ApiError } from "@ownbase/client-core";
 // Its own entry, so AI is fetched with this view, not the first download.
 import { aiFor, aiProblem } from "@ownbase/client-core/ai";
 import { useClient, useWorkspace } from "../context.js";
@@ -12,6 +10,7 @@ import { PanelShell } from "./PanelShell.js";
 import { Mrkdwn } from "./Mrkdwn.js";
 import { useShareableServer } from "./ShareableServer.js";
 import { useCopy } from "../lib/useCopy.js";
+import { useLoad } from "../lib/useLoad.js";
 
 /** What to summarise: a thread, the messages after a read mark, or with neither the recent ones. */
 export interface SummaryAsk {
@@ -49,11 +48,6 @@ export function linkedText(summary: AiSummary, serverUrl: string): string {
     .trim();
 }
 
-type State =
-  | { kind: "asking" }
-  | { kind: "done"; summary: AiSummary }
-  | { kind: "failed"; problem: string };
-
 /**
  * A summary for this person alone (K30): asked for once it is shown, with
  * what it covers, its words, Copy, and links back to the messages it names.
@@ -64,31 +58,20 @@ function SummaryView({ ask }: { ask: SummaryAsk }) {
   const channels = useWorkspace((s) => s.channels);
   const selfId = useWorkspace((s) => s.self?.id);
   const { serverUrl } = useShareableServer();
-  const [state, setState] = useState<State>({ kind: "asking" });
-  const [attempt, setAttempt] = useState(0);
   const { copy, label, copied } = useCopy();
   const { channelId, threadRootId, afterSeq } = ask;
 
-  useEffect(() => {
-    const stop = new AbortController();
-    setState({ kind: "asking" });
-    void aiFor(client)
-      .summarise({ channelId, threadRootId, afterSeq }, stop.signal)
-      .then((answer) => {
-        if (stop.signal.aborted) return;
-        setState(
-          answer instanceof ApiError
-            ? {
-                kind: "failed",
-                problem: aiProblem(answer, "The summary could not be made just now. Try again."),
-              }
-            : { kind: "done", summary: answer },
-        );
-      });
-    return () => stop.abort();
-  }, [client, channelId, threadRootId, afterSeq, attempt]);
+  const {
+    value: summary,
+    error,
+    loading,
+    reload,
+  } = useLoad(
+    (signal) => aiFor(client).summarise({ channelId, threadRootId, afterSeq }, signal),
+    [client, channelId, threadRootId, afterSeq],
+  );
 
-  if (state.kind === "asking")
+  if (loading)
     return (
       <p role="status" className="text-sm text-ink-faint">
         <span className="text-shimmer" data-text="Summarising…">
@@ -96,18 +79,17 @@ function SummaryView({ ask }: { ask: SummaryAsk }) {
         </span>
       </p>
     );
-  if (state.kind === "failed")
+  if (!summary)
     return (
       <div className="space-y-3 text-sm">
         <p role="alert" className="text-alert">
-          {state.problem}
+          {error && aiProblem(error, "The summary could not be made just now. Try again.")}
         </p>
-        <button className={buttonClass("secondary")} onClick={() => setAttempt((n) => n + 1)}>
+        <button className={buttonClass("secondary")} onClick={reload}>
           Try again
         </button>
       </div>
     );
-  const { summary } = state;
   return (
     <div className="space-y-3">
       <p className="text-[13px] text-ink-faint">{coverage(summary)}</p>
