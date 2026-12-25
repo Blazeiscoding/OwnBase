@@ -547,7 +547,8 @@ docker compose up -d
 The compose file publishes the port on `127.0.0.1` only, so the server is at
 `http://localhost:8543` on that machine and nowhere else until a reverse proxy
 on the machine serves it (see [Behind a reverse proxy](#behind-a-reverse-proxy));
-its comments show the command with `--public-url` for that. To
+its comments show the command with `--public-url` and `--trusted-proxies` for
+that (see [A proxy on another address](#a-proxy-on-another-address-such-as-in-docker)). To
 reach it from other machines with no proxy, change its `ports` line to
 `"8543:8543"`. It also runs the container read-only apart from its two volumes
 and a small `/tmp`, caps its memory at 1 GB and its processes at 256, and keeps
@@ -1734,7 +1735,7 @@ restoring a real workspace, ask people to look at their signed-in devices and
 end any they had already ended.
 Settings given on the command line or in the environment are not in a backup:
 `--public-url`, `--retention-days`, `--storage-limit-mb`, `--allow-private-hooks`,
-`--refuse-private-addresses`, `--trust-proxy`, `OWNBASE_ICE_SERVERS` and the call relay's settings, the mail
+`--refuse-private-addresses`, `--trust-proxy`, `--trusted-proxies`, `OWNBASE_ICE_SERVERS` and the call relay's settings, the mail
 account and sender (`OWNBASE_SMTP_URL` and `OWNBASE_MAIL_FROM`, or `--smtp-url`
 and `--mail-from`), the Enterprise license (`--license`, `OWNBASE_LICENSE_FILE`
 or `OWNBASE_LICENSE`), and any proxy or certificate in front of the server.
@@ -2498,14 +2499,8 @@ for up to a year after its last visit.
 Caddy fetches the certificate, forwards WebSocket upgrades on its own and writes
 `X-Forwarded-For`, which `--trust-proxy` then lets the server read, so the
 [request limits](#request-limits) count each person's own address instead of the
-proxy's. The server believes that header only from a connection that arrives on
-loopback. In Docker the proxy's requests reach the container from Docker's own
-network instead, so there `--trust-proxy` changes nothing: set `--public-url`
-alone, as the compose file's comments show, and the limits keyed on an address,
-such as sign-in attempts and opening a socket, are shared by every caller. One
-person guessing at an account's password then also holds up its owner's own
-sign-ins on a device that has not signed in before, since the server cannot
-tell the two apart.
+proxy's. `--trust-proxy` believes that header only from a connection that
+arrives on loopback.
 
 The browser client is sent already compressed. The build writes a Brotli and a
 gzip copy of each script and stylesheet, and the server sends the one the browser
@@ -2538,6 +2533,74 @@ request or to the page this server itself served, not to any page that merely ha
 your browser post to localhost — those carry an `Origin` naming somewhere else and
 are asked for the code like anyone else.
 
+### A proxy on another address, such as in Docker
+
+In Docker the proxy's requests reach the container from Docker's own network,
+not loopback: from the network's gateway (such as `172.18.0.1`) for a proxy on
+the host, or from the proxy's own container. Name the proxy with
+`--trusted-proxies`, or `OWNBASE_TRUSTED_PROXIES`, in place of `--trust-proxy`:
+
+```sh
+ownbase-server --public-url https://chat.example.org --trusted-proxies 172.18.0.0/16
+```
+
+It takes addresses and CIDR ranges split by commas, IPv4 or IPv6, such as
+`172.18.0.3,fd00:1::/64`, and two names: `loopback` and `private`
+(`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7` and loopback). An
+IPv4 range may also be written as IPv6 by adding 96 to its prefix
+(`::ffff:10.0.0.0/104`). Loopback is believed only when the list names it. A
+list the server cannot read stops it at startup, naming the entry, and so does
+one that would believe everyone (`0.0.0.0/0`, `::/0`) or every IPv4 address
+(an IPv6 range shorter than `/96` that holds `::ffff:0:0`, such as
+`::ffff:10.0.0.0/8`). It does everything `--trust-proxy` does, with two
+differences: the caller is the rightmost entry of `X-Forwarded-For` that is not
+itself one of these addresses, so a proxy in front of another proxy works too,
+and `X-Forwarded-Host` and `X-Forwarded-Proto` count only on a connection from
+one of them.
+
+Every address in the list can name any caller address it likes, and so choose
+its own allowance of sign-in attempts and sockets. List only your proxies: the
+proxy container's own address, or the Docker network's subnet when nothing but
+the proxy and this server runs on it. `docker network inspect` shows both, and
+the gateway a proxy on the host connects from:
+
+```sh
+docker network ls        # the compose file's network is <project>_default
+docker network inspect ownbase_default \
+  --format '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{end}}'
+docker inspect ownbase-proxy-1 \
+  --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}'
+```
+
+A container's address can change when it is recreated, unless the compose file
+gives it a fixed `ipv4_address`; the subnet stays. For a proxy on the host,
+list the gateway, and keep the `ports` line on `127.0.0.1`: Docker's port
+forwarder can relay every connection to a published port from that same
+gateway address, so with the port open to other machines anyone could name
+their own address.
+
+`private` is still accepted, but believes everyone with a private address. With
+a proxy that adds to `X-Forwarded-For` rather than replacing it, as nginx's
+`$proxy_add_x_forwarded_for` does, any LAN user, or anyone Docker's port
+forwarder relays from the gateway, connects from a private address, is believed
+as a proxy, and can put any address they like at the end of the header. Use it
+only where nothing but your proxies can reach the server from a private
+address.
+
+Have the proxy add the address it was reached from to `X-Forwarded-For` (Caddy
+and nginx both do) and overwrite `X-Forwarded-Host` and `X-Forwarded-Proto`
+with its own values rather than pass on what the caller sent, such as nginx's
+`proxy_set_header X-Forwarded-Host $host;` and
+`proxy_set_header X-Forwarded-Proto $scheme;`. The server reads the first value
+of each, which a caller could otherwise have written. With `--public-url` set,
+as above, neither header is used for the addresses handed to apps.
+
+Without either setting, the limits keyed on an address, such as sign-in
+attempts and opening a socket, are shared by every caller behind the proxy. One
+person guessing at an account's password then also holds up its owner's own
+sign-ins on a device that has not signed in before, since the server cannot
+tell the two apart.
+
 ## Request limits
 
 One caller is held to a fair share of sign-in attempts, messages, uploads,
@@ -2559,8 +2622,12 @@ Behind a reverse proxy on the same machine, every request arrives from
 `X-Forwarded-For`, the one the proxy wrote itself; Caddy and nginx both write it
 with their usual settings. Entries before it, which the caller may have sent, do
 not count, and neither does `CF-Connecting-IP`, which Caddy passes on as the
-caller sent it. Forwarded headers from any peer other than this machine are
-ignored.
+caller sent it. `X-Forwarded-For` from any peer other than this machine is
+ignored, though `X-Forwarded-Host` and `X-Forwarded-Proto` are believed from any
+peer, which is why nothing but the proxy may reach the server. With
+`--trusted-proxies`, the same holds for the proxies it names: the address is the
+rightmost entry that is not one of them, and forwarded headers from any other
+peer, all three, are ignored.
 
 Sign-in is rationed per handle as well, twice over. One network gets five tries
 at a handle, then one a minute. All networks together get twenty, then five a

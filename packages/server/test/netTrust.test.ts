@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { WorkspaceServer } from "../src/index.js";
-import { isLoopbackOrigin, originFromConnection, resolveClientAddress } from "../src/netTrust.js";
+import {
+  isLoopbackOrigin,
+  originFromConnection,
+  resolveClientAddress,
+  TrustedProxies,
+} from "../src/netTrust.js";
 import { APP_SCOPES } from "@ownbase/protocol";
 import { removeDir, startServer, tempDir } from "./harness.js";
 
@@ -114,6 +119,110 @@ describe("resolving a rate-limit identity behind --trust-proxy", () => {
   });
 });
 
+describe("resolving a rate-limit identity behind --trusted-proxies", () => {
+  const docker = TrustedProxies.parse("172.16.0.0/12, 10.0.0.0/8");
+
+  it("reads addresses and ranges in IPv4, IPv6 and IPv4 written as IPv6", () => {
+    const list = TrustedProxies.parse(["192.0.2.7 2001:DB8::/32", "::ffff:10.0.0.0/104"]);
+    expect(list.has("192.0.2.7")).toBe(true);
+    expect(list.has("192.0.2.8")).toBe(false);
+    expect(list.has("2001:db8:ffff::1")).toBe(true);
+    expect(list.has("2001:db9::1")).toBe(false);
+    expect(list.has("10.200.3.4")).toBe(true);
+    expect(list.has("11.0.0.1")).toBe(false);
+    // An address the socket reports mapped, in either spelling, is the IPv4 one.
+    expect(docker.has("172.31.255.255")).toBe(true);
+    expect(docker.has("172.32.0.0")).toBe(false);
+    expect(TrustedProxies.parse("10.0.0.0/8").has("0:0:0:0:0:ffff:a00:5")).toBe(true);
+    // Host bits past the prefix, as `ip addr` prints a network, are ignored.
+    expect(TrustedProxies.parse("172.18.0.1/16").has("172.18.200.9")).toBe(true);
+  });
+
+  it("knows private and loopback by name", () => {
+    const named = TrustedProxies.parse("private");
+    for (const address of ["10.1.2.3", "172.20.0.2", "192.168.1.1", "fd12::1", "127.0.0.1", "::1"])
+      expect(named.has(address), address).toBe(true);
+    for (const address of ["203.0.113.7", "172.15.0.1", "2001:db8::1", "fe80::1"])
+      expect(named.has(address), address).toBe(false);
+    expect(TrustedProxies.parse("LOOPBACK").has("127.8.8.8")).toBe(true);
+    expect(TrustedProxies.parse("loopback").has("10.0.0.1")).toBe(false);
+  });
+
+  it("refuses an entry it cannot read, naming it", () => {
+    expect(() => TrustedProxies.parse("")).toThrow(/at least one/);
+    expect(() => TrustedProxies.parse("172.16.0.0/33")).toThrow(/"172.16.0.0\/33".*0 to 32/);
+    expect(() => TrustedProxies.parse("fd00::/129")).toThrow(/0 to 128/);
+    expect(() => TrustedProxies.parse("10.0.0.0/x")).toThrow(/prefix length/);
+    expect(() => TrustedProxies.parse("10.0.0.0/")).toThrow(/prefix length/);
+    expect(() => TrustedProxies.parse("10.0.0.0/8,proxy.local")).toThrow(/"proxy.local"/);
+    expect(() => TrustedProxies.parse("10.0.0/8")).toThrow(/not an address/);
+    expect(() => TrustedProxies.parse("fe80::1%eth0")).toThrow(/not an address/);
+  });
+
+  it("refuses a list that would trust every caller, or every IPv4 caller", () => {
+    expect(() => TrustedProxies.parse("0.0.0.0/0")).toThrow(/"0.0.0.0\/0".*any caller/);
+    expect(() => TrustedProxies.parse("10.0.0.0/8,::/0")).toThrow(/"::\/0".*any caller/);
+    expect(() => TrustedProxies.parse("::ffff:10.0.0.0/8")).toThrow(
+      /"::ffff:10.0.0.0\/8".*every IPv4 address.*::ffff:10.0.0.0\/104/,
+    );
+    expect(() => TrustedProxies.parse("::ffff:0:0/95")).toThrow(/every IPv4 address/);
+    expect(() => TrustedProxies.parse("::/8")).toThrow(/every IPv4 address/);
+    const mapped = TrustedProxies.parse("::ffff:0:0/96,fc00::/7");
+    expect(mapped.has("203.0.113.7")).toBe(true);
+    expect(mapped.has("2001:db8::1")).toBe(false);
+    expect(TrustedProxies.parse("::ffff:10.0.0.0/104").has("11.0.0.1")).toBe(false);
+  });
+
+  it("takes the rightmost hop that is not a trusted proxy", () => {
+    const resolve = (xff: string, peer = "172.18.0.5") =>
+      resolveClientAddress(peer, { "x-forwarded-for": xff }, docker);
+    expect(resolve("203.0.113.7")).toBe("203.0.113.7");
+    // Through two proxies: the inner one's own address is skipped.
+    expect(resolve("203.0.113.7, 10.0.0.9")).toBe("203.0.113.7");
+    expect(resolve("2001:DB8::5", "::ffff:172.18.0.5")).toBe("2001:db8:0:0::/64");
+    // Repeated headers are one list, in order.
+    expect(
+      resolveClientAddress(
+        "10.0.0.2",
+        { "x-forwarded-for": ["198.51.100.1", "203.0.113.7"] },
+        docker,
+      ),
+    ).toBe("203.0.113.7");
+  });
+
+  it("ignores what a caller put before the hop the proxy wrote", () => {
+    // The caller sent "198.51.100.1, 10.0.0.1" itself, hoping to be skipped
+    // past; the proxy appended the address it really came from.
+    const spoof = { "x-forwarded-for": "198.51.100.1, 10.0.0.1, 203.0.113.7" };
+    expect(resolveClientAddress("172.18.0.5", spoof, docker)).toBe("203.0.113.7");
+    // Nor does a value that is not an address read on into the caller's part.
+    expect(
+      resolveClientAddress("172.18.0.5", { "x-forwarded-for": "198.51.100.1, unknown" }, docker),
+    ).toBe("172.18.0.5");
+    expect(resolveClientAddress("172.18.0.5", { "cf-connecting-ip": "198.51.100.9" }, docker)).toBe(
+      "172.18.0.5",
+    );
+  });
+
+  it("ignores forwarded headers from a peer that is not a trusted proxy", () => {
+    const headers = { "x-forwarded-for": "198.51.100.1" };
+    expect(resolveClientAddress("203.0.113.7", headers, docker)).toBe("203.0.113.7");
+    expect(resolveClientAddress("192.168.1.40", headers, docker)).toBe("192.168.1.40");
+    // Loopback counts only when the list names it, unlike --trust-proxy.
+    expect(resolveClientAddress("127.0.0.1", headers, docker)).toBe("127.0.0.1");
+    expect(resolveClientAddress("127.0.0.1", headers, TrustedProxies.parse("loopback"))).toBe(
+      "198.51.100.1",
+    );
+  });
+
+  it("falls back to the nearest proxy when every hop is one", () => {
+    expect(resolveClientAddress("172.18.0.5", { "x-forwarded-for": "10.0.0.3" }, docker)).toBe(
+      "10.0.0.3",
+    );
+    expect(resolveClientAddress("172.18.0.5", {}, docker)).toBe("172.18.0.5");
+  });
+});
+
 describe("claiming a workspace that has no owner", () => {
   let server: WorkspaceServer | undefined;
   let dataDir: string | undefined;
@@ -183,7 +292,7 @@ describe("the url handed to an app", () => {
   });
 
   async function responseUrlFor(
-    opts: { publicUrl?: string; trustProxy?: boolean },
+    opts: { publicUrl?: string; trustProxy?: boolean; trustedProxies?: string },
     headers: Record<string, string>,
   ) {
     dataDir = tempDir("origin");
@@ -289,5 +398,22 @@ describe("the url handed to an app", () => {
       { "x-forwarded-host": "chat.team.dev", "x-forwarded-proto": "https" },
     );
     expect(url.startsWith("https://chat.team.dev/")).toBe(true);
+  });
+
+  it("believes them from a proxy --trusted-proxies names", async () => {
+    const url = await responseUrlFor(
+      { trustedProxies: "loopback" },
+      { "x-forwarded-host": "chat.team.dev", "x-forwarded-proto": "https" },
+    );
+    expect(url.startsWith("https://chat.team.dev/")).toBe(true);
+  });
+
+  it("ignores them from any other peer once --trusted-proxies is set", async () => {
+    const url = await responseUrlFor(
+      { trustedProxies: "172.16.0.0/12" },
+      { "x-forwarded-host": "evil.example.com", "x-forwarded-proto": "https" },
+    );
+    expect(url).not.toContain("evil.example.com");
+    expect(url).toContain("127.0.0.1");
   });
 });

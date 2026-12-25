@@ -1,11 +1,13 @@
 import type { FastifyRequest } from "fastify";
-import { parsePublicUrl } from "../config.js";
+import { parsePublicUrl, parseTrustedProxies } from "../config.js";
 import {
   type ClientProxy,
   firstHeaderValue,
   isLoopbackOrigin,
+  normalizedIp,
   originFromConnection,
   resolveClientAddress,
+  type TrustedProxies,
 } from "../netTrust.js";
 
 /** Headers only something in front of this server writes. */
@@ -23,11 +25,21 @@ export class Network {
   private publicUrlNow: string | undefined;
   private trustLoopbackProxy = false;
   private readonly trustProxy: boolean;
+  /** `--trusted-proxies`, which replaces `--trust-proxy`'s loopback-only rule. */
+  private readonly trustedProxies: TrustedProxies | undefined;
 
-  constructor(opts: { publicUrl?: string; trustProxy?: boolean }) {
+  constructor(opts: {
+    publicUrl?: string;
+    trustProxy?: boolean;
+    trustedProxies?: string | readonly string[];
+  }) {
     this.publicUrlNow =
       opts.publicUrl === undefined ? undefined : parsePublicUrl(opts.publicUrl, "publicUrl");
-    this.trustProxy = opts.trustProxy === true;
+    this.trustedProxies =
+      opts.trustedProxies === undefined
+        ? undefined
+        : parseTrustedProxies(opts.trustedProxies, "trustedProxies");
+    this.trustProxy = opts.trustProxy === true || this.trustedProxies !== undefined;
   }
 
   publicUrl(): string | undefined {
@@ -47,7 +59,9 @@ export class Network {
   /**
    * The address a request came from, as the limiter keys on it. The desktop's
    * cloudflared path keeps its own rules; `--trust-proxy` believes only the
-   * end of X-Forwarded-For, which the proxy writes.
+   * end of X-Forwarded-For, which the proxy writes, and `--trusted-proxies`
+   * the rightmost entry that is not one of its proxies. Every address-keyed
+   * limit, HTTP and socket alike, asks here.
    */
   callerAddress(req: Pick<FastifyRequest, "socket" | "headers">): string {
     return resolveClientAddress(req.socket.remoteAddress, req.headers, this.proxy());
@@ -64,7 +78,15 @@ export class Network {
   }
 
   private proxy(): ClientProxy {
-    return this.trustLoopbackProxy ? "cloudflared" : this.trustProxy ? "forwarded" : "none";
+    if (this.trustLoopbackProxy) return "cloudflared";
+    return this.trustedProxies ?? (this.trustProxy ? "forwarded" : "none");
+  }
+
+  /** Whether the connection is from a `--trusted-proxies` proxy, or any peer without that list. */
+  private fromTrustedProxy(req: Pick<FastifyRequest, "socket">): boolean {
+    if (!this.trustedProxies) return true;
+    const peer = normalizedIp(req.socket.remoteAddress);
+    return peer !== null && this.trustedProxies.has(peer);
   }
 
   /** Whatever the client called itself. Shown back to its owner, never trusted. */
@@ -109,11 +131,12 @@ export class Network {
    * somewhere else entirely, and sent the token with it. So the configured
    * public URL is used when there is one, forwarded headers only when a proxy
    * has been declared, and otherwise the address the connection actually
-   * arrived on, which no header can change.
+   * arrived on, which no header can change. With `--trusted-proxies` the
+   * forwarded headers count only on a connection from one of those proxies.
    */
   requestOrigin(req: FastifyRequest): string {
     if (this.publicUrlNow) return this.publicUrlNow;
-    if (this.trustProxy) {
+    if (this.trustProxy && this.fromTrustedProxy(req)) {
       const proto = firstHeaderValue(req.headers["x-forwarded-proto"]) || "http";
       const host =
         firstHeaderValue(req.headers["x-forwarded-host"]) || firstHeaderValue(req.headers.host);

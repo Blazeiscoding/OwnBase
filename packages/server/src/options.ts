@@ -61,6 +61,15 @@ export interface ServerOptions {
    */
   trustProxy?: boolean;
   /**
+   * The proxies, by address or CIDR range, whose `X-Forwarded-For` is
+   * believed, such as "172.16.0.0/12" for Caddy in another container on
+   * Docker's network, or the names "private" and "loopback". Implies
+   * `trustProxy`, and takes the place of its rule that only a proxy on this
+   * machine is believed. The caller is the rightmost forwarded address that is
+   * not itself one of these, so what a caller sends cannot name someone else.
+   */
+  trustedProxies?: string | readonly string[];
+  /**
    * Lets slash commands and event subscriptions call private addresses
    * (192.168.x, 10.x, localhost…). Off by default: the server can reach the
    * host's whole LAN, and an admin-typed URL should not become a probe of it.

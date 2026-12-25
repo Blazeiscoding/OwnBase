@@ -10,6 +10,7 @@
 
 import { relative, resolve } from "node:path";
 import { isEmailAddress, type AccessPolicy, type MemberNotice } from "@ownbase/protocol";
+import { TrustedProxies } from "./netTrust.js";
 
 /** A setting that cannot be used, with a message meant for the person who set it. */
 export class ConfigError extends Error {}
@@ -67,6 +68,24 @@ export function parsePublicUrl(raw: string, flag = "--public-url"): string {
     throw new ConfigError(`${flag} must not contain a query or a #fragment`);
   }
   return url.href.replace(/\/+$/, "");
+}
+
+/**
+ * --trusted-proxies: the proxies, by address or range, whose X-Forwarded-For
+ * names the caller. A list that cannot be read stops the server, since one
+ * quietly trusted too widely lets anyone pick their own rate-limit allowance,
+ * and one trusted too narrowly shares a single allowance among everyone.
+ */
+export function parseTrustedProxies(
+  raw: string | readonly string[],
+  flag = "--trusted-proxies",
+): TrustedProxies {
+  try {
+    return TrustedProxies.parse(raw);
+  } catch (error) {
+    if (error instanceof RangeError) throw new ConfigError(`${flag} ${error.message}`);
+    throw error;
+  }
 }
 
 /** The shortest metrics token accepted, so a guessable one is refused at start (G15). */

@@ -19,7 +19,7 @@ afterEach(async () => {
 
 async function start(
   rateLimits?: Parameters<typeof createWorkspaceServer>[0]["rateLimits"],
-  extra: { trustProxy?: boolean } = {},
+  extra: { trustProxy?: boolean; trustedProxies?: string } = {},
 ) {
   dataDir = tempDir("limits");
   ({ server, base } = await startServer({
@@ -273,6 +273,36 @@ describe("authentication limits", () => {
       expect(
         (await login("four", { "x-forwarded-for": "198.51.100.1, 203.0.113.31" })).status,
       ).toBe(429);
+    });
+  });
+
+  describe("behind proxies on other addresses (--trusted-proxies)", () => {
+    const login = (handle: string, headers: Record<string, string>) =>
+      call("/api/auth/login", { headers, body: { handle, password: "wrong" } });
+
+    it("keys each caller on the last hop that is not a proxy", async () => {
+      // The test connects from loopback, which stands in for Docker's gateway.
+      await start(
+        { authByAddress: { burst: 1, perMinute: 1 } },
+        { trustedProxies: "127.0.0.0/8,10.0.0.0/8" },
+      );
+      expect((await login("one", { "x-forwarded-for": "203.0.113.40, 10.0.0.2" })).status).toBe(
+        401,
+      );
+      expect((await login("two", { "x-forwarded-for": "203.0.113.41" })).status).toBe(401);
+      expect((await login("three", { "x-forwarded-for": "203.0.113.41, 10.9.9.9" })).status).toBe(
+        429,
+      );
+      // An address the caller put first, even a proxy's, does not get it a new allowance.
+      expect(
+        (await login("four", { "x-forwarded-for": "198.51.100.1, 10.0.0.1, 203.0.113.41" })).status,
+      ).toBe(429);
+    });
+
+    it("shares one allowance when the peer is not in the list", async () => {
+      await start({ authByAddress: { burst: 1, perMinute: 1 } }, { trustedProxies: "10.0.0.0/8" });
+      expect((await login("one", { "x-forwarded-for": "203.0.113.50" })).status).toBe(401);
+      expect((await login("two", { "x-forwarded-for": "203.0.113.51" })).status).toBe(429);
     });
   });
 });
