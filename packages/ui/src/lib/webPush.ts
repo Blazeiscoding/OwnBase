@@ -62,6 +62,31 @@ export const PUSH_BLOCK_TEXT: Record<Exclude<PushBlock, null>, string> = {
   denied: "Works once this browser allows notifications from OwnBase.",
 };
 
+/** Said when the browser's own question about notifications was closed unanswered. */
+export const PUSH_DISMISSED_TEXT =
+  "Notifications were not allowed. Turn this on again and choose Allow.";
+
+/**
+ * What to say when this browser would not subscribe, by the error it gave. A
+ * push service turned off or out of reach (Brave turns Google's off) and a
+ * refusal are not helped by trying again; anything else may be.
+ */
+export function subscribeFailureText(error: unknown): string {
+  const name = typeof error === "object" && error !== null && "name" in error ? error.name : null;
+  switch (name) {
+    case "NotAllowedError":
+      return "This browser blocked notifications from OwnBase. Allow them in its site settings, then try again.";
+    case "AbortError":
+      return "This browser's push service is off or out of reach. In Brave, turn on Google push messaging in Privacy settings.";
+    case "SecurityError":
+      return "This window cannot get notifications. In a private window, open OwnBase in a normal one instead.";
+    case "NotSupportedError":
+      return PUSH_BLOCK_TEXT.unsupported;
+    default:
+      return "This browser could not subscribe to notifications. Please try again.";
+  }
+}
+
 /** The server's key, as `pushManager.subscribe` takes it. */
 export function pushKeyBytes(publicKey: string): Uint8Array<ArrayBuffer> {
   const text = atob(publicKey.replace(/-/g, "+").replace(/_/g, "/"));

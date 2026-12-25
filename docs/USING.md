@@ -727,6 +727,8 @@ at most once an hour. It is off until you turn it on.
   on desktop browsers and Android. On an iPhone or iPad it works only from the
   home screen, after **Share**, then **Add to Home Screen**. It needs the workspace to
   be on an `https://` address.
+  If the browser will not turn it on, OwnBase says why. Brave, for one, needs
+  **Use Google services for push messaging** turned on in its privacy settings.
 
 **What notifications show** chooses how much a notification says: **The
 message**, **Only who sent it**, or **Nothing about it**, which shows only "New
