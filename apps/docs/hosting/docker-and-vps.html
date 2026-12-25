@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=cb56e69530" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=4bdc28cbb1" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -194,7 +194,8 @@ docker compose up -d</code></pre>
 <p>The compose file publishes the port on <code>127.0.0.1</code> only, so the server is at
 <code>http://localhost:8543</code> on that machine and nowhere else until a reverse proxy
 on the machine serves it (see <a href="/hosting/behind-a-reverse-proxy#behind-a-reverse-proxy">Behind a reverse proxy</a>);
-its comments show the command with <code>--public-url</code> for that. To
+its comments show the command with <code>--public-url</code> and <code>--trusted-proxies</code> for
+that (see <a href="/hosting/behind-a-reverse-proxy#a-proxy-on-another-address-such-as-in-docker">A proxy on another address</a>). To
 reach it from other machines with no proxy, change its <code>ports</code> line to
 <code>&quot;8543:8543&quot;</code>. It also runs the container read-only apart from its two volumes
 and a small <code>/tmp</code>, caps its memory at 1 GB and its processes at 256, and keeps

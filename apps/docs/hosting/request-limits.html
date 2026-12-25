@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=cb56e69530" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=4bdc28cbb1" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -187,8 +187,12 @@ IPv4 address written as IPv6 (<code>::ffff:203.0.113.7</code>) counts as the IPv
 <code>X-Forwarded-For</code>, the one the proxy wrote itself; Caddy and nginx both write it
 with their usual settings. Entries before it, which the caller may have sent, do
 not count, and neither does <code>CF-Connecting-IP</code>, which Caddy passes on as the
-caller sent it. Forwarded headers from any peer other than this machine are
-ignored.</p>
+caller sent it. <code>X-Forwarded-For</code> from any peer other than this machine is
+ignored, though <code>X-Forwarded-Host</code> and <code>X-Forwarded-Proto</code> are believed from any
+peer, which is why nothing but the proxy may reach the server. With
+<code>--trusted-proxies</code>, the same holds for the proxies it names: the address is the
+rightmost entry that is not one of them, and forwarded headers from any other
+peer, all three, are ignored.</p>
 <p>Sign-in is rationed per handle as well, twice over. One network gets five tries
 at a handle, then one a minute. All networks together get twenty, then five a
 minute, which is the fastest anyone can keep guessing at one account. A network

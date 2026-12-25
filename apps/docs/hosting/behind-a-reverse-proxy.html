@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=cb56e69530" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=4bdc28cbb1" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -162,6 +162,10 @@
       </aside>
 
       <aside class="docs-toc" aria-label="On this page">
+        <p class="docs-toc-title">On this page</p>
+        <ul>
+          <li class="toc-3"><a href="#a-proxy-on-another-address-such-as-in-docker">A proxy on another address, such as in Docker</a></li>
+        </ul>
         <p class="docs-toc-foot"><a href="https://github.com/Blazeiscoding/OwnBase/edit/main/docs/DEPLOYMENT.md"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>Edit this page on GitHub</a></p>
       </aside>
       <main id="main" class="docs-main">
@@ -198,14 +202,8 @@ for up to a year after its last visit.</p>
 <p>Caddy fetches the certificate, forwards WebSocket upgrades on its own and writes
 <code>X-Forwarded-For</code>, which <code>--trust-proxy</code> then lets the server read, so the
 <a href="/hosting/request-limits#request-limits">request limits</a> count each person&#39;s own address instead of the
-proxy&#39;s. The server believes that header only from a connection that arrives on
-loopback. In Docker the proxy&#39;s requests reach the container from Docker&#39;s own
-network instead, so there <code>--trust-proxy</code> changes nothing: set <code>--public-url</code>
-alone, as the compose file&#39;s comments show, and the limits keyed on an address,
-such as sign-in attempts and opening a socket, are shared by every caller. One
-person guessing at an account&#39;s password then also holds up its owner&#39;s own
-sign-ins on a device that has not signed in before, since the server cannot
-tell the two apart.</p>
+proxy&#39;s. <code>--trust-proxy</code> believes that header only from a connection that
+arrives on loopback.</p>
 <p>The browser client is sent already compressed. The build writes a Brotli and a
 gzip copy of each script and stylesheet, and the server sends the one the browser
 accepts, with <code>Vary: Accept-Encoding</code>. Files under <code>/assets/</code> are named by their
@@ -232,6 +230,60 @@ running the server does not need the claim code. That applies to a command line
 request or to the page this server itself served, not to any page that merely has
 your browser post to localhost — those carry an <code>Origin</code> naming somewhere else and
 are asked for the code like anyone else.</p>
+<h2 id="a-proxy-on-another-address-such-as-in-docker">A proxy on another address, such as in Docker<a class="doc-anchor" href="#a-proxy-on-another-address-such-as-in-docker" aria-label="Link to A proxy on another address, such as in Docker">#</a></h2>
+<p>In Docker the proxy&#39;s requests reach the container from Docker&#39;s own network,
+not loopback: from the network&#39;s gateway (such as <code>172.18.0.1</code>) for a proxy on
+the host, or from the proxy&#39;s own container. Name the proxy with
+<code>--trusted-proxies</code>, or <code>OWNBASE_TRUSTED_PROXIES</code>, in place of <code>--trust-proxy</code>:</p>
+<pre tabindex="0"><code class="language-sh">ownbase-server --public-url https://chat.example.org --trusted-proxies 172.18.0.0/16</code></pre>
+<p>It takes addresses and CIDR ranges split by commas, IPv4 or IPv6, such as
+<code>172.18.0.3,fd00:1::/64</code>, and two names: <code>loopback</code> and <code>private</code>
+(<code>10.0.0.0/8</code>, <code>172.16.0.0/12</code>, <code>192.168.0.0/16</code>, <code>fc00::/7</code> and loopback). An
+IPv4 range may also be written as IPv6 by adding 96 to its prefix
+(<code>::ffff:10.0.0.0/104</code>). Loopback is believed only when the list names it. A
+list the server cannot read stops it at startup, naming the entry, and so does
+one that would believe everyone (<code>0.0.0.0/0</code>, <code>::/0</code>) or every IPv4 address
+(an IPv6 range shorter than <code>/96</code> that holds <code>::ffff:0:0</code>, such as
+<code>::ffff:10.0.0.0/8</code>). It does everything <code>--trust-proxy</code> does, with two
+differences: the caller is the rightmost entry of <code>X-Forwarded-For</code> that is not
+itself one of these addresses, so a proxy in front of another proxy works too,
+and <code>X-Forwarded-Host</code> and <code>X-Forwarded-Proto</code> count only on a connection from
+one of them.</p>
+<p>Every address in the list can name any caller address it likes, and so choose
+its own allowance of sign-in attempts and sockets. List only your proxies: the
+proxy container&#39;s own address, or the Docker network&#39;s subnet when nothing but
+the proxy and this server runs on it. <code>docker network inspect</code> shows both, and
+the gateway a proxy on the host connects from:</p>
+<pre tabindex="0"><code class="language-sh">docker network ls        # the compose file&#39;s network is &lt;project&gt;_default
+docker network inspect ownbase_default \
+  --format &#39;{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{end}}&#39;
+docker inspect ownbase-proxy-1 \
+  --format &#39;{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}&#39;</code></pre>
+<p>A container&#39;s address can change when it is recreated, unless the compose file
+gives it a fixed <code>ipv4_address</code>; the subnet stays. For a proxy on the host,
+list the gateway, and keep the <code>ports</code> line on <code>127.0.0.1</code>: Docker&#39;s port
+forwarder can relay every connection to a published port from that same
+gateway address, so with the port open to other machines anyone could name
+their own address.</p>
+<p><code>private</code> is still accepted, but believes everyone with a private address. With
+a proxy that adds to <code>X-Forwarded-For</code> rather than replacing it, as nginx&#39;s
+<code>$proxy_add_x_forwarded_for</code> does, any LAN user, or anyone Docker&#39;s port
+forwarder relays from the gateway, connects from a private address, is believed
+as a proxy, and can put any address they like at the end of the header. Use it
+only where nothing but your proxies can reach the server from a private
+address.</p>
+<p>Have the proxy add the address it was reached from to <code>X-Forwarded-For</code> (Caddy
+and nginx both do) and overwrite <code>X-Forwarded-Host</code> and <code>X-Forwarded-Proto</code>
+with its own values rather than pass on what the caller sent, such as nginx&#39;s
+<code>proxy_set_header X-Forwarded-Host $host;</code> and
+<code>proxy_set_header X-Forwarded-Proto $scheme;</code>. The server reads the first value
+of each, which a caller could otherwise have written. With <code>--public-url</code> set,
+as above, neither header is used for the addresses handed to apps.</p>
+<p>Without either setting, the limits keyed on an address, such as sign-in
+attempts and opening a socket, are shared by every caller behind the proxy. One
+person guessing at an account&#39;s password then also holds up its owner&#39;s own
+sign-ins on a device that has not signed in before, since the server cannot
+tell the two apart.</p>
         </article>
         <nav class="docs-pager" aria-label="Pages"><a class="docs-prev" href="/hosting/a-windows-server-as-a-service"><span>Previous</span>A Windows server, as a service</a><a class="docs-next" href="/hosting/voice-and-huddles"><span>Next</span>Voice and huddles</a></nav>
         <p class="docs-edit"><a href="https://github.com/Blazeiscoding/OwnBase/edit/main/docs/DEPLOYMENT.md"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>Edit this page on GitHub</a></p>

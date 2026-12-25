@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=cb56e69530" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=4bdc28cbb1" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -164,6 +164,7 @@
       <aside class="docs-toc" aria-label="On this page">
         <p class="docs-toc-title">On this page</p>
         <ul>
+          <li class="toc-3"><a href="#attachments-missing-from-the-workspace-folder">Attachments missing from the workspace folder</a></li>
           <li class="toc-3"><a href="#backups-on-a-schedule">Backups on a schedule</a></li>
           <li class="toc-3"><a href="#backups-somewhere-else">Backups somewhere else</a></li>
           <li class="toc-3"><a href="#encrypted-backups">Encrypted backups</a></li>
@@ -181,19 +182,24 @@
 <p>Use the built-in commands rather than copying files by hand:</p>
 <pre tabindex="0"><code class="language-sh">ownbase-server backup  --data ./data --out ./backups/2026-09-06
 ownbase-server verify-backup --from ./backups/2026-09-06
-ownbase-server restore --from ./backups/2026-09-06 --data ./data</code></pre>
+ownbase-server restore --from ./backups/2026-09-06 --data ./data
+ownbase-server check-files --data ./data</code></pre>
 <p><code>backup</code> writes a consistent database snapshot (including anything still in the
 write-ahead log), every attachment referenced by that snapshot, and a <code>manifest.json</code>
 recording the schema version, checksums, and row counts from the copied database.
 <code>--out</code> must be a new or empty directory outside the workspace data directory.
 Stop the server first for a backup that is certain to be complete.
-If an attachment disappears during capture, backup fails instead of reporting success.
+An attachment whose file is already missing, or not the size the database says,
+is left out and listed as lost in the manifest instead of failing the backup; see
+<a href="#attachments-missing-from-the-workspace-folder">Attachments missing from the workspace folder</a>.
 The copy is captured and verified in an owned staging folder beside the destination,
 then published into <code>--out</code>. Failed staging is removed; a later capture reconciles
 interrupted operation records without deleting unrecognized folders or active captures.</p>
 <p><code>verify-backup</code> checks checksums, safe attachment paths, the actual database schema,
 row counts, foreign keys and attachment inventory without changing a workspace.
-An omitted attachment is rejected even if all listed checksums match.
+An omitted attachment is rejected even if all listed checksums match, unless the
+manifest lists it as lost at the size the database has for it. Every attachment
+that was copied is still checked against its checksum.
 It then lists what starting the backup would reach outside itself: the addresses
 its apps are sent events, commands and button clicks at, messages waiting to be
 posted, app events not yet delivered, and how many sign-ins it would accept.
@@ -202,7 +208,7 @@ restoring a real workspace, ask people to look at their signed-in devices and
 end any they had already ended.
 Settings given on the command line or in the environment are not in a backup:
 <code>--public-url</code>, <code>--retention-days</code>, <code>--storage-limit-mb</code>, <code>--allow-private-hooks</code>,
-<code>--refuse-private-addresses</code>, <code>--trust-proxy</code>, <code>OWNBASE_ICE_SERVERS</code> and the call relay&#39;s settings, the mail
+<code>--refuse-private-addresses</code>, <code>--trust-proxy</code>, <code>--trusted-proxies</code>, <code>OWNBASE_ICE_SERVERS</code> and the call relay&#39;s settings, the mail
 account and sender (<code>OWNBASE_SMTP_URL</code> and <code>OWNBASE_MAIL_FROM</code>, or <code>--smtp-url</code>
 and <code>--mail-from</code>), the Enterprise license (<code>--license</code>, <code>OWNBASE_LICENSE_FILE</code>
 or <code>OWNBASE_LICENSE</code>), and any proxy or certificate in front of the server.
@@ -242,6 +248,36 @@ does not announce itself on the local network. It listens on this machine only
 unless <code>--host</code> says otherwise. Sign in, read, search and open attachments as
 usual. What it holds back stays queued, so delete the copy when you are done
 rather than starting it normally, or the queue goes out from there.</p>
+<h2 id="attachments-missing-from-the-workspace-folder">Attachments missing from the workspace folder<a class="doc-anchor" href="#attachments-missing-from-the-workspace-folder" aria-label="Link to Attachments missing from the workspace folder">#</a></h2>
+<p>An attachment row whose file is gone from <code>files/</code>, or is shorter or longer than
+the database says, can come from a disk fault, a partial copy or someone tidying
+the folder by hand. Such a file never downloads: members get &quot;not found&quot;. In
+earlier versions one such file failed every backup, scheduled, desktop and the
+owner&#39;s copy alike, so the workspace had none.</p>
+<p>Now a backup copies everything else, verifies it as usual, and lists each such
+file under <code>lost</code> in <code>manifest.json</code>: its id, file name, message, channel, the
+size the database has and the size found (<code>null</code> when missing). The <code>backup</code>
+command prints how many and where the first few were posted; scheduled backups
+and the owner&#39;s copy log the same as a warning. A restore puts the rest back,
+and those attachments stay unavailable as they were; <code>restore</code> and
+<code>verify-backup</code> say how many the backup lists. Pruning keeps the newest older
+backup that still has a lost file and still opens, past <code>--backup-keep</code>, until a
+newer backup has it again, since it may be the only copy left.</p>
+<p>Older OwnBase versions refuse to restore or verify a backup that lists lost
+attachments: they call it incomplete. Restore such a backup with this version or
+later, also when moving the workspace to another machine.</p>
+<p><code>check-files</code> lists every such attachment, with where it was posted and who sent
+it, and ends with 1 when it finds any. It only reads, so it can run beside the
+server:</p>
+<pre tabindex="0"><code class="language-text">$ ownbase-server check-files --data ./data
+
+  2 of 1,204 attachments are missing or the wrong size:
+
+  01JF3Q...  &quot;plan.pdf&quot;  missing
+    in #general, message 01JF3Q..., sent by @sam</code></pre>
+<p>To fix one, copy the file back into <code>files/</code> under its id from an older backup
+(<code>files/&lt;id&gt;</code> in it), or ask its sender to post it again. Nothing marks an
+attachment as lost in the app yet: it shows as usual and its download fails.</p>
 <h2 id="backups-on-a-schedule">Backups on a schedule<a class="doc-anchor" href="#backups-on-a-schedule" aria-label="Link to Backups on a schedule">#</a></h2>
 <p>The server can take backups by itself:</p>
 <pre tabindex="0"><code class="language-sh">ownbase-server --data ./data --backup-dir ./backups --backup-every-hours 24 --backup-keep 7</code></pre>

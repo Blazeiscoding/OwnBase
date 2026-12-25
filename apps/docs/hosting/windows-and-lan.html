@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=cb56e69530" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=4bdc28cbb1" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -299,7 +299,11 @@ one hour before retrying; repeated failures double that delay up to 24 hours.
 <strong>Back up now</strong> can make an immediate copy, and choosing an automatic backup
 folder explicitly resets the delay. <strong>Try the backup again</strong> in the tray or
 hosting window also retries immediately. Failed captures never trigger removal of
-older verified backups.</p>
+older verified backups. An attachment already missing from the workspace&#39;s folder
+does not stop a copy: it is listed as lost in the copy&#39;s manifest, the hosting
+window says how many were left out, and the newest older copy that still has
+the file is kept past the number kept. See
+<a href="/hosting/backups-restore-updates#attachments-missing-from-the-workspace-folder">Attachments missing from the workspace folder</a>.</p>
 <p><strong>Restore from a backup…</strong> checks a backup, then restores it as a hosted
 workspace without starting it; it will not restore over a workspace already
 hosted here. A restored workspace is held until you put it back in use, and the
