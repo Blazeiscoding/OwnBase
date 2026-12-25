@@ -17,6 +17,7 @@ Usage: ownbase-server [options]
        ownbase-server backup  --data <dir> --out <dir>
        ownbase-server restore --from <dir or .zip> --data <dir>
        ownbase-server verify-backup --from <dir or .zip>
+       ownbase-server check-files --data <dir>
        ownbase-server recover --data <dir> [--handle <handle>] [--make-owner]
        ownbase-server import-slack --from <export.zip> --data <new dir> --owner <username>
                                    [--name <name>] [--fetch-files]
@@ -47,10 +48,14 @@ Backups
                   before restoring. To check a backup without replacing
                   anything, restore it into a new directory and start that
                   with --isolated.
+  check-files     List attachments whose file is missing from the workspace
+                  folder or the wrong size, with where each was posted and
+                  who sent it. A backup goes on without them and lists them
+                  in its manifest as lost. Safe to run beside the server.
 
-  Both take a backup folder, a copy the owner downloaded from Workspace
-  settings, which is a zip of one, or an encrypted backup; it is unpacked
-  beside itself while used.
+  restore and verify-backup take a backup folder, a copy the owner
+  downloaded from Workspace settings, which is a zip of one, or an encrypted
+  backup; it is unpacked beside itself while used.
 
 Encrypted backups
 

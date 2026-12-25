@@ -3,6 +3,7 @@ import { ConfigError } from "../config.js";
 import type { CommandLineExtension } from "../extensions.js";
 import { parseCommandLine, type CommandContext } from "./args.js";
 import { backupCommand } from "./commands/backup.js";
+import { checkFilesCommand } from "./commands/checkFiles.js";
 import { exportCommand } from "./commands/export.js";
 import { printHelp } from "./commands/help.js";
 import { importSlackCommand } from "./commands/importSlack.js";
@@ -27,6 +28,7 @@ const COMMANDS = new Map<string, (context: CommandContext) => Promise<void>>([
   ["backup", backupCommand],
   ["verify-backup", (context) => restoreCommand("verify-backup", context)],
   ["restore", (context) => restoreCommand("restore", context)],
+  ["check-files", checkFilesCommand],
   ["recover", recoverCommand],
   ["import-slack", importSlackCommand],
   ["export", exportCommand],

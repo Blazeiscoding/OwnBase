@@ -33,11 +33,12 @@ function graph(entry: string): { modules: string[]; packages: string[] } {
 
 describe("what a backup job loads", () => {
   // Sealing a backup (H04) needs the zip writer and node:crypto, nothing networked.
-  it("is the backup module, sealing, the schema, the ownership lock and the database file, with zod", () => {
+  it("is the backup module, sealing, the schema, the ownership lock, the database file and the attachment check, with zod", () => {
     expect(graph("backups/backup.ts")).toEqual({
       modules: [
         "backups/backup.ts",
         "backups/encryption.ts",
+        "backups/missingFiles.ts",
         "backups/sealed.ts",
         "backups/workspaceCopy.ts",
         "backups/zip.ts",

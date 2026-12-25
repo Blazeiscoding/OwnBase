@@ -8,7 +8,7 @@ import type { ServerContext } from "../core/context.js";
 import type { Files } from "../files/feature.js";
 import { HttpError } from "../httpError.js";
 import type { ServerOptions } from "../options.js";
-import { backupWorkspace, separateDirectories } from "./backup.js";
+import { backupWorkspace, lostAttachmentsNote, separateDirectories } from "./backup.js";
 import { BackupSchedule, type ScheduledBackups } from "./backupSchedule.js";
 import type { BackupEncryption } from "./encryption.js";
 import { WorkspaceCopies } from "./workspaceCopy.js";
@@ -171,7 +171,12 @@ export function registerBackups(
             )),
       // The owner downloads a plain copy: they may see everything in it
       // already, and may not hold the host's passphrase. DEPLOYMENT.md says so.
-      take: files.holdingRemovals((out, signal) => takeBackup(out, signal)),
+      take: files.holdingRemovals(async (out, signal) => {
+        const manifest = await takeBackup(out, signal);
+        const lost = lostAttachmentsNote(manifest);
+        if (lost) ctx.log.warn({ copy: true }, lost);
+        return manifest;
+      }),
       log: ctx.log,
     });
     await copies.start().catch((err: unknown) => {
