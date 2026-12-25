@@ -59,7 +59,7 @@ export async function restoreCommand(
         console.log(`
   Not in any backup, so set them again where it is restored: --public-url,
   --retention-days, --storage-limit-mb, --allow-private-hooks,
-  --refuse-private-addresses, --trust-proxy,
+  --refuse-private-addresses, --trust-proxy, --trusted-proxies,
   OWNBASE_ICE_SERVERS, the call relay, and any proxy or certificate in front
   of the server.
 

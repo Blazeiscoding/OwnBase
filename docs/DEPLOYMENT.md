@@ -543,7 +543,8 @@ docker compose up -d
 The compose file publishes the port on `127.0.0.1` only, so the server is at
 `http://localhost:8543` on that machine and nowhere else until a reverse proxy
 on the machine serves it (see [Behind a reverse proxy](#behind-a-reverse-proxy));
-its comments show the command with `--public-url` for that. To
+its comments show the command with `--public-url` and `--trusted-proxies` for
+that (see [A proxy on another address](#a-proxy-on-another-address-such-as-in-docker)). To
 reach it from other machines with no proxy, change its `ports` line to
 `"8543:8543"`. It also runs the container read-only apart from its two volumes
 and a small `/tmp`, caps its memory at 1 GB and its processes at 256, and keeps
@@ -1707,7 +1708,7 @@ restoring a real workspace, ask people to look at their signed-in devices and
 end any they had already ended.
 Settings given on the command line or in the environment are not in a backup:
 `--public-url`, `--retention-days`, `--storage-limit-mb`, `--allow-private-hooks`,
-`--refuse-private-addresses`, `--trust-proxy`, `OWNBASE_ICE_SERVERS` and the call relay's settings, the mail
+`--refuse-private-addresses`, `--trust-proxy`, `--trusted-proxies`, `OWNBASE_ICE_SERVERS` and the call relay's settings, the mail
 account and sender (`OWNBASE_SMTP_URL` and `OWNBASE_MAIL_FROM`, or `--smtp-url`
 and `--mail-from`), the Enterprise license (`--license`, `OWNBASE_LICENSE_FILE`
 or `OWNBASE_LICENSE`), and any proxy or certificate in front of the server.
@@ -2432,14 +2433,8 @@ for up to a year after its last visit.
 Caddy fetches the certificate, forwards WebSocket upgrades on its own and writes
 `X-Forwarded-For`, which `--trust-proxy` then lets the server read, so the
 [request limits](#request-limits) count each person's own address instead of the
-proxy's. The server believes that header only from a connection that arrives on
-loopback. In Docker the proxy's requests reach the container from Docker's own
-network instead, so there `--trust-proxy` changes nothing: set `--public-url`
-alone, as the compose file's comments show, and the limits keyed on an address,
-such as sign-in attempts and opening a socket, are shared by every caller. One
-person guessing at an account's password then also holds up its owner's own
-sign-ins on a device that has not signed in before, since the server cannot
-tell the two apart.
+proxy's. `--trust-proxy` believes that header only from a connection that
+arrives on loopback.
 
 The browser client is sent already compressed. The build writes a Brotli and a
 gzip copy of each script and stylesheet, and the server sends the one the browser
@@ -2472,6 +2467,43 @@ request or to the page this server itself served, not to any page that merely ha
 your browser post to localhost — those carry an `Origin` naming somewhere else and
 are asked for the code like anyone else.
 
+### A proxy on another address, such as in Docker
+
+In Docker the proxy's requests reach the container from Docker's own network,
+not loopback: from the network's gateway (such as `172.18.0.1`) for a proxy on
+the host, or from the proxy's own container. Name those addresses with
+`--trusted-proxies`, or `OWNBASE_TRUSTED_PROXIES`, in place of `--trust-proxy`:
+
+```sh
+ownbase-server --public-url https://chat.example.org --trusted-proxies private
+```
+
+It takes addresses and CIDR ranges split by commas, IPv4 or IPv6, such as
+`172.16.0.0/12,fd00::/8`, and two names: `private` (`10.0.0.0/8`,
+`172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7` and loopback, where Docker's
+networks are) and `loopback`. An IPv4 range may also be written as IPv6
+(`::ffff:10.0.0.0/104`). Loopback is believed only when the list names it. A
+list the server cannot read stops it at startup, naming the entry. It does
+everything `--trust-proxy` does, with two differences: the caller is the
+rightmost entry of `X-Forwarded-For` that is not itself one of these addresses,
+so a proxy in front of another proxy works too, and `X-Forwarded-Host` and
+`X-Forwarded-Proto` count only on a connection from one of them.
+
+Trust only addresses nothing but your proxies can connect from. The compose
+file's comments show the command with `--trusted-proxies private`, which is
+right while its `ports` line publishes on `127.0.0.1` or there is no `ports`
+line: only the proxy and the machine itself can reach the container then. With
+the port open to other machines, anyone on the LAN could send a header naming
+any address they like and so pick their own allowance. Name the proxy's own
+address or the Docker network's range instead (`docker network inspect` shows
+its `Subnet`), or leave the setting out.
+
+Without either setting, the limits keyed on an address, such as sign-in
+attempts and opening a socket, are shared by every caller behind the proxy. One
+person guessing at an account's password then also holds up its owner's own
+sign-ins on a device that has not signed in before, since the server cannot
+tell the two apart.
+
 ## Request limits
 
 One caller is held to a fair share of sign-in attempts, messages, uploads,
@@ -2494,7 +2526,9 @@ Behind a reverse proxy on the same machine, every request arrives from
 with their usual settings. Entries before it, which the caller may have sent, do
 not count, and neither does `CF-Connecting-IP`, which Caddy passes on as the
 caller sent it. Forwarded headers from any peer other than this machine are
-ignored.
+ignored. With `--trusted-proxies`, the same holds for the proxies it names: the
+address is the rightmost entry that is not one of them, and forwarded headers
+from any other peer are ignored.
 
 Sign-in is rationed per handle as well, twice over. One network gets five tries
 at a handle, then one a minute. All networks together get twenty, then five a

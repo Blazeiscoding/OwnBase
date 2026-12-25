@@ -10,8 +10,12 @@ import {
   parsePort,
   parsePublicUrl,
   parsePushContact,
+  parseTrustedProxies,
   parseWholeNumber,
 } from "../src/config.js";
+import { parseArgs } from "node:util";
+import { parseArgsOptions } from "../src/cli/flags.js";
+import { parseStartOptions } from "../src/cli/startOptions.js";
 import { createWorkspaceServer } from "../src/server.js";
 
 describe("a port", () => {
@@ -124,6 +128,38 @@ describe("a claim code from the host", () => {
   });
 });
 
+describe("the proxies whose forwarded address is believed", () => {
+  const start = (args: string[], env: Record<string, string> = {}) =>
+    parseStartOptions(
+      parseArgs({ args, options: parseArgsOptions(), allowPositionals: true }).values,
+      {
+        env: (name) => env[name],
+        readFile: () => "",
+        exists: () => false,
+        script: "/opt/ownbase/ownbase-server.js",
+      },
+    );
+
+  it("stops the server at a list it cannot read, naming the flag and the entry", () => {
+    expect(() => parseTrustedProxies("172.16.0.0/40")).toThrow(ConfigError);
+    expect(() => start(["--trusted-proxies", "10.0.0.0/8,docker"])).toThrow(
+      /^--trusted-proxies has "docker", which is not an address/,
+    );
+    expect(() => start([], { TRUSTED_PROXIES: "10.0.0.0/99" })).toThrow(ConfigError);
+  });
+
+  it("takes the flag or OWNBASE_TRUSTED_PROXIES, and leaves --trust-proxy as it was", () => {
+    expect(start(["--trusted-proxies", "private"]).trustedProxies).toBe("private");
+    expect(start([], { TRUSTED_PROXIES: "172.16.0.0/12" }).trustedProxies).toBe("172.16.0.0/12");
+    // An empty variable, as a compose file's ${OWNBASE_TRUSTED_PROXIES:-} sets it, is unset.
+    expect(start([], { TRUSTED_PROXIES: " " })).not.toHaveProperty("trustedProxies");
+    const old = start(["--trust-proxy"]);
+    expect(old.trustProxy).toBe(true);
+    expect(old).not.toHaveProperty("trustedProxies");
+    expect(start([]).trustProxy).toBe(false);
+  });
+});
+
 describe("explaining a server that would not start", () => {
   const failure = (code: string) => Object.assign(new Error(`raw ${code}`), { code });
 
@@ -149,6 +185,9 @@ describe("the server checks too, for callers other than the CLI", () => {
     await expect(
       createWorkspaceServer({ dataDir: dir, port: 70000, mdns: false, logger: false }),
     ).rejects.toThrow(ConfigError);
+    await expect(
+      createWorkspaceServer({ dataDir: dir, port: 0, mdns: false, trustedProxies: "10.0.0.0/8/8" }),
+    ).rejects.toThrow(/^trustedProxies has "10.0.0.0\/8\/8"/);
     // Refused at the door: no workspace was created on the way to failing.
     expect(existsSync(join(dir, "workspace.db"))).toBe(false);
   });
