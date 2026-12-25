@@ -10,10 +10,18 @@ import { previewKindOf, streamsFrom } from "../src/lib/filePreview.js";
 import { accessibilityProblems } from "./accessibility.js";
 import { render } from "./render.js";
 
+const pdf = vi.hoisted(() => ({
+  openPdf: vi.fn(),
+  draw: vi.fn(),
+  close: vi.fn(),
+}));
+// PDF.js itself needs a real canvas and worker; what is drawn is its own concern.
+vi.mock("../src/lib/pdfPages.js", () => ({ openPdf: pdf.openPdf }));
+
 /**
- * Videos and text files in a message (item 20): which are shown in place,
- * that text is only ever text, and that anything that cannot be shown is
- * its download card.
+ * Videos, text files and PDFs in a message (item 20): which are shown in
+ * place, that text is only ever text, and that anything that cannot be shown
+ * is its download card.
  */
 const meta = (id: string, name: string, mime: string, size = 2048): FileMeta => ({
   id,
@@ -70,6 +78,8 @@ describe("which files are shown in place", () => {
     expect(previewKindOf(meta("1", "data.json", "application/json"))).toBe("text");
     expect(previewKindOf(meta("1", "main.ts", "application/octet-stream"))).toBe("text");
     expect(previewKindOf(meta("1", "main.py", ""))).toBe("text");
+    expect(previewKindOf(meta("1", "brief.pdf", "application/pdf"))).toBe("pdf");
+    expect(previewKindOf(meta("1", "brief.pdf", "application/octet-stream"))).toBe("pdf");
     for (const never of [
       meta("1", "page.html", "text/html"),
       meta("1", "page.txt", "text/html; charset=utf-8"),
@@ -77,7 +87,7 @@ describe("which files are shown in place", () => {
       meta("1", "logo.svg", "image/svg+xml"),
       meta("1", "logo.svg", "application/octet-stream"),
       meta("1", "page.xhtml", "application/xhtml+xml"),
-      meta("1", "brief.pdf", "application/pdf"),
+      meta("1", "brief.pdf", "text/html"),
       meta("1", "stream.ts", "video/mp2t"),
       meta("1", "film.avi", "video/x-msvideo"),
       meta("1", "app.exe", "application/octet-stream"),
@@ -222,5 +232,71 @@ describe("a video", () => {
     ]);
     expect(screen.queryByRole("button", { name: /^Play video/ })).toBeNull();
     expect(within(document.body).queryByLabelText(/^Video /)).toBeNull();
+  });
+});
+
+describe("a PDF", () => {
+  const pdfBytes = () => new Response(new TextEncoder().encode("%PDF-1.7\n%rest"));
+  /** A PDF fetched whole as `blob:brief`, holding what `body` gives. */
+  function pdfShown(files: FileMeta[], body: () => Response = pdfBytes) {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => body());
+    return shown(files, (c) => {
+      vi.spyOn(c.files, "get").mockResolvedValue("blob:brief");
+      vi.spyOn(c.files, "peek").mockReturnValue("blob:brief");
+    });
+  }
+  beforeEach(() => {
+    pdf.draw.mockReset().mockResolvedValue(undefined);
+    pdf.close.mockReset();
+    pdf.openPdf.mockReset().mockResolvedValue({ pageCount: 3, draw: pdf.draw, close: pdf.close });
+  });
+
+  it("opens on asking, a page at a time", async () => {
+    const { client, user } = pdfShown([meta("F_P", "brief.pdf", "application/pdf")]);
+    const whole = vi.mocked(client.files.get);
+    expect(whole).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "Show PDF brief.pdf" }));
+    const page = await screen.findByRole("img", { name: "Page 1 of brief.pdf" });
+    expect(page.tagName).toBe("CANVAS");
+    expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
+    await waitFor(() => expect(pdf.draw).toHaveBeenCalledWith(1, page, expect.any(Number)));
+    expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
+    await waitFor(() => expect(pdf.draw).toHaveBeenLastCalledWith(2, page, expect.any(Number)));
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Download brief.pdf" })).toBeInTheDocument();
+    expect(await accessibilityProblems()).toEqual([]);
+  });
+
+  it("says so and is its card when it has a password", async () => {
+    pdf.openPdf.mockRejectedValue(Object.assign(new Error("locked"), { reason: "locked" }));
+    const { user } = pdfShown([meta("F_P", "locked.pdf", "application/pdf")]);
+    await user.click(await screen.findByRole("button", { name: "Show PDF locked.pdf" }));
+    expect(
+      await screen.findByText(
+        "This PDF has a password, so it can't be shown here. Download it instead.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download locked.pdf" })).toHaveTextContent("2.0 KB");
+  });
+
+  it("is never given to PDF.js when it does not start as a PDF", async () => {
+    const { user } = pdfShown(
+      [meta("F_P", "fake.pdf", "application/octet-stream")],
+      () => new Response("<html><script>alert(1)</script></html>"),
+    );
+    await user.click(await screen.findByRole("button", { name: "Show PDF fake.pdf" }));
+    expect(
+      await screen.findByText("This PDF can't be shown here. Download it instead."),
+    ).toBeInTheDocument();
+    expect(pdf.openPdf).not.toHaveBeenCalled();
+  });
+
+  it("is only its card when too large to fetch whole", async () => {
+    pdfShown([meta("F_P", "scan.pdf", "application/pdf", 40 * 1024 * 1024)]);
+    expect(await screen.findByRole("button", { name: "Download scan.pdf" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Show PDF/ })).toBeNull();
   });
 });

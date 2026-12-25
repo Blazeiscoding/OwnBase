@@ -9,6 +9,8 @@ export const TEXT_SHOW_ALL_BYTES = 1024 * 1024;
  * from the server (the desktop app, or a workspace other than the page's own).
  */
 export const VIDEO_WHOLE_BYTES = 48 * 1024 * 1024;
+/** The largest PDF opened in place: it is fetched whole to be drawn. */
+export const PDF_WHOLE_BYTES = 32 * 1024 * 1024;
 
 /** Kinds that are pages or drawings; shown in place never, not even as text. */
 const NEVER = /^(text\/html|application\/xhtml\+xml|image\/svg\+xml)$/;
@@ -38,9 +40,19 @@ function showsAsText(file: Pick<FileMeta, "mime" | "name">): boolean {
   return (type === "" || type === "application/octet-stream") && TEXT_NAME.test(file.name);
 }
 
+/** Whether a file is a PDF: by its type, or by its name where the type says nothing. */
+function isPdf(file: Pick<FileMeta, "mime" | "name">): boolean {
+  const type = baseType(file.mime);
+  if (type === "application/pdf") return true;
+  return (type === "" || type === "application/octet-stream") && /\.pdf$/i.test(file.name);
+}
+
 /** How a file that is not a picture or a sound is shown in a message, beyond its download card. */
-export function previewKindOf(file: Pick<FileMeta, "mime" | "name">): "video" | "text" | null {
+export function previewKindOf(
+  file: Pick<FileMeta, "mime" | "name">,
+): "video" | "text" | "pdf" | null {
   if (playsInline(file.mime)) return "video";
+  if (isPdf(file)) return "pdf";
   return showsAsText(file) ? "text" : null;
 }
 

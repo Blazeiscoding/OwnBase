@@ -23,6 +23,12 @@ minimumReleaseAgeExclude:
   # Its compiler binaries, one package per platform, published with it.
   - "@typescript/typescript-*"
 
+# pdfjs-dist (PDF previews) offers a native canvas for drawing PDFs in Node.
+# The app draws them in the page, so it is never needed, and taking it would
+# also give jsdom a real canvas and change what the UI tests run against.
+ignoredOptionalDependencies:
+  - "@napi-rs/canvas"
+
 onlyBuiltDependencies:
   - electron
   - electron-winstaller

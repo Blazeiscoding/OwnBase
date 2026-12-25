@@ -249,9 +249,11 @@ Pictures show in the conversation. Click one to see it larger.
 Videos your browser can play (MP4, WebM, and most MOV files) play in the
 conversation: press the video to start it. Text and code files show their
 first 64 KB in a box you can scroll; **Show all** shows the rest of one up to
-1 MB. Web pages, drawings (SVG), PDFs and other files show as a card: press
-it to download the file. In the desktop app, and in a browser signed in to a
-workspace at another address, a video over 48 MB shows as a card too.
+1 MB. PDFs up to 32 MB open in the conversation when you press them, a page
+at a time; one with a password shows as a card. Web pages, drawings (SVG) and
+other files show as a card: press it to download the file. In the desktop app,
+and in a browser signed in to a workspace at another address, a video over
+48 MB shows as a card too.
 
 Before you send a picture, you can press **Describe** beside it and say what it
 shows, in up to 1,000 characters. Screen readers read your words in place of
