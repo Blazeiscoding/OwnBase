@@ -116,7 +116,7 @@ export class SlackExportZip {
     return this.find(name)?.size ?? null;
   }
 
-  /** Unpacks one file of the export to `to`, held to the size of an attachment. */
+  /** Unpacks one file of the export to `to`, held to the size of an attachment, and flushes it. */
   async extract(name: string, to: string): Promise<void> {
     const entry = this.find(name);
     if (!entry) throw new SlackFormatError(`${name} is not in the zip.`);
@@ -124,7 +124,7 @@ export class SlackExportZip {
       throw new SlackFormatError(
         `${name} is ${megabytes(entry.size)}, more than the ${megabytes(this.limits.fileBytes)} a file can be.`,
       );
-    await extractZipEntry(this.path, entry, to);
+    await extractZipEntry(this.path, entry, to, true);
   }
 
   /** Every folder of day files, each with its days in order, oldest first. */

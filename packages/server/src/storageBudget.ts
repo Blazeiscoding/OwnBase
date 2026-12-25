@@ -1,4 +1,5 @@
 import { readdirSync, statfsSync, statSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { join } from "node:path";
 
 /**
@@ -113,5 +114,27 @@ export class DiskFloor {
     if (this.stat.free - this.takenSinceStat - bytes < this.stat.floor) return false;
     this.takenSinceStat += bytes;
     return true;
+  }
+}
+
+/**
+ * Makes the names of files just written in `directory` survive a power cut,
+ * as their bytes do once written with `flush`. Without it the database could
+ * keep a file's row, written with synchronous=FULL, while the file is gone,
+ * and every backup after would stop at it. Windows cannot open a folder to
+ * flush it and keeps names with the file, and some file systems refuse; both
+ * are left as they are.
+ */
+export async function syncFolder(directory: string): Promise<void> {
+  if (process.platform === "win32") return;
+  let folder;
+  try {
+    folder = await open(directory, "r");
+    await folder.sync();
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code !== "EINVAL" && code !== "EISDIR" && code !== "EPERM" && code !== "ENOTSUP") throw err;
+  } finally {
+    await folder?.close();
   }
 }
