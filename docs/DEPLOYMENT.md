@@ -552,7 +552,8 @@ a storage limit.
 `OWNBASE_VERSION` in the environment or a `.env` beside the file pins a release.
 To build from source, run `docker compose -f docker/docker-compose.yml up -d --build`
 from a clone.
-Data lives in a named volume at `/data`; the server runs as a non-root user.
+Data lives in a named volume at `/data`; the server runs as a non-root user (see
+[Data in a folder of your own](#data-in-a-folder-of-your-own) to use a host folder).
 The compose file's `--name` and `--invite-only` set up a new workspace; once it
 has an owner, its name and who may join are changed in **Workspace settings**,
 and a restart keeps them (see [Who may join](#who-may-join)).
@@ -583,6 +584,22 @@ cached for a year, since a name added again gets a new id. An animated picture
 plays as its file says, also when the device asks for reduced motion.
 `GET /api/health` checks the process and database. Docker's health status reports
 failures; the restart policy restarts exited processes, not merely unhealthy ones.
+
+### Data in a folder of your own
+
+The server in the image runs as `ownbase`, uid 100 and gid 101, in every
+release. To keep the workspace in a folder on the host rather than in the named
+volumes, give the folders to that account before the first start:
+
+```sh
+sudo mkdir -p /srv/ownbase/data /srv/ownbase/backups
+sudo chown -R 100:101 /srv/ownbase
+```
+
+Then mount them in their place: `-v /srv/ownbase/data:/data` with `docker run`,
+or `- /srv/ownbase/data:/data` and `- /srv/ownbase/backups:/backups` under the
+compose file's `volumes`. A folder the server cannot write stops it at start,
+with a line that names the folder and the uid and gid it runs as.
 
 ### Checking the image
 

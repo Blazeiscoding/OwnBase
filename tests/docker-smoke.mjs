@@ -109,6 +109,13 @@ try {
   rmSync(scratch, { recursive: true, force: true });
 }
 
+// The documented owner of a bind mount: earlier images' volumes belong to it too.
+for (const [flag, id] of [
+  ["-u", "100"],
+  ["-g", "101"],
+])
+  assert.equal(docker("run", "--rm", "--entrypoint", "id", "ownbase:local", flag), id);
+
 try {
   docker("volume", "create", volume);
   docker("volume", "create", backups);
