@@ -554,6 +554,16 @@ To build from source, run `docker compose -f docker/docker-compose.yml up -d --b
 from a clone.
 Data lives in a named volume at `/data`; the server runs as a non-root user (see
 [Data in a folder of your own](#data-in-a-folder-of-your-own) to use a host folder).
+
+The workspace's folder holds every message and secret, so only the account the
+server runs as may open it. The server makes the folder, its `files` folder and
+backup folders `0700` and the database `0600`, and `ownbase-server` runs with
+umask `0077`, so all it writes is private too. When it starts on a folder an
+older version left readable, it makes it private and says so once in its log.
+A folder another account owns, such as a bind mount owned by your own user and
+not the container's, is left as it is, with a warning. To read the files from
+the host, use the server's account or root. On Windows the folder keeps the
+permissions Windows gives it.
 The compose file's `--name` and `--invite-only` set up a new workspace; once it
 has an owner, its name and who may join are changed in **Workspace settings**,
 and a restart keeps them (see [Who may join](#who-may-join)).
@@ -2483,7 +2493,7 @@ are asked for the code like anyone else.
 ## Request limits
 
 One caller is held to a fair share of sign-in attempts, messages, uploads,
-sockets and typing notices. Where there is an account to key on, the limit is
+sockets and typing notices. Editing a message counts as sending one. Where there is an account to key on, the limit is
 keyed on the account rather than the address: an office reaches this server from
 a single NAT address, and everyone in it must not be sharing one person's
 allowance. Only the two limits that have no account yet — sign-in attempts and

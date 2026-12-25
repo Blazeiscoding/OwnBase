@@ -225,3 +225,21 @@ describe("atomic messages and integrations", () => {
     expect(server.store.apps.listWebhooks(app.id)).toEqual([hook]);
   });
 });
+
+describe("a full disk", () => {
+  it("reports the write that filled it, and the next transaction still runs", () => {
+    const { db } = server.store;
+    const pages = (db.prepare("PRAGMA page_count").get() as { page_count: number }).page_count;
+    // A database allowed only a few more pages fills as a disk does: SQLite
+    // rolls the transaction back itself before the error reaches the store.
+    db.exec(`PRAGMA max_page_count = ${pages + 2}`);
+    expect(() =>
+      server.store.transaction(() => server.store.setMeta("filler", "x".repeat(200_000))),
+    ).toThrow("database or disk is full");
+    expect(db.isTransaction).toBe(false);
+    db.exec("PRAGMA max_page_count = 1073741823");
+    server.store.transaction(() => server.store.setMeta("after", "fits"));
+    expect(server.store.getMeta("after")).toBe("fits");
+    expect(server.store.getMeta("filler")).toBeNull();
+  });
+});

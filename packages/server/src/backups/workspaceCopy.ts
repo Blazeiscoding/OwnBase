@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Readable } from "node:stream";
 import type { WorkspaceCopy } from "@ownbase/protocol";
+import { PRIVATE_DIR_MODE } from "../core/ownership.js";
 import type { BackupManifest } from "./backup.js";
 import { extractZipEntry, fileCrc32, readZipEntries, zipArchive, type ZipSource } from "./zip.js";
 
@@ -57,8 +58,8 @@ export async function unzipBackup(zipPath: string, out: string): Promise<void> {
     .filter(({ name }) => KNOWN.has(name) || ATTACHMENT.test(name));
   if (new Set(wanted.map(({ name }) => name.toLowerCase())).size !== wanted.length)
     throw new Error("This zip holds the same file twice.");
-  await mkdir(out);
-  await mkdir(join(out, "files"));
+  await mkdir(out, { mode: PRIVATE_DIR_MODE });
+  await mkdir(join(out, "files"), { mode: PRIVATE_DIR_MODE });
   for (const { entry, name } of wanted) await extractZipEntry(zipPath, entry, join(out, name));
 }
 
@@ -149,9 +150,9 @@ export class WorkspaceCopies {
 
   private async prepare(current: NonNullable<typeof this.current>): Promise<void> {
     try {
-      await mkdir(this.opts.root, { recursive: true });
+      await mkdir(this.opts.root, { recursive: true, mode: PRIVATE_DIR_MODE });
       const out = join(current.dir, "backup");
-      await mkdir(current.dir);
+      await mkdir(current.dir, { mode: PRIVATE_DIR_MODE });
       const { createdAt } = await this.opts.take(out, this.abort.signal);
       const entries = await backupZipEntries(out);
       if (this.current !== current) return;

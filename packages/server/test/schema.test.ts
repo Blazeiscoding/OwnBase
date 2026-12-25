@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, it } from "vitest";
@@ -97,4 +97,21 @@ it("starts a new workspace with exactly what the migrations make", async () => {
     expect(fresh.prepare(`PRAGMA ${setting}`).get()).toEqual(
       old.prepare(`PRAGMA ${setting}`).get(),
     );
+});
+
+it("cuts the write-ahead log back to 64 MiB after a transaction made it larger", () => {
+  const file = join(dir, "large.db");
+  const db = openDb(file);
+  opened.push(db);
+  expect(db.prepare("PRAGMA journal_size_limit").get()).toEqual({ journal_size_limit: 67108864 });
+  db.exec("CREATE TABLE filler (bytes BLOB)");
+  db.exec("BEGIN");
+  const add = db.prepare("INSERT INTO filler (bytes) VALUES (?)");
+  for (let i = 0; i < 72; i++) add.run(Buffer.alloc(2 ** 20, i));
+  db.exec("COMMIT");
+  expect(statSync(`${file}-wal`).size).toBeGreaterThan(70 * 2 ** 20);
+  // Ordinary writes after it: the log is copied in and starts over, cut back.
+  db.exec("DELETE FROM filler");
+  for (let i = 0; i < 50; i++) db.prepare("INSERT INTO filler (bytes) VALUES (?)").run(i);
+  expect(statSync(`${file}-wal`).size).toBeLessThanOrEqual(2 ** 26);
 });

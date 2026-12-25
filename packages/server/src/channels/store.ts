@@ -85,7 +85,8 @@ const awaySettingsRow = notifyDefaultRow.with({
   notify_chosen: "number?",
   muted: "number?",
   sender_blocked: "number",
-  thread_muted: "number",
+  thread_muted: "number?",
+  thread_following: "number?",
 });
 
 /** One person's notify settings for a message, as `awaySettings` reads them. */
@@ -96,6 +97,7 @@ export interface AwaySettings {
   notifyDefault: NotifyLevel;
   senderBlocked: boolean;
   threadMuted: boolean;
+  threadFollowed: boolean;
   dndUntil: number | null;
   timeZone: string | undefined;
   schedule: NotifySchedule | null;
@@ -581,16 +583,18 @@ export class ChannelStore {
              cm.notify_level, cm.notify_chosen, cm.muted,
              EXISTS (SELECT 1 FROM user_blocks b WHERE b.user_id = u.id AND b.blocked_id = ?)
                AS sender_blocked,
-             EXISTS (SELECT 1 FROM thread_follows f JOIN messages m ON m.id = f.root_id
-               WHERE f.user_id = u.id AND f.root_id = ? AND f.muted = 1
-                 AND m.deleted_at IS NULL AND m.thread_root_id IS NULL) AS thread_muted
+             f.muted AS thread_muted, f.following AS thread_following
            FROM users u
            LEFT JOIN channel_members cm ON cm.channel_id = ? AND cm.user_id = u.id
+           -- One row by its key per person, and only while the root is a live thread root.
+           LEFT JOIN thread_follows f ON f.user_id = u.id AND f.root_id = ?
+             AND EXISTS (SELECT 1 FROM messages m WHERE m.id = f.root_id
+               AND m.deleted_at IS NULL AND m.thread_root_id IS NULL)
            WHERE u.id IN (SELECT value FROM json_each(?)) AND u.deactivated = 0`,
         ),
         message.userId,
-        message.threadRootId,
         channelId,
+        message.threadRootId,
         JSON.stringify(userIds),
       )
       .map((r) => ({
@@ -606,6 +610,7 @@ export class ChannelStore {
         notifyDefault: r.notify_default,
         senderBlocked: r.sender_blocked === 1,
         threadMuted: r.thread_muted === 1,
+        threadFollowed: r.thread_following === 1,
         dndUntil: r.dnd_until,
         timeZone: r.time_zone || undefined,
         schedule: r.notify_schedule ? (JSON.parse(r.notify_schedule) as NotifySchedule) : null,

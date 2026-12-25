@@ -92,7 +92,9 @@ export class Store {
       this.db.exec("COMMIT");
     } catch (error) {
       this.outbox.rollback(mark);
-      this.db.exec("ROLLBACK");
+      // SQLite has already rolled back after some failures, a full disk among
+      // them; a ROLLBACK then would throw and hide the error that stopped it.
+      if (this.db.isTransaction) this.db.exec("ROLLBACK");
       throw error;
     }
     this.outbox.commit();

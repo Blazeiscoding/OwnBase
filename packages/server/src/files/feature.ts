@@ -10,17 +10,18 @@ import {
   type VoiceNote,
 } from "@ownbase/protocol";
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { createWriteStream, mkdirSync } from "node:fs";
+import { createWriteStream } from "node:fs";
 import { open, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { BackupManifest } from "../backups/backup.js";
 import { requireChannelAccess, type ServerContext } from "../core/context.js";
+import { makePrivateDir } from "../core/ownership.js";
 import { HttpError } from "../httpError.js";
 import { ulid } from "../ids.js";
 import { imageSize, imageTypeOf } from "../imageSize.js";
-import { DiskFloor, StorageBudget } from "../storageBudget.js";
+import { DiskFloor, StorageBudget, syncFolder } from "../storageBudget.js";
 
 /** Upload size limit when the host sets none: 100 MB. */
 export const maxFileSizeOf = (opts: { maxFileSize?: number }) =>
@@ -33,7 +34,7 @@ export function registerFiles(ctx: ServerContext) {
 
   // Uploads live beside the database so one folder is the whole workspace.
   const filesDir = opts.dataDir === ":memory:" ? null : join(opts.dataDir, "files");
-  if (filesDir) mkdirSync(filesDir, { recursive: true });
+  if (filesDir) makePrivateDir(filesDir);
   const blobPath = (fileId: string) => join(filesDir!, fileId);
   const storage = new StorageBudget(
     filesDir,
@@ -207,8 +208,10 @@ export function registerFiles(ctx: ServerContext) {
       },
     });
     try {
-      await pipeline(file, meter, createWriteStream(blobPath(id), { flags: "wx" }));
+      // The bytes, then the file's name, reach the disk before its row is recorded.
+      await pipeline(file, meter, createWriteStream(blobPath(id), { flags: "wx", flush: true }));
       if (file.truncated) throw tooLarge();
+      await syncFolder(filesDir!);
       return record(id, size, Buffer.concat(header));
     } catch (err) {
       try {
@@ -418,7 +421,8 @@ export function registerFiles(ctx: ServerContext) {
     const id = ulid();
     if (!storage.reserve(id, input.bytes.length)) return null;
     try {
-      await writeFile(blobPath(id), input.bytes, { flag: "wx" });
+      await writeFile(blobPath(id), input.bytes, { flag: "wx", flush: true });
+      await syncFolder(filesDir);
     } catch (err) {
       storage.release(id);
       throw err;

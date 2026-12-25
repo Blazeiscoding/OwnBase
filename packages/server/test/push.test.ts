@@ -315,6 +315,48 @@ describe("a new message", () => {
     });
   });
 
+  it("pushes a reply in a thread the person follows, at the default level, unless they muted it", async () => {
+    await startWithPeople();
+    const third = await register("third", "Third");
+    const ownersBrowser = browser("/owner");
+    const thirdsBrowser = browser("/third");
+    await subscribe(ownersBrowser);
+    await subscribe(thirdsBrowser, third.token);
+    const reply = async (rootId: string, text: string) => {
+      const sent = await request(
+        `/api/channels/${channelId}/messages`,
+        { text, threadRootId: rootId, nonce: `n-${++nonce}` },
+        "POST",
+        peer.token,
+      );
+      expect(sent.status).toBe(201);
+      return sent.body.message as { id: string };
+    };
+    const quiet = await post("Retro notes", owner.token);
+    const asked = await post("Who has the deck?", owner.token);
+    await request(`/api/messages/${quiet.id}/mute`, { muted: true }, "PUT");
+
+    // Their muted thread and a plain message in the channel stay quiet.
+    await reply(quiet.id, "added mine");
+    await post("lunch is here");
+    await server!.flushPushes();
+    expect(pushesTo(ownersBrowser)).toEqual([]);
+
+    // Starting a thread follows it; Third, who is in neither, hears nothing.
+    const answer = await reply(asked.id, "I do, sending it now");
+    await server!.flushPushes();
+    expect(pushesTo(thirdsBrowser)).toEqual([]);
+    expect(pushesTo(ownersBrowser).map((push) => open(push.body, ownersBrowser))).toEqual([
+      {
+        title: "Peer in #general",
+        body: "I do, sending it now",
+        tag: `c:${channelId}`,
+        channelId,
+        messageId: answer.id,
+      },
+    ]);
+  });
+
   it("says only that there is a message where the device asked for private notifications", async () => {
     await startWithPeople();
     const quiet = browser("/owner", "none");

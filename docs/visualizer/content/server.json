@@ -138,7 +138,7 @@
     {
       "path": "packages/server/src/notifyAway.ts",
       "plain": "Decides whether a new message would notify someone who does not have OwnBase open.",
-      "summary": "awayDecisions: notifyDecision for each of a list of people, with their level, mutes, blocks, Do Not Disturb, notification hours and keywords, and live false, shared by Web Push and the mail about what someone missed.",
+      "summary": "awayDecisions: notifyDecision for each of a list of people, with their level, mutes, the threads they follow, blocks, Do Not Disturb, notification hours and keywords, and live false, shared by Web Push and the mail about what someone missed.",
       "details": [
         "One place for the inputs, so a push and a mail never disagree about what notifies.",
         "The inputs are read for everyone at once (server/DB-6): ChannelStore.awaySettings, GroupStore.idsOfEach and PeopleStore.keywordsOfEach, three statements per message instead of about nine per person. Someone deactivated gets no decision."
@@ -472,7 +472,7 @@
       "plain": "Sets up the workspace's database and upgrades it to the newest layout, keeping a copy of the old one first.",
       "summary": "Defines the SQLite schema history and safely opens or upgrades a workspace.",
       "details": [
-        "SQLite opens with WAL, foreign keys and a busy timeout. All needed migration steps run in one transaction, so failure rolls back to the original schema and releases the file handle.",
+        "SQLite opens with WAL (cut back to 64 MiB after a larger transaction, journal_size_limit), foreign keys and a busy timeout. All needed migration steps run in one transaction, so failure rolls back to the original schema and releases the file handle.",
         "An existing database receives a consistent pre-upgrade copy before migration by default. Up to three recognized restorable copies are retained; damaged or unrelated files do not displace a usable copy.",
         "Schema 37 removes actions from deleted messages and superseded/purged replay copies, and blanks text/file IDs from sent schedules. Current live buttons and every unsent schedule remain usable.",
         "Indexes support mention lookup, delegated managers and due cleanup/retry work instead of repeated broad scans.",
@@ -833,7 +833,8 @@
         "OS file locking releases the hold after a crash; no stale PID heuristic is needed. Alternate spellings or filesystem aliases reach the same underlying lock.",
         "A separate owner description supplies useful process/host/purpose/port information when a second writer is refused; the description is not the locking authority.",
         "release is safe to repeat. The guarantee depends on filesystem lock behavior, so a network share that does not honor SQLite locking cannot provide it.",
-        "holdWorkspacePath locks a sibling <folder>.lock, so the path stays held while restore renames folders; holdWorkspace takes it before making or locking the folder. The file is removed on release, and acquisition compares the file's identity before and after locking so a file its last holder removed is not taken for the lock."
+        "holdWorkspacePath locks a sibling <folder>.lock, so the path stays held while restore renames folders; holdWorkspace takes it before making or locking the folder. The file is removed on release, and acquisition compares the file's identity before and after locking so a file its last holder removed is not taken for the lock.",
+        "makePrivateDir and makePrivateFile make the workspace folder, its database and backup folders for the server's account alone (0700 and 0600; SQLite's -wal and -shm copy the database's mode). tightenPrivate takes others' permissions off what an older server left readable at start, skipping paths another account owns and never throwing; Windows is left alone."
       ],
       "concepts": ["exclusive writer", "resource ownership", "path lock"]
     },
@@ -1284,7 +1285,7 @@
       "plain": "The one rule for whether a message should notify someone, used by both the app and the server.",
       "summary": "notifyDecision and reminderNotifyDecision over plain inputs, and notificationWords.",
       "details": [
-        "notifyDecision weighs own message, blocked sender, membership, mute, the conversation's level or the account's default, a muted thread, mentions and pinging replies, @channel and @here, and Do Not Disturb, in that order, and names the reason.",
+        "notifyDecision weighs own message, blocked sender, membership, mute, the conversation's level or the account's default, a muted thread, mentions and pinging replies, a reply in a followed thread (reason thread, at mentions as at all), @channel and @here, and Do Not Disturb, in that order, and names the reason.",
         "client-core's decideNotification reads the inputs from its workspace state; the server's push feature reads them from its tables, with live false since nobody pushed to has a connection open.",
         "notificationWords is what a notification says of a message: its words with mentions read out, code fences dropped, or what it carries when it has no words.",
         "NOTIFICATION_PREVIEWS (full, sender, none), notificationContent and reminderContent say what a message or reminder notification shows under each choice; the page's own notifications and the server's pushes both use them, so a push says what the page would."
@@ -1948,7 +1949,7 @@
       "plain": "One alarm clock for many things due at different times.",
       "summary": "SoonestTimer: a single timeout armed for the soonest due row, re-armed after each round.",
       "details": [
-        "Used by reminders and status expiry; a time beyond setTimeout's range wakes the timer to wait again.",
+        "Used by reminders and status expiry; one wait lasts a minute at most before the wall clock is read again, so a computer that slept is not late by the time it slept.",
         "Cleared when the server starts stopping; never armed when off, as in an isolated copy."
       ],
       "concepts": ["timers", "scheduling"]
@@ -2434,6 +2435,7 @@
       "summary": "Upload, download, download-ticket, shared-files and storage routes, the blob removal queue and its timers.",
       "details": [
         "Uploads stream to disk under the storage budget; a picture's size is read from its header.",
+        "An upload's bytes are flushed, then its folder (syncFolder), before its row is recorded, so a power cut cannot leave a row whose file is gone.",
         "A download ticket is issued through the router (ticketFor) for the file's path; a ticketed download is an attachment, and access is checked again after the disk is read.",
         "Blob removals go a page at a time and wait while a backup copies attachments (holdingRemovals); orphaned blobs are queued at startup and abandoned uploads are freed hourly.",
         "Storage where it belongs (F13): /api/storage, the workspace's use and limit, is for the owner and admins. /api/me/storage gives anyone their own uploads (FileStore.ownUploads) and only how much room the workspace has left, as plenty, low (80% of the limit) or full."

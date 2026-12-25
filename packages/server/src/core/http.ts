@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { gzip } from "node:zlib";
+import { gzip, gzipSync } from "node:zlib";
 import Fastify, { type FastifyInstance } from "fastify";
 import cors from "@fastify/cors";
 import fastifyStatic from "@fastify/static";
@@ -27,6 +27,12 @@ export interface HttpOptions {
  */
 const COMPRESS_FROM = 1024;
 const gzipped = promisify(gzip);
+/**
+ * Up to this size an answer is compressed where it is: about 0.1 ms at the
+ * fastest level, less than waiting for a free thread in Node's pool, which
+ * reading and writing files share. Longer ones still go to the pool.
+ */
+const COMPRESS_INLINE_UNTIL = 64 * 1024;
 
 /** Whether `accept-encoding` takes gzip, by name or by `*`, and has not refused it with q=0. */
 function acceptsGzip(header: string | string[] | undefined): boolean {
@@ -172,7 +178,10 @@ export async function createHttp(opts: HttpOptions): Promise<Http> {
     const vary = reply.getHeader("vary");
     reply.header("vary", vary ? `${String(vary)}, Accept-Encoding` : "Accept-Encoding");
     if (!acceptsGzip(req.headers["accept-encoding"])) return payload;
-    const compressed = await gzipped(payload, { level: 1 });
+    const compressed =
+      payload.length <= COMPRESS_INLINE_UNTIL
+        ? gzipSync(payload, { level: 1 })
+        : await gzipped(payload, { level: 1 });
     reply.header("content-encoding", "gzip").removeHeader("content-length");
     return compressed;
   });
