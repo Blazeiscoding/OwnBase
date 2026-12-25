@@ -95,7 +95,10 @@ export interface IceServer {
   credential?: string;
 }
 
-/** A one-time ticket for `?download=`, spent on first use, until `expiresAt`. */
+/**
+ * A ticket for `?download=`, spent on first use, or for `?media=`, used again
+ * while a video plays; either is good until `expiresAt` at the latest.
+ */
 export interface DownloadTicket {
   token: string;
   expiresAt: number;
@@ -950,15 +953,29 @@ export const endpoints = {
   }),
 
   /**
+   * A media ticket for playing a video in place (`INLINE_VIDEO_TYPES`) by its
+   * address, `GET /api/files/:id?media=<ticket>`. It stays good for many range
+   * requests, for that file and the session that asked, while it is used.
+   */
+  fileMediaToken: endpoint({
+    method: "POST",
+    path: "/api/files/:id/media-token",
+    access: "guest",
+    answer: json<DownloadTicket>(),
+  }),
+
+  /**
    * A file's bytes, for whoever can read its conversation. With the session
-   * header it opens in place; with `?download=<ticket>` it saves under its name.
+   * header it opens in place; with `?download=<ticket>` it saves under its name;
+   * with `?media=<ticket>` a video plays. One range of bytes may be asked for.
    */
   file: endpoint({
     method: "GET",
     path: "/api/files/:id",
     access: "guest",
     ticket: true,
-    query: "downloadQuery",
+    mediaTicket: true,
+    query: "fileQuery",
     answer: bytes,
     timeoutMs: 300000,
   }),

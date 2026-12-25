@@ -16,7 +16,7 @@ import {
   type User,
 } from "@ownbase/protocol";
 import { hashToken } from "./auth.js";
-import { DownloadTickets } from "./core/downloadTickets.js";
+import { DownloadTickets, MediaTickets } from "./core/downloadTickets.js";
 import { bearerToken } from "./core/network.js";
 import { HttpError, passwordChangeRequired } from "./httpError.js";
 
@@ -119,6 +119,16 @@ export interface Router {
     endpoint: E,
     params: PathParams<E["path"]>,
   ): DownloadTicket;
+  /**
+   * A media ticket that plays `endpoint`'s file at `params` in place, for the
+   * session `req` was signed in with; see `MediaTickets`.
+   */
+  mediaTicketFor<E extends Endpoint & { mediaTicket: true }>(
+    req: FastifyRequest,
+    user: User,
+    endpoint: E,
+    params: PathParams<E["path"]>,
+  ): DownloadTicket;
 }
 
 function schemaFor(ref: SchemaRef | undefined): ZodType | undefined {
@@ -154,9 +164,37 @@ function isDiskFull(err: unknown): boolean {
   return code === "ERR_SQLITE_ERROR" && typeof errcode === "number" && (errcode & 0xff) === 13;
 }
 
+/**
+ * The session a ticket in the query stands in for: undefined when the route
+ * takes none or none was given, null when the one given opens nothing. A
+ * download ticket (`?download=`) is spent by a GET, never a HEAD, so a link
+ * checker cannot use one up; a media ticket (`?media=`) is used by every GET
+ * or HEAD a video makes, and never beside a download ticket.
+ */
+function ticketSession(
+  req: FastifyRequest,
+  endpoint: EndpointSpec,
+  tickets: DownloadTickets,
+  mediaTickets: MediaTickets,
+): string | null | undefined {
+  const { download, media } = req.query as { download?: unknown; media?: unknown };
+  const path = () => fillPath(endpoint.path, req.params as Record<string, string>);
+  if (endpoint.mediaTicket && media !== undefined) {
+    const usable = req.method === "GET" || req.method === "HEAD";
+    return usable && typeof media === "string" && download === undefined
+      ? mediaTickets.use(media, path())
+      : null;
+  }
+  if (!endpoint.ticket || download === undefined) return undefined;
+  return req.method === "GET" && typeof download === "string"
+    ? tickets.spend(download, path())
+    : null;
+}
+
 export function createRouter(opts: RouterOptions): Router {
   const { app } = opts;
   const tickets = new DownloadTickets();
+  const mediaTickets = new MediaTickets();
   /** The session a spent ticket stood in for, for the request that spent it. */
   const ticketSessions = new WeakMap<FastifyRequest, string>();
 
@@ -165,6 +203,11 @@ export function createRouter(opts: RouterOptions): Router {
     if (spent) return spent;
     const token = bearerToken(req);
     return token ? hashToken(token) : null;
+  };
+  const issuingSession = (req: FastifyRequest): string => {
+    const sessionHash = sessionHashOf(req);
+    if (!sessionHash) throw new HttpError(401, "unauthorized");
+    return sessionHash;
   };
 
   // A route registered any other way would skip signing in and validation.
@@ -235,21 +278,17 @@ export function createRouter(opts: RouterOptions): Router {
   };
 
   /**
-   * Signs in by the ticket in `?download=`, as its session's header would.
-   * Any refusal is a 404, which says nothing of what the ticket was for. A
-   * HEAD spends nothing, so a link checker never uses one up.
+   * Signs in as the session a ticket stood in for (`ticketSession`), as its
+   * header would. Any refusal is a 404, which says nothing of what the ticket
+   * was for.
    */
   const signInByTicket = (
     req: FastifyRequest,
     reply: FastifyReply,
     endpoint: EndpointSpec,
-    ticket: unknown,
+    sessionHash: string | null,
   ): User => {
     reply.header("cache-control", "no-store").header("referrer-policy", "no-referrer");
-    const sessionHash =
-      req.method === "GET" && typeof ticket === "string"
-        ? tickets.spend(ticket, fillPath(endpoint.path, req.params as Record<string, string>))
-        : null;
     if (!sessionHash) throw new HttpError(404, "not_found");
     ticketSessions.set(req, sessionHash);
     try {
@@ -321,15 +360,13 @@ export function createRouter(opts: RouterOptions): Router {
           reply.header("x-oauth-scopes", caller.scopes.join(","));
           bot = caller;
         } else if (endpoint.access !== "public") {
-          const ticket = endpoint.ticket
-            ? (req.query as { download?: unknown }).download
-            : undefined;
+          const ticketed = ticketSession(req, endpoint, tickets, mediaTickets);
           user =
-            ticket !== undefined
-              ? signInByTicket(req, reply, endpoint, ticket)
+            ticketed !== undefined
+              ? signInByTicket(req, reply, endpoint, ticketed)
               : signIn(req, endpoint);
           // A ticket was given to a session that had shown it.
-          if (ticket === undefined) requireConfirmed(req, endpoint);
+          if (ticketed === undefined) requireConfirmed(req, endpoint);
         }
         const context = {
           req,
@@ -375,10 +412,9 @@ export function createRouter(opts: RouterOptions): Router {
       if (!endpoint) throw new Error(`${req.method} ${req.url} is not a declared route`);
       return signIn(req, endpoint);
     },
-    ticketFor(req, user, endpoint, params) {
-      const sessionHash = sessionHashOf(req);
-      if (!sessionHash) throw new HttpError(401, "unauthorized");
-      return tickets.issue(fillPath(endpoint.path, params), user.id, sessionHash);
-    },
+    ticketFor: (req, user, endpoint, params) =>
+      tickets.issue(fillPath(endpoint.path, params), user.id, issuingSession(req)),
+    mediaTicketFor: (req, user, endpoint, params) =>
+      mediaTickets.issue(fillPath(endpoint.path, params), user.id, issuingSession(req)),
   };
 }

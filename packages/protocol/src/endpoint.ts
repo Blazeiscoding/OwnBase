@@ -79,6 +79,11 @@ export interface EndpointSpec {
    * browser navigation that cannot send one.
    */
   ticket?: true;
+  /**
+   * A media ticket in `?media=` stands in for the session, for every range
+   * request a video element makes for the one path it was issued for.
+   */
+  mediaTicket?: true;
   query?: SchemaRef;
   body?: BodyKind;
   /** The body may be left out, and reads as `{}`. */

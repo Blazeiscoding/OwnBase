@@ -83,6 +83,27 @@ export class Api {
     });
   }
 
+  /**
+   * An address that plays a video in place, by the many range requests a
+   * video element makes, while it plays and four hours at most.
+   */
+  async mediaUrl(fileId: ID): Promise<string> {
+    const issued = await this.http.json(endpoints.fileMediaToken, { params: { id: fileId } });
+    return this.http.url(endpoints.file, {
+      params: { id: fileId },
+      query: { media: ticket(issued) },
+    });
+  }
+
+  /** A file's first `bytes` bytes, or all of it when it is shorter. */
+  fileStart(fileId: ID, bytes: number, signal?: AbortSignal): Promise<Blob> {
+    return this.http.bytes(
+      endpoints.file,
+      { params: { id: fileId } },
+      { signal, range: [0, bytes - 1] },
+    );
+  }
+
   updateFriend(userId: ID, action: "request" | "accept" | "remove") {
     const route = {
       request: endpoints.requestFriend,

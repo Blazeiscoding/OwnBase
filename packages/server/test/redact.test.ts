@@ -24,6 +24,7 @@ describe("redacting a url", () => {
     expect(redactUrl("/api/files/01ABC?download=tk_s3cret&inline=1")).toBe(
       "/api/files/01ABC?download=REDACTED&inline=1",
     );
+    expect(redactUrl("/api/files/01ABC?media=mt_s3cret")).toBe("/api/files/01ABC?media=REDACTED");
   });
 
   it("masks the single sign-on links and states that carry a sign-in under way", () => {

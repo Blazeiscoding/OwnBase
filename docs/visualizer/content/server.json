@@ -318,7 +318,8 @@
         "An onRoute hook refuses any /api/ or /hooks/ route added without a declaration, so a server that starts has every route in a table. ee registers its routes through the same route(), handed over in ExtensionContext.",
         "signedIn(req) checks the session again by the route's own access, for a handler that yields before it writes.",
         "An endpoint declared confirm is refused with 403 confirm_required unless the session's person has shown who they are in the last ten minutes (Confirmations). A download opened by its ticket is not asked: getting the ticket was.",
-        "A ticket route given ?download= is signed in by the ticket (DownloadTickets): only on GET, as the session that asked for it, by the same checks a header gets, with any refusal a 404. ticketFor issues one for the caller's session and the download's own path."
+        "A ticket route given ?download= is signed in by the ticket (DownloadTickets): only on GET, as the session that asked for it, by the same checks a header gets, with any refusal a 404. ticketFor issues one for the caller's session and the download's own path.",
+        "A route declared mediaTicket given ?media= is signed in by a media ticket (MediaTickets) the same way, on GET or HEAD and on every use; with ?download= beside it, it is refused. mediaTicketFor issues one."
       ],
       "concepts": ["routing", "access control", "validation", "untangle U2", "download tickets"]
     },
@@ -328,7 +329,8 @@
       "summary": "DownloadTickets: issue(path, userId, sessionHash) and spend(ticket, path), used by the router for every ticket endpoint.",
       "details": [
         "A ticket opens one path, once, for a minute, and stands in for the session that asked for it; it is spent even when tried on the wrong path.",
-        "An account holds at most 64; past that its oldest goes. Only the hash is kept, in memory, so a restart drops the unspent ones."
+        "An account holds at most 64; past that its oldest goes. Only the hash is kept, in memory, so a restart drops the unspent ones.",
+        "MediaTickets let a video play in place by its address (`?media=`): one path, the session that asked, used again within ten minutes of its last use and four hours at most, 16 per account. Each range request it makes is signed in and checked again as the header would be."
       ],
       "concepts": ["download tickets", "bounded memory", "capability lifetime"]
     },
@@ -2456,6 +2458,7 @@
         "Uploads stream to disk under the storage budget; a picture's size is read from its header.",
         "An upload's bytes are flushed, then its folder (syncFolder), before its row is recorded, so a power cut cannot leave a row whose file is gone.",
         "A download ticket is issued through the router (ticketFor) for the file's path; a ticketed download is an attachment, and access is checked again after the disk is read.",
+        "A media ticket (mediaTicketFor) is issued only for a video in INLINE_VIDEO_TYPES. A file answers one byte range (206, or 416 past its end; several ranges or an If-Range get it whole), after the same access check, and every file answer opened in place carries `sandbox; default-src 'none'` as its policy, so one opened as a page runs nothing; a download (attachment) keeps the usual policy, since some browsers refuse to save from a sandboxed document.",
         "Blob removals go a page at a time and wait while a backup copies attachments (holdingRemovals); orphaned blobs are queued at startup and abandoned uploads are freed hourly.",
         "Storage where it belongs (F13): /api/storage, the workspace's use and limit, is for the owner and admins. /api/me/storage gives anyone their own uploads (FileStore.ownUploads) and only how much room the workspace has left, as plenty, low (80% of the limit) or full."
       ],
