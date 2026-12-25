@@ -8,7 +8,7 @@ import {
   type PollDraft,
 } from "@ownbase/client-core";
 import { useClient, useWorkspace } from "../context.js";
-import { PendingStatus } from "./PendingStatus.js";
+import { FADED_UNTIL_SENT, PendingStatus } from "./PendingStatus.js";
 import { Composer } from "./Composer.js";
 import { usePanelFocus } from "../lib/usePanelFocus.js";
 import { useRovingMessages } from "../lib/useRovingMessages.js";
@@ -522,9 +522,9 @@ function PendingReply({ nonce }: { nonce: string }) {
   const p = usePendingSend(nonce);
   if (!p) return null;
   return (
-    <div className="px-5 py-1 text-[15px] opacity-60">
+    <div className={`px-5 py-1 text-[15px] ${FADED_UNTIL_SENT}`}>
       {p.replyTo && <PendingQuote quote={p.replyTo} />}
-      {p.poll ? <PendingThreadPoll text={p.text} poll={p.poll} /> : p.text}
+      {p.poll ? <PendingThreadPoll text={p.text} poll={p.poll} /> : <span>{p.text}</span>}
       <PendingAttachments attachments={p.attachments} progress={p.uploadProgress} />
       <PendingStatus pending={p} />
     </div>

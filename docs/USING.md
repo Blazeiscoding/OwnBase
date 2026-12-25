@@ -144,6 +144,11 @@ A message can be up to 12,000 characters. A counter appears as you get close.
 If you leave a conversation with something typed, it stays in the box as a
 draft and shows up under **Drafts**.
 
+A message on its way shows faded until it is sent. While you are offline it
+says **Waiting for the connection…** and goes once you are back. One that could
+not go says **Not sent.**, with **Retry** and **Discard**, and screen readers
+announce it.
+
 ### Mentions
 
 - `@` followed by a name suggests people. Choosing one notifies them.
