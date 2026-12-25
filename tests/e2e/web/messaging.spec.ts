@@ -582,7 +582,7 @@ test("a browser refetches authenticated file bytes after access is revoked @smok
 });
 
 /** A one-page PDF holding a black square, with a correct cross-reference table. */
-function squarePdf(): Uint8Array {
+function squarePdf(): Uint8Array<ArrayBuffer> {
   const content = "0 0 0 rg 40 40 120 120 re f";
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
@@ -600,7 +600,7 @@ function squarePdf(): Uint8Array {
   body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
   for (const offset of offsets) body += `${String(offset).padStart(10, "0")} 00000 n \n`;
   body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-  return new TextEncoder().encode(body);
+  return new Uint8Array(new TextEncoder().encode(body));
 }
 
 test("a PDF opens in place and draws its page, with nothing refused by the page's policy", async ({
