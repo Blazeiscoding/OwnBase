@@ -47,6 +47,7 @@ export function decideNotification(
     notifyDefault: state.notifyDefault,
     threadMuted:
       message.threadRootId !== null && state.threadFollows[message.threadRootId]?.muted === true,
+    threadFollowed: message.threadRootId !== null && followsThread(state, message.threadRootId),
     dndUntil: self?.dndUntil,
     now,
     live,
@@ -54,6 +55,19 @@ export function decideNotification(
     timeZone: self?.timeZone,
     keywords: state.keywords,
   });
+}
+
+/**
+ * Whether this account follows a thread. The first reply to someone's message
+ * follows it for its author on the server, and may arrive before word of that
+ * does: with no follow state yet, the root's author follows it, as the server
+ * is about to say.
+ */
+function followsThread(state: WorkspaceState, rootId: ID): boolean {
+  const follow = state.threadFollows[rootId];
+  if (follow) return follow.following;
+  const self = state.self;
+  return self !== null && state.messages[rootId]?.userId === self.id;
 }
 
 /** Whether a reminder that came due should raise a notification; see `reminderNotifyDecision`. */

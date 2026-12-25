@@ -64,7 +64,7 @@ export function missedMail(input: {
     input.to,
     `${messages} for you in ${input.workspace}`,
     [
-      `While you were away, ${messages} that mention you or were sent to you directly came in ${input.workspace}, and you have not read them yet:`,
+      `While you were away, ${messages} that mention you, were sent to you directly or reply in threads you follow came in ${input.workspace}, and you have not read them yet:`,
       ...where,
       "{link}",
       `This email does not include what they say. To stop these emails, turn off "Email me about what I miss" in Preferences, under Notifications, in ${input.workspace}.`,

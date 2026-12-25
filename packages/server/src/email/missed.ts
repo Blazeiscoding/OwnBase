@@ -28,9 +28,10 @@ interface Missed {
 }
 
 /**
- * Mail about direct messages and mentions someone has not read (item 37), for
- * an account that turned it on and has a confirmed address. A message that
- * would notify them while they have no connection open starts a wait; when it
+ * Mail about direct messages, mentions and replies in followed threads someone
+ * has not read (item 37), for an account that turned it on and has a confirmed
+ * address. A message that would notify them while they have no connection
+ * open starts a wait; when it
  * ends, whatever is still unread goes in one mail, and the next waits at least
  * `gapMs`. The mail says how many and where, never what they say. The waits
  * live in memory, so a restart forgets them.
@@ -132,7 +133,8 @@ export function watchMissed(
       .map((member) => member.userId)
       .filter((userId) => userId !== message.userId && !gateway.isOnline(userId));
     for (const [userId, decision] of awayDecisions(store, away, message, channel, now)) {
-      // Direct messages and what names them, not every message of a busy channel.
+      // Direct messages, what names them and replies in threads they follow,
+      // not every message of a busy channel.
       if (!decision.notify || decision.reason === "all" || decision.reason === "broadcast")
         continue;
       wait(

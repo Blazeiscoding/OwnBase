@@ -489,7 +489,7 @@
       "plain": "Decides whether a message should notify you, checks whether you are already looking at it, and words the notification.",
       "summary": "Keeps notification eligibility and message visibility rules consistent across shells.",
       "details": [
-        "decideNotification rejects own messages, inaccessible channels, muted/nothing preferences and active Do Not Disturb before deciding whether a DM, named mention or broadcast should ring.",
+        "decideNotification rejects own messages, inaccessible channels, muted/nothing preferences and active Do Not Disturb before deciding whether a DM, named mention, reply in a followed thread or broadcast should ring. With no follow state yet for a thread, the root's author counts as following it, as the server's autoFollow is about to say.",
         "An @here broadcast applies only to a live message, so an old replay does not notify people as if they had been present when it was sent.",
         "isMessageOnScreen accounts for focus, covered timelines and the exact open thread. notificationBody converts mentions and labelled links to readable words and supplies an attachment-only description.",
         "A reply that chose to notify the author of the message it answers counts as naming them, as Discord's reply ping does.",

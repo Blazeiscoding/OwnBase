@@ -274,8 +274,10 @@ shows a reply count under the message instead.
 
 - Tick **Also send to channel** under the reply box to post your reply in the
   channel too.
-- Replying in a thread follows it. Followed threads show in **Threads** in the
-  sidebar, and their unread replies are counted there.
+- Starting a thread or replying in it follows it. Followed threads show in
+  **Threads** in the sidebar, and their unread replies are counted there.
+- New replies in a thread you follow notify you, as a mention does, unless the
+  channel is muted or set to **Nothing**.
 - **Follow** and **Following** at the top of the thread switch that on and off.
 - **Mute thread** means its replies notify you only if they mention you, even
   after you reply.
@@ -688,7 +690,8 @@ In Account settings, **Notifications**, **Notify me about** sets your default
 for every conversation:
 
 - **Every message**
-- **Direct messages and mentions**
+- **Direct messages and mentions**, which also covers replies in threads you
+  follow
 - **Nothing**
 
 **My keywords** adds words or short phrases that count as mentions, such as
@@ -712,9 +715,9 @@ standing out. **Mute** in the row's menu and `/mute` do the same.
 ### By email
 
 Where the workspace sends email and your address is confirmed, **Email me
-about what I miss** under **By email** sends you a mail when a direct message
-or a mention is still unread 15 minutes after it came and you had OwnBase open
-nowhere. It says how many messages and where, never what they say, and comes
+about what I miss** under **By email** sends you a mail when a direct message,
+a mention or a reply in a thread you follow is still unread 15 minutes after it
+came and you had OwnBase open nowhere. It says how many messages and where, never what they say, and comes
 at most once an hour. It is off until you turn it on.
 
 ### On this device

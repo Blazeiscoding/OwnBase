@@ -21,6 +21,7 @@ const inputs = (
   prefs: { muted: false, notifyLevel: "all", notifyChosen: true },
   notifyDefault: "mentions",
   threadMuted: false,
+  threadFollowed: false,
   dndUntil: null,
   now: NOW,
   live: true,
@@ -65,6 +66,47 @@ describe("notifyDecision", () => {
   it("lets a muted thread speak only for what is addressed to this person", () => {
     expect(reason({ threadMuted: true }, { threadRootId: "root" })).toBe("thread-muted");
     expect(reason({ threadMuted: true }, { threadRootId: "root", text: "<@me>" })).toBe("mention");
+  });
+
+  describe("a reply in a thread this person follows", () => {
+    const quiet = { muted: false, notifyLevel: "mentions" as const, notifyChosen: true };
+    const followed = { prefs: quiet, threadFollowed: true };
+    const reply = { threadRootId: "root" };
+
+    it("notifies at the level of mentions, and at all", () => {
+      expect(notifyDecision(inputs(followed, reply))).toEqual({ notify: true, reason: "thread" });
+      expect(reason({ threadFollowed: true }, reply)).toBe("thread");
+      // Without following it, the same reply waits for a mention.
+      expect(reason({ prefs: quiet }, reply)).toBe("level");
+    });
+
+    it("stays quiet when the thread or the conversation is muted, or at nothing", () => {
+      expect(reason({ ...followed, threadMuted: true }, reply)).toBe("thread-muted");
+      expect(reason({ ...followed, prefs: { ...quiet, muted: true } }, reply)).toBe("muted");
+      expect(reason({ ...followed, prefs: { ...quiet, notifyLevel: "nothing" } }, reply)).toBe(
+        "level",
+      );
+    });
+
+    it("never notifies its author of their own reply", () => {
+      expect(reason(followed, { ...reply, userId: "me" })).toBe("own-message");
+    });
+
+    it("still waits for Do Not Disturb and the schedule's hours", () => {
+      expect(reason({ ...followed, dndUntil: NOW + 1 }, reply)).toBe("dnd");
+    });
+
+    it("says it is a mention or a keyword when it is one, and rings even for @here later", () => {
+      expect(reason(followed, { ...reply, text: "<@me> look" })).toBe("mention");
+      expect(reason({ ...followed, keywords: ["deck"] }, { ...reply, text: "the deck" })).toBe(
+        "keyword",
+      );
+      expect(reason({ ...followed, live: false }, { ...reply, text: "<!here>" })).toBe("thread");
+    });
+
+    it("means nothing for a message outside a thread", () => {
+      expect(reason(followed)).toBe("level");
+    });
   });
 
   it("holds everything back during Do Not Disturb, and lets it through after", () => {

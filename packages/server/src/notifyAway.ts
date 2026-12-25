@@ -10,7 +10,7 @@ import type { Store } from "./store.js";
 /**
  * Whether a new message would notify each of these people, who have no
  * connection open, by the same rules the app applies: their level for the
- * conversation, mutes, blocks, Do Not Disturb, their notification hours and
+ * conversation, the threads they follow, mutes, blocks, Do Not Disturb, their notification hours and
  * keywords. Web push and the mail about what someone missed both ask this,
  * so the two never differ. What the rule weighs is read for everyone at once
  * (a few statements, not several per person); someone deactivated, or with
@@ -40,6 +40,7 @@ export function awayDecisions(
         prefs: person.prefs ?? undefined,
         notifyDefault: person.notifyDefault,
         threadMuted: message.threadRootId !== null && person.threadMuted,
+        threadFollowed: message.threadRootId !== null && person.threadFollowed,
         dndUntil: person.dndUntil,
         now,
         // Nobody without an open connection is "here".
