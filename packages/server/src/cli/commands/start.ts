@@ -53,7 +53,9 @@ export async function startCommand({
     // copy and its checks never hold up chat.
     takeBackup: backupInChildProcess({ script, dataDir: options.dataDir }),
     logger: true,
-  }).catch((err: unknown) => refuse(describeStartupError(err, { port, host })));
+  }).catch((err: unknown) =>
+    refuse(describeStartupError(err, { port, host, dataDir: options.dataDir })),
+  );
 
   console.log(`\n  OwnBase server v${SERVER_VERSION} is running`);
   console.log(`  Data: ${options.dataDir}`);

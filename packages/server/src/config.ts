@@ -8,6 +8,7 @@
  * to send its replies, and nothing fails until an app tries.
  */
 
+import { relative, resolve } from "node:path";
 import { isEmailAddress, type AccessPolicy, type MemberNotice } from "@ownbase/protocol";
 
 /** A setting that cannot be used, with a message meant for the person who set it. */
@@ -286,9 +287,11 @@ export function parseWholeNumber(raw: string | undefined, flag: string, fallback
  */
 export function describeStartupError(
   err: unknown,
-  settings: { port?: number; host?: string },
+  settings: { port?: number; host?: string; dataDir?: string },
 ): string {
   if (err instanceof ConfigError) return err.message;
+  const folder = settings.dataDir ? unwritableFolder(err, settings.dataDir) : null;
+  if (folder) return folder;
   const code = (err as NodeJS.ErrnoException | undefined)?.code;
   const port = settings.port ?? "that port";
   switch (code) {
@@ -302,6 +305,39 @@ export function describeStartupError(
     default:
       return err instanceof Error ? err.message : String(err);
   }
+}
+
+/** SQLite's codes for a file it cannot open, and one it may only read. */
+const SQLITE_CANTOPEN = 14;
+const SQLITE_READONLY = 8;
+
+/**
+ * Says which folder the server may not write and which account it runs as,
+ * where SQLite alone says "unable to open database file" and a refused folder
+ * would otherwise read as a refused port. Null for any other failure.
+ */
+function unwritableFolder(err: unknown, dataDir: string): string | null {
+  const e = err as (NodeJS.ErrnoException & { errcode?: number }) | undefined;
+  const sqlite = e?.code === "ERR_SQLITE_ERROR" && typeof e.errcode === "number";
+  const refusedFile =
+    (e?.code === "EACCES" || e?.code === "EPERM" || e?.code === "EROFS") &&
+    typeof e.syscall === "string" &&
+    e.syscall !== "listen" &&
+    e.syscall !== "bind";
+  const primary = sqlite ? e.errcode! & 0xff : null;
+  if (!refusedFile && primary !== SQLITE_CANTOPEN && primary !== SQLITE_READONLY) return null;
+  const dir = resolve(dataDir);
+  const inside = (path: string) => !relative(dir, resolve(path)).startsWith("..");
+  // A backup folder elsewhere is named for itself.
+  const where = refusedFile && e.path && !inside(e.path) ? resolve(e.path) : dir;
+  const uid = process.getuid?.();
+  const gid = process.getgid?.();
+  const who = uid === undefined ? "" : `, running as uid ${uid}, gid ${gid}`;
+  const fix =
+    uid === undefined
+      ? "Give the account running the server write access"
+      : `Give that account write access (sudo chown -R ${uid}:${gid} ${where})`;
+  return `Cannot write to ${where}${who}. ${fix}, or choose another folder with --data. (${e!.message})`;
 }
 
 /**
