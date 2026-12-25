@@ -114,14 +114,23 @@ describe("links from mail", () => {
 });
 
 describe("forgot your password", () => {
-  it("is not offered where the workspace sends no email", async () => {
+  it("sends no link where the workspace sends no email, and says who can reset it", async () => {
+    const hint = "Forgot your password? Ask a workspace admin to reset it in People.";
     joinScreen(info({ email: false }));
     await screen.findByRole("button", { name: "Sign in" });
     expect(screen.queryByRole("button", { name: "Forgot your password?" })).toBeNull();
+    expect(screen.getByText(hint)).toBeTruthy();
+    expect(await accessibilityProblems()).toEqual([]);
     cleanup();
     joinScreen(info({ email: undefined }));
     await screen.findByRole("button", { name: "Sign in" });
     expect(screen.queryByRole("button", { name: "Forgot your password?" })).toBeNull();
+    expect(screen.getByText(hint)).toBeTruthy();
+    cleanup();
+    // With email, the button as before, and no hint beside it.
+    joinScreen(info());
+    await screen.findByRole("button", { name: "Forgot your password?" });
+    expect(screen.queryByText(hint)).toBeNull();
   });
 
   it("asks for the address, and answers the same whoever it belongs to", async () => {
