@@ -80,4 +80,49 @@ describe("a timer for the soonest of many times", () => {
     expect(rounds).toBe(4);
     lifecycle.close();
   });
+
+  it("reads the wall clock at least once a minute, so a far-off time is not missed by a sleep", () => {
+    vi.useFakeTimers();
+    const lifecycle = new Lifecycle();
+    const dueAt = Date.now() + 8 * 3600_000;
+    let rounds = 0;
+    new SoonestTimer({
+      lifecycle,
+      next: () => (rounds ? null : dueAt),
+      due: () => {
+        rounds++;
+      },
+    }).arm();
+    // However far off the time, one wait lasts a minute at most.
+    for (let look = 0; look < 3; look++) {
+      const before = Date.now();
+      vi.advanceTimersToNextTimer();
+      expect(Date.now() - before).toBe(60_000);
+    }
+    expect(rounds).toBe(0);
+    // A laptop asleep overnight: the wall clock moves on, the timers' own clock does not.
+    vi.setSystemTime(dueAt + 1);
+    vi.advanceTimersByTime(60_000);
+    expect(rounds).toBe(1);
+    lifecycle.close();
+  });
+
+  it("still comes due at the very time when nothing slept", () => {
+    vi.useFakeTimers();
+    const lifecycle = new Lifecycle();
+    const dueAt = Date.now() + 150_000;
+    let rounds = 0;
+    new SoonestTimer({
+      lifecycle,
+      next: () => (rounds ? null : dueAt),
+      due: () => {
+        rounds++;
+      },
+    }).arm();
+    vi.advanceTimersByTime(149_999);
+    expect(rounds).toBe(0);
+    vi.advanceTimersByTime(1);
+    expect(rounds).toBe(1);
+    lifecycle.close();
+  });
 });

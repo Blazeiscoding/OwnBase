@@ -1366,6 +1366,35 @@ textarea::placeholder {
 }
 
 /*
+ * The app installed on an iPhone is drawn under the status bar, whose clock
+ * and battery are white (black-translucent, apps/web/index.html). iOS reads
+ * that once, at launch, so it cannot follow the theme: under White, a strip
+ * of Onyx sits behind them so they can be read. Only iOS knows
+ * -webkit-touch-callout, and everywhere else the top inset is 0.
+ */
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) {
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0 0 auto;
+      z-index: 2147483647;
+      height: env(safe-area-inset-top, 0px);
+      background: var(--status-bar-strip, transparent);
+      pointer-events: none;
+    }
+    :root[data-theme="light"] {
+      --status-bar-strip: var(--onyx-deep);
+    }
+  }
+  @media (display-mode: standalone) and (prefers-color-scheme: light) {
+    :root[data-theme="system"] {
+      --status-bar-strip: var(--onyx-deep);
+    }
+  }
+}
+
+/*
  * Where the browser does not shrink the page for the on-screen keyboard, as
  * iOS Safari does not honour interactive-widget, the app takes the height of
  * the part left in sight and follows it (onScreenKeyboard.ts).

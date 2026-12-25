@@ -98,6 +98,7 @@ describe("notifyDecision with a schedule", () => {
     prefs: { muted: false, notifyLevel: "all", notifyChosen: true },
     notifyDefault: "mentions",
     threadMuted: false,
+    threadFollowed: false,
     dndUntil: null,
     now: evening,
     live: true,
@@ -116,6 +117,16 @@ describe("notifyDecision with a schedule", () => {
       reason: "mention",
     });
     expect(notifyDecision(inputs({ schedule: null }))).toEqual({ notify: true, reason: "mention" });
+  });
+
+  it("holds a reply in a followed thread back outside the hours too", () => {
+    const reply = { userId: "them", text: "done", threadRootId: "root", replyTo: null };
+    expect(notifyDecision(inputs({ threadFollowed: true, message: reply })).reason).toBe(
+      "schedule",
+    );
+    expect(
+      notifyDecision(inputs({ threadFollowed: true, message: reply, schedule: null })).reason,
+    ).toBe("thread");
   });
 
   it("says a pause, not the schedule, while both hold", () => {

@@ -1,7 +1,10 @@
 import { DatabaseSync } from "node:sqlite";
 import {
+  chmodSync,
+  closeSync,
   existsSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
   renameSync,
@@ -279,7 +282,7 @@ function finishCutOffRestore(dir: string): string | null {
  */
 export function holdFolder(dataDir: string, purpose: string): WorkspaceHold {
   const dir = resolve(dataDir);
-  mkdirSync(dir, { recursive: true });
+  makePrivateDir(dir);
   const lock = lockFile(join(dir, WORKSPACE_LOCK));
   if (!lock) throw new WorkspaceInUseError(dir, readOwner(dir));
 
@@ -331,4 +334,75 @@ function readOwner(dir: string): WorkspaceOwner | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * A workspace's folder, its database and attachments, and its backups hold
+ * every message, sign-in secret and key, so only the account the server runs
+ * as may open them: folders 0700, files 0600. Windows keeps permissions of its
+ * own, which these leave alone.
+ */
+export const PRIVATE_DIR_MODE = 0o700;
+export const PRIVATE_FILE_MODE = 0o600;
+
+const posixModes = process.platform !== "win32";
+
+/**
+ * Makes the folder `dir` for this account alone. Folders missing above it are
+ * made as usual: they hold nothing of the workspace's.
+ */
+export function makePrivateDir(dir: string): void {
+  mkdirSync(dirname(dir), { recursive: true });
+  try {
+    mkdirSync(dir, { mode: PRIVATE_DIR_MODE });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+  }
+}
+
+/**
+ * Makes an empty file at `path` for this account alone, when there is none.
+ * SQLite gives its -wal and -shm files the permissions of the database they
+ * belong to, so a database made this way keeps all three private.
+ */
+export function makePrivateFile(path: string): void {
+  try {
+    closeSync(openSync(path, "wx", PRIVATE_FILE_MODE));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+  }
+}
+
+/** What tightenPrivate found: paths made private, and paths it could not make so. */
+export interface Tightened {
+  tightened: string[];
+  /** Paths other accounts may still read: another account's, or refused. */
+  left: { path: string; reason: string }[];
+}
+
+/**
+ * Takes group and everyone's permissions off each path that has them, as made
+ * by a server from before folders were private. A path another account owns
+ * is left as it is, as a folder mounted into a container may be; so is one
+ * the system refuses to change. Never throws: nothing here stops a start.
+ */
+export function tightenPrivate(paths: readonly string[]): Tightened {
+  const found: Tightened = { tightened: [], left: [] };
+  if (!posixModes) return found;
+  const me = process.getuid?.();
+  for (const path of paths) {
+    try {
+      const info = statSync(path, { throwIfNoEntry: false });
+      if (!info || (info.mode & 0o077) === 0) continue;
+      if (me !== undefined && info.uid !== me) {
+        found.left.push({ path, reason: "it belongs to another account" });
+        continue;
+      }
+      chmodSync(path, info.mode & 0o700);
+      found.tightened.push(path);
+    } catch (err) {
+      found.left.push({ path, reason: (err as Error).message });
+    }
+  }
+  return found;
 }

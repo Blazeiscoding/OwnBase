@@ -1,5 +1,4 @@
 import {
-  broadcastsIn,
   canDeleteMessage,
   customEmojiName,
   editRefusal,
@@ -16,7 +15,7 @@ import {
 import { HttpError } from "../httpError.js";
 import { fetchLinkPreview, previewLinks, type FetchedPreview } from "../linkPreview.js";
 import { createPosting } from "../messages/posting.js";
-import { requireBroadcastAllowed } from "./postingRules.js";
+import { checkEditRules } from "./postingRules.js";
 import { auditingRuleRefusals, checkMessageContent } from "./contentRules.js";
 import type { Store } from "../store.js";
 import type { Keep } from "./store.js";
@@ -443,21 +442,22 @@ export function registerMessages(ctx: ServerContext, deps: { gifs: Pick<Gifs, "c
         "This message has changed. Choose which version to keep before saving.",
       );
     }
-    // An edit that adds @channel or @here notifies the room as a new message would.
-    const before = broadcastsIn(existing.text);
-    if ([...broadcastsIn(body.text)].some((b) => !before.has(b)))
-      requireBroadcastAllowed(store, me.id, store.channels.get(existing.channelId)!, body.text);
-    // New words meet the workspace's message rules as a new message does (K25).
+    // Rewriting is writing: it spends the post budget, and meets the rules a
+    // new message from its author would meet now (K23, K24) and the message
+    // rules (K25).
+    ration("post", me.id);
     const flagged = auditingRuleRefusals(
       store,
       { userId: me.id, channelId: existing.channelId },
-      () =>
-        checkMessageContent(store, {
+      () => {
+        checkEditRules(store, me.id, existing, body.text);
+        return checkMessageContent(store, {
           poster: { kind: "person", userId: me.id },
           userId: me.id,
           text: body.text,
           before: existing.text,
-        }),
+        });
+      },
     );
     const message = updateMessage(existing, body.text);
     if (flagged !== null) store.reports.file(message.id, me.id, "rule", flagged);

@@ -8,7 +8,10 @@ import { PushSettings } from "../src/components/PushSettings.js";
 import {
   keepPushCurrent,
   pushBlock,
+  PUSH_BLOCK_TEXT,
+  PUSH_DISMISSED_TEXT,
   pushKeyBytes,
+  subscribeFailureText,
   type PushEnvironment,
 } from "../src/lib/webPush.js";
 import type { Platform } from "../src/platform.js";
@@ -61,6 +64,31 @@ describe("whether a browser can be pushed to", () => {
   });
 });
 
+describe("why a browser would not subscribe", () => {
+  const failure = (name: string) =>
+    subscribeFailureText(new DOMException("from the browser", name));
+
+  it("names the likely cause and what to do, and says try again only where it may help", () => {
+    expect(failure("NotAllowedError")).toBe(
+      "This browser blocked notifications from OwnBase. Allow them in its site settings, then try again.",
+    );
+    // Chrome and Brave say this when their push service is off or cannot be reached.
+    expect(failure("AbortError")).toBe(
+      "This browser's push service is off or out of reach. In Brave, turn on Google push messaging in Privacy settings.",
+    );
+    expect(failure("SecurityError")).toBe(
+      "This window cannot get notifications. In a private window, open OwnBase in a normal one instead.",
+    );
+    expect(failure("NotSupportedError")).toBe(PUSH_BLOCK_TEXT.unsupported);
+    const again = "This browser could not subscribe to notifications. Please try again.";
+    expect(subscribeFailureText(new TypeError("Failed to fetch"))).toBe(again);
+    expect(failure("InvalidStateError")).toBe(again);
+    expect(subscribeFailureText(null)).toBe(again);
+    for (const name of ["NotAllowedError", "AbortError", "SecurityError", "NotSupportedError"])
+      expect(failure(name)).not.toMatch(/please try again/i);
+  });
+});
+
 /** A browser's push machinery, as far as the switch uses it. */
 function fakeBrowser(permission: NotificationPermission = "default") {
   const subscription = {
@@ -90,9 +118,9 @@ function fakeBrowser(permission: NotificationPermission = "default") {
   };
   const notification = {
     permission,
-    requestPermission: vi.fn(async () => {
+    requestPermission: vi.fn(async (): Promise<NotificationPermission> => {
       notification.permission = "granted";
-      return "granted" as const;
+      return "granted";
     }),
   };
   vi.stubGlobal("isSecureContext", true);
@@ -185,6 +213,44 @@ describe("the switch", () => {
     expect(
       screen.getByText("Works once this browser allows notifications from OwnBase."),
     ).toBeVisible();
+  });
+});
+
+describe("turning it on when the browser will not", () => {
+  async function turnOn() {
+    const toggle = screen.getByRole("switch", { name: "Notify me when OwnBase is closed" });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    await userEvent.setup().click(toggle);
+    return toggle;
+  }
+
+  it("says the push service is off, not to try again, when the browser's is", async () => {
+    const browser = fakeBrowser();
+    browser.pushManager.subscribe.mockRejectedValueOnce(
+      new DOMException("Registration failed - push service error", "AbortError"),
+    );
+    const { client, stored } = setUp();
+    spyOnEndpoint(client.api, endpoints.pushKey).mockResolvedValue({ publicKey: SERVER_KEY });
+    const add = spyOnEndpoint(client.api, endpoints.addPushSubscription);
+    const toggle = await turnOn();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This browser's push service is off or out of reach. In Brave, turn on Google push messaging in Privacy settings.",
+    );
+    expect(toggle).not.toBeChecked();
+    expect(add).not.toHaveBeenCalled();
+    expect(stored["push-accounts"]).toBeUndefined();
+    expect(await accessibilityProblems(document.body)).toEqual([]);
+  });
+
+  it("says so when its question was closed without an answer", async () => {
+    const browser = fakeBrowser();
+    browser.notification.requestPermission.mockImplementationOnce(async () => "default");
+    const { client } = setUp();
+    const pushKey = spyOnEndpoint(client.api, endpoints.pushKey);
+    const toggle = await turnOn();
+    expect(await screen.findByRole("alert")).toHaveTextContent(PUSH_DISMISSED_TEXT);
+    expect(toggle).not.toBeChecked();
+    expect(pushKey).not.toHaveBeenCalled();
   });
 });
 

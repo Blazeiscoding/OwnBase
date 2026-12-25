@@ -1,7 +1,8 @@
 import { DatabaseSync, type StatementSync } from "node:sqlite";
-import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { makePrivateDir, makePrivateFile } from "./core/ownership.js";
 import { SCHEMA } from "./schema.js";
 import { searchText } from "./search/words.js";
 
@@ -1122,7 +1123,7 @@ function backupBeforeUpgrade(
   const stamp = new Date().toISOString().replaceAll(/[:.]/g, "-");
   const file = join(dir, `workspace-v${from}-before-v${to}-${stamp}.db`);
   try {
-    mkdirSync(dir, { recursive: true });
+    makePrivateDir(dir);
     db.prepare("VACUUM INTO ?").run(file);
     const copy = new DatabaseSync(file, { readOnly: true });
     try {
@@ -1310,9 +1311,16 @@ export function openDb(
   upTo = MIGRATIONS.length,
   options: OpenDbOptions = {},
 ): DatabaseSync {
-  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
+  if (path !== ":memory:") {
+    makePrivateDir(dirname(path));
+    makePrivateFile(path);
+  }
   const db = cachePreparedStatements(addSqlFunctions(new DatabaseSync(path)));
   db.exec("PRAGMA journal_mode = WAL");
+  // After one large transaction, an upgrade or an import, the write-ahead log
+  // stayed that size until the server stopped; past 64 MiB it is cut back
+  // once its pages are copied into the database.
+  db.exec("PRAGMA journal_size_limit = 67108864");
   db.exec("PRAGMA foreign_keys = ON");
   db.exec("PRAGMA busy_timeout = 5000");
   // Up to 16 MB of the file kept in memory, where SQLite keeps 2 MB: searches and

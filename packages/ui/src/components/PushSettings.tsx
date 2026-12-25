@@ -8,9 +8,11 @@ import {
   browserSubscription,
   pushBlock,
   PUSH_BLOCK_TEXT,
+  PUSH_DISMISSED_TEXT,
   pushTurnedOn,
   setPushTurnedOn,
   subscribeBrowser,
+  subscribeFailureText,
   subscriptionBody,
   type PushBlock,
 } from "../lib/webPush.js";
@@ -47,7 +49,11 @@ export function PushSettings() {
     if (Notification.permission === "default") await Notification.requestPermission();
     const now = pushBlock(browserPushEnvironment());
     setBlock(now);
-    if (now !== null || Notification.permission !== "granted") return;
+    if (now !== null) return;
+    if (Notification.permission !== "granted") {
+      setError(PUSH_DISMISSED_TEXT);
+      return;
+    }
     const key = await client.account.pushKey();
     if (key instanceof ApiError) {
       setError(failureText("Could not turn this on.", key));
@@ -56,11 +62,12 @@ export function PushSettings() {
     let body;
     try {
       body = subscriptionBody(await subscribeBrowser(navigator.serviceWorker, key), preview);
-    } catch {
-      body = null;
+    } catch (error) {
+      setError(subscribeFailureText(error));
+      return;
     }
     if (!body) {
-      setError("This browser could not subscribe to notifications. Please try again.");
+      setError(subscribeFailureText(null));
       return;
     }
     const failed = await client.account.keepPushSubscription(body);

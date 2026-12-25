@@ -1,16 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readdirSync, statSync, writeFileSync } from "node:fs";
+import fs, { readdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { StorageUsage } from "@ownbase/protocol";
 import { connect } from "node:net";
 import type { WorkspaceServer } from "../src/server.js";
 import type { ServerOptions } from "../src/options.js";
 import { ulid } from "../src/ids.js";
+import { syncFolder } from "../src/storageBudget.js";
 import { removeDir, startServer, tempDir } from "./harness.js";
 
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs")>();
   return { ...actual, statSync: vi.fn(actual.statSync) };
+});
+vi.mock("../src/storageBudget.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/storageBudget.js")>();
+  return { ...actual, syncFolder: vi.fn(actual.syncFolder) };
 });
 
 let server: WorkspaceServer | undefined;
@@ -241,6 +246,42 @@ describe("workspace storage quota", () => {
     // Over the line rather than negative: there is no room, not minus room.
     expect(reported.availableBytes).toBe(0);
     expect((await upload(1024)).status).toBe(507);
+  });
+});
+
+describe("an upload and a power cut", () => {
+  it("has the bytes, then the file's name, on the disk before its row is recorded", async () => {
+    await start();
+    await signIn();
+    const steps: string[] = [];
+    // The node:fs object itself, which the write stream flushes through.
+    const flush = fs.fsync;
+    vi.spyOn(fs, "fsync").mockImplementation((fd, done) => {
+      steps.push("bytes");
+      flush(fd, done);
+    });
+    const folder = vi.mocked(syncFolder);
+    const flushFolder = folder.getMockImplementation()!;
+    folder.mockImplementation(async (directory) => {
+      await flushFolder(directory);
+      steps.push(`folder ${basename(directory)}`);
+    });
+    const create = server!.store.files.create.bind(server!.store.files);
+    vi.spyOn(server!.store.files, "create").mockImplementation((file) => {
+      steps.push("row");
+      return create(file);
+    });
+
+    expect((await upload(256 * 1024)).status).toBe(201);
+    expect(steps).toEqual(["bytes", "folder files", "row"]);
+    vi.restoreAllMocks();
+    folder.mockImplementation(flushFolder);
+  });
+
+  it("flushes a folder, and says so when there is none", async () => {
+    await expect(syncFolder(dataDir)).resolves.toBeUndefined();
+    if (process.platform !== "win32")
+      await expect(syncFolder(join(dataDir, "missing"))).rejects.toThrow(/ENOENT/);
   });
 });
 

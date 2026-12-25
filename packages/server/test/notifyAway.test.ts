@@ -28,9 +28,20 @@ it("decides for each person from their own settings when read together", () => {
   const sleeper = person("sleeper");
   const followsDefault = person("default");
   const quiet = person("quiet");
+  const follower = person("follower");
   const gone = person("gone");
   const outsider = person("out");
-  const members = [blocker, threadMuter, grouped, keyworder, sleeper, followsDefault, quiet, gone];
+  const members = [
+    blocker,
+    threadMuter,
+    grouped,
+    keyworder,
+    sleeper,
+    followsDefault,
+    quiet,
+    follower,
+    gone,
+  ];
   const channel = store.channels.create({
     type: "public",
     name: "launch",
@@ -47,6 +58,8 @@ it("decides for each person from their own settings when read together", () => {
   });
   store.people.setBlocked(blocker.id, sender.id, true);
   store.threads.setMute(threadMuter.id, rootId, true);
+  // Replying in a thread follows it, at the default level of mentions.
+  store.threads.autoFollow(rootId, follower.id, 1);
   const group = store.groups.create(
     {
       handle: "crew",
@@ -84,6 +97,7 @@ it("decides for each person from their own settings when read together", () => {
     [sleeper.id]: { notify: false, reason: "dnd" },
     [followsDefault.id]: { notify: true, reason: "all" },
     [quiet.id]: { notify: false, reason: "level" },
+    [follower.id]: { notify: true, reason: "thread" },
     [outsider.id]: { notify: false, reason: "not-a-member" },
   });
 });

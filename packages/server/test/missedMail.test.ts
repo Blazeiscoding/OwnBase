@@ -152,6 +152,29 @@ describe("mail about what someone missed", () => {
     expect(sink.mails.length).toBe(before + 1);
   });
 
+  it("counts replies in a thread the person started, but not in one they muted", async () => {
+    await start();
+    const ann = await register("ann", "Ann Lee");
+    const bob = await mailedPerson("bob", "Bob Ray");
+    const general = server!.store.channels.byName("general")!.id;
+    const asked = await post(general, bob.token, "who has the deck?");
+    const quiet = await post(general, bob.token, "retro notes");
+    expect(
+      (await call(`/api/messages/${quiet.id}/mute`, bob.token, { muted: true }, "PUT")).status,
+    ).toBe(200);
+    const before = sink.mails.length;
+
+    const reply = (rootId: string, text: string) =>
+      call(`/api/channels/${general}/messages`, ann.token, { text, threadRootId: rootId });
+    expect((await reply(asked.id, "I do, sending it now")).status).toBe(201);
+    expect((await reply(quiet.id, "added mine")).status).toBe(201);
+
+    const mail = await sink.mail(before);
+    expect(mail.to).toEqual(["bob@example.test"]);
+    expect(mail.subject).toBe("1 message for you in Rocket Team");
+    expect(mail.text).toContain("- #general");
+  });
+
   it("is not sent for what was read in time, to someone with the app open, or to someone who did not turn it on", async () => {
     await start();
     const ann = await register("ann", "Ann Lee");

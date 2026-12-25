@@ -211,6 +211,30 @@ describe("decideNotification", () => {
     expect(decideNotification(state(), mention).notify).toBe(false);
   });
 
+  describe("in a thread this account follows", () => {
+    const follow = (following: boolean) => ({
+      M0: { rootId: "M0", channelId: "C1", following, lastReadSeq: 0, lastSeq: 1, revision: 1 },
+    });
+    const reply = message({ threadRootId: "M0" });
+
+    it("notifies for a reply at the level of mentions", () => {
+      expect(decideNotification(state({ threadFollows: follow(true) }), reply)).toEqual({
+        notify: true,
+        reason: "thread",
+      });
+      expect(decideNotification(state({ threadFollows: follow(false) }), reply).notify).toBe(false);
+      expect(decideNotification(state(), reply).notify).toBe(false);
+    });
+
+    it("counts its own message's thread as followed before the server says so", () => {
+      const root = message({ id: "M0", userId: me.id });
+      expect(decideNotification(state({ messages: { M0: root } }), reply).notify).toBe(true);
+      // Unfollowed since, it stays quiet.
+      const unfollowed = state({ messages: { M0: root }, threadFollows: follow(false) });
+      expect(decideNotification(unfollowed, reply).notify).toBe(false);
+    });
+  });
+
   describe("in a muted thread", () => {
     const muted = (over: Partial<WorkspaceState> = {}) =>
       state({

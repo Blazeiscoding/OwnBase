@@ -804,24 +804,38 @@ function CredentialsStep({
                       : "Join workspace"}
               </Swap>
             </button>
-            {/* Only where the workspace sends email (G10); otherwise an admin resets it. */}
-            {mode === "login" && card.info.email && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
+            {mode === "login" && (
+              <ForgotPassword
+                email={card.info.email === true}
+                busy={busy}
+                onForgot={() => {
                   setError(null);
                   go({ type: "forgot" });
                 }}
-                className={quietCls}
-              >
-                Forgot your password?
-              </button>
+              />
             )}
           </form>
         )}
       </div>
     </>
+  );
+}
+
+/**
+ * "Forgot your password?": a mailed link where the workspace sends email
+ * (G10); otherwise only an admin can reset it, so it says who.
+ */
+function ForgotPassword(props: { email: boolean; busy: boolean; onForgot: () => void }) {
+  if (!props.email)
+    return (
+      <p className="text-center text-[13px] text-ink-dim">
+        Forgot your password? Ask a workspace admin to reset it in People.
+      </p>
+    );
+  return (
+    <button type="button" disabled={props.busy} onClick={props.onForgot} className={quietCls}>
+      Forgot your password?
+    </button>
   );
 }
 

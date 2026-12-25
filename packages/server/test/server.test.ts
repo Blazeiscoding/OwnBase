@@ -491,6 +491,21 @@ describe("workspace server", () => {
     expect(small.body.length).toBeLessThan(plain.body.length / 4);
     expect((await read(page, "gzip;q=0")).headers["content-encoding"]).toBeUndefined();
     expect((await read("/api/health", "gzip")).headers["content-encoding"]).toBeUndefined();
+
+    // Past 64 kB the answer is compressed off the main thread, and arrives the same.
+    for (let i = 0; i < 8; i++) {
+      await api(`/api/channels/${general.id}/messages`, {
+        token: aliceToken,
+        body: { text: `chapter ${i} `.repeat(1000) },
+      });
+    }
+    const longPlain = await read(page, undefined);
+    const longGzip = await read(page, "gzip");
+    expect(longPlain.body.length).toBeGreaterThan(64 * 1024);
+    expect(longGzip.headers["content-encoding"]).toBe("gzip");
+    expect(JSON.parse(gunzipSync(longGzip.body).toString())).toEqual(
+      JSON.parse(longPlain.body.toString()),
+    );
   });
 
   it("filters search with from:, in:, has: and date modifiers", async () => {

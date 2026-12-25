@@ -71,6 +71,9 @@ takes one of the codes you saved when you set it up.
 It works only if you added an email address in Account settings first. The link
 works once, for 30 minutes.
 
+If the workspace does not send email, the sign-in screen asks you to have an
+admin reset your password instead. They give you a temporary one.
+
 ## Finding your way around
 
 The sidebar on the left holds everything you are in. At its top is the
@@ -133,6 +136,9 @@ unread from this message** in its menu.
 The sidebar becomes a drawer, and four tabs sit at the bottom: **Home**,
 **DMs**, **Activity** and **You**. Hold a message to open its menu.
 
+Opened from an iPhone or iPad home screen, the White theme keeps a dark strip
+behind the clock and battery at the top, so they stay readable.
+
 ## Writing messages
 
 Type in the box at the bottom of a conversation. By default `Enter` sends and
@@ -143,6 +149,11 @@ then sends.
 A message can be up to 12,000 characters. A counter appears as you get close.
 If you leave a conversation with something typed, it stays in the box as a
 draft and shows up under **Drafts**.
+
+A message on its way shows faded until it is sent. While you are offline it
+says **Waiting for the connection…** and goes once you are back. One that could
+not go says **Not sent.**, with **Retry** and **Discard**, and screen readers
+announce it.
 
 ### Mentions
 
@@ -160,7 +171,8 @@ draft and shows up under **Drafts**.
 Hover a message and choose **Edit message**, or press `↑` in an empty message
 box to edit your last one. **Save** keeps the change and `Esc` cancels it. An
 edited message says "(edited)". You can edit only your own messages, and not
-polls or call notes.
+polls or call notes. An edit follows the rules for sending: none in an archived
+channel, while you are timed out, or where only managers post and you don't.
 
 **Delete message** is in the message's **More** menu. OwnBase asks first, and
 everyone in the conversation stops seeing it. You can delete your own
@@ -275,8 +287,10 @@ shows a reply count under the message instead.
 
 - Tick **Also send to channel** under the reply box to post your reply in the
   channel too.
-- Replying in a thread follows it. Followed threads show in **Threads** in the
-  sidebar, and their unread replies are counted there.
+- Starting a thread or replying in it follows it. Followed threads show in
+  **Threads** in the sidebar, and their unread replies are counted there.
+- New replies in a thread you follow notify you, as a mention does, unless the
+  channel is muted or set to **Nothing**.
 - **Follow** and **Following** at the top of the thread switch that on and off.
 - **Mute thread** means its replies notify you only if they mention you, even
   after you reply.
@@ -562,6 +576,7 @@ left.
 - The channel and each of its threads have separate waits. A reply you also
   send to the channel waits for both.
 - Voice messages and GIFs count as messages.
+- Editing a message you already sent does not wait.
 - The channel's managers and the workspace's admins do not wait.
 
 ### Time outs
@@ -571,7 +586,7 @@ message box is replaced by a note saying when it ends, such as "You're timed
 out until 3:00 PM. You can still read.", and the admin's reason if they gave
 one. You can still read everything, but you cannot:
 
-- post in channels or threads, or schedule a message
+- post in channels or threads, edit your messages, or schedule a message
 - add reactions, or pin and unpin messages
 - start or join a huddle
 
@@ -689,7 +704,8 @@ In Account settings, **Notifications**, **Notify me about** sets your default
 for every conversation:
 
 - **Every message**
-- **Direct messages and mentions**
+- **Direct messages and mentions**, which also covers replies in threads you
+  follow
 - **Nothing**
 
 **My keywords** adds words or short phrases that count as mentions, such as
@@ -713,9 +729,9 @@ standing out. **Mute** in the row's menu and `/mute` do the same.
 ### By email
 
 Where the workspace sends email and your address is confirmed, **Email me
-about what I miss** under **By email** sends you a mail when a direct message
-or a mention is still unread 15 minutes after it came and you had OwnBase open
-nowhere. It says how many messages and where, never what they say, and comes
+about what I miss** under **By email** sends you a mail when a direct message,
+a mention or a reply in a thread you follow is still unread 15 minutes after it
+came and you had OwnBase open nowhere. It says how many messages and where, never what they say, and comes
 at most once an hour. It is off until you turn it on.
 
 ### On this device
@@ -728,6 +744,8 @@ at most once an hour. It is off until you turn it on.
   on desktop browsers and Android. On an iPhone or iPad it works only from the
   home screen, after **Share**, then **Add to Home Screen**. It needs the workspace to
   be on an `https://` address.
+  If the browser will not turn it on, OwnBase says why. Brave, for one, needs
+  **Use Google services for push messaging** turned on in its privacy settings.
 
 **What notifications show** chooses how much a notification says: **The
 message**, **Only who sent it**, or **Nothing about it**, which shows only "New
