@@ -174,9 +174,28 @@ export class Transport {
       signal: this.signal(endpoint, opts?.signal),
     });
     if (!res.ok) throw await refusal(res);
-    const blob = await res.blob();
-    // A server that sends the whole file anyway is cut to what was asked for.
-    return range && res.status === 200 ? blob.slice(range[0], range[1] + 1, blob.type) : blob;
+    if (!range || res.status !== 200) return res.blob();
+    // A server that sends the whole file anyway (an older one answers
+    // `accept-ranges: none`) is read only as far as was asked for, then cut
+    // off, so a preview of a large log never downloads all of it.
+    const type = res.headers.get("content-type") ?? "";
+    const reader = res.body?.getReader();
+    if (!reader) return (await res.blob()).slice(range[0], range[1] + 1, type);
+    const wanted = range[1] + 1;
+    const chunks: Uint8Array[] = [];
+    let read = 0;
+    try {
+      while (read < wanted) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        read += value.byteLength;
+      }
+    } finally {
+      if (read >= wanted) await reader.cancel().catch(() => {});
+      reader.releaseLock();
+    }
+    return new Blob(chunks as BlobPart[]).slice(range[0], wanted, type);
   }
 
   /**

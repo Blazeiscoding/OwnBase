@@ -500,8 +500,11 @@ export type Files = ReturnType<typeof registerFiles>;
  * Answers with an open blob, whole or the one range asked for. A member can
  * lose access after a download, so nothing is stored: a fresh request must
  * reach the server for the current session and permissions to be checked.
- * Whatever a file holds, opened as a page it may run nothing, load nothing
- * and reach nothing: a sandbox with no source allowed.
+ * Whatever a file holds, opened in place as a page it may run nothing, load
+ * nothing and reach nothing: a sandbox with no source allowed. A download
+ * (attachment) keeps the server's usual policy instead, because some browsers
+ * refuse to save a file from a sandboxed document, and the web app saves a
+ * large file by loading its download address in a hidden frame.
  */
 function sendOpenBlob(
   req: FastifyRequest,
@@ -516,9 +519,10 @@ function sendOpenBlob(
     .header("x-content-type-options", "nosniff")
     .header("cache-control", "no-store")
     .header("referrer-policy", "no-referrer")
-    .header("content-security-policy", FILE_CONTENT_SECURITY_POLICY)
     .header("accept-ranges", "bytes")
     .header("content-disposition", `${disposition}; filename*=UTF-8''${encodeURIComponent(name)}`);
+  if (disposition === "inline")
+    reply.header("content-security-policy", FILE_CONTENT_SECURITY_POLICY);
   const range = byteRange(req.headers.range, req.headers["if-range"] !== undefined, blob.size);
   if (range === "unsatisfiable") {
     void handle.close();
@@ -548,7 +552,8 @@ export function byteRange(
   size: number,
 ): { start: number; end: number } | "unsatisfiable" | null {
   if (!header || conditional) return null;
-  const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  // The unit is case-insensitive (RFC 9110), so `Bytes=0-9` is read too.
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(header.trim());
   if (!match) return null;
   const [, first = "", last = ""] = match;
   if (first === "" && last === "") return null;

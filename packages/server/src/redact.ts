@@ -23,10 +23,12 @@ const SECRET_PATH_PREFIXES = [
  * Query parameters that carry a credential. Matched case-insensitively, and by
  * whole name, so an ordinary `q=token` search is not mangled. `link` and
  * `state` carry a single sign-on under way: `/api/saml/start?link=`,
- * `/api/saml/finish?state=` and their OpenID Connect counterparts.
+ * `/api/saml/finish?state=` and their OpenID Connect counterparts. `media` is
+ * the ticket a video or text preview is played from, good for many requests.
  */
 const SECRET_QUERY_PARAMS = new Set([
   "download",
+  "media",
   "token",
   "ticket",
   "code",

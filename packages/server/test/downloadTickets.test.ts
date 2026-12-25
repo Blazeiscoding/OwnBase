@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkspaceServer } from "../src/server.js";
 import { byteRange, FILE_CONTENT_SECURITY_POLICY } from "../src/files/feature.js";
+import { CONTENT_SECURITY_POLICY } from "../src/securityHeaders.js";
 import * as harness from "./harness.js";
 import { removeDir, startServer, tempDir } from "./harness.js";
 
@@ -345,18 +346,24 @@ describe("files by range", () => {
     expect((await get(fileId, { range: "bytes=99-" })).status).toBe(404);
   });
 
-  it("may run nothing however it is opened", async () => {
+  it("may run nothing however it is opened in place", async () => {
     const general = server.store.channels.byName("general")!.id;
     const html = await upload(general, owner.token, "<script>alert(1)</script>", "text/html");
-    for (const res of [
-      await get(html),
-      await get(html, { range: "bytes=0-3" }),
-      await spend(html, (await issue(html, member.token)).data.token),
-    ]) {
+    for (const res of [await get(html), await get(html, { range: "bytes=0-3" })]) {
       expect(res.headers.get("content-security-policy")).toBe(FILE_CONTENT_SECURITY_POLICY);
       expect(res.headers.get("x-content-type-options")).toBe("nosniff");
     }
     expect(FILE_CONTENT_SECURITY_POLICY).toBe("sandbox; default-src 'none'");
+  });
+
+  it("saves a download under the server's usual policy, which browsers save from", async () => {
+    const general = server.store.channels.byName("general")!.id;
+    const html = await upload(general, owner.token, "<script>alert(1)</script>", "text/html");
+    const saved = await spend(html, (await issue(html, member.token)).data.token);
+    expect(saved.headers.get("content-disposition")).toMatch(/^attachment;/);
+    expect(saved.headers.get("content-security-policy")).toBe(CONTENT_SECURITY_POLICY);
+    expect(saved.headers.get("content-security-policy")).not.toContain("sandbox");
+    expect(saved.headers.get("x-content-type-options")).toBe("nosniff");
   });
 });
 
@@ -371,6 +378,8 @@ describe("byteRange", () => {
     expect(byteRange("bytes=10-", false, 10)).toBe("unsatisfiable");
     expect(byteRange("bytes=-0", false, 10)).toBe("unsatisfiable");
     expect(byteRange("bytes=0-", false, 0)).toBe("unsatisfiable");
+    expect(byteRange("Bytes=0-4", false, 10)).toEqual({ start: 0, end: 4 });
+    expect(byteRange("BYTES=-3", false, 10)).toEqual({ start: 7, end: 9 });
     for (const ignored of ["bytes=4-2", "bytes=-", "items=0-1", "bytes=0-1,3-4", "bytes=a-b"])
       expect(byteRange(ignored, false, 10)).toBeNull();
     expect(byteRange("bytes=0-4", true, 10)).toBeNull();

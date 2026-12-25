@@ -140,4 +140,32 @@ describe("the client's REST transport", () => {
     serve(() => new Response("0123456789", { status: 200 }));
     expect(await (await api.fileStart("F1", 4)).text()).toBe("0123");
   });
+
+  it("reads only the asked-for start of a whole file a server sends anyway", async () => {
+    let pulled = 0;
+    let cancelled = false;
+    const chunk = new TextEncoder().encode("0123456789");
+    // An endless body, as a multi-gigabyte log would be for this purpose.
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled++;
+        controller.enqueue(chunk);
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    serve(
+      () =>
+        new Response(body, {
+          status: 200,
+          headers: { "accept-ranges": "none", "content-type": "text/plain" },
+        }),
+    );
+    const start = await new Api("http://host", "token").fileStart("F1", 25);
+    expect(await start.text()).toBe("0123456789012345678901234");
+    expect(start.type).toBe("text/plain");
+    expect(cancelled).toBe(true);
+    expect(pulled).toBeLessThan(10);
+  });
 });
