@@ -2465,7 +2465,7 @@ are asked for the code like anyone else.
 ## Request limits
 
 One caller is held to a fair share of sign-in attempts, messages, uploads,
-sockets and typing notices. Where there is an account to key on, the limit is
+sockets and typing notices. Editing a message counts as sending one. Where there is an account to key on, the limit is
 keyed on the account rather than the address: an office reaches this server from
 a single NAT address, and everyone in it must not be sharing one person's
 allowance. Only the two limits that have no account yet — sign-in attempts and
