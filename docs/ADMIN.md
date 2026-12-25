@@ -314,7 +314,10 @@ device. A temporary password appears once, with **Copy password**. Share it
 privately. OwnBase does not save it, and only **Done** closes the panel.
 
 If the person added an email address and the server sends email, they can
-reset it themselves with **Forgot your password?** on the sign-in screen.
+reset it themselves with **Forgot your password?** on the sign-in screen. If
+the server sends no email, the sign-in screen tells them to ask an admin to
+reset it in People. An owner who cannot sign in has nobody above them to ask:
+see `ownbase-server recover` under [Transferring ownership](#transferring-ownership).
 
 **Reset two-step sign-in** is for someone who lost their phone and their
 recovery codes. They sign in with only their password until they set it up

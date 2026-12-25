@@ -71,6 +71,9 @@ takes one of the codes you saved when you set it up.
 It works only if you added an email address in Account settings first. The link
 works once, for 30 minutes.
 
+If the workspace does not send email, the sign-in screen asks you to have an
+admin reset your password instead. They give you a temporary one.
+
 ## Finding your way around
 
 The sidebar on the left holds everything you are in. At its top is the
