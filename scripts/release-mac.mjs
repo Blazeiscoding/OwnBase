@@ -1,7 +1,8 @@
 /**
  * Decides when a release may go out without its Mac build, and when to try
  * for that build again. GitHub sometimes has no free Mac runner: the `mac`
- * job then waits 15 minutes and ends with no step run.
+ * job then waits 15 minutes and ends with no step run. The `mac-intel` job
+ * then makes the same build on an Intel Mac, and may find no runner either.
  *
  *   node scripts/release-mac.mjs gate                  the Release workflow's mac-gate job
  *   node scripts/release-mac.mjs follow [--dry-run]    release-mac-follow.yml, every few hours
@@ -34,18 +35,29 @@ const MAY_LACK_RUNNER = ["abandoned", "cancelled"];
 /** The jobs that repeat Checks' tests, which plan may say to skip (release-tested.mjs). */
 const REPEATS = ["unit", "browser"];
 
+/** The job that makes the Mac build on an Intel Mac when `mac` gets no runner. */
+const INTEL = "mac-intel";
+
 /** Why `job` was not simply left without a runner, or null when it was. */
 function ranOrStopped(job, annotations) {
+  const name = job.name;
   if (job.status !== "completed" || job.conclusion !== "cancelled")
-    return `the mac job is ${job.status}, ${job.conclusion}, not cancelled for want of a runner`;
+    return `the ${name} job is ${job.status}, ${job.conclusion}, not cancelled for want of a runner`;
   if (!Array.isArray(job.steps) || job.steps.length > 0 || job.runner_id || job.runner_name)
-    return "the mac job got a runner";
+    return `the ${name} job got a runner`;
   // One failure and no other: a person's cancel, a newer run's and a time-out
   // each write their own.
   const failures = annotations.filter((one) => one.annotation_level === "failure");
   if (failures.length !== 1 || failures[0].message.trim() !== NO_RUNNER)
-    return `the mac job does not say it never got a runner, but ${JSON.stringify(failures.map((one) => one.message))}`;
+    return `the ${name} job does not say it never got a runner, but ${JSON.stringify(failures.map((one) => one.message))}`;
   return null;
+}
+
+/** Why the one job called `name` in `jobs` was not left without a runner, or null when it was. */
+function lackedRunner(name, jobs, annotations) {
+  const found = jobs.filter((job) => job.name === name);
+  if (found.length !== 1) return `this attempt lists ${found.length} ${name} jobs`;
+  return ranOrStopped(found[0], annotations);
 }
 
 /**
@@ -56,9 +68,18 @@ function ranOrStopped(job, annotations) {
  * @param needs the workflow's `needs` context: each job's result and outputs
  * @param jobs this attempt's jobs, as the REST API lists them
  * @param annotations the mac job's annotations
+ * @param intelAnnotations the mac-intel job's annotations
  * @param tagged the version tags already on this commit
  */
-export function macGate({ needs, event, ref, jobs = [], annotations = [], tagged = [] }) {
+export function macGate({
+  needs,
+  event,
+  ref,
+  jobs = [],
+  annotations = [],
+  intelAnnotations = [],
+  tagged = [],
+}) {
   // A tag and a run by hand run every test, whatever plan says.
   const main = event === "push" && ref === "refs/heads/main";
   const tested =
@@ -66,23 +87,28 @@ export function macGate({ needs, event, ref, jobs = [], annotations = [], tagged
     needs.plan?.result === "success" &&
     needs.plan.outputs?.tests === "skip";
   for (const [name, { result }] of Object.entries(needs)) {
-    if (name === "mac" || result === "success") continue;
+    if (name === "mac" || name === INTEL || result === "success") continue;
     if (tested && result === "skipped" && REPEATS.includes(name)) continue;
     return { refused: `${name} ended as ${result}` };
   }
   const result = needs.mac?.result;
   if (result === "success") return { mac: "built" };
   if (!MAY_LACK_RUNNER.includes(result)) return { refused: `the mac job ended as ${result}` };
+  // mac-intel runs only after a mac job without a runner, and its build
+  // counts only then, told from the mac job itself.
+  const why = lackedRunner("mac", jobs, annotations);
+  if (why) return { refused: why };
+  const intel = needs[INTEL]?.result;
+  if (intel === "success") return { mac: "built" };
+  if (!MAY_LACK_RUNNER.includes(intel)) return { refused: `the ${INTEL} job ended as ${intel}` };
   // A pull request publishes nothing; it only proves this path.
   if (event !== "pull_request" && !main)
     return { refused: "only a release from main may go out without its Mac build" };
   // A rerun is there to bring the Mac build, not a second release without it.
   if (tagged.length > 0)
     return { refused: `${tagged.join(", ")} was already released from this commit` };
-  const macs = jobs.filter((job) => job.name === "mac");
-  if (macs.length !== 1) return { refused: `this attempt lists ${macs.length} mac jobs` };
-  const why = ranOrStopped(macs[0], annotations);
-  return why ? { refused: why } : { mac: "missing" };
+  const whyIntel = lackedRunner(INTEL, jobs, intelAnnotations);
+  return whyIntel ? { refused: whyIntel } : { mac: "missing" };
 }
 
 /** Attempts a run may have before the follower stops: about 30 hours of them. */
@@ -145,9 +171,16 @@ async function gate(env) {
     const { jobs } = api(
       `${repo}/actions/runs/${env.GITHUB_RUN_ID}/attempts/${env.GITHUB_RUN_ATTEMPT}/jobs?per_page=100`,
     );
-    const mac = jobs.find((job) => job.name === "mac");
-    const annotations = mac ? api(`${repo}/check-runs/${mac.id}/annotations?per_page=100`) : [];
-    answer = macGate({ ...facts, jobs, annotations });
+    const notes = (name) => {
+      const job = jobs.find((one) => one.name === name);
+      return job ? api(`${repo}/check-runs/${job.id}/annotations?per_page=100`) : [];
+    };
+    answer = macGate({
+      ...facts,
+      jobs,
+      annotations: notes("mac"),
+      intelAnnotations: notes(INTEL),
+    });
     if (!answer.refused) break;
   }
   return answer;

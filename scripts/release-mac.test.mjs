@@ -24,19 +24,32 @@ const noRunner = says(
   "The job was not acquired by Runner of type hosted even after multiple attempts",
 );
 
+// mac-intel runs only after a mac job without a runner, and then found none
+// either unless a test says otherwise.
 const results = (mac, over = {}) =>
   Object.fromEntries(
-    Object.entries({ plan: "success", windows: "success", unit: "success", mac, ...over }).map(
-      ([name, result]) => [name, { result }],
-    ),
+    Object.entries({
+      plan: "success",
+      windows: "success",
+      unit: "success",
+      mac,
+      "mac-intel": mac === "abandoned" || mac === "cancelled" ? mac : "skipped",
+      ...over,
+    }).map(([name, result]) => [name, { result }]),
   );
+const intelNeverStarted = { ...neverStarted, name: "mac-intel" };
 const facts = (over = {}) => ({
   // What the workflow is given for it, where the API says "cancelled".
   needs: results("abandoned"),
   event: "push",
   ref: "refs/heads/main",
-  jobs: [neverStarted, { name: "windows", status: "completed", conclusion: "success" }],
+  jobs: [
+    neverStarted,
+    intelNeverStarted,
+    { name: "windows", status: "completed", conclusion: "success" },
+  ],
   annotations: noRunner,
+  intelAnnotations: noRunner,
   tagged: [],
   ...over,
 });
@@ -85,6 +98,46 @@ test("any other end of the Mac job, or doubt about it, stops the release", () =>
   refused({ jobs: [] }, /lists 0 mac jobs/);
 });
 
+test("an Intel Mac's build counts once the mac job never got a runner", () => {
+  const intel = (result, over = {}) =>
+    macGate(facts({ needs: results("abandoned", { "mac-intel": result }), ...over }));
+  assert.deepEqual(intel("success"), { mac: "built" });
+  // A tag or a run by hand needs a Mac build, and an Intel one is one.
+  assert.deepEqual(intel("success", { ref: "refs/tags/v1.0.0" }), { mac: "built" });
+  assert.deepEqual(intel("success", { tagged: ["v0.2.0-alpha.136"] }), { mac: "built" });
+  // Run 51567933965: the rerun for alpha.136's Mac build, before mac-intel.
+  assert.match(
+    intel("abandoned", { tagged: ["v0.2.0-alpha.136"] }).refused,
+    /alpha\.136 was already released/,
+  );
+  // Only after a mac job the API shows without a runner.
+  assert.match(
+    intel("success", {
+      jobs: [{ ...neverStarted, steps: [{ name: "Set up job" }], runner_id: 1000014792 }],
+    }).refused,
+    /mac job got a runner/,
+  );
+  assert.match(
+    intel("success", { annotations: says("The run was canceled by @Blazeiscoding.") }).refused,
+    /canceled by @/,
+  );
+  // A failed, skipped or timed-out Intel build stops the release.
+  for (const result of ["failure", "skipped"])
+    assert.match(intel(result).refused, new RegExp(`mac-intel job ended as ${result}`));
+  assert.match(
+    intel("cancelled", {
+      jobs: [neverStarted, { ...intelNeverStarted, steps: [{ name: "Set up job" }], runner_id: 7 }],
+    }).refused,
+    /mac-intel job got a runner/,
+  );
+  assert.match(
+    intel("abandoned", { intelAnnotations: says("The run was canceled by @Blazeiscoding.") })
+      .refused,
+    /mac-intel job does not say/,
+  );
+  assert.match(intel("abandoned", { jobs: [neverStarted] }).refused, /lists 0 mac-intel jobs/);
+});
+
 test("a tag, a run by hand, a second try at a commit or another job's end needs everything", () => {
   const refused = (over, why) => assert.match(macGate(facts(over)).refused ?? "went on", why);
   refused({ ref: "refs/tags/v1.0.0" }, /only a release from main/);
@@ -105,7 +158,14 @@ test("the repeated tests may be skipped only when plan said so", () => {
     mac: "built",
   });
   // Together with a Mac job that never got a runner.
-  assert.deepEqual(answer({ ...needs("skip"), mac: { result: "abandoned" } }), { mac: "missing" });
+  assert.deepEqual(
+    answer({
+      ...needs("skip"),
+      mac: { result: "abandoned" },
+      "mac-intel": { result: "abandoned" },
+    }),
+    { mac: "missing" },
+  );
   for (const tests of ["repeat", "", undefined])
     assert.match(answer(needs(tests)).refused, /unit ended as skipped/);
   // A cancelled or failed one stops it all the same, and so does another job's skip.
