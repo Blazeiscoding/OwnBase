@@ -6,6 +6,8 @@ import {
   type ID,
 } from "@ownbase/protocol";
 import { randomUUID } from "node:crypto";
+import { join, resolve } from "node:path";
+import type { FastifyBaseLogger } from "fastify";
 import { registerAccounts } from "./accounts/feature.js";
 import { registerApps } from "./apps/feature.js";
 import { registerAdmin } from "./admin/feature.js";
@@ -39,7 +41,12 @@ import { DEFAULT_LIMITS, RateLimiter } from "./limits.js";
 import { advertise, type MdnsHandle } from "./mdns.js";
 import { createMetrics } from "./metrics.js";
 import { registerMessages } from "./messages/feature.js";
-import { holdWorkspace, type WorkspaceHold } from "./core/ownership.js";
+import {
+  holdWorkspace,
+  tightenPrivate,
+  type Tightened,
+  type WorkspaceHold,
+} from "./core/ownership.js";
 import { eventLogId, workspaceDatabase } from "./core/workspaceFile.js";
 import { registerPeople } from "./people/feature.js";
 import { registerPolls } from "./polls/feature.js";
@@ -181,6 +188,37 @@ export interface WorkspaceServer {
 
 export type { WorkspaceChange } from "./admin/workspace.js";
 
+/**
+ * Takes others' permissions off a workspace that a server from before made
+ * readable by every account on the machine: its folder, database, attachments
+ * and scheduled backups. New ones are made private; this is for the old.
+ */
+function tightenWorkspace(dataDir: string, backupsDir: string | undefined): Tightened {
+  const db = workspaceDatabase(dataDir);
+  return tightenPrivate([
+    resolve(dataDir),
+    db,
+    `${db}-wal`,
+    `${db}-shm`,
+    join(dataDir, "files"),
+    ...(backupsDir ? [resolve(backupsDir)] : []),
+  ]);
+}
+
+/** Says once what tightenWorkspace changed, and what other accounts may still read. */
+function logTightened(log: FastifyBaseLogger, { tightened, left }: Tightened): void {
+  if (tightened.length > 0)
+    log.warn(
+      { paths: tightened },
+      "other accounts on this machine could read the workspace, so it is now this account's alone",
+    );
+  for (const { path, reason } of left)
+    log.warn(
+      { path, reason },
+      "other accounts on this machine may read this part of the workspace, and it could not be made private",
+    );
+}
+
 export async function createWorkspaceServer(opts: ServerOptions): Promise<WorkspaceServer> {
   // Whatever stops the start after the workspace is taken gives it back, so a
   // failed start, such as a port in use, does not keep it from the next one.
@@ -262,6 +300,8 @@ async function startWorkspaceServer(
     onUpgradeBackup: (file) => (upgradeBackup = file),
     onUpgradeBackupPruneFailure: (file, error) => unprunedCopies.push({ file, error }),
   });
+  const tightened =
+    opts.dataDir === ":memory:" ? null : tightenWorkspace(opts.dataDir, scheduled?.dir);
   const store = new Store(db);
   const { settings } = store;
   const logId = eventLogId(opts.dataDir, settings.get("experimental").fasterWrites);
@@ -280,6 +320,7 @@ async function startWorkspaceServer(
       "a restore here was cut off before it finished, so the workspace from before it was put back",
     );
   }
+  if (tightened) logTightened(app.log, tightened);
   if (upgradeBackup) {
     app.log.info({ file: upgradeBackup }, "backed up the workspace before upgrading it");
   }

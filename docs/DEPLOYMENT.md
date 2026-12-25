@@ -553,6 +553,16 @@ a storage limit.
 To build from source, run `docker compose -f docker/docker-compose.yml up -d --build`
 from a clone.
 Data lives in a named volume at `/data`; the server runs as a non-root user.
+
+The workspace's folder holds every message and secret, so only the account the
+server runs as may open it. The server makes the folder, its `files` folder and
+backup folders `0700` and the database `0600`, and `ownbase-server` runs with
+umask `0077`, so all it writes is private too. When it starts on a folder an
+older version left readable, it makes it private and says so once in its log.
+A folder another account owns, such as a bind mount owned by your own user and
+not the container's, is left as it is, with a warning. To read the files from
+the host, use the server's account or root. On Windows the folder keeps the
+permissions Windows gives it.
 The compose file's `--name` and `--invite-only` set up a new workspace; once it
 has an owner, its name and who may join are changed in **Workspace settings**,
 and a restart keeps them (see [Who may join](#who-may-join)).
