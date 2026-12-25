@@ -363,7 +363,7 @@ While it lasts, the person:
   message;
 - can still write in a direct message whose other people are all owners or
   admins, so they can ask about it;
-- cannot add reactions;
+- cannot add reactions, or pin and unpin messages;
 - cannot start or join a call.
 
 They see when the time out ends, and your reason if you gave one.
@@ -390,6 +390,7 @@ makes it an announcement channel:
 - Everyone else can still react and reply in threads. A reply also sent to
   the channel counts as posting there, and the server refuses it. So does
   editing a message they posted in the timeline before.
+- Only the people who post in its timeline pin and unpin its messages.
 - Apps that were added to the channel can post.
 
 Members see the rule on the channel's **About** tab: "Channel managers and

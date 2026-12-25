@@ -197,7 +197,8 @@ own messages, **Edit message**. Its last button, **More**, has the rest:
 - **Mark unread from this message**
 - **Mute thread**, on a message with replies
 - **Pin to channel**. The pins show in a line under the conversation's header
-  and under **Pinned messages** in its **More** menu
+  and under **Pinned messages** in its **More** menu. Where only managers
+  post, only they change pins
 - **Report message…**, on someone else's message, which goes to the
   workspace's admins with a reason you choose
 - **Delete message**
@@ -482,7 +483,7 @@ has a button to remove it.
 **Browse channels**, beside **Channels** in the sidebar, opens **All
 channels**. Filter by name or description, then press **Join**, or **Open** for
 one you are already in. The **Archived** tab lists channels that were closed;
-you can read them but not post.
+you can read them but not post, react, vote or change pins.
 
 ### Making a channel
 
@@ -559,8 +560,8 @@ admins post. Instead of the message box, everyone else sees:
 
 > Only channel managers and admins post here. You can reply in threads.
 
-You can still react and reply in threads. **Also send to channel** is not
-offered there. The channel's **About** tab names who can post.
+You can still react and reply in threads, but not change its pins. **Also
+send to channel** is not offered there. The channel's **About** tab names who can post.
 
 ### Slowmode
 
@@ -586,7 +587,7 @@ out until 3:00 PM. You can still read.", and the admin's reason if they gave
 one. You can still read everything, but you cannot:
 
 - post in channels or threads, edit your messages, or schedule a message
-- add reactions
+- add reactions, or pin and unpin messages
 - start or join a huddle
 
 You can still write in a direct message with owners and admins, to ask about

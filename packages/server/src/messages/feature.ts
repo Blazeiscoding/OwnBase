@@ -17,6 +17,7 @@ import { fetchLinkPreview, previewLinks, type FetchedPreview } from "../linkPrev
 import { createPosting } from "../messages/posting.js";
 import { checkEditRules } from "./postingRules.js";
 import { auditingRuleRefusals, checkMessageContent } from "./contentRules.js";
+import type { Store } from "../store.js";
 import type { Keep } from "./store.js";
 import type { Gifs } from "../gifs/feature.js";
 
@@ -40,6 +41,11 @@ interface RetentionStatus {
  * whole retry window, and a week more for a clock that disagrees with this one.
  */
 const PURGED_SEND_KEYS_MS = SEND_RETRY_WINDOW_MS + 7 * 24 * 3600_000;
+
+/** An archived conversation is kept as it was: its reactions too, as with its polls. */
+function requireOpenChannel(store: Store, channelId: ID): void {
+  if (store.channels.get(channelId)?.archived) throw new HttpError(400, "channel_archived");
+}
 
 /** Messages: reading, sending, editing, removing and reacting; link previews; and retention. */
 export function registerMessages(ctx: ServerContext, deps: { gifs: Pick<Gifs, "checkSent"> }) {
@@ -499,6 +505,7 @@ export function registerMessages(ctx: ServerContext, deps: { gifs: Pick<Gifs, "c
   route(endpoints.addReaction, async ({ user: me, params }) => {
     const msg = requireVisibleMessage(store, params.id, me);
     const emoji = decodeURIComponent(params.emoji).slice(0, 64);
+    requireOpenChannel(store, msg.channelId);
     // Taking one back is not reacting, so only adding is refused (K24).
     if (store.people.timeout(me.id))
       throw new HttpError(
@@ -528,6 +535,7 @@ export function registerMessages(ctx: ServerContext, deps: { gifs: Pick<Gifs, "c
   route(endpoints.removeReaction, async ({ user: me, params }) => {
     const msg = requireVisibleMessage(store, params.id, me);
     const emoji = decodeURIComponent(params.emoji).slice(0, 64);
+    requireOpenChannel(store, msg.channelId);
     mutate((emit) => {
       if (store.messages.removeReaction(msg.id, me.id, emoji)) {
         emit({
