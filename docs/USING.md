@@ -133,6 +133,9 @@ unread from this message** in its menu.
 The sidebar becomes a drawer, and four tabs sit at the bottom: **Home**,
 **DMs**, **Activity** and **You**. Hold a message to open its menu.
 
+Opened from an iPhone or iPad home screen, the White theme keeps a dark strip
+behind the clock and battery at the top, so they stay readable.
+
 ## Writing messages
 
 Type in the box at the bottom of a conversation. By default `Enter` sends and
