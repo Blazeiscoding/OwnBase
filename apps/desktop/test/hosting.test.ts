@@ -2640,6 +2640,20 @@ describe("scheduled backups", () => {
     expect(h.backups).toHaveLength(0);
   });
 
+  it("says in the status whether the running workspace backs itself up", async () => {
+    const h = harness();
+    await h.controller.start({ workspaceName: "Rocket Team" });
+    const { folder } = h.controller.status();
+    expect(h.controller.status().backsUp).toBeUndefined();
+    await h.controller.setAutoBackup({
+      folder,
+      schedule: { destination: profile(), everyDays: 7, keep: 3 },
+    });
+    expect(h.controller.status().backsUp).toBe(true);
+    await h.controller.setAutoBackup({ folder, schedule: null });
+    expect(h.controller.status().backsUp).toBeUndefined();
+  });
+
   it("refuses a schedule it could not follow", async () => {
     const h = harness();
     await h.controller.start({ workspaceName: "Rocket Team" });

@@ -20,7 +20,9 @@ export interface HostingLine {
 export interface HostingEntry {
   /** A workspace is hosted here now, so the entry manages it rather than starting one. */
   running: boolean;
-  open: (section?: "internet") => void;
+  open: (section?: "internet" | "backups") => void;
+  /** The running workspace backs itself up (Automatic backups). */
+  backsUp?: boolean;
 }
 
 /**

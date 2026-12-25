@@ -138,6 +138,11 @@ export interface ServerOptions {
    */
   scheduledBackups?: ScheduledBackups;
   /**
+   * The desktop app hosting this server backs it up on its own schedule,
+   * which the server cannot see, so its status says to ask the app.
+   */
+  desktopBackups?: boolean;
+  /**
    * Takes one backup into `out`, for scheduled backups and the owner's copies.
    * In this process when omitted; the command line passes one that uses a
    * child process, so the copy never holds up chat. With `encryption`, `out`

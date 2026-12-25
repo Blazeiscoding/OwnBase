@@ -149,6 +149,8 @@ export interface HostingStatus {
   reopensPublicOnLaunch?: boolean;
   /** The running workspace's icon version, or null when it has none. */
   iconVersion?: string | null;
+  /** The running workspace backs itself up every day or week (Automatic backups). */
+  backsUp?: boolean;
 }
 
 /**

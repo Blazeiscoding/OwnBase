@@ -162,7 +162,7 @@ export function App({ platform }: { platform: Platform }) {
   }, []);
   const [hostDialogOpen, setHostDialogOpen] = useState(false);
   /** The tab Manage hosting opens on, when something asked for one. */
-  const [hostSection, setHostSection] = useState<"internet" | undefined>(undefined);
+  const [hostSection, setHostSection] = useState<"internet" | "backups" | undefined>(undefined);
   const hosting = useHostingStatus(platform.hosting);
   const savedIcons = useCachedWorkspaceIcons(
     platform,
@@ -527,12 +527,12 @@ export function App({ platform }: { platform: Platform }) {
         ];
   const viewingHosted =
     viewedUrl !== null && hostedUrls.some((url) => normalizeServerUrlSafe(url) === viewedUrl);
-  const openHosting = (section?: "internet") => {
+  const openHosting = (section?: "internet" | "backups") => {
     setHostSection(section);
     setHostDialogOpen(true);
   };
   const hostingEntry: HostingEntry | undefined = platform.hosting
-    ? { running: !!hostingStatus?.running, open: openHosting }
+    ? { running: !!hostingStatus?.running, open: openHosting, backsUp: !!hostingStatus?.backsUp }
     : undefined;
   const hostingLine: HostingLine | undefined =
     platform.hosting &&
