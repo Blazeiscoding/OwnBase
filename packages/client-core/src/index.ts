@@ -110,6 +110,7 @@ export {
   selfIsAdministrator,
   selfMay,
   selfGroupIds,
+  selfMayChangePins,
   selfMayCreateChannel,
   selfMayInvite,
   selfMayNotifyChannel,
