@@ -1948,7 +1948,7 @@
       "plain": "One alarm clock for many things due at different times.",
       "summary": "SoonestTimer: a single timeout armed for the soonest due row, re-armed after each round.",
       "details": [
-        "Used by reminders and status expiry; a time beyond setTimeout's range wakes the timer to wait again.",
+        "Used by reminders and status expiry; one wait lasts a minute at most before the wall clock is read again, so a computer that slept is not late by the time it slept.",
         "Cleared when the server starts stopping; never armed when off, as in an isolated copy."
       ],
       "concepts": ["timers", "scheduling"]
