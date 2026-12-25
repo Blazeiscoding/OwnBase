@@ -1317,6 +1317,10 @@ export function openDb(
   }
   const db = cachePreparedStatements(addSqlFunctions(new DatabaseSync(path)));
   db.exec("PRAGMA journal_mode = WAL");
+  // After one large transaction, an upgrade or an import, the write-ahead log
+  // stayed that size until the server stopped; past 64 MiB it is cut back
+  // once its pages are copied into the database.
+  db.exec("PRAGMA journal_size_limit = 67108864");
   db.exec("PRAGMA foreign_keys = ON");
   db.exec("PRAGMA busy_timeout = 5000");
   // Up to 16 MB of the file kept in memory, where SQLite keeps 2 MB: searches and
