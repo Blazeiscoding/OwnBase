@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import type * as fsPromises from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -129,6 +138,40 @@ describe("backups beside earlier ones", () => {
     await expect(verifyBackup(second)).resolves.toBeDefined();
   });
 
+  it("stops trying links after the first failure, whatever the error says", async () => {
+    // FAT on Windows refuses a link with EISDIR, which names no missing link support.
+    await upload("one.bin", Buffer.alloc(100, 1));
+    await upload("two.bin", Buffer.alloc(100, 2));
+    await upload("three.bin", Buffer.alloc(100, 3));
+    await backUp(0);
+    let tries = 0;
+    hooks.link = () => {
+      tries++;
+      throw Object.assign(new Error("illegal operation on a directory"), { code: "EISDIR" });
+    };
+    const second = await backUp(1);
+    expect(tries).toBe(1);
+    await expect(verifyBackup(second)).resolves.toBeDefined();
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "copies, never links, when an earlier backup's files folder leads to the workspace's",
+    async () => {
+      const id = await upload("kept.bin", Buffer.alloc(4096, 1));
+      const first = await backUp(0);
+      // Its files folder swapped for a link to the live one, which holds the same files.
+      renameSync(join(first, "files"), join(root, "moved-files"));
+      symlinkSync(join(dataDir, "files"), join(first, "files"), "dir");
+      let tries = 0;
+      hooks.link = () => void tries++;
+      const second = await backUp(1);
+      expect(tries).toBe(0);
+      expect(inode(second, id)).not.toBe(statSync(join(dataDir, "files", id)).ino);
+      expect(statSync(join(dataDir, "files", id)).nlink).toBe(1);
+      await expect(verifyBackup(second)).resolves.toBeDefined();
+    },
+  );
+
   it("links only from the newest earlier backup of the same name, never a hand-named one", async () => {
     await upload("kept.bin", Buffer.alloc(10, 1));
     const first = await backUp(0);
@@ -181,6 +224,17 @@ describe("backups beside earlier ones", () => {
     expect(await bytesToCopy(sizes, first)).toBe(500);
     expect(await bytesToCopy(sizes, undefined)).toBe(4596);
     expect(await bytesToCopy(new Map([[kept, 4097]]), first)).toBe(4097);
+  });
+
+  it("counts everything when the backup folder makes no links", async () => {
+    const kept = await upload("kept.bin", Buffer.alloc(4096, 1));
+    const first = await backUp(0);
+    hooks.link = () => {
+      throw Object.assign(new Error("operation not permitted"), { code: "EPERM" });
+    };
+    expect(await bytesToCopy(new Map([[kept, 4096]]), first)).toBe(4096);
+    // The probe leaves nothing behind.
+    expect(readdirSync(backups).filter((name) => name.includes("probe"))).toEqual([]);
   });
 });
 

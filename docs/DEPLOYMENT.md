@@ -1795,12 +1795,15 @@ linked file stays until its last name goes. Linked copies are one file on the
 disk, so a fault in that disk reaches every backup that shares it: keep a copy
 somewhere else too ([Backups somewhere else](#backups-somewhere-else)). Where
 the backup folder cannot hold hard links, such as a FAT drive or some network
-shares, every file is copied as before. Encrypted backups are each one sealed
-file, so they copy everything. `backup --out` links too when its folder is named
+shares, every file is copied as before. A file in an earlier backup is linked
+only if it really is inside that backup's folder, never through a symlink or
+junction that leads elsewhere, such as into the workspace. Encrypted backups are
+each one sealed file, so they copy everything. `backup --out` links too when its folder is named
 as the schedule names them, beside earlier ones.
 
 Before each scheduled backup the server checks the free space where backups go:
-the database, the attachments it will copy rather than link, and 64 MB to spare,
+the database, the attachments it will copy rather than link (all of them where
+the folder cannot hold hard links, which it tries first), and 64 MB to spare,
 twice that for an encrypted backup, which is captured plain beside its sealed
 file. If there is not that much, the backup is skipped and logged as "scheduled
 backup skipped: not enough free space", and tried again as a failed one is, an

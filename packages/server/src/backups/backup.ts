@@ -24,6 +24,7 @@ import {
   holdFolder,
   holdWorkspacePath,
   PRIVATE_DIR_MODE,
+  PRIVATE_FILE_MODE,
   WorkspaceInUseError,
   type WorkspaceHold,
 } from "../core/ownership.js";
@@ -340,22 +341,47 @@ async function earlierFiles(backup: string | undefined): Promise<Map<string, Bac
   }
 }
 
-/** Errors that say this disk or share makes no hard links at all, so trying again per file is pointless. */
-const NO_LINKS = new Set(["EXDEV", "EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EACCES"]);
+/**
+ * Link errors about one file only. Any other, whatever its code (FAT on
+ * Windows says EISDIR, a share may say EIO), means this disk or share makes
+ * no links, so the rest of the backup copies without trying each file.
+ */
+const ONE_FILE_LINK_ERRORS = new Set(["ENOENT", "EMLINK"]);
+
+/** Whether `dir` takes hard links: a file is made there, linked and removed. */
+async function linksWork(dir: string): Promise<boolean> {
+  const probe = join(dir, `.ownbase-link-probe-${randomUUID()}`);
+  try {
+    await writeFile(probe, "", { flag: "wx", mode: PRIVATE_FILE_MODE });
+    await link(probe, `${probe}-linked`);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    await rm(probe, { force: true }).catch(() => {});
+    await rm(`${probe}-linked`, { force: true }).catch(() => {});
+  }
+}
 
 /**
  * Bytes a backup would copy: the attachments in `files` (id to size) that
- * `linkFrom` does not already hold at that size. The database comes on top.
+ * `linkFrom` does not already hold at that size, or all of them when the
+ * folder it is in makes no links (FAT, exFAT, many shares), where every
+ * file is copied. The database comes on top.
  */
 export async function bytesToCopy(
   files: ReadonlyMap<string, number>,
   linkFrom: string | undefined,
 ): Promise<number> {
-  const earlier = await earlierFiles(linkFrom);
+  const earlier =
+    linkFrom && (await linksWork(dirname(linkFrom))) ? await earlierFiles(linkFrom) : new Map();
   let bytes = 0;
   for (const [id, size] of files) if (earlier.get(id)?.bytes !== size) bytes += size;
   return bytes;
 }
+
+/** An earlier backup's file that resolves outside it, or into the workspace. */
+class OutsideBackup extends Error {}
 
 async function captureWorkspace(
   dataDir: string,
@@ -383,6 +409,14 @@ async function captureWorkspace(
   const blobDir = join(dataDir, FILES);
   const earlier = await earlierFiles(linkFrom);
   let linking = earlier.size > 0;
+  // Linked only from inside that earlier backup, never the live folder: a
+  // `files` folder there that is a symlink or junction to the workspace's
+  // would make this backup's copy the live attachment itself.
+  const roots = linking
+    ? await Promise.all([realpath(linkFrom!), canonical(dataDir)]).catch(() => null)
+    : null;
+  if (!roots) linking = false;
+  const [linkRoot, live] = roots ?? ["", ""];
   for (const file of details.files) {
     const name = entrySchema.shape.name.parse(file.id);
     const from = join(blobDir, name);
@@ -391,10 +425,18 @@ async function captureWorkspace(
     const before = linking ? earlier.get(name) : undefined;
     let entry: BackupEntry | null = null;
     if (before?.bytes === file.size) {
+      const source = join(linkFrom!, FILES, name);
       try {
-        const source = join(linkFrom!, FILES, name);
         await regularFile(source);
-        await link(source, to);
+        const real = await realpath(source);
+        if (!contains(linkRoot, real) || contains(live, real)) throw new OutsideBackup();
+        try {
+          await link(source, to);
+        } catch (error) {
+          if (!ONE_FILE_LINK_ERRORS.has((error as NodeJS.ErrnoException).code ?? ""))
+            linking = false;
+          throw error;
+        }
         entry = { ...(await checksum(to)), name };
         // Changed since that backup checked it: not carried on.
         if (entry.sha256 !== before.sha256 || entry.bytes !== before.bytes) {
@@ -402,7 +444,8 @@ async function captureWorkspace(
           entry = null;
         }
       } catch (error) {
-        if (NO_LINKS.has((error as NodeJS.ErrnoException).code ?? "")) linking = false;
+        // An earlier backup reaching outside itself is not linked from again.
+        if (error instanceof OutsideBackup) linking = false;
         await rm(to, { force: true });
         entry = null;
       }
