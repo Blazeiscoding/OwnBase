@@ -226,6 +226,28 @@ describe("backups beside earlier ones", () => {
     expect(await bytesToCopy(new Map([[kept, 4097]]), first)).toBe(4097);
   });
 
+  it("lists a file gone from the workspace as lost, never linking the earlier copy", async () => {
+    const kept = await upload("kept.bin", Buffer.alloc(4096, 1));
+    const gone = await upload("gone.bin", Buffer.alloc(2048, 2));
+    const first = await backUp(0);
+    await server!.stop();
+    server = undefined;
+    rmSync(join(dataDir, "files", gone));
+    const second = await backUp(1);
+    const manifest = await verifyBackup(second);
+    expect(manifest.lost).toEqual([expect.objectContaining({ name: gone, foundBytes: null })]);
+    expect(readdirSync(join(second, "files"))).toEqual([kept]);
+    expect(inode(second, kept)).toBe(inode(first, kept));
+    // Nor counted as copied: it will not be.
+    const sizes = new Map([
+      [kept, 4096],
+      [gone, 2048],
+      ["NEWFILE", 500],
+    ]);
+    writeFileSync(join(dataDir, "files", "NEWFILE"), Buffer.alloc(500));
+    expect(await bytesToCopy(sizes, second, join(dataDir, "files"))).toBe(500);
+  });
+
   it("counts everything when the backup folder makes no links", async () => {
     const kept = await upload("kept.bin", Buffer.alloc(4096, 1));
     const first = await backUp(0);

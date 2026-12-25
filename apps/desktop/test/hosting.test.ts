@@ -198,6 +198,8 @@ function harness(
     /** While set, the stand-in backup waits for it, holding its turn. */
     backupGate: null as Promise<void> | null,
     free: Number.MAX_SAFE_INTEGER,
+    /** Attachments the stand-in backup says it left out, missing from the workspace folder. */
+    lostFiles: 0,
     changes: [] as HostingSnapshot[],
     /** Runs as each server binds; throw to fail that attempt, or return a promise to hold it. */
     beforeBind: (_port: number): Promise<void> | void => {},
@@ -255,7 +257,10 @@ function harness(
         );
         writeFileSync(join(request.out, "manifest.json"), FAKE_MANIFEST);
       }
-      return { files: [] };
+      return {
+        files: [],
+        lost: Array.from({ length: h.lostFiles }, (_, i) => ({ name: `f${i}` })),
+      };
     },
     freeBytes: async () => h.free,
     // The fake backups above pass as the server's own would; everything else
@@ -2368,7 +2373,7 @@ describe("protecting recovery copies", () => {
     await expect(verifyBackup(h.backups[1]!.out)).resolves.toBeDefined();
   });
 
-  it("leaves one good copy intact through failed attachment retries and replaces it after repair", async () => {
+  it("keeps the last copy holding a lost attachment beside newer ones until the file is back", async () => {
     const { h, destination, dataDir } = await realScheduled(1);
     const server = await createWorkspaceServer({
       dataDir,
@@ -2399,19 +2404,27 @@ describe("protecting recovery copies", () => {
     }
     const good = await archive(dataDir, destination, "2026-01-01T00-00-00");
     rmSync(join(dataDir, "files", fileId));
-    for (let attempt = 0; attempt < 3; attempt++) {
+    // Each backup goes on without the file, and keep 1 still keeps the copy that has it.
+    for (let day = 0; day < 3; day++) {
+      h.clock += 24 * 3600_000;
       await h.controller.runDueBackups();
-      expect(readdirSync(destination)).toEqual([good.slice(destination.length + 1)]);
-      expect(registryOf(h)[0]!.autoBackup!.lastAt).toBeUndefined();
+      const fresh = h.backups.at(-1)!.out;
+      expect(readdirSync(destination).sort()).toEqual(
+        [good, fresh].map((dir) => dir.slice(destination.length + 1)).sort(),
+      );
+      await expect(verifyBackup(fresh)).resolves.toMatchObject({
+        lost: [expect.objectContaining({ name: fileId })],
+      });
       await expect(verifyBackup(good)).resolves.toBeDefined();
-      h.clock = registryOf(h)[0]!.autoBackup!.retry!.nextAt;
+      expect(registryOf(h)[0]!.autoBackup!.retry).toBeUndefined();
     }
     writeFileSync(join(dataDir, "files", fileId), "kept");
+    h.clock += 24 * 3600_000;
     await h.controller.runDueBackups();
     expect(readdirSync(destination)).toHaveLength(1);
     expect(existsSync(good)).toBe(false);
-    await expect(verifyBackup(h.backups.at(-1)!.out)).resolves.toBeDefined();
-    expect(registryOf(h)[0]!.autoBackup!.retry).toBeUndefined();
+    await expect(verifyBackup(h.backups.at(-1)!.out)).resolves.not.toHaveProperty("lost");
+    expect(registryOf(h)[0]!.autoBackup!.warning).toBeUndefined();
   });
 
   it("refuses to back up a listed workspace whose folder now holds another", async () => {
@@ -2615,6 +2628,36 @@ describe("scheduled backups", () => {
     expect((await h.controller.list()).workspaces[0]!.autoBackupError).toBeNull();
   });
 
+  it("keeps a backup made without attachments missing from the folder, and says so", async () => {
+    const { h } = await scheduled();
+    h.lostFiles = 2;
+    await h.controller.runDueBackups();
+    const saved = registryOf(h)[0]!.autoBackup!;
+    expect(saved.lastAt).toBeDefined();
+    expect(saved.failure).toBeUndefined();
+    expect((await h.controller.list()).workspaces[0]!.autoBackupError).toBe(
+      "Rocket Team was backed up without 2 attachments missing from its folder.",
+    );
+    h.lostFiles = 0;
+    h.clock += DAY;
+    await h.controller.runDueBackups();
+    expect((await h.controller.list()).workspaces[0]!.autoBackupError).toBeNull();
+  });
+
+  it("says both when a backup missing attachments also cannot remove an older one", async () => {
+    const { h } = await scheduled(1);
+    await h.controller.runDueBackups();
+    cleanupFault.path = h.backups[0]!.out;
+    h.lostFiles = 2;
+    h.clock += DAY;
+    await h.controller.runDueBackups();
+    const error = (await h.controller.list()).workspaces[0]!.autoBackupError!;
+    expect(error).toContain(
+      "Rocket Team was backed up without 2 attachments missing from its folder.",
+    );
+    expect(error).toContain("older backup cleanup did not finish");
+  });
+
   it("still says a scheduled backup did not finish after a restart, until one does (OPS-02)", async () => {
     const { h, destination } = await scheduled();
     h.free = 0;
@@ -2676,6 +2719,20 @@ describe("scheduled backups", () => {
     expect(registryOf(h)[0]!.autoBackup).toBeUndefined();
     await h.controller.runDueBackups();
     expect(h.backups).toHaveLength(0);
+  });
+
+  it("says in the status whether the running workspace backs itself up", async () => {
+    const h = harness();
+    await h.controller.start({ workspaceName: "Rocket Team" });
+    const { folder } = h.controller.status();
+    expect(h.controller.status().backsUp).toBeUndefined();
+    await h.controller.setAutoBackup({
+      folder,
+      schedule: { destination: profile(), everyDays: 7, keep: 3 },
+    });
+    expect(h.controller.status().backsUp).toBe(true);
+    await h.controller.setAutoBackup({ folder, schedule: null });
+    expect(h.controller.status().backsUp).toBeUndefined();
   });
 
   it("refuses a schedule it could not follow", async () => {

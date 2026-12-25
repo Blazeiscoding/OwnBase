@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { readdir, rm, stat } from "node:fs/promises";
+import { readdir, readFile, rm, stat } from "node:fs/promises";
 import { basename, isAbsolute, join } from "node:path";
 import type { HostedBackup } from "@ownbase/protocol/desktop";
 import {
@@ -80,7 +80,27 @@ export function backupFailureNote(name: string, failure: BackupFailure | undefin
   ).trim();
 }
 
+/** Said when a verified backup's completion or cleanup failed, after any warning it already has. */
+function cleanupWarning(name: string, saved: boolean, error: unknown, before?: string) {
+  const what = saved ? "older backup cleanup did not finish" : "its completion could not be saved";
+  const why = error instanceof Error ? error.message : "";
+  const warning = `A verified backup of ${name} was made, but ${what}. Some older backups may remain. ${why}`;
+  return [before, warning.trim()].filter(Boolean).join(" ").slice(0, 1000);
+}
+
 export type HostedBackups = ReturnType<typeof createHostedBackups>;
+
+/** The attachments a backup folder holds, by id, from its manifest. */
+async function attachmentsIn(backup: string): Promise<string[]> {
+  const manifest = JSON.parse(await readFile(join(backup, "manifest.json"), "utf8")) as {
+    files: { name: string }[];
+  };
+  return manifest.files.map((file) => file.name);
+}
+
+/** Said when a backup was kept without attachments already missing from the workspace. */
+const lostWarning = (name: string, lost: number) =>
+  `${name} was backed up without ${lost} ${lost === 1 ? "attachment" : "attachments"} missing from its folder.`;
 
 /**
  * Backs up hosted workspaces, when asked and on their schedules, and finds
@@ -134,7 +154,7 @@ export function createHostedBackups(
    * copy: a folder swapped for another workspace's, before or during the
    * copy, is refused rather than reported as this workspace's backup.
    */
-  function backup(value: unknown): Promise<{ path: string; at: number }> {
+  function backup(value: unknown): Promise<{ path: string; at: number; lost: string[] }> {
     const { folder, destination } = (value ?? {}) as Record<string, unknown>;
     if (typeof folder !== "string" || typeof destination !== "string" || !isAbsolute(destination))
       return Promise.reject(new Error("Choose a workspace and a folder to back it up to."));
@@ -149,7 +169,7 @@ export function createHostedBackups(
   async function backupNow(
     entry: HostedWorkspace,
     destination: string,
-  ): Promise<{ path: string; at: number }> {
+  ): Promise<{ path: string; at: number; lost: string[] }> {
     const dataDir = hosted.dataDirOf(entry);
     if (!existsSync(dataDir))
       throw new BackupFailed(
@@ -192,8 +212,8 @@ export function createHostedBackups(
       join(destination, backupFolderName(time, legacyFolder(entry.name)));
     while (existsSync(named(at))) at += 1000;
     const out = named(at);
-    // Unchanged attachments are linked from the newest earlier copy beside it.
-    await options.backupWorkspace({ dataDir, out, linkFrom: await previousBackupFolder(out) });
+    const linkFrom = await previousBackupFolder(out);
+    const manifest = await options.backupWorkspace({ dataDir, out, linkFrom });
     if (read(out)?.id !== expected) {
       // A copy of something else must not stand in for this workspace's backup.
       await rm(out, { recursive: true, force: true }).catch(() => {});
@@ -206,7 +226,7 @@ export function createHostedBackups(
     hosted.update(entry.folder, { lastBackupAt: done });
     await hosted.keep();
     changed();
-    return { path: out, at: done };
+    return { path: out, at: done, lost: manifest.lost?.map((file) => file.name) ?? [] };
   }
 
   /**
@@ -319,6 +339,7 @@ export function createHostedBackups(
     entry: HostedWorkspace,
     schedule: AutoBackup,
     fresh: string,
+    lost: readonly string[],
   ): Promise<void> {
     await pruneBackups({
       backups: await ownBackups(entry, schedule.destination),
@@ -329,6 +350,9 @@ export function createHostedBackups(
         return read(path)?.id === entry.id;
       },
       remove: ({ path }) => rm(path, { recursive: true, force: true }),
+      // An older copy may be the last to hold what the fresh one lost.
+      lost,
+      holds: ({ path }) => attachmentsIn(path),
     });
   }
 
@@ -435,22 +459,20 @@ export function createHostedBackups(
             failure: _failure,
             ...completed
           } = latest.autoBackup ?? schedule;
-          const finished = { ...completed, lastAt: made.at, lastPath: made.path };
+          const warning = made.lost.length ? lostWarning(entry.name, made.lost.length) : undefined;
+          const finished = { ...completed, lastAt: made.at, lastPath: made.path, warning };
           hosted.update(entry.folder, { autoBackup: finished });
           let savedCompletion = false;
           try {
             await hosted.save();
             savedCompletion = true;
             // A failed capture cannot trigger retention or displace a verified copy.
-            await removeOlderBackups(latest, schedule, made.path);
+            await removeOlderBackups(latest, schedule, made.path, made.lost);
           } catch (error) {
             // A verified copy is a successful capture even if its metadata or
             // retention cleanup fails. Do not promise a capture retry that its
             // fresh lastAt would correctly prevent, or create another snapshot.
-            const warning =
-              `A verified backup of ${entry.name} was made, but ${savedCompletion ? "older backup cleanup did not finish" : "its completion could not be saved"}. Some older backups may remain. ${error instanceof Error ? error.message : ""}`
-                .trim()
-                .slice(0, 1000);
+            const warning = cleanupWarning(entry.name, savedCompletion, error, finished.warning);
             hosted.update(entry.folder, {
               autoBackup: {
                 ...finished,

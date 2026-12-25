@@ -77,7 +77,16 @@ describe("the workspace's operational status", () => {
       limitBytes: null,
       removal: { waiting: 0, retrying: 0, rejected: 0, oldestQueuedAt: null },
     });
+    expect(report.backups).toEqual({ enabled: false });
     expect(text).not.toContain("Thursday");
     expect(text).not.toContain(owner);
+  });
+
+  it("says when the desktop app hosting it keeps the backups instead", async () => {
+    await server!.stop();
+    ({ server, base } = await startServer({ dataDir: directory, desktopBackups: true }));
+    const owner = await register("owner");
+    const report = JSON.parse((await call(owner, "/api/admin/status")).text) as WorkspaceStatus;
+    expect(report.backups).toEqual({ enabled: false, desktop: true });
   });
 });

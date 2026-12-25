@@ -1,8 +1,9 @@
-import { useEffect, useEffectEvent, useId, useMemo, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useId, useMemo, useState } from "react";
 import { DEFAULT_WORKSPACE_NAME, isRoom } from "@ownbase/protocol";
 import { useToast } from "./Toast.js";
 import { useClient, usePlatform, useWorkspace } from "../context.js";
-import { writeWorkspaceStorage } from "@ownbase/client-core";
+import { ApiError, writeWorkspaceStorage } from "@ownbase/client-core";
+import { WorkspaceShellContext } from "../lib/workspaceShell.js";
 import { useAccountKey, useAccountRead } from "../lib/accountStorage.js";
 import { Icon } from "./Icon.js";
 
@@ -20,6 +21,10 @@ interface Saved {
 
 /** Where the desktop app is downloaded, as its own update notices say. */
 const DESKTOP_DOWNLOAD_URL = "https://ownbase.site/#download";
+
+/** Where a server is told to take backups by itself. */
+const BACKUPS_DOCS_URL =
+  "https://docs.ownbase.site/hosting/backups-restore-updates#backups-on-a-schedule";
 
 /**
  * Where the list's last known state is copied, outside the device store and
@@ -73,6 +78,37 @@ function notificationsOn(kind: "web" | "desktop"): boolean {
   return typeof Notification !== "undefined" && Notification.permission === "granted";
 }
 
+/**
+ * The owner's backups step, as `step` takes it after its label: whether they
+ * are on, and where they are turned on. In the desktop app hosting the
+ * workspace, its Automatic backups; for a server, which says whether it takes
+ * its own once `ask`ed, how to set them up. Null where nothing can say: until
+ * the server answers, and where a desktop app elsewhere keeps them.
+ */
+function useBackupsStep(
+  ask: boolean,
+): [done: boolean, action: string, onClick: () => void, href?: string] | null {
+  const client = useClient();
+  const shell = useContext(WorkspaceShellContext);
+  const hosting = shell?.hostedHere ? shell.hostingEntry : undefined;
+  const [server, setServer] = useState<boolean | null>(null);
+  const askServer = ask && !hosting;
+  useEffect(() => {
+    if (!askServer) return;
+    let alive = true;
+    void client.admin.workspaceStatus().then((status) => {
+      if (!alive || status instanceof ApiError) return;
+      const { backups } = status;
+      setServer(backups.enabled || (backups.desktop ? null : false));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [askServer, client]);
+  if (hosting) return [hosting.backsUp === true, "Set up", () => hosting.open("backups")];
+  return server === null ? null : [server, "How to", () => {}, BACKUPS_DOCS_URL];
+}
+
 interface Step {
   label: string;
   done: boolean;
@@ -87,11 +123,12 @@ interface Step {
  * happened, and gone once all have or when put away.
  *
  * Whoever set the workspace up gets theirs: make a channel, bring someone in,
- * turn notifications on, try a huddle, kept per workspace and account on this
- * device. Every other member gets their own (K26): a profile picture,
- * notifications, a hello in #general, a look through the channels, and the
- * desktop app in a browser. Theirs is put away for the account on every
- * device, by the server, and accounts from before it never see it.
+ * turn backups on where it can tell whether they are, turn notifications on,
+ * try a huddle, kept per workspace and account on this device. Every other
+ * member gets their own (K26): a profile picture, notifications, a hello in
+ * #general, a look through the channels, and the desktop app in a browser.
+ * Theirs is put away for the account on every device, by the server, and
+ * accounts from before it never see it.
  *
  * It sits above the channels, so it shows only the next step: a header with
  * the count and Hide, the progress, and that one row, leaving six channels in
@@ -148,6 +185,7 @@ export function GettingStarted(props: {
   // How often the whole list has been opened: its rows come in afresh each time.
   const [opened, setOpened] = useState(0);
   const listId = useId();
+  const backups = useBackupsStep(owner && !!current && !current.dismissed);
 
   useEffect(() => {
     if (key && loaded) keepCopy(key.key, loaded);
@@ -199,6 +237,8 @@ export function GettingStarted(props: {
       props.onNewChannel,
     );
     step("Invite someone", others.length > 0, "Invite", props.onInvite);
+    // Losing everything is what hosting it yourself risks most.
+    if (backups) step("Turn on backups", ...backups);
     notifications();
     step(
       props.activeChannelName ? `Try a huddle in ${props.activeChannelName}` : "Try a huddle",

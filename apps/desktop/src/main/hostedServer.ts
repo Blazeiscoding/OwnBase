@@ -56,6 +56,8 @@ export async function startHostedServer(
     // only, sends nothing queued, calls no app, and is not announced.
     ...(isolated ? { isolated: true, host: "127.0.0.1" } : {}),
     mdns: !isolated,
+    // Automatic backups are the app's, so the status sends owners to it.
+    desktopBackups: true,
     webDistPath: host.webDistPath,
     // A relay that cannot be read leaves calls on this network working;
     // the hosting window says why.

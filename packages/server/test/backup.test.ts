@@ -104,13 +104,15 @@ async function populate() {
 }
 
 describe("backup and restore", () => {
-  it("refuses to certify a snapshot whose attachment has disappeared", async () => {
+  it("lists an attachment that has disappeared as lost instead of certifying it", async () => {
     const world = await populate();
     await server!.stop();
     rmSync(join(dataDir, "files", world.fileId));
     const out = join(root, "incomplete");
-    await expect(backupWorkspace({ dataDir, out })).rejects.toThrow();
-    expect(existsSync(join(out, "manifest.json"))).toBe(false);
+    const manifest = await backupWorkspace({ dataDir, out });
+    expect(manifest.files).toEqual([]);
+    expect(manifest.lost).toEqual([expect.objectContaining({ name: world.fileId })]);
+    expect(existsSync(join(out, "files", world.fileId))).toBe(false);
   });
 
   it("uses the copied database for counts when the live workspace changes before capture", async () => {

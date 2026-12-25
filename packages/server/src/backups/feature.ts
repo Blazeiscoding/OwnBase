@@ -8,7 +8,12 @@ import type { ServerContext } from "../core/context.js";
 import type { Files } from "../files/feature.js";
 import { HttpError } from "../httpError.js";
 import type { ServerOptions } from "../options.js";
-import { backupWorkspace, bytesToCopy, separateDirectories } from "./backup.js";
+import {
+  backupWorkspace,
+  bytesToCopy,
+  lostAttachmentsNote,
+  separateDirectories,
+} from "./backup.js";
 import { BackupSchedule, previousBackupFolder, type ScheduledBackups } from "./backupSchedule.js";
 import type { BackupEncryption } from "./encryption.js";
 import { WorkspaceCopies } from "./workspaceCopy.js";
@@ -53,6 +58,27 @@ const freeBytesAt = (path: string): number | null => {
     }
   }
 };
+
+/**
+ * How much room the scheduled backup at `out` needs and how much its disk
+ * has: the database, the attachments it will copy rather than link, and some
+ * to spare. Checked first, as for the owner's copy: a full disk stops chat too.
+ */
+async function scheduledRoom(
+  store: ServerContext["store"],
+  dataDir: string,
+  scheduled: ScheduledBackups,
+  out: string,
+): Promise<{ needed: number; free: number } | null> {
+  const free = freeBytesAt(scheduled.dir);
+  if (free === null) return null;
+  const linkFrom = scheduled.encryption ? undefined : await previousBackupFolder(out);
+  const copied =
+    store.databaseBytes() +
+    (await bytesToCopy(store.files.blobSizes(), linkFrom, join(dataDir, "files")));
+  // An encrypted backup is captured plain beside its sealed file.
+  return { needed: copied * (scheduled.encryption ? 2 : 1) + COPY_HEADROOM_BYTES, free };
+}
 
 const megabytes = (bytes: number) =>
   `${Math.ceil(bytes / (1024 * 1024)).toLocaleString("en-US")} MB`;
@@ -160,19 +186,7 @@ export function registerBackups(
             scheduled.run ?? ((out, signal) => takeBackup(out, signal, scheduled.encryption)),
           ),
           log: ctx.log,
-          // Checked first, as for the owner's copy: a full disk stops chat too.
-          room: async (out) => {
-            const free = freeBytesAt(scheduled.dir);
-            if (free === null) return null;
-            const linkFrom = scheduled.encryption ? undefined : await previousBackupFolder(out);
-            const copied =
-              store.databaseBytes() + (await bytesToCopy(store.files.blobSizes(), linkFrom));
-            // An encrypted backup is captured plain beside its sealed file.
-            return {
-              needed: copied * (scheduled.encryption ? 2 : 1) + COPY_HEADROOM_BYTES,
-              free,
-            };
-          },
+          room: (out) => scheduledRoom(store, opts.dataDir, scheduled, out),
         })
       : null;
     await backups?.start();
@@ -189,7 +203,12 @@ export function registerBackups(
             )),
       // The owner downloads a plain copy: they may see everything in it
       // already, and may not hold the host's passphrase. DEPLOYMENT.md says so.
-      take: files.holdingRemovals((out, signal) => takeBackup(out, signal)),
+      take: files.holdingRemovals(async (out, signal) => {
+        const manifest = await takeBackup(out, signal);
+        const lost = lostAttachmentsNote(manifest);
+        if (lost) ctx.log.warn({ copy: true }, lost);
+        return manifest;
+      }),
       log: ctx.log,
     });
     await copies.start().catch((err: unknown) => {
@@ -203,7 +222,8 @@ export function registerBackups(
     /** Scheduled backups for admin status: times and counts, never the folder or an error's text. */
     summary(): NonNullable<WorkspaceStatus["backups"]> {
       const status = backups?.status();
-      if (!status) return { enabled: false };
+      if (!status)
+        return opts.desktopBackups ? { enabled: false, desktop: true } : { enabled: false };
       return {
         enabled: true,
         everyMs: status.everyMs,

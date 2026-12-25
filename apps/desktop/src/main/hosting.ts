@@ -103,7 +103,7 @@ export interface HostingOptions {
     dataDir: string;
     out: string;
     linkFrom?: string;
-  }): Promise<{ files: unknown[] }>;
+  }): Promise<{ files: unknown[]; lost?: { name: string }[] }>;
   /** Bytes free on the disk holding `dir`. */
   freeBytes(dir: string): Promise<number>;
   /** The server's check of a backup's checksums and database, returning its manifest. */
@@ -321,6 +321,8 @@ export function createHostingController(options: HostingOptions) {
     const usable = stableAddress(config);
     // A saved address the app can change, against one the environment fixed.
     const setting = saved ?? (usable?.carrier === "elsewhere" ? usable.publicUrl : null);
+    const folder = workspace?.folder;
+    const backsUp = !!hosted.current()?.find((entry) => entry.folder === folder)?.autoBackup;
     return {
       running: server !== null,
       phase: phase === "running" && stopsAsked > 0 ? "stopping" : phase,
@@ -348,6 +350,7 @@ export function createHostingController(options: HostingOptions) {
         : {}),
       ...(server && isolatedRun ? { isolated: true } : {}),
       ...(server?.workspaceIcon ? { iconVersion: server.workspaceIcon()?.version ?? null } : {}),
+      ...(server && backsUp ? { backsUp: true } : {}),
       ...(server &&
       workspace &&
       reopenPublic &&

@@ -5,6 +5,12 @@ import type { CommandContext } from "../args.js";
 import { messageOf, refuse } from "../refuse.js";
 import { parseBackupEncryption } from "../startOptions.js";
 
+/** One line when a backup was taken without attachments already missing, or null. */
+function lostLine(lost: number): string | null {
+  if (lost === 0) return null;
+  return `  It lists ${lost} ${lost === 1 ? "attachment" : "attachments"} missing from the workspace when it was taken; ${lost === 1 ? "that file is" : "those files are"} not in it.`;
+}
+
 /**
  * `verify-backup` checks a backup and lists what starting it would reach;
  * `restore` replaces --data with it, after verifying it.
@@ -27,8 +33,12 @@ export async function restoreCommand(
         const when = new Date(manifest.createdAt).toISOString();
         console.log(`
   Backup of "${manifest.workspaceName}" is intact${info.encrypted ? ", and the passphrase opens it" : ""}`);
-        console.log(`  Taken ${when} by server v${manifest.serverVersion}, schema v${manifest.schemaVersion}
-`);
+        console.log(
+          `  Taken ${when} by server v${manifest.serverVersion}, schema v${manifest.schemaVersion}`,
+        );
+        const lost = lostLine(manifest.lost?.length ?? 0);
+        if (lost) console.log(lost);
+        console.log("");
         const found = inventoryBackup(from);
         const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
         console.log("  Starting it would reach outside the backup:");
@@ -59,7 +69,7 @@ export async function restoreCommand(
         console.log(`
   Not in any backup, so set them again where it is restored: --public-url,
   --retention-days, --storage-limit-mb, --allow-private-hooks,
-  --refuse-private-addresses, --trust-proxy,
+  --refuse-private-addresses, --trust-proxy, --trusted-proxies,
   OWNBASE_ICE_SERVERS, the call relay, and any proxy or certificate in front
   of the server.
 
@@ -74,6 +84,8 @@ export async function restoreCommand(
         });
         console.log(`
   Restored "${manifest.workspaceName}" into ${resolve(values.data)}`);
+        const lost = lostLine(manifest.lost?.length ?? 0);
+        if (lost) console.log(lost);
         if (supersededDir) console.log(`  The previous data directory is kept at ${supersededDir}`);
         console.log("");
       }

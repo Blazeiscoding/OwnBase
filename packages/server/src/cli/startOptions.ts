@@ -14,6 +14,7 @@ import {
   parsePort,
   parsePublicUrl,
   parsePushContact,
+  parseTrustedProxies,
   parseWholeNumber,
 } from "../config.js";
 import { relayFromEnvironment } from "../huddles/relay.js";
@@ -98,6 +99,10 @@ export function parseStartOptions(
   const metricsToken = parseMetricsToken(
     flagOrEnv(values, "metrics-token", env)?.trim() || undefined,
   );
+  // Empty is unset, as a compose file's ${OWNBASE_TRUSTED_PROXIES:-} leaves it.
+  const trustedProxiesRaw = flagOrEnv(values, "trusted-proxies", env)?.trim() || undefined;
+  // Read here so a list it cannot use stops the server with the flag named.
+  if (trustedProxiesRaw !== undefined) parseTrustedProxies(trustedProxiesRaw);
   const pushContact = parsePushContact(flagOrEnv(values, "push-contact", env)?.trim() || undefined);
   if (abandonedUploadHours <= 0)
     throw new ConfigError("--abandoned-upload-hours must be greater than zero");
@@ -135,6 +140,7 @@ export function parseStartOptions(
     refusePrivateAddresses: values["refuse-private-addresses"],
     pushContact,
     trustProxy: values["trust-proxy"],
+    ...(trustedProxiesRaw === undefined ? {} : { trustedProxies: trustedProxiesRaw }),
     backupBeforeUpgrade: !values["skip-upgrade-backup"],
     rateLimits: values["no-rate-limits"] || env("RATE_LIMITS") === "off" ? false : undefined,
     iceServers,

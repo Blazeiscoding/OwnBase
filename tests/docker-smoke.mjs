@@ -109,6 +109,9 @@ try {
   rmSync(scratch, { recursive: true, force: true });
 }
 
+// The account a bind mount has to belong to, as DEPLOYMENT.md tells people to look it up.
+console.log(`image runs as ${docker("run", "--rm", "--entrypoint", "id", "ownbase:local")}`);
+
 try {
   docker("volume", "create", volume);
   docker("volume", "create", backups);

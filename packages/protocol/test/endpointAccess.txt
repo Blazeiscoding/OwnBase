@@ -59,6 +59,7 @@ federationFile           public                                  GET     /api/fe
 federationVerify         public                                  POST    /api/federation/v1/links/:id/verify
 file                     guest                                   GET     /api/files/:id
 fileDownloadToken        guest                                   POST    /api/files/:id/download-token
+fileMediaToken           guest                                   POST    /api/files/:id/media-token
 filePreview              guest                                   GET     /api/files/:id/preview
 forgotPassword           public                                  POST    /api/auth/password/forgot
 friends                  guest                                   GET     /api/friends

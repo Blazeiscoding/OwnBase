@@ -148,7 +148,11 @@ one hour before retrying; repeated failures double that delay up to 24 hours.
 **Back up now** can make an immediate copy, and choosing an automatic backup
 folder explicitly resets the delay. **Try the backup again** in the tray or
 hosting window also retries immediately. Failed captures never trigger removal of
-older verified backups.
+older verified backups. An attachment already missing from the workspace's folder
+does not stop a copy: it is listed as lost in the copy's manifest, the hosting
+window says how many were left out, and the newest older copy that still has
+the file is kept past the number kept. See
+[Attachments missing from the workspace folder](#attachments-missing-from-the-workspace-folder).
 
 **Restore from a backup…** checks a backup, then restores it as a hosted
 workspace without starting it; it will not restore over a workspace already
@@ -545,7 +549,8 @@ docker compose up -d
 The compose file publishes the port on `127.0.0.1` only, so the server is at
 `http://localhost:8543` on that machine and nowhere else until a reverse proxy
 on the machine serves it (see [Behind a reverse proxy](#behind-a-reverse-proxy));
-its comments show the command with `--public-url` for that. To
+its comments show the command with `--public-url` and `--trusted-proxies` for
+that (see [A proxy on another address](#a-proxy-on-another-address-such-as-in-docker)). To
 reach it from other machines with no proxy, change its `ports` line to
 `"8543:8543"`. It also runs the container read-only apart from its two volumes
 and a small `/tmp`, caps its memory at 1 GB and its processes at 256, and keeps
@@ -554,7 +559,8 @@ a storage limit.
 `OWNBASE_VERSION` in the environment or a `.env` beside the file pins a release.
 To build from source, run `docker compose -f docker/docker-compose.yml up -d --build`
 from a clone.
-Data lives in a named volume at `/data`; the server runs as a non-root user.
+Data lives in a named volume at `/data`; the server runs as a non-root user (see
+[Data in a folder of your own](#data-in-a-folder-of-your-own) to use a host folder).
 
 The workspace's folder holds every message and secret, so only the account the
 server runs as may open it. The server makes the folder, its `files` folder and
@@ -595,6 +601,23 @@ cached for a year, since a name added again gets a new id. An animated picture
 plays as its file says, also when the device asks for reduced motion.
 `GET /api/health` checks the process and database. Docker's health status reports
 failures; the restart policy restarts exited processes, not merely unhealthy ones.
+
+### Data in a folder of your own
+
+The server in the image runs as the account `ownbase`. To keep the workspace in
+a folder on the host rather than in the named volumes, look up that account's
+uid and gid, and give the folders to it before the first start:
+
+```sh
+docker run --rm --entrypoint id ghcr.io/blazeiscoding/ownbase
+sudo mkdir -p /srv/ownbase/data /srv/ownbase/backups
+sudo chown -R <uid>:<gid> /srv/ownbase
+```
+
+Then mount them in their place: `-v /srv/ownbase/data:/data` with `docker run`,
+or `- /srv/ownbase/data:/data` and `- /srv/ownbase/backups:/backups` under the
+compose file's `volumes`. A folder the server cannot write stops it at start,
+with a line that names the folder and the uid and gid it runs as.
 
 ### Checking the image
 
@@ -1686,6 +1709,7 @@ Use the built-in commands rather than copying files by hand:
 ownbase-server backup  --data ./data --out ./backups/2026-09-06
 ownbase-server verify-backup --from ./backups/2026-09-06
 ownbase-server restore --from ./backups/2026-09-06 --data ./data
+ownbase-server check-files --data ./data
 ```
 
 `backup` writes a consistent database snapshot (including anything still in the
@@ -1693,14 +1717,18 @@ write-ahead log), every attachment referenced by that snapshot, and a `manifest.
 recording the schema version, checksums, and row counts from the copied database.
 `--out` must be a new or empty directory outside the workspace data directory.
 Stop the server first for a backup that is certain to be complete.
-If an attachment disappears during capture, backup fails instead of reporting success.
+An attachment whose file is already missing, or not the size the database says,
+is left out and listed as lost in the manifest instead of failing the backup; see
+[Attachments missing from the workspace folder](#attachments-missing-from-the-workspace-folder).
 The copy is captured and verified in an owned staging folder beside the destination,
 then published into `--out`. Failed staging is removed; a later capture reconciles
 interrupted operation records without deleting unrecognized folders or active captures.
 
 `verify-backup` checks checksums, safe attachment paths, the actual database schema,
 row counts, foreign keys and attachment inventory without changing a workspace.
-An omitted attachment is rejected even if all listed checksums match.
+An omitted attachment is rejected even if all listed checksums match, unless the
+manifest lists it as lost at the size the database has for it. Every attachment
+that was copied is still checked against its checksum.
 It then lists what starting the backup would reach outside itself: the addresses
 its apps are sent events, commands and button clicks at, messages waiting to be
 posted, app events not yet delivered, and how many sign-ins it would accept.
@@ -1709,7 +1737,7 @@ restoring a real workspace, ask people to look at their signed-in devices and
 end any they had already ended.
 Settings given on the command line or in the environment are not in a backup:
 `--public-url`, `--retention-days`, `--storage-limit-mb`, `--allow-private-hooks`,
-`--refuse-private-addresses`, `--trust-proxy`, `OWNBASE_ICE_SERVERS` and the call relay's settings, the mail
+`--refuse-private-addresses`, `--trust-proxy`, `--trusted-proxies`, `OWNBASE_ICE_SERVERS` and the call relay's settings, the mail
 account and sender (`OWNBASE_SMTP_URL` and `OWNBASE_MAIL_FROM`, or `--smtp-url`
 and `--mail-from`), the Enterprise license (`--license`, `OWNBASE_LICENSE_FILE`
 or `OWNBASE_LICENSE`), and any proxy or certificate in front of the server.
@@ -1757,6 +1785,45 @@ does not announce itself on the local network. It listens on this machine only
 unless `--host` says otherwise. Sign in, read, search and open attachments as
 usual. What it holds back stays queued, so delete the copy when you are done
 rather than starting it normally, or the queue goes out from there.
+
+### Attachments missing from the workspace folder
+
+An attachment row whose file is gone from `files/`, or is shorter or longer than
+the database says, can come from a disk fault, a partial copy or someone tidying
+the folder by hand. Such a file never downloads: members get "not found". In
+earlier versions one such file failed every backup, scheduled, desktop and the
+owner's copy alike, so the workspace had none.
+
+Now a backup copies everything else, verifies it as usual, and lists each such
+file under `lost` in `manifest.json`: its id, file name, message, channel, the
+size the database has and the size found (`null` when missing). The `backup`
+command prints how many and where the first few were posted; scheduled backups
+and the owner's copy log the same as a warning. A restore puts the rest back,
+and those attachments stay unavailable as they were; `restore` and
+`verify-backup` say how many the backup lists. Pruning keeps the newest older
+backup that still has a lost file and still opens, past `--backup-keep`, until a
+newer backup has it again, since it may be the only copy left.
+
+Older OwnBase versions refuse to restore or verify a backup that lists lost
+attachments: they call it incomplete. Restore such a backup with this version or
+later, also when moving the workspace to another machine.
+
+`check-files` lists every such attachment, with where it was posted and who sent
+it, and ends with 1 when it finds any. It only reads, so it can run beside the
+server:
+
+```text
+$ ownbase-server check-files --data ./data
+
+  2 of 1,204 attachments are missing or the wrong size:
+
+  01JF3Q...  "plan.pdf"  missing
+    in #general, message 01JF3Q..., sent by @sam
+```
+
+To fix one, copy the file back into `files/` under its id from an older backup
+(`files/<id>` in it), or ask its sender to post it again. Nothing marks an
+attachment as lost in the app yet: it shows as usual and its download fails.
 
 ### Backups on a schedule
 
@@ -2460,14 +2527,8 @@ for up to a year after its last visit.
 Caddy fetches the certificate, forwards WebSocket upgrades on its own and writes
 `X-Forwarded-For`, which `--trust-proxy` then lets the server read, so the
 [request limits](#request-limits) count each person's own address instead of the
-proxy's. The server believes that header only from a connection that arrives on
-loopback. In Docker the proxy's requests reach the container from Docker's own
-network instead, so there `--trust-proxy` changes nothing: set `--public-url`
-alone, as the compose file's comments show, and the limits keyed on an address,
-such as sign-in attempts and opening a socket, are shared by every caller. One
-person guessing at an account's password then also holds up its owner's own
-sign-ins on a device that has not signed in before, since the server cannot
-tell the two apart.
+proxy's. `--trust-proxy` believes that header only from a connection that
+arrives on loopback.
 
 The browser client is sent already compressed. The build writes a Brotli and a
 gzip copy of each script and stylesheet, and the server sends the one the browser
@@ -2500,6 +2561,74 @@ request or to the page this server itself served, not to any page that merely ha
 your browser post to localhost — those carry an `Origin` naming somewhere else and
 are asked for the code like anyone else.
 
+### A proxy on another address, such as in Docker
+
+In Docker the proxy's requests reach the container from Docker's own network,
+not loopback: from the network's gateway (such as `172.18.0.1`) for a proxy on
+the host, or from the proxy's own container. Name the proxy with
+`--trusted-proxies`, or `OWNBASE_TRUSTED_PROXIES`, in place of `--trust-proxy`:
+
+```sh
+ownbase-server --public-url https://chat.example.org --trusted-proxies 172.18.0.0/16
+```
+
+It takes addresses and CIDR ranges split by commas, IPv4 or IPv6, such as
+`172.18.0.3,fd00:1::/64`, and two names: `loopback` and `private`
+(`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7` and loopback). An
+IPv4 range may also be written as IPv6 by adding 96 to its prefix
+(`::ffff:10.0.0.0/104`). Loopback is believed only when the list names it. A
+list the server cannot read stops it at startup, naming the entry, and so does
+one that would believe everyone (`0.0.0.0/0`, `::/0`) or every IPv4 address
+(an IPv6 range shorter than `/96` that holds `::ffff:0:0`, such as
+`::ffff:10.0.0.0/8`). It does everything `--trust-proxy` does, with two
+differences: the caller is the rightmost entry of `X-Forwarded-For` that is not
+itself one of these addresses, so a proxy in front of another proxy works too,
+and `X-Forwarded-Host` and `X-Forwarded-Proto` count only on a connection from
+one of them.
+
+Every address in the list can name any caller address it likes, and so choose
+its own allowance of sign-in attempts and sockets. List only your proxies: the
+proxy container's own address, or the Docker network's subnet when nothing but
+the proxy and this server runs on it. `docker network inspect` shows both, and
+the gateway a proxy on the host connects from:
+
+```sh
+docker network ls        # the compose file's network is <project>_default
+docker network inspect ownbase_default \
+  --format '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{end}}'
+docker inspect ownbase-proxy-1 \
+  --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}'
+```
+
+A container's address can change when it is recreated, unless the compose file
+gives it a fixed `ipv4_address`; the subnet stays. For a proxy on the host,
+list the gateway, and keep the `ports` line on `127.0.0.1`: Docker's port
+forwarder can relay every connection to a published port from that same
+gateway address, so with the port open to other machines anyone could name
+their own address.
+
+`private` is still accepted, but believes everyone with a private address. With
+a proxy that adds to `X-Forwarded-For` rather than replacing it, as nginx's
+`$proxy_add_x_forwarded_for` does, any LAN user, or anyone Docker's port
+forwarder relays from the gateway, connects from a private address, is believed
+as a proxy, and can put any address they like at the end of the header. Use it
+only where nothing but your proxies can reach the server from a private
+address.
+
+Have the proxy add the address it was reached from to `X-Forwarded-For` (Caddy
+and nginx both do) and overwrite `X-Forwarded-Host` and `X-Forwarded-Proto`
+with its own values rather than pass on what the caller sent, such as nginx's
+`proxy_set_header X-Forwarded-Host $host;` and
+`proxy_set_header X-Forwarded-Proto $scheme;`. The server reads the first value
+of each, which a caller could otherwise have written. With `--public-url` set,
+as above, neither header is used for the addresses handed to apps.
+
+Without either setting, the limits keyed on an address, such as sign-in
+attempts and opening a socket, are shared by every caller behind the proxy. One
+person guessing at an account's password then also holds up its owner's own
+sign-ins on a device that has not signed in before, since the server cannot
+tell the two apart.
+
 ## Request limits
 
 One caller is held to a fair share of sign-in attempts, messages, uploads,
@@ -2521,8 +2650,12 @@ Behind a reverse proxy on the same machine, every request arrives from
 `X-Forwarded-For`, the one the proxy wrote itself; Caddy and nginx both write it
 with their usual settings. Entries before it, which the caller may have sent, do
 not count, and neither does `CF-Connecting-IP`, which Caddy passes on as the
-caller sent it. Forwarded headers from any peer other than this machine are
-ignored.
+caller sent it. `X-Forwarded-For` from any peer other than this machine is
+ignored, though `X-Forwarded-Host` and `X-Forwarded-Proto` are believed from any
+peer, which is why nothing but the proxy may reach the server. With
+`--trusted-proxies`, the same holds for the proxies it names: the address is the
+rightmost entry that is not one of them, and forwarded headers from any other
+peer, all three, are ignored.
 
 Sign-in is rationed per handle as well, twice over. One network gets five tries
 at a handle, then one a minute. All networks together get twenty, then five a

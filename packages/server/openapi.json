@@ -2825,6 +2825,41 @@
         }
       }
     },
+    "/api/files/{id}/media-token": {
+      "post": {
+        "operationId": "postFilesByIdMediaToken",
+        "tags": [
+          "files"
+        ],
+        "summary": "A media ticket for playing a video in place (`INLINE_VIDEO_TYPES`) by its address, `GET /api/files/:id?media=<ticket>`.",
+        "description": "A media ticket for playing a video in place (`INLINE_VIDEO_TYPES`) by its address, `GET /api/files/:id?media=<ticket>`. It stays good for many range requests, for that file and the session that asked, while it is used.\n\nNeeds a signed-in account. Guests may call it too.",
+        "x-access": "member",
+        "x-guests": true,
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/files/{id}": {
       "get": {
         "operationId": "getFilesById",
@@ -2832,7 +2867,7 @@
           "files"
         ],
         "summary": "A file's bytes, for whoever can read its conversation.",
-        "description": "A file's bytes, for whoever can read its conversation. With the session header it opens in place; with `?download=<ticket>` it saves under its name.\n\nNeeds a signed-in account. Guests may call it too.",
+        "description": "A file's bytes, for whoever can read its conversation. With the session header it opens in place; with `?download=<ticket>` it saves under its name; with `?media=<ticket>` a video plays. One range of bytes may be asked for.\n\nNeeds a signed-in account. Guests may call it too.",
         "x-access": "member",
         "x-guests": true,
         "security": [
@@ -2851,6 +2886,15 @@
           },
           {
             "name": "download",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "media",
             "in": "query",
             "required": false,
             "schema": {

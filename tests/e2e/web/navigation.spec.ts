@@ -705,16 +705,17 @@ test("Back, Forward and a reload return to the conversation, thread and panel so
     await expect(page).toHaveURL(`${origin}/#/c/${general.id}`);
 
     // The owner gets a short list of first steps. #design and omar already
-    // exist, so two are done and the next is notifications; the rest are one
-    // press away. Put away, it stays away after a reload.
+    // exist, so two are done, and this server takes no backups by itself, so
+    // the next is how to turn them on; the rest are one press away. Put away,
+    // it stays away after a reload.
     const gettingStarted = page.getByRole("region", { name: "Getting started" });
-    await expect(gettingStarted).toContainText("2 of 4 left");
+    await expect(gettingStarted).toContainText("3 of 5 left");
     await expect(gettingStarted.getByRole("listitem")).toHaveCount(1);
     await expect(
-      gettingStarted.getByRole("button", { name: "Settings: Turn on notifications", exact: true }),
+      gettingStarted.getByRole("link", { name: "How to: Turn on backups", exact: true }),
     ).toBeVisible();
     await gettingStarted.getByRole("button", { name: "Show all steps", exact: true }).click();
-    await expect(gettingStarted.getByRole("listitem")).toHaveCount(4);
+    await expect(gettingStarted.getByRole("listitem")).toHaveCount(5);
     await expect(gettingStarted.getByText("Create a channel", { exact: false })).toContainText(
       "done",
     );

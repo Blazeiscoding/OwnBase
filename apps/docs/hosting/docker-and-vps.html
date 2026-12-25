@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=03917e639a" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=cb56e69530" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -164,6 +164,7 @@
       <aside class="docs-toc" aria-label="On this page">
         <p class="docs-toc-title">On this page</p>
         <ul>
+          <li class="toc-3"><a href="#data-in-a-folder-of-your-own">Data in a folder of your own</a></li>
           <li class="toc-3"><a href="#checking-the-image">Checking the image</a></li>
           <li class="toc-3"><a href="#updating-and-backing-up-with-docker">Updating and backing up with Docker</a></li>
           <li class="toc-3"><a href="#reading-the-workspace-status">Reading the workspace status</a></li>
@@ -202,7 +203,8 @@ a storage limit.
 <code>OWNBASE_VERSION</code> in the environment or a <code>.env</code> beside the file pins a release.
 To build from source, run <code>docker compose -f docker/docker-compose.yml up -d --build</code>
 from a clone.
-Data lives in a named volume at <code>/data</code>; the server runs as a non-root user.</p>
+Data lives in a named volume at <code>/data</code>; the server runs as a non-root user (see
+<a href="#data-in-a-folder-of-your-own">Data in a folder of your own</a> to use a host folder).</p>
 <p>The workspace&#39;s folder holds every message and secret, so only the account the
 server runs as may open it. The server makes the folder, its <code>files</code> folder and
 backup folders <code>0700</code> and the database <code>0600</code>, and <code>ownbase-server</code> runs with
@@ -241,6 +243,17 @@ cached for a year, since a name added again gets a new id. An animated picture
 plays as its file says, also when the device asks for reduced motion.
 <code>GET /api/health</code> checks the process and database. Docker&#39;s health status reports
 failures; the restart policy restarts exited processes, not merely unhealthy ones.</p>
+<h2 id="data-in-a-folder-of-your-own">Data in a folder of your own<a class="doc-anchor" href="#data-in-a-folder-of-your-own" aria-label="Link to Data in a folder of your own">#</a></h2>
+<p>The server in the image runs as the account <code>ownbase</code>. To keep the workspace in
+a folder on the host rather than in the named volumes, look up that account&#39;s
+uid and gid, and give the folders to it before the first start:</p>
+<pre tabindex="0"><code class="language-sh">docker run --rm --entrypoint id ghcr.io/blazeiscoding/ownbase
+sudo mkdir -p /srv/ownbase/data /srv/ownbase/backups
+sudo chown -R &lt;uid&gt;:&lt;gid&gt; /srv/ownbase</code></pre>
+<p>Then mount them in their place: <code>-v /srv/ownbase/data:/data</code> with <code>docker run</code>,
+or <code>- /srv/ownbase/data:/data</code> and <code>- /srv/ownbase/backups:/backups</code> under the
+compose file&#39;s <code>volumes</code>. A folder the server cannot write stops it at start,
+with a line that names the folder and the uid and gid it runs as.</p>
 <h2 id="checking-the-image">Checking the image<a class="doc-anchor" href="#checking-the-image" aria-label="Link to Checking the image">#</a></h2>
 <p>Each release&#39;s image comes with signed build provenance: a Sigstore statement,
 kept with the repository&#39;s attestations, that the Release workflow built that

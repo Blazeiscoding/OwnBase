@@ -373,11 +373,7 @@ async function startWorkspaceServer(
   lifecycle.hourly(() => background.maintain("events", () => pruneEventsTo(store.eventsCutoff())));
 
   const confirmations = new Confirmations();
-  const {
-    route,
-    signedIn: requireUser,
-    ticketFor,
-  } = createRouter({
+  const router = createRouter({
     app,
     sessionUser: (tokenHash) => store.accounts.getSessionUser(tokenHash),
     mustChangePassword: (userId) => store.accounts.mustChangePassword(userId),
@@ -394,9 +390,10 @@ async function startWorkspaceServer(
     store,
     settings,
     gateway,
-    route,
-    requireUser,
-    ticketFor,
+    route: router.route,
+    requireUser: router.signedIn,
+    ticketFor: router.ticketFor,
+    mediaTicketFor: router.mediaTicketFor,
     confirmations,
     ration,
     rationAll,

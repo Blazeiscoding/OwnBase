@@ -363,7 +363,7 @@ While it lasts, the person:
   message;
 - can still write in a direct message whose other people are all owners or
   admins, so they can ask about it;
-- cannot add reactions;
+- cannot add reactions, or pin and unpin messages;
 - cannot start or join a call.
 
 They see when the time out ends, and your reason if you gave one.
@@ -390,6 +390,7 @@ makes it an announcement channel:
 - Everyone else can still react and reply in threads. A reply also sent to
   the channel counts as posting there, and the server refuses it. So does
   editing a message they posted in the timeline before.
+- Only the people who post in its timeline pin and unpin its messages.
 - Apps that were added to the channel can post.
 
 Members see the rule on the channel's **About** tab: "Channel managers and
@@ -465,6 +466,11 @@ up, and guests do not see it.
 - The owner's list asks them to create a channel, invite someone, turn on
   notifications and try a huddle. While the workspace still has the name "My
   Workspace", it asks them to name it first.
+- It also asks the owner to turn on backups, and ticks that off once they are
+  on. In the desktop app that hosts the workspace, it opens **Backups** in
+  Manage hosting. For a server, it links to backups on a schedule and ticks once
+  the server takes them. Viewed from another device, a workspace the desktop
+  app hosts leaves this step out, since only that app knows its backups.
 - Admins and members get a list for joining: add a profile picture, turn on
   notifications, say hello in #general and look through channels. In a
   browser, it also offers the desktop app.
@@ -702,6 +708,13 @@ all run on the server, by whoever hosts it:
 - [Backing up from the desktop](DEPLOYMENT.md#backing-up-from-the-desktop)
 - [Moving in from Slack](DEPLOYMENT.md#moving-in-from-slack)
 
+An attachment whose file has gone missing from the server's folder no longer
+stops backups or **Download a copy**: the copy is made without it and lists it
+as lost, and the server's log says how many and in which channels. Whoever
+hosts the server can list them with `ownbase-server check-files`. Older
+OwnBase versions refuse to restore such a copy, so restore it with this version
+or later; see
+[Attachments missing from the workspace folder](DEPLOYMENT.md#attachments-missing-from-the-workspace-folder).
 Scheduled backups share unchanged attachments with the backup before them, so
 keeping seven takes about the room of one plus what changed, and a backup that
 would not fit on the disk is skipped and tried again later instead of filling

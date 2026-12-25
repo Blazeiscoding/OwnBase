@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readdir, readFile, rm } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
-import type { BackupManifest } from "./backup.js";
+import { lostAttachmentsNote, type BackupManifest } from "./backup.js";
 import type { BackupEncryption } from "./encryption.js";
 import type { OffsiteUploader } from "./offsite.js";
 import { ENCRYPTED_SUFFIX, readSealedManifest } from "./sealed.js";
@@ -175,7 +175,10 @@ export function backupRetryDelay(failures: number, everyMs: number): number {
  * order lie, which is why only checked copies count and the fresh one always
  * stays. A copy that fails the check is neither counted nor removed while
  * copies are still wanted, so a damaged or oddly dated one cannot take a
- * good one's place. Past `keep`, every older one goes.
+ * good one's place. Past `keep`, every older one goes, except the newest
+ * recoverable one that still holds an attachment the fresh one lists as
+ * `lost`: it may be the only copy left, so it stays, beyond `keep`, until a
+ * newer one has it.
  */
 export async function pruneBackups<T extends { name: string; at: number }>(opts: {
   backups: readonly T[];
@@ -183,15 +186,38 @@ export async function pruneBackups<T extends { name: string; at: number }>(opts:
   keep: number;
   recoverable: (backup: T) => Promise<boolean>;
   remove: (backup: T) => Promise<void>;
+  /** Attachments the fresh backup could not include, by id. */
+  lost?: readonly string[];
+  /** The attachments a backup holds, by id; asked only while some lost one is unfound. */
+  holds?: (backup: T) => Promise<Iterable<string>>;
 }): Promise<T[]> {
   const older = opts.backups.filter((b) => b.name !== opts.fresh).sort((a, b) => b.at - a.at);
   const removed: T[] = [];
+  const unfound = new Set(opts.holds ? opts.lost : []);
+  /** Whether `backup` is the newest to hold a lost attachment, counting it found if so. */
+  const lastCopy = async (backup: T) => {
+    if (unfound.size === 0) return false;
+    let found = false;
+    for (const id of await opts.holds!(backup).catch(() => [])) found = unfound.delete(id) || found;
+    return found;
+  };
   let kept = 1;
   for (const backup of older) {
     if (kept >= opts.keep) {
+      // Kept as a last copy only if it would restore: its manifest alone may
+      // list the file while its database no longer opens.
+      if (
+        unfound.size > 0 &&
+        (await opts.recoverable(backup).catch(() => false)) &&
+        (await lastCopy(backup))
+      )
+        continue;
       await opts.remove(backup);
       removed.push(backup);
-    } else if (await opts.recoverable(backup).catch(() => false)) kept++;
+    } else if (await opts.recoverable(backup).catch(() => false)) {
+      kept++;
+      await lastCopy(backup);
+    }
   }
   return removed;
 }
@@ -207,6 +233,14 @@ async function backupOpens(path: string, encryption: BackupEncryption | undefine
     ? encryption && (await readSealedManifest(path, encryption.passphrase))
     : JSON.parse(await readFile(join(path, "manifest.json"), "utf8"));
   return typeof (manifest as BackupManifest | undefined)?.database?.bytes === "number";
+}
+
+/** The attachments a backup in the server's folder holds, by id. */
+async function backupHolds(path: string, encryption: BackupEncryption | undefined) {
+  const manifest = path.endsWith(ENCRYPTED_SUFFIX)
+    ? encryption && (await readSealedManifest(path, encryption.passphrase))
+    : (JSON.parse(await readFile(join(path, "manifest.json"), "utf8")) as BackupManifest);
+  return (manifest?.files ?? []).map((file) => file.name);
 }
 
 const megabytes = (bytes: number) =>
@@ -303,6 +337,7 @@ export class BackupSchedule {
       run: (out: string, signal: AbortSignal) => Promise<BackupManifest>;
       log: {
         info: (details: object, message: string) => void;
+        warn?: (details: object, message: string) => void;
         error: (details: object, message: string) => void;
       };
       now?: () => number;
@@ -398,11 +433,20 @@ export class BackupSchedule {
         keep: this.opts.keep,
         recoverable: (backup) => backupOpens(join(this.dir, backup.name), this.opts.encryption),
         remove: (backup) => rm(join(this.dir, backup.name), { recursive: true, force: true }),
+        lost: manifest.lost?.map((file) => file.name),
+        holds: (backup) => backupHolds(join(this.dir, backup.name), this.opts.encryption),
       });
       this.opts.log.info(
-        { backup: name, attachments: manifest.files.length, removed: removed.map((b) => b.name) },
+        {
+          backup: name,
+          attachments: manifest.files.length,
+          lost: manifest.lost?.length ?? 0,
+          removed: removed.map((b) => b.name),
+        },
         "scheduled backup done",
       );
+      const lost = lostAttachmentsNote(manifest);
+      if (lost) (this.opts.log.warn ?? this.opts.log.error)({ backup: name }, lost);
       this.arm(started + this.opts.everyMs);
     } catch (error) {
       this.state.running = false;

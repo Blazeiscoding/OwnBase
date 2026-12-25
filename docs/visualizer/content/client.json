@@ -31,7 +31,7 @@
       "details": [
         "call(endpoint, input) sends any entry of endpoints through the Transport, typed by the table, so no path, response shape or timeout is written here. Each part of the client calls it directly; since code-health item 2 (December 2026) AdminActions, AppActions, AccountActions, Lists, WorkspaceSettings, Preferences, Modals, Commands, MessageActions, ReadMarks, HistoryLoader, Calls and WorkspaceClient do, and the one-line methods they used are gone. The join screens, which ask a server before there is a client, use call as well, and callBytes fetches pictures and files. The methods left do more than send one endpoint: tickets, uploads, extension routes, a password sign-in, search in the reader's time zone, and the message, thread and followed-thread pages, which take their signal beside the query.",
         "Routes an extension offers (sign-in with another service, settings panels) are called at the path the server gave, checked by serverPath, with the shape extensionRoutes declares.",
-        "downloadUrl and workspaceCopyUrl ask for a one-time ticket and build the address with it, so a native download carries no session token; nothing is asked of /api/server-info first.",
+        "downloadUrl and workspaceCopyUrl ask for a one-time ticket and build the address with it, so a native download carries no session token; nothing is asked of /api/server-info first. mediaUrl does the same with a media ticket, for a video playing in place; fileStart asks for a file's first bytes by a Range header.",
         "uploadFile sends a form through the transport's upload, which reports progress; postToWebhook posts to a webhook's own URL without the session, as any other tool would (UX-63).",
         "login always sends twoStep: true (E11). normalizeServerUrl interprets addresses typed by a person, distinct from the stricter exact-address normalization used for local-work trust."
       ],
@@ -2156,6 +2156,16 @@
       "concepts": ["responsive UI", "motion tokens"]
     },
     {
+      "path": "packages/ui/src/lib/filePreview.ts",
+      "plain": "Decides which attachments are shown in place: videos the browser can play, and text and code files, but never a web page or a drawing.",
+      "summary": "previewKindOf, showsAsText, streamsFrom and the preview size limits (item 20).",
+      "details": [
+        "Text is a text/* type or a known text type such as JSON, or a known code extension when the type says nothing; HTML, XHTML and SVG never are, by type or by name.",
+        "streamsFrom says whether a video may play by its address: only from the page's own origin, which the page's media-src allows. The desktop page on disk never does."
+      ],
+      "concepts": ["inline previews", "content types"]
+    },
+    {
       "path": "packages/ui/src/lib/preloadable.ts",
       "plain": "Fetches the parts of the app left out of the first download as soon as a workspace opens, so they are usually there before they are wanted.",
       "summary": "preloadable(fetch) gives load() and loaded(); preloadAll() fetches every one, from WorkspaceScreen as it opens.",
@@ -2637,9 +2647,21 @@
         "Pending attachments use temporary local previews; lightboxes share the modal focus layer. The UI distinguishes a failed download from successful handoff rather than claiming the browser/OS completed it.",
         "The full-size viewer itself is Lightbox.tsx, loaded on first use behind an error boundary; this file keeps the shared useFileResource and saveUrl it reads through.",
         "useFileDownload is FileCard's saving, taken out so the file browser saves a file the same way (E7); opensAsPicture says which files open in the viewer, a picture under the native-download size.",
-        "A sound file shows AudioPlayer (K20), fetched as the workspace opens through preloadable, and its bytes only once Play is pressed."
+        "A sound file shows AudioPlayer (K20), fetched as the workspace opens through preloadable, and its bytes only once Play is pressed.",
+        "A video or text file shows FilePreviews.tsx (item 20), loaded the same way, with its card as the fallback."
       ],
       "concepts": ["lazy images", "file resource lifetime", "downloads", "lightbox", "N10"]
+    },
+    {
+      "path": "packages/ui/src/components/FilePreviews.tsx",
+      "plain": "Plays a video and shows the start of a text or code file right in the message, with a download beside it; anything else stays a download card.",
+      "summary": "Lazy FilePreview for videos and text files in a message (item 20), falling back to FileCard.",
+      "details": [
+        "A video plays on request. Where the page may load it from the server, it streams by a media ticket the server checks on every range request; elsewhere (the desktop app, another workspace) one up to 48 MB is fetched whole into an object URL, as a picture is. A ticket left unused too long is replaced once, carrying on from the same moment.",
+        "A text file's first 64 KB is fetched by a Range request once it is near the screen and shown as plain text in a scrolling, focusable block: React text, never markup. One holding a NUL byte, or one that fails, is its download card. Show all fetches up to 1 MB; longer ones are downloaded.",
+        "Fetched as the workspace opens through preloadable, so it is not in the first download, behind an error boundary whose fallback is the card."
+      ],
+      "concepts": ["inline previews", "media tickets", "range requests", "lazy loading"]
     },
     {
       "path": "packages/ui/src/components/AudioPlayer.tsx",
@@ -3798,6 +3820,7 @@
       "summary": "Shows setup steps that complete from actual workspace/account behavior.",
       "details": [
         "Tracks creating a channel, inviting someone, enabling notifications and participating in a huddle, with account/workspace-local dismissal memory.",
+        "The owner's Turn on backups step: in the desktop app hosting the workspace it opens Manage hosting on Backups and ticks from the hosting status's backsUp; elsewhere it asks admin status and links to the server's scheduled-backup docs, leaving the step out where that status says the desktop app keeps them.",
         "The checklist can disappear after completion or explicit dismissal. N04's screen wiring makes its huddle action use the preference-aware join operation.",
         "Kept short so six channels stay in sight at 1280 by 720 with it open (UX-20): one header line with the title, the count and Hide; the progress bar beside an All steps disclosure (named Show all steps, with aria-expanded and aria-controls); and only the first step still to do, as the same one-press row. All steps lists every step, done ones struck through; it is remembered with the dismissal and huddle memory, and opening it brings the rows in as a reopened sidebar category does (rows-in).",
         "Drawn in the same frame as the sidebar (X1): it is in the main bundle, and a copy of its last state in localStorage (ownbase-getting-started, outside the device store's names) stands in until the device store answers. Without that it appeared a moment late and pushed the channels down under the pointer. A press made before the store answers wins over what it then reads."

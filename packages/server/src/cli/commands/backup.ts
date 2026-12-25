@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { backupWorkspace } from "../../backups/backup.js";
+import { backupWorkspace, lostAttachmentsNote } from "../../backups/backup.js";
 import { previousBackupFolder } from "../../backups/backupSchedule.js";
 import { ENCRYPTED_SUFFIX } from "../../backups/sealed.js";
 import type { CommandContext } from "../args.js";
@@ -33,5 +33,10 @@ export async function backupCommand({ values, inputs }: CommandContext): Promise
     console.log("  Encrypted with the backup passphrase. Without it, nobody can restore it.");
   console.log(`  Schema v${manifest.schemaVersion}, ${manifest.files.length} attachments`);
   console.log(`  ${totals}
+`);
+  const lost = lostAttachmentsNote(manifest);
+  if (lost)
+    console.warn(`  ${lost}
+  ownbase-server check-files --data ${resolve(values.data)} lists them all.
 `);
 }

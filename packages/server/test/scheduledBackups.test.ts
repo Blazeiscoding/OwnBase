@@ -148,6 +148,22 @@ describe("pruning past what is kept", () => {
     expect(gone.map((b) => b.name)).toEqual(["a"]);
     expect(removed).toEqual(["a"]);
   });
+
+  it("keeps a good copy of a lost file past keep, not a newer one that no longer opens", async () => {
+    const removed: string[] = [];
+    const gone = await pruneBackups({
+      backups: named("good", "unreadable", "f"),
+      fresh: "f",
+      keep: 1,
+      recoverable: async ({ name }) => name !== "unreadable",
+      remove: async ({ name }) => void removed.push(name),
+      lost: ["X"],
+      // Both manifests list X; only one backup's database opens.
+      holds: async () => ["X"],
+    });
+    expect(gone.map((b) => b.name)).toEqual(["unreadable"]);
+    expect(removed).toEqual(["unreadable"]);
+  });
 });
 
 describe("scheduled backups", () => {

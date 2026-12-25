@@ -9,11 +9,17 @@ import { ErrorBoundary } from "./ErrorBoundary.js";
 import { failureText } from "../lib/failure.js";
 import { Modal } from "./Modal.js";
 import { preloadable } from "../lib/preloadable.js";
+import { previewKindOf } from "../lib/filePreview.js";
 
 // The sound player (K20) is fetched as the workspace opens, not with the first screen.
 const audioPlayer = preloadable(() => import("./AudioPlayer.js"));
 const LazySound = lazy(() =>
   audioPlayer.load().then((module) => ({ default: module.SoundAttachment })),
+);
+// Videos and text files shown in place (item 20), likewise.
+const filePreviews = preloadable(() => import("./FilePreviews.js"));
+const LazyPreview = lazy(() =>
+  filePreviews.load().then((module) => ({ default: module.FilePreview })),
 );
 
 /** Largest an inline image is drawn at; the real file opens in the lightbox. */
@@ -47,6 +53,8 @@ export function MessageAttachments({
           <ImageAttachment key={f.id} file={f} onOpen={() => onOpenImage(f, pictures)} />
         ) : f.mime.startsWith("audio/") ? (
           <SoundAttachment key={f.id} file={f} />
+        ) : previewKindOf(f) ? (
+          <PreviewAttachment key={f.id} file={f} />
         ) : (
           <FileCard key={f.id} file={f} />
         ),
@@ -70,6 +78,21 @@ function SoundAttachment({ file }: { file: FileMeta }) {
           }
         >
           <Player file={file} />
+        </Suspense>
+      </ErrorBoundary>
+    </div>
+  );
+}
+
+/** A video or text file shown in place, or its card where it cannot be. */
+function PreviewAttachment({ file }: { file: FileMeta }) {
+  const Preview = filePreviews.loaded()?.FilePreview ?? LazyPreview;
+  const card = <FileCard file={file} />;
+  return (
+    <div className="flex min-w-0 max-w-full">
+      <ErrorBoundary fallback={card}>
+        <Suspense fallback={card}>
+          <Preview file={file} fallback={card} />
         </Suspense>
       </ErrorBoundary>
     </div>
@@ -299,7 +322,7 @@ export function iconFor(mime: string, name: string): IconName {
 
 const UNAVAILABLE = "This file is gone, or you no longer have access to it.";
 
-function fileError(err: unknown): string {
+export function fileError(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.status === 401) return "Sign in again to download this file.";
     if (err.status === 403 || err.status === 404) return UNAVAILABLE;
