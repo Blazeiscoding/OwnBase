@@ -33,6 +33,7 @@ import { secretToken, ulid } from "../ids.js";
 import { checkedEmojiName, checkedEmojiPicture } from "../emoji/picture.js";
 import { imageSize, imageTypeOf } from "../imageSize.js";
 import { getFromUrl, OutboundError } from "../outbound.js";
+import { syncFolder } from "../storageBudget.js";
 import { Store } from "../store.js";
 import { emojiForSlackName } from "./slackEmoji.js";
 import {
@@ -632,6 +633,8 @@ class SlackImport {
         for (const message of batch)
           if (sharedFiles(message).length)
             files.set(message, await this.prepareFiles(sharedFiles(message), message.text ?? ""));
+        // Their names reach the disk, as their bytes did, before rows name them.
+        if (files.size) await syncFolder(this.filesDir);
         written += this.store.transaction(() => {
           let n = 0;
           for (const message of batch)
@@ -698,7 +701,7 @@ class SlackImport {
         const url = file.url_private_download || file.url_private;
         if (this.opts.fetchFiles && url && !file.is_external) {
           const bytes = await (this.opts.fetchFile ?? fetchFromSlack)(url, this.limits.fileBytes);
-          await writeFile(blob, bytes, { flag: "wx" });
+          await writeFile(blob, bytes, { flag: "wx", flush: true });
           stored.push(this.describe(id, name, file, bytes.length, bytes));
           continue;
         }

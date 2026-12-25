@@ -365,11 +365,17 @@ export async function readZipDirectory(
 /**
  * Writes one entry's bytes to `to`, checking its size and CRC. Stored and
  * deflated entries only, which covers what this writes and what the usual
- * zip tools make when someone zips a backup folder by hand.
+ * zip tools make when someone zips a backup folder by hand. `flush` has the
+ * bytes on the disk before this returns.
  */
-export async function extractZipEntry(path: string, entry: ZipEntry, to: string): Promise<void> {
+export async function extractZipEntry(
+  path: string,
+  entry: ZipEntry,
+  to: string,
+  flush = false,
+): Promise<void> {
   const { stages, finish } = await entryStages(path, entry);
-  await pipeline([...stages, createWriteStream(to, { flags: "wx" })]);
+  await pipeline([...stages, createWriteStream(to, { flags: "wx", flush })]);
   finish();
 }
 

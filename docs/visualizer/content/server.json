@@ -2434,6 +2434,7 @@
       "summary": "Upload, download, download-ticket, shared-files and storage routes, the blob removal queue and its timers.",
       "details": [
         "Uploads stream to disk under the storage budget; a picture's size is read from its header.",
+        "An upload's bytes are flushed, then its folder (syncFolder), before its row is recorded, so a power cut cannot leave a row whose file is gone.",
         "A download ticket is issued through the router (ticketFor) for the file's path; a ticketed download is an attachment, and access is checked again after the disk is read.",
         "Blob removals go a page at a time and wait while a backup copies attachments (holdingRemovals); orphaned blobs are queued at startup and abandoned uploads are freed hourly.",
         "Storage where it belongs (F13): /api/storage, the workspace's use and limit, is for the owner and admins. /api/me/storage gives anyone their own uploads (FileStore.ownUploads) and only how much room the workspace has left, as plenty, low (80% of the limit) or full."
