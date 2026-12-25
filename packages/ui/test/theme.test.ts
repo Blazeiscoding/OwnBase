@@ -208,6 +208,36 @@ describe("colours written outside the stylesheet", () => {
   });
 });
 
+describe("the installed iPhone app's status bar", () => {
+  const page = readFileSync(new URL("../../../apps/web/index.html", import.meta.url), "utf8");
+
+  it("keeps its white clock readable over White, and leaves Onyx as it is", () => {
+    // iOS reads the style once, at launch: white text over the page, whatever the theme.
+    expect(page).toMatch(
+      /name="apple-mobile-web-app-status-bar-style" content="black-translucent"/,
+    );
+    const ios = block("@supports (-webkit-touch-callout: none) {");
+    const strip = /body::before \{([^}]*)\}/.exec(ios)![1]!;
+    expect(strip).toContain("position: fixed;");
+    expect(strip).toContain("height: env(safe-area-inset-top, 0px);");
+    expect(strip).toContain("background: var(--status-bar-strip, transparent);");
+    expect(strip).toContain("pointer-events: none;");
+    // Set under White, chosen or the device's, and nowhere else.
+    const set = [
+      ...ios.matchAll(/(:root\[data-theme="\w+"\]) \{\s*--status-bar-strip: var\(--(\w+-deep)\);/g),
+    ];
+    expect(set.map(([, selector]) => selector)).toEqual([
+      ':root[data-theme="light"]',
+      ':root[data-theme="system"]',
+    ]);
+    expect(ios).toContain("(display-mode: standalone) and (prefers-color-scheme: light)");
+    for (const [, , token] of set) {
+      const colour = new RegExp(`--${token}: (#[0-9a-f]{6})`).exec(css)![1]!;
+      expect(contrast(colour, "#ffffff")).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});
+
 describe("the palette", () => {
   const repo = new URL("../../../", import.meta.url);
 
