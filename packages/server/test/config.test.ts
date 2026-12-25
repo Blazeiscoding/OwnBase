@@ -146,6 +146,12 @@ describe("the proxies whose forwarded address is believed", () => {
       /^--trusted-proxies has "docker", which is not an address/,
     );
     expect(() => start([], { TRUSTED_PROXIES: "10.0.0.0/99" })).toThrow(ConfigError);
+    expect(() => start(["--trusted-proxies", "0.0.0.0/0"])).toThrow(
+      /^--trusted-proxies has "0.0.0.0\/0", which would let any caller name any address/,
+    );
+    expect(() => start([], { TRUSTED_PROXIES: "::ffff:10.0.0.0/8" })).toThrow(
+      /^--trusted-proxies has "::ffff:10.0.0.0\/8", which holds every IPv4 address/,
+    );
   });
 
   it("takes the flag or OWNBASE_TRUSTED_PROXIES, and leaves --trust-proxy as it was", () => {

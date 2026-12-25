@@ -27,15 +27,24 @@ services:
     # network's gateway for a proxy on the host, the proxy's own address for
     # one in another container), never from loopback, so --trust-proxy alone
     # would not believe its X-Forwarded-For and every caller would share one
-    # allowance of sign-in attempts and sockets. --trusted-proxies private
-    # believes any private address instead, which Docker's networks use. Only
-    # with the ports line above on 127.0.0.1, or no ports line at all: then
-    # nothing but the proxy and this machine can reach the server. Left out
-    # of the command above, since with the port open to other machines and no
-    # proxy, anyone on the LAN could name their own address.
+    # allowance of sign-in attempts and sockets. --trusted-proxies names the
+    # proxy instead. Every address in it can name any caller address it
+    # likes, so list only the proxy: its container's address, or this
+    # network's subnet if nothing else runs on it. Look them up with
+    #   docker network inspect ownbase_default \
+    #     --format '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{end}}'
+    # (the network is <project>_default; `docker network ls` lists it). For a
+    # proxy on the host, its requests come from the gateway, and so can any
+    # request through the ports line above, so keep that line on 127.0.0.1.
+    # Have the proxy add the address it was reached from to X-Forwarded-For
+    # (Caddy and nginx both do) and overwrite X-Forwarded-Host and -Proto
+    # rather than pass on what the caller sent; --public-url below already
+    # fixes the address apps are given.
+    # Not "private": with it, anyone with a private address, a LAN user or
+    # whoever Docker's port forwarder relays, can pick their own address.
     # command:
     #   ["--name", "My Workspace", "--invite-only", "--backup-dir", "/backups",
-    #    "--public-url", "https://chat.example.com", "--trusted-proxies", "private"]
+    #    "--public-url", "https://chat.example.com", "--trusted-proxies", "172.18.0.0/16"]
     restart: unless-stopped
     init: true
     stop_grace_period: 30s

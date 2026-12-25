@@ -159,6 +159,20 @@ describe("resolving a rate-limit identity behind --trusted-proxies", () => {
     expect(() => TrustedProxies.parse("fe80::1%eth0")).toThrow(/not an address/);
   });
 
+  it("refuses a list that would trust every caller, or every IPv4 caller", () => {
+    expect(() => TrustedProxies.parse("0.0.0.0/0")).toThrow(/"0.0.0.0\/0".*any caller/);
+    expect(() => TrustedProxies.parse("10.0.0.0/8,::/0")).toThrow(/"::\/0".*any caller/);
+    expect(() => TrustedProxies.parse("::ffff:10.0.0.0/8")).toThrow(
+      /"::ffff:10.0.0.0\/8".*every IPv4 address.*::ffff:10.0.0.0\/104/,
+    );
+    expect(() => TrustedProxies.parse("::ffff:0:0/95")).toThrow(/every IPv4 address/);
+    expect(() => TrustedProxies.parse("::/8")).toThrow(/every IPv4 address/);
+    const mapped = TrustedProxies.parse("::ffff:0:0/96,fc00::/7");
+    expect(mapped.has("203.0.113.7")).toBe(true);
+    expect(mapped.has("2001:db8::1")).toBe(false);
+    expect(TrustedProxies.parse("::ffff:10.0.0.0/104").has("11.0.0.1")).toBe(false);
+  });
+
   it("takes the rightmost hop that is not a trusted proxy", () => {
     const resolve = (xff: string, peer = "172.18.0.5") =>
       resolveClientAddress(peer, { "x-forwarded-for": xff }, docker);

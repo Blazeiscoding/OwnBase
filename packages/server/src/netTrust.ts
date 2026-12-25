@@ -169,9 +169,7 @@ export class TrustedProxies {
   /** Whether `address`, one `normalizedIp` gave, is in one of the ranges. */
   has(address: string): boolean {
     const bits = addressBits(address);
-    return this.ranges.some(
-      (range) => bits >> BigInt(128 - range.bits) === range.base >> BigInt(128 - range.bits),
-    );
+    return this.ranges.some((range) => sameNetwork(bits, range.base, range.bits));
   }
 }
 
@@ -191,10 +189,29 @@ function parseRange(text: string, entry: string): AddressRange {
   const length = prefix === undefined ? most : Number(prefix);
   if (length > most)
     throw new RangeError(`has "${entry}", whose prefix length is not a number from 0 to ${most}`);
+  if (length === 0)
+    throw new RangeError(
+      `has "${entry}", which would let any caller name any address; list your proxy's address or subnet instead`,
+    );
+  const base = addressBits(address);
   // IPv4 sits at the end of ::ffff:0:0/96, so its prefix counts from there. An
   // address with host bits set (172.18.0.1/16, as `ip addr` prints it) is its
   // network: the bits past the prefix are never compared.
-  return { base: addressBits(address), bits: family === 4 ? 96 + length : length };
+  const bits = family === 4 ? 96 + length : length;
+  // An IPv6 range shorter than /96 that holds ::ffff:0:0/96 holds every IPv4
+  // address: ::ffff:10.0.0.0/8 is ::/8, not 10.0.0.0/8.
+  if (family === 6 && bits < 96 && sameNetwork(base, IPV4_MAPPED, bits))
+    throw new RangeError(
+      `has "${entry}", which holds every IPv4 address; write an IPv4 range as IPv4 (10.0.0.0/8) or add 96 to its prefix (::ffff:10.0.0.0/104)`,
+    );
+  return { base, bits };
+}
+
+/** ::ffff:0.0.0.0, where IPv4 addresses sit when written as IPv6. */
+const IPV4_MAPPED = 0xffffn << 32n;
+
+function sameNetwork(a: bigint, b: bigint, bits: number): boolean {
+  return a >> BigInt(128 - bits) === b >> BigInt(128 - bits);
 }
 
 /**

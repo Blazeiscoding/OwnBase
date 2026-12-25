@@ -2471,32 +2471,63 @@ are asked for the code like anyone else.
 
 In Docker the proxy's requests reach the container from Docker's own network,
 not loopback: from the network's gateway (such as `172.18.0.1`) for a proxy on
-the host, or from the proxy's own container. Name those addresses with
+the host, or from the proxy's own container. Name the proxy with
 `--trusted-proxies`, or `OWNBASE_TRUSTED_PROXIES`, in place of `--trust-proxy`:
 
 ```sh
-ownbase-server --public-url https://chat.example.org --trusted-proxies private
+ownbase-server --public-url https://chat.example.org --trusted-proxies 172.18.0.0/16
 ```
 
 It takes addresses and CIDR ranges split by commas, IPv4 or IPv6, such as
-`172.16.0.0/12,fd00::/8`, and two names: `private` (`10.0.0.0/8`,
-`172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7` and loopback, where Docker's
-networks are) and `loopback`. An IPv4 range may also be written as IPv6
+`172.18.0.3,fd00:1::/64`, and two names: `loopback` and `private`
+(`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7` and loopback). An
+IPv4 range may also be written as IPv6 by adding 96 to its prefix
 (`::ffff:10.0.0.0/104`). Loopback is believed only when the list names it. A
-list the server cannot read stops it at startup, naming the entry. It does
-everything `--trust-proxy` does, with two differences: the caller is the
-rightmost entry of `X-Forwarded-For` that is not itself one of these addresses,
-so a proxy in front of another proxy works too, and `X-Forwarded-Host` and
-`X-Forwarded-Proto` count only on a connection from one of them.
+list the server cannot read stops it at startup, naming the entry, and so does
+one that would believe everyone (`0.0.0.0/0`, `::/0`) or every IPv4 address
+(an IPv6 range shorter than `/96` that holds `::ffff:0:0`, such as
+`::ffff:10.0.0.0/8`). It does everything `--trust-proxy` does, with two
+differences: the caller is the rightmost entry of `X-Forwarded-For` that is not
+itself one of these addresses, so a proxy in front of another proxy works too,
+and `X-Forwarded-Host` and `X-Forwarded-Proto` count only on a connection from
+one of them.
 
-Trust only addresses nothing but your proxies can connect from. The compose
-file's comments show the command with `--trusted-proxies private`, which is
-right while its `ports` line publishes on `127.0.0.1` or there is no `ports`
-line: only the proxy and the machine itself can reach the container then. With
-the port open to other machines, anyone on the LAN could send a header naming
-any address they like and so pick their own allowance. Name the proxy's own
-address or the Docker network's range instead (`docker network inspect` shows
-its `Subnet`), or leave the setting out.
+Every address in the list can name any caller address it likes, and so choose
+its own allowance of sign-in attempts and sockets. List only your proxies: the
+proxy container's own address, or the Docker network's subnet when nothing but
+the proxy and this server runs on it. `docker network inspect` shows both, and
+the gateway a proxy on the host connects from:
+
+```sh
+docker network ls        # the compose file's network is <project>_default
+docker network inspect ownbase_default \
+  --format '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{end}}'
+docker inspect ownbase-proxy-1 \
+  --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}'
+```
+
+A container's address can change when it is recreated, unless the compose file
+gives it a fixed `ipv4_address`; the subnet stays. For a proxy on the host,
+list the gateway, and keep the `ports` line on `127.0.0.1`: Docker's port
+forwarder can relay every connection to a published port from that same
+gateway address, so with the port open to other machines anyone could name
+their own address.
+
+`private` is still accepted, but believes everyone with a private address. With
+a proxy that adds to `X-Forwarded-For` rather than replacing it, as nginx's
+`$proxy_add_x_forwarded_for` does, any LAN user, or anyone Docker's port
+forwarder relays from the gateway, connects from a private address, is believed
+as a proxy, and can put any address they like at the end of the header. Use it
+only where nothing but your proxies can reach the server from a private
+address.
+
+Have the proxy add the address it was reached from to `X-Forwarded-For` (Caddy
+and nginx both do) and overwrite `X-Forwarded-Host` and `X-Forwarded-Proto`
+with its own values rather than pass on what the caller sent, such as nginx's
+`proxy_set_header X-Forwarded-Host $host;` and
+`proxy_set_header X-Forwarded-Proto $scheme;`. The server reads the first value
+of each, which a caller could otherwise have written. With `--public-url` set,
+as above, neither header is used for the addresses handed to apps.
 
 Without either setting, the limits keyed on an address, such as sign-in
 attempts and opening a socket, are shared by every caller behind the proxy. One
@@ -2525,10 +2556,12 @@ Behind a reverse proxy on the same machine, every request arrives from
 `X-Forwarded-For`, the one the proxy wrote itself; Caddy and nginx both write it
 with their usual settings. Entries before it, which the caller may have sent, do
 not count, and neither does `CF-Connecting-IP`, which Caddy passes on as the
-caller sent it. Forwarded headers from any peer other than this machine are
-ignored. With `--trusted-proxies`, the same holds for the proxies it names: the
-address is the rightmost entry that is not one of them, and forwarded headers
-from any other peer are ignored.
+caller sent it. `X-Forwarded-For` from any peer other than this machine is
+ignored, though `X-Forwarded-Host` and `X-Forwarded-Proto` are believed from any
+peer, which is why nothing but the proxy may reach the server. With
+`--trusted-proxies`, the same holds for the proxies it names: the address is the
+rightmost entry that is not one of them, and forwarded headers from any other
+peer, all three, are ignored.
 
 Sign-in is rationed per handle as well, twice over. One network gets five tries
 at a handle, then one a minute. All networks together get twenty, then five a
