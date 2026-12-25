@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkspaceServer } from "../src/server.js";
+import { byteRange, FILE_CONTENT_SECURITY_POLICY } from "../src/files/feature.js";
 import * as harness from "./harness.js";
 import { removeDir, startServer, tempDir } from "./harness.js";
 
@@ -21,9 +22,15 @@ async function request(path: string, token?: string, method = "GET", body?: unkn
 
 const register = (handle: string) => harness.register(base, handle);
 
-async function upload(channelId: string, token: string, text = "the quarterly numbers") {
+async function upload(
+  channelId: string,
+  token: string,
+  text = "the quarterly numbers",
+  type = "text/plain",
+  name = "numbers.txt",
+) {
   const form = new FormData();
-  form.append("file", new Blob([Buffer.from(text)], { type: "text/plain" }), "numbers.txt");
+  form.append("file", new Blob([Buffer.from(text)], { type }), name);
   const res = await fetch(`${base}/api/channels/${channelId}/files`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}` },
@@ -170,5 +177,202 @@ describe("download tickets", () => {
       200,
     );
     expect((await spend(fileId, beforeLeaving)).status).toBe(404);
+  });
+});
+
+const VIDEO = "0123456789abcdefghij";
+const uploadVideo = (channelId: string, token: string) =>
+  upload(channelId, token, VIDEO, "video/mp4", "clip.mp4");
+const issueMedia = (fileId: string, token: string) =>
+  request(`/api/files/${fileId}/media-token`, token, "POST");
+
+/** Plays a range the way a video element does: a GET with no session, by its address. */
+async function play(fileId: string, ticket: string, range?: string, method = "GET") {
+  const res = await fetch(`${base}/api/files/${fileId}?media=${ticket}`, {
+    method,
+    headers: range ? { range } : {},
+  });
+  return { status: res.status, headers: res.headers, text: await res.text() };
+}
+
+describe("media tickets", () => {
+  it("play a video in place, a range at a time, many times", async () => {
+    const general = server.store.channels.byName("general")!.id;
+    const fileId = await uploadVideo(general, owner.token);
+    const issued = await issueMedia(fileId, member.token);
+    expect(issued.status).toBe(200);
+    expect(issued.data.token).toMatch(/^[a-f0-9]{64}$/);
+
+    const first = await play(fileId, issued.data.token, "bytes=0-3");
+    expect(first.status).toBe(206);
+    expect(first.text).toBe("0123");
+    expect(first.headers.get("content-disposition")).toBe("inline; filename*=UTF-8''clip.mp4");
+    expect(first.headers.get("content-type")).toBe("video/mp4");
+    expect(first.headers.get("cache-control")).toBe("no-store");
+    const seek = await play(fileId, issued.data.token, "bytes=10-");
+    expect(seek.status).toBe(206);
+    expect(seek.text).toBe("abcdefghij");
+    expect((await play(fileId, issued.data.token)).text).toBe(VIDEO);
+  });
+
+  it("are issued only for a video, to whoever can read it", async () => {
+    const general = server.store.channels.byName("general")!.id;
+    const textId = await upload(general, owner.token);
+    expect((await issueMedia(textId, member.token)).status).toBe(404);
+    const html = await upload(general, owner.token, "<script>1</script>", "text/html", "a.html");
+    expect((await issueMedia(html, member.token)).status).toBe(404);
+    const svg = await upload(general, owner.token, "<svg/>", "image/svg+xml", "a.svg");
+    expect((await issueMedia(svg, member.token)).status).toBe(404);
+    expect((await issueMedia("01ARZ3NDEKTSV4RRFFQ69G5FAV", member.token)).status).toBe(404);
+  });
+
+  it("open only the file they were issued for, and never save it", async () => {
+    const general = server.store.channels.byName("general")!.id;
+    const fileId = await uploadVideo(general, owner.token);
+    const otherId = await uploadVideo(general, owner.token);
+    const { data } = await issueMedia(fileId, member.token);
+    expect((await play(otherId, data.token)).status).toBe(404);
+    // Tried on another file, it is forgotten.
+    expect((await play(fileId, data.token)).status).toBe(404);
+
+    const fresh = (await issueMedia(fileId, member.token)).data.token;
+    // Not a download ticket, and not one alongside it.
+    expect((await spend(fileId, fresh)).status).toBe(404);
+    const both = await fetch(`${base}/api/files/${fileId}?media=${fresh}&download=${fresh}`);
+    expect(both.status).toBe(404);
+    await both.text();
+    // Nor is a download ticket a media one.
+    const download = (await issue(fileId, member.token)).data.token;
+    expect((await play(fileId, download)).status).toBe(404);
+    expect((await play(fileId, fresh)).status).toBe(200);
+  });
+
+  it("last ten minutes from their last use, four hours at most", async () => {
+    const general = server.store.channels.byName("general")!.id;
+    const fileId = await uploadVideo(general, owner.token);
+    const used = (await issueMedia(fileId, member.token)).data.token;
+    const idle = (await issueMedia(fileId, member.token)).data.token;
+    const realNow = Date.now.bind(Date);
+    const at = (ms: number) => vi.spyOn(Date, "now").mockImplementation(() => realNow() + ms);
+
+    at(9 * 60_000);
+    expect((await play(fileId, used, "bytes=0-0")).status).toBe(206);
+    at(10 * 60_000 + 1_000);
+    expect((await play(fileId, idle, "bytes=0-0")).status).toBe(404);
+    // Used at nine minutes, it lasts until nineteen.
+    at(18 * 60_000);
+    expect((await play(fileId, used, "bytes=0-0")).status).toBe(206);
+    for (let minutes = 27; minutes < 240; minutes += 9) {
+      at(minutes * 60_000);
+      expect((await play(fileId, used, "bytes=0-0")).status).toBe(206);
+    }
+    at(240 * 60_000 + 1_000);
+    expect((await play(fileId, used, "bytes=0-0")).status).toBe(404);
+  });
+
+  it("are checked again on every range: sign-out and leaving a room stop them", async () => {
+    const room = await request("/api/channels", owner.token, "POST", {
+      type: "private",
+      name: "screenings",
+      memberIds: [member.id],
+    });
+    const roomId = room.data.channel.id as string;
+    const fileId = await uploadVideo(roomId, owner.token);
+    const ticket = (await issueMedia(fileId, member.token)).data.token;
+    expect((await play(fileId, ticket, "bytes=0-1")).status).toBe(206);
+    expect(
+      (await request(`/api/channels/${roomId}/members/${member.id}`, owner.token, "DELETE")).status,
+    ).toBe(200);
+    expect((await play(fileId, ticket, "bytes=2-3")).status).toBe(404);
+    expect((await issueMedia(fileId, member.token)).status).toBe(404);
+
+    const general = server.store.channels.byName("general")!.id;
+    const open = await uploadVideo(general, owner.token);
+    const mine = (await issueMedia(open, member.token)).data.token;
+    expect((await play(open, mine, "bytes=0-1")).status).toBe(206);
+    expect((await request("/api/auth/logout", member.token, "POST")).status).toBe(200);
+    expect((await play(open, mine, "bytes=2-3")).status).toBe(404);
+  });
+});
+
+describe("files by range", () => {
+  const get = async (fileId: string, headers: Record<string, string> = {}) => {
+    const res = await fetch(`${base}/api/files/${fileId}`, {
+      headers: { authorization: `Bearer ${member.token}`, ...headers },
+    });
+    return { status: res.status, headers: res.headers, text: await res.text() };
+  };
+
+  it("sends one range, the whole file, or says the range is past the end", async () => {
+    const general = server.store.channels.byName("general")!.id;
+    const fileId = await upload(general, owner.token);
+    const whole = await get(fileId);
+    expect(whole.status).toBe(200);
+    expect(whole.headers.get("accept-ranges")).toBe("bytes");
+    expect(whole.headers.get("content-length")).toBe("21");
+    expect(whole.text).toBe("the quarterly numbers");
+
+    const part = await get(fileId, { range: "bytes=4-12" });
+    expect(part.status).toBe(206);
+    expect(part.text).toBe("quarterly");
+    expect(part.headers.get("content-range")).toBe("bytes 4-12/21");
+    expect(part.headers.get("content-length")).toBe("9");
+
+    const tail = await get(fileId, { range: "bytes=-7" });
+    expect(tail.status).toBe(206);
+    expect(tail.text).toBe("numbers");
+
+    const past = await get(fileId, { range: "bytes=21-" });
+    expect(past.status).toBe(416);
+    expect(past.headers.get("content-range")).toBe("bytes */21");
+
+    // Several ranges, or a condition it cannot check, get the whole file.
+    expect((await get(fileId, { range: "bytes=0-1,4-5" })).status).toBe(200);
+    expect((await get(fileId, { range: "bytes=0-1", "if-range": '"x"' })).status).toBe(200);
+  });
+
+  it("checks access on every range, before reading any", async () => {
+    const room = await request("/api/channels", owner.token, "POST", {
+      type: "private",
+      name: "numbers",
+      memberIds: [member.id],
+    });
+    const roomId = room.data.channel.id as string;
+    const fileId = await upload(roomId, owner.token);
+    expect((await get(fileId, { range: "bytes=0-2" })).status).toBe(206);
+    await request(`/api/channels/${roomId}/members/${member.id}`, owner.token, "DELETE");
+    expect((await get(fileId, { range: "bytes=0-2" })).status).toBe(404);
+    expect((await get(fileId, { range: "bytes=99-" })).status).toBe(404);
+  });
+
+  it("may run nothing however it is opened", async () => {
+    const general = server.store.channels.byName("general")!.id;
+    const html = await upload(general, owner.token, "<script>alert(1)</script>", "text/html");
+    for (const res of [
+      await get(html),
+      await get(html, { range: "bytes=0-3" }),
+      await spend(html, (await issue(html, member.token)).data.token),
+    ]) {
+      expect(res.headers.get("content-security-policy")).toBe(FILE_CONTENT_SECURITY_POLICY);
+      expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    }
+    expect(FILE_CONTENT_SECURITY_POLICY).toBe("sandbox; default-src 'none'");
+  });
+});
+
+describe("byteRange", () => {
+  it("reads one range of bytes and nothing it does not understand", () => {
+    expect(byteRange(undefined, false, 10)).toBeNull();
+    expect(byteRange("bytes=0-4", false, 10)).toEqual({ start: 0, end: 4 });
+    expect(byteRange("bytes=5-", false, 10)).toEqual({ start: 5, end: 9 });
+    expect(byteRange("bytes=5-99", false, 10)).toEqual({ start: 5, end: 9 });
+    expect(byteRange("bytes=-3", false, 10)).toEqual({ start: 7, end: 9 });
+    expect(byteRange("bytes=-30", false, 10)).toEqual({ start: 0, end: 9 });
+    expect(byteRange("bytes=10-", false, 10)).toBe("unsatisfiable");
+    expect(byteRange("bytes=-0", false, 10)).toBe("unsatisfiable");
+    expect(byteRange("bytes=0-", false, 0)).toBe("unsatisfiable");
+    for (const ignored of ["bytes=4-2", "bytes=-", "items=0-1", "bytes=0-1,3-4", "bytes=a-b"])
+      expect(byteRange(ignored, false, 10)).toBeNull();
+    expect(byteRange("bytes=0-4", true, 10)).toBeNull();
   });
 });

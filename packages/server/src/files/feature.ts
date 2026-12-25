@@ -4,6 +4,7 @@ import {
   PICTURE_DESCRIPTION_MAX,
   PICTURE_PREVIEW_MAX_BYTES,
   PICTURE_PREVIEW_WIDTH,
+  playsInline,
   voiceNoteField,
   type FileMeta,
   type ID,
@@ -11,7 +12,7 @@ import {
 } from "@ownbase/protocol";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { createWriteStream } from "node:fs";
-import { open, stat, unlink, writeFile } from "node:fs/promises";
+import { open, stat, unlink, writeFile, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -29,7 +30,8 @@ export const maxFileSizeOf = (opts: { maxFileSize?: number }) =>
 
 /** Attachments: uploading, downloading and listing them, and removing their blobs once nothing needs them. */
 export function registerFiles(ctx: ServerContext) {
-  const { opts, app, store, route, requireUser, ticketFor, ration, background, lifecycle } = ctx;
+  const { opts, app, store, route, requireUser, ticketFor, mediaTicketFor, ration } = ctx;
+  const { background, lifecycle } = ctx;
   const maxFileSize = maxFileSizeOf(opts);
 
   // Uploads live beside the database so one folder is the whole workspace.
@@ -306,8 +308,9 @@ export function registerFiles(ctx: ServerContext) {
     return store.files.listShared(me.id, query);
   });
 
-  route(endpoints.fileDownloadToken, async ({ req, reply, user: me, params }) => {
-    const file = store.files.get(params.id);
+  /** A file whose bytes are whole on disk, for whoever may still read it; 404 otherwise. */
+  const ticketableFile = async (req: FastifyRequest, me: { id: ID }, id: ID) => {
+    const file = store.files.get(id);
     if (!file || file.previewOf || !filesDir || !store.canAccess(file.channelId, me.id)) {
       throw new HttpError(404, "file_not_found");
     }
@@ -322,14 +325,29 @@ export function registerFiles(ctx: ServerContext) {
     if (!store.files.get(file.id) || !store.canAccess(file.channelId, me.id)) {
       throw new HttpError(404, "file_not_found");
     }
+    return file;
+  };
+
+  route(endpoints.fileDownloadToken, async ({ req, reply, user: me, params }) => {
+    const file = await ticketableFile(req, me, params.id);
     reply.header("cache-control", "no-store");
     return ticketFor(req, me, endpoints.file, { id: file.id });
+  });
+
+  route(endpoints.fileMediaToken, async ({ req, reply, user: me, params }) => {
+    const file = await ticketableFile(req, me, params.id);
+    // Only a video plays by its address; anything else is fetched or saved.
+    if (!playsInline(file.mime)) throw new HttpError(404, "file_not_found");
+    reply.header("cache-control", "no-store");
+    return mediaTicketFor(req, me, endpoints.file, { id: file.id });
   });
 
   /**
    * Sends a blob of `file`'s, its own or its preview's, to whoever may still
    * read `file` once the disk has answered. A preview has no check of its
    * own: it is served only as its picture's, so only to whoever can open that.
+   * One range of it may be asked for (a video seeking); access is checked on
+   * every request all the same.
    */
   const sendBlob = async (
     req: FastifyRequest,
@@ -338,7 +356,6 @@ export function registerFiles(ctx: ServerContext) {
     blob: { id: ID; mime: string; size: number },
     disposition: "inline" | "attachment",
   ) => {
-    let body;
     let handle;
     try {
       handle = await open(blobPath(blob.id), "r");
@@ -348,23 +365,11 @@ export function registerFiles(ctx: ServerContext) {
       const current = requireUser(req);
       if (!store.files.get(file.id) || !store.canAccess(file.channelId, current.id))
         throw new Error("file access changed");
-      body = handle.createReadStream();
     } catch {
       await handle?.close();
       throw new HttpError(404, "file_not_found");
     }
-    const encodedName = encodeURIComponent(file.name);
-    // A member can lose access after a download. A fresh request must reach
-    // the server so the current session and channel permissions are checked.
-    return reply
-      .header("content-type", blob.mime)
-      .header("x-content-type-options", "nosniff")
-      .header("content-length", String(blob.size))
-      .header("cache-control", "no-store")
-      .header("referrer-policy", "no-referrer")
-      .header("accept-ranges", "none")
-      .header("content-disposition", `${disposition}; filename*=UTF-8''${encodedName}`)
-      .send(body);
+    return sendOpenBlob(req, reply, handle, blob, file.name, disposition);
   };
 
   route(endpoints.file, async ({ req, reply, params, query, user }) => {
@@ -372,6 +377,7 @@ export function registerFiles(ctx: ServerContext) {
     if (!file || file.previewOf || !filesDir || !store.canAccess(file.channelId, user.id)) {
       throw new HttpError(404, "file_not_found");
     }
+    // A download ticket saves the file; the session header, or a media ticket, opens it in place.
     return sendBlob(req, reply, file, file, query.download === undefined ? "inline" : "attachment");
   });
 
@@ -489,6 +495,74 @@ export function registerFiles(ctx: ServerContext) {
 }
 
 export type Files = ReturnType<typeof registerFiles>;
+
+/**
+ * Answers with an open blob, whole or the one range asked for. A member can
+ * lose access after a download, so nothing is stored: a fresh request must
+ * reach the server for the current session and permissions to be checked.
+ * Whatever a file holds, opened as a page it may run nothing, load nothing
+ * and reach nothing: a sandbox with no source allowed.
+ */
+function sendOpenBlob(
+  req: FastifyRequest,
+  reply: FastifyReply,
+  handle: FileHandle,
+  blob: { mime: string; size: number },
+  name: string,
+  disposition: "inline" | "attachment",
+) {
+  reply
+    .header("content-type", blob.mime)
+    .header("x-content-type-options", "nosniff")
+    .header("cache-control", "no-store")
+    .header("referrer-policy", "no-referrer")
+    .header("content-security-policy", FILE_CONTENT_SECURITY_POLICY)
+    .header("accept-ranges", "bytes")
+    .header("content-disposition", `${disposition}; filename*=UTF-8''${encodeURIComponent(name)}`);
+  const range = byteRange(req.headers.range, req.headers["if-range"] !== undefined, blob.size);
+  if (range === "unsatisfiable") {
+    void handle.close();
+    return reply.status(416).header("content-range", `bytes */${blob.size}`).send();
+  }
+  if (!range)
+    return reply.header("content-length", String(blob.size)).send(handle.createReadStream());
+  return reply
+    .status(206)
+    .header("content-range", `bytes ${range.start}-${range.end}/${blob.size}`)
+    .header("content-length", String(range.end - range.start + 1))
+    .send(handle.createReadStream({ start: range.start, end: range.end }));
+}
+
+/** What a file opened as a page may do: nothing. */
+export const FILE_CONTENT_SECURITY_POLICY = "sandbox; default-src 'none'";
+
+/**
+ * The one range of bytes a `Range` header asks for, in a file of `size`
+ * bytes: null for the whole file (none asked, several asked, one this server
+ * does not read, or an `If-Range` it cannot check, since it gives no
+ * validators), or "unsatisfiable" when the range starts past the end.
+ */
+export function byteRange(
+  header: string | undefined,
+  conditional: boolean,
+  size: number,
+): { start: number; end: number } | "unsatisfiable" | null {
+  if (!header || conditional) return null;
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!match) return null;
+  const [, first = "", last = ""] = match;
+  if (first === "" && last === "") return null;
+  if (first === "") {
+    const suffix = Number(last);
+    if (suffix === 0 || size === 0) return "unsatisfiable";
+    return { start: Math.max(0, size - suffix), end: size - 1 };
+  }
+  const start = Number(first);
+  const end = last === "" ? size - 1 : Math.min(Number(last), size - 1);
+  if (last !== "" && Number(last) < start) return null;
+  if (start >= size) return "unsatisfiable";
+  return { start, end };
+}
 
 /**
  * The `voice` form field that marks an upload a voice message (K20), sent

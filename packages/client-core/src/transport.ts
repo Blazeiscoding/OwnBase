@@ -71,6 +71,8 @@ type CallInput<E extends EndpointSpec> = ([keyof ParamsIn<E>] extends [never]
 
 interface CallOptions {
   signal?: AbortSignal;
+  /** For bytes: only these, first to last inclusive, by a `Range` header. */
+  range?: readonly [first: number, last: number];
 }
 
 /** The arguments of a call: the input may be left out when nothing in it is required. */
@@ -166,12 +168,15 @@ export class Transport {
   }
 
   async bytes<E extends Endpoint>(endpoint: E, ...[input, opts]: CallArgs<E>): Promise<Blob> {
+    const range = opts?.range;
     const res = await fetch(this.url(endpoint, input), {
-      headers: this.headers(),
+      headers: { ...this.headers(), ...(range ? { range: `bytes=${range[0]}-${range[1]}` } : {}) },
       signal: this.signal(endpoint, opts?.signal),
     });
     if (!res.ok) throw await refusal(res);
-    return res.blob();
+    const blob = await res.blob();
+    // A server that sends the whole file anyway is cut to what was asked for.
+    return range && res.status === 200 ? blob.slice(range[0], range[1] + 1, blob.type) : blob;
   }
 
   /**

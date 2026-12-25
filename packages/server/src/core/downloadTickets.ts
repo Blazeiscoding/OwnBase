@@ -62,3 +62,60 @@ export class DownloadTickets {
     return found.sessionHash;
   }
 }
+
+/** How long a media ticket lasts unused; each use puts it off again. */
+const MEDIA_TICKET_IDLE_MS = 10 * 60_000;
+/** The most a media ticket lasts, however much it is used. */
+const MEDIA_TICKET_MAX_MS = 4 * 3600_000;
+/** Media tickets one account holds at once; past that its oldest goes. */
+const MEDIA_TICKETS_PER_ACCOUNT = 16;
+
+interface MediaTicket extends Ticket {
+  /** When it stops however much it is used. */
+  endsAt: number;
+}
+
+/**
+ * Tickets that let a `<video>` play a file in place. A video asks for its
+ * bytes a range at a time, for as long as it plays, by an address that cannot
+ * carry the session header, so a one-time ticket would be spent on its first
+ * request. A media ticket opens one path, for the session that asked, as many
+ * times as it is used within ten minutes of its last use, and four hours at
+ * most. Each request it makes is signed in as that session and checked again
+ * as the header would be, so signing out or losing access stops it at once.
+ */
+export class MediaTickets {
+  private readonly tickets = new Map<string, MediaTicket>();
+  private readonly byAccount = new Map<ID, string[]>();
+
+  issue(path: string, userId: ID, sessionHash: string, now = Date.now()): DownloadTicket {
+    for (const [hash, ticket] of this.tickets)
+      if (ticket.expiresAt <= now) this.tickets.delete(hash);
+    const { token, tokenHash } = newSessionToken();
+    const expiresAt = now + MEDIA_TICKET_IDLE_MS;
+    const endsAt = now + MEDIA_TICKET_MAX_MS;
+    this.tickets.set(tokenHash, { path, userId, sessionHash, expiresAt, endsAt });
+    const held = (this.byAccount.get(userId) ?? []).filter((hash) => this.tickets.has(hash));
+    held.push(tokenHash);
+    while (held.length > MEDIA_TICKETS_PER_ACCOUNT) this.tickets.delete(held.shift()!);
+    this.byAccount.set(userId, held);
+    return { token, expiresAt };
+  }
+
+  /**
+   * Uses `ticket` on `path`: the session it stands in for, or null. A ticket
+   * tried on another path is forgotten, as a download ticket would be.
+   */
+  use(ticket: string, path: string, now = Date.now()): string | null {
+    if (!TICKET.test(ticket)) return null;
+    const hash = hashToken(ticket);
+    const found = this.tickets.get(hash);
+    if (!found) return null;
+    if (found.expiresAt <= now || found.path !== path) {
+      this.tickets.delete(hash);
+      return null;
+    }
+    found.expiresAt = Math.min(now + MEDIA_TICKET_IDLE_MS, found.endsAt);
+    return found.sessionHash;
+  }
+}

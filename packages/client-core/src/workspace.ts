@@ -1152,6 +1152,16 @@ export class WorkspaceClient {
     return answerOf(() => this.api.downloadUrl(fileId));
   }
 
+  /** An address that plays a video in place; see `Api.mediaUrl`. */
+  mediaUrl(fileId: ID) {
+    return answerOf(() => this.api.mediaUrl(fileId));
+  }
+
+  /** A file's first `bytes` bytes, for showing the start of a text file; throws as a fetch does. */
+  fileStart(fileId: ID, bytes: number, signal?: AbortSignal) {
+    return this.api.fileStart(fileId, bytes, signal);
+  }
+
   reminders(signal?: AbortSignal) {
     return answerOf(
       async () => (await this.api.call(endpoints.listReminders, {}, { signal })).reminders,

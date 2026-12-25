@@ -331,6 +331,21 @@ export const PICTURE_PREVIEW_MAX_BYTES = 512 * 1024;
 export const PICTURE_PREVIEW_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 
 /**
+ * Kinds of video a message plays in place, streamed by a media ticket where
+ * the page may load it (see `fileMediaToken`). Any other kind is a download.
+ */
+export const INLINE_VIDEO_TYPES = [
+  "video/mp4",
+  "video/webm",
+  "video/ogg",
+  "video/quicktime",
+] as const;
+
+/** Whether a file of this type may play in place; parameters such as `codecs` are ignored. */
+export const playsInline = (mime: string): boolean =>
+  (INLINE_VIDEO_TYPES as readonly string[]).includes(mime.split(";")[0]!.trim().toLowerCase());
+
+/**
  * What the recording app worked out about a voice message (K20): how long it
  * is, and how loud it is along its length, for drawing before it plays.
  */

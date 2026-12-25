@@ -245,6 +245,13 @@ can be up to 100 MB unless whoever runs the server set a different limit.
 OwnBase tells you as you attach a file that is too big, before it uploads.
 Pictures show in the conversation. Click one to see it larger.
 
+Videos your browser can play (MP4, WebM, and most MOV files) play in the
+conversation: press the video to start it. Text and code files show their
+first 64 KB in a box you can scroll; **Show all** shows the rest of one up to
+1 MB. Web pages, drawings (SVG), PDFs and other files show as a card: press
+it to download the file. In the desktop app, and in a browser signed in to a
+workspace at another address, a video over 48 MB shows as a card too.
+
 Before you send a picture, you can press **Describe** beside it and say what it
 shows, in up to 1,000 characters. Screen readers read your words in place of
 the file's name, wherever the picture is shown. Once a picture is sent, its

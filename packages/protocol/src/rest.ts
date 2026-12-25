@@ -452,6 +452,9 @@ export const avatarQuery = workspaceIconQuery;
 /** A one-time ticket standing in for the session, on a browser's navigation. */
 export const downloadQuery = z.object({ download: z.string().max(128).optional() });
 
+/** A file's ticket: `download` saves it once; `media` plays a video in place, many times. */
+export const fileQuery = downloadQuery.extend({ media: z.string().max(128).optional() });
+
 /** An address on a GIF provider's servers, as a search result gave it. */
 const gifAddress = z
   .string()

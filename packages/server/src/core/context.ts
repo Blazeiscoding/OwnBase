@@ -32,6 +32,7 @@ export interface ServerContext {
   /** The signed-in caller, checked again, for a handler that yields before it writes. */
   requireUser(req: FastifyRequest): User;
   ticketFor: Router["ticketFor"];
+  mediaTicketFor: Router["mediaTicketFor"];
   /** Which sessions' people have lately shown who they are. */
   confirmations: Confirmations;
   /** Spends one unit of a limit, or throws the 429 that says when to come back. */
