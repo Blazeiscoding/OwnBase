@@ -34,6 +34,11 @@ const COMMANDS = new Map<string, (context: CommandContext) => Promise<void>>([
 
 /** The `ownbase-server` command line: parses its arguments and does what they ask. */
 export async function runServerCli({ extensions = [], script }: CliOptions): Promise<void> {
+  // Everything the server and its commands write, a backup or an export too,
+  // is this account's alone: folders 0700, files 0600. The desktop app shares
+  // its process with its window and keeps the umask it has; the server makes
+  // the workspace's folders private itself either way.
+  if (process.platform !== "win32") process.umask(0o077);
   const { values, positionals } = (() => {
     try {
       return parseCommandLine(extensions);

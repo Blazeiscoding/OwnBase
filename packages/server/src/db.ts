@@ -1,7 +1,8 @@
 import { DatabaseSync, type StatementSync } from "node:sqlite";
-import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { makePrivateDir, makePrivateFile } from "./core/ownership.js";
 import { SCHEMA } from "./schema.js";
 import { searchText } from "./search/words.js";
 
@@ -1122,7 +1123,7 @@ function backupBeforeUpgrade(
   const stamp = new Date().toISOString().replaceAll(/[:.]/g, "-");
   const file = join(dir, `workspace-v${from}-before-v${to}-${stamp}.db`);
   try {
-    mkdirSync(dir, { recursive: true });
+    makePrivateDir(dir);
     db.prepare("VACUUM INTO ?").run(file);
     const copy = new DatabaseSync(file, { readOnly: true });
     try {
@@ -1310,7 +1311,10 @@ export function openDb(
   upTo = MIGRATIONS.length,
   options: OpenDbOptions = {},
 ): DatabaseSync {
-  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
+  if (path !== ":memory:") {
+    makePrivateDir(dirname(path));
+    makePrivateFile(path);
+  }
   const db = cachePreparedStatements(addSqlFunctions(new DatabaseSync(path)));
   db.exec("PRAGMA journal_mode = WAL");
   db.exec("PRAGMA foreign_keys = ON");

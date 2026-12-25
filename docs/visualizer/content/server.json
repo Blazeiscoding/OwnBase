@@ -833,7 +833,8 @@
         "OS file locking releases the hold after a crash; no stale PID heuristic is needed. Alternate spellings or filesystem aliases reach the same underlying lock.",
         "A separate owner description supplies useful process/host/purpose/port information when a second writer is refused; the description is not the locking authority.",
         "release is safe to repeat. The guarantee depends on filesystem lock behavior, so a network share that does not honor SQLite locking cannot provide it.",
-        "holdWorkspacePath locks a sibling <folder>.lock, so the path stays held while restore renames folders; holdWorkspace takes it before making or locking the folder. The file is removed on release, and acquisition compares the file's identity before and after locking so a file its last holder removed is not taken for the lock."
+        "holdWorkspacePath locks a sibling <folder>.lock, so the path stays held while restore renames folders; holdWorkspace takes it before making or locking the folder. The file is removed on release, and acquisition compares the file's identity before and after locking so a file its last holder removed is not taken for the lock.",
+        "makePrivateDir and makePrivateFile make the workspace folder, its database and backup folders for the server's account alone (0700 and 0600; SQLite's -wal and -shm copy the database's mode). tightenPrivate takes others' permissions off what an older server left readable at start, skipping paths another account owns and never throwing; Windows is left alone."
       ],
       "concepts": ["exclusive writer", "resource ownership", "path lock"]
     },

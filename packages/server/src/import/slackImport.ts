@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, rmSync } from "node:fs";
 import { open, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -25,7 +25,12 @@ import {
   type WorkspaceEvent,
 } from "@ownbase/protocol";
 import { hashPassword } from "../auth.js";
-import { holdWorkspace, WORKSPACE_LOCK, WORKSPACE_OWNER } from "../core/ownership.js";
+import {
+  holdWorkspace,
+  makePrivateDir,
+  WORKSPACE_LOCK,
+  WORKSPACE_OWNER,
+} from "../core/ownership.js";
 import { WORKSPACE_DATABASE, workspaceDatabase } from "../core/workspaceFile.js";
 import { openDb } from "../db.js";
 import { eventChannel, eventMessageId, writeEffects } from "../events/registry.js";
@@ -343,7 +348,7 @@ class SlackImport {
       throw new SlackFormatError(`"${owner.name}" is a bot, which cannot own a workspace.`);
 
     const conversations = await this.readConversations();
-    mkdirSync(this.filesDir, { recursive: true });
+    makePrivateDir(this.filesDir);
     this.unknown = await hashPassword(secretToken());
     const temporaryPassword = secretToken().slice(0, 16);
     const ownerCredentials = await hashPassword(temporaryPassword);

@@ -22,6 +22,7 @@ import { SCHEMA_VERSION } from "../db.js";
 import {
   holdFolder,
   holdWorkspacePath,
+  PRIVATE_DIR_MODE,
   WorkspaceInUseError,
   type WorkspaceHold,
 } from "../core/ownership.js";
@@ -241,7 +242,7 @@ export async function backupWorkspace(opts: {
   const destination = opts.encryption ? freeFileName : emptyDestination;
   await destination(out);
   const parent = await canonical(dirname(out));
-  await mkdir(parent, { recursive: true });
+  await mkdir(parent, { recursive: true, mode: PRIVATE_DIR_MODE });
   const canonicalSource = await canonical(dataDir);
   await discardInterruptedCaptures(parent, canonicalSource);
   // Reconciliation may have restored the original empty destination.
@@ -249,7 +250,7 @@ export async function backupWorkspace(opts: {
   const id = randomUUID();
   const operation = join(parent, `${CAPTURE_PREFIX}${id}`);
   const staged = join(operation, "capture");
-  await mkdir(operation);
+  await mkdir(operation, { mode: PRIVATE_DIR_MODE });
   let hold: WorkspaceHold | undefined;
   let removedEmpty = false;
   let published = false;
@@ -310,7 +311,7 @@ export async function backupWorkspace(opts: {
 }
 
 async function captureWorkspace(dataDir: string, out: string): Promise<BackupManifest> {
-  await mkdir(join(out, FILES), { recursive: true });
+  await mkdir(join(out, FILES), { recursive: true, mode: PRIVATE_DIR_MODE });
 
   const db = new DatabaseSync(join(dataDir, DATABASE), { readOnly: true });
   try {
