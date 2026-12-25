@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { readdir, readFile, rm, stat } from "node:fs/promises";
 import { basename, isAbsolute, join } from "node:path";
 import type { HostedBackup } from "@ownbase/protocol/desktop";
+import { bytesToCopy } from "@ownbase/server/backup";
 import {
   backupFolderName,
   backupRetryDelay,
@@ -44,6 +45,35 @@ async function folderBytes(dir: string): Promise<number> {
       );
   }
   return total;
+}
+
+/** The attachments in a workspace's `files` folder, by name, with their sizes. */
+async function attachmentSizes(blobDir: string): Promise<Map<string, number>> {
+  const sizes = new Map<string, number>();
+  for (const entry of await readdir(blobDir, { withFileTypes: true }).catch(() => [])) {
+    if (!entry.isFile()) continue;
+    const size = await stat(join(blobDir, entry.name)).then(
+      (info) => info.size,
+      () => null,
+    );
+    if (size !== null) sizes.set(entry.name, size);
+  }
+  return sizes;
+}
+
+/**
+ * About how much a backup of `dataDir` at `out` writes: the folder, less
+ * the attachments it links from `linkFrom` rather than copies. A little over
+ * that leaves room for the database's snapshot to be larger than its file.
+ */
+async function backupBytes(dataDir: string, linkFrom: string | undefined): Promise<number> {
+  const blobDir = join(dataDir, "files");
+  const sizes = await attachmentSizes(blobDir);
+  let attachments = 0;
+  for (const size of sizes.values()) attachments += size;
+  const copied = await bytesToCopy(sizes, linkFrom);
+  const written = (await folderBytes(dataDir)) - attachments + copied;
+  return Math.ceil(written * 1.1) + 16 * 1024 * 1024;
 }
 
 export function megabytes(bytes: number): string {
@@ -184,9 +214,16 @@ export function createHostedBackups(
         `The folder ${destination} cannot be reached. If it is on a drive or network share, connect it, then try again.`,
       );
     if (!existsSync(destination)) throw unreachable();
-    // The copy is about the size of the folder. A little over that leaves
-    // room for the database's snapshot to be larger than the file it came from.
-    const needed = Math.ceil((await folderBytes(dataDir)) * 1.1) + 16 * 1024 * 1024;
+    // Two backups in one second would want one name; the later moves on a second.
+    let at = now();
+    const named = (time: number) =>
+      join(destination, backupFolderName(time, legacyFolder(entry.name)));
+    while (existsSync(named(at))) at += 1000;
+    const out = named(at);
+    // Attachments the backup before holds unchanged are linked, not copied,
+    // so only the rest needs room: the database and what is new.
+    const linkFrom = await previousBackupFolder(out);
+    const needed = await backupBytes(dataDir, linkFrom);
     const free = await options.freeBytes(destination).catch(() => {
       throw unreachable();
     });
@@ -206,13 +243,6 @@ export function createHostedBackups(
         } instead, so nothing was backed up.`,
       );
     const expected = entry.id ?? (inside.holds === "it" ? inside.id : null);
-    // Two backups in one second would want one name; the later moves on a second.
-    let at = now();
-    const named = (time: number) =>
-      join(destination, backupFolderName(time, legacyFolder(entry.name)));
-    while (existsSync(named(at))) at += 1000;
-    const out = named(at);
-    const linkFrom = await previousBackupFolder(out);
     const manifest = await options.backupWorkspace({ dataDir, out, linkFrom });
     if (read(out)?.id !== expected) {
       // A copy of something else must not stand in for this workspace's backup.

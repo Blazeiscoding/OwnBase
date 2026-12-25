@@ -2373,6 +2373,51 @@ describe("protecting recovery copies", () => {
     await expect(verifyBackup(h.backups[1]!.out)).resolves.toBeDefined();
   });
 
+  it("asks for room only for what the backup copies, not for what it links", async () => {
+    const { h, destination, dataDir, folder } = await realScheduled(2);
+    const server = await createWorkspaceServer({
+      dataDir,
+      port: 0,
+      host: "127.0.0.1",
+      mdns: false,
+    });
+    const size = 12 * 1024 * 1024;
+    let fileId: string;
+    try {
+      const response = await fetch(`http://127.0.0.1:${server.port}/api/auth/register`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ handle: "owner", displayName: "Owner", password: "password123" }),
+      });
+      const owner = (await response.json()) as { user: { id: string } };
+      fileId = server.store.files.create({
+        channelId: server.store.channels.byName("general")!.id,
+        userId: owner.user.id,
+        name: "video.mp4",
+        mime: "video/mp4",
+        size,
+        width: null,
+        height: null,
+      }).id;
+      writeFileSync(join(dataDir, "files", fileId), Buffer.alloc(size, 1));
+    } finally {
+      await server.stop();
+    }
+    // Room for the database and some to spare, not for the attachment again.
+    const room = 22 * 1024 * 1024;
+    h.free = room;
+    await expect(h.controller.backup({ folder, destination })).rejects.toThrow(
+      /not enough free space/,
+    );
+    h.free = Number.MAX_SAFE_INTEGER;
+    const first = await h.controller.backup({ folder, destination });
+    h.free = room;
+    const second = await h.controller.backup({ folder, destination });
+    expect(statSync(join(second.path, "files", fileId)).ino).toBe(
+      statSync(join(first.path, "files", fileId)).ino,
+    );
+  });
+
   it("keeps the last copy holding a lost attachment beside newer ones until the file is back", async () => {
     const { h, destination, dataDir } = await realScheduled(1);
     const server = await createWorkspaceServer({
