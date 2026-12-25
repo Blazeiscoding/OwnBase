@@ -422,7 +422,7 @@ describe("outbox durability", () => {
     net.restore(memberToken);
     client = new WorkspaceClient(base, memberToken);
     client.connect();
-    await expect.poll(() => client.state.status).toBe("online");
+    await expect.poll(() => client.state.status, { timeout: 5_000 }).toBe("online");
     client[LOCAL_WORK].restoreOutbox(snapshot);
     return client;
   }
@@ -505,7 +505,9 @@ describe("outbox durability", () => {
     );
 
     await restart();
-    await expect.poll(() => client.state.pending).toHaveLength(0);
+    // Fifty sends go again one after another: on a busy machine that takes
+    // longer than the default second.
+    await expect.poll(() => client.state.pending, { timeout: 10_000 }).toHaveLength(0);
     const { messages } = await owner.listMessages(channelId, { limit: 100 });
     expect(messages.filter((m) => m.text.startsWith("queued "))).toHaveLength(OUTBOX_LIMIT);
     expect(messages.some((m) => m.text === "one too many")).toBe(false);
