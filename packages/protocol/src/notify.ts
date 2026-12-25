@@ -26,7 +26,7 @@ export type NotifyDecision =
         | "schedule"
         | "not-here";
     }
-  | { notify: true; reason: "dm" | "mention" | "broadcast" | "all" }
+  | { notify: true; reason: "dm" | "mention" | "thread" | "broadcast" | "all" }
   /** A message with one of this person's keywords (K11), the first it holds. */
   | { notify: true; reason: "keyword"; keyword: string };
 
@@ -49,6 +49,12 @@ export interface NotifyInputs {
   notifyDefault: NotifyLevel | null | undefined;
   /** Whether this person muted the thread the message replies in. */
   threadMuted: boolean;
+  /**
+   * Whether this person follows the thread the message replies in: they
+   * started it, replied in it or chose to follow it. Its replies notify at
+   * the level of mentions, not only at all.
+   */
+  threadFollowed: boolean;
   dndUntil: number | null | undefined;
   now: number;
   /**
@@ -94,7 +100,11 @@ export function notifyDecision(inputs: NotifyInputs): NotifyDecision {
     return { notify: false, reason: "thread-muted" };
   }
 
-  if (level === "mentions" && !addressed && !isDm && keyword === null) {
+  // A thread someone follows is their conversation: its replies reach them as
+  // a mention would, unless they muted it.
+  const followed = message.threadRootId !== null && inputs.threadFollowed && !inputs.threadMuted;
+
+  if (level === "mentions" && !addressed && !isDm && keyword === null && !followed) {
     return { notify: false, reason: "level" };
   }
 
@@ -108,6 +118,7 @@ export function notifyDecision(inputs: NotifyInputs): NotifyDecision {
   if (isDm) return { notify: true, reason: "dm" };
   if (named) return { notify: true, reason: "mention" };
   if (keyword !== null) return { notify: true, reason: "keyword", keyword };
+  if (followed) return { notify: true, reason: "thread" };
   if (broadcasts.size > 0) {
     // @channel reaches everyone in it; @here only the people who are here.
     if (broadcasts.has("channel") || live) return { notify: true, reason: "broadcast" };

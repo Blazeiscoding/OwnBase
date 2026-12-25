@@ -138,7 +138,7 @@
     {
       "path": "packages/server/src/notifyAway.ts",
       "plain": "Decides whether a new message would notify someone who does not have OwnBase open.",
-      "summary": "awayDecisions: notifyDecision for each of a list of people, with their level, mutes, blocks, Do Not Disturb, notification hours and keywords, and live false, shared by Web Push and the mail about what someone missed.",
+      "summary": "awayDecisions: notifyDecision for each of a list of people, with their level, mutes, the threads they follow, blocks, Do Not Disturb, notification hours and keywords, and live false, shared by Web Push and the mail about what someone missed.",
       "details": [
         "One place for the inputs, so a push and a mail never disagree about what notifies.",
         "The inputs are read for everyone at once (server/DB-6): ChannelStore.awaySettings, GroupStore.idsOfEach and PeopleStore.keywordsOfEach, three statements per message instead of about nine per person. Someone deactivated gets no decision."
@@ -1284,7 +1284,7 @@
       "plain": "The one rule for whether a message should notify someone, used by both the app and the server.",
       "summary": "notifyDecision and reminderNotifyDecision over plain inputs, and notificationWords.",
       "details": [
-        "notifyDecision weighs own message, blocked sender, membership, mute, the conversation's level or the account's default, a muted thread, mentions and pinging replies, @channel and @here, and Do Not Disturb, in that order, and names the reason.",
+        "notifyDecision weighs own message, blocked sender, membership, mute, the conversation's level or the account's default, a muted thread, mentions and pinging replies, a reply in a followed thread (reason thread, at mentions as at all), @channel and @here, and Do Not Disturb, in that order, and names the reason.",
         "client-core's decideNotification reads the inputs from its workspace state; the server's push feature reads them from its tables, with live false since nobody pushed to has a connection open.",
         "notificationWords is what a notification says of a message: its words with mentions read out, code fences dropped, or what it carries when it has no words.",
         "NOTIFICATION_PREVIEWS (full, sender, none), notificationContent and reminderContent say what a message or reminder notification shows under each choice; the page's own notifications and the server's pushes both use them, so a push says what the page would."
