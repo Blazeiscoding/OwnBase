@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=4bdc28cbb1" data-guide="admin">
+  <body class="docs-body" data-search="/search.json?v=f44a9b7566" data-guide="admin">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -183,7 +183,11 @@ as lost, and the server&#39;s log says how many and in which channels. Whoever
 hosts the server can list them with <code>ownbase-server check-files</code>. Older
 OwnBase versions refuse to restore such a copy, so restore it with this version
 or later; see
-<a href="/hosting/backups-restore-updates#attachments-missing-from-the-workspace-folder">Attachments missing from the workspace folder</a>.</p>
+<a href="/hosting/backups-restore-updates#attachments-missing-from-the-workspace-folder">Attachments missing from the workspace folder</a>.
+Scheduled backups share unchanged attachments with the backup before them, so
+keeping seven takes about the room of one plus what changed, and a backup that
+would not fit on the disk is skipped and tried again later instead of filling
+it.</p>
         </article>
         <nav class="docs-pager" aria-label="Pages"><a class="docs-prev" href="/admin/groups-and-custom-emoji"><span>Previous</span>Groups and custom emoji</a><a class="docs-next" href="/admin/gifs"><span>Next</span>GIFs</a></nav>
         <p class="docs-edit"><a href="https://github.com/Blazeiscoding/OwnBase/edit/main/docs/ADMIN.md"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>Edit this page on GitHub</a></p>

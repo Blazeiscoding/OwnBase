@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=4bdc28cbb1" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=f44a9b7566" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -291,8 +291,10 @@ off. It has not been tried on a real Linux desktop.</p>
 <h2 id="backing-up-from-the-desktop">Backing up from the desktop<a class="doc-anchor" href="#backing-up-from-the-desktop" aria-label="Link to Backing up from the desktop">#</a></h2>
 <p><strong>Back up now</strong> copies a hosted workspace into a new folder you choose, and
 <strong>Automatic backups</strong> does the same every day or week into one folder, keeping
-the newest few. A copy is kept only if it holds the same workspace as the one
-listed, retention never removes the copy it has just made, and an older copy
+the newest few. Each copy hard-links the attachments the newest earlier copy in
+that folder already holds, so a folder of copies takes about the room of one
+plus what changed (see <a href="/hosting/backups-restore-updates#backups-on-a-schedule">Backups on a schedule</a>). A copy
+is kept only if it holds the same workspace as the one listed, retention never removes the copy it has just made, and an older copy
 counts toward the number kept only after it passes the same check as
 <code>verify-backup</code>. A failed automatic copy keeps its error across restarts and waits
 one hour before retrying; repeated failures double that delay up to 24 hours.
