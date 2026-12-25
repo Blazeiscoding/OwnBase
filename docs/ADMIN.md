@@ -715,6 +715,10 @@ hosts the server can list them with `ownbase-server check-files`. Older
 OwnBase versions refuse to restore such a copy, so restore it with this version
 or later; see
 [Attachments missing from the workspace folder](DEPLOYMENT.md#attachments-missing-from-the-workspace-folder).
+Scheduled backups share unchanged attachments with the backup before them, so
+keeping seven takes about the room of one plus what changed, and a backup that
+would not fit on the disk is skipped and tried again later instead of filling
+it.
 
 ## Recent changes
 

@@ -19,7 +19,14 @@ type BackupEncryption = Parameters<typeof backupWorkspace>[0]["encryption"];
  * about two thirds of a second. One job per worker, which exits when done.
  */
 export type BackupJob =
-  | { kind: "backup"; dataDir: string; out: string; encryption?: BackupEncryption }
+  | {
+      kind: "backup";
+      dataDir: string;
+      out: string;
+      encryption?: BackupEncryption;
+      /** An earlier backup to hard-link unchanged attachments from. */
+      linkFrom?: string;
+    }
   | { kind: "verify"; dir: string }
   | { kind: "inventory"; dir: string }
   | { kind: "restore"; backupDir: string; dataDir: string };
@@ -29,7 +36,12 @@ export type BackupReply = { ok: true; result: unknown } | { ok: false; message: 
 async function run(job: BackupJob): Promise<unknown> {
   switch (job.kind) {
     case "backup":
-      return backupWorkspace({ dataDir: job.dataDir, out: job.out, encryption: job.encryption });
+      return backupWorkspace({
+        dataDir: job.dataDir,
+        out: job.out,
+        encryption: job.encryption,
+        linkFrom: job.linkFrom,
+      });
     case "verify":
       return verifyBackup(job.dir);
     case "inventory":

@@ -251,6 +251,7 @@
       "summary": "Runs backup, verification, inventory and restore as dedicated worker jobs.",
       "details": [
         "Imports the dependency-light server/backup entry instead of the full Fastify/WebSocket/discovery barrel.",
+        "A backup job may name linkFrom, the earlier copy hostedBackups picked (previousBackupFolder), so unchanged attachments are hard-linked rather than copied.",
         "One worker runs one job, awaits completion, and posts a small success result or error message; the worker then exits.",
         "Moves synchronous SQLite copying/integrity work away from Electron main so its window and embedded server can keep responding."
       ],

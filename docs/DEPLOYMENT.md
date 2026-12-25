@@ -138,8 +138,10 @@ off. It has not been tried on a real Linux desktop.
 
 **Back up now** copies a hosted workspace into a new folder you choose, and
 **Automatic backups** does the same every day or week into one folder, keeping
-the newest few. A copy is kept only if it holds the same workspace as the one
-listed, retention never removes the copy it has just made, and an older copy
+the newest few. Each copy hard-links the attachments the newest earlier copy in
+that folder already holds, so a folder of copies takes about the room of one
+plus what changed (see [Backups on a schedule](#backups-on-a-schedule)). A copy
+is kept only if it holds the same workspace as the one listed, retention never removes the copy it has just made, and an older copy
 counts toward the number kept only after it passes the same check as
 `verify-backup`. A failed automatic copy keeps its error across restarts and waits
 one hour before retrying; repeated failures double that delay up to 24 hours.
@@ -1848,6 +1850,32 @@ one that worked. While a backup copies attachments the server removes none, so a
 file deleted during the copy is still there for it and the backup is complete
 without stopping the server. The removals wait in their queue and go when the
 copy ends.
+
+Attachment files are named by id and never change, so each backup hard-links
+the ones the newest earlier backup in the folder already holds, at the same
+size and checksum, instead of copying them again. Only the database and new
+attachments take new room: with 50 MB of attachments, seven backups took 355 MB
+before and 55 MB now. Each linked file is checked against the earlier backup's
+checksum, and one that differs is copied afresh from the workspace. Removing
+an older backup, by pruning or by hand, leaves the newer ones whole, since a
+linked file stays until its last name goes. Linked copies are one file on the
+disk, so a fault in that disk reaches every backup that shares it: keep a copy
+somewhere else too ([Backups somewhere else](#backups-somewhere-else)). Where
+the backup folder cannot hold hard links, such as a FAT drive or some network
+shares, every file is copied as before. A file in an earlier backup is linked
+only if it really is inside that backup's folder, never through a symlink or
+junction that leads elsewhere, such as into the workspace. Encrypted backups are
+each one sealed file, so they copy everything. `backup --out` links too when its folder is named
+as the schedule names them, beside earlier ones.
+
+Before each scheduled backup the server checks the free space where backups go:
+the database, the attachments it will copy rather than link (all of them where
+the folder cannot hold hard links, which it tries first), and 64 MB to spare,
+twice that for an encrypted backup, which is captured plain beside its sealed
+file. If there is not that much, the backup is skipped and logged as "scheduled
+backup skipped: not enough free space", and tried again as a failed one is, an
+hour later, then less often. Older backups are removed only after a new one is
+verified, so the disk holds one more backup than `--backup-keep` for a moment.
 
 The copy and its checks run in a separate process, so chat does not wait on
 them. Stopping the server stops a backup that is running; the half-made copy is

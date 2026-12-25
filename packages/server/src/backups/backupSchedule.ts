@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { readdir, readFile, rm } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { lostAttachmentsNote, type BackupManifest } from "./backup.js";
 import type { BackupEncryption } from "./encryption.js";
 import type { OffsiteUploader } from "./offsite.js";
@@ -132,6 +133,25 @@ export async function listScheduledBackups(
     .sort((a, b) => a.at - b.at);
 }
 
+/**
+ * The backup a new one at `out` may hard-link unchanged attachments from:
+ * the newest plain backup folder before it in the same folder, named the
+ * same way with the same label, that holds a manifest. Undefined for any
+ * other name, such as an encrypted backup's or one chosen by hand.
+ */
+export async function previousBackupFolder(out: string): Promise<string | undefined> {
+  const name = basename(out);
+  const label = NAME.exec(name)?.[1];
+  const at = label === undefined ? null : backupFolderTime(name, label);
+  if (at === null) return undefined;
+  const dir = dirname(out);
+  const earlier = (await listScheduledBackups(dir, label!).catch(() => []))
+    .filter((backup) => backup.at < at && !backup.name.endsWith(ENCRYPTED_SUFFIX))
+    .map((backup) => join(dir, backup.name))
+    .filter((path) => existsSync(join(path, "manifest.json")));
+  return earlier.at(-1);
+}
+
 /** When the next backup is due: `everyMs` after the last, or at once when there is none. */
 export function nextBackupAt(lastAt: number | null | undefined, everyMs: number): number {
   return lastAt === null || lastAt === undefined ? 0 : lastAt + everyMs;
@@ -223,6 +243,18 @@ async function backupHolds(path: string, encryption: BackupEncryption | undefine
   return (manifest?.files ?? []).map((file) => file.name);
 }
 
+const megabytes = (bytes: number) =>
+  `${Math.ceil(bytes / (1024 * 1024)).toLocaleString("en-US")} MB`;
+
+/** A scheduled backup not started because the disk it goes on has too little room. */
+class NotEnoughRoom extends Error {
+  constructor(room: { needed: number; free: number }) {
+    super(
+      `Skipped: the backup needs about ${megabytes(room.needed)} free where backups go, and there is ${megabytes(room.free)}.`,
+    );
+  }
+}
+
 /**
  * Runs `backup` from this same program in a child process, so the copy and
  * its checks never hold the server's event loop. `script` and `execArgv` are
@@ -309,6 +341,12 @@ export class BackupSchedule {
         error: (details: object, message: string) => void;
       };
       now?: () => number;
+      /**
+       * How much room the backup at `out` needs and how much its disk has,
+       * or null when that cannot be told. One that does not fit is skipped,
+       * and tried again as a failure is, rather than filling the disk.
+       */
+      room?: (out: string) => Promise<{ needed: number; free: number } | null>;
     },
   ) {
     this.dir = resolve(opts.dir);
@@ -381,6 +419,10 @@ export class BackupSchedule {
     const name = backupFolderName(started) + (this.opts.encryption ? ENCRYPTED_SUFFIX : "");
     this.state.running = true;
     try {
+      const room = await this.opts.room?.(join(this.dir, name)).catch(() => null);
+      if (room && room.free < room.needed) throw new NotEnoughRoom(room);
+      // Stopped while that was asked: the run would never hear of it.
+      this.abort.signal.throwIfAborted();
       const manifest = await this.opts.run(join(this.dir, name), this.abort.signal);
       this.state.lastSuccessAt = started;
       this.state.lastError = null;
@@ -413,7 +455,9 @@ export class BackupSchedule {
       this.state.lastError = error instanceof Error ? error.message : String(error);
       this.opts.log.error(
         { err: error, failures: this.state.failures, backup: name },
-        "scheduled backup failed; it will be tried again",
+        error instanceof NotEnoughRoom
+          ? "scheduled backup skipped: not enough free space; it will be tried again"
+          : "scheduled backup failed; it will be tried again",
       );
       this.arm(this.now() + backupRetryDelay(this.state.failures, this.opts.everyMs));
       return;

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import {
   copyFile,
+  link,
   lstat,
   mkdir,
   mkdtemp,
@@ -23,6 +24,7 @@ import {
   holdFolder,
   holdWorkspacePath,
   PRIVATE_DIR_MODE,
+  PRIVATE_FILE_MODE,
   WorkspaceInUseError,
   type WorkspaceHold,
 } from "../core/ownership.js";
@@ -289,6 +291,15 @@ async function emptyDestination(out: string): Promise<boolean> {
  * usual. One bad file used to fail every backup, so the workspace had none.
  * Removals are held while a backup runs; stop the server to be certain.
  *
+ * With `linkFrom`, an earlier backup in the same folder, each attachment it
+ * holds at the same id, size and checksum is hard-linked from it instead of
+ * copied: attachment files are named by id and never change, so seven
+ * backups take about the room of one plus what changed. Each linked file is
+ * checked against that backup's checksum, and one that differs is copied
+ * afresh, so a damaged older copy is not carried on. Where links cannot be
+ * made (another disk, FAT, a share that refuses them) every file is copied.
+ * Removing the older backup later leaves this one whole.
+ *
  * With `encryption`, `out` is a new file instead of a folder: the backup is
  * captured and verified as usual beside it, sealed (`sealed.ts`), read back,
  * and only then published. The plain capture is removed with the rest of
@@ -298,6 +309,7 @@ export async function backupWorkspace(opts: {
   dataDir: string;
   out: string;
   encryption?: BackupEncryption;
+  linkFrom?: string;
 }): Promise<BackupManifest> {
   const dataDir = resolve(opts.dataDir);
   const out = resolve(opts.out);
@@ -334,7 +346,12 @@ export async function backupWorkspace(opts: {
       }),
       { flag: "wx" },
     );
-    const manifest = await captureWorkspace(dataDir, staged);
+    // A sealed backup is one new file: nothing in it can be a link. Only a
+    // backup beside this one is linked from, never the workspace itself.
+    const from = opts.linkFrom && !opts.encryption ? await canonical(opts.linkFrom) : undefined;
+    const linkFrom =
+      from && dirname(from) === parent && !contains(canonicalSource, from) ? from : undefined;
+    const manifest = await captureWorkspace(dataDir, staged, linkFrom);
     let ready = staged;
     if (opts.encryption) {
       ready = join(operation, "sealed");
@@ -375,7 +392,73 @@ export async function backupWorkspace(opts: {
   }
 }
 
-async function captureWorkspace(dataDir: string, out: string): Promise<BackupManifest> {
+/** The attachments an earlier backup lists, by name; none when its manifest does not read. */
+async function earlierFiles(backup: string | undefined): Promise<Map<string, BackupEntry>> {
+  if (!backup) return new Map();
+  try {
+    await regularFile(join(backup, MANIFEST));
+    const parsed = manifestSchema.safeParse(
+      JSON.parse(await readFile(join(backup, MANIFEST), "utf8")),
+    );
+    return new Map(parsed.success ? parsed.data.files.map((file) => [file.name, file]) : []);
+  } catch {
+    return new Map();
+  }
+}
+
+/**
+ * Link errors about one file only. Any other, whatever its code (FAT on
+ * Windows says EISDIR, a share may say EIO), means this disk or share makes
+ * no links, so the rest of the backup copies without trying each file.
+ */
+const ONE_FILE_LINK_ERRORS = new Set(["ENOENT", "EMLINK"]);
+
+/** Whether `dir` takes hard links: a file is made there, linked and removed. */
+async function linksWork(dir: string): Promise<boolean> {
+  const probe = join(dir, `.ownbase-link-probe-${randomUUID()}`);
+  try {
+    await writeFile(probe, "", { flag: "wx", mode: PRIVATE_FILE_MODE });
+    await link(probe, `${probe}-linked`);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    await rm(probe, { force: true }).catch(() => {});
+    await rm(`${probe}-linked`, { force: true }).catch(() => {});
+  }
+}
+
+/**
+ * Bytes a backup would copy: the attachments in `files` (id to size) that
+ * `linkFrom` does not already hold at that size, or all of them when the
+ * folder it is in makes no links (FAT, exFAT, many shares), where every
+ * file is copied. The database comes on top.
+ */
+export async function bytesToCopy(
+  files: ReadonlyMap<string, number>,
+  linkFrom: string | undefined,
+  blobDir?: string,
+): Promise<number> {
+  const earlier =
+    linkFrom && (await linksWork(dirname(linkFrom))) ? await earlierFiles(linkFrom) : new Map();
+  let bytes = 0;
+  for (const [id, size] of files) {
+    if (earlier.get(id)?.bytes === size) continue;
+    // One already missing or the wrong size is lost, not copied.
+    if (blobDir && (await attachmentBytes(join(blobDir, id)).catch(() => size)) !== size) continue;
+    bytes += size;
+  }
+  return bytes;
+}
+
+/** An earlier backup's file that resolves outside it, or into the workspace. */
+class OutsideBackup extends Error {}
+
+async function captureWorkspace(
+  dataDir: string,
+  out: string,
+  linkFrom: string | undefined,
+): Promise<BackupManifest> {
   await mkdir(join(out, FILES), { recursive: true, mode: PRIVATE_DIR_MODE });
 
   const db = new DatabaseSync(join(dataDir, DATABASE), { readOnly: true });
@@ -396,24 +479,66 @@ async function captureWorkspace(dataDir: string, out: string): Promise<BackupMan
   const files: BackupEntry[] = [];
   const missing = new Map<string, { bytes: number; foundBytes: number | null }>();
   const blobDir = join(dataDir, FILES);
+  const earlier = await earlierFiles(linkFrom);
+  let linking = earlier.size > 0;
+  // Linked only from inside that earlier backup, never the live folder: a
+  // `files` folder there that is a symlink or junction to the workspace's
+  // would make this backup's copy the live attachment itself.
+  const roots = linking
+    ? await Promise.all([realpath(linkFrom!), canonical(dataDir)]).catch(() => null)
+    : null;
+  if (!roots) linking = false;
+  const [linkRoot, live] = roots ?? ["", ""];
   for (const file of details.files) {
     const name = entrySchema.shape.name.parse(file.id);
     const from = join(blobDir, name);
     const to = join(out, FILES, name);
+    // The size first: a file already missing or the wrong size is lost, and
+    // never linked from an earlier backup, which would hide that it is gone.
     const found = await attachmentBytes(from);
     if (found !== file.size) {
       missing.set(name, { bytes: file.size, foundBytes: found });
       continue;
     }
-    try {
-      await copyFile(from, to);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      missing.set(name, { bytes: file.size, foundBytes: null });
-      continue;
+    const before = linking ? earlier.get(name) : undefined;
+    let entry: BackupEntry | null = null;
+    if (before?.bytes === file.size) {
+      const source = join(linkFrom!, FILES, name);
+      try {
+        await regularFile(source);
+        const real = await realpath(source);
+        if (!contains(linkRoot, real) || contains(live, real)) throw new OutsideBackup();
+        try {
+          await link(source, to);
+        } catch (error) {
+          if (!ONE_FILE_LINK_ERRORS.has((error as NodeJS.ErrnoException).code ?? ""))
+            linking = false;
+          throw error;
+        }
+        entry = { ...(await checksum(to)), name };
+        // Changed since that backup checked it: not carried on.
+        if (entry.sha256 !== before.sha256 || entry.bytes !== before.bytes) {
+          await rm(to, { force: true });
+          entry = null;
+        }
+      } catch (error) {
+        // An earlier backup reaching outside itself is not linked from again.
+        if (error instanceof OutsideBackup) linking = false;
+        await rm(to, { force: true });
+        entry = null;
+      }
+    }
+    if (!entry) {
+      try {
+        await copyFile(from, to);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        missing.set(name, { bytes: file.size, foundBytes: null });
+        continue;
+      }
+      entry = { ...(await checksum(to)), name };
     }
     // Checked as copied: a file that changed size on the way is not kept as whole.
-    const entry = { ...(await checksum(to)), name };
     if (entry.bytes !== file.size) {
       await rm(to, { force: true });
       missing.set(name, { bytes: file.size, foundBytes: entry.bytes });

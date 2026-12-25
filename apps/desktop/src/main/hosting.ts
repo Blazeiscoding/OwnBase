@@ -102,6 +102,7 @@ export interface HostingOptions {
   backupWorkspace(options: {
     dataDir: string;
     out: string;
+    linkFrom?: string;
   }): Promise<{ files: unknown[]; lost?: { name: string }[] }>;
   /** Bytes free on the disk holding `dir`. */
   freeBytes(dir: string): Promise<number>;

@@ -7,6 +7,7 @@ import {
   backupRetryDelay,
   listScheduledBackups,
   nextBackupAt,
+  previousBackupFolder,
   pruneBackups,
 } from "@ownbase/server/backupSchedule";
 import type { HostedList } from "./hostedList.js";
@@ -77,6 +78,14 @@ export function backupFailureNote(name: string, failure: BackupFailure | undefin
       ? `The scheduled backup of ${name} was made, but older ones there could not be removed. ${failure.message}`
       : `The scheduled backup of ${name} did not finish. ${failure.message}`
   ).trim();
+}
+
+/** Said when a verified backup's completion or cleanup failed, after any warning it already has. */
+function cleanupWarning(name: string, saved: boolean, error: unknown, before?: string) {
+  const what = saved ? "older backup cleanup did not finish" : "its completion could not be saved";
+  const why = error instanceof Error ? error.message : "";
+  const warning = `A verified backup of ${name} was made, but ${what}. Some older backups may remain. ${why}`;
+  return [before, warning.trim()].filter(Boolean).join(" ").slice(0, 1000);
 }
 
 export type HostedBackups = ReturnType<typeof createHostedBackups>;
@@ -203,7 +212,8 @@ export function createHostedBackups(
       join(destination, backupFolderName(time, legacyFolder(entry.name)));
     while (existsSync(named(at))) at += 1000;
     const out = named(at);
-    const manifest = await options.backupWorkspace({ dataDir, out });
+    const linkFrom = await previousBackupFolder(out);
+    const manifest = await options.backupWorkspace({ dataDir, out, linkFrom });
     if (read(out)?.id !== expected) {
       // A copy of something else must not stand in for this workspace's backup.
       await rm(out, { recursive: true, force: true }).catch(() => {});
@@ -462,14 +472,7 @@ export function createHostedBackups(
             // A verified copy is a successful capture even if its metadata or
             // retention cleanup fails. Do not promise a capture retry that its
             // fresh lastAt would correctly prevent, or create another snapshot.
-            // Said after the missing-attachments warning, never in its place.
-            const warning = [
-              finished.warning,
-              `A verified backup of ${entry.name} was made, but ${savedCompletion ? "older backup cleanup did not finish" : "its completion could not be saved"}. Some older backups may remain. ${error instanceof Error ? error.message : ""}`.trim(),
-            ]
-              .filter(Boolean)
-              .join(" ")
-              .slice(0, 1000);
+            const warning = cleanupWarning(entry.name, savedCompletion, error, finished.warning);
             hosted.update(entry.folder, {
               autoBackup: {
                 ...finished,
