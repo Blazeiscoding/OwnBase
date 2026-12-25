@@ -99,7 +99,11 @@ export interface HostingOptions {
    */
   openFolder(path: string): Promise<string>;
   /** The server's verified backup: a consistent copy of the database and every attachment. */
-  backupWorkspace(options: { dataDir: string; out: string }): Promise<{ files: unknown[] }>;
+  backupWorkspace(options: {
+    dataDir: string;
+    out: string;
+    linkFrom?: string;
+  }): Promise<{ files: unknown[] }>;
   /** Bytes free on the disk holding `dir`. */
   freeBytes(dir: string): Promise<number>;
   /** The server's check of a backup's checksums and database, returning its manifest. */

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import {
   copyFile,
+  link,
   lstat,
   mkdir,
   mkdtemp,
@@ -224,6 +225,15 @@ async function emptyDestination(out: string): Promise<boolean> {
  * a referenced blob unavailable; that fails the backup instead of certifying
  * an incomplete copy. Stop the server to guarantee a complete capture.
  *
+ * With `linkFrom`, an earlier backup in the same folder, each attachment it
+ * holds at the same id, size and checksum is hard-linked from it instead of
+ * copied: attachment files are named by id and never change, so seven
+ * backups take about the room of one plus what changed. Each linked file is
+ * checked against that backup's checksum, and one that differs is copied
+ * afresh, so a damaged older copy is not carried on. Where links cannot be
+ * made (another disk, FAT, a share that refuses them) every file is copied.
+ * Removing the older backup later leaves this one whole.
+ *
  * With `encryption`, `out` is a new file instead of a folder: the backup is
  * captured and verified as usual beside it, sealed (`sealed.ts`), read back,
  * and only then published. The plain capture is removed with the rest of
@@ -233,6 +243,7 @@ export async function backupWorkspace(opts: {
   dataDir: string;
   out: string;
   encryption?: BackupEncryption;
+  linkFrom?: string;
 }): Promise<BackupManifest> {
   const dataDir = resolve(opts.dataDir);
   const out = resolve(opts.out);
@@ -269,7 +280,12 @@ export async function backupWorkspace(opts: {
       }),
       { flag: "wx" },
     );
-    const manifest = await captureWorkspace(dataDir, staged);
+    // A sealed backup is one new file: nothing in it can be a link. Only a
+    // backup beside this one is linked from, never the workspace itself.
+    const from = opts.linkFrom && !opts.encryption ? await canonical(opts.linkFrom) : undefined;
+    const linkFrom =
+      from && dirname(from) === parent && !contains(canonicalSource, from) ? from : undefined;
+    const manifest = await captureWorkspace(dataDir, staged, linkFrom);
     let ready = staged;
     if (opts.encryption) {
       ready = join(operation, "sealed");
@@ -310,7 +326,42 @@ export async function backupWorkspace(opts: {
   }
 }
 
-async function captureWorkspace(dataDir: string, out: string): Promise<BackupManifest> {
+/** The attachments an earlier backup lists, by name; none when its manifest does not read. */
+async function earlierFiles(backup: string | undefined): Promise<Map<string, BackupEntry>> {
+  if (!backup) return new Map();
+  try {
+    await regularFile(join(backup, MANIFEST));
+    const parsed = manifestSchema.safeParse(
+      JSON.parse(await readFile(join(backup, MANIFEST), "utf8")),
+    );
+    return new Map(parsed.success ? parsed.data.files.map((file) => [file.name, file]) : []);
+  } catch {
+    return new Map();
+  }
+}
+
+/** Errors that say this disk or share makes no hard links at all, so trying again per file is pointless. */
+const NO_LINKS = new Set(["EXDEV", "EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EACCES"]);
+
+/**
+ * Bytes a backup would copy: the attachments in `files` (id to size) that
+ * `linkFrom` does not already hold at that size. The database comes on top.
+ */
+export async function bytesToCopy(
+  files: ReadonlyMap<string, number>,
+  linkFrom: string | undefined,
+): Promise<number> {
+  const earlier = await earlierFiles(linkFrom);
+  let bytes = 0;
+  for (const [id, size] of files) if (earlier.get(id)?.bytes !== size) bytes += size;
+  return bytes;
+}
+
+async function captureWorkspace(
+  dataDir: string,
+  out: string,
+  linkFrom: string | undefined,
+): Promise<BackupManifest> {
   await mkdir(join(out, FILES), { recursive: true, mode: PRIVATE_DIR_MODE });
 
   const db = new DatabaseSync(join(dataDir, DATABASE), { readOnly: true });
@@ -330,12 +381,36 @@ async function captureWorkspace(dataDir: string, out: string): Promise<BackupMan
 
   const files: BackupEntry[] = [];
   const blobDir = join(dataDir, FILES);
+  const earlier = await earlierFiles(linkFrom);
+  let linking = earlier.size > 0;
   for (const file of details.files) {
     const name = entrySchema.shape.name.parse(file.id);
     const from = join(blobDir, name);
+    const to = join(out, FILES, name);
     await regularFile(from);
-    await copyFile(from, join(out, FILES, name));
-    const entry = { ...(await checksum(join(out, FILES, name))), name };
+    const before = linking ? earlier.get(name) : undefined;
+    let entry: BackupEntry | null = null;
+    if (before?.bytes === file.size) {
+      try {
+        const source = join(linkFrom!, FILES, name);
+        await regularFile(source);
+        await link(source, to);
+        entry = { ...(await checksum(to)), name };
+        // Changed since that backup checked it: not carried on.
+        if (entry.sha256 !== before.sha256 || entry.bytes !== before.bytes) {
+          await rm(to, { force: true });
+          entry = null;
+        }
+      } catch (error) {
+        if (NO_LINKS.has((error as NodeJS.ErrnoException).code ?? "")) linking = false;
+        await rm(to, { force: true });
+        entry = null;
+      }
+    }
+    if (!entry) {
+      await copyFile(from, to);
+      entry = { ...(await checksum(to)), name };
+    }
     if (entry.bytes !== file.size)
       throw new Error(`This backup is incomplete. ${name} has the wrong size.`);
     files.push(entry);

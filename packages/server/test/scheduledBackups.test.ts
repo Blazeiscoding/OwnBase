@@ -261,18 +261,22 @@ describe("scheduled backups", () => {
 
   it("stops a running backup when the server stops, without counting it as failed", async () => {
     const aborted = vi.fn();
+    const started = vi.fn();
     await start(
       schedule({
         run: (_out, signal) =>
-          new Promise((_resolve, reject) =>
+          new Promise((_resolve, reject) => {
+            started();
             signal.addEventListener("abort", () => {
               aborted();
               reject(new Error("killed"));
-            }),
-          ),
+            });
+          }),
       }),
     );
     void server!.runBackup();
+    // Free space is checked first, so the copy starts a moment later.
+    await vi.waitFor(() => expect(started).toHaveBeenCalled());
     const status = server!.backupStatus;
     await server!.stop();
     server = undefined;

@@ -702,6 +702,11 @@ all run on the server, by whoever hosts it:
 - [Backing up from the desktop](DEPLOYMENT.md#backing-up-from-the-desktop)
 - [Moving in from Slack](DEPLOYMENT.md#moving-in-from-slack)
 
+Scheduled backups share unchanged attachments with the backup before them, so
+keeping seven takes about the room of one plus what changed, and a backup that
+would not fit on the disk is skipped and tried again later instead of filling
+it.
+
 ## Recent changes
 
 The workspace keeps a record of administrative changes. Open **People** and

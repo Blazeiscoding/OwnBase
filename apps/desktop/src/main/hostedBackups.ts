@@ -7,6 +7,7 @@ import {
   backupRetryDelay,
   listScheduledBackups,
   nextBackupAt,
+  previousBackupFolder,
   pruneBackups,
 } from "@ownbase/server/backupSchedule";
 import type { HostedList } from "./hostedList.js";
@@ -191,7 +192,8 @@ export function createHostedBackups(
       join(destination, backupFolderName(time, legacyFolder(entry.name)));
     while (existsSync(named(at))) at += 1000;
     const out = named(at);
-    await options.backupWorkspace({ dataDir, out });
+    // Unchanged attachments are linked from the newest earlier copy beside it.
+    await options.backupWorkspace({ dataDir, out, linkFrom: await previousBackupFolder(out) });
     if (read(out)?.id !== expected) {
       // A copy of something else must not stand in for this workspace's backup.
       await rm(out, { recursive: true, force: true }).catch(() => {});

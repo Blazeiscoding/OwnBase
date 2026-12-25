@@ -8,8 +8,8 @@ import type { ServerContext } from "../core/context.js";
 import type { Files } from "../files/feature.js";
 import { HttpError } from "../httpError.js";
 import type { ServerOptions } from "../options.js";
-import { backupWorkspace, separateDirectories } from "./backup.js";
-import { BackupSchedule, type ScheduledBackups } from "./backupSchedule.js";
+import { backupWorkspace, bytesToCopy, separateDirectories } from "./backup.js";
+import { BackupSchedule, previousBackupFolder, type ScheduledBackups } from "./backupSchedule.js";
 import type { BackupEncryption } from "./encryption.js";
 import { WorkspaceCopies } from "./workspaceCopy.js";
 
@@ -146,8 +146,13 @@ export function registerBackups(
   ctx.lifecycle.onStart(async () => {
     const takeBackup =
       opts.takeBackup ??
-      ((out: string, _signal: AbortSignal, encryption?: BackupEncryption) =>
-        backupWorkspace({ dataDir: opts.dataDir, out, encryption }));
+      (async (out: string, _signal: AbortSignal, encryption?: BackupEncryption) =>
+        backupWorkspace({
+          dataDir: opts.dataDir,
+          out,
+          encryption,
+          linkFrom: encryption ? undefined : await previousBackupFolder(out),
+        }));
     backups = scheduled
       ? new BackupSchedule({
           ...scheduled,
@@ -155,6 +160,19 @@ export function registerBackups(
             scheduled.run ?? ((out, signal) => takeBackup(out, signal, scheduled.encryption)),
           ),
           log: ctx.log,
+          // Checked first, as for the owner's copy: a full disk stops chat too.
+          room: async (out) => {
+            const free = freeBytesAt(scheduled.dir);
+            if (free === null) return null;
+            const linkFrom = scheduled.encryption ? undefined : await previousBackupFolder(out);
+            const copied =
+              store.databaseBytes() + (await bytesToCopy(store.files.blobSizes(), linkFrom));
+            // An encrypted backup is captured plain beside its sealed file.
+            return {
+              needed: copied * (scheduled.encryption ? 2 : 1) + COPY_HEADROOM_BYTES,
+              free,
+            };
+          },
         })
       : null;
     await backups?.start();

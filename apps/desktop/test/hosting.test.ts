@@ -7,6 +7,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -2328,6 +2329,43 @@ describe("protecting recovery copies", () => {
     await expect(
       h.controller.restoreOver({ folder, backup: "rocket-team-2026-01-01T09-00-00" }),
     ).resolves.toMatchObject({ folder });
+  });
+
+  it("links an unchanged attachment from the copy before instead of copying it again", async () => {
+    const { h, dataDir } = await realScheduled(2);
+    const server = await createWorkspaceServer({
+      dataDir,
+      port: 0,
+      host: "127.0.0.1",
+      mdns: false,
+    });
+    let fileId: string;
+    try {
+      const response = await fetch(`http://127.0.0.1:${server.port}/api/auth/register`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ handle: "owner", displayName: "Owner", password: "password123" }),
+      });
+      const owner = (await response.json()) as { user: { id: string } };
+      fileId = server.store.files.create({
+        channelId: server.store.channels.byName("general")!.id,
+        userId: owner.user.id,
+        name: "saved.txt",
+        mime: "text/plain",
+        size: 4,
+        width: null,
+        height: null,
+      }).id;
+      writeFileSync(join(dataDir, "files", fileId), "kept");
+    } finally {
+      await server.stop();
+    }
+    await h.controller.runDueBackups();
+    h.clock += 24 * 3600_000;
+    await h.controller.runDueBackups();
+    const [first, second] = h.backups.map((b) => join(b.out, "files", fileId));
+    expect(statSync(second!).ino).toBe(statSync(first!).ino);
+    await expect(verifyBackup(h.backups[1]!.out)).resolves.toBeDefined();
   });
 
   it("leaves one good copy intact through failed attachment retries and replaces it after repair", async () => {
