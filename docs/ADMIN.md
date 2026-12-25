@@ -703,6 +703,14 @@ all run on the server, by whoever hosts it:
 - [Backing up from the desktop](DEPLOYMENT.md#backing-up-from-the-desktop)
 - [Moving in from Slack](DEPLOYMENT.md#moving-in-from-slack)
 
+An attachment whose file has gone missing from the server's folder no longer
+stops backups or **Download a copy**: the copy is made without it and lists it
+as lost, and the server's log says how many and in which channels. Whoever
+hosts the server can list them with `ownbase-server check-files`. Older
+OwnBase versions refuse to restore such a copy, so restore it with this version
+or later; see
+[Attachments missing from the workspace folder](DEPLOYMENT.md#attachments-missing-from-the-workspace-folder).
+
 ## Recent changes
 
 The workspace keeps a record of administrative changes. Open **People** and

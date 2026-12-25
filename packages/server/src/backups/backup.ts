@@ -27,6 +27,7 @@ import {
   type WorkspaceHold,
 } from "../core/ownership.js";
 import { metaRows, WORKSPACE_DATABASE, WORKSPACE_NAME_ROW } from "../core/workspaceFile.js";
+import { attachmentPlaces } from "./missingFiles.js";
 import { SERVER_VERSION } from "../version.js";
 import type { BackupEncryption } from "./encryption.js";
 import { sealBackup } from "./sealed.js";
@@ -41,12 +42,33 @@ export interface BackupManifest {
   counts: Record<string, number>;
   database: BackupEntry;
   files: BackupEntry[];
+  /**
+   * Attachments the workspace had a row for but whose file was missing or the
+   * wrong size when the backup was taken, so they are not in it. Absent when
+   * none were; verifying treats these as expected, never as damage.
+   */
+  lost?: LostAttachment[];
 }
 
 interface BackupEntry {
   name: string;
   bytes: number;
   sha256: string;
+}
+
+/** An attachment left out of a backup because its file was gone or the wrong size. */
+export interface LostAttachment {
+  /** The attachment's id, as its file would be named. */
+  name: string;
+  fileName: string;
+  messageId: string | null;
+  channelId: string;
+  /** Null for a direct message. */
+  channelName: string | null;
+  /** The size the database has for it. */
+  bytes: number;
+  /** What was on disk instead, or null when nothing was. */
+  foundBytes: number | null;
 }
 
 const MANIFEST = "manifest.json";
@@ -67,6 +89,15 @@ const entrySchema = z.object({
   bytes: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
 });
+const lostSchema = z.object({
+  name: entrySchema.shape.name,
+  fileName: z.string(),
+  messageId: z.string().nullable(),
+  channelId: z.string(),
+  channelName: z.string().nullable(),
+  bytes: entrySchema.shape.bytes,
+  foundBytes: entrySchema.shape.bytes.nullable(),
+});
 const manifestSchema = z.object({
   format: z.literal(1),
   createdAt: z.number().int().nonnegative(),
@@ -78,6 +109,7 @@ const manifestSchema = z.object({
     .strict(),
   database: entrySchema.extend({ name: z.literal(DATABASE) }),
   files: z.array(entrySchema),
+  lost: z.array(lostSchema).optional(),
 });
 
 /** Resolve existing ancestors too, so junctions cannot hide overlapping directories. */
@@ -113,6 +145,37 @@ async function regularFile(path: string): Promise<void> {
   const info = await lstat(path);
   if (!info.isFile() || info.isSymbolicLink())
     throw new Error(`Backup contains a non-regular file: ${path}`);
+}
+
+/** The size of an attachment's file, or null when it is gone. Anything but a plain file is refused. */
+async function attachmentBytes(path: string): Promise<number | null> {
+  try {
+    await regularFile(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+  return (await stat(path)).size;
+}
+
+/**
+ * One line for the owner about attachments a backup could not include, or
+ * null when it has them all: how many, and where the first few were posted.
+ * File names are left out, since the line goes to logs.
+ */
+export function lostAttachmentsNote(manifest: Pick<BackupManifest, "lost">): string | null {
+  const lost = manifest.lost ?? [];
+  if (lost.length === 0) return null;
+  const where = lost
+    .slice(0, 3)
+    .map(
+      (file) =>
+        `${file.channelName ? `#${file.channelName}` : `channel ${file.channelId}`} (${
+          file.messageId ? `message ${file.messageId}` : "not posted"
+        })`,
+    );
+  if (lost.length > 3) where.push(`${lost.length - 3} more`);
+  return `${lost.length} ${lost.length === 1 ? "attachment was" : "attachments were"} missing or the wrong size in the workspace folder, so the backup does not have ${lost.length === 1 ? "it" : "them"}: ${where.join(", ")}.`;
 }
 
 function snapshotDetails(db: DatabaseSync) {
@@ -220,9 +283,11 @@ async function emptyDestination(out: string): Promise<boolean> {
  * The database is copied with `VACUUM INTO`, which writes a consistent snapshot
  * including anything still sitting in the write-ahead log — the reason a plain
  * file copy of a running workspace is not a backup. Attachments are copied
- * afterwards using the snapshot's file inventory. Concurrent deletion can make
- * a referenced blob unavailable; that fails the backup instead of certifying
- * an incomplete copy. Stop the server to guarantee a complete capture.
+ * afterwards using the snapshot's file inventory. An attachment whose file is
+ * already missing or the wrong size is not copied: the manifest lists it as
+ * lost, with where it was posted, and the rest is backed up and verified as
+ * usual. One bad file used to fail every backup, so the workspace had none.
+ * Removals are held while a backup runs; stop the server to be certain.
  *
  * With `encryption`, `out` is a new file instead of a folder: the backup is
  * captured and verified as usual beside it, sealed (`sealed.ts`), read back,
@@ -329,16 +394,45 @@ async function captureWorkspace(dataDir: string, out: string): Promise<BackupMan
   }
 
   const files: BackupEntry[] = [];
+  const missing = new Map<string, { bytes: number; foundBytes: number | null }>();
   const blobDir = join(dataDir, FILES);
   for (const file of details.files) {
     const name = entrySchema.shape.name.parse(file.id);
     const from = join(blobDir, name);
-    await regularFile(from);
-    await copyFile(from, join(out, FILES, name));
-    const entry = { ...(await checksum(join(out, FILES, name))), name };
-    if (entry.bytes !== file.size)
-      throw new Error(`This backup is incomplete. ${name} has the wrong size.`);
+    const to = join(out, FILES, name);
+    const found = await attachmentBytes(from);
+    if (found !== file.size) {
+      missing.set(name, { bytes: file.size, foundBytes: found });
+      continue;
+    }
+    try {
+      await copyFile(from, to);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      missing.set(name, { bytes: file.size, foundBytes: null });
+      continue;
+    }
+    // Checked as copied: a file that changed size on the way is not kept as whole.
+    const entry = { ...(await checksum(to)), name };
+    if (entry.bytes !== file.size) {
+      await rm(to, { force: true });
+      missing.set(name, { bytes: file.size, foundBytes: entry.bytes });
+      continue;
+    }
     files.push(entry);
+  }
+  let lost: LostAttachment[] = [];
+  if (missing.size > 0) {
+    const copy = new DatabaseSync(join(out, DATABASE), { readOnly: true });
+    try {
+      lost = attachmentPlaces(copy, [...missing.keys()]).map(({ id, uploader: _, ...place }) => ({
+        name: id,
+        ...place,
+        ...missing.get(id)!,
+      }));
+    } finally {
+      copy.close();
+    }
   }
 
   const manifest: BackupManifest = {
@@ -350,6 +444,7 @@ async function captureWorkspace(dataDir: string, out: string): Promise<BackupMan
     counts: details.counts,
     database: { ...(await checksum(join(out, DATABASE))), name: DATABASE },
     files,
+    ...(lost.length > 0 ? { lost } : {}),
   };
   await writeFile(join(out, MANIFEST), JSON.stringify(manifest, null, 2));
   return verifyBackup(out);
@@ -368,9 +463,9 @@ export async function verifyBackup(backupDir: string): Promise<BackupManifest> {
   const parsed = manifestSchema.safeParse(raw);
   if (!parsed.success) throw new Error("Backup manifest is invalid or uses an unsupported format.");
   const manifest = parsed.data as BackupManifest;
-  if (
-    new Set(manifest.files.map((entry) => entry.name.toLowerCase())).size !== manifest.files.length
-  ) {
+  const lost = manifest.lost ?? [];
+  const named = [...manifest.files, ...lost].map((entry) => entry.name.toLowerCase());
+  if (new Set(named).size !== named.length) {
     throw new Error("Backup manifest contains duplicate attachment names.");
   }
   if (manifest.schemaVersion > SCHEMA_VERSION) {
@@ -417,13 +512,21 @@ export async function verifyBackup(backupDir: string): Promise<BackupManifest> {
       }
     }
     const inventory = new Map(manifest.files.map((entry) => [entry.name, entry]));
+    // Listed as lost when taken: expected to be absent, so not damage. A
+    // listed file must still be one the database has, at the size it has.
+    const expectedMissing = new Map(lost.map((entry) => [entry.name, entry]));
     for (const file of actual.files) {
-      if (inventory.get(file.id)?.bytes !== file.size) {
-        throw new Error(
-          `This backup is incomplete. The attachment ${file.id} is missing or has the wrong size.`,
-        );
+      if (inventory.get(file.id)?.bytes === file.size) continue;
+      if (expectedMissing.get(file.id)?.bytes === file.size) {
+        expectedMissing.delete(file.id);
+        continue;
       }
+      throw new Error(
+        `This backup is incomplete. The attachment ${file.id} is missing or has the wrong size.`,
+      );
     }
+    if (expectedMissing.size > 0)
+      throw new Error("Backup manifest lists lost attachments its database does not have.");
   } finally {
     db.close();
   }

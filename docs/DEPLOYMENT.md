@@ -146,7 +146,11 @@ one hour before retrying; repeated failures double that delay up to 24 hours.
 **Back up now** can make an immediate copy, and choosing an automatic backup
 folder explicitly resets the delay. **Try the backup again** in the tray or
 hosting window also retries immediately. Failed captures never trigger removal of
-older verified backups.
+older verified backups. An attachment already missing from the workspace's folder
+does not stop a copy: it is listed as lost in the copy's manifest, the hosting
+window says how many were left out, and the newest older copy that still has
+the file is kept past the number kept. See
+[Attachments missing from the workspace folder](#attachments-missing-from-the-workspace-folder).
 
 **Restore from a backup…** checks a backup, then restores it as a hosted
 workspace without starting it; it will not restore over a workspace already
@@ -1702,6 +1706,7 @@ Use the built-in commands rather than copying files by hand:
 ownbase-server backup  --data ./data --out ./backups/2026-09-06
 ownbase-server verify-backup --from ./backups/2026-09-06
 ownbase-server restore --from ./backups/2026-09-06 --data ./data
+ownbase-server check-files --data ./data
 ```
 
 `backup` writes a consistent database snapshot (including anything still in the
@@ -1709,14 +1714,18 @@ write-ahead log), every attachment referenced by that snapshot, and a `manifest.
 recording the schema version, checksums, and row counts from the copied database.
 `--out` must be a new or empty directory outside the workspace data directory.
 Stop the server first for a backup that is certain to be complete.
-If an attachment disappears during capture, backup fails instead of reporting success.
+An attachment whose file is already missing, or not the size the database says,
+is left out and listed as lost in the manifest instead of failing the backup; see
+[Attachments missing from the workspace folder](#attachments-missing-from-the-workspace-folder).
 The copy is captured and verified in an owned staging folder beside the destination,
 then published into `--out`. Failed staging is removed; a later capture reconciles
 interrupted operation records without deleting unrecognized folders or active captures.
 
 `verify-backup` checks checksums, safe attachment paths, the actual database schema,
 row counts, foreign keys and attachment inventory without changing a workspace.
-An omitted attachment is rejected even if all listed checksums match.
+An omitted attachment is rejected even if all listed checksums match, unless the
+manifest lists it as lost at the size the database has for it. Every attachment
+that was copied is still checked against its checksum.
 It then lists what starting the backup would reach outside itself: the addresses
 its apps are sent events, commands and button clicks at, messages waiting to be
 posted, app events not yet delivered, and how many sign-ins it would accept.
@@ -1773,6 +1782,45 @@ does not announce itself on the local network. It listens on this machine only
 unless `--host` says otherwise. Sign in, read, search and open attachments as
 usual. What it holds back stays queued, so delete the copy when you are done
 rather than starting it normally, or the queue goes out from there.
+
+### Attachments missing from the workspace folder
+
+An attachment row whose file is gone from `files/`, or is shorter or longer than
+the database says, can come from a disk fault, a partial copy or someone tidying
+the folder by hand. Such a file never downloads: members get "not found". In
+earlier versions one such file failed every backup, scheduled, desktop and the
+owner's copy alike, so the workspace had none.
+
+Now a backup copies everything else, verifies it as usual, and lists each such
+file under `lost` in `manifest.json`: its id, file name, message, channel, the
+size the database has and the size found (`null` when missing). The `backup`
+command prints how many and where the first few were posted; scheduled backups
+and the owner's copy log the same as a warning. A restore puts the rest back,
+and those attachments stay unavailable as they were; `restore` and
+`verify-backup` say how many the backup lists. Pruning keeps the newest older
+backup that still has a lost file and still opens, past `--backup-keep`, until a
+newer backup has it again, since it may be the only copy left.
+
+Older OwnBase versions refuse to restore or verify a backup that lists lost
+attachments: they call it incomplete. Restore such a backup with this version or
+later, also when moving the workspace to another machine.
+
+`check-files` lists every such attachment, with where it was posted and who sent
+it, and ends with 1 when it finds any. It only reads, so it can run beside the
+server:
+
+```text
+$ ownbase-server check-files --data ./data
+
+  2 of 1,204 attachments are missing or the wrong size:
+
+  01JF3Q...  "plan.pdf"  missing
+    in #general, message 01JF3Q..., sent by @sam
+```
+
+To fix one, copy the file back into `files/` under its id from an older backup
+(`files/<id>` in it), or ask its sender to post it again. Nothing marks an
+attachment as lost in the app yet: it shows as usual and its download fails.
 
 ### Backups on a schedule
 
