@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=843a06e9b4" data-guide="using">
+  <body class="docs-body" data-search="/search.json?v=03917e639a" data-guide="using">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -153,6 +153,10 @@ then sends.</p>
 <p>A message can be up to 12,000 characters. A counter appears as you get close.
 If you leave a conversation with something typed, it stays in the box as a
 draft and shows up under <strong>Drafts</strong>.</p>
+<p>A message on its way shows faded until it is sent. While you are offline it
+says <strong>Waiting for the connection…</strong> and goes once you are back. One that could
+not go says <strong>Not sent.</strong>, with <strong>Retry</strong> and <strong>Discard</strong>, and screen readers
+announce it.</p>
 <h2 id="mentions">Mentions<a class="doc-anchor" href="#mentions" aria-label="Link to Mentions">#</a></h2>
 <ul>
 <li><code>@</code> followed by a name suggests people. Choosing one notifies them.</li>
@@ -168,7 +172,8 @@ name with its closing colon, such as <code>:tada:</code>, turns it into the emoj
 <p>Hover a message and choose <strong>Edit message</strong>, or press <code>↑</code> in an empty message
 box to edit your last one. <strong>Save</strong> keeps the change and <code>Esc</code> cancels it. An
 edited message says &quot;(edited)&quot;. You can edit only your own messages, and not
-polls or call notes.</p>
+polls or call notes. An edit follows the rules for sending: none in an archived
+channel, while you are timed out, or where only managers post and you don&#39;t.</p>
 <p><strong>Delete message</strong> is in the message&#39;s <strong>More</strong> menu. OwnBase asks first, and
 everyone in the conversation stops seeing it. You can delete your own
 messages. Owners and admins can delete anyone&#39;s.</p>

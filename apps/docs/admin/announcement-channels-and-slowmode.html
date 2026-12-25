@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=843a06e9b4" data-guide="admin">
+  <body class="docs-body" data-search="/search.json?v=03917e639a" data-guide="admin">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -154,7 +154,8 @@ makes it an announcement channel:</p>
 <li>Only the channel&#39;s creator and managers, and workspace owners and admins,
 post in its timeline.</li>
 <li>Everyone else can still react and reply in threads. A reply also sent to
-the channel counts as posting there, and the server refuses it.</li>
+the channel counts as posting there, and the server refuses it. So does
+editing a message they posted in the timeline before.</li>
 <li>Apps that were added to the channel can post.</li>
 </ul>
 <p>Members see the rule on the channel&#39;s <strong>About</strong> tab: &quot;Channel managers and
@@ -167,7 +168,8 @@ tab then says, for example, &quot;One message every 5 minutes.&quot;</p>
 <li>The wait counts per person. The channel&#39;s timeline has one window, and each
 thread has its own.</li>
 <li>A reply also sent to the channel waits for both its thread and the channel.</li>
-<li>Voice messages and GIFs are messages, so they wait too.</li>
+<li>Voice messages and GIFs are messages, so they wait too. Edits do not wait,
+but count toward the sender&#39;s limit on how many messages they send.</li>
 <li>The channel&#39;s creator and managers, and workspace owners and admins, do not
 wait. Apps do not wait.</li>
 <li>A scheduled message goes at its time, but counts toward the sender&#39;s next

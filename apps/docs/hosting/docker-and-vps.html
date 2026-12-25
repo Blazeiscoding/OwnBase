@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=843a06e9b4" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=03917e639a" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -202,7 +202,16 @@ a storage limit.
 <code>OWNBASE_VERSION</code> in the environment or a <code>.env</code> beside the file pins a release.
 To build from source, run <code>docker compose -f docker/docker-compose.yml up -d --build</code>
 from a clone.
-Data lives in a named volume at <code>/data</code>; the server runs as a non-root user.
+Data lives in a named volume at <code>/data</code>; the server runs as a non-root user.</p>
+<p>The workspace&#39;s folder holds every message and secret, so only the account the
+server runs as may open it. The server makes the folder, its <code>files</code> folder and
+backup folders <code>0700</code> and the database <code>0600</code>, and <code>ownbase-server</code> runs with
+umask <code>0077</code>, so all it writes is private too. When it starts on a folder an
+older version left readable, it makes it private and says so once in its log.
+A folder another account owns, such as a bind mount owned by your own user and
+not the container&#39;s, is left as it is, with a warning. To read the files from
+the host, use the server&#39;s account or root. On Windows the folder keeps the
+permissions Windows gives it.
 The compose file&#39;s <code>--name</code> and <code>--invite-only</code> set up a new workspace; once it
 has an owner, its name and who may join are changed in <strong>Workspace settings</strong>,
 and a restart keeps them (see <a href="/hosting/who-may-join#who-may-join">Who may join</a>).
