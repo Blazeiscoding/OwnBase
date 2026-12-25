@@ -1,0 +1,85 @@
+name: The Mac app
+description: >-
+  Packages the Mac app as one universal disk image, checks it, runs the
+  packaged Mac app's tests and uploads the image as the release-mac artifact.
+  The checkout comes first, in the job.
+# Release's mac job runs this on Apple silicon and, when GitHub finds no Apple
+# silicon runner for it, its mac-intel job runs it on an Intel Mac. Both make
+# the same universal image, so whichever ran, the release carries one Mac
+# build under one artifact name.
+inputs:
+  version:
+    description: The version to stamp on the app (plan's output).
+    required: true
+runs:
+  using: composite
+  steps:
+    # Node first: the Electron downloads are restored before the install.
+    - uses: ./.github/actions/setup
+      with:
+        install: "false"
+    # As in the windows job. The key holds the runner's architecture, so the
+    # Apple silicon and Intel downloads are cached apart.
+    - name: Name the Electron cache
+      id: electron-key
+      shell: bash
+      run: node scripts/electron-cache-key.mjs
+    - name: Restore Electron and packaging tools
+      id: electron-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: |
+          ~/Library/Caches/electron
+          ~/Library/Caches/electron-builder
+        key: ${{ steps.electron-key.outputs.key }}
+    - shell: bash
+      run: pnpm install --frozen-lockfile
+    # electron-builder signs nothing in a pull request's build, to keep a
+    # certificate out of untrusted code; then the app tested here would not
+    # be the app released. An ad hoc signature uses no certificate or secret.
+    # Revisit this once a Developer ID certificate signs the app.
+    - shell: bash
+      run: pnpm --filter @ownbase/desktop package --mac --publish never "-c.extraMetadata.version=$OWNBASE_VERSION"
+      env:
+        CSC_FOR_PULL_REQUEST: "true"
+        OWNBASE_VERSION: ${{ inputs.version }}
+    - name: Save Electron and packaging tools
+      if: github.event_name != 'pull_request' && steps.electron-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: |
+          ~/Library/Caches/electron
+          ~/Library/Caches/electron-builder
+        key: ${{ steps.electron-key.outputs.key }}
+    - shell: bash
+      run: node scripts/check-desktop-archive.mjs apps/desktop/release/mac-universal/OwnBase.app/Contents/Resources/app.asar
+    - shell: bash
+      run: node scripts/check-web-precompressed.mjs apps/desktop/release/mac-universal/OwnBase.app/Contents/Resources/web
+    - name: Check the app runs on both kinds of Mac and says why it asks
+      shell: bash
+      run: |
+        app=apps/desktop/release/mac-universal/OwnBase.app
+        archs=$(lipo -archs "$app/Contents/MacOS/OwnBase")
+        echo "Architectures: $archs"
+        [[ "$archs" == *x86_64* && "$archs" == *arm64* ]] || { echo "::error::not universal: $archs"; exit 1; }
+        codesign --verify --deep --strict "$app"
+        signature=$(codesign -dv "$app" 2>&1)
+        echo "$signature"
+        grep -q "Signature=adhoc" <<<"$signature" || { echo "::error::not signed ad hoc"; exit 1; }
+        for key in NSMicrophoneUsageDescription NSCameraUsageDescription NSLocalNetworkUsageDescription; do
+          /usr/libexec/PlistBuddy -c "Print :$key" "$app/Contents/Info.plist"
+        done
+    - shell: bash
+      run: pnpm test:desktop --grep "packaged Mac app"
+    - name: Collect the disk image
+      shell: bash
+      run: |
+        mkdir -p release
+        cp apps/desktop/release/*-universal.dmg release/
+        node --input-type=module -e "import { readAsarFile } from './scripts/build-identity.mjs'; import { writeFileSync } from 'node:fs'; writeFileSync('release/mac.build.json', readAsarFile('apps/desktop/release/mac-universal/OwnBase.app/Contents/Resources/app.asar', 'out/build.json'));"
+        node scripts/release-manifest.mjs bind release mac release/*-universal.dmg
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      with:
+        name: release-mac
+        path: release/
+        retention-days: 1
