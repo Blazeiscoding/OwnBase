@@ -587,13 +587,14 @@ failures; the restart policy restarts exited processes, not merely unhealthy one
 
 ### Data in a folder of your own
 
-The server in the image runs as `ownbase`, uid 100 and gid 101, in every
-release. To keep the workspace in a folder on the host rather than in the named
-volumes, give the folders to that account before the first start:
+The server in the image runs as the account `ownbase`. To keep the workspace in
+a folder on the host rather than in the named volumes, look up that account's
+uid and gid, and give the folders to it before the first start:
 
 ```sh
+docker run --rm --entrypoint id ghcr.io/blazeiscoding/ownbase
 sudo mkdir -p /srv/ownbase/data /srv/ownbase/backups
-sudo chown -R 100:101 /srv/ownbase
+sudo chown -R <uid>:<gid> /srv/ownbase
 ```
 
 Then mount them in their place: `-v /srv/ownbase/data:/data` with `docker run`,

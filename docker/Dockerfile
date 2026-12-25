@@ -37,11 +37,7 @@ RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack 
 # Alpine publishes fixes (busybox, ssl_client) before the node image is
 # rebuilt on them, so the image takes them here rather than waiting.
 RUN apk upgrade --no-cache
-# Fixed ids, so a bind mount can be given to this account ahead of time
-# (docs/DEPLOYMENT.md, "Data in a folder of your own"). They are the ids these
-# commands chose before they were fixed, so volumes from earlier images still
-# belong to it.
-RUN addgroup -S -g 101 ownbase && adduser -S -u 100 -G ownbase ownbase
+RUN addgroup -S ownbase && adduser -S ownbase -G ownbase
 # /backups is where the compose file's backups volume goes (--backup-dir). A
 # named volume takes the owner of the folder it is mounted on the first time,
 # so the server can write there without root.
