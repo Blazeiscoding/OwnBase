@@ -160,7 +160,8 @@ draft and shows up under **Drafts**.
 Hover a message and choose **Edit message**, or press `↑` in an empty message
 box to edit your last one. **Save** keeps the change and `Esc` cancels it. An
 edited message says "(edited)". You can edit only your own messages, and not
-polls or call notes.
+polls or call notes. An edit follows the rules for sending: none in an archived
+channel, while you are timed out, or where only managers post and you don't.
 
 **Delete message** is in the message's **More** menu. OwnBase asks first, and
 everyone in the conversation stops seeing it. You can delete your own
@@ -563,6 +564,7 @@ left.
 - The channel and each of its threads have separate waits. A reply you also
   send to the channel waits for both.
 - Voice messages and GIFs count as messages.
+- Editing a message you already sent does not wait.
 - The channel's managers and the workspace's admins do not wait.
 
 ### Time outs
@@ -572,7 +574,7 @@ message box is replaced by a note saying when it ends, such as "You're timed
 out until 3:00 PM. You can still read.", and the admin's reason if they gave
 one. You can still read everything, but you cannot:
 
-- post in channels or threads, or schedule a message
+- post in channels or threads, edit your messages, or schedule a message
 - add reactions
 - start or join a huddle
 

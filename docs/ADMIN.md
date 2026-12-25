@@ -356,7 +356,8 @@ be timed out.
 While it lasts, the person:
 
 - can still read everything they could before;
-- cannot post in channels or threads, or schedule a message;
+- cannot post in channels or threads, edit their messages, or schedule a
+  message;
 - can still write in a direct message whose other people are all owners or
   admins, so they can ask about it;
 - cannot add reactions;
@@ -384,7 +385,8 @@ makes it an announcement channel:
 - Only the channel's creator and managers, and workspace owners and admins,
   post in its timeline.
 - Everyone else can still react and reply in threads. A reply also sent to
-  the channel counts as posting there, and the server refuses it.
+  the channel counts as posting there, and the server refuses it. So does
+  editing a message they posted in the timeline before.
 - Apps that were added to the channel can post.
 
 Members see the rule on the channel's **About** tab: "Channel managers and
@@ -399,7 +401,8 @@ tab then says, for example, "One message every 5 minutes."
 - The wait counts per person. The channel's timeline has one window, and each
   thread has its own.
 - A reply also sent to the channel waits for both its thread and the channel.
-- Voice messages and GIFs are messages, so they wait too.
+- Voice messages and GIFs are messages, so they wait too. Edits do not wait,
+  but count toward the sender's limit on how many messages they send.
 - The channel's creator and managers, and workspace owners and admins, do not
   wait. Apps do not wait.
 - A scheduled message goes at its time, but counts toward the sender's next
