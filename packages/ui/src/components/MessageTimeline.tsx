@@ -28,7 +28,7 @@ import { Mrkdwn } from "./Mrkdwn.js";
 import { Icon } from "./Icon.js";
 import { Tooltip } from "./Tooltip.js";
 import { Swap } from "./Motion.js";
-import { PendingStatus } from "./PendingStatus.js";
+import { FADED_UNTIL_SENT, PendingStatus } from "./PendingStatus.js";
 import { usePendingNonces, usePendingSend } from "../lib/pendingSends.js";
 import { useRovingMessages } from "../lib/useRovingMessages.js";
 import { useTimelineScroll } from "../lib/useTimelineScroll.js";
@@ -665,11 +665,15 @@ function PendingRow({ nonce }: { nonce: string }) {
   const selfId = useWorkspace((s) => s.self?.id);
   if (!pending) return null;
   return (
-    <div className="animate-message-in py-0.5 pl-5 pr-12 opacity-60">
-      {pending.replyTo && <ReplyQuote quote={pending.replyTo} users={users} channels={channels} />}
+    <div className="animate-message-in py-0.5 pl-5 pr-12">
+      {pending.replyTo && (
+        <div className="opacity-60">
+          <ReplyQuote quote={pending.replyTo} users={users} channels={channels} />
+        </div>
+      )}
       <div className="flex gap-3.5">
         <div className="w-10 shrink-0" />
-        <div className="bidi-text min-w-0 flex-1 text-[15px]">
+        <div className={`bidi-text min-w-0 flex-1 text-[15px] ${FADED_UNTIL_SENT}`}>
           {pending.poll ? (
             <PendingPoll
               text={pending.text}
