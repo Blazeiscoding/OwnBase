@@ -2606,6 +2606,20 @@ describe("scheduled backups", () => {
     expect((await h.controller.list()).workspaces[0]!.autoBackupError).toBeNull();
   });
 
+  it("says both when a backup missing attachments also cannot remove an older one", async () => {
+    const { h } = await scheduled(1);
+    await h.controller.runDueBackups();
+    cleanupFault.path = h.backups[0]!.out;
+    h.lostFiles = 2;
+    h.clock += DAY;
+    await h.controller.runDueBackups();
+    const error = (await h.controller.list()).workspaces[0]!.autoBackupError!;
+    expect(error).toContain(
+      "Rocket Team was backed up without 2 attachments missing from its folder.",
+    );
+    expect(error).toContain("older backup cleanup did not finish");
+  });
+
   it("still says a scheduled backup did not finish after a restart, until one does (OPS-02)", async () => {
     const { h, destination } = await scheduled();
     h.free = 0;

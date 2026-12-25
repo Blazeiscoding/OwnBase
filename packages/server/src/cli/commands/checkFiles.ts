@@ -38,5 +38,5 @@ export async function checkFilesCommand({ values }: CommandContext): Promise<voi
   Backups go on without them and list them as lost. Ask each sender to post
   the file again, or put the file back in ${join(dataDir, "files")} under its id.
 `);
-  process.exit(1);
+  process.exitCode = 1;
 }

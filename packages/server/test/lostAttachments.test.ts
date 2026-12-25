@@ -298,4 +298,28 @@ describe("check-files", () => {
     expect(output).toContain(`in #general, message ${gone.messageId}, sent by @owner`);
     expect(output).toContain("1 of 4 bytes");
   });
+
+  it("verify-backup and restore say how many attachments the backup lists as missing", async () => {
+    await loseTwo();
+    const out = join(root, "backup");
+    await backupWorkspace({ dataDir, out });
+    for (const args of [
+      ["verify-backup", "--from", out],
+      ["restore", "--from", out, "--data", join(root, "restored")],
+    ]) {
+      const child = spawn(process.execPath, ["--import", "tsx", main, ...args], {
+        cwd: fileURLToPath(new URL("..", import.meta.url)),
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      let output = "";
+      child.stdout!.on("data", (chunk) => (output += String(chunk)));
+      child.stderr!.on("data", (chunk) => (output += String(chunk)));
+      const code = await new Promise<number | null>((resolve) => child.once("exit", resolve));
+      expect(code).toBe(0);
+      expect(output).toContain(
+        "It lists 2 attachments missing from the workspace when it was taken",
+      );
+    }
+  });
 });

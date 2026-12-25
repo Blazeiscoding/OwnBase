@@ -462,10 +462,14 @@ export function createHostedBackups(
             // A verified copy is a successful capture even if its metadata or
             // retention cleanup fails. Do not promise a capture retry that its
             // fresh lastAt would correctly prevent, or create another snapshot.
-            const warning =
-              `A verified backup of ${entry.name} was made, but ${savedCompletion ? "older backup cleanup did not finish" : "its completion could not be saved"}. Some older backups may remain. ${error instanceof Error ? error.message : ""}`
-                .trim()
-                .slice(0, 1000);
+            // Said after the missing-attachments warning, never in its place.
+            const warning = [
+              finished.warning,
+              `A verified backup of ${entry.name} was made, but ${savedCompletion ? "older backup cleanup did not finish" : "its completion could not be saved"}. Some older backups may remain. ${error instanceof Error ? error.message : ""}`.trim(),
+            ]
+              .filter(Boolean)
+              .join(" ")
+              .slice(0, 1000);
             hosted.update(entry.folder, {
               autoBackup: {
                 ...finished,

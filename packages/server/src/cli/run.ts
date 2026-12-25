@@ -82,5 +82,15 @@ export async function runServerCli({ extensions = [], script }: CliOptions): Pro
     if (!(err instanceof ConfigError)) throw err;
     refuse(err.message);
   }
-  if (command !== undefined) process.exit(0);
+  if (command !== undefined) {
+    // Exit once what was printed has gone out: on Windows a write to a pipe
+    // finishes later, and exiting first cuts it off. A command that found
+    // something wrong, such as check-files, has set process.exitCode.
+    await Promise.all(
+      [process.stdout, process.stderr].map(
+        (stream) => new Promise<void>((done) => stream.write("", () => done())),
+      ),
+    );
+    process.exit();
+  }
 }

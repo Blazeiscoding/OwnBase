@@ -156,8 +156,9 @@ export function backupRetryDelay(failures: number, everyMs: number): number {
  * stays. A copy that fails the check is neither counted nor removed while
  * copies are still wanted, so a damaged or oddly dated one cannot take a
  * good one's place. Past `keep`, every older one goes, except the newest
- * that still holds an attachment the fresh one lists as `lost`: it may be
- * the only copy left, so it stays, beyond `keep`, until a newer one has it.
+ * recoverable one that still holds an attachment the fresh one lists as
+ * `lost`: it may be the only copy left, so it stays, beyond `keep`, until a
+ * newer one has it.
  */
 export async function pruneBackups<T extends { name: string; at: number }>(opts: {
   backups: readonly T[];
@@ -183,7 +184,14 @@ export async function pruneBackups<T extends { name: string; at: number }>(opts:
   let kept = 1;
   for (const backup of older) {
     if (kept >= opts.keep) {
-      if (await lastCopy(backup)) continue;
+      // Kept as a last copy only if it would restore: its manifest alone may
+      // list the file while its database no longer opens.
+      if (
+        unfound.size > 0 &&
+        (await opts.recoverable(backup).catch(() => false)) &&
+        (await lastCopy(backup))
+      )
+        continue;
       await opts.remove(backup);
       removed.push(backup);
     } else if (await opts.recoverable(backup).catch(() => false)) {

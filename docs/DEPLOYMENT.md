@@ -1778,10 +1778,14 @@ file under `lost` in `manifest.json`: its id, file name, message, channel, the
 size the database has and the size found (`null` when missing). The `backup`
 command prints how many and where the first few were posted; scheduled backups
 and the owner's copy log the same as a warning. A restore puts the rest back,
-and those attachments stay unavailable as they were. Pruning keeps the newest
-older backup that still has a lost file, past `--backup-keep`, until a newer
-backup has it again, since it may be the only copy left. Earlier versions refuse
-a backup that lists lost files, as incomplete, so restore it with this one or later.
+and those attachments stay unavailable as they were; `restore` and
+`verify-backup` say how many the backup lists. Pruning keeps the newest older
+backup that still has a lost file and still opens, past `--backup-keep`, until a
+newer backup has it again, since it may be the only copy left.
+
+Older OwnBase versions refuse to restore or verify a backup that lists lost
+attachments: they call it incomplete. Restore such a backup with this version or
+later, also when moving the workspace to another machine.
 
 `check-files` lists every such attachment, with where it was posted and who sent
 it, and ends with 1 when it finds any. It only reads, so it can run beside the
