@@ -148,6 +148,13 @@ describe("the server's status in the report, for the owner and admins (OPS-10)",
       "Background work: all running",
     ]);
   });
+
+  it("sends to the desktop app for backups it keeps itself", () => {
+    const workspace = { ...busy, backups: { enabled: false as const, desktop: true as const } };
+    expect(diagnosticsReport({ ...base, workspace }).split("\n")).toContain(
+      "Backups: set in the desktop app",
+    );
+  });
 });
 
 describe("the diagnostics dialog", () => {

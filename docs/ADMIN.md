@@ -466,6 +466,11 @@ up, and guests do not see it.
 - The owner's list asks them to create a channel, invite someone, turn on
   notifications and try a huddle. While the workspace still has the name "My
   Workspace", it asks them to name it first.
+- It also asks the owner to turn on backups, and ticks that off once they are
+  on. In the desktop app that hosts the workspace, it opens **Backups** in
+  Manage hosting. For a server, it links to backups on a schedule and ticks once
+  the server takes them. Viewed from another device, a workspace the desktop
+  app hosts leaves this step out, since only that app knows its backups.
 - Admins and members get a list for joining: add a profile picture, turn on
   notifications, say hello in #general and look through channels. In a
   browser, it also offers the desktop app.

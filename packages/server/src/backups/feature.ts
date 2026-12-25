@@ -190,7 +190,8 @@ export function registerBackups(
     /** Scheduled backups for admin status: times and counts, never the folder or an error's text. */
     summary(): NonNullable<WorkspaceStatus["backups"]> {
       const status = backups?.status();
-      if (!status) return { enabled: false };
+      if (!status)
+        return opts.desktopBackups ? { enabled: false, desktop: true } : { enabled: false };
       return {
         enabled: true,
         everyMs: status.everyMs,

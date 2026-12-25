@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { render } from "./render.js";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
-import type { Channel, User } from "@ownbase/protocol";
+import type { Channel, User, WorkspaceStatus } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import { GETTING_STARTED_COPY_KEY, GettingStarted } from "../src/components/GettingStarted.js";
 import type { Platform } from "../src/platform.js";
+import { WorkspaceShellContext, type WorkspaceShell } from "../src/lib/workspaceShell.js";
 import { accessibilityProblems } from "./accessibility.js";
 
 const person = (id: string, role: User["role"] = "member"): User => ({
@@ -54,6 +55,10 @@ function checklist(
     workspaceName?: string;
     /** What the server says of the account's own list (K26); still to do unless said. */
     doneEverywhere?: boolean;
+    /** Hosted in this desktop app, backing itself up or not. */
+    hosted?: { backsUp: boolean };
+    /** What the server says of its own backups; no answer unless said. */
+    serverBackups?: WorkspaceStatus["backups"];
   } = {},
 ) {
   globalThis.Notification = { permission: "default" } as unknown as typeof Notification;
@@ -86,24 +91,45 @@ function checklist(
     client.store.setState({ gettingStartedDone: done });
     return null;
   };
+  const asked = options.serverBackups;
+  client.admin.workspaceStatus = () =>
+    asked
+      ? Promise.resolve({ backups: asked } as WorkspaceStatus)
+      : new Promise<WorkspaceStatus>(() => {});
   const calls: string[] = [];
-  const utils = render(
+  const shellOf = (hosted?: { backsUp: boolean }) =>
+    hosted
+      ? ({
+          hostedHere: true,
+          hostingEntry: {
+            running: true,
+            backsUp: hosted.backsUp,
+            open: (section?: string) => calls.push(`hosting ${section}`),
+          },
+        } as unknown as WorkspaceShell)
+      : null;
+  const tree = (hosted?: { backsUp: boolean }) => (
     <PlatformContext.Provider value={platform}>
       <ClientContext.Provider value={client}>
-        <GettingStarted
-          onNewChannel={() => calls.push("new channel")}
-          onInvite={() => calls.push("invite")}
-          onAccount={(section) => calls.push(section)}
-          onNameWorkspace={() => calls.push("name")}
-          activeChannelName="#general"
-          onTryHuddle={() => calls.push("huddle")}
-          onSayHello={(id) => calls.push(`hello ${id}`)}
-          onBrowseChannels={() => calls.push("browse")}
-        />
+        <WorkspaceShellContext.Provider value={shellOf(hosted)}>
+          <GettingStarted
+            onNewChannel={() => calls.push("new channel")}
+            onInvite={() => calls.push("invite")}
+            onAccount={(section) => calls.push(section)}
+            onNameWorkspace={() => calls.push("name")}
+            activeChannelName="#general"
+            onTryHuddle={() => calls.push("huddle")}
+            onSayHello={(id) => calls.push(`hello ${id}`)}
+            onBrowseChannels={() => calls.push("browse")}
+          />
+        </WorkspaceShellContext.Provider>
       </ClientContext.Provider>
-    </PlatformContext.Provider>,
+    </PlatformContext.Provider>
   );
-  return { client, values, calls, hidden, ...utils, user: userEvent.setup() };
+  const utils = render(tree(options.hosted));
+  /** The desktop app says hosting changed. */
+  const host = (hosted?: { backsUp: boolean }) => utils.rerender(tree(hosted));
+  return { client, values, calls, hidden, host, ...utils, user: userEvent.setup() };
 }
 
 const section = () => screen.findByRole("region", { name: "Getting started" });
@@ -209,6 +235,76 @@ describe("getting started, for whoever set the workspace up", () => {
     globalThis.Notification = { permission: "granted" } as unknown as typeof Notification;
     act(() => void window.dispatchEvent(new Event("focus")));
     expect(container).toBeEmptyDOMElement();
+  });
+
+  describe("backups", () => {
+    it("asks for them in a workspace this desktop app hosts, opens them, and ticks them off", async () => {
+      const { calls, host, user } = checklist({ kind: "desktop", hosted: { backsUp: false } });
+      const card = await section();
+      expect(card).toHaveTextContent("4 of 5 left");
+      await user.click(allSteps(card));
+      expect(stepNames(card)).toEqual([
+        "Create a channel",
+        "Invite someone",
+        "Turn on backups",
+        "Turn on notifications, done",
+        "Try a huddle in #general",
+      ]);
+      await user.click(within(card).getByRole("button", { name: "Set up: Turn on backups" }));
+      expect(calls).toEqual(["hosting backups"]);
+      expect(await accessibilityProblems(card)).toEqual([]);
+
+      host({ backsUp: true });
+      expect(card).toHaveTextContent("3 of 5 left");
+      expect(within(card).getByText("Turn on backups")).toHaveTextContent("Turn on backups, done");
+      // Hosting stopped: nothing says how its backups are, so the step goes.
+      host(undefined);
+      expect(card).toHaveTextContent("3 of 4 left");
+    });
+
+    it("is not among a member's steps, even where this app hosts the workspace", async () => {
+      checklist({ role: "admin", kind: "desktop", hosted: { backsUp: false } });
+      const card = await section();
+      // Notifications are the desktop app's own, and it has no download to offer.
+      expect(card).toHaveTextContent("3 of 4 left");
+      await userEvent.click(allSteps(card));
+      expect(within(card).queryByText(/backups/)).toBeNull();
+    });
+
+    it("follows what a server says of its own, pointing to how they are set up", async () => {
+      checklist({ serverBackups: { enabled: false } });
+      const card = await section();
+      await waitFor(() => expect(card).toHaveTextContent("5 of 5 left"));
+      await userEvent.click(allSteps(card));
+      const how = within(card).getByRole("link", { name: "How to: Turn on backups" });
+      expect(how).toHaveAttribute(
+        "href",
+        "https://docs.ownbase.site/hosting/backups-restore-updates#backups-on-a-schedule",
+      );
+      expect(how).toHaveAttribute("target", "_blank");
+      expect(await accessibilityProblems(card)).toEqual([]);
+    });
+
+    it("ticks a server's own backups off, and leaves out the ones only a desktop app knows", async () => {
+      checklist({
+        serverBackups: {
+          enabled: true,
+          everyMs: 86_400_000,
+          keep: 7,
+          lastSuccessAt: null,
+          failures: 0,
+          nextAt: null,
+          running: false,
+        },
+      });
+      const card = await section();
+      await waitFor(() => expect(card).toHaveTextContent("4 of 5 left"));
+      cleanup();
+      checklist({ serverBackups: { enabled: false, desktop: true } });
+      const other = await section();
+      await act(async () => {});
+      expect(other).toHaveTextContent("4 of 4 left");
+    });
   });
 
   describe("drawn with the sidebar, not after it", () => {

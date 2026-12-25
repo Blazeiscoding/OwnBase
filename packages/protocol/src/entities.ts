@@ -751,10 +751,11 @@ export interface WorkspaceStatus {
   /**
    * Backups the server takes on a timer: off, or how often, how many it
    * keeps, when the last one finished, failures since, and when the next is
-   * due.
+   * due. Off with `desktop` where the desktop app hosting it backs it up
+   * instead, on a schedule only the app knows.
    */
   backups:
-    | { enabled: false }
+    | { enabled: false; desktop?: true }
     | {
         enabled: true;
         everyMs: number;

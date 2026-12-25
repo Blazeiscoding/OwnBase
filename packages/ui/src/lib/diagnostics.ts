@@ -183,7 +183,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /** "Backups: every 24 h, keeping 7; last done …, next …", or that they are off. */
 function backupLine(backups: WorkspaceStatus["backups"]): string {
-  if (!backups.enabled) return "Backups: not scheduled";
+  if (!backups.enabled)
+    return backups.desktop ? "Backups: set in the desktop app" : "Backups: not scheduled";
   const hours = backups.everyMs / 3600_000;
   return [
     `Backups: every ${Number.isInteger(hours) ? `${hours} h` : roughDuration(backups.everyMs)}, keeping ${backups.keep}`,
