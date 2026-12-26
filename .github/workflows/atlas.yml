@@ -89,7 +89,7 @@ jobs:
           DOCS_STALE: ${{ steps.docs.outputs.stale }}
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if [ "$DOCS_STALE" = "true" ]; then
             # -A: a section renamed or removed leaves a page to delete.
             git add -A apps/docs
