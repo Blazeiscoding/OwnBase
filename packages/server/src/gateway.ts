@@ -176,7 +176,10 @@ export class Gateway implements OutboxSink {
   /** Connections holding only notices that may wait, and the end of that wait. */
   private waiting = new Set<Duplex>();
   private waited: NodeJS.Timeout | null = null;
-  /** How many frames each socket was sent that may be compressed, which are written later. */
+  /**
+   * The bytes of the frames each socket was sent that may be compressed,
+   * which are written later. Until then they count in its `bufferedAmount`.
+   */
   private compressing = new WeakMap<WebSocket, number>();
   /** Sessions asked about in this turn of the event loop; see `sessionCheck`. */
   private sessionsThisTurn = new Map<string, boolean | "unreadable">();
@@ -860,8 +863,11 @@ export class Gateway implements OutboxSink {
 
   private sendRaw(ws: WebSocket, frame: string, later = false): void {
     // A slow reader must reconnect and replay instead of growing an unbounded
-    // queue in the host's RAM.
-    if (ws.bufferedAmount > SLOW_READER_BYTES) {
+    // queue in the host's RAM. Frames still being compressed are queued too,
+    // but they say nothing of the reader: a snapshot over the limit, about
+    // 9,500 people's, closed every socket at the frame after it, and every
+    // client reconnected to the same end forever.
+    if (ws.bufferedAmount - (this.compressing.get(ws) ?? 0) > SLOW_READER_BYTES) {
       ws.terminate();
       return;
     }
@@ -872,8 +878,9 @@ export class Gateway implements OutboxSink {
       ws.send(frame);
       return;
     }
-    this.compressing.set(ws, (this.compressing.get(ws) ?? 0) + 1);
-    ws.send(frame, () => this.compressing.set(ws, (this.compressing.get(ws) ?? 1) - 1));
+    const bytes = Buffer.byteLength(frame);
+    this.compressing.set(ws, (this.compressing.get(ws) ?? 0) + bytes);
+    ws.send(frame, () => this.compressing.set(ws, (this.compressing.get(ws) ?? bytes) - bytes));
   }
 
   /**
