@@ -71,13 +71,25 @@ function mount(client: WorkspaceClient, platform: Platform) {
   );
 }
 
+/** Time on the faked clock, which also runs on by itself, as the real one does. */
+const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 /** Past the pause a draft waits before it is written. */
-const pause = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 700)));
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+const pause = () => wait(700);
+const settle = () => wait(0);
 const draftsKey = (client: WorkspaceClient) => `drafts:${client.baseUrl}:${sam.id}`;
 
-afterEach(() => vi.restoreAllMocks());
-beforeEach(() => localStorage.clear());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+beforeEach(() => {
+  localStorage.clear();
+  // The waits below are timed on a faked clock, so they take no real time.
+  vi.useFakeTimers({
+    toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
+    shouldAdvanceTime: true,
+  });
+});
 
 describe("drafts in two windows of the desktop app", () => {
   it("keep a draft typed in each, in different conversations", async () => {
@@ -140,7 +152,6 @@ describe("drafts in two windows of the desktop app", () => {
     await waitFor(() => expect(device.values.has(draftsKey(first))).toBe(true));
     await settle();
 
-    const wait = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
     act(() => first.setDraft(design.id, "typed in the first"));
     await wait(300);
     act(() => second.setDraft(design.id, "typed in the second, later"));
@@ -194,7 +205,7 @@ describe("one conversation's composer open in two windows", () => {
   }
 
   it("shows what the other typed while it has nothing unsaved, without trading drafts back and forth", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const device = sharedDevice();
     let merges = 0;
     const counted = () => {
@@ -218,9 +229,9 @@ describe("one conversation's composer open in two windows", () => {
     await waitFor(() => expect(first.value).toBe("from the first, and the second"));
 
     // Both edited, and settled: neither writes its own back over the other's.
-    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 1500)));
+    await wait(1500);
     const settled = merges;
-    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 2000)));
+    await wait(2000);
     expect(merges).toBe(settled);
     expect([first.value, second.value]).toEqual([
       "from the first, and the second",
