@@ -5,6 +5,7 @@ import { useClient } from "../context.js";
 import { formatBytes } from "../lib/format.js";
 import {
   looksLikeText,
+  PDF_WHOLE_BYTES,
   previewKindOf,
   streamsFrom,
   TEXT_PREVIEW_BYTES,
@@ -13,16 +14,18 @@ import {
 } from "../lib/filePreview.js";
 import { fileError, iconFor, useFileDownload, useFileResource } from "./Attachments.js";
 import { Icon } from "./Icon.js";
+import type { PdfPages } from "../lib/pdfPages.js";
 
 /**
- * A video or a text file shown in place in a message (item 20), loaded only
- * when it is first shown. Whatever cannot be shown here is `fallback`, the
- * file's download card.
+ * A video, a text file or a PDF shown in place in a message (item 20), loaded
+ * only when it is first shown. Whatever cannot be shown here is `fallback`,
+ * the file's download card.
  */
 export function FilePreview({ file, fallback }: { file: FileMeta; fallback: ReactNode }) {
   const kind = previewKindOf(file);
   if (kind === "video") return <VideoPreview file={file} fallback={fallback} />;
   if (kind === "text") return <TextPreview file={file} fallback={fallback} />;
+  if (kind === "pdf") return <PdfPreview file={file} fallback={fallback} />;
   return fallback;
 }
 
@@ -291,5 +294,139 @@ function TextCaption({ file }: { file: FileMeta }) {
         </span>
       )}
     </>
+  );
+}
+
+/** Whether these bytes start as a PDF does: "%PDF-" in its first kilobyte. */
+function looksLikePdf(bytes: Uint8Array): boolean {
+  return new TextDecoder("latin1").decode(bytes.subarray(0, 1024)).includes("%PDF-");
+}
+
+/** How wide a PDF's page is drawn, in CSS pixels; narrower where the message is. */
+const PDF_WIDTH = 560;
+
+type PdfState =
+  | { status: "loading" }
+  | { status: "open"; pages: PdfPages; page: number }
+  | { status: "refused"; note: string };
+
+/**
+ * A PDF, opened in place on request: fetched whole, as a picture is, and
+ * drawn one page at a time by PDF.js into a canvas (pdfPages.ts says why
+ * nothing in it can run). One too large, locked or unreadable is its card.
+ */
+function PdfPreview({ file, fallback }: { file: FileMeta; fallback: ReactNode }) {
+  const [wanted, setWanted] = useState(false);
+  const whole = useFileResource(file.id, wanted);
+  const [state, setState] = useState<PdfState>({ status: "loading" });
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // Taken away while open: it shows as not yet loaded until asked for again.
+    if (!whole.url) return setState((s) => (s.status === "open" ? { status: "loading" } : s));
+    let active = true;
+    let opened: PdfPages | null = null;
+    setState({ status: "loading" });
+    void (async () => {
+      try {
+        const bytes = new Uint8Array(await (await fetch(whole.url!)).arrayBuffer());
+        if (!looksLikePdf(bytes)) throw new Error("not a PDF");
+        const { openPdf } = await import("../lib/pdfPages.js");
+        opened = await openPdf(bytes);
+        if (!active) return opened.close();
+        setState({ status: "open", pages: opened, page: 1 });
+      } catch (error) {
+        if (!active) return;
+        const locked = (error as { reason?: string }).reason === "locked";
+        setState({
+          status: "refused",
+          note: locked
+            ? "This PDF has a password, so it can't be shown here. Download it instead."
+            : "This PDF can't be shown here. Download it instead.",
+        });
+      }
+    })();
+    return () => {
+      active = false;
+      opened?.close();
+    };
+  }, [whole.url]);
+
+  const open = state.status === "open" ? state : null;
+  useEffect(() => {
+    if (!open || !canvas.current) return;
+    const width = Math.min(PDF_WIDTH, frame.current?.clientWidth || PDF_WIDTH);
+    open.pages.draw(open.page, canvas.current, width).catch(() => {});
+  }, [open]);
+
+  if (file.size > PDF_WHOLE_BYTES || state.status === "refused")
+    return (
+      <div>
+        {state.status === "refused" && (
+          <p role="status" className="mb-1 text-xs text-ink-dim">
+            {state.note}
+          </p>
+        )}
+        {fallback}
+      </div>
+    );
+
+  if (!open)
+    return (
+      <div className="w-[380px] max-w-full">
+        <button
+          onClick={() => {
+            setWanted(true);
+            if (whole.error) whole.retry();
+          }}
+          disabled={wanted && !whole.error}
+          aria-label={`Show PDF ${file.name}`}
+          className="flex aspect-video w-full flex-col items-center justify-center gap-1.5 rounded-xl border border-edge bg-lifted text-ink-dim transition-colors hover:border-ink-faint/40"
+        >
+          <Icon name="fileText" size={24} />
+          <span className="max-w-[90%] truncate text-sm font-medium text-ink">{file.name}</span>
+          <span className="font-mono text-[11px] text-ink-faint">
+            {wanted && !whole.error ? "loading…" : formatBytes(file.size)}
+          </span>
+        </button>
+        {whole.error && (
+          <p role="alert" className="mt-1 text-sm text-alert">
+            {whole.error}
+          </p>
+        )}
+      </div>
+    );
+
+  const { pages, page } = open;
+  const go = (to: number) => setState({ status: "open", pages, page: to });
+  return (
+    <figure ref={frame} className="w-[560px] max-w-full">
+      <div className="max-h-[480px] overflow-auto rounded-xl border border-edge bg-white">
+        <canvas ref={canvas} role="img" aria-label={`Page ${page} of ${file.name}`} />
+      </div>
+      <figcaption className="mt-1 flex items-center gap-2 text-xs text-ink-dim">
+        <button
+          onClick={() => go(page - 1)}
+          disabled={page <= 1}
+          aria-label="Previous page"
+          className="rounded px-1.5 py-0.5 font-medium text-ink disabled:text-ink-faint"
+        >
+          <Icon name="chevronLeft" size={14} />
+        </button>
+        <span>
+          Page {page} of {pages.pageCount}
+        </span>
+        <button
+          onClick={() => go(page + 1)}
+          disabled={page >= pages.pageCount}
+          aria-label="Next page"
+          className="rounded px-1.5 py-0.5 font-medium text-ink disabled:text-ink-faint"
+        >
+          <Icon name="chevronRight" size={14} />
+        </button>
+      </figcaption>
+      <DownloadLine file={file} />
+    </figure>
   );
 }

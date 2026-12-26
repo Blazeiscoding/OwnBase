@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { UNREAD, solidPng, freePort } from "../support/server.js";
 import { base, eachScenarioHasAWorkspace } from "../support/workspace.js";
 import { register, signIn, takesTyping } from "../support/auth.js";
+import { savedToken } from "../support/device.js";
 
 // Sending, editing and sharing messages, mentions, app forms, the demo seed
 // and file access.
@@ -578,4 +579,79 @@ test("a browser refetches authenticated file bytes after access is revoked @smok
   expect(serverRefusal.status).toBe(404);
   expect((await fetchInBrowser(viewer.token)).status).toBe(404);
   expect(first.cacheControl).toBe("no-store");
+});
+
+/** A one-page PDF holding a black square, with a correct cross-reference table. */
+function squarePdf(): Uint8Array<ArrayBuffer> {
+  const content = "0 0 0 rg 40 40 120 120 re f";
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R >>",
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+  ];
+  let body = "%PDF-1.4\n";
+  const offsets: number[] = [];
+  objects.forEach((object, i) => {
+    offsets.push(body.length);
+    body += `${i + 1} 0 obj\n${object}\nendobj\n`;
+  });
+  const xref = body.length;
+  body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const offset of offsets) body += `${String(offset).padStart(10, "0")} 00000 n \n`;
+  body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return new Uint8Array(new TextEncoder().encode(body));
+}
+
+test("a PDF opens in place and draws its page, with nothing refused by the page's policy", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (m) => {
+    if (/Content.Security.Policy/.test(m.text())) errors.push(m.text());
+  });
+  await page.goto(base);
+  await register(page, "pdfreader");
+  const token = await savedToken(page);
+  const auth = { authorization: `Bearer ${token}`, "content-type": "application/json" };
+  const room = await fetch(`${base}/api/channels`, {
+    method: "POST",
+    headers: auth,
+    body: JSON.stringify({ type: "public", name: "pdf-room" }),
+  });
+  expect(room.ok).toBe(true);
+  const { channel } = (await room.json()) as { channel: { id: string } };
+  const upload = new FormData();
+  upload.append("file", new Blob([squarePdf()], { type: "application/pdf" }), "square.pdf");
+  const uploaded = await fetch(`${base}/api/channels/${channel.id}/files`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}` },
+    body: upload,
+  });
+  expect(uploaded.status).toBe(201);
+  const { file } = (await uploaded.json()) as { file: { id: string } };
+  const posted = await fetch(`${base}/api/channels/${channel.id}/messages`, {
+    method: "POST",
+    headers: auth,
+    body: JSON.stringify({ text: "The square", fileIds: [file.id] }),
+  });
+  expect(posted.ok).toBe(true);
+
+  await page.getByRole("navigation").getByRole("button", { name: "pdf-room" }).click();
+  await page.getByRole("button", { name: "Show PDF square.pdf", exact: true }).click();
+  await expect(page.getByText("Page 1 of 1", { exact: true })).toBeVisible();
+  const canvas = page.getByRole("img", { name: "Page 1 of square.pdf" });
+  // Drawn: the black square is there in the canvas's pixels.
+  await expect
+    .poll(() =>
+      canvas.evaluate((el: HTMLCanvasElement) => {
+        const { data } = el.getContext("2d")!.getImageData(0, 0, el.width, el.height);
+        let dark = 0;
+        for (let i = 0; i < data.length; i += 4) if (data[i]! < 40 && data[i + 3]! > 200) dark++;
+        return dark / (el.width * el.height);
+      }),
+    )
+    .toBeGreaterThan(0.2);
+  expect(errors).toEqual([]);
 });
