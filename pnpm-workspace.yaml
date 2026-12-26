@@ -13,15 +13,6 @@ packages:
 # that goes in minimumReleaseAgeExclude as `name@version`, with the date and
 # why, and comes out once it is a week old. See docs/CI.md, "the cooldown trap".
 minimumReleaseAge: 10080
-minimumReleaseAgeExclude:
-  # 2026-12-21: #637's endpoint tests use fast-check 5, published 12-17.
-  # Remove after 2026-12-24.
-  - fast-check@5.0.1
-  # 2026-12-21: TypeScript 7.1.2 (published 12-17), the first stable 7.1 and the
-  # one the type checks were measured with. Remove after 2026-12-25.
-  - typescript@7.1.2
-  # Its compiler binaries, one package per platform, published with it.
-  - "@typescript/typescript-*"
 
 # pdfjs-dist (PDF previews) offers a native canvas for drawing PDFs in Node.
 # The app draws them in the page, so it is never needed, and taking it would
