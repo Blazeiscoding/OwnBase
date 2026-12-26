@@ -94,10 +94,6 @@ export default {
     count: 2,
     why: "past the real pause before a draft is written",
   },
-  "packages/ui/test/draftsAcrossWindows.dom.test.tsx": {
-    count: 4,
-    why: "past the real pause before a draft is written, in two windows",
-  },
   "packages/ui/test/draftsInIndexedDB.dom.test.tsx": {
     count: 2,
     why: "past the real pause before a draft is written",

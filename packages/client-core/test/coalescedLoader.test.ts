@@ -57,10 +57,16 @@ describe("a coalesced loader", () => {
   });
 
   it("goes on after a load fails", async () => {
-    const failing = new CoalescedLoader(() => Promise.reject(new Error("offline")), 10);
+    let calls = 0;
+    const failing = new CoalescedLoader(() => {
+      calls += 1;
+      return Promise.reject(new Error("offline"));
+    }, 10);
     failing.now();
     await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toBe(1);
     failing.soon();
     await vi.advanceTimersByTimeAsync(10);
+    expect(calls).toBe(2);
   });
 });
