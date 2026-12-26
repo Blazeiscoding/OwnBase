@@ -109,6 +109,16 @@ const mayWait = (msg: ServerToClient): boolean =>
  */
 const REPLAY_BYTES = 1024 * 1024;
 
+/**
+ * How long someone whose last socket closed still shows as they were before
+ * everyone is told they went offline. A client that loses its connection is
+ * back within a second or two, and telling everyone twice, offline and then
+ * online, was two frames for every connected device; when a proxy or a
+ * network drops everyone at once, that came to a million frames for 1,000
+ * people.
+ */
+export const OFFLINE_WAIT_MS = 5_000;
+
 /** The replay's frames, or null when they come to more than `REPLAY_BYTES`. */
 function replayFrames(missed: EventEnvelope[] | null): { frames: string[]; bytes: number } | null {
   if (missed === null) return null;
@@ -336,6 +346,8 @@ export class Gateway implements OutboxSink {
     if (this.closePromise) return this.closePromise;
     this.closing = true;
     clearInterval(this.heartbeat);
+    if (this.goneTimer) clearTimeout(this.goneTimer);
+    this.goneTimer = null;
     this.flushAll();
     if (this.forgetSessions) clearImmediate(this.forgetSessions);
     this.forgetSessions = null;
@@ -410,6 +422,11 @@ export class Gateway implements OutboxSink {
     // Asked once for everyone, not for each person online on every handshake.
     const away = this.store.people.awayIds();
     for (const id of this.byUser.keys()) out[id] = this.presenceOf(id, away.has(id));
+    // Gone, but not yet told so: shown as everyone else still sees them.
+    for (const id of this.gone.keys()) {
+      const told = this.told.get(id);
+      if (told) out[id] = told;
+    }
     return out;
   }
 
@@ -574,7 +591,8 @@ export class Gateway implements OutboxSink {
     if (!set) this.byUser.set(client.userId, (set = new Set()));
     set.add(client);
     if (firstSocket) {
-      this.told.delete(client.userId);
+      // Back before anyone was told they left: only a change is told.
+      if (!this.gone.delete(client.userId)) this.told.delete(client.userId);
       this.tellPresence(client.userId);
       this.presenceChanged();
     } else {
@@ -598,18 +616,15 @@ export class Gateway implements OutboxSink {
     const offline = set.size === 0;
     if (offline) {
       this.byUser.delete(client.userId);
-      this.told.delete(client.userId);
+      this.goneLater(client.userId);
     } else {
       // The devices left may all be idle.
       this.contained("presence", () => this.tellPresence(client.userId));
     }
     if (later) {
       for (const channelId of left) this.departures.huddles.add(channelId);
-      if (offline) {
-        this.departures.users.add(client.userId);
-        this.presenceChanged();
-      }
-      if ((offline || left.length > 0) && !this.departures.scheduled) {
+      if (offline) this.presenceChanged();
+      if (left.length > 0 && !this.departures.scheduled) {
         this.departures.scheduled = true;
         setImmediate(() => this.contained("departures", () => this.announceDepartures()));
       }
@@ -618,11 +633,42 @@ export class Gateway implements OutboxSink {
     for (const channelId of left) {
       this.contained("huddle departure", () => this.huddles.publish(channelId));
     }
-    if (!offline) return;
-    this.contained("presence", () =>
-      this.tellEveryone({ type: "presence", userId: client.userId, presence: "offline" }),
-    );
-    this.presenceChanged();
+    if (offline) this.presenceChanged();
+  }
+
+  /** People whose last socket closed, and when everyone is to be told so. */
+  private gone = new Map<ID, number>();
+  private goneTimer: NodeJS.Timeout | null = null;
+
+  /** Tells everyone someone went offline, unless they are back by then. */
+  private goneLater(userId: ID): void {
+    if (!this.told.has(userId)) return; // Nobody was told they were here.
+    this.gone.set(userId, Date.now() + OFFLINE_WAIT_MS);
+    this.goneTimer ??= setTimeout(() => this.announceGone(), OFFLINE_WAIT_MS).unref();
+  }
+
+  private announceGone(): void {
+    this.goneTimer = null;
+    if (this.closing) return;
+    const now = Date.now();
+    const due: ID[] = [];
+    let next = Infinity;
+    for (const [userId, at] of this.gone) {
+      if (at <= now) due.push(userId);
+      else next = Math.min(next, at);
+    }
+    for (const userId of due) {
+      this.gone.delete(userId);
+      this.told.delete(userId);
+    }
+    if (next !== Infinity)
+      this.goneTimer = setTimeout(() => this.announceGone(), next - now).unref();
+    if (due.length === 0) return;
+    const authorized = this.sessionCheck();
+    for (const userId of due)
+      this.contained("presence", () =>
+        this.tellEveryone({ type: "presence", userId, presence: "offline" }, authorized),
+      );
   }
 
   /**
@@ -646,30 +692,23 @@ export class Gateway implements OutboxSink {
     if (!told) this.resynchronizeUser(userId);
   }
 
-  /** Who went offline when their sockets failed, not yet told to anyone. */
-  private departures = { users: new Set<ID>(), huddles: new Set<ID>(), scheduled: false };
+  /** Calls left when their sockets failed, not yet told to anyone. */
+  private departures = { huddles: new Set<ID>(), scheduled: false };
 
   /**
-   * Tells everyone at once about the people whose sockets failed, with one
+   * Tells everyone at once about the calls whose sockets failed, with one
    * session check for the whole batch (F03). A socket whose session cannot
    * be read here fails too and is told about in the next batch, so a
    * failing database costs a read per session, not one per notice per
    * session, and no failure nests inside another.
    */
   private announceDepartures(): void {
-    const { users, huddles } = this.departures;
-    this.departures = { users: new Set(), huddles: new Set(), scheduled: false };
+    const { huddles } = this.departures;
+    this.departures = { huddles: new Set(), scheduled: false };
     if (this.closing) return;
     const authorized = this.sessionCheck();
     for (const channelId of huddles)
       this.contained("huddle departure", () => this.huddles.publish(channelId, authorized));
-    for (const userId of users) {
-      // Back already, on a socket that told everyone so.
-      if (this.byUser.has(userId)) continue;
-      this.contained("presence", () =>
-        this.tellEveryone({ type: "presence", userId, presence: "offline" }, authorized),
-      );
-    }
   }
 
   /**
