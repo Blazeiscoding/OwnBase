@@ -14,7 +14,7 @@ export interface PasswordCost {
  * half the memory (64 MiB), which matters on a small machine signing two
  * people in at once.
  */
-export const DEFAULT_PASSWORD_COST: PasswordCost = { ln: 16, r: 8, p: 2 };
+const DEFAULT_PASSWORD_COST: PasswordCost = { ln: 16, r: 8, p: 2 };
 
 /** What made a hash stored without its parameters: Node's defaults. */
 const BARE_HASH_COST: PasswordCost = { ln: 14, r: 8, p: 1 };

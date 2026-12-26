@@ -12,6 +12,10 @@ import axe from "axe-core";
 export async function accessibilityProblems(root: Element = document.body): Promise<string[]> {
   const results = await axe.run(root, {
     rules: { "color-contrast": { enabled: false } },
+    // axe first waits for the page's media and style sheets to load, which in
+    // jsdom a <video> or <audio> never does: each check beside one waited out
+    // axe's ten seconds. No rule judged here needs them.
+    preload: false,
   });
   return results.violations.map(
     (violation) =>

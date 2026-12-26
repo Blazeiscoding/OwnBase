@@ -227,9 +227,12 @@ describe("Workspace settings, AI", () => {
     expect(save).toHaveBeenLastCalledWith(
       expect.objectContaining({ key: "a-new-key-made-of-words" }),
     );
-    expect(await within(dialog).findByText("Saved")).toBeVisible();
+    // The key's own "Saved", beside Replace: the window's saved note says
+    // "Saved" too, for two seconds.
+    const replace = await within(dialog).findByRole("button", { name: "Replace" });
+    expect(within(replace.parentElement!).getByText("Saved")).toBeVisible();
 
-    await user.click(within(dialog).getByRole("button", { name: "Replace" }));
+    await user.click(replace);
     expect(within(dialog).getByLabelText("Key")).toHaveFocus();
     expect(await accessibilityProblems(dialog)).toEqual([]);
   });

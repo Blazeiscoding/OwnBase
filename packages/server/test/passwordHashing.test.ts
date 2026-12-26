@@ -53,7 +53,11 @@ afterEach(async () => {
 
 describe("the stored hash", () => {
   it("is made at OWASP's cost unless the environment says otherwise", () => {
-    expect(auth.DEFAULT_PASSWORD_COST).toEqual({ ln: 16, r: 8, p: 2 });
+    vi.stubEnv("OWNBASE_PASSWORD_COST", "");
+    expect(auth.passwordCost()).toEqual({ ln: 16, r: 8, p: 2 });
+    vi.stubEnv("OWNBASE_PASSWORD_COST", "ln=4,r=8,p=1");
+    expect(auth.passwordCost()).toEqual({ ln: 4, r: 8, p: 1 });
+    vi.unstubAllEnvs();
   });
 });
 

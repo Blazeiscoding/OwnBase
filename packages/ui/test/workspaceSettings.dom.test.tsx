@@ -359,7 +359,9 @@ describe("a copy to download (P4)", () => {
 
   it("is not offered to an admin, or on a server that cannot make one", async () => {
     const admin = copyPage("admin");
-    await screen.findByRole("region", { name: "Link previews" }).catch(() => {});
+    // An admin's dialog never asks the server, so one flush of its effects is
+    // enough before saying it did not.
+    await act(async () => {});
     expect(admin.info).not.toHaveBeenCalled();
     expect(within(admin.dialog).queryByRole("region", { name: "Download a copy" })).toBeNull();
     cleanup();
