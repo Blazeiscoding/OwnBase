@@ -69,6 +69,18 @@ The `checks` job also runs `pnpm knip`, which fails on a file nothing loads, a d
 
 The `checks` job runs `pnpm lint:long --check`. A function may be 150 lines long, blank lines and comments not counted. The longer ones there were when this came in (24 December 2026) are listed in `scripts/long-function-allowances.json`, each with its length rounded up to the next ten: it may not grow past that, and a new long function has no allowance, so either fails the job. When a listed function gets shorter the check asks for `pnpm lint:long --update`, which lowers its allowance or removes it, and never raises one. So the list only shrinks. A function that is long because it belongs together, such as a feature's routes, gets its allowance by hand, where a reviewer sees it. `pnpm lint:long` lists them all, longest first.
 
+## Unit test pool
+
+The Vitest suites of ui, the server, client-core and desktop run with `pool: "vmForks"`: a few workers start once, and each test file runs in a fresh V8 context inside one of them, with its own globals and its own copy of every module. Files stay as isolated from each other as in worker processes started one per file (the default, `forks`). What goes is the cost of starting a process for each file and, for ui's component tests, building jsdom again in it: about a quarter of ui's run was that (26 December 2026, a 4-core machine, Node 24, medians of three):
+
+| Suite                                                                    | `forks`          | `vmForks`       |
+| ------------------------------------------------------------------------ | ---------------- | --------------- |
+| ui, 4 workers                                                            | 102 s, 278 s CPU | 47 s, 97 s CPU  |
+| server, 4 workers                                                        | 63 s, 166 s CPU  | 41 s, 125 s CPU |
+| protocol, client-core, desktop, ee, cloud, 2 workers each, two at a time | 33 s, 78 s CPU   | 27 s, 59 s CPU  |
+
+The price is memory: a worker keeps the modules each context loaded until it is collected, so a ui worker peaks at about 1.7 GB, against 0.4, and a server worker at about 1.3. Four of them fit a runner's 16 GB. Vitest restarts a worker that passes its `vmMemoryLimit` (by default the machine's memory divided by its cores). The small packages (protocol, ee, cloud) keep `forks`, which they start no slower. A test that compares an object made in the test with a Node built-in through `instanceof` (an `Error` from `node:fs`, a `Buffer`) can see two different classes in a context; the suites pass either way today, and `Error.isError` or `Buffer.isBuffer` works in both.
+
 ## WebKit and Firefox
 
 `playwright.config.ts` has three projects. `chromium` runs every scenario and holds the Chromium-only launch flags and media permissions. `webkit` and `firefox` run the scenarios tagged `@smoke` (`grep: /@smoke/`): signing in and out, two people trading, editing and deleting messages, a picture and its viewer, a reaction, a thread reply, search, a mention's unread badge, the phone layout, a poll, a huddle and a ringing DM call. Firefox gets its own fake camera and microphone from preferences in its project. Playwright's WebKit has mock devices of its own, which the call scenarios grant permission to, as they do in Chromium. Its Windows build has no WebRTC, so locally on Windows those two skip. Playwright's WebKit is the engine Safari is built on, not Safari on an iPhone: it catches engine differences, not iOS behaviour such as the on-screen keyboard. The visual check stays Chromium on Linux.
