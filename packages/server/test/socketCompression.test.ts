@@ -79,6 +79,23 @@ describe("socket compression", () => {
     expect(received.bytesRead).toBeGreaterThan(size);
   });
 
+  // A snapshot past the slow-reader limit, as about 9,500 people's is, sits
+  // queued while it is compressed. The frame after it must not take that for
+  // a reader that cannot keep up and close the socket.
+  it("sends a snapshot larger than the slow-reader limit", async () => {
+    for (let i = 0; i < 400; i++)
+      server.store.people.create({
+        handle: `long${i}`,
+        displayName: `Long name ${i} `.repeat(500),
+        passwordHash: "test-hash-not-a-credential",
+        salt: "test-salt",
+        role: "member",
+      });
+    const { snapshot } = await ready(true);
+    expect(Buffer.byteLength(snapshot.text)).toBeGreaterThan(2 * 1024 * 1024);
+    expect(snapshot.message.type === "ready" && snapshot.message.users).toHaveLength(801);
+  });
+
   // Firefox offers compression with no parameters, Chrome says it can use a
   // smaller window: each must still connect, and get compression.
   it.each([
