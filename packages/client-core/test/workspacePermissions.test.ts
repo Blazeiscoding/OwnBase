@@ -4,6 +4,7 @@ import { endpoints, DEFAULT_WORKSPACE_PERMISSIONS } from "@ownbase/protocol";
 import {
   Api,
   selfGroupIds,
+  selfMayChangePins,
   selfMayCreateChannel,
   selfMayNotifyChannel,
   selfMayPostIn,
@@ -98,6 +99,47 @@ describe("an announcement channel", () => {
     await expect.poll(() => member.state.channels[channel.id]?.whoCanPost).toBe("managers");
     expect(selfMayPostIn(member.state, channel.id)).toBe(false);
     expect(selfMayPostIn(owner.state, channel.id)).toBe(true);
+  });
+});
+
+/** The Pin action shows where the server would take it, and nowhere else. */
+describe("changing pins", () => {
+  it("follows the server: not in an announcement channel, an archived one or a time out", async () => {
+    const channel = await owner.createChannel({ type: "public", name: "news" });
+    if (channel instanceof Error) throw channel;
+    await expect.poll(() => channel.id in member.state.memberships).toBe(true);
+    expect(selfMayChangePins(member.state, channel.id)).toBe(true);
+    owner.send(channel.id, "Launch on Friday");
+    await expect.poll(() => owner.state.pending.length).toBe(0);
+    await member.history.loadTimeline(channel.id);
+    await expect
+      .poll(() => Object.values(member.state.messages).find((m) => m.text === "Launch on Friday"))
+      .toBeDefined();
+    const message = Object.values(member.state.messages).find(
+      (m) => m.text === "Launch on Friday",
+    )!;
+
+    expect(await owner.updateChannel(channel.id, { whoCanPost: "managers" })).toBeNull();
+    await expect.poll(() => member.state.channels[channel.id]?.whoCanPost).toBe("managers");
+    expect(selfMayChangePins(member.state, channel.id)).toBe(false);
+    expect((await member.messages.togglePin(message))?.code).toBe("posting_restricted");
+    expect(selfMayChangePins(owner.state, channel.id)).toBe(true);
+
+    expect(await owner.updateChannel(channel.id, { whoCanPost: "everyone" })).toBeNull();
+    await expect.poll(() => selfMayChangePins(member.state, channel.id)).toBe(true);
+    const timeout = await owner.admin.timeOut(memberId, 3600);
+    if (!timeout || timeout instanceof Error) throw new Error("not timed out");
+    await expect.poll(() => member.state.timeout).not.toBeNull();
+    expect(selfMayChangePins(member.state, channel.id)).toBe(false);
+    expect((await member.messages.togglePin(message))?.code).toBe("timed_out");
+    expect(await owner.admin.timeOut(memberId, 0)).toBeNull();
+    await expect.poll(() => member.state.timeout).toBeNull();
+    expect(selfMayChangePins(member.state, channel.id)).toBe(true);
+
+    expect(await owner.updateChannel(channel.id, { archived: true })).toBeNull();
+    await expect.poll(() => member.state.channels[channel.id]?.archived).toBe(true);
+    expect(selfMayChangePins(member.state, channel.id)).toBe(false);
+    expect(selfMayChangePins(owner.state, channel.id)).toBe(false);
   });
 });
 

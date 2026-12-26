@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ID, Message } from "@ownbase/protocol";
-import { selfMay, type PagedList, type PagedListState } from "@ownbase/client-core";
+import { selfMayChangePins, type PagedList, type PagedListState } from "@ownbase/client-core";
 import { failureText } from "../lib/failure.js";
 import { useClient, useWorkspace } from "../context.js";
 import { channelTitle, formatFull } from "../lib/format.js";
@@ -216,7 +216,7 @@ export function PinsPanel(props: {
 }) {
   const client = useClient();
   const toast = useToast();
-  const unpins = useWorkspace((s) => selfMay(s, "unpinMessage"));
+  const unpins = useWorkspace((s) => selfMayChangePins(s, props.channelId));
   /** Unpinned from here, so gone at once rather than when the list is next read. */
   const [unpinned, setUnpinned] = useState<ReadonlySet<ID>>(() => new Set());
 

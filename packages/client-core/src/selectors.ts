@@ -159,6 +159,26 @@ export function selfMayPostIn(
   );
 }
 
+/**
+ * Whether this account may pin or unpin messages in a channel now: the
+ * server's rule, so the Pin action shows only where it would be taken. Not
+ * in an archived channel, not while timed out, and in an announcement
+ * channel only for those who may post there (K23, K24).
+ */
+export function selfMayChangePins(
+  state: Pick<
+    WorkspaceState,
+    "self" | "channels" | "memberships" | "userGroups" | "timeout" | "clockSkewMs"
+  >,
+  channelId: ID,
+  now = Date.now(),
+): boolean {
+  if (!selfMay(state, "pinMessage")) return false;
+  if (state.channels[channelId]?.archived) return false;
+  if (state.timeout && state.timeout.until - (state.clockSkewMs ?? 0) > now) return false;
+  return selfMayPostIn(state, channelId);
+}
+
 /** Followed threads with replies this account has not read. */
 export function unreadThreadCount(threadFollows: Record<ID, ThreadFollow>): number {
   return Object.values(threadFollows).filter(isThreadUnread).length;

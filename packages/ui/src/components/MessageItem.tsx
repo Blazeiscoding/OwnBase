@@ -7,7 +7,13 @@ import {
   type ID,
   type Message,
 } from "@ownbase/protocol";
-import { ApiError, draftKey, forwardSource, groupIdsOf, selfMay } from "@ownbase/client-core";
+import {
+  ApiError,
+  draftKey,
+  forwardSource,
+  groupIdsOf,
+  selfMayChangePins,
+} from "@ownbase/client-core";
 import { OpenMessageContext, useClient, useWorkspace, useWorkspaceParts } from "../context.js";
 import { onlyEmoji } from "../lib/emoji.js";
 import { formatFull, formatTime } from "../lib/format.js";
@@ -126,7 +132,7 @@ const MessageRow = memo(function MessageRow({
     selfId: s.self?.id,
     customEmoji: s.customEmoji,
     canDelete: canDeleteMessage(s.self, message),
-    mayPin: selfMay(s, "pinMessage"),
+    mayPin: selfMayChangePins(s, message.channelId),
     threadMuted: s.threadFollows[message.id]?.muted === true,
     reminder: s.reminders[message.id] ?? null,
     translates: s.ai?.translation === true,
