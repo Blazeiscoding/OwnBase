@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState } from "react";
 
 /**
- * A part of the app kept out of the first download but fetched as soon as a
+ * A part of the app kept out of the first download but fetched soon after a
  * workspace opens, so it is usually here before it is wanted.
  */
 export interface Preloadable<T> {
@@ -29,8 +29,9 @@ export function preloadable<T>(fetch: () => Promise<T>): Preloadable<T> {
 }
 
 /**
- * Fetches every part made with `preloadable`, as a workspace opens. Failing
- * here is not final: wanting the part fetches it again.
+ * Fetches every part made with `preloadable`, a second after a workspace opens
+ * (workspaceServices.ts). Failing here is not final: wanting the part fetches
+ * it again.
  */
 export function preloadAll(): void {
   for (const load of everyLoad) load().catch(() => undefined);
