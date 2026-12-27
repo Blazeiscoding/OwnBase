@@ -24,8 +24,8 @@ const noRunner = says(
   "The job was not acquired by Runner of type hosted even after multiple attempts",
 );
 
-// mac-intel runs only after a mac job without a runner, and then found none
-// either unless a test says otherwise.
+// The stop jobs run only after a Mac build that succeeded; without a runner for
+// mac, mac-intel found none either unless a test says otherwise.
 const results = (mac, over = {}) =>
   Object.fromEntries(
     Object.entries({
@@ -33,7 +33,9 @@ const results = (mac, over = {}) =>
       windows: "success",
       unit: "success",
       mac,
-      "mac-intel": mac === "abandoned" || mac === "cancelled" ? mac : "skipped",
+      "mac-intel": mac === "success" ? "cancelled" : mac,
+      "stop-mac": "skipped",
+      "stop-mac-intel": mac === "success" ? "success" : "skipped",
       ...over,
     }).map(([name, result]) => [name, { result }]),
   );
@@ -55,13 +57,15 @@ const facts = (over = {}) => ({
 });
 
 test("a release from main goes on without a Mac job that never got a runner", () => {
-  assert.deepEqual(macGate(facts()), { mac: "missing" });
+  assert.deepEqual(macGate(facts()), { mac: "missing", from: "none" });
   // On a pull request too, which stops before publishing.
   assert.deepEqual(macGate(facts({ event: "pull_request", ref: "refs/pull/1/merge" })), {
     mac: "missing",
+    from: "none",
   });
   assert.deepEqual(macGate({ needs: results("success"), event: "push", ref: "refs/tags/v1.0.0" }), {
     mac: "built",
+    from: "mac",
   });
 });
 
@@ -98,30 +102,39 @@ test("any other end of the Mac job, or doubt about it, stops the release", () =>
   refused({ jobs: [] }, /lists 0 mac jobs/);
 });
 
-test("an Intel Mac's build counts once the mac job never got a runner", () => {
-  const intel = (result, over = {}) =>
-    macGate(facts({ needs: results("abandoned", { "mac-intel": result }), ...over }));
-  assert.deepEqual(intel("success"), { mac: "built" });
+test("an Intel Mac's build counts when it was ready first and stopped the other", () => {
+  const intel = (result, over = {}, mac = "cancelled") =>
+    macGate(
+      facts({
+        needs: results(mac, {
+          "mac-intel": result,
+          "stop-mac": result === "success" ? "success" : "skipped",
+        }),
+        ...over,
+      }),
+    );
+  const built = { mac: "built", from: "mac-intel" };
+  // Whether the mac job was still queued, already running, or gave up by itself.
+  assert.deepEqual(intel("success"), built);
+  assert.deepEqual(intel("success", {}, "abandoned"), built);
   // A tag or a run by hand needs a Mac build, and an Intel one is one.
-  assert.deepEqual(intel("success", { ref: "refs/tags/v1.0.0" }), { mac: "built" });
-  assert.deepEqual(intel("success", { tagged: ["v0.2.0-alpha.136"] }), { mac: "built" });
-  // Run 51567933965: the rerun for alpha.136's Mac build, before mac-intel.
+  assert.deepEqual(intel("success", { ref: "refs/tags/v1.0.0" }), built);
+  assert.deepEqual(intel("success", { tagged: ["v0.2.0-alpha.136"] }), built);
+  // Both ready at once: the Apple silicon one.
+  assert.deepEqual(intel("success", {}, "success"), { mac: "built", from: "mac" });
+  // A mac job that ran and failed stops the release, whatever the other did.
+  assert.match(intel("success", {}, "failure").refused, /mac job ended as failure/);
+  // Nothing says why mac ended if the job that stops it did not run.
+  assert.match(
+    macGate(facts({ needs: results("cancelled", { "mac-intel": "success" }) })).refused,
+    /stop-mac ended as skipped/,
+  );
+  // Run 51567933965: the rerun for alpha.136's Mac build.
   assert.match(
     intel("abandoned", { tagged: ["v0.2.0-alpha.136"] }).refused,
     /alpha\.136 was already released/,
   );
-  // Only after a mac job the API shows without a runner.
-  assert.match(
-    intel("success", {
-      jobs: [{ ...neverStarted, steps: [{ name: "Set up job" }], runner_id: 1000014792 }],
-    }).refused,
-    /mac job got a runner/,
-  );
-  assert.match(
-    intel("success", { annotations: says("The run was canceled by @Blazeiscoding.") }).refused,
-    /canceled by @/,
-  );
-  // A failed, skipped or timed-out Intel build stops the release.
+  // A failed or skipped Intel build stops the release when there is no other.
   for (const result of ["failure", "skipped"])
     assert.match(intel(result).refused, new RegExp(`mac-intel job ended as ${result}`));
   assert.match(
@@ -153,18 +166,19 @@ test("the repeated tests may be skipped only when plan said so", () => {
     plan: { result: "success", outputs: { build: "true", tests } },
   });
   const answer = (needs, over = {}) => macGate(facts({ needs, ...over }));
-  assert.deepEqual(answer(needs("skip")), { mac: "built" });
+  assert.deepEqual(answer(needs("skip")), { mac: "built", from: "mac" });
   assert.deepEqual(answer(needs("skip"), { event: "pull_request", ref: "refs/pull/1/merge" }), {
     mac: "built",
+    from: "mac",
   });
-  // Together with a Mac job that never got a runner.
+  // Together with Mac jobs that never got a runner.
   assert.deepEqual(
     answer({
       ...needs("skip"),
       mac: { result: "abandoned" },
       "mac-intel": { result: "abandoned" },
     }),
-    { mac: "missing" },
+    { mac: "missing", from: "none" },
   );
   for (const tests of ["repeat", "", undefined])
     assert.match(answer(needs(tests)).refused, /unit ended as skipped/);

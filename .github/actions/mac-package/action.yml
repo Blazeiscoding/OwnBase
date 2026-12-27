@@ -1,15 +1,17 @@
 name: The Mac app
 description: >-
   Packages the Mac app as one universal disk image, checks it, runs the
-  packaged Mac app's tests and uploads the image as the release-mac artifact.
+  packaged Mac app's tests and uploads the image as an artifact.
   The checkout comes first, in the job.
-# Release's mac job runs this on Apple silicon and, when GitHub finds no Apple
-# silicon runner for it, its mac-intel job runs it on an Intel Mac. Both make
-# the same universal image, so whichever ran, the release carries one Mac
-# build under one artifact name.
+# Release's mac job runs this on Apple silicon while its mac-intel job runs it
+# on an Intel Mac. Both make the same universal image, and the release carries
+# the one that was ready first, so each uploads under a name of its own.
 inputs:
   version:
     description: The version to stamp on the app (plan's output).
+    required: true
+  artifact:
+    description: The artifact to upload the image as.
     required: true
 runs:
   using: composite
@@ -80,6 +82,6 @@ runs:
         node scripts/release-manifest.mjs bind release mac release/*-universal.dmg
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
-        name: release-mac
+        name: ${{ inputs.artifact }}
         path: release/
         retention-days: 1
