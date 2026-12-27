@@ -451,12 +451,25 @@ jobs:
       cancel-in-progress: true
     runs-on: macos-latest
     timeout-minutes: 45
+    permissions: &read-jobs
+      contents: read
+      # To see how far the other Mac job is.
+      actions: read
+    outputs:
+      intel-queued: ${{ steps.intel.outputs.queued }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/mac-package
         with:
           version: ${{ needs.plan.outputs.version }}
           artifact: release-mac
+      - name: See whether the Intel build still waits for a runner
+        id: intel
+        # Without an answer the Intel build runs until it stops itself.
+        continue-on-error: true
+        run: node scripts/release-mac.mjs queued mac-intel
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   # The same Mac build on an Intel Mac, started beside the mac job, since
   # GitHub keeps fewer Apple silicon runners than it has demand for ("Due to
@@ -473,19 +486,26 @@ jobs:
       cancel-in-progress: true
     runs-on: macos-26-intel
     timeout-minutes: 60
+    permissions: *read-jobs
+    outputs:
+      built: ${{ steps.package.outputs.built }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/mac-package
+        id: package
         with:
           version: ${{ needs.plan.outputs.version }}
           artifact: release-mac-intel
+          yield-to: mac
 
-  # Whichever Mac build is ready first stops the other, so the release does not
-  # wait for it. A job cannot be cancelled by name, but one that enters its
-  # concurrency group cancels it, still queued or already running, and that is
-  # all these two do.
+  # The release does not wait for the slower Mac build. An Intel build that is
+  # running stops itself once the other is ready. A job still waiting for a
+  # runner cannot, nor be cancelled by name, but a job that enters its
+  # concurrency group cancels it, and that is all these two do. The run then
+  # shows as "cancelled" though it released.
   stop-mac:
     needs: [mac-intel]
+    if: needs.mac-intel.outputs.built == 'true'
     concurrency:
       group: release-mac-${{ github.run_id }}-${{ github.run_attempt }}
       cancel-in-progress: true
@@ -495,6 +515,7 @@ jobs:
       - run: echo "The Intel build was ready first, so the Apple silicon one is not waited for."
   stop-mac-intel:
     needs: [mac]
+    if: needs.mac.outputs.intel-queued == 'true'
     concurrency:
       group: release-mac-intel-${{ github.run_id }}-${{ github.run_attempt }}
       cancel-in-progress: true
@@ -584,13 +605,15 @@ jobs:
   # a release from a tag or by hand, and a commit already released, whose rerun
   # is for the Mac build. The unit and browser jobs may be skipped, and only
   # when plan said so: it reads plan's answer, so a job skipped for any other
-  # reason still stops it. Every job from here on names the results it needs
-  # beside !cancelled(): without a status function GitHub skips a job after a
-  # cancelled one, and with always() a person's cancel could still publish.
+  # reason still stops it. It runs after a failed job too, and says which one
+  # stops the release: any but the Intel build beside a good Apple silicon one.
+  # Every job from here on names the results it needs beside !cancelled():
+  # without a status function GitHub skips a job after a cancelled one, and
+  # with always() a person's cancel could still publish.
   mac-gate:
     needs:
       [plan, server, image, unit, browser, windows, mac, mac-intel, stop-mac, stop-mac-intel, linux]
-    if: ${{ !cancelled() && needs.plan.outputs.build == 'true' && !contains(needs.*.result, 'failure') }}
+    if: ${{ !cancelled() && needs.plan.outputs.build == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
