@@ -51,7 +51,12 @@ mkdirSync(out, { recursive: true });
 // --resume <folder in results/>: that round's runs count, and only the rest are run.
 const saved = join(out, "results.json");
 const results = existsSync(saved)
-  ? JSON.parse(readFileSync(saved, "utf8")).results.filter(({ error }) => !error)
+  ? JSON.parse(readFileSync(saved, "utf8"))
+      .results.filter(({ error }) => !error)
+      .map((row) => ({
+        ...row,
+        split: cases.find(({ name }) => name === row.case)?.split ?? row.split,
+      }))
   : [];
 const queue = [];
 for (let run = 1; run <= Number(options.runs); run++)
