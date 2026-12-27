@@ -93,7 +93,7 @@ async function awayPastGrace(token: string, channelId: string) {
       return server.huddles.participants(channelId);
     })
     .toEqual([]);
-  net.restore(token);
+  await net.restore(token);
   net.networkBack();
 }
 

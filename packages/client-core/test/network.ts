@@ -19,7 +19,12 @@ export interface Network {
   drop(token: string): void;
   /** Like `drop`, and every later try fails until `restore`. */
   keepDown(token: string): void;
-  restore(token: string): void;
+  /**
+   * The network carries the client with `token` again. Resolves once the tries
+   * it refused have closed: a client still closing one takes `connect` or
+   * `networkBack` for a try already under way, and waits out its backoff.
+   */
+  restore(token: string): Promise<void>;
   /**
    * The device's network is back: a client waiting out its backoff tries
    * again at once, as it does on the browser's `online` event.
@@ -166,8 +171,12 @@ export function network(options: { offline?: boolean } = {}): Network {
       down.add(token);
       this.drop(token);
     },
-    restore(token) {
+    async restore(token) {
       down.delete(token);
+      const closing = linesOf(token).filter((l) => l.socket.readyState === Real.CLOSING);
+      await Promise.all(
+        closing.map(({ socket }) => new Promise((done) => socket.addEventListener("close", done))),
+      );
     },
     networkBack() {
       (globalThis as unknown as { window: EventTarget }).window.dispatchEvent(new Event("online"));
