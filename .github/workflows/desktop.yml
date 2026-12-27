@@ -47,9 +47,10 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  # One job packages the app and runs every scenario, one at a time. Two
-  # workers side by side failed two runs in three: both apps host a workspace
-  # on this one machine, and one took the port the other was coming back to.
+  # One job packages the app and runs every scenario, two at a time
+  # (playwright.desktop.config.ts). Each app hosts on a port of its own: on
+  # the app's usual one, two runs in three failed, since one took the port the
+  # other was coming back to.
   windows:
     runs-on: windows-latest
     timeout-minutes: 30
