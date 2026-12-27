@@ -11,7 +11,7 @@ name: Checks
 # workflows of their own, desktop.yml and container.yml, which start only when
 # what they check changes.
 #
-# The work is split into eleven jobs that run side by side, each about a minute
+# The work is split into nine jobs that run side by side, each about a minute
 # or less of work after half a minute of setting up. The account may run twenty
 # jobs at once, counting Desktop's, Container's and Release's, and a job past
 # that waits for a runner. What a burst of pushes waits for is the runner time
@@ -182,8 +182,8 @@ jobs:
             "[.artifacts[] | select(.workflow_run.id != $GITHUB_RUN_ID and (.expired | not) and (.name | startswith(\"release-\") | not)) | .id] | join(\" \")")
           echo "ids=$ids" >> "$GITHUB_OUTPUT"
 
-  # The unit tests: ui's suite, the server's in halves, and the five that take
-  # seconds together. Each has a runner's four cores to itself.
+  # The unit tests: ui's suite, the server's, and the five that take seconds
+  # together. Each has a runner's four cores to itself.
   # Turbo runs only the one test task (--only); ui's and the server's
   # dependencies have no builds.
   unit:
@@ -200,13 +200,9 @@ jobs:
             key: small
             run: pnpm exec turbo run test --filter=@ownbase/protocol --filter=@ownbase/client-core --filter=@ownbase/desktop --filter=@ownbase/ee --filter=@ownbase/cloud --concurrency=2
             workers: "2"
-          - part: server 1 of 2
-            key: server-1
-            run: pnpm exec turbo run test --filter=@ownbase/server --only -- --shard=1/2
-            workers: "4"
-          - part: server 2 of 2
-            key: server-2
-            run: pnpm exec turbo run test --filter=@ownbase/server --only -- --shard=2/2
+          - part: server
+            key: server
+            run: pnpm exec turbo run test --filter=@ownbase/server --only
             workers: "4"
           - part: ui
             key: ui
@@ -229,10 +225,9 @@ jobs:
           path: .turbo/cache
           key: ${{ steps.setup.outputs.task-cache-key }}
 
-  # The browser suite in Chromium, in thirds, the smoke set in WebKit and in
-  # Firefox, and the visual check. Each builds the server and the client it
-  # serves, from the task cache when the checks job of an earlier run built the
-  # same source. Two scenarios at a time: each has browsers and a server of its
+  # The browser suite in Chromium, in thirds, and the smoke set in WebKit and
+  # in Firefox. Each builds the server and the client it serves, from the task
+  # cache when the checks job of an earlier run built the same source. Two scenarios at a time: each has browsers and a server of its
   # own, and the calls in them encode video, so a third would leave them short
   # of the four cores.
   browser:
@@ -258,6 +253,8 @@ jobs:
             run: pnpm test:e2e --project=chromium --workers=2 --shard=3/3
             browsers: chromium
             cache: playwright
+            # The shortest third, so the visual check runs after it.
+            visual: true
           # The scenarios tagged @smoke in WebKit, the engine of every browser
           # on an iPhone, and in Firefox (G14). The log names the browser
           # beside each scenario.
@@ -271,14 +268,6 @@ jobs:
             run: pnpm test:e2e --project=firefox --workers=2
             browsers: firefox
             cache: playwright-other
-          # The main screens, in both themes on a desktop window and a phone,
-          # against pictures taken on Linux, and axe on each (UX-15). A change
-          # to how they look takes new pictures: see visual-baselines.yml.
-          - part: visual
-            key: visual
-            run: pnpm test:visual
-            browsers: chromium
-            cache: playwright
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # The checks job's task cache, restored only.
@@ -289,6 +278,7 @@ jobs:
       # The browsers and their packages come from caches caches.yml fills on
       # main, and are only downloaded when the lockfile has moved on without them.
       - uses: ./.github/actions/browsers
+        id: browsers
         with:
           browsers: ${{ matrix.browsers }}
           cache: ${{ matrix.cache }}
@@ -298,6 +288,23 @@ jobs:
         if: failure()
         with:
           name: browser-test-results-${{ matrix.key }}
+          path: test-results/
+          # A day to look at the failure, or less if a later run deletes it.
+          retention-days: 1
+      # The main screens, in both themes on a desktop window and a phone,
+      # against pictures taken on Linux, and axe on each (UX-15). A change to
+      # how they look takes new pictures: see visual-baselines.yml. It runs
+      # whatever became of the scenarios above, whose results are uploaded by
+      # now: it empties the folder they were in.
+      - name: Visual check
+        id: visual
+        if: ${{ !cancelled() && matrix.visual && steps.browsers.outcome == 'success' }}
+        run: pnpm test:visual
+      - name: Upload the visual check's pictures
+        if: ${{ !cancelled() && steps.visual.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: browser-test-results-visual
           path: test-results/
           # A day to look at the failure, or less if a later run deletes it.
           retention-days: 1
