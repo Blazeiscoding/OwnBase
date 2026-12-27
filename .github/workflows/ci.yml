@@ -47,12 +47,6 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:
-      contents: read
-      # To list artifacts at the end. Only the clean-up job can delete them.
-      actions: read
-    outputs:
-      leftovers: ${{ steps.leftovers.outputs.ids }}
     steps:
       # Two commits deep: a pull request's run checks out the merge, whose
       # first parent is main, to name the files it adds.
@@ -167,20 +161,6 @@ jobs:
       - name: Audit dependencies
         if: ${{ !cancelled() }}
         run: pnpm audit --audit-level high || { sleep 20; pnpm audit --audit-level high; }
-      # The clean-up job below deletes what this finds. If the lookup fails, a
-      # later run finds the same artifacts. A release run's release-* artifacts
-      # carry its files between its jobs and expire in a day; they are left
-      # alone, so a check run cannot delete them mid-release (IMP-08).
-      - name: Find artifacts that earlier runs left
-        id: leftovers
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq \
-            "[.artifacts[] | select(.workflow_run.id != $GITHUB_RUN_ID and (.expired | not) and (.name | startswith(\"release-\") | not)) | .id] | join(\" \")")
-          echo "ids=$ids" >> "$GITHUB_OUTPUT"
 
   # The unit tests: ui's suite, the server's, and the five that take seconds
   # together. Each has a runner's four cores to itself.
@@ -310,28 +290,30 @@ jobs:
           retention-days: 1
 
   # Actions storage is counted for every hour an artifact exists, so each run
-  # deletes what earlier runs left. Any job that starts counts as at least a
-  # minute of CI time, so this one starts only when there is something to
-  # delete. A pull request from a fork gets a token that cannot delete, so its
-  # runs leave the deleting to a later one.
+  # deletes what earlier runs left. It waits for no other job, so it never
+  # finishes last; it used to start after `checks`, and a run whose tests had
+  # all passed then waited for a runner once more. A pull request from a fork
+  # gets a token that cannot delete, so its runs leave the deleting to a later
+  # one. A release run's release-* artifacts carry its files between its jobs
+  # and expire in a day; they are left alone, so a check run cannot delete them
+  # mid-release (IMP-08).
   clean-up:
-    needs: [checks]
-    if: >-
-      ${{ !cancelled() && needs.checks.outputs.leftovers != '' &&
-      !github.event.pull_request.head.repo.fork }}
+    if: ${{ !github.event.pull_request.head.repo.fork }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: write
     steps:
-      # Another run may have deleted the same artifact a moment earlier, which
-      # is not worth failing the checks over.
+      # Neither a failed lookup nor an artifact another run deleted a moment
+      # earlier is worth failing the checks over: a later run finds the rest.
       - name: Delete artifacts that earlier runs left
         env:
           GH_TOKEN: ${{ github.token }}
-          IDS: ${{ needs.checks.outputs.leftovers }}
         run: |
-          for id in $IDS; do
+          ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq \
+            ".artifacts[] | select(.workflow_run.id != $GITHUB_RUN_ID and (.expired | not) and (.name | startswith(\"release-\") | not)) | .id") \
+            || echo "::warning::Could not list the artifacts"
+          for id in $ids; do
             if gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"; then
               echo "Deleted artifact $id"
             else
