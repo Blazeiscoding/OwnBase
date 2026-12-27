@@ -184,8 +184,9 @@ jobs:
 
   # The unit tests: ui's suite, the server's, and the five that take seconds
   # together. Each has a runner's four cores to itself.
-  # Turbo runs only the one test task (--only); ui's and the server's
-  # dependencies have no builds.
+  # Without --only: the packages they import have no builds, so nothing more
+  # runs, but Turbo then leaves those packages out of the hash and replays an
+  # old pass when only one of them changed.
   unit:
     name: unit (${{ matrix.part }})
     runs-on: ubuntu-latest
@@ -202,11 +203,11 @@ jobs:
             workers: "2"
           - part: server
             key: server
-            run: pnpm exec turbo run test --filter=@ownbase/server --only
+            run: pnpm exec turbo run test --filter=@ownbase/server
             workers: "4"
           - part: ui
             key: ui
-            run: pnpm exec turbo run test --filter=@ownbase/ui --only
+            run: pnpm exec turbo run test --filter=@ownbase/ui
             workers: "4"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
