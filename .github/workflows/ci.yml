@@ -11,11 +11,12 @@ name: Checks
 # workflows of their own, desktop.yml and container.yml, which start only when
 # what they check changes.
 #
-# The work is split into five jobs that run side by side. The account may run
-# twenty jobs at once, counting Desktop's, Container's and Release's, and a job
-# past that waits minutes for a runner, so each job here is filled to under
-# three minutes instead of split further. The runners have four cores.
-# docs/CI.md has the measured times.
+# The work is split into ten jobs that run side by side, each about a minute
+# or less of work after half a minute of setting up. The account may run twenty
+# jobs at once, counting Desktop's, Container's and Release's, and a job past
+# that waits for a runner. What a burst of pushes waits for is the runner time
+# each push takes in all, so a job is split only while that stays about the
+# same. The runners have four cores. docs/CI.md has the measured times.
 on:
   pull_request:
     paths:
@@ -42,7 +43,7 @@ env:
   TURBO_TELEMETRY_DISABLED: "1"
 jobs:
   # Formatting, every typecheck, the three builds and what guards them, the
-  # unit tests that take seconds, the linter and the visual check.
+  # linter and the dependency audit.
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -109,13 +110,6 @@ jobs:
       - name: Check the product name
         run: node scripts/check-product-name.mjs --repo
       - run: pnpm typecheck --concurrency=2
-      # The server's and ui's suites take minutes, so they run in the unit
-      # jobs below, beside this one. Two packages at once with two workers each
-      # fill the four cores.
-      - name: Unit tests of protocol, client-core, desktop and ee
-        run: pnpm exec turbo run test --filter=@ownbase/protocol --filter=@ownbase/client-core --filter=@ownbase/desktop --filter=@ownbase/ee --filter=@ownbase/cloud --concurrency=2
-        env:
-          VITEST_MAX_WORKERS: "2"
       # typecheck can already build the web client through the CLI dependency.
       # Use Turbo here too, so all three artifacts build once and restore on hits.
       - run: pnpm build --concurrency=2
@@ -166,30 +160,6 @@ jobs:
       - name: Stop functions growing long
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: pnpm lint:long --check
-      # The main screens, in both themes on a desktop window and a phone,
-      # against pictures taken on Linux, and axe on each (UX-15). A change to
-      # how they look takes new pictures: see visual-baselines.yml. The build
-      # is the one above, unless a failure skipped that.
-      - name: Build the server for the visual check
-        id: visual-server
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: pnpm exec turbo run build --filter=ownbase-server
-      - name: Install Chromium for the visual check
-        id: visual-browser
-        if: ${{ !cancelled() && steps.visual-server.outcome == 'success' }}
-        uses: ./.github/actions/browsers
-      - name: Visual check
-        id: visual
-        if: ${{ !cancelled() && steps.visual-browser.outcome == 'success' }}
-        run: pnpm test:visual
-      - name: Upload the visual check's pictures
-        if: ${{ !cancelled() && steps.visual.outcome == 'failure' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: browser-test-results-visual
-          path: test-results/
-          # A day to look at the failure, or less if a later run deletes it.
-          retention-days: 1
       # A known high or critical advisory in any dependency fails the checks
       # (G05). It runs last and even after a failure, so a new advisory never
       # hides what the steps above found. The registry's audit endpoint fails
@@ -212,8 +182,8 @@ jobs:
             "[.artifacts[] | select(.workflow_run.id != $GITHUB_RUN_ID and (.expired | not) and (.name | startswith(\"release-\") | not)) | .id] | join(\" \")")
           echo "ids=$ids" >> "$GITHUB_OUTPUT"
 
-  # The two suites that take minutes, the server's and ui's, each whole on a
-  # runner of its own with a worker for each of its four cores.
+  # The unit tests: ui's suite, the server's in halves, and the five that take
+  # seconds together. Each has a runner's four cores to itself.
   # Turbo runs only the one test task (--only); ui's and the server's
   # dependencies have no builds.
   unit:
@@ -225,10 +195,21 @@ jobs:
       matrix:
         # Release's task-cache job reads each command and its workers from here.
         include:
-          - part: server
-            run: pnpm exec turbo run test --filter=@ownbase/server --only
+          # Two packages at once with two workers each fill the four cores.
+          - part: protocol, client-core, desktop and ee
+            key: small
+            run: pnpm exec turbo run test --filter=@ownbase/protocol --filter=@ownbase/client-core --filter=@ownbase/desktop --filter=@ownbase/ee --filter=@ownbase/cloud --concurrency=2
+            workers: "2"
+          - part: server 1 of 2
+            key: server-1
+            run: pnpm exec turbo run test --filter=@ownbase/server --only -- --shard=1/2
+            workers: "4"
+          - part: server 2 of 2
+            key: server-2
+            run: pnpm exec turbo run test --filter=@ownbase/server --only -- --shard=2/2
             workers: "4"
           - part: ui
+            key: ui
             run: pnpm exec turbo run test --filter=@ownbase/ui --only
             workers: "4"
     steps:
@@ -236,7 +217,7 @@ jobs:
       - uses: ./.github/actions/setup
         id: setup
         with:
-          task-cache: unit-${{ matrix.part }}
+          task-cache: unit-${{ matrix.key }}
       - name: Unit tests of ${{ matrix.part }}
         run: ${{ matrix.run }}
         env:
@@ -248,11 +229,12 @@ jobs:
           path: .turbo/cache
           key: ${{ steps.setup.outputs.task-cache-key }}
 
-  # The browser suite in Chromium, and the smoke set in WebKit and Firefox.
-  # Each builds the server and the client it serves, from the task cache when
-  # the checks job of an earlier run built the same source. Two scenarios at a
-  # time: each has browsers and a server of its own, and the calls in them
-  # encode video, so a third would leave them short of the four cores.
+  # The browser suite in Chromium, in halves, the smoke set in WebKit and in
+  # Firefox, and the visual check. Each builds the server and the client it
+  # serves, from the task cache when the checks job of an earlier run built the
+  # same source. Two scenarios at a time: each has browsers and a server of its
+  # own, and the calls in them encode video, so a third would leave them short
+  # of the four cores.
   browser:
     name: browser (${{ matrix.part }})
     runs-on: ubuntu-latest
@@ -261,19 +243,37 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: chromium
-            key: chromium
-            run: pnpm test:e2e --project=chromium --workers=2
+          - part: chromium 1 of 2
+            key: chromium-1
+            run: pnpm test:e2e --project=chromium --workers=2 --shard=1/2
+            browsers: chromium
+            cache: playwright
+          - part: chromium 2 of 2
+            key: chromium-2
+            run: pnpm test:e2e --project=chromium --workers=2 --shard=2/2
             browsers: chromium
             cache: playwright
           # The scenarios tagged @smoke in WebKit, the engine of every browser
           # on an iPhone, and in Firefox (G14). The log names the browser
           # beside each scenario.
-          - part: webkit and firefox
-            key: webkit-firefox
-            run: pnpm test:e2e --project=webkit --project=firefox --workers=2
-            browsers: webkit firefox
+          - part: webkit
+            key: webkit
+            run: pnpm test:e2e --project=webkit --workers=2
+            browsers: webkit
             cache: playwright-other
+          - part: firefox
+            key: firefox
+            run: pnpm test:e2e --project=firefox --workers=2
+            browsers: firefox
+            cache: playwright-other
+          # The main screens, in both themes on a desktop window and a phone,
+          # against pictures taken on Linux, and axe on each (UX-15). A change
+          # to how they look takes new pictures: see visual-baselines.yml.
+          - part: visual
+            key: visual
+            run: pnpm test:visual
+            browsers: chromium
+            cache: playwright
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # The checks job's task cache, restored only.
