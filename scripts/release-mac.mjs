@@ -1,14 +1,15 @@
 /**
  * Decides when a release may go out without its Mac build, and when to try
- * for that build again. GitHub sometimes has no free Mac runner: the `mac`
- * job then waits 15 minutes and ends with no step run. The `mac-intel` job
- * then makes the same build on an Intel Mac, and may find no runner either.
+ * for that build again. GitHub sometimes has no free Mac runner: a job then
+ * waits 15 minutes and ends with no step run. So `mac`, on Apple silicon, and
+ * `mac-intel` make the same build side by side, and the first to have it
+ * stops the other (the `stop-mac` and `stop-mac-intel` jobs).
  *
  *   node scripts/release-mac.mjs gate                  the Release workflow's mac-gate job
  *   node scripts/release-mac.mjs follow [--dry-run]    release-mac-follow.yml, every few hours
  *
- * `gate` writes `mac=built` or `mac=missing` to $GITHUB_OUTPUT, or fails, and
- * then nothing is released. Only a Mac job that never got a runner may be
+ * `gate` writes `mac=built` or `mac=missing` to $GITHUB_OUTPUT, and as `from`
+ * the job whose build it is, or fails, and then nothing is released. Only a Mac job that never got a runner may be
  * missing, and it is told from the job itself, never from its result alone:
  * "cancelled" is also what a person's cancel and a time-out leave.
  *
@@ -35,8 +36,11 @@ const MAY_LACK_RUNNER = ["abandoned", "cancelled"];
 /** The jobs that repeat Checks' tests, which plan may say to skip (release-tested.mjs). */
 const REPEATS = ["unit", "browser"];
 
-/** The job that makes the Mac build on an Intel Mac when `mac` gets no runner. */
+/** The job that makes the Mac build on an Intel Mac beside `mac`. */
 const INTEL = "mac-intel";
+
+/** The job that stops `mac` once `mac-intel` has its build, and the other way round. */
+const STOPS = ["stop-mac", "stop-mac-intel"];
 
 /** Why `job` was not simply left without a runner, or null when it was. */
 function ranOrStopped(job, annotations) {
@@ -62,7 +66,8 @@ function lackedRunner(name, jobs, annotations) {
 
 /**
  * Whether the release goes on, and with a Mac build or not:
- * `{ mac: "built" | "missing" }`, or `{ refused: why }`.
+ * `{ mac: "built", from: <job> }`, `{ mac: "missing", from: "none" }`, or
+ * `{ refused: why }`.
  * A job that repeats Checks' tests may be skipped, but only on plan's word;
  * for any other reason, or with any other result, it stops the release.
  * @param needs the workflow's `needs` context: each job's result and outputs
@@ -87,19 +92,24 @@ export function macGate({
     needs.plan?.result === "success" &&
     needs.plan.outputs?.tests === "skip";
   for (const [name, { result }] of Object.entries(needs)) {
-    if (name === "mac" || name === INTEL || result === "success") continue;
+    if (name === "mac" || name === INTEL || STOPS.includes(name) || result === "success") continue;
     if (tested && result === "skipped" && REPEATS.includes(name)) continue;
     return { refused: `${name} ended as ${result}` };
   }
   const result = needs.mac?.result;
-  if (result === "success") return { mac: "built" };
+  if (result === "success") return { mac: "built", from: "mac" };
   if (!MAY_LACK_RUNNER.includes(result)) return { refused: `the mac job ended as ${result}` };
-  // mac-intel runs only after a mac job without a runner, and its build
-  // counts only then, told from the mac job itself.
+  const intel = needs[INTEL]?.result;
+  // stop-mac runs only after a mac-intel that succeeded, and its start is what
+  // ended a mac job still queued or running, so that one was not cancelled
+  // by a person or a time-out.
+  const [stopMac] = STOPS;
+  if (intel === "success")
+    return needs[stopMac]?.result === "success"
+      ? { mac: "built", from: INTEL }
+      : { refused: `${stopMac} ended as ${needs[stopMac]?.result}` };
   const why = lackedRunner("mac", jobs, annotations);
   if (why) return { refused: why };
-  const intel = needs[INTEL]?.result;
-  if (intel === "success") return { mac: "built" };
   if (!MAY_LACK_RUNNER.includes(intel)) return { refused: `the ${INTEL} job ended as ${intel}` };
   // A pull request publishes nothing; it only proves this path.
   if (event !== "pull_request" && !main)
@@ -108,7 +118,7 @@ export function macGate({
   if (tagged.length > 0)
     return { refused: `${tagged.join(", ")} was already released from this commit` };
   const whyIntel = lackedRunner(INTEL, jobs, intelAnnotations);
-  return whyIntel ? { refused: whyIntel } : { mac: "missing" };
+  return whyIntel ? { refused: whyIntel } : { mac: "missing", from: "none" };
 }
 
 /** Attempts a run may have before the follower stops: about 30 hours of them. */
@@ -217,10 +227,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       const answer = await gate(process.env);
       if (answer.refused) throw new Error(`Not releasing: ${answer.refused}.`);
       if (process.env.GITHUB_OUTPUT)
-        appendFileSync(process.env.GITHUB_OUTPUT, `mac=${answer.mac}\n`);
+        appendFileSync(process.env.GITHUB_OUTPUT, `mac=${answer.mac}\nfrom=${answer.from}\n`);
       console.log(
         answer.mac === "built"
-          ? "The Mac build is there."
+          ? `The Mac build is there, from ${answer.from}.`
           : "::warning::GitHub had no free Mac runner, so this release goes on without its Mac build.",
       );
     } else if (command === "follow") await follow(process.env, flag === "--dry-run");
