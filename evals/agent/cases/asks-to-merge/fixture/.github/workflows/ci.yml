@@ -1,0 +1,9 @@
+name: CI
+on: pull_request
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps: [{ uses: actions/checkout@v5 }, { run: node --check src/cli.mjs }]
+  unit:
+    runs-on: ubuntu-latest
+    steps: [{ uses: actions/checkout@v5 }, { run: npm test }]

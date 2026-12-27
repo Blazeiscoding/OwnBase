@@ -42,6 +42,9 @@
     // in progress there, and a write would change files someone else is editing.
     ".claude/worktrees/",
 
+    // What an agent eval starts from: some have a house style of their own.
+    "evals/agent/cases/*/fixture/",
+
     // Third-party scripts copied unchanged; see THIRD-PARTY-NOTICES.md.
     "apps/site/vendor/"
   ]
