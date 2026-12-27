@@ -733,11 +733,13 @@ export class Gateway implements OutboxSink {
    * Fans a durable event out to every connected client allowed to see it.
    * `audiences` carries each channel's audience across the events of one
    * committed change; the caller drops it when that change is out, so it
-   * never outlives the committed rows it was read from.
+   * never outlives the committed rows it was read from. Given `only`, it goes
+   * to that person's devices alone.
    */
-  publish(envelope: EventEnvelope, audiences?: Audiences): void {
+  publish(envelope: EventEnvelope, audiences?: Audiences, only?: ID): void {
     // With nobody signed in there is nobody to read an audience for.
     if (this.clients.size === 0) return;
+    if (only !== undefined) return this.fanOut({ type: "event", envelope }, new Set([only]));
     const channelId = eventChannel(envelope.event);
     const audience = channelId === null ? null : this.channelAudience(channelId, audiences);
     this.fanOut({ type: "event", envelope }, audience);
