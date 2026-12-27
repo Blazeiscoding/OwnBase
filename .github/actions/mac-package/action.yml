@@ -5,7 +5,10 @@ description: >-
   The checkout comes first, in the job.
 # Release's mac job runs this on Apple silicon while its mac-intel job runs it
 # on an Intel Mac. Both make the same universal image, and the release carries
-# the one that was ready first, so each uploads under a name of its own.
+# the one that was ready first, so each uploads under a name of its own. The
+# Intel one looks now and then whether the other is there, and if so stops: its
+# job then ends as a success with `built` empty, rather than cancelled, which
+# would mark a good release as cancelled and a pull request as failed.
 inputs:
   version:
     description: The version to stamp on the app (plan's output).
@@ -13,6 +16,15 @@ inputs:
   artifact:
     description: The artifact to upload the image as.
     required: true
+  yield-to:
+    description: >-
+      The job whose build of the same image makes this one needless once it
+      succeeded. Empty: build in any case. Needs the actions read permission.
+    default: ""
+outputs:
+  built:
+    description: '"true" once the image is uploaded, empty when this build stopped for the other.'
+    value: ${{ steps.collect.outputs.built }}
 runs:
   using: composite
   steps:
@@ -41,23 +53,28 @@ runs:
     # be the app released. An ad hoc signature uses no certificate or secret.
     # Revisit this once a Developer ID certificate signs the app.
     - shell: bash
-      run: pnpm --filter @ownbase/desktop package --mac --publish never "-c.extraMetadata.version=$OWNBASE_VERSION"
+      run: node scripts/release-mac.mjs yield "$YIELD_TO" pnpm --filter @ownbase/desktop package --mac --publish never "-c.extraMetadata.version=$OWNBASE_VERSION"
       env:
+        YIELD_TO: ${{ inputs.yield-to }}
+        GH_TOKEN: ${{ inputs.yield-to != '' && github.token || '' }}
         CSC_FOR_PULL_REQUEST: "true"
         OWNBASE_VERSION: ${{ inputs.version }}
     - name: Save Electron and packaging tools
-      if: github.event_name != 'pull_request' && steps.electron-cache.outputs.cache-hit != 'true'
+      if: env.YIELDED != 'true' && github.event_name != 'pull_request' && steps.electron-cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: |
           ~/Library/Caches/electron
           ~/Library/Caches/electron-builder
         key: ${{ steps.electron-key.outputs.key }}
-    - shell: bash
+    - if: env.YIELDED != 'true'
+      shell: bash
       run: node scripts/check-desktop-archive.mjs apps/desktop/release/mac-universal/OwnBase.app/Contents/Resources/app.asar
-    - shell: bash
+    - if: env.YIELDED != 'true'
+      shell: bash
       run: node scripts/check-web-precompressed.mjs apps/desktop/release/mac-universal/OwnBase.app/Contents/Resources/web
     - name: Check the app runs on both kinds of Mac and says why it asks
+      if: env.YIELDED != 'true'
       shell: bash
       run: |
         app=apps/desktop/release/mac-universal/OwnBase.app
@@ -71,17 +88,27 @@ runs:
         for key in NSMicrophoneUsageDescription NSCameraUsageDescription NSLocalNetworkUsageDescription; do
           /usr/libexec/PlistBuddy -c "Print :$key" "$app/Contents/Info.plist"
         done
-    - shell: bash
-      run: pnpm test:desktop --grep "packaged Mac app"
+    - if: env.YIELDED != 'true'
+      shell: bash
+      run: node scripts/release-mac.mjs yield "$YIELD_TO" pnpm test:desktop --grep "packaged Mac app"
+      env:
+        YIELD_TO: ${{ inputs.yield-to }}
+        GH_TOKEN: ${{ inputs.yield-to != '' && github.token || '' }}
     - name: Collect the disk image
+      if: env.YIELDED != 'true'
       shell: bash
       run: |
         mkdir -p release
         cp apps/desktop/release/*-universal.dmg release/
         node --input-type=module -e "import { readAsarFile } from './scripts/build-identity.mjs'; import { writeFileSync } from 'node:fs'; writeFileSync('release/mac.build.json', readAsarFile('apps/desktop/release/mac-universal/OwnBase.app/Contents/Resources/app.asar', 'out/build.json'));"
         node scripts/release-manifest.mjs bind release mac release/*-universal.dmg
-    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+    - if: env.YIELDED != 'true'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
         name: ${{ inputs.artifact }}
         path: release/
         retention-days: 1
+    - id: collect
+      if: env.YIELDED != 'true'
+      shell: bash
+      run: echo "built=true" >> "$GITHUB_OUTPUT"
