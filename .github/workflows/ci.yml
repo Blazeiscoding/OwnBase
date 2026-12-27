@@ -11,7 +11,7 @@ name: Checks
 # workflows of their own, desktop.yml and container.yml, which start only when
 # what they check changes.
 #
-# The work is split into ten jobs that run side by side, each about a minute
+# The work is split into eleven jobs that run side by side, each about a minute
 # or less of work after half a minute of setting up. The account may run twenty
 # jobs at once, counting Desktop's, Container's and Release's, and a job past
 # that waits for a runner. What a burst of pushes waits for is the runner time
@@ -229,7 +229,7 @@ jobs:
           path: .turbo/cache
           key: ${{ steps.setup.outputs.task-cache-key }}
 
-  # The browser suite in Chromium, in halves, the smoke set in WebKit and in
+  # The browser suite in Chromium, in thirds, the smoke set in WebKit and in
   # Firefox, and the visual check. Each builds the server and the client it
   # serves, from the task cache when the checks job of an earlier run built the
   # same source. Two scenarios at a time: each has browsers and a server of its
@@ -243,14 +243,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: chromium 1 of 2
+          - part: chromium 1 of 3
             key: chromium-1
-            run: pnpm test:e2e --project=chromium --workers=2 --shard=1/2
+            run: pnpm test:e2e --project=chromium --workers=2 --shard=1/3
             browsers: chromium
             cache: playwright
-          - part: chromium 2 of 2
+          - part: chromium 2 of 3
             key: chromium-2
-            run: pnpm test:e2e --project=chromium --workers=2 --shard=2/2
+            run: pnpm test:e2e --project=chromium --workers=2 --shard=2/3
+            browsers: chromium
+            cache: playwright
+          - part: chromium 3 of 3
+            key: chromium-3
+            run: pnpm test:e2e --project=chromium --workers=2 --shard=3/3
             browsers: chromium
             cache: playwright
           # The scenarios tagged @smoke in WebKit, the engine of every browser
