@@ -715,29 +715,83 @@ jobs:
       # the same tag the same push, and is checked against the digest the
       # notes give. A draft's image is pushed too: publishing a draft by hand
       # builds nothing (plan), so its image has to be there already.
-      - name: Push the image under its version
+      #
+      # Beside it, a release published from main has the same files copied to
+      # Cloudflare R2 behind dl.ownbase.site, which the website offers instead
+      # of GitHub's copy, several times faster in some places (GitHub gave
+      # ~480 KB/s in India), and which the desktop app takes its updates from
+      # (apps/desktop/src/main/updateFeed.ts). Copied before the release
+      # exists, so a failed copy fails the run with nothing published, and
+      # `gh run rerun` builds the same tag again. Without the bucket's keys, as
+      # on a fork, it is skipped with a notice.
+      #
+      # Each took half a minute with the other waiting. Both run to their end
+      # and print their own log, and either failing stops the release here.
+      - name: Push the image and copy the files to dl.ownbase.site
         id: push
         env:
           TOKEN: ${{ github.token }}
           TAG: ${{ needs.manifest.outputs.tag }}
+          COPY: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_DOWNLOADS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_DOWNLOADS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          # R2 does not take the newer CLI's default checksums.
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          ENDPOINT: https://35d320dcda363c47cabe859d44e84243.r2.cloudflarestorage.com
+          BUCKET: ownbase-downloads
         run: |
-          archive=release/container/ownbase.oci.tar
-          digest=$(node -p 'JSON.parse(require("node:fs").readFileSync("release/image.json", "utf8")).digest')
-          inside=$(tar -xOf "$archive" index.json | node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8")).manifests[0].digest')
-          if [ "$inside" != "$digest" ]; then
-            echo "::error::The image archive holds $inside, not the tested $digest."
-            exit 1
-          fi
-          command -v skopeo >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q skopeo; }
-          echo "$TOKEN" | skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          skopeo copy --all --preserve-digests --retry-times 3 "oci-archive:$archive" "docker://$IMAGE:${TAG#v}"
-          pushed="sha256:$(skopeo inspect --raw "docker://$IMAGE:${TAG#v}" | sha256sum | cut -d' ' -f1)"
-          if [ "$pushed" != "$digest" ]; then
-            echo "::error::$IMAGE:${TAG#v} is $pushed, not the tested $digest."
-            exit 1
-          fi
-          echo "Pushed $IMAGE:${TAG#v} ($digest)"
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          push_image() {
+            # Neither upload needs the other's keys.
+            unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+            archive=release/container/ownbase.oci.tar
+            digest=$(node -p 'JSON.parse(require("node:fs").readFileSync("release/image.json", "utf8")).digest')
+            inside=$(tar -xOf "$archive" index.json | node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8")).manifests[0].digest')
+            if [ "$inside" != "$digest" ]; then
+              echo "::error::The image archive holds $inside, not the tested $digest."
+              exit 1
+            fi
+            command -v skopeo >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q skopeo; }
+            echo "$TOKEN" | skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+            skopeo copy --all --preserve-digests --retry-times 3 "oci-archive:$archive" "docker://$IMAGE:${TAG#v}"
+            pushed="sha256:$(skopeo inspect --raw "docker://$IMAGE:${TAG#v}" | sha256sum | cut -d' ' -f1)"
+            if [ "$pushed" != "$digest" ]; then
+              echo "::error::$IMAGE:${TAG#v} is $pushed, not the tested $digest."
+              exit 1
+            fi
+            echo "Pushed $IMAGE:${TAG#v} ($digest)"
+            echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          }
+          copy_files() {
+            unset TOKEN
+            if [ "$COPY" != "true" ]; then return; fi
+            if [ -z "$AWS_ACCESS_KEY_ID" ]; then
+              echo "::notice::No R2 keys, so the files are on GitHub only, and installed apps do not see this release."
+              return
+            fi
+            mapfile -t names < <(sed -E 's/^[0-9a-f]{64}  //' release/SHA256SUMS)
+            names+=(SHA256SUMS)
+            # Each under the name GitHub gives it, which has dots for spaces
+            # ("OwnBase Setup 0.1.0.exe" is OwnBase.Setup.0.1.0.exe there), since
+            # the website matches the copies to GitHub's files by name.
+            for name in "${names[@]}"; do
+              aws s3 --endpoint-url "$ENDPOINT" cp "release/$name" "s3://$BUCKET/$TAG/${name// /.}" --only-show-errors \
+                --content-disposition "attachment; filename=\"${name// /.}\"" \
+                --cache-control "public, max-age=31536000, immutable"
+            done
+            echo "Copied $TAG to https://dl.ownbase.site/$TAG/"
+          }
+          push_image > "$RUNNER_TEMP/image.log" 2>&1 &
+          image=$!
+          copy_files > "$RUNNER_TEMP/files.log" 2>&1 &
+          files=$!
+          failed=0
+          wait "$image" || failed=1
+          cat "$RUNNER_TEMP/image.log"
+          wait "$files" || failed=1
+          cat "$RUNNER_TEMP/files.log"
+          exit $failed
       # Signed provenance, through Sigstore, saying this workflow at this
       # commit built the image whose digest was just checked and every file
       # SHA256SUMS lists, which is exactly what the release carries. It is
@@ -757,43 +811,6 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-checksums: release/SHA256SUMS
-      # The same files on Cloudflare R2 behind dl.ownbase.site, which the
-      # website offers instead of GitHub's copy, several times faster in some
-      # places (GitHub gave ~480 KB/s in India), and which the desktop app
-      # takes its updates from (apps/desktop/src/main/updateFeed.ts). Only a
-      # release published from main. Copied before the release exists, so a
-      # failed copy fails the run with nothing published, and `gh run rerun`
-      # builds the same tag again. Without the bucket's keys, as on a fork,
-      # it is skipped with a notice.
-      - name: Copy the files to dl.ownbase.site
-        if: github.event_name == 'push' && github.ref_type == 'branch'
-        env:
-          TAG: ${{ needs.manifest.outputs.tag }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_DOWNLOADS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_DOWNLOADS_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: auto
-          # R2 does not take the newer CLI's default checksums.
-          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
-          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
-          ENDPOINT: https://35d320dcda363c47cabe859d44e84243.r2.cloudflarestorage.com
-          BUCKET: ownbase-downloads
-        run: |
-          if [ -z "$AWS_ACCESS_KEY_ID" ]; then
-            echo "::notice::No R2 keys, so the files are on GitHub only, and installed apps do not see this release."
-            exit 0
-          fi
-          s3() { aws s3 --endpoint-url "$ENDPOINT" "$@"; }
-          mapfile -t names < <(sed -E 's/^[0-9a-f]{64}  //' release/SHA256SUMS)
-          names+=(SHA256SUMS)
-          # Each under the name GitHub gives it, which has dots for spaces
-          # ("OwnBase Setup 0.1.0.exe" is OwnBase.Setup.0.1.0.exe there), since
-          # the website matches the copies to GitHub's files by name.
-          for name in "${names[@]}"; do
-            s3 cp "release/$name" "s3://$BUCKET/$TAG/${name// /.}" --only-show-errors \
-              --content-disposition "attachment; filename=\"${name// /.}\"" \
-              --cache-control "public, max-age=31536000, immutable"
-          done
-          echo "Copied $TAG to https://dl.ownbase.site/$TAG/"
       # From main, published at once: that creates the tag at this commit and
       # puts the files on the website. It is a normal release and GitHub's
       # Latest though its tag says alpha: releases are one line, and GitHub,
