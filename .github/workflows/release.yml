@@ -864,12 +864,21 @@ jobs:
           fi
           s3 cp release/feed/latest.json "s3://$BUCKET/latest.json" --only-show-errors \
             --content-type application/json --cache-control "public, max-age=60"
-          # The newest few releases stay, and the one with the newest Mac build
-          # however old; storage is the only part R2 bills.
-          s3 ls "s3://$BUCKET/" | awk '$1 == "PRE" { sub("/$", "", $2); print $2 }' \
-            | grep -E '^v[0-9]' | sort -V | head -n -"$KEEP" \
+          # The newest few releases stay whole, and the one with the newest Mac
+          # build however old; storage is the only part R2 bills. Of any other
+          # only the Windows installer's block map stays, 138 kB, for good: an
+          # app still on that version reads it to download what changed instead
+          # of the whole installer. Listed once, however many block maps there
+          # are, and to the end before anything goes: half a list deletes nothing.
+          if ! listing=$(s3 ls "s3://$BUCKET/" --recursive); then
+            echo "::warning::Could not list the bucket, so no old files were deleted. The next release does it."
+            listing=""
+          fi
+          keys=$(awk '$4 ~ "^v[0-9][^/]*/" { print $4 }' <<< "$listing")
+          cut -d/ -f1 <<< "$keys" | sort -uV | head -n -"$KEEP" \
             | awk -v mac="$mac" '$0 != mac' \
-            | while read -r old; do s3 rm "s3://$BUCKET/$old/" --recursive --only-show-errors; done
+            | awk -F/ 'NR == FNR { old[$1]; next } $1 in old && !/[.]exe[.]blockmap$/' - <(echo "$keys") \
+            | while read -r key; do s3 rm "s3://$BUCKET/$key" --only-show-errors; done
           echo "https://dl.ownbase.site/latest.json names $TAG"
 
   # The installer, the Mac disk image and the two Linux packages together are
