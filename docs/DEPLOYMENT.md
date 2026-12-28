@@ -3466,7 +3466,47 @@ sudo systemctl enable --now ownbase-cloud
 journalctl -u ownbase-cloud -f
 ```
 
-**4. A workspace.** The operator API listens on `127.0.0.1:8100`, so call it from
+**4. A limit on the logs.** Each workspace's server writes about 400 bytes for every
+request, with the caller's address, to that workspace's own `server.log`, and nothing
+limits the file until you do. logrotate, which Ubuntu comes with, can. Save this as
+`/etc/logrotate.d/ownbase-cloud`:
+
+```
+/var/lib/ownbase/workspaces/*/server.log {
+    su ownbase ownbase
+    daily
+    maxsize 10M
+    rotate 14
+    copytruncate
+    compress
+    ifempty
+    missingok
+}
+```
+
+Callers' addresses are gone after 15 days at most, and the size limit keeps a busy
+workspace from filling the disk. The server keeps running while `copytruncate` empties
+its file, so lines written in that moment, about a tenth of a second, can be lost.
+
+logrotate looks once a day by itself. So that a busy day cannot fill the disk, have it
+look every hour: save this as `/etc/systemd/system/logrotate.timer.d/hourly.conf`
+(make the folder first).
+
+```ini
+[Timer]
+OnCalendar=
+OnCalendar=hourly
+AccuracySec=1m
+RandomizedDelaySec=0
+```
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl restart logrotate.timer
+sudo logrotate --debug /etc/logrotate.d/ownbase-cloud   # says what it would do, changes nothing
+```
+
+**5. A workspace.** The operator API listens on `127.0.0.1:8100`, so call it from
 the machine (or through an SSH tunnel). Every request carries the token:
 
 ```sh
