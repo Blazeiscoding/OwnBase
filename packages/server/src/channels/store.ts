@@ -777,7 +777,7 @@ export class ChannelStore {
       );
       const after = row?.last_read_seq ?? 0;
       this.store.outbox.person(userId, { type: "channel.read", channelId, seq: after });
-      this.store.outbox.mentions([userId]);
+      this.store.outbox.read(userId);
       if (!before || after <= before.last_read_seq) return { seq: after, threads: [] };
       // Threads with a copy this read passes, and threads marked unread that it
       // reads past where the channel stood: their held copies are read now.
