@@ -142,7 +142,7 @@ describe("mark unread", () => {
     server.store.pruneEvents(1);
     const snapshots = () => net.heard(member.token).filter((frame) => frame.type === "ready");
     const before = snapshots().length;
-    net.restore(member.token);
+    await net.restore(member.token);
     net.networkBack();
     await expect.poll(() => snapshots().length).toBe(before + 1);
     expect(snapshots().at(-1)).toMatchObject({ replayFrom: null });
