@@ -28,7 +28,7 @@ function run(command, args, cwd = fixture, env = {}) {
 
 function taskReport(tasks, env = {}) {
   return JSON.parse(
-    run(process.execPath, [turbo, "run", ...tasks, "--dry=json", "--no-daemon"], fixture, env),
+    run(process.execPath, [turbo, "run", "--dry=json", "--no-daemon", ...tasks], fixture, env),
   );
 }
 
