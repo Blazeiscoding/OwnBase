@@ -4,15 +4,15 @@ Checks keep all seven workspace typechecks, all five unit-test tasks, three buil
 
 Dependency updates and the audit step are described [at the end](#dependency-updates).
 
-Checks runs as seven Linux jobs side by side:
+Checks runs as nine Linux jobs side by side:
 
 | Job                                              | What it runs                                                                                                                                                                                                                                           |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `checks`                                         | Formatting, the automation typecheck, the cache-input and script tests, every typecheck, protocol/desktop/ee unit tests, the three builds and their guards, [the linter](#lint) with the unused-code and long-function checks and the dependency audit |
 | `unit (server and client-core 1 of 2)`, `2 of 2` | Half each of the server's unit tests, then half of client-core's, four Vitest workers                                                                                                                                                                  |
 | `unit (ui)`                                      | ui's unit tests, four Vitest workers                                                                                                                                                                                                                   |
-| `browser (chromium 1 of 2)`, `2 of 2`            | Half each of the browser suite in Chromium, two scenarios at a time (`playwright test --project=chromium --workers=2 --shard=1/2`). The second one then runs [the visual check](#visual-check)                                                         |
-| `browser (webkit and firefox)`                   | The scenarios tagged `@smoke` in WebKit and in Firefox, two at a time                                                                                                                                                                                  |
+| `browser (chromium 1 of 3)` to `3 of 3`          | A third each of the browser suite in Chromium, two scenarios at a time (`playwright test --project=chromium --workers=2 --shard=1/3`). The first one then runs [the visual check](#visual-check)                                                       |
+| `browser (webkit)`, `browser (firefox)`          | The scenarios tagged `@smoke` in that browser, two at a time                                                                                                                                                                                           |
 
 In `checks` the linter and the audit also run after an earlier step failed, and the visual check runs whether or not the scenarios before it passed, so one run shows every problem. The browser jobs build only the server CLI and the web client it serves (`turbo run build --filter=ownbase-server`), from the task cache when an earlier run's `checks` job built the same source.
 
@@ -26,7 +26,17 @@ The jobs are few because the account may run twenty at once, across every workfl
 | Six          | 950                               | 137    | 137                 | 170                 | 257           |
 | Nine         | 1049                              | 131    | 171                 | 213                 | 282           |
 
-Measured on GitHub with the other CI changes of that day, on a change to protocol, ui and the server that no cache could answer, Checks went from 167 to 130 seconds and the whole push, from its start to its last check, from 167 to 134 (medians of six and four runs).
+On 28 December the same nine jobs were worth it after all, because running steps side by side had made each of them shorter. This replay covers 21 to 26 December, so its numbers do not compare with the table above, and the last two rows show why the jobs are not split further:
+
+| Jobs, with steps side by side in all of them | Runner time a push | Median, 21 December | Median, 22 December | Median, 25 December |
+| -------------------------------------------- | ------------------ | ------------------- | ------------------- | ------------------- |
+| Six, steps one after another                 | 951                | 130                 | 208                 | 218                 |
+| Nine                                         | 1016               | 105                 | 187                 | 195                 |
+| Ten, Chromium in quarters                    | 1039               | 105                 | 198                 | 201                 |
+| Ten, and two Windows jobs                    | 1104               | 108                 | 205                 | 219                 |
+| Ten, two Windows jobs and two for CodeQL     | 1171               | 107                 | 217                 | 231                 |
+
+Measured on GitHub with the other CI changes of 27 December, on a change to protocol, ui and the server that no cache could answer, Checks went from 167 to 130 seconds and the whole push, from its start to its last check, from 167 to 134 (medians of six and four runs).
 
 ### Steps side by side
 
@@ -94,7 +104,7 @@ The price is memory: a worker keeps the modules each context loaded until it is 
 
 `playwright.config.ts` has three projects. `chromium` runs every scenario and holds the Chromium-only launch flags and media permissions. `webkit` and `firefox` run the scenarios tagged `@smoke` (`grep: /@smoke/`): signing in and out, two people trading, editing and deleting messages, a picture and its viewer, a reaction, a thread reply, search, a mention's unread badge, the phone layout, a poll, a huddle and a ringing DM call. Firefox gets its own fake camera and microphone from preferences in its project. Playwright's WebKit has mock devices of its own, which the call scenarios grant permission to, as they do in Chromium. Its Windows build has no WebRTC, so locally on Windows those two skip. Playwright's WebKit is the engine Safari is built on, not Safari on an iPhone: it catches engine differences, not iOS behaviour such as the on-screen keyboard. The visual check stays Chromium on Linux.
 
-`browser (webkit and firefox)` installs both browsers through `.github/actions/browsers` (`browsers: webkit firefox`). WebKit needs many more Linux packages than Chromium, so caches.yml keeps both browsers and their packages under keys of their own (`playwright-other-…`), filled on main the same way as Chromium's. The log names the browser beside each scenario.
+WebKit and Firefox have a job each, which installs only its own browser through `.github/actions/browsers` (`browsers: webkit`). WebKit needs many more Linux packages than Chromium, so caches.yml keeps both browsers and their packages under keys of their own (`playwright-other-…`), filled on main the same way as Chromium's. In ci.yml the workflow restores those caches itself, in the background while the workspace is set up, and calls the action with `restore: "false"`; the browser is then installed while the server builds. Unpacking the packages with `tar` in place of `dpkg` took 1 to 5 seconds and not 16 to 19, but WebKit then failed every page ("WebKit encountered an internal error"): their install scripts are needed.
 
 The action asks Playwright which packages the browser is missing and installs those from the cache with `dpkg`, without `apt-get update`; if the cache lacks one, apt installs them as before. That step took a median of 11 seconds for Chromium, 14 for Firefox and 28 for WebKit, and takes about 5, 7–10 and 17 (22 December). The rest of the step, 3 to 8 seconds, downloads and unpacks the caches. They stay at the cached version until `caches.yml` fills a new cache, which it does when the lockfile changes.
 
