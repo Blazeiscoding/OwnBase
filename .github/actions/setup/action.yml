@@ -14,6 +14,11 @@ inputs:
       "false" stops after Node, for a job that restores another cache (the
       Electron downloads) before it installs, or that needs no packages.
     default: "true"
+  store:
+    description: >-
+      "false" leaves pnpm's store to the workflow, which restores it in the
+      background.
+    default: "true"
   electron:
     description: >-
       "true" lets the install download Electron's binary; every job that
@@ -67,7 +72,7 @@ runs:
         "$bin${slash}pnpm" --version
     - if: runner.os == 'macOS'
       uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-    - if: steps.image.outputs.version != ''
+    - if: steps.image.outputs.version != '' && inputs.store == 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ steps.image.outputs.store }}

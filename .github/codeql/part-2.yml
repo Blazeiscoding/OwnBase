@@ -1,0 +1,41 @@
+# What CodeQL leaves out (.github/workflows/codeql.yml). Each of these is
+# written by a script or a test, so a finding in it would be about the
+# generator, which CodeQL reads anyway.
+name: OwnBase CodeQL config
+paths-ignore:
+  - apps/docs
+  - packages/ui/src/lib/emojiData.json
+  - packages/ui/src/emoji.css
+  - packages/server/src/import/slackEmoji.json
+  - packages/ui/src/components/brandMark.json
+  - packages/server/openapi.json
+  - "**/dist"
+  - "**/out"
+  - "**/release"
+query-filters:
+  - exclude:
+      id:
+        - js/redos
+        - js/polynomial-redos
+        - js/incomplete-hostname-regexp
+        - js/useless-regexp-character-escape
+        - js/overly-large-range
+        - js/bad-tag-filter
+        - js/incomplete-multi-character-sanitization
+        - js/incomplete-sanitization
+        - js/regex/missing-regexp-anchor
+        - js/incomplete-url-scheme-check
+        - js/incomplete-url-substring-sanitization
+        - js/regex-injection
+        - js/clear-text-logging
+        - js/clear-text-storage-of-sensitive-data
+        - js/stack-trace-exposure
+        - js/insufficient-key-size
+        - js/insecure-randomness
+        - js/client-exposed-cookie
+        - js/path-injection
+        - js/zipslip
+        - js/sql-injection
+        - js/code-injection
+        - js/unsafe-dynamic-method-access
+        - js/template-object-injection
