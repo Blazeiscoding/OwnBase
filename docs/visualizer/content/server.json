@@ -2253,9 +2253,10 @@
     {
       "path": "packages/server/src/ai/client.ts",
       "plain": "Asks a model that answers as OpenAI's chat API does, and says in plain words why it did not answer.",
-      "summary": "readModelAddress, modelHost and askModel (K30): one POST to <address>/chat/completions, not streamed, through the outbound guard with a 90-second timeout, a 1 MB answer cap and the key as a Bearer token.",
+      "summary": "readModelAddress, modelHost and askModel (K30): a POST to <address>/chat/completions, not streamed, through the outbound guard with a 90-second timeout, a 1 MB answer cap and the key as a Bearer token.",
       "details": [
-        "A <think> block some local models write before their answer is left out. Each failure (refused key, unknown model, nothing answering, too slow, an answer it could not read) becomes a ModelProblem naming the server's host, never the key or what was asked."
+        "The first request has max_tokens and a temperature, which Ollama, llama.cpp, vLLM and LM Studio expect. When a server answers 400 or 422 and names one of them, it is asked again without it, or with max_completion_tokens in its place: newer OpenAI models refuse the older fields. A model that spent its whole limit thinking gets more room once. All of it fits in the one timeout, three requests at most.",
+        "A <think> block some local models write before their answer is left out. Each failure (refused key, unknown or retired model, nothing answering, too slow, an answer it could not read) becomes a ModelProblem naming the server's host, never the key or what was asked."
       ],
       "concepts": ["ai", "privacy", "third-party api", "outbound guard"]
     },

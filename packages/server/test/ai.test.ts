@@ -27,7 +27,9 @@ interface Asked {
   authorization: string | undefined;
   body: {
     model: string;
-    max_tokens: number;
+    max_tokens?: number;
+    max_completion_tokens?: number;
+    temperature?: number;
     messages: { role: string; content: string }[];
   };
 }
@@ -35,8 +37,11 @@ interface Asked {
 let stub: Server;
 let stubBase: string;
 let asked: Asked[];
-/** What the stub answers next: the model's words, or a status to fail with. */
-let answer: { words: string } | { status: number };
+/** What the stub answers next: the model's words, a status to fail with, or as it decides. */
+let answer:
+  | { words: string }
+  | { status: number }
+  | { decide: (body: Asked["body"]) => { status: number; json: unknown } };
 
 function startStub(): Promise<void> {
   asked = [];
@@ -53,6 +58,12 @@ function startStub(): Promise<void> {
         authorization: req.headers.authorization,
         body: JSON.parse(Buffer.concat(chunks).toString("utf8")) as Asked["body"],
       });
+      if ("decide" in answer) {
+        const { status, json } = answer.decide(asked.at(-1)!.body);
+        res.writeHead(status, { "content-type": "application/json" });
+        res.end(JSON.stringify(json));
+        return;
+      }
       if ("status" in answer) {
         res.writeHead(answer.status, { "content-type": "application/json" });
         res.end(JSON.stringify({ error: { message: "no" } }));
@@ -454,6 +465,119 @@ describe("translation", () => {
     });
     expect(asked.at(-1)!.body.messages[0]!.content).toContain("into British English");
     expect(lastPrompt()).toBe("नमस्ते <@" + sam.id + ">");
+  });
+});
+
+describe("what a model's server takes", () => {
+  const test = () =>
+    request("/api/admin/workspace/ai/test", owner.token, { address: stubBase, model: "tiny" });
+  const said = (content: string | null, finish = "stop", thought = 0) => ({
+    status: 200,
+    json: {
+      choices: [{ index: 0, finish_reason: finish, message: { role: "assistant", content } }],
+      usage: { completion_tokens_details: { reasoning_tokens: thought } },
+    },
+  });
+  const refusal = (status: number, code: string, param: string | null, message: string) => ({
+    status,
+    json: { error: { message, type: "invalid_request_error", param, code } },
+  });
+  /** The fields besides the model, the messages and `stream` in each request. */
+  const limitsSent = () =>
+    asked.map(({ body }) => ({
+      max_tokens: body.max_tokens,
+      max_completion_tokens: body.max_completion_tokens,
+      temperature: body.temperature,
+    }));
+
+  it("asks again without the fields a newer model refuses, and leaves it room to think", async () => {
+    await setUp();
+    await turnOn();
+    await send(owner.token, general, "The launch moves to Thursday.");
+    // As OpenAI's reference describes its reasoning models; the thinking
+    // counts towards the limit.
+    answer = {
+      decide: (body) => {
+        if (body.temperature !== undefined)
+          return refusal(
+            400,
+            "unsupported_value",
+            "temperature",
+            "Unsupported value: 'temperature' does not support 0.2 with this model.",
+          );
+        if (body.max_tokens !== undefined)
+          return refusal(
+            400,
+            "unsupported_parameter",
+            null,
+            "Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead.",
+          );
+        return body.max_completion_tokens! < 5000
+          ? said("", "length", body.max_completion_tokens)
+          : said("- The launch is on Thursday [1]", "stop", 1200);
+      },
+    };
+    const summary = await summarise(sam.token, { channelId: general });
+    expect(summary.status, summary.raw).toBe(200);
+    expect(summary.body.text).toBe("- The launch is on Thursday [1]");
+    expect(limitsSent()).toEqual([
+      { max_tokens: 700, temperature: 0.2 },
+      { max_tokens: 700 },
+      { max_completion_tokens: 25_700 },
+    ]);
+  });
+
+  it("gives more room once to a model that thought until its limit, in the field it takes", async () => {
+    await setUp();
+    // Thinking in the answer, in a field of its own, or counted: each as some servers do.
+    for (const cut of [said("<think>Hello, or hi?", "length"), said(null, "length")]) {
+      asked = [];
+      answer = { decide: (body) => (body.max_tokens! < 5000 ? cut : said("Hello team")) };
+      expect((await test()).body).toEqual({ ok: true, reply: "Hello team" });
+      expect(limitsSent()).toEqual([
+        { max_tokens: 30, temperature: 0.2 },
+        { max_tokens: 25_030, temperature: 0.2 },
+      ]);
+    }
+
+    // No room for more, as a small model's server says: the words it had, or why there are none.
+    const small = (first: ReturnType<typeof said>) => ({
+      decide: (body: Asked["body"]) =>
+        body.max_tokens === 30 ? first : refusal(400, "", "max_tokens", "Longer than the context"),
+    });
+    answer = small(said("Hello te", "length", 20));
+    asked = [];
+    expect((await test()).body).toEqual({ ok: true, reply: "Hello te" });
+    expect(asked).toHaveLength(2);
+    answer = small(said("", "length"));
+    expect((await test()).body).toEqual({
+      ok: false,
+      problem: `The model at ${modelHostOf(stubBase)} used up its limit thinking and wrote no answer. Try again, or choose a model that thinks less.`,
+    });
+  });
+
+  it("says when the model has gone, and never repeats what its server said", async () => {
+    await setUp();
+    for (const status of [400, 403, 404]) {
+      asked = [];
+      answer = {
+        decide: () =>
+          refusal(status, "model_not_found", null, `The model has been shut down (key ${KEY}).`),
+      };
+      const gone = await test();
+      expect(gone.body).toEqual({
+        ok: false,
+        problem: `The server at ${modelHostOf(stubBase)} has no model called tiny for this workspace. It may have been retired. An owner or admin can choose another in Workspace settings → AI.`,
+      });
+      expect(asked).toHaveLength(1);
+    }
+    // Any other refusal is asked once, and only its number is told.
+    asked = [];
+    answer = { decide: () => refusal(400, "", "messages", `Too long, max_tokens 30, ${KEY}`) };
+    const refused = await test();
+    expect(refused.body.problem).toContain("answered with an error (400)");
+    expect(refused.raw).not.toContain(KEY);
+    expect(asked).toHaveLength(1);
   });
 });
 
