@@ -235,7 +235,8 @@ describe("a store write", () => {
     server.store.outbox.mentions(crowd);
     await server.stop();
     const before = told;
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // A recount left waiting would come in one of the next turns.
+    for (let i = 0; i < 3; i++) await new Promise((resolve) => setImmediate(resolve));
     expect(failures).toEqual([]);
     expect(told).toBe(before);
     expect(told).toBeLessThan(crowd.length);
