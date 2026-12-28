@@ -11,10 +11,16 @@ name: Checks
 # workflows of their own, desktop.yml and container.yml, which start only when
 # what they check changes.
 #
-# The work is split into five jobs that run side by side. The account may run
+# The work is split into jobs that run side by side. The account may run
 # twenty jobs at once, counting Desktop's, Container's and Release's, and a job
-# past that waits minutes for a runner, so each job here is filled to under
-# three minutes instead of split further. The runners have four cores.
+# past that waits minutes for a runner, so each job here is filled to a bit
+# over a minute instead of split further. The runners have four cores.
+#
+# Steps marked `background` run beside the ones after them, until a `wait`
+# names them; one that failed fails the job there. Only `run:` steps and
+# actions named here with their commit may be marked: two local actions
+# (./.github/actions) at once download the same nested action into one folder
+# and crash, as two jobs in six did when it was tried.
 # docs/CI.md has the measured times.
 on:
   pull_request:
@@ -57,42 +63,59 @@ jobs:
         id: setup
         with:
           task-cache: checks
+      # The longest thing here, so it starts first and the rest runs beside it.
+      # The server's and ui's suites take minutes, so they have the unit jobs
+      # below. Two packages at once with two workers each.
+      - name: Unit tests of protocol, client-core, desktop and ee
+        background: true
+        run: pnpm exec turbo run test --filter=@ownbase/protocol --filter=@ownbase/client-core --filter=@ownbase/desktop --filter=@ownbase/ee --filter=@ownbase/cloud --concurrency=2
+        env:
+          VITEST_MAX_WORKERS: "2"
+      # Main's entry reports (scripts/entry-report.mjs), which Release saves
+      # after each merge that changes the app, so the bundle check below can
+      # say what grew. No exact match falls back to main's newest.
+      - name: Restore main's entry reports
+        id: entry
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/main-entry
+          key: entry-modules-${{ github.event.pull_request.base.sha }}
+          restore-keys: entry-modules-
       - run: pnpm format:check
       # The browser and desktop tests, their configs and the measurement
       # scripts belong to no workspace package, so they are checked here,
       # before anything expensive runs (REV-08).
       - name: Typecheck tests and scripts
         run: pnpm typecheck:automation
+      # The tests of the scripts themselves. The desktop archive's gate runs on
+      # the Windows package, but its tests need no Electron. The atlas and docs
+      # site generators are tested on what they build from this checkout; the
+      # atlas in docs/ and the pages in apps/docs are the Atlas workflow's to
+      # rebuild, after the merge.
+      - name: Test the scripts
+        background: true
+        run: >-
+          node --test
+          scripts/check-desktop-archive.test.mjs
+          scripts/check-web-precompressed.test.mjs
+          scripts/build-identity.test.mjs
+          scripts/release-manifest.test.mjs
+          scripts/release-changes.test.mjs
+          scripts/release-feed.test.mjs
+          scripts/release-mac.test.mjs
+          scripts/release-tested.test.mjs
+          scripts/soak-cast.test.mjs
+          scripts/check-product-name.test.mjs
+          scripts/clean-caches.test.mjs
+          scripts/fill-task-cache.test.mjs
+          scripts/long-functions.test.mjs
+          scripts/entry-report.test.mjs
+          scripts/generate-project-visualizer.test.mjs
+          scripts/generate-docs-site.test.mjs
       - name: Verify task-cache inputs
+        background: true
         run: node scripts/check-ci-cache.mjs
-      # The desktop archive gate runs on the Windows package; its own tests
-      # need no Electron, so they run on every change here.
-      - name: Test the desktop archive gate
-        run: node --test scripts/check-desktop-archive.test.mjs
-      - name: Test the web compression gate
-        run: node --test scripts/check-web-precompressed.test.mjs
-      - name: Test the build identity check
-        run: node --test scripts/build-identity.test.mjs
-      - name: Test the release manifest
-        run: node --test scripts/release-manifest.test.mjs scripts/release-changes.test.mjs scripts/release-feed.test.mjs scripts/release-mac.test.mjs scripts/release-tested.test.mjs
-      - name: Test the soak's cast
-        run: node --test scripts/soak-cast.test.mjs
-      - name: Test the product name check
-        run: node --test scripts/check-product-name.test.mjs
-      - name: Test the cache clean-up
-        run: node --test scripts/clean-caches.test.mjs scripts/fill-task-cache.test.mjs
-      - name: Test the long-function check
-        run: node --test scripts/long-functions.test.mjs
-      - name: Test the entry report
-        run: node --test scripts/entry-report.test.mjs
-      # On an atlas it builds from this checkout. The copy in docs/ is the
-      # Atlas workflow's to rebuild, after the merge.
-      - name: Test the project atlas generator
-        run: node --test scripts/generate-project-visualizer.test.mjs
-      # Also on the guides as they are in this change. The pages in
-      # apps/docs are the Atlas workflow's to rebuild, after the merge.
-      - name: Test the docs site generator
-        run: node --test scripts/generate-docs-site.test.mjs
       # A new file of app code needs no written explanation to pass: the atlas
       # explains it from its comments meanwhile. These notices name the ones
       # this change adds, beside the file, while the change is fresh.
@@ -103,25 +126,19 @@ jobs:
       - name: Check the product name
         run: node scripts/check-product-name.mjs --repo
       - run: pnpm typecheck --concurrency=2
-      # The server's and ui's suites take minutes, so they run in the unit
-      # jobs below, beside this one. Two packages at once with two workers each
-      # fill the four cores.
-      - name: Unit tests of protocol, client-core, desktop and ee
-        run: pnpm exec turbo run test --filter=@ownbase/protocol --filter=@ownbase/client-core --filter=@ownbase/desktop --filter=@ownbase/ee --filter=@ownbase/cloud --concurrency=2
-        env:
-          VITEST_MAX_WORKERS: "2"
       # typecheck can already build the web client through the CLI dependency.
       # Use Turbo here too, so all three artifacts build once and restore on hits.
       - run: pnpm build --concurrency=2
-      # Main's entry reports (scripts/entry-report.mjs), which Release saves
-      # after each merge that changes the app, so the bundle check below can
-      # say what grew. No exact match falls back to main's newest.
-      - name: Restore main's entry reports
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ${{ runner.temp }}/main-entry
-          key: entry-modules-${{ github.event.pull_request.base.sha }}
-          restore-keys: entry-modules-
+      # From the linter on, the steps with `!cancelled()` also run after an
+      # earlier one failed, so one run shows every problem.
+      # oxlint with type information (G11): forgotten awaits, promises handed
+      # to something that ignores them, hook rules and common accessibility
+      # mistakes. The typed rules read each package's tsconfig, not its build.
+      - name: Lint
+        background: true
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm lint
+      - wait: entry
       # What every visit downloads stays under the size Vite warns about, in
       # the browser and in the desktop app, whose renderer builds here in a
       # few seconds without Electron itself. Each prints its largest modules,
@@ -137,20 +154,6 @@ jobs:
       # Nor in the browser client, the desktop app's page, or the server
       # and the client it ships, dependencies included (P2).
       - run: node scripts/check-product-name.mjs apps/web/dist apps/desktop/out/renderer apps/server-cli/dist
-      - name: Save successful task cache
-        if: steps.setup.outputs.task-cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: .turbo/cache
-          key: ${{ steps.setup.outputs.task-cache-key }}
-      # From here on each step also runs after an earlier one failed, so one
-      # run shows every problem.
-      # oxlint with type information (G11): forgotten awaits, promises handed
-      # to something that ignores them, hook rules and common accessibility
-      # mistakes. The typed rules read each package's tsconfig, not its build.
-      - name: Lint
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: pnpm lint
       # Files nothing loads, dependencies nothing imports and exports only
       # their own file uses (knip.jsonc).
       - name: Find unused code
@@ -167,9 +170,17 @@ jobs:
       - name: Audit dependencies
         if: ${{ !cancelled() }}
         run: pnpm audit --audit-level high || { sleep 20; pnpm audit --audit-level high; }
+      # Fails here if a background step above failed.
+      - wait-all:
+      - name: Save successful task cache
+        if: steps.setup.outputs.task-cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .turbo/cache
+          key: ${{ steps.setup.outputs.task-cache-key }}
 
-  # The two suites that take minutes, the server's and ui's, each whole on a
-  # runner of its own with a worker for each of its four cores.
+  # The two suites that take minutes, the server's in halves and ui's, each on
+  # a runner of its own with a worker for each of its four cores.
   # Without --only: the packages they import have no builds, so nothing more
   # runs, but Turbo then leaves those packages out of the hash and replays an
   # old pass when only one of them changed.
@@ -182,10 +193,16 @@ jobs:
       matrix:
         # Release's task-cache job reads each command and its workers from here.
         include:
-          - part: server
-            run: pnpm exec turbo run test --filter=@ownbase/server
+          - part: server 1 of 2
+            key: server-1
+            run: pnpm exec turbo run test --filter=@ownbase/server -- --shard=1/2
+            workers: "4"
+          - part: server 2 of 2
+            key: server-2
+            run: pnpm exec turbo run test --filter=@ownbase/server -- --shard=2/2
             workers: "4"
           - part: ui
+            key: ui
             run: pnpm exec turbo run test --filter=@ownbase/ui
             workers: "4"
     steps:
@@ -193,7 +210,7 @@ jobs:
       - uses: ./.github/actions/setup
         id: setup
         with:
-          task-cache: unit-${{ matrix.part }}
+          task-cache: unit-${{ matrix.key }}
       - name: Unit tests of ${{ matrix.part }}
         run: ${{ matrix.run }}
         env:
