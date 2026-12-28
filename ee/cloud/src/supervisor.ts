@@ -77,10 +77,14 @@ export class Supervisor {
     );
   }
 
-  /** Starts a workspace's server and waits until it answers, or throws. */
+  /**
+   * Starts a workspace's server and waits until it answers. Throws when it
+   * does not, or stops first; until stop() is called, it goes on being
+   * started again all the same.
+   */
   async start(spec: ProcessSpec): Promise<void> {
     const existing = this.running.get(spec.slug);
-    if (existing?.wanted) return this.healthy(spec.port, () => !existing.wanted);
+    if (existing?.wanted) return this.healthy(existing);
     mkdirSync(spec.folder, { recursive: true });
     const entry: Running = {
       spec,
@@ -94,7 +98,7 @@ export class Supervisor {
     };
     this.running.set(spec.slug, entry);
     this.launch(entry);
-    await this.healthy(spec.port, () => !entry.wanted);
+    await this.healthy(entry);
   }
 
   private launch(entry: Running): void {
@@ -168,7 +172,8 @@ export class Supervisor {
     await Promise.all([...this.running.keys()].map((slug) => this.stop(slug)));
   }
 
-  private async healthy(port: number, stopped: () => boolean): Promise<void> {
+  private async healthy(entry: Running): Promise<void> {
+    const { port } = entry.spec;
     const deadline = Date.now() + HEALTHY_WITHIN_MS;
     for (;;) {
       try {
@@ -179,7 +184,13 @@ export class Supervisor {
       } catch {
         // Not listening yet.
       }
-      if (stopped()) throw new Error(`the server on port ${port} was stopped before it answered`);
+      if (!entry.wanted)
+        throw new Error(`the server on port ${port} was stopped before it answered`);
+      const exit = entry.status.lastExit;
+      if (exit)
+        throw new Error(
+          `the server on port ${port} stopped (${exit.signal ?? `exit ${exit.code}`}) before it answered`,
+        );
       if (Date.now() > deadline)
         throw new Error(
           `the server on port ${port} did not answer within ${HEALTHY_WITHIN_MS / 1000} s`,
