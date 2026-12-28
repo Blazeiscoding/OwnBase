@@ -525,7 +525,7 @@
       "details": [
         "An initial hello checks protocol version, token, account state and forced password change before the socket joins fan-out. The ready snapshot is read completely first.",
         "A reconnect receives authorized missed events when its cursor remains replayable; otherwise the sync contract replaces history. syncVersion 1 ends with a synced marker so clients know catch-up finished.",
-        "Who hears each event is the event registry's: publish reads a durable event's conversation from it, and tellPerson, tellChannel, tellEveryone, tellAdmins and tellDevice take only the events whose audience they are. Public channel events reach all signed-in readers; private and DM events current members. Session authorization is rechecked after admission, including heartbeat and delivery paths.",
+        "Who hears each event is the event registry's: publish reads a durable event's conversation from it, and tellPerson, tellChannel, tellEveryone, tellAdmins and tellDevice take only the events whose audience they are. Public channel events reach all signed-in readers, except a new public channel's founding joins, which reach only the person each names (core/commit.ts); private and DM events current members. Session authorization is rechecked after admission, including heartbeat and delivery paths.",
         "It is the outbox's sink: anyoneOnline, isOnline, tellPerson, tellAdmins and updateChannelAccess.",
         "byUser groups a person's sockets for targeted updates. Presence lists only online accounts, avoiding a second full offline-account listing at every handshake.",
         "What one socket is sent in one turn of the event loop goes out as one write. Notices of typing and presence wait up to 200 ms more, or go just before the next frame sent to that socket, so order is kept.",
@@ -1921,6 +1921,7 @@
       "details": [
         "recordEvent appends to the event log, writes the event's declared effects and queues app deliveries inside the caller's transaction.",
         "mutate commits, flushes the outbox's ahead-notices, runs after-commit effects, then publishes; a frame that cannot be sent resynchronizes every socket (REV-10).",
+        "When a public channel is made, each founding member.joined is sent only to the person it names. All of them are still recorded, so apps, shared channels and replays read every one; a join to a channel that was already there still goes to everyone who can read it.",
         "onPublished lets the apps feature start a delivery round after events go out."
       ],
       "concepts": ["transactions", "event log", "publish after commit"]

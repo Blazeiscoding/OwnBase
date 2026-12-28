@@ -1,5 +1,5 @@
 import type { FastifyBaseLogger } from "fastify";
-import type { EventEnvelope, WorkspaceEvent } from "@ownbase/protocol";
+import type { EventEnvelope, ID, WorkspaceEvent } from "@ownbase/protocol";
 import { eventChannel, eventMessageId, writeEffects } from "../events/registry.js";
 import type { Audiences } from "../events/outbox.js";
 import type { Gateway } from "../gateway.js";
@@ -54,11 +54,21 @@ export function createCommits(deps: {
    * every socket, so each client reconnects from the last event it has and
    * replays the rest, rather than taking the next event as its checkpoint and
    * never asking for it.
+   *
+   * A public channel made here takes in everyone, so telling every device of
+   * every join would be people times devices. Each founding join goes only to
+   * the person it names: nobody can have read the members of a channel that
+   * was not there before, and whoever reads them now reads them all.
    */
   const publishCommitted = (events: readonly EventEnvelope[], audiences: Audiences): void => {
+    const made = new Set<ID>();
     for (const envelope of events) {
+      const { event } = envelope;
+      if (event.type === "channel.created" && event.channel.type === "public")
+        made.add(event.channel.id);
+      const founding = event.type === "member.joined" && made.has(event.channelId);
       try {
-        gateway.publish(envelope, audiences);
+        gateway.publish(envelope, audiences, founding ? event.userId : undefined);
       } catch (err) {
         log.error(
           { err, seq: envelope.seq },
