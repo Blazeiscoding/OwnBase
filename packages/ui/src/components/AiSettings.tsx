@@ -421,7 +421,7 @@ export function AiSettings() {
               {heard.trim() && (
                 <Field
                   label="Transcription model"
-                  hint="As the server names it, such as whisper-1."
+                  hint="As the server names it, such as gpt-transcribe."
                 >
                   {(wiring) => (
                     <input

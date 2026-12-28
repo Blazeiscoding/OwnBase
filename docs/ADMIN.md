@@ -585,7 +585,7 @@ Then everyone in the workspace, guests included, can use what you turned on:
 **Call notes** are a third feature. Under **Call notes**, enter a
 **Transcription address**, a server that writes down speech as OpenAI's audio
 API does (OpenAI itself, or one you run, such as faster-whisper or Speaches),
-and its **Transcription model**, such as `whisper-1`. Leave the address empty to
+and its **Transcription model**, such as `gpt-transcribe`. Leave the address empty to
 keep call notes off. Anyone in a call can then choose **Take notes** in the
 call's **More call options** menu. Everyone in
 the call is asked first, and only the voices of those who choose **Include me**
