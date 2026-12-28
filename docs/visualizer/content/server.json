@@ -676,9 +676,20 @@
         "People come in deactivated with one password hash of a secret thrown away at once; --owner becomes the owner with a temporary password that must be changed. Bots post under a bot account per name; authors users.json does not list come in deactivated.",
         "Conversations are made first so mentions resolve, then each folder's days are read oldest first and sorted by ts. Each message is written with MessageStore.create's imported time (its id comes from that time), its reactions, pin and files, then recorded as message.created through appendEvent and writeEffects, so seq, thread follows and the mention index come out as for a posted message.",
         "Members are added after the history, which starts them with it read, and threads.readAll reads the threads, so nobody opens the workspace to thousands of unread messages.",
-        "Files: by default a line with the name; --fetch-files fetches each through the outbound guard; an export of this app holds the bytes (export_path). Batches of 2,000 messages per transaction, yielding between them, with synchronous off until the end."
+        "Files: by default a line with the name; --fetch-files fetches each through slackDownloads.ts, and one that never came is listed in missingFiles; an export of this app holds the bytes (export_path). Batches of 2,000 messages per transaction, yielding between them, with synchronous off until the end."
       ],
       "concepts": ["data portability", "Slack import", "event log", "G08"]
+    },
+    {
+      "path": "packages/server/src/import/slackDownloads.ts",
+      "plain": "Fetches the files of a Slack import, and waits and asks again when Slack refuses one for now.",
+      "summary": "SlackDownloads: one file at a time through the outbound guard, tried again on 429, 5xx, a timeout or a dropped connection.",
+      "details": [
+        "Up to six tries for a file. The wait is Retry-After, at most two minutes, or else 4, 8, 16, 32 and 64 seconds. Every try is a new getFromUrl call, so addresses, redirects and size are checked again.",
+        "403, 404, a refused address, a redirect loop and a file too large are not tried again.",
+        "After a file uses up its tries, the next get one try each until one arrives. Trying again may take 30 minutes in all, plus 5 seconds for each file that arrives."
+      ],
+      "concepts": ["Slack import", "retry", "Retry-After", "rate limit"]
     },
     {
       "path": "packages/server/src/import/slackExport.ts",
@@ -824,7 +835,7 @@
         "postToUrl follows no redirect, because a public endpoint could redirect to a private target. The host may deliberately allow private hooks for LAN bots.",
         "Responses have a byte ceiling plus inactivity and whole-request deadlines, preventing an endpoint from holding a connection indefinitely with a slow stream.",
         "Shutdown AbortSignal cancels calls and releases listeners; typed errors distinguish blocked, unreachable, timeout, too-large and aborted failures.",
-        "Both calls share one guarded exchange. getFromUrl (E2) follows at most maxRedirects redirects, parsing each Location against the current address and checking it as a new one, and its timeoutMs covers every hop together; with truncate, a body past maxBytes is cut there instead of refused. blocked replaces the private-range check for tests, which let loopback through and refuse the rest."
+        "Both calls share one guarded exchange. getFromUrl (E2) follows at most maxRedirects redirects, parsing each Location against the current address and checking it as a new one, gives back Retry-After, and its timeoutMs covers every hop together; a connection that drops part way through an answer is unreachable; with truncate, a body past maxBytes is cut there instead of refused. blocked replaces the private-range check for tests, which let loopback through and refuse the rest."
       ],
       "concepts": ["SSRF defense", "deadline", "cancellation"]
     },

@@ -37,9 +37,10 @@ import { eventChannel, eventMessageId, writeEffects } from "../events/registry.j
 import { secretToken, ulid } from "../ids.js";
 import { checkedEmojiName, checkedEmojiPicture } from "../emoji/picture.js";
 import { imageSize, imageTypeOf } from "../imageSize.js";
-import { getFromUrl, OutboundError } from "../outbound.js";
+import { OutboundError, type OutboundOptions } from "../outbound.js";
 import { syncFolder } from "../storageBudget.js";
 import { Store } from "../store.js";
+import { fetchFromSlack, FileUnavailable, SlackDownloads } from "./slackDownloads.js";
 import { emojiForSlackName } from "./slackEmoji.js";
 import {
   parseSlackList,
@@ -72,6 +73,10 @@ export interface SlackImportOptions {
   limits?: Partial<ImportLimits>;
   /** Fetches one file's bytes. Tests give their own; otherwise the outbound guard's. */
   fetchFile?: (url: string, maxBytes: number) => Promise<Buffer>;
+  /** Changes to the outbound guard, for tests that fetch from a server of their own. */
+  guard?: Pick<OutboundOptions, "blocked">;
+  /** Waits before a file is asked for again. Tests give their own, which need not wait. */
+  wait?: (ms: number) => Promise<unknown>;
   /** Where progress goes, a line at a time. */
   log?: (line: string) => void;
 }
@@ -94,6 +99,8 @@ export interface SlackImportResult {
   };
   /** What was left out, and why, most first. */
   skipped: { reason: string; count: number }[];
+  /** Each file Slack would not hand over, and where it was shared. */
+  missingFiles: { name: string; where: string; reason: string }[];
   /**
    * Names of custom emoji the messages and reactions use that this workspace
    * has no picture for (J12), by name. A Slack export carries no pictures, so
@@ -246,6 +253,7 @@ class SlackImport {
   /** Handles given out so far, people's and groups' alike, and the words for the whole room. */
   private readonly handles = new Set<string>(RESERVED_HANDLES);
   private readonly skipped = new Map<string, number>();
+  private readonly missingFiles: SlackImportResult["missingFiles"] = [];
   private readonly customNames = new Set<string>();
   private readonly counts: SlackImportResult["counts"] = {
     people: 0,
@@ -262,6 +270,7 @@ class SlackImport {
   /** The one password hash everyone but the owner gets, of a secret thrown away at once. */
   private unknown!: { hash: string; salt: string };
   private readonly filesDir: string;
+  private readonly downloads: SlackDownloads;
   private readonly users = new Map<string, SlackUser>();
 
   constructor(
@@ -273,6 +282,11 @@ class SlackImport {
     private readonly log: (line: string) => void,
   ) {
     this.filesDir = join(dataDir, "files");
+    this.downloads = new SlackDownloads(
+      opts.fetchFile ?? ((url, maxBytes) => fetchFromSlack(url, maxBytes, opts.guard)),
+      opts.wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))),
+      log,
+    );
   }
 
   private skip(reason: string, count = 1): void {
@@ -418,6 +432,7 @@ class SlackImport {
       skipped: [...this.skipped]
         .map(([reason, count]) => ({ reason, count }))
         .sort((a, b) => b.count - a.count),
+      missingFiles: this.missingFiles,
       customEmoji: [...this.customNames].sort(),
     };
   }
@@ -637,7 +652,7 @@ class SlackImport {
         const files = new Map<SlackMessage, { stored: StoredFile[]; lines: string[] }>();
         for (const message of batch)
           if (sharedFiles(message).length)
-            files.set(message, await this.prepareFiles(sharedFiles(message), message.text ?? ""));
+            files.set(message, await this.prepareFiles(message, conversation.label));
         // Their names reach the disk, as their bytes did, before rows name them.
         if (files.size) await syncFolder(this.filesDir);
         written += this.store.transaction(() => {
@@ -682,12 +697,13 @@ class SlackImport {
   }
 
   private async prepareFiles(
-    files: SlackFile[],
-    text: string,
+    message: SlackMessage,
+    label: string,
   ): Promise<{ stored: StoredFile[]; lines: string[] }> {
     const stored: StoredFile[] = [];
     const lines: string[] = [];
-    for (const file of files) {
+    const text = message.text ?? "";
+    for (const file of sharedFiles(message)) {
       const name = (file.name || file.title || "file").slice(0, 255);
       if (file.mode === "tombstone" || file.mode === "hidden_by_limit") {
         this.skip("files Slack had deleted or hidden");
@@ -705,7 +721,7 @@ class SlackImport {
         }
         const url = file.url_private_download || file.url_private;
         if (this.opts.fetchFiles && url && !file.is_external) {
-          const bytes = await (this.opts.fetchFile ?? fetchFromSlack)(url, this.limits.fileBytes);
+          const bytes = await this.downloads.get(url, this.limits.fileBytes, printable(name));
           await writeFile(blob, bytes, { flag: "wx", flush: true });
           stored.push(this.describe(id, name, file, bytes.length, bytes));
           continue;
@@ -714,6 +730,11 @@ class SlackImport {
         rmSync(blob, { force: true });
         if (!(err instanceof FileUnavailable || err instanceof OutboundError)) throw err;
         this.skip(`files Slack would not hand over (${err.message})`);
+        this.missingFiles.push({
+          name: printable(name),
+          where: `${label}, ${new Date(slackTimeMs(message.ts)).toISOString().slice(0, 10)}`,
+          reason: err.message,
+        });
       }
       if (!this.opts.fetchFiles && !file.is_external && !file.export_path)
         this.skip("files left as their names (run again with --fetch-files to bring them)");
@@ -844,6 +865,9 @@ class SlackImport {
   }
 }
 
+/** A file's name as a terminal may show it: whoever shared it chose the name. */
+const printable = (name: string) => name.replace(/\p{Cc}+/gu, " ");
+
 /** The start of a file, where a picture says its size. */
 async function head(path: string): Promise<Buffer> {
   const handle = await open(path, "r");
@@ -854,24 +878,4 @@ async function head(path: string): Promise<Buffer> {
   } finally {
     await handle.close();
   }
-}
-
-/** A file Slack would not give: an expired link, or one past the size an attachment can be. */
-class FileUnavailable extends Error {}
-
-/**
- * Fetches a file through the link the export holds. Slack puts a token on
- * the link (`?t=xoxe-…`), so it needs no other sign-in; the link stops
- * working when the file, its channel or the workspace is deleted. Through the
- * outbound guard, so an export cannot point the server at its own network.
- */
-async function fetchFromSlack(url: string, maxBytes: number): Promise<Buffer> {
-  const page = await getFromUrl(url, {
-    accept: "*/*",
-    maxBytes,
-    timeoutMs: 120_000,
-    maxRedirects: 5,
-  });
-  if (page.status !== 200) throw new FileUnavailable(`Slack answered ${page.status}`);
-  return page.body;
 }
