@@ -40,6 +40,9 @@
 
     // Another agent's worktree is its own to format: checking it fails on work
     // in progress there, and a write would change files someone else is editing.
-    ".claude/worktrees/"
+    ".claude/worktrees/",
+
+    // What an agent eval starts from: some have a house style of their own.
+    "evals/agent/cases/*/fixture/"
   ]
 }
