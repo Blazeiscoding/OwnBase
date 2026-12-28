@@ -1634,8 +1634,8 @@
       "details": [
         "Each workspace runs ownbase-server on its own loopback port with --public-url https://<slug>.<domain>, --trust-proxy, its plan's --storage-limit-mb and --member-notice, daily backups, and OWNBASE_CLAIM_CODE; only the system's settings and the call relay's are passed on from the control plane's environment.",
         "POST /api/workspaces answers with the owner's claim link, <url>/#/claim/<code>, until someone has claimed the workspace; a workspace that does not start is taken back out, folder and all.",
-        "Suspending stops the server and shows a paused page at the address; export stops it, runs backup and verify-backup into exports/, and starts it again; delete exports first, then removes the folder and keeps the address taken.",
-        "Changes go one at a time. GET /caddy/ask, which needs no token, says whether a name is a workspace's, so Caddy only gets certificates for those."
+        "Suspending stops the server and shows a paused page at the address; export stops it, runs backup and verify-backup into exports/, and starts it again, giving the copy even if the server does not come back at once; delete exports first, then removes the folder and keeps the address taken.",
+        "Changes go one at a time. So does each start after the control plane itself starts, which reads the workspace again first: one paused or deleted meanwhile stays so. GET /caddy/ask, which needs no token, says whether a name is a workspace's, so Caddy only gets certificates for those."
       ],
       "concepts": ["hosting", "control plane", "operator API", "P7"]
     },
@@ -1644,7 +1644,7 @@
       "plain": "Keeps each hosted workspace's server running, and starts it again if it stops on its own.",
       "summary": "Supervisor: one child process per workspace, restarts with growing waits.",
       "details": [
-        "start waits for /api/health to answer (30 s at most), and gives up as soon as the server is stopped instead.",
+        "start waits for /api/health to answer (30 s at most), and gives up as soon as the server is stopped, or stops on its own before it answered.",
         "A server that stops on its own is started again after 1, 2, 5, 10, 30 and then 60 seconds; one that ran for a minute starts the waits over. Its output and each stop go to the workspace's server.log.",
         "stop asks with SIGTERM and kills after 10 seconds; a stopped server is never started again by a waiting timer."
       ],
