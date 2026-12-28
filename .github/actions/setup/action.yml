@@ -16,9 +16,10 @@ inputs:
     default: "true"
   store:
     description: >-
-      "false" leaves pnpm's store to the workflow, which restores it in the
-      background.
-    default: "true"
+      What happens to pnpm's store cache. "restore" only reads it. "save" also
+      saves a missing one after the job, for caches.yml on main. "none" leaves
+      it to the workflow, which can restore it in the background.
+    default: "restore"
   electron:
     description: >-
       "true" lets the install download Electron's binary; every job that
@@ -44,22 +45,27 @@ runs:
     # C: drive is slow. Corepack comes with the image's Node. It downloads the
     # version package.json names once, checks its signature, and keeps it in
     # the runner's temporary folder, on Windows the faster D: drive. The
-    # commands it writes there run on the Node set up below, not on the
-    # image's own.
-    - if: runner.os != 'macOS'
-      name: Use the image's own Node 24
+    # commands it writes there run on the Node 24 chosen below.
+    #
+    # The image has Node 24 already, the one setup-node would choose, so its
+    # folder goes on the path and the store's cache is restored directly.
+    # setup-node did the same and then printed the versions of node, npm and
+    # yarn and looked at the cache again after the job: about 8 seconds on
+    # Windows and 4 on Linux. It still does the work where the image has no
+    # Node 24, on the Macs, and for caches.yml, which saves the store under
+    # the key read below, which is setup-node's own.
+    - if: runner.os != 'macOS' && inputs.store != 'save'
+      name: Use the image's Node 24
       id: image
       shell: bash
       run: |
-        slot=$(ls -d "$RUNNER_TOOL_CACHE"/node/24.*/x64 2>/dev/null | sort -V | tail -1)
-        [ -n "$slot" ] || exit 0
-        if [ "$RUNNER_OS" = Windows ]; then bin=$(cygpath -w "$slot"); else bin="$slot/bin"; fi
-        echo "$bin" >> "$GITHUB_PATH"
+        slot=$(ls -d "$RUNNER_TOOL_CACHE"/node/24.*/x64 2>/dev/null | sort -V | tail -1) || true
+        if [ -z "$slot" ]; then echo "::notice::The image has no Node 24; setup-node fetches it"; exit; fi
+        if [ "$RUNNER_OS" = Windows ]; then cygpath -w "$slot"; else echo "$slot/bin"; fi >> "$GITHUB_PATH"
         echo "version=v$(basename "$(dirname "$slot")")" >> "$GITHUB_OUTPUT"
-        if [ "$RUNNER_OS" = Windows ]; then store='D:\.pnpm-store\v10'; else store="$HOME/.local/share/pnpm/store/v10"; fi
-        echo "store=$store" >> "$GITHUB_OUTPUT"
     - if: runner.os != 'macOS'
       name: Set up pnpm with Corepack
+      id: pnpm
       shell: bash
       run: |
         if [ "$RUNNER_OS" = Windows ]; then slash='\'; else slash=/; fi
@@ -69,14 +75,17 @@ runs:
         mkdir -p "$bin"
         corepack enable --install-directory "$bin" pnpm
         echo "$bin" >> "$GITHUB_PATH"
-        "$bin${slash}pnpm" --version
+        store=$("$bin${slash}pnpm" store path --silent)
+        echo "store=$store" | tee -a "$GITHUB_OUTPUT"
     - if: runner.os == 'macOS'
       uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-    - if: steps.image.outputs.version != '' && inputs.store == 'true'
+    # An older store is better than none: the install fetches what it lacks.
+    - if: steps.image.outputs.version != '' && inputs.store == 'restore'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
-        path: ${{ steps.image.outputs.store }}
+        path: ${{ steps.pnpm.outputs.store }}
         key: node-cache-${{ runner.os }}-x64-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: node-cache-${{ runner.os }}-x64-pnpm-
     - if: steps.image.outputs.version == ''
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
       id: node

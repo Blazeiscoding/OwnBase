@@ -26,6 +26,7 @@ function run(command, args, cwd = fixture, env = {}) {
   return result.stdout;
 }
 
+// Turbo's own flags first: a command may end in ` -- ` and flags for Vitest.
 function taskReport(tasks, env = {}) {
   return JSON.parse(
     run(process.execPath, [turbo, "run", "--dry=json", "--no-daemon", ...tasks], fixture, env),
