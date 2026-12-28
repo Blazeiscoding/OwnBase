@@ -64,19 +64,11 @@ jobs:
         with:
           task-cache: checks
       # The longest thing here, so it starts first and the rest runs beside it.
-<<<<<<< HEAD
-      # The server's and ui's suites take minutes, so they have the unit jobs
-      # below. Two packages at once with two workers each.
-      - name: Unit tests of protocol, client-core, desktop and ee
-        background: true
-        run: pnpm exec turbo run test --filter=@ownbase/protocol --filter=@ownbase/client-core --filter=@ownbase/desktop --filter=@ownbase/ee --filter=@ownbase/cloud --concurrency=2
-=======
       # The server's, the desktop app's and ui's suites have the unit jobs below.
       # Two packages at once with two workers each.
       - name: Unit tests of protocol, client-core and ee
         background: true
         run: pnpm exec turbo run test --filter=@ownbase/protocol --filter=@ownbase/client-core --filter=@ownbase/ee --filter=@ownbase/cloud --concurrency=2
->>>>>>> ci/browser-jobs-side-by-side
         env:
           VITEST_MAX_WORKERS: "2"
       # Main's entry reports (scripts/entry-report.mjs), which Release saves
@@ -187,14 +179,9 @@ jobs:
           path: .turbo/cache
           key: ${{ steps.setup.outputs.task-cache-key }}
 
-<<<<<<< HEAD
-  # The two suites that take minutes, the server's in halves and ui's, each on
-  # a runner of its own with a worker for each of its four cores.
-=======
   # The long suites, each job with a worker for each of its runner's four cores:
   # the server's and the desktop app's in halves, one package after the other,
   # and ui's whole.
->>>>>>> ci/browser-jobs-side-by-side
   # Without --only: the packages they import have no builds, so nothing more
   # runs, but Turbo then leaves those packages out of the hash and replays an
   # old pass when only one of them changed.
@@ -207,15 +194,6 @@ jobs:
       matrix:
         # Release's task-cache job reads each command and its workers from here.
         include:
-<<<<<<< HEAD
-          - part: server 1 of 2
-            key: server-1
-            run: pnpm exec turbo run test --filter=@ownbase/server -- --shard=1/2
-            workers: "4"
-          - part: server 2 of 2
-            key: server-2
-            run: pnpm exec turbo run test --filter=@ownbase/server -- --shard=2/2
-=======
           - part: server and desktop 1 of 2
             key: server-1
             run: pnpm exec turbo run test --filter=@ownbase/server --filter=@ownbase/desktop --concurrency=1 -- --shard=1/2
@@ -223,7 +201,6 @@ jobs:
           - part: server and desktop 2 of 2
             key: server-2
             run: pnpm exec turbo run test --filter=@ownbase/server --filter=@ownbase/desktop --concurrency=1 -- --shard=2/2
->>>>>>> ci/browser-jobs-side-by-side
             workers: "4"
           - part: ui
             key: ui
