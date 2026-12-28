@@ -222,8 +222,8 @@ jobs:
           path: .turbo/cache
           key: ${{ steps.setup.outputs.task-cache-key }}
 
-  # The browser suite in Chromium, in halves, and the smoke set in WebKit and
-  # Firefox.
+  # The browser suite in Chromium, in quarters, and the smoke set in WebKit and
+  # Firefox, a job each.
   # Each builds the server and the client it serves, from the task cache when
   # the checks job of an earlier run built the same source. Two scenarios at a
   # time: each has browsers and a server of its own, and the calls in them
@@ -236,40 +236,75 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: chromium 1 of 2
+          - part: chromium 1 of 4
             key: chromium-1
-            run: pnpm test:e2e --project=chromium --workers=2 --shard=1/2
+            run: pnpm test:e2e --project=chromium --workers=2 --shard=1/4
             browsers: chromium
             cache: playwright
-          - part: chromium 2 of 2
+          - part: chromium 2 of 4
             key: chromium-2
-            run: pnpm test:e2e --project=chromium --workers=2 --shard=2/2
+            run: pnpm test:e2e --project=chromium --workers=2 --shard=2/4
             browsers: chromium
             cache: playwright
-            # The shorter half, and Chromium is there already.
+            # The shortest quarter, and Chromium is there already.
             visual: true
+          - part: chromium 3 of 4
+            key: chromium-3
+            run: pnpm test:e2e --project=chromium --workers=2 --shard=3/4
+            browsers: chromium
+            cache: playwright
+          - part: chromium 4 of 4
+            key: chromium-4
+            run: pnpm test:e2e --project=chromium --workers=2 --shard=4/4
+            browsers: chromium
+            cache: playwright
           # The scenarios tagged @smoke in WebKit, the engine of every browser
-          # on an iPhone, and in Firefox (G14). The log names the browser
-          # beside each scenario.
-          - part: webkit and firefox
-            key: webkit-firefox
-            run: pnpm test:e2e --project=webkit --project=firefox --workers=2
-            browsers: webkit firefox
+          # on an iPhone, and in Firefox (G14).
+          - part: webkit
+            key: webkit
+            run: pnpm test:e2e --project=webkit --workers=2
+            browsers: webkit
+            cache: playwright-other
+          - part: firefox
+            key: firefox
+            run: pnpm test:e2e --project=firefox --workers=2
+            browsers: firefox
             cache: playwright-other
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # The browsers and their packages come from caches caches.yml fills on
+      # main, and are only downloaded when the lockfile has moved on without
+      # them. They are restored while the workspace is set up, and the browser
+      # is installed while the server builds.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: browser-files
+        background: true
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ matrix.cache }}-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      # Any earlier copy is better than none: fonts rarely change, and what an
+      # old copy lacks the action below installs.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: browser-packages
+        background: true
+        with:
+          path: ~/.cache/playwright-apt
+          key: ${{ matrix.cache }}-apt-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ${{ matrix.cache }}-apt-${{ runner.os }}-
       # The checks job's task cache, restored only.
       - uses: ./.github/actions/setup
         with:
           task-cache: checks
       - run: pnpm exec turbo run build --filter=ownbase-server
-      # The browsers and their packages come from caches caches.yml fills on
-      # main, and are only downloaded when the lockfile has moved on without them.
+        id: build
+        background: true
+      - wait: [browser-files, browser-packages]
       - uses: ./.github/actions/browsers
         id: browsers
         with:
           browsers: ${{ matrix.browsers }}
-          cache: ${{ matrix.cache }}
+          restore: "false"
+      - wait: build
       - name: Browser tests in ${{ matrix.part }}
         run: ${{ matrix.run }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
