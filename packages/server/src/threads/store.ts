@@ -233,7 +233,7 @@ export class ThreadStore {
       .run(userId, rootId, target, this.nextFollowRevision());
     this.tellFollow(userId, rootId);
     // Reading a thread, or leaving it unread, moves the mentions in its replies.
-    this.store.outbox.mentions([userId]);
+    this.store.outbox.read(userId);
     return this.follow(userId, rootId);
   }
 
