@@ -73,7 +73,7 @@ jobs:
   # a pull request's one and a half: it analyses everything and caches the
   # overlay database the pull requests start from.
   analyze:
-    name: analyze (sources ${{ matrix.part }} of 2)
+    name: analyze
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions: *upload
@@ -82,27 +82,14 @@ jobs:
     # and analyses everything (138 seconds, not about 70).
     strategy:
       matrix:
-        part: [1, 2]
+        language: [javascript-typescript]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        id: overlay
-        with:
-          path: |
-            ${{ runner.temp }}/codeql_databases/base-database-oids.json
-            ${{ runner.temp }}/codeql_databases/javascript/*
-            !${{ runner.temp }}/codeql_databases/javascript/log
-            !${{ runner.temp }}/codeql_databases/javascript/temp
-            !${{ runner.temp }}/codeql_databases/javascript/working
-          key: codeql-overlay-base-database-2-673738e94a8102ad-javascript-2.27.7-x
-          restore-keys: codeql-overlay-base-database-2-673738e94a8102ad-javascript-2.27.7-
-      - if: steps.overlay.outputs.cache-matched-key != ''
-        run: ls -la "$RUNNER_TEMP/codeql_databases"; echo "CODEQL_OVERLAY_DATABASE_MODE=overlay" >> "$GITHUB_ENV"
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
-          languages: javascript-typescript
+          languages: ${{ matrix.language }}
           build-mode: none
-          config-file: ./.github/codeql/part-${{ matrix.part }}.yml
+          config-file: ./.github/codeql/config.yml
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
-          category: /language:javascript-typescript/part:${{ matrix.part }}
+          category: /language:${{ matrix.language }}
