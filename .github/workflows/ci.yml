@@ -160,30 +160,6 @@ jobs:
       - name: Stop functions growing long
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: pnpm lint:long --check
-      # The main screens, in both themes on a desktop window and a phone,
-      # against pictures taken on Linux, and axe on each (UX-15). A change to
-      # how they look takes new pictures: see visual-baselines.yml. The build
-      # is the one above, unless a failure skipped that.
-      - name: Build the server for the visual check
-        id: visual-server
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: pnpm exec turbo run build --filter=ownbase-server
-      - name: Install Chromium for the visual check
-        id: visual-browser
-        if: ${{ !cancelled() && steps.visual-server.outcome == 'success' }}
-        uses: ./.github/actions/browsers
-      - name: Visual check
-        id: visual
-        if: ${{ !cancelled() && steps.visual-browser.outcome == 'success' }}
-        run: pnpm test:visual
-      - name: Upload the visual check's pictures
-        if: ${{ !cancelled() && steps.visual.outcome == 'failure' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: browser-test-results-visual
-          path: test-results/
-          # A day to look at the failure, or less if a later run deletes it.
-          retention-days: 1
       # A known high or critical advisory in any dependency fails the checks
       # (G05). It runs last and even after a failure, so a new advisory never
       # hides what the steps above found. The registry's audit endpoint fails
@@ -229,7 +205,8 @@ jobs:
           path: .turbo/cache
           key: ${{ steps.setup.outputs.task-cache-key }}
 
-  # The browser suite in Chromium, and the smoke set in WebKit and Firefox.
+  # The browser suite in Chromium, in halves, and the smoke set in WebKit and
+  # Firefox.
   # Each builds the server and the client it serves, from the task cache when
   # the checks job of an earlier run built the same source. Two scenarios at a
   # time: each has browsers and a server of its own, and the calls in them
@@ -242,11 +219,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: chromium
-            key: chromium
-            run: pnpm test:e2e --project=chromium --workers=2
+          - part: chromium 1 of 2
+            key: chromium-1
+            run: pnpm test:e2e --project=chromium --workers=2 --shard=1/2
             browsers: chromium
             cache: playwright
+          - part: chromium 2 of 2
+            key: chromium-2
+            run: pnpm test:e2e --project=chromium --workers=2 --shard=2/2
+            browsers: chromium
+            cache: playwright
+            # The shorter half, and Chromium is there already.
+            visual: true
           # The scenarios tagged @smoke in WebKit, the engine of every browser
           # on an iPhone, and in Firefox (G14). The log names the browser
           # beside each scenario.
@@ -265,6 +249,7 @@ jobs:
       # The browsers and their packages come from caches caches.yml fills on
       # main, and are only downloaded when the lockfile has moved on without them.
       - uses: ./.github/actions/browsers
+        id: browsers
         with:
           browsers: ${{ matrix.browsers }}
           cache: ${{ matrix.cache }}
@@ -274,6 +259,23 @@ jobs:
         if: failure()
         with:
           name: browser-test-results-${{ matrix.key }}
+          path: test-results/
+          # A day to look at the failure, or less if a later run deletes it.
+          retention-days: 1
+      # The main screens, in both themes on a desktop window and a phone,
+      # against pictures taken on Linux, and axe on each (UX-15). A change to
+      # how they look takes new pictures: see visual-baselines.yml. It runs
+      # whatever became of the scenarios above, whose results are uploaded by
+      # now: it empties the folder they were in.
+      - name: Visual check
+        id: visual
+        if: ${{ !cancelled() && matrix.visual && steps.browsers.outcome == 'success' }}
+        run: pnpm test:visual
+      - name: Upload the visual check's pictures
+        if: ${{ !cancelled() && steps.visual.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: browser-test-results-visual
           path: test-results/
           # A day to look at the failure, or less if a later run deletes it.
           retention-days: 1
