@@ -2428,6 +2428,7 @@
       "summary": "SearchStore: full-text search over messages and the Activity list's queries.",
       "details": [
         "Few matches are read in full; many are searched within a recent window first (SEARCH_FEW_MATCHES, SEARCH_WINDOW), so a common word stays fast.",
+        "has:file and type: start from the matching files when there are few (withFile), so looking for a kind of file nobody sent does not read the whole history. The scoring for a search by relevance checks its own matches one by one instead.",
         "Activity reads mentions from message_mentions by the same rule as the badges (core/sqlRules.ts)."
       ],
       "concepts": ["search", "FTS", "queries"]
