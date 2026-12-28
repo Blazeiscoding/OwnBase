@@ -260,10 +260,10 @@ jobs:
               pnpm exec turbo run build --filter=@ownbase/web --filter=@ownbase/desktop --concurrency=2
           - part: server
             workers: "4"
-            run: pnpm exec turbo run test --filter=@ownbase/server --only
+            run: pnpm exec turbo run test --filter=@ownbase/server
           - part: ui
             workers: "4"
-            run: pnpm exec turbo run test --filter=@ownbase/ui --only
+            run: pnpm exec turbo run test --filter=@ownbase/ui
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup
@@ -446,35 +446,83 @@ jobs:
   mac:
     needs: [plan]
     if: needs.plan.outputs.build == 'true'
+    concurrency:
+      group: release-mac-${{ github.run_id }}-${{ github.run_attempt }}
+      cancel-in-progress: true
     runs-on: macos-latest
     timeout-minutes: 45
+    permissions: &read-jobs
+      contents: read
+      # To see how far the other Mac job is.
+      actions: read
+    outputs:
+      intel-queued: ${{ steps.intel.outputs.queued }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/mac-package
         with:
           version: ${{ needs.plan.outputs.version }}
+          artifact: release-mac
+      - name: See whether the Intel build still waits for a runner
+        id: intel
+        # Without an answer the Intel build runs until it stops itself.
+        continue-on-error: true
+        run: node scripts/release-mac.mjs queued mac-intel
+        env:
+          GH_TOKEN: ${{ github.token }}
 
-  # The same Mac build on an Intel Mac, only when the mac job never got a
-  # runner. GitHub keeps fewer Apple silicon runners than it has demand for
-  # ("Due to capacity constraints, jobs targeting macOS arm64 runners may
-  # experience longer queue times"), and from 22 to 25 December 2026 the mac
-  # job got one on 4 of 16 tries; Intel Macs are a separate pool. It costs 15
-  # more minutes only when the release would otherwise go out without its Mac
-  # build. `needs` gives a job without a runner as "abandoned", and GitHub
-  # documents neither that nor "cancelled", so both are taken here; mac-gate
-  # still reads the mac job itself before a build from here counts.
+  # The same Mac build on an Intel Mac, started beside the mac job, since
+  # GitHub keeps fewer Apple silicon runners than it has demand for ("Due to
+  # capacity constraints, jobs targeting macOS arm64 runners may experience
+  # longer queue times"): on 25 and 26 December 2026 the mac job got none in 6
+  # releases of 11, each after 15 minutes of waiting. Intel Macs are a separate
+  # pool, there within seconds. The build takes two to three times as long
+  # there, so when Apple silicon is free, it is the one released.
   mac-intel:
-    needs: [plan, mac]
-    if: >-
-      ${{ !cancelled() && needs.plan.outputs.build == 'true' &&
-      (needs.mac.result == 'abandoned' || needs.mac.result == 'cancelled') }}
+    needs: [plan]
+    if: needs.plan.outputs.build == 'true'
+    concurrency:
+      group: release-mac-intel-${{ github.run_id }}-${{ github.run_attempt }}
+      cancel-in-progress: true
     runs-on: macos-26-intel
     timeout-minutes: 60
+    permissions: *read-jobs
+    outputs:
+      built: ${{ steps.package.outputs.built }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/mac-package
+        id: package
         with:
           version: ${{ needs.plan.outputs.version }}
+          artifact: release-mac-intel
+          yield-to: mac
+
+  # The release does not wait for the slower Mac build. An Intel build that is
+  # running stops itself once the other is ready. A job still waiting for a
+  # runner cannot, nor be cancelled by name, but a job that enters its
+  # concurrency group cancels it, and that is all these two do. The run then
+  # shows as "cancelled" though it released.
+  stop-mac:
+    needs: [mac-intel]
+    if: needs.mac-intel.outputs.built == 'true'
+    concurrency:
+      group: release-mac-${{ github.run_id }}-${{ github.run_attempt }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "The Intel build was ready first, so the Apple silicon one is not waited for."
+  stop-mac-intel:
+    needs: [mac]
+    if: needs.mac.outputs.intel-queued == 'true'
+    concurrency:
+      group: release-mac-intel-${{ github.run_id }}-${{ github.run_attempt }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "The Apple silicon build was ready first, so the Intel one is not waited for."
 
   # The Linux app for x64: the AppImage, which updates itself from
   # dl.ownbase.site as the Windows app does, and the .deb, which says when a
@@ -546,23 +594,26 @@ jobs:
           path: release/
           retention-days: 1
 
-  # Takes the Mac build from mac, or from mac-intel once mac never got a
-  # runner. Lets a release from main go on without its Mac build, and only
-  # when neither job got a runner: GitHub then ends it after 15 minutes with no
-  # step run, "abandoned" in `needs` and "cancelled" in the API (run
-  # 51101225719). A person's cancel ends as "cancelled" too, so scripts/release-mac.mjs
-  # reads the job itself: no steps, no runner, and GitHub's own words for it.
-  # Anything else stops the release here, as does any doubt, an API that does
-  # not answer, any other job that did not succeed, a release from a tag or by
-  # hand, and a commit already released, whose rerun is for the Mac build.
-  # The unit and browser jobs may be skipped, and only when plan said so: it
-  # reads plan's answer, so a job skipped for any other reason still stops it.
+  # Takes the Mac build from mac, or from mac-intel when that was ready first
+  # and stop-mac ended the other. Lets a release from main go on without its
+  # Mac build only when neither job got a runner: GitHub then ends each after
+  # 15 minutes with no step run, "abandoned" in `needs` and "cancelled" in the
+  # API (run 51101225719). A person's cancel ends as "cancelled" too, so
+  # scripts/release-mac.mjs reads the job itself: no steps, no runner, and
+  # GitHub's own words for it. Anything else stops the release here, as does
+  # any doubt, an API that does not answer, any other job that did not succeed,
+  # a release from a tag or by hand, and a commit already released, whose rerun
+  # is for the Mac build. The unit and browser jobs may be skipped, and only
+  # when plan said so: it reads plan's answer, so a job skipped for any other
+  # reason still stops it. It runs after a failed job too, and says which one
+  # stops the release: any but the Intel build beside a good Apple silicon one.
   # Every job from here on names the results it needs beside !cancelled():
   # without a status function GitHub skips a job after a cancelled one, and
   # with always() a person's cancel could still publish.
   mac-gate:
-    needs: [plan, server, image, unit, browser, windows, mac, mac-intel, linux]
-    if: ${{ !cancelled() && needs.plan.outputs.build == 'true' && !contains(needs.*.result, 'failure') }}
+    needs:
+      [plan, server, image, unit, browser, windows, mac, mac-intel, stop-mac, stop-mac-intel, linux]
+    if: ${{ !cancelled() && needs.plan.outputs.build == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -572,6 +623,8 @@ jobs:
       checks: read
     outputs:
       mac: ${{ steps.gate.outputs.mac }}
+      # The artifact it is in, `mac` or `mac-intel` after `release-`, or `none`.
+      from: ${{ steps.gate.outputs.from }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Check the Mac build is there, or never got a runner
@@ -595,14 +648,16 @@ jobs:
       pull-requests: read
     outputs:
       tag: ${{ needs.plan.outputs.tag }}
+      mac: ${{ needs.mac-gate.outputs.from }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # The history and tags back to the release before, for what changed.
           fetch-depth: 0
+      # Every build's, and of the two Mac builds the one mac-gate chose.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          pattern: release-*
+          pattern: release-{server,image,desktop,linux,${{ needs.mac-gate.outputs.from }}}
           path: release
           merge-multiple: true
       - run: node --test scripts/release-manifest.test.mjs scripts/release-changes.test.mjs scripts/release-feed.test.mjs scripts/release-mac.test.mjs scripts/release-tested.test.mjs
@@ -705,7 +760,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          pattern: release-*
+          pattern: release-{server,image,desktop,linux,${{ needs.manifest.outputs.mac }},manifest,feed}
           path: release
           merge-multiple: true
       # The image goes up under its version before the release exists, and
@@ -715,29 +770,83 @@ jobs:
       # the same tag the same push, and is checked against the digest the
       # notes give. A draft's image is pushed too: publishing a draft by hand
       # builds nothing (plan), so its image has to be there already.
-      - name: Push the image under its version
+      #
+      # Beside it, a release published from main has the same files copied to
+      # Cloudflare R2 behind dl.ownbase.site, which the website offers instead
+      # of GitHub's copy, several times faster in some places (GitHub gave
+      # ~480 KB/s in India), and which the desktop app takes its updates from
+      # (apps/desktop/src/main/updateFeed.ts). Copied before the release
+      # exists, so a failed copy fails the run with nothing published, and
+      # `gh run rerun` builds the same tag again. Without the bucket's keys, as
+      # on a fork, it is skipped with a notice.
+      #
+      # Each took half a minute with the other waiting. Both run to their end
+      # and print their own log, and either failing stops the release here.
+      - name: Push the image and copy the files to dl.ownbase.site
         id: push
         env:
           TOKEN: ${{ github.token }}
           TAG: ${{ needs.manifest.outputs.tag }}
+          COPY: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_DOWNLOADS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_DOWNLOADS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          # R2 does not take the newer CLI's default checksums.
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          ENDPOINT: https://35d320dcda363c47cabe859d44e84243.r2.cloudflarestorage.com
+          BUCKET: ownbase-downloads
         run: |
-          archive=release/container/ownbase.oci.tar
-          digest=$(node -p 'JSON.parse(require("node:fs").readFileSync("release/image.json", "utf8")).digest')
-          inside=$(tar -xOf "$archive" index.json | node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8")).manifests[0].digest')
-          if [ "$inside" != "$digest" ]; then
-            echo "::error::The image archive holds $inside, not the tested $digest."
-            exit 1
-          fi
-          command -v skopeo >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q skopeo; }
-          echo "$TOKEN" | skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          skopeo copy --all --preserve-digests --retry-times 3 "oci-archive:$archive" "docker://$IMAGE:${TAG#v}"
-          pushed="sha256:$(skopeo inspect --raw "docker://$IMAGE:${TAG#v}" | sha256sum | cut -d' ' -f1)"
-          if [ "$pushed" != "$digest" ]; then
-            echo "::error::$IMAGE:${TAG#v} is $pushed, not the tested $digest."
-            exit 1
-          fi
-          echo "Pushed $IMAGE:${TAG#v} ($digest)"
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          push_image() {
+            # Neither upload needs the other's keys.
+            unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+            archive=release/container/ownbase.oci.tar
+            digest=$(node -p 'JSON.parse(require("node:fs").readFileSync("release/image.json", "utf8")).digest')
+            inside=$(tar -xOf "$archive" index.json | node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8")).manifests[0].digest')
+            if [ "$inside" != "$digest" ]; then
+              echo "::error::The image archive holds $inside, not the tested $digest."
+              exit 1
+            fi
+            command -v skopeo >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q skopeo; }
+            echo "$TOKEN" | skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+            skopeo copy --all --preserve-digests --retry-times 3 "oci-archive:$archive" "docker://$IMAGE:${TAG#v}"
+            pushed="sha256:$(skopeo inspect --raw "docker://$IMAGE:${TAG#v}" | sha256sum | cut -d' ' -f1)"
+            if [ "$pushed" != "$digest" ]; then
+              echo "::error::$IMAGE:${TAG#v} is $pushed, not the tested $digest."
+              exit 1
+            fi
+            echo "Pushed $IMAGE:${TAG#v} ($digest)"
+            echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          }
+          copy_files() {
+            unset TOKEN
+            if [ "$COPY" != "true" ]; then return; fi
+            if [ -z "$AWS_ACCESS_KEY_ID" ]; then
+              echo "::notice::No R2 keys, so the files are on GitHub only, and installed apps do not see this release."
+              return
+            fi
+            mapfile -t names < <(sed -E 's/^[0-9a-f]{64}  //' release/SHA256SUMS)
+            names+=(SHA256SUMS)
+            # Each under the name GitHub gives it, which has dots for spaces
+            # ("OwnBase Setup 0.1.0.exe" is OwnBase.Setup.0.1.0.exe there), since
+            # the website matches the copies to GitHub's files by name.
+            for name in "${names[@]}"; do
+              aws s3 --endpoint-url "$ENDPOINT" cp "release/$name" "s3://$BUCKET/$TAG/${name// /.}" --only-show-errors \
+                --content-disposition "attachment; filename=\"${name// /.}\"" \
+                --cache-control "public, max-age=31536000, immutable"
+            done
+            echo "Copied $TAG to https://dl.ownbase.site/$TAG/"
+          }
+          push_image > "$RUNNER_TEMP/image.log" 2>&1 &
+          image=$!
+          copy_files > "$RUNNER_TEMP/files.log" 2>&1 &
+          files=$!
+          failed=0
+          wait "$image" || failed=1
+          cat "$RUNNER_TEMP/image.log"
+          wait "$files" || failed=1
+          cat "$RUNNER_TEMP/files.log"
+          exit $failed
       # Signed provenance, through Sigstore, saying this workflow at this
       # commit built the image whose digest was just checked and every file
       # SHA256SUMS lists, which is exactly what the release carries. It is
@@ -757,43 +866,6 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-checksums: release/SHA256SUMS
-      # The same files on Cloudflare R2 behind dl.ownbase.site, which the
-      # website offers instead of GitHub's copy, several times faster in some
-      # places (GitHub gave ~480 KB/s in India), and which the desktop app
-      # takes its updates from (apps/desktop/src/main/updateFeed.ts). Only a
-      # release published from main. Copied before the release exists, so a
-      # failed copy fails the run with nothing published, and `gh run rerun`
-      # builds the same tag again. Without the bucket's keys, as on a fork,
-      # it is skipped with a notice.
-      - name: Copy the files to dl.ownbase.site
-        if: github.event_name == 'push' && github.ref_type == 'branch'
-        env:
-          TAG: ${{ needs.manifest.outputs.tag }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_DOWNLOADS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_DOWNLOADS_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: auto
-          # R2 does not take the newer CLI's default checksums.
-          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
-          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
-          ENDPOINT: https://35d320dcda363c47cabe859d44e84243.r2.cloudflarestorage.com
-          BUCKET: ownbase-downloads
-        run: |
-          if [ -z "$AWS_ACCESS_KEY_ID" ]; then
-            echo "::notice::No R2 keys, so the files are on GitHub only, and installed apps do not see this release."
-            exit 0
-          fi
-          s3() { aws s3 --endpoint-url "$ENDPOINT" "$@"; }
-          mapfile -t names < <(sed -E 's/^[0-9a-f]{64}  //' release/SHA256SUMS)
-          names+=(SHA256SUMS)
-          # Each under the name GitHub gives it, which has dots for spaces
-          # ("OwnBase Setup 0.1.0.exe" is OwnBase.Setup.0.1.0.exe there), since
-          # the website matches the copies to GitHub's files by name.
-          for name in "${names[@]}"; do
-            s3 cp "release/$name" "s3://$BUCKET/$TAG/${name// /.}" --only-show-errors \
-              --content-disposition "attachment; filename=\"${name// /.}\"" \
-              --cache-control "public, max-age=31536000, immutable"
-          done
-          echo "Copied $TAG to https://dl.ownbase.site/$TAG/"
       # From main, published at once: that creates the tag at this commit and
       # puts the files on the website. It is a normal release and GitHub's
       # Latest though its tag says alpha: releases are one line, and GitHub,
@@ -864,12 +936,21 @@ jobs:
           fi
           s3 cp release/feed/latest.json "s3://$BUCKET/latest.json" --only-show-errors \
             --content-type application/json --cache-control "public, max-age=60"
-          # The newest few releases stay, and the one with the newest Mac build
-          # however old; storage is the only part R2 bills.
-          s3 ls "s3://$BUCKET/" | awk '$1 == "PRE" { sub("/$", "", $2); print $2 }' \
-            | grep -E '^v[0-9]' | sort -V | head -n -"$KEEP" \
+          # The newest few releases stay whole, and the one with the newest Mac
+          # build however old; storage is the only part R2 bills. Of any other
+          # only the Windows installer's block map stays, 138 kB, for good: an
+          # app still on that version reads it to download what changed instead
+          # of the whole installer. Listed once, however many block maps there
+          # are, and to the end before anything goes: half a list deletes nothing.
+          if ! listing=$(s3 ls "s3://$BUCKET/" --recursive); then
+            echo "::warning::Could not list the bucket, so no old files were deleted. The next release does it."
+            listing=""
+          fi
+          keys=$(awk '$4 ~ "^v[0-9][^/]*/" { print $4 }' <<< "$listing")
+          cut -d/ -f1 <<< "$keys" | sort -uV | head -n -"$KEEP" \
             | awk -v mac="$mac" '$0 != mac' \
-            | while read -r old; do s3 rm "s3://$BUCKET/$old/" --recursive --only-show-errors; done
+            | awk -F/ 'NR == FNR { old[$1]; next } $1 in old && !/[.]exe[.]blockmap$/' - <(echo "$keys") \
+            | while read -r key; do s3 rm "s3://$BUCKET/$key" --only-show-errors; done
           echo "https://dl.ownbase.site/latest.json names $TAG"
 
   # The installer, the Mac disk image and the two Linux packages together are

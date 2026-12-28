@@ -24,7 +24,7 @@ import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const CHECKS = "ci.yml";
-/** Checks' one job that tests nothing, and starts only when it has work. */
+/** Checks' one job that tests nothing, and is skipped on a fork's pull request. */
 const NOT_A_TEST = "clean-up";
 /** For a push logged a little after a run it came before. */
 const SLACK_MS = 60_000;

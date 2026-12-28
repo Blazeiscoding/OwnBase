@@ -362,7 +362,7 @@ describe("timeline snapshot reconciliation", () => {
     expect(
       timelineMessages(client.state, channelId).find((m) => m.id === root.id)?.replyCount,
     ).toBe(1);
-    net.restore(memberToken);
+    await net.restore(memberToken);
     net.networkBack();
     await expect.poll(() => client.state.status).toBe("online");
     await caughtUp();

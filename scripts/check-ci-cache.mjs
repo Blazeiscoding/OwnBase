@@ -6,6 +6,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { checksCommands } from "./fill-task-cache.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const fixture = mkdtempSync(join(tmpdir(), "ownbase-ci-cache-"));
@@ -40,6 +41,20 @@ function hashes(tasks = ["build", "typecheck", "test"], env = {}) {
   );
 }
 
+// The unit jobs' own commands, flags included: a flag can change what a hash
+// covers, as --only did, which left out the packages a suite imports. The
+// fixture has no ee folder, whose two packages nothing here changes.
+const testCommands = checksCommands(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"))
+  .map(({ command }) => command.match(/^pnpm exec turbo run (test .*)$/)?.[1])
+  .filter(Boolean);
+function commandHashes() {
+  const args = testCommands.map((command) =>
+    command.split(" ").filter((arg) => !/^--filter=@ownbase\/(ee|cloud)$/.test(arg)),
+  );
+  const all = args.flatMap((one) => [...hashes(one)]);
+  return new Map(all.filter(([task]) => task.endsWith("#test")));
+}
+
 const packageTask = (name, task) => `@ownbase/${name}#${task}`;
 const builds = [
   packageTask("web", "build"),
@@ -48,11 +63,14 @@ const builds = [
 ];
 
 // Each case checks observable task hashes rather than merely matching config.
+// `dependency`: other packages import this one, so their tests must run again
+// under the unit jobs' own commands too.
 const cases = [
   { file: "tsconfig.base.json", changed: "all" },
   { file: "pnpm-workspace.yaml", changed: "all" },
   {
     file: "packages/protocol/src/events.ts",
+    dependency: true,
     changed: [
       ...builds,
       ...["protocol", "server", "client-core", "ui", "desktop"].map((p) => packageTask(p, "test")),
@@ -64,10 +82,12 @@ const cases = [
   },
   {
     file: "packages/server/src/server.ts",
+    dependency: true,
     changed: ["server", "client-core", "ui", "desktop"].map((p) => packageTask(p, "test")),
   },
   {
     file: "packages/client-core/src/workspace.ts",
+    dependency: true,
     changed: [...builds, ...["client-core", "ui", "desktop"].map((p) => packageTask(p, "test"))],
   },
   {
@@ -226,7 +246,9 @@ try {
   }
 
   let assertions = 0;
-  for (const { file, changed, unchanged = [] } of cases) {
+  const asChecksRuns = commandHashes();
+  assert.equal(asChecksRuns.size, 5, "Checks must run all five test tasks");
+  for (const { file, changed, unchanged = [], dependency } of cases) {
     const target = join(fixture, file);
     const original = readFileSync(target);
     try {
@@ -237,6 +259,17 @@ try {
         assert(baseline.has(task), `Missing expected task ${task}`);
         assert.notEqual(next.get(task), baseline.get(task), `${file} must invalidate ${task}`);
         assertions++;
+      }
+      if (dependency) {
+        const run = commandHashes();
+        for (const task of changed.filter((name) => name.endsWith("#test"))) {
+          assert.notEqual(
+            run.get(task),
+            asChecksRuns.get(task),
+            `${file} must invalidate ${task} as Checks runs it`,
+          );
+          assertions++;
+        }
       }
       for (const task of unchanged) {
         assert.equal(next.get(task), baseline.get(task), `${file} must preserve unrelated ${task}`);

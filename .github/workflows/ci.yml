@@ -46,12 +46,6 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:
-      contents: read
-      # To list artifacts at the end. Only the clean-up job can delete them.
-      actions: read
-    outputs:
-      leftovers: ${{ steps.leftovers.outputs.ids }}
     steps:
       # Two commits deep: a pull request's run checks out the merge, whose
       # first parent is main, to name the files it adds.
@@ -166,30 +160,6 @@ jobs:
       - name: Stop functions growing long
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: pnpm lint:long --check
-      # The main screens, in both themes on a desktop window and a phone,
-      # against pictures taken on Linux, and axe on each (UX-15). A change to
-      # how they look takes new pictures: see visual-baselines.yml. The build
-      # is the one above, unless a failure skipped that.
-      - name: Build the server for the visual check
-        id: visual-server
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: pnpm exec turbo run build --filter=ownbase-server
-      - name: Install Chromium for the visual check
-        id: visual-browser
-        if: ${{ !cancelled() && steps.visual-server.outcome == 'success' }}
-        uses: ./.github/actions/browsers
-      - name: Visual check
-        id: visual
-        if: ${{ !cancelled() && steps.visual-browser.outcome == 'success' }}
-        run: pnpm test:visual
-      - name: Upload the visual check's pictures
-        if: ${{ !cancelled() && steps.visual.outcome == 'failure' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: browser-test-results-visual
-          path: test-results/
-          # A day to look at the failure, or less if a later run deletes it.
-          retention-days: 1
       # A known high or critical advisory in any dependency fails the checks
       # (G05). It runs last and even after a failure, so a new advisory never
       # hides what the steps above found. The registry's audit endpoint fails
@@ -197,25 +167,12 @@ jobs:
       - name: Audit dependencies
         if: ${{ !cancelled() }}
         run: pnpm audit --audit-level high || { sleep 20; pnpm audit --audit-level high; }
-      # The clean-up job below deletes what this finds. If the lookup fails, a
-      # later run finds the same artifacts. A release run's release-* artifacts
-      # carry its files between its jobs and expire in a day; they are left
-      # alone, so a check run cannot delete them mid-release (IMP-08).
-      - name: Find artifacts that earlier runs left
-        id: leftovers
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq \
-            "[.artifacts[] | select(.workflow_run.id != $GITHUB_RUN_ID and (.expired | not) and (.name | startswith(\"release-\") | not)) | .id] | join(\" \")")
-          echo "ids=$ids" >> "$GITHUB_OUTPUT"
 
   # The two suites that take minutes, the server's and ui's, each whole on a
   # runner of its own with a worker for each of its four cores.
-  # Turbo runs only the one test task (--only); ui's and the server's
-  # dependencies have no builds.
+  # Without --only: the packages they import have no builds, so nothing more
+  # runs, but Turbo then leaves those packages out of the hash and replays an
+  # old pass when only one of them changed.
   unit:
     name: unit (${{ matrix.part }})
     runs-on: ubuntu-latest
@@ -226,10 +183,10 @@ jobs:
         # Release's task-cache job reads each command and its workers from here.
         include:
           - part: server
-            run: pnpm exec turbo run test --filter=@ownbase/server --only
+            run: pnpm exec turbo run test --filter=@ownbase/server
             workers: "4"
           - part: ui
-            run: pnpm exec turbo run test --filter=@ownbase/ui --only
+            run: pnpm exec turbo run test --filter=@ownbase/ui
             workers: "4"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -248,7 +205,8 @@ jobs:
           path: .turbo/cache
           key: ${{ steps.setup.outputs.task-cache-key }}
 
-  # The browser suite in Chromium, and the smoke set in WebKit and Firefox.
+  # The browser suite in Chromium, in halves, and the smoke set in WebKit and
+  # Firefox.
   # Each builds the server and the client it serves, from the task cache when
   # the checks job of an earlier run built the same source. Two scenarios at a
   # time: each has browsers and a server of its own, and the calls in them
@@ -261,11 +219,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: chromium
-            key: chromium
-            run: pnpm test:e2e --project=chromium --workers=2
+          - part: chromium 1 of 2
+            key: chromium-1
+            run: pnpm test:e2e --project=chromium --workers=2 --shard=1/2
             browsers: chromium
             cache: playwright
+          - part: chromium 2 of 2
+            key: chromium-2
+            run: pnpm test:e2e --project=chromium --workers=2 --shard=2/2
+            browsers: chromium
+            cache: playwright
+            # The shorter half, and Chromium is there already.
+            visual: true
           # The scenarios tagged @smoke in WebKit, the engine of every browser
           # on an iPhone, and in Firefox (G14). The log names the browser
           # beside each scenario.
@@ -284,6 +249,7 @@ jobs:
       # The browsers and their packages come from caches caches.yml fills on
       # main, and are only downloaded when the lockfile has moved on without them.
       - uses: ./.github/actions/browsers
+        id: browsers
         with:
           browsers: ${{ matrix.browsers }}
           cache: ${{ matrix.cache }}
@@ -296,30 +262,49 @@ jobs:
           path: test-results/
           # A day to look at the failure, or less if a later run deletes it.
           retention-days: 1
+      # The main screens, in both themes on a desktop window and a phone,
+      # against pictures taken on Linux, and axe on each (UX-15). A change to
+      # how they look takes new pictures: see visual-baselines.yml. It runs
+      # whatever became of the scenarios above, whose results are uploaded by
+      # now: it empties the folder they were in.
+      - name: Visual check
+        id: visual
+        if: ${{ !cancelled() && matrix.visual && steps.browsers.outcome == 'success' }}
+        run: pnpm test:visual
+      - name: Upload the visual check's pictures
+        if: ${{ !cancelled() && steps.visual.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: browser-test-results-visual
+          path: test-results/
+          # A day to look at the failure, or less if a later run deletes it.
+          retention-days: 1
 
   # Actions storage is counted for every hour an artifact exists, so each run
-  # deletes what earlier runs left. Any job that starts counts as at least a
-  # minute of CI time, so this one starts only when there is something to
-  # delete. A pull request from a fork gets a token that cannot delete, so its
-  # runs leave the deleting to a later one.
+  # deletes what earlier runs left. It waits for no other job, so it never
+  # finishes last; it used to start after `checks`, and a run whose tests had
+  # all passed then waited for a runner once more. A pull request from a fork
+  # gets a token that cannot delete, so its runs leave the deleting to a later
+  # one. A release run's release-* artifacts carry its files between its jobs
+  # and expire in a day; they are left alone, so a check run cannot delete them
+  # mid-release (IMP-08).
   clean-up:
-    needs: [checks]
-    if: >-
-      ${{ !cancelled() && needs.checks.outputs.leftovers != '' &&
-      !github.event.pull_request.head.repo.fork }}
+    if: ${{ !github.event.pull_request.head.repo.fork }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: write
     steps:
-      # Another run may have deleted the same artifact a moment earlier, which
-      # is not worth failing the checks over.
+      # Neither a failed lookup nor an artifact another run deleted a moment
+      # earlier is worth failing the checks over: a later run finds the rest.
       - name: Delete artifacts that earlier runs left
         env:
           GH_TOKEN: ${{ github.token }}
-          IDS: ${{ needs.checks.outputs.leftovers }}
         run: |
-          for id in $IDS; do
+          ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq \
+            ".artifacts[] | select(.workflow_run.id != $GITHUB_RUN_ID and (.expired | not) and (.name | startswith(\"release-\") | not)) | .id") \
+            || echo "::warning::Could not list the artifacts"
+          for id in $ids; do
             if gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"; then
               echo "Deleted artifact $id"
             else

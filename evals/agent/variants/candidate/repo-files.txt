@@ -1,0 +1,4 @@
+AGENTS.md
+CLAUDE.md
+.claude/settings.json
+.claude/skills

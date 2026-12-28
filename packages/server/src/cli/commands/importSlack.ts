@@ -37,6 +37,11 @@ export async function importSlackCommand({ values }: CommandContext): Promise<vo
       console.log("\n  Left out:");
       for (const { reason, count } of result.skipped) console.log(`    ${n(count)} ${reason}`);
     }
+    if (result.missingFiles.length) {
+      console.log("\n  Files Slack would not hand over, and where each was shared:");
+      for (const { name, where, reason } of result.missingFiles)
+        console.log(`    ${name} (${where}): ${reason}`);
+    }
     if (result.customEmoji.length)
       console.log(`
   Messages and reactions use custom emoji the export has no pictures for.
