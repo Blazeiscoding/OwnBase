@@ -58,7 +58,10 @@ runs:
             if [ ${#files[@]} -gt 0 ]; then debs+=("${files[@]}")
             elif ! dpkg-query --show "$name" > /dev/null; then return 1; fi
           done < <(sed -n 's/^  \([^ ]*\)$/\1/p' <<<"$report")
-          [ ${#debs[@]} -gt 0 ] && sudo dpkg --install --refuse-downgrade "${debs[@]}"
+          [ ${#debs[@]} -gt 0 ] || return
+          printf '%s\0' "${debs[@]}" | xargs -0 -P 4 -I{} sudo sh -c \
+            'dpkg-deb --fsys-tarfile "$1" | tar -x -C / --keep-directory-symlink --no-overwrite-dir' - {}
+          sudo ldconfig
         }
         if install_cached; then
           pnpm exec playwright install $BROWSERS

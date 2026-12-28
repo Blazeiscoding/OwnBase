@@ -210,24 +210,33 @@ jobs:
             cache: playwright-other
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: ./.github/actions/browsers
-        id: files
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: browser-files
         background: true
         with:
-          cache: ${{ matrix.cache }}
-          only: restore
+          path: ~/.cache/ms-playwright
+          key: ${{ matrix.cache }}-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: browser-packages
+        background: true
+        with:
+          path: ~/.cache/playwright-apt
+          key: ${{ matrix.cache }}-apt-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ${{ matrix.cache }}-apt-${{ runner.os }}-
       - uses: ./.github/actions/setup
         with:
           task-cache: checks
-      - wait: files
-      - parallel:
-          - run: pnpm exec turbo run build --filter=ownbase-server
-          - uses: ./.github/actions/browsers
-            id: browsers
-            with:
-              browsers: ${{ matrix.browsers }}
-              cache: ${{ matrix.cache }}
-              only: install
+      - run: pnpm exec turbo run build --filter=ownbase-server
+        id: build
+        background: true
+      - wait: [browser-files, browser-packages]
+      - uses: ./.github/actions/browsers
+        id: browsers
+        with:
+          browsers: ${{ matrix.browsers }}
+          cache: ${{ matrix.cache }}
+          only: install
+      - wait: build
       - name: Browser tests in ${{ matrix.part }}
         run: ${{ matrix.run }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

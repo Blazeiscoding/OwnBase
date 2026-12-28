@@ -59,24 +59,32 @@ jobs:
         with:
           # Include the PR merge commit's parents for the installer-input diff.
           fetch-depth: 2
-      # Node first: the Electron downloads are restored before the install.
-      - uses: ./.github/actions/setup
-        with:
-          install: "false"
-      # Keyed on the Electron and electron-builder versions, not the whole
-      # lockfile. Only release.yml saves these, on main; a pull request
-      # restores main's entry and saves none. There are no restore-keys: an
-      # older entry restored here carried its old downloads into every new one.
       - name: Name the Electron cache
         id: electron-key
         run: node scripts/electron-cache-key.mjs
       - name: Restore Electron and packaging tools
+        id: electron
+        background: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/AppData/Local/electron/Cache
             ~/AppData/Local/electron-builder/Cache
           key: ${{ steps.electron-key.outputs.key }}
+      - name: Restore pnpm's store
+        id: store
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: D:\.pnpm-store\v10
+          key: node-cache-Windows-x64-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+      - uses: ./.github/actions/setup
+        with:
+          install: "false"
+          store: "false"
+      # Compiled first: the app's build identity covers it.
+      - run: node apps/desktop/scripts/build-microphone.mjs
+      - wait: store
       - run: pnpm install --frozen-lockfile
       - name: Select packaging coverage
         id: packaging
@@ -88,21 +96,26 @@ jobs:
           CI_EVENT_NAME: ${{ github.event_name }}
           CI_BUILD_INSTALLER: ${{ inputs.installer }}
           CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-      # A type error in the desktop tests fails here, before packaging (REV-08).
-      - name: Typecheck tests and scripts
-        run: pnpm typecheck:automation
+      - parallel:
+          - run: pnpm typecheck:automation
+          - run: pnpm --filter @ownbase/web build
+          - run: pnpm --filter @ownbase/desktop build
+      - wait: electron
       - name: Package unpacked app
         if: steps.packaging.outputs.installer == 'false'
-        run: pnpm --filter @ownbase/desktop package --win --dir
+        run: pnpm --filter @ownbase/desktop exec electron-builder --config electron-builder.yml --win --dir
       - name: Package app and installer
         if: steps.packaging.outputs.installer == 'true'
-        run: pnpm --filter @ownbase/desktop package --win
+        run: pnpm --filter @ownbase/desktop exec electron-builder --config electron-builder.yml --win
       - run: node scripts/check-web-bundle.mjs apps/desktop/out/renderer
-      # No workspace database, attachment, log or collected workspace source
-      # may ship in the archive (REV-12); it also prints what the archive holds.
+        id: g1
+        background: true
       - run: node scripts/check-desktop-archive.mjs apps/desktop/release/win-unpacked/resources/app.asar
-      # The client a hosted workspace serves, with its compressed copies (REV-13).
+        id: g2
+        background: true
       - run: node scripts/check-web-precompressed.mjs apps/desktop/release/win-unpacked/resources/web
+        id: g3
+        background: true
       # Both modes produce the unpacked executable these tests launch. The list
       # reporter prints how long each scenario took.
       - run: pnpm test:desktop --reporter=list

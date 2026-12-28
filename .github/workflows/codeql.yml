@@ -85,14 +85,19 @@ jobs:
         part: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: overlay
+        with:
+          path: ${{ runner.temp }}/codeql_databases
+          key: codeql-overlay-base-database-2-673738e94a8102ad-javascript-2.27.7-x
+          restore-keys: codeql-overlay-base-database-2-673738e94a8102ad-javascript-2.27.7-
+      - if: steps.overlay.outputs.cache-matched-key != ''
+        run: ls -la "$RUNNER_TEMP/codeql_databases"; echo "CODEQL_OVERLAY_DATABASE_MODE=overlay" >> "$GITHUB_ENV"
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           languages: javascript-typescript
-          matrix: '{"language":"javascript-typescript"}'
           build-mode: none
           config-file: ./.github/codeql/part-${{ matrix.part }}.yml
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           category: /language:javascript-typescript/part:${{ matrix.part }}
-          matrix: '{"language":"javascript-typescript"}'
-          wait-for-processing: false
