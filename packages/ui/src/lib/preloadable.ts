@@ -1,13 +1,18 @@
 import { useEffect, useEffectEvent, useState } from "react";
 
 /**
- * A part of the app kept out of the first download but fetched as soon as a
+ * A part of the app kept out of the first download but fetched soon after a
  * workspace opens, so it is usually here before it is wanted.
  */
 export interface Preloadable<T> {
   /** Fetches it once; after a failure, the next call tries again. */
   load: () => Promise<T>;
-  /** It, once it has arrived, to draw directly rather than through a loading state. */
+  /**
+   * It, once it has arrived, to draw directly rather than through a loading
+   * state. Where a lazy copy is drawn until then, choose between the two once,
+   * in state: chosen at every draw, the copy on screen is swapped for a fresh
+   * one, and a press just made on it is lost.
+   */
   loaded: () => T | null;
 }
 
@@ -29,8 +34,9 @@ export function preloadable<T>(fetch: () => Promise<T>): Preloadable<T> {
 }
 
 /**
- * Fetches every part made with `preloadable`, as a workspace opens. Failing
- * here is not final: wanting the part fetches it again.
+ * Fetches every part made with `preloadable`, a second after a workspace opens
+ * (workspaceServices.ts). Failing here is not final: wanting the part fetches
+ * it again.
  */
 export function preloadAll(): void {
   for (const load of everyLoad) load().catch(() => undefined);

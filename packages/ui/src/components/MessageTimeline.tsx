@@ -81,7 +81,8 @@ export const MessageTimeline = memo(function MessageTimeline({
   const timeline = useWorkspace((s) => s.timelines[channelId]);
   const ephemerals = useWorkspace((s) => s.ephemerals[channelId]);
   const droppedEphemerals = useWorkspace((s) => s.ephemeralsDropped[channelId] ?? 0);
-  const parts = messageParts.loaded();
+  // Chosen once, as for the other parts: a swap would draw them all again.
+  const [parts] = useState(messageParts.loaded);
   const EphemeralRow = parts?.EphemeralRow ?? LazyEphemeralRow;
   const DroppedEphemeralsNotice = parts?.DroppedEphemeralsNotice ?? LazyDroppedEphemerals;
   const selfId = useWorkspace((s) => s.self?.id);
