@@ -426,7 +426,4 @@ export type ServerToClient =
       protocolVersion?: number;
     }
   | { type: "pong" };
-<<<<<<< HEAD
-=======
->>>>>>> ci-look2/base
-// measuring run G2
+// measuring run G1

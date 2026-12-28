@@ -109,7 +109,4 @@ export function useLoad<T>(
     set,
   };
 }
-<<<<<<< HEAD
-=======
->>>>>>> ci-look2/base
-// measuring run G2
+// measuring run G1

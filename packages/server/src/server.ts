@@ -641,7 +641,4 @@ async function startWorkspaceServer(
     },
   };
 }
-<<<<<<< HEAD
-=======
->>>>>>> ci-look2/base
-// measuring run G2
+// measuring run G1
