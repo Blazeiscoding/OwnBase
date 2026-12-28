@@ -260,10 +260,10 @@ jobs:
               pnpm exec turbo run build --filter=@ownbase/web --filter=@ownbase/desktop --concurrency=2
           - part: server
             workers: "4"
-            run: pnpm exec turbo run test --filter=@ownbase/server --only
+            run: pnpm exec turbo run test --filter=@ownbase/server
           - part: ui
             workers: "4"
-            run: pnpm exec turbo run test --filter=@ownbase/ui --only
+            run: pnpm exec turbo run test --filter=@ownbase/ui
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup
