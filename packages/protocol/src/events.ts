@@ -426,4 +426,4 @@ export type ServerToClient =
       protocolVersion?: number;
     }
   | { type: "pong" };
-// measuring run K1
+// measuring run K2
