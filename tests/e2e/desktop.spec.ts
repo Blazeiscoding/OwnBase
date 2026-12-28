@@ -943,6 +943,10 @@ async function bootHostAndHuddle(prefix: string, name: string, shot: string) {
 
 test("packaged Mac app boots with sandbox, hosts a workspace, serves the web client, and joins a huddle", async ({}, info) => {
   test.skip(process.platform !== "darwin", "the Mac app is built and tested on macOS");
+  // GitHub's Intel Macs vary: usually 12 to 30 seconds, once 57, and once past
+  // the usual minute, which stopped a release (run 52281886740). An app that
+  // hangs still fails, only later.
+  test.setTimeout(180_000);
   await bootHostAndHuddle("ownbase-desktop-mac-", "Mac", info.outputPath("mac.png"));
 });
 
