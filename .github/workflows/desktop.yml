@@ -53,6 +53,10 @@ jobs:
   # other was coming back to.
   windows:
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [1, 2]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -118,7 +122,7 @@ jobs:
         background: true
       # Both modes produce the unpacked executable these tests launch. The list
       # reporter prints how long each scenario took.
-      - run: pnpm test:desktop --reporter=list
+      - run: pnpm test:desktop --reporter=list --shard=${{ matrix.half }}/2
 
   # The Linux app, unpacked, tested under a virtual display with Chromium's
   # own sandbox. The release's linux job packages the AppImage and the .deb

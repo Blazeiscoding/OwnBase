@@ -59,12 +59,6 @@ jobs:
           task-cache: checks
       # The two chains below, the unit tests and everything else, share the
       # four cores: steps marked `background` run beside the ones after them.
-      - name: Unit tests of protocol, client-core, desktop and ee
-        id: suites
-        background: true
-        run: pnpm exec turbo run test --filter=@ownbase/protocol --filter=@ownbase/client-core --filter=@ownbase/desktop --filter=@ownbase/ee --filter=@ownbase/cloud --concurrency=2
-        env:
-          VITEST_MAX_WORKERS: "2"
       - name: Restore main's entry reports
         id: entry
         background: true
@@ -152,6 +146,16 @@ jobs:
         id: setup
         with:
           task-cache: unit-${{ matrix.key }}
+      - name: Unit tests of protocol and client-core
+        if: matrix.key == 'server-1'
+        run: pnpm exec turbo run test --filter=@ownbase/protocol --filter=@ownbase/client-core --concurrency=2
+        env:
+          VITEST_MAX_WORKERS: "2"
+      - name: Unit tests of desktop and ee
+        if: matrix.key == 'server-2'
+        run: pnpm exec turbo run test --filter=@ownbase/desktop --filter=@ownbase/ee --filter=@ownbase/cloud --concurrency=2
+        env:
+          VITEST_MAX_WORKERS: "2"
       - name: Unit tests of ${{ matrix.part }}
         run: ${{ matrix.run }}
         env:
