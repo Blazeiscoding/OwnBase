@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ID, type ServerToClient } from "@ownbase/protocol";
 import { Outbox, type OutboxSink } from "../src/events/outbox.js";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/server.js";
+import { startServer } from "./harness.js";
 
 /** What reached a fake gateway, in order. */
 function sink(online: ID[]) {
@@ -98,10 +99,74 @@ describe("the outbox", () => {
   });
 });
 
+describe("recounting more than four people", () => {
+  const CROWD = ["U1", "U2", "U3", "U4", "U5", "U6", "U7"];
+  /** What the outbox takes the time to be; each count below takes 3 ms of it. */
+  let clock: number;
+  let online: ID[];
+  let counted: ID[];
+  let told: string[];
+  let failures: string[];
+  let box: Outbox;
+  /** Everything queued for this turn of the event loop has run: one slice. */
+  const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+  beforeEach(() => {
+    clock = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => clock);
+    online = [...CROWD];
+    counted = [];
+    failures = [];
+    const gateway = sink(online);
+    told = gateway.told;
+    box = new Outbox({
+      memberIds: () => [...CROWD, "U8"],
+      unreadMentionCounts: (userId) => {
+        counted.push(userId);
+        clock += 3;
+        if (userId === "U2") throw new Error("no count for U2");
+        return {};
+      },
+    });
+    box.connect(gateway.out, (err, what) => failures.push(`${what}: ${String(err)}`));
+  });
+  afterEach(() => {
+    box.close();
+    vi.restoreAllMocks();
+  });
+
+  it("counts them once each after the send, in slices of 8 ms, past a count that fails", async () => {
+    box.mentionsIn("C1");
+    // Someone else writes @channel before the first is counted: one wait for both.
+    box.mentionsIn("C1");
+    expect(counted).toEqual([]);
+    await turn();
+    expect(counted).toEqual(["U1", "U2", "U3"]);
+    await turn();
+    expect(counted).toEqual(["U1", "U2", "U3", "U4", "U5", "U6"]);
+    await turn();
+    await turn();
+    expect(counted).toEqual(CROWD);
+    expect(told).toEqual(CROWD.filter((id) => id !== "U2").map((id) => `${id} mentions`));
+    expect(failures).toEqual(["mentions: Error: no count for U2"]);
+  });
+
+  it("counts whoever reads meanwhile at once and only then, and skips whoever left", async () => {
+    box.mentionsIn("C1");
+    box.mentions(["U7"]);
+    expect(told).toEqual(["U7 mentions"]);
+    await turn();
+    online.splice(online.indexOf("U5"), 1);
+    for (let i = 0; i < 4; i++) await turn();
+    expect(counted).toEqual(["U7", "U1", "U2", "U3", "U4", "U6"]);
+  });
+});
+
 describe("a store write", () => {
   let server: WorkspaceServer;
   const sockets: WebSocket[] = [];
   afterEach(async () => {
+    vi.restoreAllMocks();
     for (const ws of sockets.splice(0)) ws.terminate();
     await server.stop();
   });
@@ -153,5 +218,26 @@ describe("a store write", () => {
         f.type === "ephemeral" && f.event.type === "notify.default" ? [f.event.level] : [],
       );
     await expect.poll(told).toEqual(["nothing"]);
+  });
+
+  it("drops whoever still waits to be recounted once it stops, before its database closes", async () => {
+    ({ server } = await startServer({ dataDir: ":memory:" }));
+    // One count fills a slice, so the crowd outlasts the stopping of the server.
+    let clock = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (clock += 10));
+    const crowd = Array.from({ length: 50_000 }, (_, i) => `U${i}`);
+    const failures: unknown[] = [];
+    let told = 0;
+    server.store.outbox.connect(
+      { ...sink([]).out, isOnline: () => true, tellPerson: () => void told++ },
+      (err) => failures.push(err),
+    );
+    server.store.outbox.mentions(crowd);
+    await server.stop();
+    const before = told;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(failures).toEqual([]);
+    expect(told).toBe(before);
+    expect(told).toBeLessThan(crowd.length);
   });
 });
