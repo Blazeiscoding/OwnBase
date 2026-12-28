@@ -446,35 +446,83 @@ jobs:
   mac:
     needs: [plan]
     if: needs.plan.outputs.build == 'true'
+    concurrency:
+      group: release-mac-${{ github.run_id }}-${{ github.run_attempt }}
+      cancel-in-progress: true
     runs-on: macos-latest
     timeout-minutes: 45
+    permissions: &read-jobs
+      contents: read
+      # To see how far the other Mac job is.
+      actions: read
+    outputs:
+      intel-queued: ${{ steps.intel.outputs.queued }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/mac-package
         with:
           version: ${{ needs.plan.outputs.version }}
+          artifact: release-mac
+      - name: See whether the Intel build still waits for a runner
+        id: intel
+        # Without an answer the Intel build runs until it stops itself.
+        continue-on-error: true
+        run: node scripts/release-mac.mjs queued mac-intel
+        env:
+          GH_TOKEN: ${{ github.token }}
 
-  # The same Mac build on an Intel Mac, only when the mac job never got a
-  # runner. GitHub keeps fewer Apple silicon runners than it has demand for
-  # ("Due to capacity constraints, jobs targeting macOS arm64 runners may
-  # experience longer queue times"), and from 22 to 25 December 2026 the mac
-  # job got one on 4 of 16 tries; Intel Macs are a separate pool. It costs 15
-  # more minutes only when the release would otherwise go out without its Mac
-  # build. `needs` gives a job without a runner as "abandoned", and GitHub
-  # documents neither that nor "cancelled", so both are taken here; mac-gate
-  # still reads the mac job itself before a build from here counts.
+  # The same Mac build on an Intel Mac, started beside the mac job, since
+  # GitHub keeps fewer Apple silicon runners than it has demand for ("Due to
+  # capacity constraints, jobs targeting macOS arm64 runners may experience
+  # longer queue times"): on 25 and 26 December 2026 the mac job got none in 6
+  # releases of 11, each after 15 minutes of waiting. Intel Macs are a separate
+  # pool, there within seconds. The build takes two to three times as long
+  # there, so when Apple silicon is free, it is the one released.
   mac-intel:
-    needs: [plan, mac]
-    if: >-
-      ${{ !cancelled() && needs.plan.outputs.build == 'true' &&
-      (needs.mac.result == 'abandoned' || needs.mac.result == 'cancelled') }}
+    needs: [plan]
+    if: needs.plan.outputs.build == 'true'
+    concurrency:
+      group: release-mac-intel-${{ github.run_id }}-${{ github.run_attempt }}
+      cancel-in-progress: true
     runs-on: macos-26-intel
     timeout-minutes: 60
+    permissions: *read-jobs
+    outputs:
+      built: ${{ steps.package.outputs.built }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/mac-package
+        id: package
         with:
           version: ${{ needs.plan.outputs.version }}
+          artifact: release-mac-intel
+          yield-to: mac
+
+  # The release does not wait for the slower Mac build. An Intel build that is
+  # running stops itself once the other is ready. A job still waiting for a
+  # runner cannot, nor be cancelled by name, but a job that enters its
+  # concurrency group cancels it, and that is all these two do. The run then
+  # shows as "cancelled" though it released.
+  stop-mac:
+    needs: [mac-intel]
+    if: needs.mac-intel.outputs.built == 'true'
+    concurrency:
+      group: release-mac-${{ github.run_id }}-${{ github.run_attempt }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "The Intel build was ready first, so the Apple silicon one is not waited for."
+  stop-mac-intel:
+    needs: [mac]
+    if: needs.mac.outputs.intel-queued == 'true'
+    concurrency:
+      group: release-mac-intel-${{ github.run_id }}-${{ github.run_attempt }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "The Apple silicon build was ready first, so the Intel one is not waited for."
 
   # The Linux app for x64: the AppImage, which updates itself from
   # dl.ownbase.site as the Windows app does, and the .deb, which says when a
@@ -546,23 +594,26 @@ jobs:
           path: release/
           retention-days: 1
 
-  # Takes the Mac build from mac, or from mac-intel once mac never got a
-  # runner. Lets a release from main go on without its Mac build, and only
-  # when neither job got a runner: GitHub then ends it after 15 minutes with no
-  # step run, "abandoned" in `needs` and "cancelled" in the API (run
-  # 51101225719). A person's cancel ends as "cancelled" too, so scripts/release-mac.mjs
-  # reads the job itself: no steps, no runner, and GitHub's own words for it.
-  # Anything else stops the release here, as does any doubt, an API that does
-  # not answer, any other job that did not succeed, a release from a tag or by
-  # hand, and a commit already released, whose rerun is for the Mac build.
-  # The unit and browser jobs may be skipped, and only when plan said so: it
-  # reads plan's answer, so a job skipped for any other reason still stops it.
+  # Takes the Mac build from mac, or from mac-intel when that was ready first
+  # and stop-mac ended the other. Lets a release from main go on without its
+  # Mac build only when neither job got a runner: GitHub then ends each after
+  # 15 minutes with no step run, "abandoned" in `needs` and "cancelled" in the
+  # API (run 51101225719). A person's cancel ends as "cancelled" too, so
+  # scripts/release-mac.mjs reads the job itself: no steps, no runner, and
+  # GitHub's own words for it. Anything else stops the release here, as does
+  # any doubt, an API that does not answer, any other job that did not succeed,
+  # a release from a tag or by hand, and a commit already released, whose rerun
+  # is for the Mac build. The unit and browser jobs may be skipped, and only
+  # when plan said so: it reads plan's answer, so a job skipped for any other
+  # reason still stops it. It runs after a failed job too, and says which one
+  # stops the release: any but the Intel build beside a good Apple silicon one.
   # Every job from here on names the results it needs beside !cancelled():
   # without a status function GitHub skips a job after a cancelled one, and
   # with always() a person's cancel could still publish.
   mac-gate:
-    needs: [plan, server, image, unit, browser, windows, mac, mac-intel, linux]
-    if: ${{ !cancelled() && needs.plan.outputs.build == 'true' && !contains(needs.*.result, 'failure') }}
+    needs:
+      [plan, server, image, unit, browser, windows, mac, mac-intel, stop-mac, stop-mac-intel, linux]
+    if: ${{ !cancelled() && needs.plan.outputs.build == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -572,6 +623,8 @@ jobs:
       checks: read
     outputs:
       mac: ${{ steps.gate.outputs.mac }}
+      # The artifact it is in, `mac` or `mac-intel` after `release-`, or `none`.
+      from: ${{ steps.gate.outputs.from }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Check the Mac build is there, or never got a runner
@@ -595,14 +648,16 @@ jobs:
       pull-requests: read
     outputs:
       tag: ${{ needs.plan.outputs.tag }}
+      mac: ${{ needs.mac-gate.outputs.from }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # The history and tags back to the release before, for what changed.
           fetch-depth: 0
+      # Every build's, and of the two Mac builds the one mac-gate chose.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          pattern: release-*
+          pattern: release-{server,image,desktop,linux,${{ needs.mac-gate.outputs.from }}}
           path: release
           merge-multiple: true
       - run: node --test scripts/release-manifest.test.mjs scripts/release-changes.test.mjs scripts/release-feed.test.mjs scripts/release-mac.test.mjs scripts/release-tested.test.mjs
@@ -705,7 +760,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          pattern: release-*
+          pattern: release-{server,image,desktop,linux,${{ needs.manifest.outputs.mac }},manifest,feed}
           path: release
           merge-multiple: true
       # The image goes up under its version before the release exists, and
