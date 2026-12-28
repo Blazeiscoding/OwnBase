@@ -251,6 +251,10 @@ So the `mac-intel` job makes the same universal disk image on an Intel Mac (`mac
 
 A run that published without its Mac build is expected to show as failed on GitHub, since its Mac job did not finish. Its `publish` job says whether it went out.
 
+## Publishing
+
+`publish` pushes the image to GHCR and copies the files to R2 side by side, in one step with a log of each. They took 30 and 32 seconds one after the other (medians of 43 releases, 20 to 26 December 2026) and need nothing from one another. The order that matters is unchanged: both are done before the provenance is signed and the release is created, and `latest` and `latest.json` move only after that. If either upload fails, nothing is published. The other one still runs to its end, so R2 can then hold a version's files that no release names; the next run for the same tag writes over them.
+
 ## Build provenance
 
 The Release workflow's `publish` job signs build provenance (`actions/attest-build-provenance`) for the image it pushed, by the digest it has just checked, and for every file `SHA256SUMS` lists, before it creates the release. It is the only job with `id-token: write` and `attestations: write`. The provenance is kept with the repository's attestations, not pushed to the registry, and `gh attestation verify` checks it. The image itself is still built with BuildKit's own provenance and SBOM off (`.github/actions/container-image`), since those carry timestamps and would change its digest on every build. No SBOM is attached yet: the server is one bundled file, so a scan of the image or the server archive would miss most of the npm packages in it. A failure in either step stops the run before the release is created.
