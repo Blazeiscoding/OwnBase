@@ -20,21 +20,29 @@ inputs:
       The name of the caches caches.yml fills for these browsers:
       playwright for Chromium, playwright-other for WebKit and Firefox.
     default: playwright
+  only:
+    description: >-
+      "restore" fetches the caches and stops; "install" installs from caches
+      restored before. Empty does both.
+    default: ""
 runs:
   using: composite
   steps:
-    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+    - if: inputs.only != 'install'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.cache/ms-playwright
         key: ${{ inputs.cache }}-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
     # Any earlier copy is better than none: fonts rarely change, and what an
     # old copy lacks is installed below.
-    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+    - if: inputs.only != 'install'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.cache/playwright-apt
         key: ${{ inputs.cache }}-apt-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
         restore-keys: ${{ inputs.cache }}-apt-${{ runner.os }}-
-    - shell: bash
+    - if: inputs.only != 'restore'
+      shell: bash
       env:
         BROWSERS: ${{ inputs.browsers }}
       run: |

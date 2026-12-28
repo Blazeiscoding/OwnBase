@@ -57,116 +57,68 @@ jobs:
         id: setup
         with:
           task-cache: checks
-      - run: pnpm format:check
-      # The browser and desktop tests, their configs and the measurement
-      # scripts belong to no workspace package, so they are checked here,
-      # before anything expensive runs (REV-08).
-      - name: Typecheck tests and scripts
-        run: pnpm typecheck:automation
-      - name: Verify task-cache inputs
-        run: node scripts/check-ci-cache.mjs
-      # The desktop archive gate runs on the Windows package; its own tests
-      # need no Electron, so they run on every change here.
-      - name: Test the desktop archive gate
-        run: node --test scripts/check-desktop-archive.test.mjs
-      - name: Test the web compression gate
-        run: node --test scripts/check-web-precompressed.test.mjs
-      - name: Test the build identity check
-        run: node --test scripts/build-identity.test.mjs
-      - name: Test the release manifest
-        run: node --test scripts/release-manifest.test.mjs scripts/release-changes.test.mjs scripts/release-feed.test.mjs scripts/release-mac.test.mjs scripts/release-tested.test.mjs
-      - name: Test the soak's cast
-        run: node --test scripts/soak-cast.test.mjs
-      - name: Test the product name check
-        run: node --test scripts/check-product-name.test.mjs
-      - name: Test the cache clean-up
-        run: node --test scripts/clean-caches.test.mjs scripts/fill-task-cache.test.mjs
-      - name: Test the long-function check
-        run: node --test scripts/long-functions.test.mjs
-      - name: Test the entry report
-        run: node --test scripts/entry-report.test.mjs
-      # On an atlas it builds from this checkout. The copy in docs/ is the
-      # Atlas workflow's to rebuild, after the merge.
-      - name: Test the project atlas generator
-        run: node --test scripts/generate-project-visualizer.test.mjs
-      # Also on the guides as they are in this change. The pages in
-      # apps/docs are the Atlas workflow's to rebuild, after the merge.
-      - name: Test the docs site generator
-        run: node --test scripts/generate-docs-site.test.mjs
-      # A new file of app code needs no written explanation to pass: the atlas
-      # explains it from its comments meanwhile. These notices name the ones
-      # this change adds, beside the file, while the change is fresh.
-      - name: Name new files the atlas has no written explanation for
-        if: github.event_name == 'pull_request'
-        run: git diff --name-only --diff-filter=A -z HEAD^1 HEAD | xargs -0 node scripts/generate-project-visualizer.mjs --unexplained
-      # No earlier product name anywhere in the repository (P2b).
-      - name: Check the product name
-        run: node scripts/check-product-name.mjs --repo
-      - run: pnpm typecheck --concurrency=2
-      # The server's and ui's suites take minutes, so they run in the unit
-      # jobs below, beside this one. Two packages at once with two workers each
-      # fill the four cores.
+      # The two chains below, the unit tests and everything else, share the
+      # four cores: steps marked `background` run beside the ones after them.
       - name: Unit tests of protocol, client-core, desktop and ee
+        id: suites
+        background: true
         run: pnpm exec turbo run test --filter=@ownbase/protocol --filter=@ownbase/client-core --filter=@ownbase/desktop --filter=@ownbase/ee --filter=@ownbase/cloud --concurrency=2
         env:
           VITEST_MAX_WORKERS: "2"
-      # typecheck can already build the web client through the CLI dependency.
-      # Use Turbo here too, so all three artifacts build once and restore on hits.
-      - run: pnpm build --concurrency=2
-      # Main's entry reports (scripts/entry-report.mjs), which Release saves
-      # after each merge that changes the app, so the bundle check below can
-      # say what grew. No exact match falls back to main's newest.
       - name: Restore main's entry reports
+        id: entry
+        background: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ runner.temp }}/main-entry
           key: entry-modules-${{ github.event.pull_request.base.sha }}
           restore-keys: entry-modules-
-      # What every visit downloads stays under the size Vite warns about, in
-      # the browser and in the desktop app, whose renderer builds here in a
-      # few seconds without Electron itself. Each prints its largest modules,
-      # and what changed against main.
+      - run: pnpm format:check
+      - name: Typecheck tests and scripts
+        run: pnpm typecheck:automation
+      - name: Test the scripts
+        id: scripts
+        background: true
+        run: node --test scripts/check-desktop-archive.test.mjs scripts/check-web-precompressed.test.mjs scripts/build-identity.test.mjs scripts/release-manifest.test.mjs scripts/release-changes.test.mjs scripts/release-feed.test.mjs scripts/release-mac.test.mjs scripts/release-tested.test.mjs scripts/soak-cast.test.mjs scripts/check-product-name.test.mjs scripts/clean-caches.test.mjs scripts/fill-task-cache.test.mjs scripts/long-functions.test.mjs scripts/entry-report.test.mjs scripts/generate-project-visualizer.test.mjs scripts/generate-docs-site.test.mjs
+      - name: Verify task-cache inputs
+        id: cache-inputs
+        background: true
+        run: node scripts/check-ci-cache.mjs
+      - name: Name new files the atlas has no written explanation for
+        if: github.event_name == 'pull_request'
+        run: git diff --name-only --diff-filter=A -z HEAD^1 HEAD | xargs -0 node scripts/generate-project-visualizer.mjs --unexplained
+      - name: Check the product name
+        run: node scripts/check-product-name.mjs --repo
+      - run: pnpm typecheck --concurrency=2
+      - run: pnpm build --concurrency=2
+      - name: Lint
+        id: lint
+        background: true
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm lint
+      - wait: entry
       - run: node scripts/check-web-bundle.mjs --base "$RUNNER_TEMP/main-entry"
       - run: node scripts/check-web-bundle.mjs --base "$RUNNER_TEMP/main-entry" apps/desktop/out/renderer
-      # Nor does the desktop app load the server before its window opens.
       - run: node scripts/check-desktop-main.mjs
-      # Every compressed copy the server may send in place of a file decodes
-      # to that file, in the client and in the copy the CLI ships (REV-13).
       - run: node scripts/check-web-precompressed.mjs
       - run: node scripts/check-web-precompressed.mjs apps/server-cli/dist/web
-      # Nor in the browser client, the desktop app's page, or the server
-      # and the client it ships, dependencies included (P2).
       - run: node scripts/check-product-name.mjs apps/web/dist apps/desktop/out/renderer apps/server-cli/dist
+      - name: Find unused code
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm knip
+      - name: Stop functions growing long
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm lint:long --check
+      - name: Audit dependencies
+        if: ${{ !cancelled() }}
+        run: pnpm audit --audit-level high || { sleep 20; pnpm audit --audit-level high; }
+      - wait-all:
       - name: Save successful task cache
         if: steps.setup.outputs.task-cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .turbo/cache
           key: ${{ steps.setup.outputs.task-cache-key }}
-      # From here on each step also runs after an earlier one failed, so one
-      # run shows every problem.
-      # oxlint with type information (G11): forgotten awaits, promises handed
-      # to something that ignores them, hook rules and common accessibility
-      # mistakes. The typed rules read each package's tsconfig, not its build.
-      - name: Lint
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: pnpm lint
-      # Files nothing loads, dependencies nothing imports and exports only
-      # their own file uses (knip.jsonc).
-      - name: Find unused code
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: pnpm knip
-      # Against scripts/long-function-allowances.json, which only shrinks.
-      - name: Stop functions growing long
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: pnpm lint:long --check
-      # A known high or critical advisory in any dependency fails the checks
-      # (G05). It runs last and even after a failure, so a new advisory never
-      # hides what the steps above found. The registry's audit endpoint fails
-      # now and then, so one retry. docs/CI.md says how to handle a finding.
-      - name: Audit dependencies
-        if: ${{ !cancelled() }}
-        run: pnpm audit --audit-level high || { sleep 20; pnpm audit --audit-level high; }
 
   # The two suites that take minutes, the server's and ui's, each whole on a
   # runner of its own with a worker for each of its four cores.
@@ -184,10 +136,10 @@ jobs:
         include:
           - part: server
             run: pnpm exec turbo run test --filter=@ownbase/server
-            workers: "4"
+            workers: "6"
           - part: ui
             run: pnpm exec turbo run test --filter=@ownbase/ui
-            workers: "4"
+            workers: "6"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup
@@ -219,40 +171,52 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: chromium 1 of 2
+          - part: chromium 1 of 3
             key: chromium-1
-            run: pnpm test:e2e --project=chromium --workers=2 --shard=1/2
+            run: pnpm test:e2e --project=chromium --workers=2 --shard=1/3
             browsers: chromium
             cache: playwright
-          - part: chromium 2 of 2
+          - part: chromium 2 of 3
             key: chromium-2
-            run: pnpm test:e2e --project=chromium --workers=2 --shard=2/2
+            run: pnpm test:e2e --project=chromium --workers=2 --shard=2/3
             browsers: chromium
             cache: playwright
-            # The shorter half, and Chromium is there already.
+          - part: chromium 3 of 3
+            key: chromium-3
+            run: pnpm test:e2e --project=chromium --workers=2 --shard=3/3
+            browsers: chromium
+            cache: playwright
             visual: true
-          # The scenarios tagged @smoke in WebKit, the engine of every browser
-          # on an iPhone, and in Firefox (G14). The log names the browser
-          # beside each scenario.
-          - part: webkit and firefox
-            key: webkit-firefox
-            run: pnpm test:e2e --project=webkit --project=firefox --workers=2
-            browsers: webkit firefox
+          - part: webkit
+            key: webkit
+            run: pnpm test:e2e --project=webkit --workers=2
+            browsers: webkit
+            cache: playwright-other
+          - part: firefox
+            key: firefox
+            run: pnpm test:e2e --project=firefox --workers=2
+            browsers: firefox
             cache: playwright-other
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      # The checks job's task cache, restored only.
+      - uses: ./.github/actions/browsers
+        id: files
+        background: true
+        with:
+          cache: ${{ matrix.cache }}
+          only: restore
       - uses: ./.github/actions/setup
         with:
           task-cache: checks
-      - run: pnpm exec turbo run build --filter=ownbase-server
-      # The browsers and their packages come from caches caches.yml fills on
-      # main, and are only downloaded when the lockfile has moved on without them.
-      - uses: ./.github/actions/browsers
-        id: browsers
-        with:
-          browsers: ${{ matrix.browsers }}
-          cache: ${{ matrix.cache }}
+      - wait: files
+      - parallel:
+          - run: pnpm exec turbo run build --filter=ownbase-server
+          - uses: ./.github/actions/browsers
+            id: browsers
+            with:
+              browsers: ${{ matrix.browsers }}
+              cache: ${{ matrix.cache }}
+              only: install
       - name: Browser tests in ${{ matrix.part }}
         run: ${{ matrix.run }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
