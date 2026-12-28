@@ -26,6 +26,8 @@ The jobs are few because the account may run twenty at once, across every workfl
 | Six          | 950                               | 137    | 137                 | 170                 | 257           |
 | Nine         | 1049                              | 131    | 171                 | 213                 | 282           |
 
+Measured on GitHub with the other CI changes of that day, on a change to protocol, ui and the server that no cache could answer, Checks went from 167 to 130 seconds and the whole push, from its start to its last check, from 167 to 134 (medians of six and four runs).
+
 Desktop's `windows` job takes about two minutes, so a job here gains nothing by being much shorter. Before adding one, see whether its work fits in one of these.
 
 The browser suite is one file per area in `tests/e2e/web/`, with the helpers they share in `tests/e2e/support/` (the visual check and the measuring scripts use them too). Every scenario starts a workspace of its own (REV-08), so with `fullyParallel` in `playwright.config.ts` any two can run beside each other, in any order. CI passes `--workers=2`; a local run uses one. Two is the limit on four cores: a third saved only about 20 seconds, and one of three runs with it failed, on a draft test that needed two tabs typed in within a quarter of a second (it no longer does). The list reporter prints each scenario's time in the CI log.
