@@ -20,16 +20,23 @@ inputs:
       The name of the caches caches.yml fills for these browsers:
       playwright for Chromium, playwright-other for WebKit and Firefox.
     default: playwright
+  restore:
+    description: >-
+      "false" when the workflow has restored both caches itself, as ci.yml does
+      while it sets up the workspace.
+    default: "true"
 runs:
   using: composite
   steps:
-    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+    - if: inputs.restore == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.cache/ms-playwright
         key: ${{ inputs.cache }}-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
     # Any earlier copy is better than none: fonts rarely change, and what an
     # old copy lacks is installed below.
-    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+    - if: inputs.restore == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.cache/playwright-apt
         key: ${{ inputs.cache }}-apt-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
