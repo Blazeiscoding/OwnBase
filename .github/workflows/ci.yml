@@ -134,18 +134,24 @@ jobs:
       matrix:
         # Release's task-cache job reads each command and its workers from here.
         include:
-          - part: server
-            run: pnpm exec turbo run test --filter=@ownbase/server
-            workers: "6"
+          - part: server 1 of 2
+            key: server-1
+            run: pnpm exec turbo run test --filter=@ownbase/server -- --shard=1/2
+            workers: "4"
+          - part: server 2 of 2
+            key: server-2
+            run: pnpm exec turbo run test --filter=@ownbase/server -- --shard=2/2
+            workers: "4"
           - part: ui
+            key: ui
             run: pnpm exec turbo run test --filter=@ownbase/ui
-            workers: "6"
+            workers: "4"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup
         id: setup
         with:
-          task-cache: unit-${{ matrix.part }}
+          task-cache: unit-${{ matrix.key }}
       - name: Unit tests of ${{ matrix.part }}
         run: ${{ matrix.run }}
         env:
@@ -171,22 +177,27 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: chromium 1 of 3
+          - part: chromium 1 of 4
             key: chromium-1
-            run: pnpm test:e2e --project=chromium --workers=2 --shard=1/3
+            run: pnpm test:e2e --project=chromium --workers=2 --shard=1/4
             browsers: chromium
             cache: playwright
-          - part: chromium 2 of 3
+          - part: chromium 2 of 4
             key: chromium-2
-            run: pnpm test:e2e --project=chromium --workers=2 --shard=2/3
-            browsers: chromium
-            cache: playwright
-          - part: chromium 3 of 3
-            key: chromium-3
-            run: pnpm test:e2e --project=chromium --workers=2 --shard=3/3
+            run: pnpm test:e2e --project=chromium --workers=2 --shard=2/4
             browsers: chromium
             cache: playwright
             visual: true
+          - part: chromium 3 of 4
+            key: chromium-3
+            run: pnpm test:e2e --project=chromium --workers=2 --shard=3/4
+            browsers: chromium
+            cache: playwright
+          - part: chromium 4 of 4
+            key: chromium-4
+            run: pnpm test:e2e --project=chromium --workers=2 --shard=4/4
+            browsers: chromium
+            cache: playwright
           - part: webkit
             key: webkit
             run: pnpm test:e2e --project=webkit --workers=2
