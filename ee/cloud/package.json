@@ -20,7 +20,7 @@
     "@ownbase/ee": "workspace:*",
     "@ownbase/protocol": "workspace:*",
     "@ownbase/server": "workspace:*",
-    "fastify": "^5.12.8",
+    "fastify": "^5.12.10",
     "zod": "^4.6.7"
   },
   "devDependencies": {
