@@ -98,6 +98,7 @@
       "details": [
         "A write calls person(), admins(), access(), mentions() or mentionsIn() as it changes the rows. Store.transaction begins, commits and rolls back the outbox with the database, so a rolled-back change tells nobody.",
         "A notice given as a function is read when it is sent, so it says how things ended however many writes touched them, and only for someone connected (REV-06); a key sends it once per change. Mention counts are recounted once per person per change, last.",
+        "Up to four connected people are recounted at once. More, as after @channel, wait and are recounted in slices of about 8 ms with everything else let through between, so the server does not stop for everyone while it counts. A read mark in the meantime recounts that person at once and ends their wait; close() drops whoever still waits as the server stops.",
         "mutate holds the outbox around a change: notices marked ahead (channel access, a removal note, an anonymous poll's own choices) go before the change's durable events, the rest after them, with each private conversation's audience read once for both (F10).",
         "The gateway is its sink; each notice fails alone and is logged, since the change it follows has happened."
       ],
