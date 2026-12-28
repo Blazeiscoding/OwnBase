@@ -24,11 +24,14 @@ const KEY = "test-secret-" + "b".repeat(8);
 let stub: Server;
 let port: number;
 let prompts: string[];
+/** Pieces the transcription server answers 404 to, as one whose model has gone does. */
+let gone: (words: string) => boolean;
 let transcribed: { authorization: string | undefined; model: string; words: string }[];
 
 function startStub(): Promise<void> {
   prompts = [];
   transcribed = [];
+  gone = () => false;
   stub = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (c: Buffer) => chunks.push(c));
@@ -41,6 +44,10 @@ function startStub(): Promise<void> {
           body,
         )?.[1];
         transcribed.push({ authorization: req.headers.authorization, model, words: words ?? "" });
+        if (gone(words ?? "")) {
+          res.writeHead(404).end(JSON.stringify({ error: { message: `No such model, ${KEY}` } }));
+          return;
+        }
         res.end(JSON.stringify({ text: words ?? "" }));
         return;
       }
@@ -295,6 +302,61 @@ describe("call notes", () => {
     expect(prompts.at(-1)).toContain("Sam Rivera: Hello from Sam");
     expect(prompts.at(-1)).toContain("Sam Rivera: Bye for now");
     expect(prompts.at(-1)).not.toContain("taken back");
+  });
+});
+
+describe("voices that could not be written down", () => {
+  const noModel = () =>
+    `The server at 127.0.0.1:${port} has no transcription model called whisper-tiny, or the address is wrong.`;
+
+  /** Notes Olive started and stops, with Sam's voice in them. */
+  async function withSam() {
+    const { olive, sam } = await setUp();
+    const o = await connect(olive.token);
+    const s = await connect(sam.token);
+    await o.send({ type: "huddle.join", requestId: "o1" });
+    await s.send({ type: "huddle.join", requestId: "s1" });
+    await o.send({ type: "huddle.notes", on: true });
+    await s.send({ type: "huddle.notesChoice", include: true });
+    return { sam, stop: () => o.send({ type: "huddle.notes", on: false }) };
+  }
+
+  it("are given their real reason in the notes", async () => {
+    const { sam, stop } = await withSam();
+    gone = () => true;
+    expect((await speak(sam.token, "We ship on Friday")).status).toBe(502);
+    await stop();
+    const posted = await postedNotes();
+    expect(posted.text).toBe(
+      `*Call notes*\nThe voices could not be written down. ${noModel()}\n\n_Also joined: Olive Owner, Sam Rivera._`,
+    );
+    expect(posted.files).toEqual([]);
+  });
+
+  it("are said to be missing when only some failed", async () => {
+    const { sam, stop } = await withSam();
+    gone = (words) => words === "Then we tested";
+    expect((await speak(sam.token, "We ship on Friday")).status).toBe(200);
+    expect((await speak(sam.token, "Then we tested")).status).toBe(502);
+    await stop();
+    const posted = await postedNotes();
+    expect(posted.text).toBe(
+      `*Call notes*\nWe agreed to ship on Friday.\n\nSome of what was said is missing. ${noModel()}\n\n_In these notes: Sam Rivera. Also joined: Olive Owner._`,
+    );
+    expect(posted.files).toHaveLength(1);
+  });
+
+  it("are not told of when the person took their voice back", async () => {
+    const { olive } = await setUp();
+    const o = await connect(olive.token);
+    await o.send({ type: "huddle.join", requestId: "o1" });
+    await o.send({ type: "huddle.notes", on: true });
+    await o.send({ type: "huddle.notesChoice", include: true });
+    gone = () => true;
+    expect((await speak(olive.token, "Words taken back")).status).toBe(502);
+    await o.send({ type: "huddle.notesChoice", include: false });
+    await o.send({ type: "huddle.notes", on: false });
+    expect((await postedNotes()).text).toContain("Nobody's voice was included");
   });
 });
 

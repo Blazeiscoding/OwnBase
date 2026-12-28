@@ -19,7 +19,7 @@
       "summary": "registerCallNotes (K30b): POST /api/huddles/:id/notes/audio, refused before the audio is even decoded unless its sender chose Include me; and the write-up, posted from the workspace's own account with the transcript as call-notes.txt.",
       "details": [
         "Each piece goes to the transcription server as one multipart request and is dropped once written down. The key goes with it only when that server is the chat model's own host.",
-        "The write-up holds only the words of people still included at the end, names them, and names everyone else who joined as Also joined. If the model fails, the notes say so and the transcript is still attached."
+        "The write-up holds only the words of people still included at the end, names them, and names everyone else who joined as Also joined. If the model fails, the notes say so and the transcript is still attached. If voices could not be written down, all or some, the notes give the transcription server's problem instead of saying nobody was included."
       ],
       "concepts": ["ai", "privacy", "consent", "calls", "feature module"]
     },
