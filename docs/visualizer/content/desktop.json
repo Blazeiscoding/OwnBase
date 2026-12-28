@@ -1316,7 +1316,7 @@
     {
       "path": "scripts/release-mac.test.mjs",
       "plain": "Checks a release goes out without its Mac app only when GitHub never had a Mac for it.",
-      "summary": "node:test cases for release-mac.mjs's macGate() and followUp(), with saved GitHub API answers.",
+      "summary": "node:test cases for release-mac.mjs's macGate() and followUp(), with saved GitHub API answers, and for the build step that stops once the other Mac build is ready.",
       "details": ["Run by the checks job in ci.yml and the manifest job in release.yml."],
       "concepts": ["tooling regression"]
     },
