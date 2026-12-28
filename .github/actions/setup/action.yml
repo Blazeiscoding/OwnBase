@@ -16,9 +16,10 @@ inputs:
     default: "true"
   store:
     description: >-
-      What happens to pnpm's store cache. "restore" only reads it. "save" also
-      saves a missing one after the job, for caches.yml on main. "none" leaves
-      it to the workflow, which can restore it in the background.
+      What happens to pnpm's store cache on Windows. "restore" only reads it.
+      "save" also saves a missing one after the job, for caches.yml on main.
+      "none" leaves it to the workflow, which can restore it in the background.
+      Elsewhere setup-node always restores it, and saves a missing one.
     default: "restore"
   electron:
     description: >-
@@ -45,23 +46,24 @@ runs:
     # C: drive is slow. Corepack comes with the image's Node. It downloads the
     # version package.json names once, checks its signature, and keeps it in
     # the runner's temporary folder, on Windows the faster D: drive. The
-    # commands it writes there run on the Node 24 chosen below.
+    # commands it writes there run on the Node chosen below, not on the
+    # image's default.
     #
-    # The image has Node 24 already, the one setup-node would choose, so its
-    # folder goes on the path and the store's cache is restored directly.
-    # setup-node did the same and then printed the versions of node, npm and
-    # yarn and looked at the cache again after the job: about 8 seconds on
-    # Windows and 4 on Linux. It still does the work where the image has no
-    # Node 24, on the Macs, and for caches.yml, which saves the store under
-    # the key read below, which is setup-node's own.
-    - if: runner.os != 'macOS' && inputs.store != 'save'
+    # Windows' image has Node 24 already, the one setup-node would choose, so
+    # its folder goes on the path and the store's cache is restored directly,
+    # under setup-node's own key. setup-node does the same, but also runs node,
+    # npm and yarn to print their versions, six seconds there, and looks at the
+    # cache again after the job, two more. It still does the work if the image
+    # has no Node 24, and for caches.yml, since it is what saves the store. On
+    # Linux skipping it made no difference.
+    - if: runner.os == 'Windows' && inputs.store != 'save'
       name: Use the image's Node 24
       id: image
       shell: bash
       run: |
         slot=$(ls -d "$RUNNER_TOOL_CACHE"/node/24.*/x64 2>/dev/null | sort -V | tail -1) || true
         if [ -z "$slot" ]; then echo "::notice::The image has no Node 24; setup-node fetches it"; exit; fi
-        if [ "$RUNNER_OS" = Windows ]; then cygpath -w "$slot"; else echo "$slot/bin"; fi >> "$GITHUB_PATH"
+        cygpath -w "$slot" >> "$GITHUB_PATH"
         echo "version=v$(basename "$(dirname "$slot")")" >> "$GITHUB_OUTPUT"
     - if: runner.os != 'macOS'
       name: Set up pnpm with Corepack
@@ -84,8 +86,8 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ steps.pnpm.outputs.store }}
-        key: node-cache-${{ runner.os }}-x64-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
-        restore-keys: node-cache-${{ runner.os }}-x64-pnpm-
+        key: node-cache-Windows-x64-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: node-cache-Windows-x64-pnpm-
     - if: steps.image.outputs.version == ''
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
       id: node
