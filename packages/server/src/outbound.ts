@@ -23,6 +23,8 @@ class OutboundError extends Error {
   constructor(
     public code: "blocked_host" | "unreachable" | "timeout" | "too_large" | "aborted",
     message: string,
+    /** The same call would end the same way, though `code` alone does not say so. */
+    readonly lasting = false,
   ) {
     super(message);
   }
@@ -280,7 +282,16 @@ function exchange(
           chunks.push(chunk);
         });
         res.on("end", () => done(false));
-        res.on("error", (err) => finish(() => reject(err)));
+        res.on("error", () =>
+          finish(() =>
+            reject(
+              new OutboundError(
+                "unreachable",
+                "the connection closed before the whole answer came",
+              ),
+            ),
+          ),
+        );
       },
     );
 
@@ -388,6 +399,8 @@ export interface FetchedPage {
   body: Buffer;
   /** Cut at `maxBytes`, with `truncate`. */
   truncated: boolean;
+  /** The Retry-After header, as it was sent. */
+  retryAfter: string | null;
 }
 
 /**
@@ -425,7 +438,7 @@ export async function getFromUrl(
     const location = res.headers.location;
     if ([301, 302, 303, 307, 308].includes(res.status) && typeof location === "string") {
       if (hop >= (opts.maxRedirects ?? 3))
-        throw new OutboundError("unreachable", "too many redirects");
+        throw new OutboundError("unreachable", "too many redirects", true);
       current = parseUrl(new URL(location, current).toString());
       continue;
     }
@@ -435,6 +448,7 @@ export async function getFromUrl(
       contentType: String(res.headers["content-type"] ?? ""),
       body: res.body,
       truncated: res.truncated,
+      retryAfter: res.headers["retry-after"]?.toString() ?? null,
     };
   }
 }

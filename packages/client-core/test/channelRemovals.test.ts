@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { endpoints } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
-import { Api, WorkspaceClient, unreadRemovalCount } from "../src/index.js";
+import { Api, WorkspaceClient, mentionsElsewhere, unreadRemovalCount } from "../src/index.js";
 
 /**
  * Notes that someone else removed this account from a channel, as a client
@@ -82,5 +82,20 @@ describe("notes of removals", () => {
     await expect.poll(() => unreadRemovalCount(other.state)).toBe(0);
     // Read again, as another device did first: nothing to do.
     expect(await client.readMarks.readChannelRemovals([note!.id])).toBeNull();
+  });
+
+  it("leave no mention in the badge from the channel this account can no longer read", async () => {
+    const design = await joined("design");
+    await owner.call(endpoints.sendMessage, {
+      params: { id: design.id },
+      body: { text: `<@${memberId}> have a look`, nonce: "look" },
+    });
+    for (const each of [client, other])
+      await expect.poll(() => mentionsElsewhere(each.state, null)).toBe(1);
+    await owner.call(endpoints.removeChannelMember, {
+      params: { id: design.id, userId: memberId },
+    });
+    for (const each of [client, other])
+      await expect.poll(() => mentionsElsewhere(each.state, null)).toBe(0);
   });
 });

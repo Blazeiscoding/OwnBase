@@ -64,8 +64,14 @@ export function registerCallNotes(
       .map((line) => `[${offset(state.startedAt, line.at)}] ${name(line.userId)}: ${line.text}`)
       .join("\n");
 
+    // The latest reason a piece was lost, of those who kept to Include me.
+    const problem = [...done.failed].findLast(([id]) => state.included.includes(id))?.[1];
+
     let summary: string;
-    if (!transcript) summary = "Nobody's voice was included, so there was nothing to write down.";
+    if (!transcript)
+      summary = problem
+        ? `The voices could not be written down. ${problem}`
+        : "Nobody's voice was included, so there was nothing to write down.";
     else {
       try {
         summary = await askModel(
@@ -81,6 +87,7 @@ export function registerCallNotes(
         log.warn({ problem: err.message }, "call notes could not be summarised");
         summary = `The summary could not be written: ${err.message} The transcript is attached.`;
       }
+      if (problem) summary += `\n\nSome of what was said is missing. ${problem}`;
     }
     const people = [
       voices.length > 0 ? `In these notes: ${voices.map(name).join(", ")}.` : "",

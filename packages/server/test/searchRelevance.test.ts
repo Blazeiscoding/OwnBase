@@ -168,6 +168,7 @@ describe("search by relevance", () => {
         const channel = where[n % where.length]!;
         const id = say(channel, n % 2 ? ana : ben, words.join(" "), (400 - n) * 3_600_000);
         if (n % 13 === 0) attach(id, channel, ana, `common deploy ${n}.pdf`);
+        if (n % 17 === 0) attach(id, channel, ana, `scan ${n}.pdf`);
       }
       return { ana, ben, small };
     }
@@ -212,6 +213,37 @@ describe("search by relevance", () => {
       expect(bounded.slice(0, both.length).sort()).toEqual([...both].sort());
       expect(bounded.length).toBeLessThan(unbounded.size);
       for (const id of bounded) expect(unbounded.has(id)).toBe(true);
+    });
+
+    // A file type only leaves results out: what stays is scored and ordered as
+    // it was. 55 messages have a file, so the older ones are read from the
+    // files with a limit of 60, and by walking the messages with 10.
+    it.each([60, 10])("keep their order with a file type, at a limit of %i", (few) => {
+      const { ana, ben } = seed();
+      SearchStore.SEARCH_WINDOW = 60;
+      const withFile = new Set(
+        (db.prepare("SELECT DISTINCT message_id AS id FROM files").all() as { id: string }[]).map(
+          (row) => row.id,
+        ),
+      );
+      const secret = new Set(
+        (
+          db
+            .prepare(
+              "SELECT m.id FROM messages m JOIN channels c ON c.id = m.channel_id WHERE c.name = 'hidden'",
+            )
+            .all() as { id: string }[]
+        ).map((row) => row.id),
+      );
+      SearchStore.SEARCH_FEW_MATCHES = few;
+      for (const reader of [ana, ben])
+        for (const text of ["common", "deploy", "common deploy", "deploy common"]) {
+          const all = expected(reader, text).filter((id) => withFile.has(id));
+          expect(all.length).toBeGreaterThan(0);
+          for (const size of [1, 7, 50])
+            expect(everyPage(reader, `${text} type:pdf`, size), `${text}, ${size}`).toEqual(all);
+          expect(all.some((id) => secret.has(id))).toBe(reader === ben);
+        }
     });
   });
 });

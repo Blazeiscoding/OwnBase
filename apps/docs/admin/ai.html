@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=5cd843361e" data-guide="admin">
+  <body class="docs-body" data-search="/search.json?v=c3457d2c27" data-guide="admin">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -149,7 +149,8 @@ such as OpenAI. Nothing is sent to the model until someone asks for something.</
 <code>http://localhost:11434/v1</code> for Ollama on the same machine, or
 <code>https://api.openai.com/v1</code>.</li>
 <li>Enter the <strong>Model</strong> as that server names it, such as <code>llama3.2</code> or
-<code>gpt-4o-mini</code>.</li>
+<code>gpt-6-luna</code>. If a service retires the model you chose, people are told so when
+they ask for something; enter another here.</li>
 <li>Enter a <strong>Key</strong> only if the server asks for one. It stays on the server and
 is never shown again; the tab only says that one is saved.</li>
 <li>Press <strong>Test</strong>. It sends the model one short request and shows its reply, or
@@ -172,7 +173,7 @@ reader&#39;s language, to them alone, marked as translated by the workspace&#39;
 <p><strong>Call notes</strong> are a third feature. Under <strong>Call notes</strong>, enter a
 <strong>Transcription address</strong>, a server that writes down speech as OpenAI&#39;s audio
 API does (OpenAI itself, or one you run, such as faster-whisper or Speaches),
-and its <strong>Transcription model</strong>, such as <code>whisper-1</code>. Leave the address empty to
+and its <strong>Transcription model</strong>, such as <code>gpt-transcribe</code>. Leave the address empty to
 keep call notes off. Anyone in a call can then choose <strong>Take notes</strong> in the
 call&#39;s <strong>More call options</strong> menu. Everyone in
 the call is asked first, and only the voices of those who choose <strong>Include me</strong>

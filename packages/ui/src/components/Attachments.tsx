@@ -65,7 +65,8 @@ export function MessageAttachments({
 
 /** A voice message or other sound, played in place (K20). */
 function SoundAttachment({ file }: { file: FileMeta }) {
-  const Player = audioPlayer.loaded()?.SoundAttachment ?? LazySound;
+  // Chosen once: a swap would stop what is playing.
+  const [Player] = useState(() => audioPlayer.loaded()?.SoundAttachment ?? LazySound);
   return (
     <div className="flex min-w-0 max-w-full">
       <ErrorBoundary fallback={<FileCard file={file} />}>
@@ -86,7 +87,8 @@ function SoundAttachment({ file }: { file: FileMeta }) {
 
 /** A video or text file shown in place, or its card where it cannot be. */
 function PreviewAttachment({ file }: { file: FileMeta }) {
-  const Preview = filePreviews.loaded()?.FilePreview ?? LazyPreview;
+  // Chosen once: a swap would forget a PDF or video already pressed.
+  const [Preview] = useState(() => filePreviews.loaded()?.FilePreview ?? LazyPreview);
   const card = <FileCard file={file} />;
   return (
     <div className="flex min-w-0 max-w-full">

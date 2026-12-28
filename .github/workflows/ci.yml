@@ -11,10 +11,16 @@ name: Checks
 # workflows of their own, desktop.yml and container.yml, which start only when
 # what they check changes.
 #
-# The work is split into five jobs that run side by side. The account may run
+# The work is split into jobs that run side by side. The account may run
 # twenty jobs at once, counting Desktop's, Container's and Release's, and a job
-# past that waits minutes for a runner, so each job here is filled to under
-# three minutes instead of split further. The runners have four cores.
+# past that waits minutes for a runner, so each job here is filled to a bit
+# over a minute instead of split further. The runners have four cores.
+#
+# Steps marked `background` run beside the ones after them, until a `wait`
+# names them; one that failed fails the job there. Only `run:` steps and
+# actions named here with their commit may be marked: two local actions
+# (./.github/actions) at once download the same nested action into one folder
+# and crash, as two jobs in six did when it was tried.
 # docs/CI.md has the measured times.
 on:
   pull_request:
@@ -46,12 +52,6 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:
-      contents: read
-      # To list artifacts at the end. Only the clean-up job can delete them.
-      actions: read
-    outputs:
-      leftovers: ${{ steps.leftovers.outputs.ids }}
     steps:
       # Two commits deep: a pull request's run checks out the merge, whose
       # first parent is main, to name the files it adds.
@@ -63,42 +63,59 @@ jobs:
         id: setup
         with:
           task-cache: checks
+      # The longest thing here, so it starts first and the rest runs beside it.
+      # The server's, client-core's and ui's suites have the unit jobs below.
+      # Two packages at once with two workers each.
+      - name: Unit tests of protocol, desktop and ee
+        background: true
+        run: pnpm exec turbo run test --filter=@ownbase/protocol --filter=@ownbase/desktop --filter=@ownbase/ee --filter=@ownbase/cloud --concurrency=2
+        env:
+          VITEST_MAX_WORKERS: "2"
+      # Main's entry reports (scripts/entry-report.mjs), which Release saves
+      # after each merge that changes the app, so the bundle check below can
+      # say what grew. No exact match falls back to main's newest.
+      - name: Restore main's entry reports
+        id: entry
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/main-entry
+          key: entry-modules-${{ github.event.pull_request.base.sha }}
+          restore-keys: entry-modules-
       - run: pnpm format:check
       # The browser and desktop tests, their configs and the measurement
       # scripts belong to no workspace package, so they are checked here,
       # before anything expensive runs (REV-08).
       - name: Typecheck tests and scripts
         run: pnpm typecheck:automation
+      # The tests of the scripts themselves. The desktop archive's gate runs on
+      # the Windows package, but its tests need no Electron. The atlas and docs
+      # site generators are tested on what they build from this checkout; the
+      # atlas in docs/ and the pages in apps/docs are the Atlas workflow's to
+      # rebuild, after the merge.
+      - name: Test the scripts
+        background: true
+        run: >-
+          node --test
+          scripts/check-desktop-archive.test.mjs
+          scripts/check-web-precompressed.test.mjs
+          scripts/build-identity.test.mjs
+          scripts/release-manifest.test.mjs
+          scripts/release-changes.test.mjs
+          scripts/release-feed.test.mjs
+          scripts/release-mac.test.mjs
+          scripts/release-tested.test.mjs
+          scripts/soak-cast.test.mjs
+          scripts/check-product-name.test.mjs
+          scripts/clean-caches.test.mjs
+          scripts/fill-task-cache.test.mjs
+          scripts/long-functions.test.mjs
+          scripts/entry-report.test.mjs
+          scripts/generate-project-visualizer.test.mjs
+          scripts/generate-docs-site.test.mjs
       - name: Verify task-cache inputs
+        background: true
         run: node scripts/check-ci-cache.mjs
-      # The desktop archive gate runs on the Windows package; its own tests
-      # need no Electron, so they run on every change here.
-      - name: Test the desktop archive gate
-        run: node --test scripts/check-desktop-archive.test.mjs
-      - name: Test the web compression gate
-        run: node --test scripts/check-web-precompressed.test.mjs
-      - name: Test the build identity check
-        run: node --test scripts/build-identity.test.mjs
-      - name: Test the release manifest
-        run: node --test scripts/release-manifest.test.mjs scripts/release-changes.test.mjs scripts/release-feed.test.mjs scripts/release-mac.test.mjs scripts/release-tested.test.mjs
-      - name: Test the soak's cast
-        run: node --test scripts/soak-cast.test.mjs
-      - name: Test the product name check
-        run: node --test scripts/check-product-name.test.mjs
-      - name: Test the cache clean-up
-        run: node --test scripts/clean-caches.test.mjs scripts/fill-task-cache.test.mjs
-      - name: Test the long-function check
-        run: node --test scripts/long-functions.test.mjs
-      - name: Test the entry report
-        run: node --test scripts/entry-report.test.mjs
-      # On an atlas it builds from this checkout. The copy in docs/ is the
-      # Atlas workflow's to rebuild, after the merge.
-      - name: Test the project atlas generator
-        run: node --test scripts/generate-project-visualizer.test.mjs
-      # Also on the guides as they are in this change. The pages in
-      # apps/docs are the Atlas workflow's to rebuild, after the merge.
-      - name: Test the docs site generator
-        run: node --test scripts/generate-docs-site.test.mjs
       # A new file of app code needs no written explanation to pass: the atlas
       # explains it from its comments meanwhile. These notices name the ones
       # this change adds, beside the file, while the change is fresh.
@@ -109,25 +126,19 @@ jobs:
       - name: Check the product name
         run: node scripts/check-product-name.mjs --repo
       - run: pnpm typecheck --concurrency=2
-      # The server's and ui's suites take minutes, so they run in the unit
-      # jobs below, beside this one. Two packages at once with two workers each
-      # fill the four cores.
-      - name: Unit tests of protocol, client-core, desktop and ee
-        run: pnpm exec turbo run test --filter=@ownbase/protocol --filter=@ownbase/client-core --filter=@ownbase/desktop --filter=@ownbase/ee --filter=@ownbase/cloud --concurrency=2
-        env:
-          VITEST_MAX_WORKERS: "2"
       # typecheck can already build the web client through the CLI dependency.
       # Use Turbo here too, so all three artifacts build once and restore on hits.
       - run: pnpm build --concurrency=2
-      # Main's entry reports (scripts/entry-report.mjs), which Release saves
-      # after each merge that changes the app, so the bundle check below can
-      # say what grew. No exact match falls back to main's newest.
-      - name: Restore main's entry reports
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ${{ runner.temp }}/main-entry
-          key: entry-modules-${{ github.event.pull_request.base.sha }}
-          restore-keys: entry-modules-
+      # From the linter on, the steps with `!cancelled()` also run after an
+      # earlier one failed, so one run shows every problem.
+      # oxlint with type information (G11): forgotten awaits, promises handed
+      # to something that ignores them, hook rules and common accessibility
+      # mistakes. The typed rules read each package's tsconfig, not its build.
+      - name: Lint
+        background: true
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm lint
+      - wait: entry
       # What every visit downloads stays under the size Vite warns about, in
       # the browser and in the desktop app, whose renderer builds here in a
       # few seconds without Electron itself. Each prints its largest modules,
@@ -143,20 +154,6 @@ jobs:
       # Nor in the browser client, the desktop app's page, or the server
       # and the client it ships, dependencies included (P2).
       - run: node scripts/check-product-name.mjs apps/web/dist apps/desktop/out/renderer apps/server-cli/dist
-      - name: Save successful task cache
-        if: steps.setup.outputs.task-cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: .turbo/cache
-          key: ${{ steps.setup.outputs.task-cache-key }}
-      # From here on each step also runs after an earlier one failed, so one
-      # run shows every problem.
-      # oxlint with type information (G11): forgotten awaits, promises handed
-      # to something that ignores them, hook rules and common accessibility
-      # mistakes. The typed rules read each package's tsconfig, not its build.
-      - name: Lint
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: pnpm lint
       # Files nothing loads, dependencies nothing imports and exports only
       # their own file uses (knip.jsonc).
       - name: Find unused code
@@ -166,30 +163,6 @@ jobs:
       - name: Stop functions growing long
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: pnpm lint:long --check
-      # The main screens, in both themes on a desktop window and a phone,
-      # against pictures taken on Linux, and axe on each (UX-15). A change to
-      # how they look takes new pictures: see visual-baselines.yml. The build
-      # is the one above, unless a failure skipped that.
-      - name: Build the server for the visual check
-        id: visual-server
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: pnpm exec turbo run build --filter=ownbase-server
-      - name: Install Chromium for the visual check
-        id: visual-browser
-        if: ${{ !cancelled() && steps.visual-server.outcome == 'success' }}
-        uses: ./.github/actions/browsers
-      - name: Visual check
-        id: visual
-        if: ${{ !cancelled() && steps.visual-browser.outcome == 'success' }}
-        run: pnpm test:visual
-      - name: Upload the visual check's pictures
-        if: ${{ !cancelled() && steps.visual.outcome == 'failure' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: browser-test-results-visual
-          path: test-results/
-          # A day to look at the failure, or less if a later run deletes it.
-          retention-days: 1
       # A known high or critical advisory in any dependency fails the checks
       # (G05). It runs last and even after a failure, so a new advisory never
       # hides what the steps above found. The registry's audit endpoint fails
@@ -197,25 +170,21 @@ jobs:
       - name: Audit dependencies
         if: ${{ !cancelled() }}
         run: pnpm audit --audit-level high || { sleep 20; pnpm audit --audit-level high; }
-      # The clean-up job below deletes what this finds. If the lookup fails, a
-      # later run finds the same artifacts. A release run's release-* artifacts
-      # carry its files between its jobs and expire in a day; they are left
-      # alone, so a check run cannot delete them mid-release (IMP-08).
-      - name: Find artifacts that earlier runs left
-        id: leftovers
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq \
-            "[.artifacts[] | select(.workflow_run.id != $GITHUB_RUN_ID and (.expired | not) and (.name | startswith(\"release-\") | not)) | .id] | join(\" \")")
-          echo "ids=$ids" >> "$GITHUB_OUTPUT"
+      # Fails here if a background step above failed.
+      - wait-all:
+      - name: Save successful task cache
+        if: steps.setup.outputs.task-cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .turbo/cache
+          key: ${{ steps.setup.outputs.task-cache-key }}
 
-  # The two suites that take minutes, the server's and ui's, each whole on a
-  # runner of its own with a worker for each of its four cores.
-  # Turbo runs only the one test task (--only); ui's and the server's
-  # dependencies have no builds.
+  # The long suites, each job with a worker for each of its runner's four cores:
+  # the server's and client-core's in halves, one package after the other,
+  # and ui's whole.
+  # Without --only: the packages they import have no builds, so nothing more
+  # runs, but Turbo then leaves those packages out of the hash and replays an
+  # old pass when only one of them changed.
   unit:
     name: unit (${{ matrix.part }})
     runs-on: ubuntu-latest
@@ -225,18 +194,24 @@ jobs:
       matrix:
         # Release's task-cache job reads each command and its workers from here.
         include:
-          - part: server
-            run: pnpm exec turbo run test --filter=@ownbase/server --only
+          - part: server and client-core 1 of 2
+            key: server-1
+            run: pnpm exec turbo run test --filter=@ownbase/server --filter=@ownbase/client-core --concurrency=1 -- --shard=1/2
+            workers: "4"
+          - part: server and client-core 2 of 2
+            key: server-2
+            run: pnpm exec turbo run test --filter=@ownbase/server --filter=@ownbase/client-core --concurrency=1 -- --shard=2/2
             workers: "4"
           - part: ui
-            run: pnpm exec turbo run test --filter=@ownbase/ui --only
+            key: ui
+            run: pnpm exec turbo run test --filter=@ownbase/ui
             workers: "4"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup
         id: setup
         with:
-          task-cache: unit-${{ matrix.part }}
+          task-cache: unit-${{ matrix.key }}
       - name: Unit tests of ${{ matrix.part }}
         run: ${{ matrix.run }}
         env:
@@ -248,7 +223,8 @@ jobs:
           path: .turbo/cache
           key: ${{ steps.setup.outputs.task-cache-key }}
 
-  # The browser suite in Chromium, and the smoke set in WebKit and Firefox.
+  # The browser suite in Chromium, in thirds, and the smoke set in WebKit and
+  # Firefox, a job each.
   # Each builds the server and the client it serves, from the task cache when
   # the checks job of an earlier run built the same source. Two scenarios at a
   # time: each has browsers and a server of its own, and the calls in them
@@ -261,32 +237,70 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: chromium
-            key: chromium
-            run: pnpm test:e2e --project=chromium --workers=2
+          - part: chromium 1 of 3
+            key: chromium-1
+            run: pnpm test:e2e --project=chromium --workers=2 --shard=1/3
+            browsers: chromium
+            cache: playwright
+            # Chromium is there already.
+            visual: true
+          - part: chromium 2 of 3
+            key: chromium-2
+            run: pnpm test:e2e --project=chromium --workers=2 --shard=2/3
+            browsers: chromium
+            cache: playwright
+          - part: chromium 3 of 3
+            key: chromium-3
+            run: pnpm test:e2e --project=chromium --workers=2 --shard=3/3
             browsers: chromium
             cache: playwright
           # The scenarios tagged @smoke in WebKit, the engine of every browser
-          # on an iPhone, and in Firefox (G14). The log names the browser
-          # beside each scenario.
-          - part: webkit and firefox
-            key: webkit-firefox
-            run: pnpm test:e2e --project=webkit --project=firefox --workers=2
-            browsers: webkit firefox
+          # on an iPhone, and in Firefox (G14).
+          - part: webkit
+            key: webkit
+            run: pnpm test:e2e --project=webkit --workers=2
+            browsers: webkit
+            cache: playwright-other
+          - part: firefox
+            key: firefox
+            run: pnpm test:e2e --project=firefox --workers=2
+            browsers: firefox
             cache: playwright-other
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # The browsers and their packages come from caches caches.yml fills on
+      # main, and are only downloaded when the lockfile has moved on without
+      # them. They are restored while the workspace is set up, and the browser
+      # is installed while the server builds.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: browser-files
+        background: true
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ matrix.cache }}-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      # Any earlier copy is better than none: fonts rarely change, and what an
+      # old copy lacks the action below installs.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: browser-packages
+        background: true
+        with:
+          path: ~/.cache/playwright-apt
+          key: ${{ matrix.cache }}-apt-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ${{ matrix.cache }}-apt-${{ runner.os }}-
       # The checks job's task cache, restored only.
       - uses: ./.github/actions/setup
         with:
           task-cache: checks
       - run: pnpm exec turbo run build --filter=ownbase-server
-      # The browsers and their packages come from caches caches.yml fills on
-      # main, and are only downloaded when the lockfile has moved on without them.
+        id: build
+        background: true
+      - wait: [browser-files, browser-packages]
       - uses: ./.github/actions/browsers
+        id: browsers
         with:
           browsers: ${{ matrix.browsers }}
-          cache: ${{ matrix.cache }}
+          restore: "false"
+      - wait: build
       - name: Browser tests in ${{ matrix.part }}
         run: ${{ matrix.run }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -296,30 +310,49 @@ jobs:
           path: test-results/
           # A day to look at the failure, or less if a later run deletes it.
           retention-days: 1
+      # The main screens, in both themes on a desktop window and a phone,
+      # against pictures taken on Linux, and axe on each (UX-15). A change to
+      # how they look takes new pictures: see visual-baselines.yml. It runs
+      # whatever became of the scenarios above, whose results are uploaded by
+      # now: it empties the folder they were in.
+      - name: Visual check
+        id: visual
+        if: ${{ !cancelled() && matrix.visual && steps.browsers.outcome == 'success' }}
+        run: pnpm test:visual
+      - name: Upload the visual check's pictures
+        if: ${{ !cancelled() && steps.visual.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: browser-test-results-visual
+          path: test-results/
+          # A day to look at the failure, or less if a later run deletes it.
+          retention-days: 1
 
   # Actions storage is counted for every hour an artifact exists, so each run
-  # deletes what earlier runs left. Any job that starts counts as at least a
-  # minute of CI time, so this one starts only when there is something to
-  # delete. A pull request from a fork gets a token that cannot delete, so its
-  # runs leave the deleting to a later one.
+  # deletes what earlier runs left. It waits for no other job, so it never
+  # finishes last; it used to start after `checks`, and a run whose tests had
+  # all passed then waited for a runner once more. A pull request from a fork
+  # gets a token that cannot delete, so its runs leave the deleting to a later
+  # one. A release run's release-* artifacts carry its files between its jobs
+  # and expire in a day; they are left alone, so a check run cannot delete them
+  # mid-release (IMP-08).
   clean-up:
-    needs: [checks]
-    if: >-
-      ${{ !cancelled() && needs.checks.outputs.leftovers != '' &&
-      !github.event.pull_request.head.repo.fork }}
+    if: ${{ !github.event.pull_request.head.repo.fork }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: write
     steps:
-      # Another run may have deleted the same artifact a moment earlier, which
-      # is not worth failing the checks over.
+      # Neither a failed lookup nor an artifact another run deleted a moment
+      # earlier is worth failing the checks over: a later run finds the rest.
       - name: Delete artifacts that earlier runs left
         env:
           GH_TOKEN: ${{ github.token }}
-          IDS: ${{ needs.checks.outputs.leftovers }}
         run: |
-          for id in $IDS; do
+          ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq \
+            ".artifacts[] | select(.workflow_run.id != $GITHUB_RUN_ID and (.expired | not) and (.name | startswith(\"release-\") | not)) | .id") \
+            || echo "::warning::Could not list the artifacts"
+          for id in $ids; do
             if gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"; then
               echo "Deleted artifact $id"
             else

@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=5cd843361e" data-guide="integrations">
+  <body class="docs-body" data-search="/search.json?v=c3457d2c27" data-guide="integrations">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -176,6 +176,11 @@ not streamed, wait at most 90 seconds, and read at most 1 MB of answer. The
 wrong in plain words, such as a key the server refused or a model it does not
 have. Summaries and Translation can each be turned off on their own; with AI off
 none of the menu items exist.</p>
+<p>A request carries <code>max_tokens</code> and a <code>temperature</code>. A server that refuses one of
+them by name, as OpenAI&#39;s newer models may, is asked again without it, or with
+<code>max_completion_tokens</code> in its place. A model that spends its whole limit
+thinking is asked once more with room for 25,000 more tokens. All of this fits
+in the same 90 seconds.</p>
 <h2 id="what-is-sent-and-privacy">What is sent, and privacy<a class="doc-anchor" href="#what-is-sent-and-privacy" aria-label="Link to What is sent, and privacy">#</a></h2>
 <p>Nothing is sent until someone asks. Then the workspace&#39;s server, never a
 person&#39;s app, sends the model:</p>
@@ -205,8 +210,8 @@ test, with its host and whether the saved key went, never the key.</p>
 settings → AI</strong>, anyone in a call can choose <strong>Take notes</strong> in the call&#39;s <strong>More
 call options</strong> menu. The address is a server that writes down speech as OpenAI&#39;s
 audio API does (<code>POST &lt;address&gt;/audio/transcriptions</code>), such as
-<code>https://api.openai.com/v1</code> with <code>whisper-1</code>. Leaving it empty keeps call notes
-off.</p>
+<code>https://api.openai.com/v1</code> with <code>gpt-transcribe</code>. Leaving it empty keeps call
+notes off.</p>
 <p>Nobody&#39;s voice is taken until they agree:</p>
 <ul>
 <li>When notes start, everyone in the call sees a banner: &quot;Notes are being taken.
@@ -230,8 +235,10 @@ so the last words are not lost.</li>
 nothing is kept on disk while notes run. When they stop, the chat model writes
 a summary with decisions and action items, and the workspace&#39;s own account
 posts it in the call&#39;s conversation, saying whose voices are in the notes and
-who else joined, with the transcript as <code>call-notes.txt</code>. The key goes to the
-transcription server only when it is the same host as the chat model.</p>
+who else joined, with the transcript as <code>call-notes.txt</code>. If pieces could not be
+written down, such as when the transcription model has gone, the notes say so and
+give the reason. The key goes to the transcription server only when it is the
+same host as the chat model.</p>
         </article>
         <nav class="docs-pager" aria-label="Pages"><a class="docs-prev" href="/integrations/gifs"><span>Previous</span>GIFs</a></nav>
         <p class="docs-edit"><a href="https://github.com/Blazeiscoding/OwnBase/edit/main/docs/INTEGRATIONS.md"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>Edit this page on GitHub</a></p>

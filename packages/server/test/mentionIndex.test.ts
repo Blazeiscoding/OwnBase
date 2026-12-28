@@ -116,6 +116,19 @@ describe("mentions read from who each message names", () => {
     const live: { id: string; channel: string }[] = [];
     let seq = 0;
     let clock = 1_000;
+    // A read mark stops at the newest event, so each message has one, as in use.
+    const event = db.prepare(
+      "INSERT INTO events (type, payload, created_at) VALUES ('test', '{}', 0)",
+    );
+    const channelReadTo = (channel: string, user: string) =>
+      (
+        db
+          .prepare(
+            "SELECT last_read_seq n FROM channel_members WHERE channel_id = ? AND user_id = ?",
+          )
+          .get(channel, user) as { n: number }
+      ).n;
+    // Reads count only when they move a mark: one that does not tests nothing.
     const done = { sent: 0, edited: 0, deleted: 0, read: 0, threadRead: 0, purged: 0 };
     for (let step = 0; step < 400; step++) {
       const action = random(10);
@@ -132,7 +145,8 @@ describe("mentions read from who each message names", () => {
           nonce: null,
           broadcast: random(4) === 0,
         });
-        store.messages.stampSeq(messageId, channel, ++seq);
+        seq = Number(event.run().lastInsertRowid);
+        store.messages.stampSeq(messageId, channel, seq);
         db.prepare("UPDATE messages SET created_at = ? WHERE id = ?").run(clock++, messageId);
         if (!threadRootId) live.push({ id: messageId, channel });
         done.sent++;
@@ -144,16 +158,17 @@ describe("mentions read from who each message names", () => {
         store.messages.delete(doomed.id);
         done.deleted++;
       } else if (action < 9) {
-        store.channels.markRead(
-          pickOne(["C1", "C2", "D1"]),
-          pickOne(["U1", "U2"]),
-          random(seq + 1),
-        );
-        done.read++;
+        const channel = pickOne(["C1", "C2", "D1"] as const);
+        const user = pickOne(["U1", "U2"] as const);
+        const before = channelReadTo(channel, user);
+        // Most of the way, so marks keep moving and something is left unread.
+        store.channels.markRead(channel, user, seq - random(20));
+        if (channelReadTo(channel, user) > before) done.read++;
       } else {
         const root = pickOne(live);
-        store.threads.markRead("U1", root.id, random(seq + 1));
-        done.threadRead++;
+        const before = store.threads.follow("U1", root.id)!.lastReadSeq;
+        const after = store.threads.markRead("U1", root.id, seq - random(20))!.lastReadSeq;
+        if (after > before) done.threadRead++;
       }
       if (step % 25 === 24) {
         // Retention takes the oldest away; their mentions go with them.

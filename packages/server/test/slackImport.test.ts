@@ -264,12 +264,15 @@ describe("importing a Slack export", () => {
     }
 
     rmSync(dataDir, { recursive: true });
+    const waits: number[] = [];
     const late = await run({
       fetchFiles: true,
+      wait: async (ms) => void waits.push(ms),
       fetchFile: async () => {
         throw new OutboundError("timeout", "the endpoint did not answer in time");
       },
     });
+    expect(waits).toEqual([4000, 8000, 16_000, 32_000, 64_000]);
     expect(late.counts.files).toBe(0);
     expect(late.skipped).toContainEqual({
       reason: "files Slack would not hand over (the endpoint did not answer in time)",

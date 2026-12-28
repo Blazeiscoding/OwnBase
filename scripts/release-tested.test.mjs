@@ -98,7 +98,7 @@ test("tests are skipped when Checks passed on the very files merged", async () =
   const { tests, why } = await decision();
   assert.equal(tests, "skip", why);
   assert.match(why, /51054062195 .*#669.*abc433b5/);
-  // Checks' clean-up starts only when there is something to delete.
+  // Checks' clean-up is skipped on a fork's pull request.
   const idle = await decision((answers) => {
     answers[JOBS].jobs[3] = job("clean-up", "skipped");
   });

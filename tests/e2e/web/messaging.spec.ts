@@ -157,6 +157,8 @@ test("the composer shows mentions as names while typing, and sends them as ids @
   // Chosen from the list, @here reads as @here and is sent as <!here>, with
   // the caret after it.
   await composer.pressSequentially("Lunch @he", { delay: 10 });
+  // Its code may still be on the way this soon after signing in.
+  await expect(page.getByRole("listbox", { name: "Mentions", exact: true })).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(composer).toHaveValue("Lunch @here ");
   await composer.pressSequentially("now?", { delay: 10 });

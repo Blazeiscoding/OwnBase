@@ -787,6 +787,12 @@ wrong in plain words, such as a key the server refused or a model it does not
 have. Summaries and Translation can each be turned off on their own; with AI off
 none of the menu items exist.
 
+A request carries `max_tokens` and a `temperature`. A server that refuses one of
+them by name, as OpenAI's newer models may, is asked again without it, or with
+`max_completion_tokens` in its place. A model that spends its whole limit
+thinking is asked once more with room for 25,000 more tokens. All of this fits
+in the same 90 seconds.
+
 ### What is sent, and privacy
 
 Nothing is sent until someone asks. Then the workspace's server, never a
@@ -820,8 +826,8 @@ With a **Transcription address** and **Transcription model** in **Workspace
 settings → AI**, anyone in a call can choose **Take notes** in the call's **More
 call options** menu. The address is a server that writes down speech as OpenAI's
 audio API does (`POST <address>/audio/transcriptions`), such as
-`https://api.openai.com/v1` with `whisper-1`. Leaving it empty keeps call notes
-off.
+`https://api.openai.com/v1` with `gpt-transcribe`. Leaving it empty keeps call
+notes off.
 
 Nobody's voice is taken until they agree:
 
@@ -846,8 +852,10 @@ Each piece is sent to the transcription server and dropped once written down;
 nothing is kept on disk while notes run. When they stop, the chat model writes
 a summary with decisions and action items, and the workspace's own account
 posts it in the call's conversation, saying whose voices are in the notes and
-who else joined, with the transcript as `call-notes.txt`. The key goes to the
-transcription server only when it is the same host as the chat model.
+who else joined, with the transcript as `call-notes.txt`. If pieces could not be
+written down, such as when the transcription model has gone, the notes say so and
+give the reason. The key goes to the transcription server only when it is the
+same host as the chat model.
 
 ## The native client protocol
 
