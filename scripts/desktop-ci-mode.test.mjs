@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -69,5 +69,22 @@ test("the real Git diff detects packaging changes and falls back safely for miss
     assert.equal(dirname(resolve(cwd)), resolve(tmpdir()));
     assert.ok(basename(cwd).startsWith("ownbase-desktop-ci-"));
     rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("the Windows job runs every part of the app's package script", () => {
+  // Desktop's windows job runs the parts side by side, so it names them itself.
+  const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  const { scripts } = JSON.parse(read("apps/desktop/package.json"));
+  const workflow = read(".github/workflows/desktop.yml");
+  const windows = workflow.slice(workflow.indexOf("\n  windows:"), workflow.indexOf("\n  linux:"));
+  const parts = scripts.package.split(" && ");
+  assert.equal(parts.length, 4);
+  for (const part of parts) {
+    let command = `pnpm --filter @ownbase/desktop exec ${part}`;
+    if (part.startsWith("pnpm ")) command = part;
+    if (part.startsWith("node ")) command = part.replace("node ", "node apps/desktop/");
+    if (part === scripts.build) command = "pnpm --filter @ownbase/desktop build";
+    assert(windows.includes(`run: ${command}`), `the windows job does not run: ${command}`);
   }
 });
