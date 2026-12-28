@@ -118,8 +118,8 @@ const ChannelDetailsDialog = lazyView(() =>
 );
 
 /**
- * Ctrl+K's palette is out of the first download too, but it is fetched as
- * soon as the workspace opens and drawn directly once here: a switch typed
+ * Ctrl+K's palette is out of the first download too, but it is fetched soon
+ * after the workspace opens and drawn directly once here: a switch typed
  * straight after Ctrl+K must not land on a loading state. In the moment before
  * it has arrived, its frame stands in and keeps what is typed, and an Enter.
  */
@@ -172,7 +172,7 @@ function SearchDialog(props: ComponentProps<typeof LazySearch>) {
 }
 
 /**
- * A thread is out of the first download as well. It is fetched as the
+ * A thread is out of the first download as well. It is fetched soon after the
  * workspace opens and drawn directly from then on, so opening one does not
  * stop at a loading state; only one opened in that first moment does.
  */

@@ -41,3 +41,6 @@ data/
 
 # License signing keys and other private keys never belong in the repository (P6).
 *.pem
+
+# Worktrees that agents make for their own tasks (AGENTS.md).
+.claude/worktrees/

@@ -67,6 +67,7 @@ function everyMatch(reader: string, text: string, opts: { channelId?: string } =
     );
     params.push(...kinds.map(([, value]) => value));
   }
+  if (q.has.includes("file")) where.push("m.id IN (SELECT message_id FROM files)");
   if (q.from.length) where.push("u.handle = ?") && params.push(q.from[0]!);
   if (q.in.length) where.push("c.name = ?") && params.push(q.in[0]!);
   if (q.has.includes("link")) where.push("m.text LIKE '%https://%'");
@@ -435,5 +436,109 @@ describe("a search with few matches, against every case (F13)", () => {
       expect(found(ana, "common").length).toBeGreaterThan(statics.SEARCH_FEW_MATCHES);
     },
     EXHAUSTIVE_MS,
+  );
+});
+
+/**
+ * A search by file type starts from the files when few match, and walks the
+ * messages when many do. Each way is checked by the plan SQLite makes for the
+ * query it ran, and must find what one query over every match says.
+ */
+describe("a search by file type, on both sides of the limit", () => {
+  /** What SQLite does for each different query of `run` that reads a page of messages. */
+  function pagePlans(run: () => void): string[] {
+    const prepare = db.prepare.bind(db);
+    const plans = new Map<string, string>();
+    db.prepare = ((sql: string) => {
+      const statement = prepare(sql);
+      if (!/ORDER BY (m\.id|score) /.test(sql) || !sql.includes("m.*") || plans.has(sql))
+        return statement;
+      const all = statement.all.bind(statement);
+      statement.all = ((...params: string[]) => {
+        const steps = prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params) as { detail: string }[];
+        plans.set(sql, steps.map((step) => step.detail).join("; "));
+        return all(...params);
+      }) as typeof statement.all;
+      return statement;
+    }) as typeof db.prepare;
+    try {
+      run();
+    } finally {
+      db.prepare = prepare;
+    }
+    return [...plans.values()];
+  }
+
+  /** The messages are looked up by the ids in a list, not walked by id or by channel. */
+  const FROM_FILES = /SEARCH m USING INDEX sqlite_autoindex_messages_1 \(id=\?\); LIST SUBQUERY/;
+  /** Each message walked is asked for a file of its own. */
+  const PER_MESSAGE = /SEARCH f EXISTS USING .*\(message_id=\?\)/;
+  const sides = [
+    { side: "few files", few: 300, fromFiles: true },
+    { side: "many files", few: 3, fromFiles: false },
+  ];
+
+  it.each(sides)(
+    "finds the same messages with $side",
+    ({ few, fromFiles }) => {
+      const { ana, ben, small } = seed();
+      statics.SEARCH_FEW_MATCHES = few;
+      expect(everyMatch(ana.id, "common").length).toBeGreaterThan(few);
+      for (const text of [
+        "type:pdf",
+        "has:file",
+        "type:pdf type:image",
+        "type:pdf has:file",
+        "type:pdf from:@ben",
+        "has:file has:link before:2026-01-20",
+        // In more messages than either limit, so its matches are no way in.
+        "common type:pdf",
+      ]) {
+        const plans = pagePlans(() => {
+          for (const reader of [ana.id, ben.id]) {
+            const expected = everyMatch(reader, text);
+            expect(expected.length, text).toBeGreaterThan(0);
+            expect(everyPage(reader, text, 7), text).toEqual(expected);
+            expect(everyPage(reader, text, 7, { order: "oldest" }), `${text}, oldest`).toEqual(
+              [...expected].reverse(),
+            );
+            expect(everyPage(reader, text, 7, { channelId: small.id }), `${text}, small`).toEqual(
+              everyMatch(reader, text, { channelId: small.id }),
+            );
+          }
+        });
+        expect(plans.length).toBeGreaterThan(0);
+        for (const plan of plans) {
+          if (fromFiles) expect(plan, text).not.toMatch(PER_MESSAGE);
+          else expect(plan, text).toMatch(PER_MESSAGE);
+        }
+        // With no word and no channel picked, the files are where it starts.
+        if (fromFiles && !text.startsWith("common")) expect(plans[0], text).toMatch(FROM_FILES);
+      }
+    },
+    EXHAUSTIVE_MS,
+  );
+
+  it.each(sides)(
+    "never shows a file from a conversation the reader cannot see, with $side",
+    ({ few, fromFiles }) => {
+      const { ana, ben, cai } = seedMatrix();
+      statics.SEARCH_FEW_MATCHES = few;
+      const [secret, theirs] = ["M000006", "M000008"];
+      for (const text of ["type:pdf", "has:file"])
+        for (const order of ["newest", "oldest"] as const) {
+          const found = (reader: string) => everyPage(reader, text, 3, { order });
+          let seen: string[][] = [];
+          const plans = pagePlans(() => (seen = [ana, ben, cai].map(found)));
+          for (const plan of plans) expect(plan).toMatch(fromFiles ? FROM_FILES : PER_MESSAGE);
+          // A private channel only ben is in, and ben's direct messages with cai.
+          const shown = seen.map((ids) => [ids.includes(secret), ids.includes(theirs)]);
+          expect(shown, `${text}, ${order}`).toEqual([
+            [false, false],
+            [true, true],
+            [false, true],
+          ]);
+        }
+    },
   );
 });

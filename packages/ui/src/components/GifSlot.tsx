@@ -1,4 +1,4 @@
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, useState } from "react";
 import type { GifChoice, ID, MessageGif } from "@ownbase/protocol";
 import { preloadable } from "../lib/preloadable.js";
 
@@ -13,7 +13,8 @@ const LazyGifImage = lazy(() =>
 
 /** A message's GIF (K21). */
 export function GifSlot({ gif, messageId }: { gif: MessageGif | GifChoice; messageId?: ID }) {
-  const GifImage = messageParts.loaded()?.GifImage ?? LazyGifImage;
+  // Chosen once: a swap would load it again.
+  const [GifImage] = useState(() => messageParts.loaded()?.GifImage ?? LazyGifImage);
   // The part is usually here, fetched as the workspace opened; until then, nothing.
   return (
     <Suspense fallback={null}>

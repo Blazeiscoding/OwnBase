@@ -1,4 +1,4 @@
-import { Suspense, lazy, useMemo } from "react";
+import { Suspense, lazy, useMemo, useState } from "react";
 import type { FileMeta, ID, Message } from "@ownbase/protocol";
 import { linkedMessages } from "../lib/linkedMessages.js";
 import { messageParts } from "./GifSlot.js";
@@ -25,9 +25,10 @@ export function LinkedMessages(props: {
     () => linkedMessages(text, ours).filter((target) => target.messageId !== id),
     [text, id, ours],
   );
+  // Each card asks the server for its message anyway, so its code comes with
+  // the answer. Chosen once: a swap would start over any file it shows.
+  const [LinkedMessageCard] = useState(() => messageParts.loaded()?.LinkedMessageCard ?? LazyCard);
   if (targets.length === 0) return null;
-  // Each card asks the server for its message anyway, so its code comes with the answer.
-  const LinkedMessageCard = messageParts.loaded()?.LinkedMessageCard ?? LazyCard;
   return (
     <Suspense fallback={null}>
       {targets.map((target) => (

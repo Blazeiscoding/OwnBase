@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { createHash, generateKeyPairSync, sign, verify } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -162,4 +162,104 @@ test("shippedKeys finds the keys the app ships, and not the placeholder", () => 
   // Both constants are keys or both NO_KEY_YET (or one is, while the backup is made).
   const placeholders = source.match(/^export const UPDATE_KEY_\w+: string = NO_KEY_YET;$/gm) ?? [];
   assert.equal(shipped.length + placeholders.length, 2);
+});
+
+/**
+ * Runs publish's last step as release.yml has it, on v0.2.0-alpha.${newest},
+ * with `aws` standing in: it prints `keys` as `aws s3 ls` does, or fails after
+ * them. Gives the S3 calls, the keys deleted and the step's output.
+ */
+function nameRelease(t, { newest, mac = newest, keys, fails = false }) {
+  const workflow = readFileSync(
+    new URL("../.github/workflows/release.yml", import.meta.url),
+    "utf8",
+  );
+  const [, env, step] = workflow.match(
+    /- name: Name the release in dl\.ownbase\.site\/latest\.json\n([^]*?) {8}run: \|\n([^]*?)\n\n/,
+  );
+  const dir = mkdtempSync(join(tmpdir(), "release-feed-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, "release", "feed"), { recursive: true });
+  const latest = { tag: tagOf(newest), files: {}, mac: { tag: tagOf(mac) } };
+  writeFileSync(join(dir, "release", "feed", "latest.json"), JSON.stringify(latest));
+  writeFileSync(join(dir, "release", "feed", "latest.json.sig"), "signature");
+  const lines = keys.map((key) => `2026-12-26 04:01:22  131923373 ${key}\n`);
+  writeFileSync(join(dir, "listing"), lines.join(""));
+  const script = `aws() {
+  shift 3
+  echo "$*" >> calls
+  if [ "$1" = ls ]; then cat listing; return ${fails ? 1 : 0}; fi
+}
+${step.replace(/^ {10}/gm, "")}
+`;
+  writeFileSync(join(dir, "step.sh"), script);
+  // As the runner does for a step that names no shell: no pipefail.
+  const done = spawnSync("bash", ["-e", "step.sh"], {
+    cwd: dir,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      AWS_ACCESS_KEY_ID: "stand-in",
+      TAG: tagOf(newest),
+      ENDPOINT: "http://127.0.0.1:9",
+      BUCKET: "bucket",
+      KEEP: env.match(/KEEP: (\d+)/)[1],
+    },
+  });
+  assert.equal(done.status, 0, done.stderr);
+  const calls = readFileSync(join(dir, "calls"), "utf8").trimEnd().split("\n");
+  const deleted = calls.flatMap((call) => call.match(/^rm s3:\/\/bucket\/(\S+)/)?.[1] ?? []);
+  return { calls, deleted, output: done.stdout };
+}
+
+const tagOf = (n) => `v0.2.0-alpha.${n}`;
+const mapOf = (n) => `${tagOf(n)}/OwnBase-Setup-0.2.0-alpha.${n}.exe.blockmap`;
+/** What a release has on R2 beside its block map. */
+const restOf = (n) =>
+  [
+    `OwnBase-0.2.0-alpha.${n}-universal.dmg`,
+    `OwnBase-Setup-0.2.0-alpha.${n}.exe`,
+    "OwnBase.AppImage",
+    "SHA256SUMS",
+    "latest-linux.yml",
+    "latest.yml",
+    `ownbase-server-0.2.0-alpha.${n}.tar.gz`,
+    `ownbase_0.2.0-alpha.${n}_amd64.deb`,
+  ].map((name) => `${tagOf(n)}/${name}`);
+const whole = (n) => [...restOf(n), mapOf(n)];
+
+test("the clean-up on R2 deletes old releases but for their block maps, from one listing", (t) => {
+  const others = ["atlas/index.html", "latest.json", "latest.json.sig", "media/v1/demo.mp4"];
+  // Alphas 9 and 99 also come after 10 and 100 by name, though they are older.
+  const full = [...others, ...[9, 98, 99, 100, 101].flatMap(whole)].sort();
+
+  const first = nameRelease(t, { newest: 101, mac: 9, keys: full });
+  assert.deepEqual(first.deleted, restOf(98));
+  // The signature, latest.json, then the only listing.
+  assert.deepEqual(
+    first.calls.slice(0, 3).map((call) => call.split(" ").slice(0, 3)),
+    [
+      ["cp", "release/feed/latest.json.sig", "s3://bucket/latest.json.sig"],
+      ["cp", "release/feed/latest.json", "s3://bucket/latest.json"],
+      ["ls", "s3://bucket/", "--recursive"],
+    ],
+  );
+  assert.equal(first.calls.filter((call) => call.startsWith("ls")).length, 1);
+
+  // The next release has its own Mac build, so the old one goes too. After it nothing is left.
+  const next = [...full.filter((key) => !first.deleted.includes(key)), ...whole(102)].sort();
+  const second = nameRelease(t, { newest: 102, keys: next });
+  assert.deepEqual(second.deleted.sort(), [...restOf(9), ...restOf(99)].sort());
+  const left = next.filter((key) => !second.deleted.includes(key));
+  assert.deepEqual(
+    left,
+    [...others, ...[9, 98, 99].map(mapOf), ...[100, 101, 102].flatMap(whole)].sort(),
+  );
+  assert.deepEqual(nameRelease(t, { newest: 102, keys: left }).deleted, []);
+
+  // Nothing there, or a listing that broke off.
+  assert.deepEqual(nameRelease(t, { newest: 102, keys: [] }).deleted, []);
+  const broken = nameRelease(t, { newest: 102, keys: next, fails: true });
+  assert.deepEqual(broken.deleted, []);
+  assert.match(broken.output, /::warning::Could not list the bucket/);
 });

@@ -328,7 +328,7 @@ export class ControlPlane {
   /**
    * A checked backup of the workspace in exports/<slug>-<time>, taken with
    * its server stopped so nothing changes under it, then started again if it
-   * was running.
+   * was running. The copy is good whether or not the server comes back at once.
    */
   export(slug: string): Promise<{ path: string }> {
     return this.serialized(() => this.exportNow(this.existing(slug, ["active", "suspended"])));
@@ -350,7 +350,11 @@ export class ControlPlane {
     } catch (error) {
       throw new Refusal(500, `The export failed: ${(error as Error).message}`);
     } finally {
-      if (wasActive) await this.supervisor.start(this.spec(workspace));
+      if (wasActive)
+        await this.supervisor.start(this.spec(workspace)).catch((error: Error) => {
+          // The supervisor keeps trying.
+          this.log(`${workspace.slug} did not start again after its export: ${error.message}`);
+        });
     }
     this.log(`exported ${workspace.slug} to ${path}`);
     return { path };
@@ -382,15 +386,19 @@ export class ControlPlane {
   }
 
   async start(): Promise<void> {
-    for (const workspace of this.registry.list()) {
-      if (workspace.state !== "active") continue;
-      try {
-        await this.supervisor.start(this.spec(workspace));
-      } catch (error) {
-        // The supervisor keeps trying; the others still start.
-        this.log(`${workspace.slug} did not start: ${(error as Error).message}`);
-      }
-    }
+    for (const { slug } of this.registry.list())
+      // In turn with the operator's requests, and as the workspace is by then:
+      // one paused or deleted meanwhile stays so.
+      await this.serialized(async () => {
+        const workspace = this.registry.get(slug);
+        if (workspace?.state !== "active") return;
+        try {
+          await this.supervisor.start(this.spec(workspace));
+        } catch (error) {
+          // The supervisor keeps trying; the others still start.
+          this.log(`${slug} did not start: ${(error as Error).message}`);
+        }
+      });
     await this.tellCaddy();
   }
 
