@@ -2197,8 +2197,15 @@ Files need a choice. Slack's export holds links to files, not the files. By defa
 each message keeps a file's name as a line of text. With `--fetch-files` the import
 fetches each one through its link (Slack puts a token on it) and keeps it as an
 upload, up to 100 MB each. A link stops working once the file, its channel or the
-Slack workspace is deleted, so fetch before closing Slack down. A file Slack will
-not give keeps its name and is counted.
+Slack workspace is deleted, so fetch before closing Slack down.
+
+When Slack refuses a file for now, or the connection drops, the import says so,
+waits and asks again, up to six times for one file. It waits as long as Slack asks,
+two minutes at most, or else 4, 8, 16, 32 and 64 seconds. After a file that never
+came, the next ones get one try each until one arrives. All this adds at most half
+an hour to an import, and five seconds for each file it brings. A file Slack will
+not give keeps its name in the message, and the summary lists it with where it was
+shared and why.
 
 Slack's export has no pictures for a workspace's custom emoji, only their names.
 Reactions and words that use one keep its `:name:`, and the import lists the
