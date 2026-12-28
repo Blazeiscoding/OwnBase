@@ -245,7 +245,7 @@ export function AiSettings() {
                 is sent until someone asks.
               </p>
             )}
-            <Field label="Model" hint="As the server names it, such as llama3.2 or gpt-4o-mini.">
+            <Field label="Model" hint="As the server names it, such as llama3.2 or gpt-6-luna.">
               {(wiring) => (
                 <input
                   {...wiring}

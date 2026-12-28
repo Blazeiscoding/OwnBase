@@ -787,6 +787,12 @@ wrong in plain words, such as a key the server refused or a model it does not
 have. Summaries and Translation can each be turned off on their own; with AI off
 none of the menu items exist.
 
+A request carries `max_tokens` and a `temperature`. A server that refuses one of
+them by name, as OpenAI's newer models may, is asked again without it, or with
+`max_completion_tokens` in its place. A model that spends its whole limit
+thinking is asked once more with room for 25,000 more tokens. All of this fits
+in the same 90 seconds.
+
 ### What is sent, and privacy
 
 Nothing is sent until someone asks. Then the workspace's server, never a

@@ -561,7 +561,8 @@ such as OpenAI. Nothing is sent to the model until someone asks for something.
    `http://localhost:11434/v1` for Ollama on the same machine, or
    `https://api.openai.com/v1`.
 3. Enter the **Model** as that server names it, such as `llama3.2` or
-   `gpt-4o-mini`.
+   `gpt-6-luna`. If a service retires the model you chose, people are told so when
+   they ask for something; enter another here.
 4. Enter a **Key** only if the server asks for one. It stays on the server and
    is never shown again; the tab only says that one is saved.
 5. Press **Test**. It sends the model one short request and shows its reply, or
