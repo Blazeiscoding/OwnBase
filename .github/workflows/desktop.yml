@@ -59,10 +59,24 @@ jobs:
         with:
           # Include the PR merge commit's parents for the installer-input diff.
           fetch-depth: 2
+      # Steps marked `background` run beside the ones after them, until a
+      # `wait` names them. Unpacking pnpm's store takes this disk ten seconds,
+      # so it starts before Node and pnpm are there. The path and the key are
+      # those caches.yml saves it under (.github/actions/setup); if they
+      # drift apart the install below downloads the packages, in a minute.
+      - name: Restore pnpm's store
+        id: store
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: D:\.pnpm-store\v10
+          key: node-cache-Windows-x64-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: node-cache-Windows-x64-pnpm-
       # Node first: the Electron downloads are restored before the install.
       - uses: ./.github/actions/setup
         with:
           install: "false"
+          store: none
       # Keyed on the Electron and electron-builder versions, not the whole
       # lockfile. Only release.yml saves these, on main; a pull request
       # restores main's entry and saves none. There are no restore-keys: an
@@ -71,12 +85,18 @@ jobs:
         id: electron-key
         run: node scripts/electron-cache-key.mjs
       - name: Restore Electron and packaging tools
+        id: electron
+        background: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/AppData/Local/electron/Cache
             ~/AppData/Local/electron-builder/Cache
           key: ${{ steps.electron-key.outputs.key }}
+      # The helper that records the microphone. Compiled before the app builds,
+      # because the build identity the tests compare covers it.
+      - run: node apps/desktop/scripts/build-microphone.mjs
+      - wait: store
       - run: pnpm install --frozen-lockfile
       - name: Select packaging coverage
         id: packaging
@@ -89,23 +109,36 @@ jobs:
           CI_BUILD_INSTALLER: ${{ inputs.installer }}
           CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       # A type error in the desktop tests fails here, before packaging (REV-08).
-      - name: Typecheck tests and scripts
-        run: pnpm typecheck:automation
+      # The two builds are what `pnpm --filter @ownbase/desktop package` runs
+      # before electron-builder, one after the other; neither needs the other.
+      # scripts/desktop-ci-mode.test.mjs checks that no part of it is missing.
+      - parallel:
+          - name: Typecheck tests and scripts
+            run: pnpm typecheck:automation
+          - run: pnpm --filter @ownbase/web build
+          - run: pnpm --filter @ownbase/desktop build
+      - wait: electron
       - name: Package unpacked app
         if: steps.packaging.outputs.installer == 'false'
-        run: pnpm --filter @ownbase/desktop package --win --dir
+        run: pnpm --filter @ownbase/desktop exec electron-builder --config electron-builder.yml --win --dir
       - name: Package app and installer
         if: steps.packaging.outputs.installer == 'true'
-        run: pnpm --filter @ownbase/desktop package --win
+        run: pnpm --filter @ownbase/desktop exec electron-builder --config electron-builder.yml --win
+      # The three checks of the package only read it, so the tests start at
+      # once. One that failed fails the job at its end.
       - run: node scripts/check-web-bundle.mjs apps/desktop/out/renderer
+        background: true
       # No workspace database, attachment, log or collected workspace source
       # may ship in the archive (REV-12); it also prints what the archive holds.
       - run: node scripts/check-desktop-archive.mjs apps/desktop/release/win-unpacked/resources/app.asar
+        background: true
       # The client a hosted workspace serves, with its compressed copies (REV-13).
       - run: node scripts/check-web-precompressed.mjs apps/desktop/release/win-unpacked/resources/web
+        background: true
       # Both modes produce the unpacked executable these tests launch. The list
       # reporter prints how long each scenario took.
       - run: pnpm test:desktop --reporter=list
+      - wait-all:
 
   # The Linux app, unpacked, tested under a virtual display with Chromium's
   # own sandbox. The release's linux job packages the AppImage and the .deb
