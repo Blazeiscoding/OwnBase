@@ -42,6 +42,18 @@ runs:
     # commands it writes there run on the Node set up below, not on the
     # image's own.
     - if: runner.os != 'macOS'
+      name: Use the image's own Node 24
+      id: image
+      shell: bash
+      run: |
+        slot=$(ls -d "$RUNNER_TOOL_CACHE"/node/24.*/x64 2>/dev/null | sort -V | tail -1)
+        [ -n "$slot" ] || exit 0
+        if [ "$RUNNER_OS" = Windows ]; then bin=$(cygpath -w "$slot"); else bin="$slot/bin"; fi
+        echo "$bin" >> "$GITHUB_PATH"
+        echo "version=v$(basename "$(dirname "$slot")")" >> "$GITHUB_OUTPUT"
+        if [ "$RUNNER_OS" = Windows ]; then store='D:\.pnpm-store\v10'; else store="$HOME/.local/share/pnpm/store/v10"; fi
+        echo "store=$store" >> "$GITHUB_OUTPUT"
+    - if: runner.os != 'macOS'
       name: Set up pnpm with Corepack
       shell: bash
       run: |
@@ -55,7 +67,13 @@ runs:
         "$bin${slash}pnpm" --version
     - if: runner.os == 'macOS'
       uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+    - if: steps.image.outputs.version != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ${{ steps.image.outputs.store }}
+        key: node-cache-${{ runner.os }}-x64-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+    - if: steps.image.outputs.version == ''
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
       id: node
       with:
         node-version: 24
@@ -70,7 +88,7 @@ runs:
       if: inputs.task-cache != ''
       shell: bash
       run: |
-        prefix="turbo-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-"
+        prefix="turbo-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.image.outputs.version || steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-"
         echo "own=${prefix}${{ inputs.task-cache }}-" >> "$GITHUB_OUTPUT"
         echo "main=${prefix}main-" >> "$GITHUB_OUTPUT"
         echo "key=${prefix}${{ inputs.task-cache }}-${{ github.sha }}" >> "$GITHUB_OUTPUT"
