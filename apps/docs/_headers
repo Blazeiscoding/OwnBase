@@ -4,9 +4,9 @@
 # not the one in apps/docs.
 #
 # The same rules as the landing page's apps/site/_headers, less what only the
-# landing page loads (downloads, the demo video, the headline test). The zone
-# caches .css and .js at the edge as long as these headers allow, so they are
-# checked on every request; the pages link them with a content hash anyway.
+# landing page loads (downloads, the demo video). The zone caches .css and .js
+# at the edge as long as these headers allow, so they are checked on every
+# request; the pages link them with a content hash anyway.
 # Cloudflare Web Analytics adds its beacon on the zone's hosts, which is why
 # static.cloudflareinsights.com may run scripts. Added by the zone, it reports
 # to the site itself; added by the Pages project, as it must be for a domain
