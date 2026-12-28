@@ -150,9 +150,9 @@ const REACTOR_NOT_BLOCKED =
   "NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE ub.user_id = ? AND ub.blocked_id = r.user_id)";
 
 /**
- * The messages Activity's Unread and Threads lists can hold, found through
- * indexes, for `activity` to check against the whole rule. Every message the
- * rule lists is among them:
+ * The messages Activity's Unread, Threads and Mentions lists can hold, found
+ * through indexes, for `activity` to check against the whole rule. Every
+ * message the rule lists is among them:
  *
  * - A top-level message is unread only past the membership's read cursor.
  * - A reply is listed for a followed thread, for naming this account or the
@@ -162,6 +162,10 @@ const REACTOR_NOT_BLOCKED =
  *   (`UNREAD`), unless it is past the read cursor or its thread is held
  *   unread, which needs a follow row. So it is past the cursor, or in a
  *   thread the account has a row for.
+ * - Mentions are the messages naming this account or the whole room. A message
+ *   can name both, so the two are a `UNION`, which lists it once and can hand
+ *   the ids over in order. `DISTINCT` or `GROUP BY` would list the same, but
+ *   SQLite then opens every message and sorts them at the end.
  *
  * Walking every message in every channel instead took about 90 ms for one
  * member of a 200,000-message channel; this takes about 2 ms. Each list's
@@ -179,6 +183,11 @@ const ACTIVITY_CANDIDATES = {
   threads: {
     sql: `SELECT m.id FROM thread_follows tf JOIN messages m ON m.thread_root_id = tf.root_id
           WHERE tf.user_id = ? AND tf.following = 1`,
+    accounts: 1,
+  },
+  mentions: {
+    sql: `SELECT mm.message_id FROM message_mentions mm WHERE mm.user_id = ?
+          UNION SELECT mm.message_id FROM message_mentions mm WHERE mm.user_id = '!'`,
     accounts: 1,
   },
 } as const;
@@ -239,7 +248,9 @@ export class SearchStore {
       );
     } else {
       // Read from who each message names, not by walking every message.
-      conditions.push(NAMES_ME);
+      conditions.push(
+        `EXISTS (SELECT 1 FROM message_mentions mm WHERE mm.message_id = m.id AND ${NAMES_ME})`,
+      );
       params.push(userId);
     }
     if (opts.cursor) {
@@ -249,27 +260,23 @@ export class SearchStore {
     conditions.push(
       "(m.thread_root_id IS NULL OR EXISTS (SELECT 1 FROM messages root WHERE root.id = m.thread_root_id AND root.deleted_at IS NULL))",
     );
-    // Unread and threads start from the few messages that could be on the
-    // list (see `ACTIVITY_CANDIDATES`) rather than every message in every
-    // channel, and the full rule above then decides. Mentions start from who
-    // each message names, where one message can appear twice (named, and the
-    // whole room), so they are grouped by message.
-    const query =
-      opts.mode !== "mentions"
-        ? `WITH candidates(id) AS MATERIALIZED (${ACTIVITY_CANDIDATES[opts.mode].sql})
-           SELECT m.* FROM candidates k CROSS JOIN messages m ON m.id = k.id
-           CROSS JOIN channels c ON c.id = m.channel_id
-           CROSS JOIN channel_members cm ON cm.channel_id = c.id
-           WHERE ${conditions.join(" AND ")} ORDER BY m.id DESC LIMIT ?`
-        : `SELECT m.* FROM message_mentions mm
-           JOIN channel_members cm ON cm.channel_id = mm.channel_id
-           JOIN channels c ON c.id = mm.channel_id JOIN messages m ON m.id = mm.message_id
-           WHERE ${conditions.join(" AND ")} GROUP BY m.id ORDER BY m.id DESC LIMIT ?`;
+    // Every list starts from the few messages that could be on it (see
+    // `ACTIVITY_CANDIDATES`) rather than every message in every channel, and
+    // the full rule above then decides. The order is given twice on purpose:
+    // the first puts the ids in order, so Unread and Mentions open messages
+    // newest first and only until the page is full, and the last is what
+    // promises the order of the answer. For those two SQLite sees that the rows
+    // already come that way and does not sort again, which
+    // activityCandidates.test.ts checks. Threads still opens all of its few.
+    const query = `WITH candidates(id) AS MATERIALIZED (${ACTIVITY_CANDIDATES[opts.mode].sql})
+      SELECT m.* FROM (SELECT id FROM candidates ORDER BY id DESC) k
+      CROSS JOIN messages m ON m.id = k.id
+      CROSS JOIN channels c ON c.id = m.channel_id
+      CROSS JOIN channel_members cm ON cm.channel_id = c.id
+      WHERE ${conditions.join(" AND ")} ORDER BY k.id DESC LIMIT ?`;
     const rows = messageRow.all(
       this.db.prepare(query),
-      ...(opts.mode === "mentions"
-        ? []
-        : Array<ID>(ACTIVITY_CANDIDATES[opts.mode].accounts).fill(userId)),
+      ...Array<ID>(ACTIVITY_CANDIDATES[opts.mode].accounts).fill(userId),
       ...params,
       opts.limit,
     );
