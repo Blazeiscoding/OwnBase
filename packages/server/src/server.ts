@@ -501,6 +501,7 @@ async function startWorkspaceServer(
     await app.listen({ port, host });
   } catch (err) {
     await gateway.close();
+    store.outbox.close();
     await app.close();
     db.close();
     throw err;
@@ -606,6 +607,7 @@ async function startWorkspaceServer(
       stopping = (async () => {
         if (!stopped.gateway) {
           await gateway.close();
+          store.outbox.close();
           stopped.gateway = true;
         }
         if (!stopped.http) {
@@ -641,4 +643,4 @@ async function startWorkspaceServer(
     },
   };
 }
-// measuring run K2
+// measuring run K3

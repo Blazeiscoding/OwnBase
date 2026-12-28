@@ -877,7 +877,7 @@
       "details": [
         "Adding a panel or dialog is its entry here (and its kind in navigation.ts). An entry says what it needs (an open conversation), whether this account may open it (allowed), and draws it in its loading frame.",
         "A dialog this account may not open is never drawn, and one an address names closes once the account is known; one taken away while open, by another admin, says why it closed.",
-        "The Ctrl+K palette, search and the thread panel are preloadable (lib/preloadable.ts): they load as the workspace opens and are then drawn directly, so what is typed straight after Ctrl+K never meets a loading state."
+        "The Ctrl+K palette, search and the thread panel are preloadable (lib/preloadable.ts): they load a second after the workspace opens and are then drawn directly. One opened before that is fetched at once, and Ctrl+K's loading frame keeps what is typed meanwhile."
       ],
       "concepts": ["navigation", "dialogs"]
     },
@@ -1165,7 +1165,7 @@
       "plain": "The things an open workspace keeps doing in the background, such as notifications, telling the server you are away and remembering the workspace icon.",
       "summary": "The workspace screen's effects that draw nothing, as three hooks.",
       "details": [
-        "useWorkspaceServices remembers the workspace icon, reports idleness and an ongoing call, shows why a call ended and preloads the lazy parts once the workspace opens.",
+        "useWorkspaceServices remembers the workspace icon, reports idleness and an ongoing call, shows why a call ended and, a second after the workspace opens, preloads the lazy parts. Asked for at once, their files would hold back the first messages.",
         "useCover tells the navigation store what covers the conversation, and brings the chat back over the call when another conversation opens.",
         "useNotificationServices keeps a browser's push subscription current, tells other windows which conversation is in view, and starts notifications as the screen commits so no message is missed. It returns the preview choice and account an incoming call uses."
       ],
@@ -2167,8 +2167,8 @@
     },
     {
       "path": "packages/ui/src/lib/preloadable.ts",
-      "plain": "Fetches the parts of the app left out of the first download as soon as a workspace opens, so they are usually there before they are wanted.",
-      "summary": "preloadable(fetch) gives load() and loaded(); preloadAll() fetches every one, from WorkspaceScreen as it opens.",
+      "plain": "Fetches the parts of the app left out of the first download soon after a workspace opens, so they are usually there before they are wanted.",
+      "summary": "preloadable(fetch) gives load() and loaded(); preloadAll() fetches every one, a second after WorkspaceScreen opens.",
       "details": [
         "Made with it: the Ctrl+K palette, search and the thread panel (workspaceViews.tsx), a hint's floating text (Tooltip.tsx), the emoji kit (emoji.ts) and the emoji picker (FormattingToolbar.tsx). Making one adds it to what preloadAll fetches, so there is no second list to keep in step.",
         "load() fetches once and forgets a failure, so wanting the part later tries again; loaded() gives it once it has arrived, for a view to draw it directly rather than through a loading state."

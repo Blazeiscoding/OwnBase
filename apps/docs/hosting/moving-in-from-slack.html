@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=5cd843361e" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=878b3738c8" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -204,8 +204,14 @@ counts everything left out, with the reason.</p>
 each message keeps a file&#39;s name as a line of text. With <code>--fetch-files</code> the import
 fetches each one through its link (Slack puts a token on it) and keeps it as an
 upload, up to 100 MB each. A link stops working once the file, its channel or the
-Slack workspace is deleted, so fetch before closing Slack down. A file Slack will
-not give keeps its name and is counted.</p>
+Slack workspace is deleted, so fetch before closing Slack down.</p>
+<p>When Slack refuses a file for now, or the connection drops, the import says so,
+waits and asks again, up to six times for one file. It waits as long as Slack asks,
+two minutes at most, or else 4, 8, 16, 32 and 64 seconds. After a file that never
+came, the next ones get one try each until one arrives. All this adds at most half
+an hour to an import, and five seconds for each file it brings. A file Slack will
+not give keeps its name in the message, and the summary lists it with where it was
+shared and why.</p>
 <p>Slack&#39;s export has no pictures for a workspace&#39;s custom emoji, only their names.
 Reactions and words that use one keep its <code>:name:</code>, and the import lists the
 names. Add emoji under those names and the messages show them.</p>
