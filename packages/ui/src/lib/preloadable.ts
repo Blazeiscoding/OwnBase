@@ -7,7 +7,12 @@ import { useEffect, useEffectEvent, useState } from "react";
 export interface Preloadable<T> {
   /** Fetches it once; after a failure, the next call tries again. */
   load: () => Promise<T>;
-  /** It, once it has arrived, to draw directly rather than through a loading state. */
+  /**
+   * It, once it has arrived, to draw directly rather than through a loading
+   * state. Where a lazy copy is drawn until then, choose between the two once,
+   * in state: chosen at every draw, the copy on screen is swapped for a fresh
+   * one, and a press just made on it is lost.
+   */
   loaded: () => T | null;
 }
 
