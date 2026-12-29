@@ -10,6 +10,7 @@ import {
   type ID,
   type VoiceNote,
 } from "@ownbase/protocol";
+import type { MultipartFile } from "@fastify/multipart";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { createWriteStream } from "node:fs";
 import { open, stat, unlink, writeFile, type FileHandle } from "node:fs/promises";
@@ -232,29 +233,29 @@ export function registerFiles(ctx: ServerContext) {
     const channel = requireChannelAccess(store, params.id, me);
     if (!filesDir) throw new HttpError(501, "uploads_disabled");
 
-    const part = await req.file();
-    if (!part) throw new HttpError(400, "no_file");
-    const voice = voiceNoteOf(part.fields.voice, part.mimetype);
-    const description = pictureDescriptionOf(part.fields.description, part.mimetype);
+    return withUploadedFile(req, (part) => {
+      const voice = voiceNoteOf(part.fields.voice, part.mimetype);
+      const description = pictureDescriptionOf(part.fields.description, part.mimetype);
 
-    return receive(part.file, maxFileSize, (id, size, header) => {
-      // Upload streaming yields; access may have been revoked while bytes arrived.
-      requireUser(req);
-      requireChannelAccess(store, channel.id, me);
-      const dims = part.mimetype.startsWith("image/") ? imageSize(header) : null;
-      const file = store.files.create({
-        id,
-        channelId: channel.id,
-        userId: me.id,
-        name: part.filename.slice(0, 255),
-        mime: part.mimetype,
-        size,
-        width: dims?.width ?? null,
-        height: dims?.height ?? null,
-        ...(voice ? { voice } : {}),
-        ...(description ? { description } : {}),
+      return receive(part.file, maxFileSize, (id, size, header) => {
+        // Upload streaming yields; access may have been revoked while bytes arrived.
+        requireUser(req);
+        requireChannelAccess(store, channel.id, me);
+        const dims = part.mimetype.startsWith("image/") ? imageSize(header) : null;
+        const file = store.files.create({
+          id,
+          channelId: channel.id,
+          userId: me.id,
+          name: part.filename.slice(0, 255),
+          mime: part.mimetype,
+          size,
+          width: dims?.width ?? null,
+          height: dims?.height ?? null,
+          ...(voice ? { voice } : {}),
+          ...(description ? { description } : {}),
+        });
+        return { file };
       });
-      return { file };
     });
   });
 
@@ -272,36 +273,36 @@ export function registerFiles(ctx: ServerContext) {
       throw new HttpError(404, "file_not_found");
     requireChannelAccess(store, original.channelId, me);
 
-    const part = await req.file();
-    if (!part) throw new HttpError(400, "no_file");
-    return receive(part.file, PICTURE_PREVIEW_MAX_BYTES, (id, size, header) => {
-      requireUser(req);
-      requireChannelAccess(store, original.channelId, me);
-      const type = imageTypeOf(header);
-      const dims = type && type !== "image/gif" ? imageSize(header) : null;
-      if (
-        !type ||
-        !dims ||
-        dims.width > PICTURE_PREVIEW_WIDTH ||
-        dims.height > PICTURE_PREVIEW_HEIGHT
-      )
-        throw new HttpError(
-          400,
-          "invalid_preview",
-          `A preview is a JPEG, PNG or WebP of at most ${PICTURE_PREVIEW_WIDTH} by ${PICTURE_PREVIEW_HEIGHT}.`,
-        );
-      const added = store.files.addPreview({
-        id,
-        fileId: original.id,
-        userId: me.id,
-        mime: type,
-        size,
-        width: dims.width,
-        height: dims.height,
-      });
-      if (!added) throw new HttpError(404, "file_not_found");
-      return { file: store.files.get(original.id)! };
-    });
+    return withUploadedFile(req, (part) =>
+      receive(part.file, PICTURE_PREVIEW_MAX_BYTES, (id, size, header) => {
+        requireUser(req);
+        requireChannelAccess(store, original.channelId, me);
+        const type = imageTypeOf(header);
+        const dims = type && type !== "image/gif" ? imageSize(header) : null;
+        if (
+          !type ||
+          !dims ||
+          dims.width > PICTURE_PREVIEW_WIDTH ||
+          dims.height > PICTURE_PREVIEW_HEIGHT
+        )
+          throw new HttpError(
+            400,
+            "invalid_preview",
+            `A preview is a JPEG, PNG or WebP of at most ${PICTURE_PREVIEW_WIDTH} by ${PICTURE_PREVIEW_HEIGHT}.`,
+          );
+        const added = store.files.addPreview({
+          id,
+          fileId: original.id,
+          userId: me.id,
+          mime: type,
+          size,
+          width: dims.width,
+          height: dims.height,
+        });
+        if (!added) throw new HttpError(404, "file_not_found");
+        return { file: store.files.get(original.id)! };
+      }),
+    );
   });
 
   route(endpoints.listSharedFiles, async ({ user: me, query }) => {
@@ -495,6 +496,30 @@ export function registerFiles(ctx: ServerContext) {
 }
 
 export type Files = ReturnType<typeof registerFiles>;
+
+/**
+ * Runs `take` on the one file an upload carries. When the upload is refused
+ * part way, the rest of its body is read and thrown away: a browser looks at
+ * the answer only once the whole file has gone, so with nobody reading it both
+ * sides waited, for minutes. Node does the same by itself for a request refused
+ * before its body is touched. The limits on how long a body may take still end
+ * one that comes too slowly.
+ */
+async function withUploadedFile<T>(
+  req: FastifyRequest,
+  take: (part: MultipartFile) => Promise<T>,
+): Promise<T> {
+  try {
+    const part = await req.file();
+    if (!part) throw new HttpError(400, "no_file");
+    return await take(part);
+  } catch (err) {
+    // Off the multipart parser first, which may be holding the body back.
+    req.raw.unpipe();
+    req.raw.resume();
+    throw err;
+  }
+}
 
 /**
  * Answers with an open blob, whole or the one range asked for. A member can
