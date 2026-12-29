@@ -156,12 +156,12 @@ export class WorkspaceClient {
   private reconnectDelay = 1000;
   /** Until when a server that said to come back is tried without longer waits. */
   private expectedBackUntil = 0;
-  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   /** When this connection was last tried, opened or heard from. */
   private newsAt = 0;
   /** Gives this connection up unless it opens, or the server speaks, first. */
-  private deadline: ReturnType<typeof setTimeout> | null = null;
-  private typingSweep: ReturnType<typeof setInterval> | null = null;
+  private deadline: ReturnType<typeof setTimeout> | undefined;
+  private typingSweep: ReturnType<typeof setInterval> | undefined;
   private stopped = false;
   /**
    * The next connection asks for a whole snapshot rather than what it missed,
@@ -284,8 +284,8 @@ export class WorkspaceClient {
    */
   connect(early?: WebSocket | null): void {
     if (this.ws) return;
-    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
-    this.reconnectTimer = null;
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = undefined;
     this.stopped = false;
     this.openSocket(this.resumeSeq(), early);
     this.typingSweep ??= setInterval(() => {
@@ -347,8 +347,8 @@ export class WorkspaceClient {
   }
 
   private dropDeadline(): void {
-    if (this.deadline) clearTimeout(this.deadline);
-    this.deadline = null;
+    clearTimeout(this.deadline);
+    this.deadline = undefined;
   }
 
   /** Goes on without this connection: a dead one can take minutes to close by itself. */
@@ -371,7 +371,7 @@ export class WorkspaceClient {
     this.readMarks.stop();
     // Release the microphone before the socket goes, so no call is left open.
     this.calls.leaveHuddle();
-    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    clearTimeout(this.reconnectTimer);
     this.dropDeadline();
     this.sender.stopWaiting();
     if (this.listeningOnline) {
@@ -379,8 +379,8 @@ export class WorkspaceClient {
       for (const look of LOOKS) window.removeEventListener(look, this.onLook);
     }
     this.listeningOnline = false;
-    if (this.typingSweep) clearInterval(this.typingSweep);
-    this.typingSweep = null;
+    clearInterval(this.typingSweep);
+    this.typingSweep = undefined;
     this.ws?.close();
     this.ws = null;
     this.store.endBatch();
@@ -409,14 +409,12 @@ export class WorkspaceClient {
     this.store.endBatch();
 
     const hello = () =>
-      ws.send(
-        JSON.stringify({
-          type: "hello",
-          token: this.token,
-          lastSeq,
-          protocolVersion: PROTOCOL_VERSION,
-        }),
-      );
+      this.sendSocket({
+        type: "hello",
+        token: this.token,
+        lastSeq,
+        protocolVersion: PROTOCOL_VERSION,
+      });
     ws.onopen = () => {
       if (this.ws !== ws) return;
       this.heard();
@@ -474,7 +472,7 @@ export class WorkspaceClient {
     this.calls.holdHuddle();
     this.store.setState({ status: "reconnecting" });
     this.reconnectTimer = setTimeout(() => {
-      this.reconnectTimer = null;
+      this.reconnectTimer = undefined;
       if (Date.now() > this.expectedBackUntil)
         this.reconnectDelay = Math.min(this.reconnectDelay * 2, 30_000);
       this.openSocket(this.resumeSeq());
