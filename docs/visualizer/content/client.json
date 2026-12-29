@@ -2803,7 +2803,8 @@
       "plain": "The emoji picker's GIFs tab: popular GIFs first, then results for what is typed, and Enter sends the highlighted one.",
       "summary": "GifPicker (K21): a 300 ms pause before each search, more results as the list scrolls, arrows and Enter from the search box as the emoji grid has them, the provider named in the placeholder and under the results as its terms ask.",
       "details": [
-        "Enter waits for a search still on its way rather than sending what an earlier one found."
+        "Enter waits for a search still on its way rather than sending what an earlier one found.",
+        "A result's picture is fetched once its place is within one box height of view, so the ones on screen do not share the line with the rest of the page. A new page of results asks for its pictures the same way."
       ],
       "concepts": ["gifs", "keyboard"]
     },

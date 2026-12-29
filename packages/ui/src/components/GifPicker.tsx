@@ -23,7 +23,28 @@ export function choiceOf(gif: GifResult): GifChoice {
   };
 }
 
+/** A result's picture, fetched once its place is within the results box's height (288 px) of view. */
 function Preview({ gif }: { gif: GifResult }) {
+  const place = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(() => typeof IntersectionObserver === "undefined");
+  useEffect(() => {
+    if (near || !place.current) return;
+    const observer = new IntersectionObserver(
+      (entries) => entries.some((entry) => entry.isIntersecting) && setNear(true),
+      // scrollMargin is what reaches past the picker's own scrolling box, as for pictures in messages.
+      { rootMargin: "288px 0px", scrollMargin: "288px 0px" },
+    );
+    observer.observe(place.current);
+    return () => observer.disconnect();
+  }, [near]);
+  return (
+    <div ref={place} className="size-full">
+      {near && <Picture gif={gif} />}
+    </div>
+  );
+}
+
+function Picture({ gif }: { gif: GifResult }) {
   const { src } = useGifSource(gif.preview.url, gif.provider);
   return src ? (
     <img
