@@ -1,4 +1,4 @@
-import type { PendingMessage } from "@ownbase/client-core";
+import { MISSING_ATTACHMENTS, type PendingMessage } from "@ownbase/client-core";
 import { useEffect, useState } from "react";
 import { useClient } from "../context.js";
 import { useConnectionDown } from "../lib/online.js";
@@ -25,10 +25,16 @@ export const FADED_UNTIL_SENT = "[&>:not([data-pending-status])]:opacity-60";
 export function PendingStatus({ pending }: { pending: PendingMessage }) {
   const client = useClient();
   const down = useConnectionDown();
-  const alert = useFailureAlert(pending.failed && (pending.refused || !down));
   // Lost on the way while the connection is down: it goes by itself once it
-  // is back, so it waits quietly rather than as an error.
-  if (pending.failed && !pending.refused && down)
+  // is back, so it waits quietly rather than as an error. One whose files are
+  // gone never goes by itself.
+  const waiting =
+    pending.failed &&
+    !pending.refused &&
+    down !== null &&
+    pending.failureReason !== MISSING_ATTACHMENTS;
+  const alert = useFailureAlert(pending.failed && !waiting);
+  if (waiting)
     return (
       <span data-pending-status className="ml-2 text-[12px] text-ink-faint">
         Waiting for the connection… ·{" "}

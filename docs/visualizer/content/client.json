@@ -54,7 +54,7 @@
       "details": [
         "url() fills the path from the declaration with every id encoded and adds the query; every call gets the endpoint's declared timeout, combined with the caller's own cancellation.",
         "A Blob body is sent as itself with its own type, anything else as JSON. Every answer that is not a success is read into ApiError with its status, ErrorCode, message and Retry-After.",
-        "upload uses XMLHttpRequest, the only browser API that reports an upload's progress; bytes reads files and pictures; postToWebhook sends no session, since a webhook's address is its whole authority.",
+        "upload uses XMLHttpRequest, the only browser API that reports an upload's progress. Out of time, it fails with upload_timeout only when the file was still moving and too big for the line, not counting time stalled or asleep; otherwise with network_error, as a lost connection does. bytes reads files and pictures; postToWebhook sends no session, since a webhook's address is its whole authority.",
         "A change refused with confirm_required asks whoever is here through confirm, once for all the requests refused together, then sends each again once. Someone who cancels gets confirm_cancelled, which failureText says nothing about.",
         "CallInput types each call's params, query and body from the declaration, so a call that leaves out a path id or sends the wrong body fails to compile."
       ],
@@ -234,7 +234,8 @@
       "summary": "Sender owns the outbox as this window shows it, uploads, rate-limit waits, retries and refusals.",
       "details": [
         "send creates a nonce and a PendingMessage, refuses past 50 waiting sends per account, and hands a slash command to Commands. Uploaded file ids are kept so a retry does not upload twice.",
-        "A send turned away for coming too fast waits as long as the server said, at most a minute, and goes again in the order written. One the server refused waits for its author's Retry; one lost on the way goes again once the workspace answers.",
+        "A send turned away for coming too fast waits as long as the server said, at most a minute, and goes again in the order written. One the server refused waits for its author's Retry, and so does an upload too slow for its time limit; one lost on the way goes again once the workspace answers.",
+        "A send that got no answer promises to go again by itself only while the app is offline; while connected it asks for Retry. Files the server cleared since an earlier try are uploaded once more, once.",
         "outboxSnapshot, restoreOutbox and adoptRefusal are what LocalWork uses to keep the outbox across restarts and windows; a restored send older than the retry window, or whose files were not kept, waits and says why."
       ],
       "concepts": ["outbox", "nonce", "rate limits", "GL-02", "G12"]
@@ -4561,7 +4562,7 @@
       "plain": "Says where a message on its way is, the same in a conversation and in a thread.",
       "summary": "Sending, uploading with Cancel, waiting for the connection, or not sent with Retry and Discard.",
       "details": [
-        "A send lost while the connection is down reads 'Waiting for the connection…', since the client sends it again once back; one the server refused shows its reason with Retry and Discard.",
+        "A send lost while the connection is down reads 'Waiting for the connection…', since the client sends it again once back; one the server refused, or whose files are gone, shows its reason with Retry and Discard.",
         "While files upload it offers Cancel, which discards the send."
       ],
       "concepts": ["outbox", "offline"]
