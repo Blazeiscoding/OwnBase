@@ -516,7 +516,7 @@
       "details": [
         "Reads ownbase-first-paint from localStorage, the copy appearance.ts keeps, and sets data-theme and data-density on the root element; with nothing readable it leaves the theme on system, as theme.css does.",
         "Sets the theme-color meta to the light or dark bar colour, following the device when the theme is system.",
-        "A classic script from the app's own origin, which the CSP allows, wrapped so it never throws whatever is stored. It is the same file as apps/web/public/first-paint.js, which firstPaint.dom.test.ts checks."
+        "A classic script from the app's own origin, which the CSP allows, wrapped so it never throws whatever is stored. It is the same file as apps/web/public/first-paint.js, which firstPaint.dom.test.ts checks. Its lines that open a socket early do nothing here, as only browsers keep an address for them."
       ],
       "concepts": ["first paint", "appearance", "trusted document"]
     },
@@ -617,7 +617,7 @@
       "summary": "Provides the browser document shell.",
       "details": [
         "Contains app metadata, the root mount node and browser entry module; it is served by the standalone or embedded server.",
-        "Runs first-paint.js from public/ as a classic script in <head>, which the CSP allows as it comes from the same origin. It puts the theme and density kept by appearance.ts (or the device's, with none kept) and the bar colour on the page before the app's bundle runs."
+        "Runs first-paint.js from public/ as a classic script in <head>, which the CSP allows as it comes from the same origin. It puts the theme and density kept by appearance.ts (or the device's, with none kept) and the bar colour on the page before the app's bundle runs, and starts connecting to the workspace last open here (earlySocket.ts)."
       ],
       "concepts": ["HTML", "browser entry"]
     },

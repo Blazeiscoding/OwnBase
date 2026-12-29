@@ -92,6 +92,12 @@ const ANSWER_MS = 10_000;
  * snapshot, which comes before any answer, has as long too.
  */
 const TRY_MS = 20_000;
+/**
+ * How long a socket the page opened before this client ran has to open, or to
+ * answer when it is open already. It may have been lost meanwhile without a
+ * word, so its replacement, up to a second later, is made within ten.
+ */
+const EARLY_MS = 8_000;
 /** Someone looking at the app replaces a try older than this. */
 const STALE_TRY_MS = 5_000;
 /** News younger than this is good enough for someone looking, and one look is often two events. */
@@ -272,12 +278,16 @@ export class WorkspaceClient {
     return this.wantsSnapshot || this.state.lastSeq === 0 ? null : this.state.lastSeq;
   }
 
-  connect(): void {
+  /**
+   * Connects, on `early` when given: a socket to this server already opening
+   * or open, on which nothing has been said.
+   */
+  connect(early?: WebSocket | null): void {
     if (this.ws) return;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
     this.stopped = false;
-    this.openSocket(this.resumeSeq());
+    this.openSocket(this.resumeSeq(), early);
     this.typingSweep ??= setInterval(() => {
       this.sweepTyping();
       // Quiet may mean that nobody spoke, or a connection lost without a word.
@@ -390,18 +400,15 @@ export class WorkspaceClient {
     }));
   }
 
-  private openSocket(lastSeq: number | null): void {
-    const wsUrl = this.baseUrl.replace(/^http/, "ws") + "/ws";
-    const ws = new WebSocket(wsUrl);
+  private openSocket(lastSeq: number | null, early?: WebSocket | null): void {
+    const ws = early ?? new WebSocket(this.baseUrl.replace(/^http/, "ws") + "/ws");
     this.ws = ws;
     this.newsAt = Date.now();
-    this.giveUpAfter(Math.max(TRY_MS, this.reconnectDelay));
+    this.giveUpAfter(early ? EARLY_MS : Math.max(TRY_MS, this.reconnectDelay));
     // A replay the last socket left unfinished holds no listeners on this one.
     this.store.endBatch();
 
-    ws.onopen = () => {
-      if (this.ws !== ws) return;
-      this.heard();
+    const hello = () =>
       ws.send(
         JSON.stringify({
           type: "hello",
@@ -410,6 +417,10 @@ export class WorkspaceClient {
           protocolVersion: PROTOCOL_VERSION,
         }),
       );
+    ws.onopen = () => {
+      if (this.ws !== ws) return;
+      this.heard();
+      hello();
     };
 
     ws.onmessage = (e) => {
@@ -434,6 +445,8 @@ export class WorkspaceClient {
     };
 
     ws.onerror = () => ws.close();
+    // Open before it was handed over, which is no news that it still works.
+    if (ws.readyState === WebSocket.OPEN) hello();
   }
 
   /** This connection is gone, closed with `code`; another follows unless the server refused. */
