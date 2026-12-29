@@ -214,10 +214,12 @@ export class Api {
   }
 
   /** Gives an uploaded picture, not yet sent, its smaller copy (O22). */
-  uploadFilePreview(fileId: ID, preview: Blob) {
+  uploadFilePreview(fileId: ID, preview: Blob, signal?: AbortSignal) {
     const form = new FormData();
     form.append("file", preview, "preview");
-    return this.http.upload(endpoints.uploadFilePreview, { params: { id: fileId } }, form);
+    return this.http.upload(endpoints.uploadFilePreview, { params: { id: fileId } }, form, {
+      signal,
+    });
   }
 
   listFollowedThreads(opts: { cursor?: string; unreadOnly?: boolean } = {}, signal?: AbortSignal) {

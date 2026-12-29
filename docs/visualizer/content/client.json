@@ -563,6 +563,7 @@
       "summary": "ScheduledSends: saved, schedule, check and forget, one request per composer under its draft key; each answers what happened as a sentence to show.",
       "details": [
         "The request, with its nonce, uploaded file ids and time, is written to the device before it goes, and cleared once the server answers. A lost answer leaves it for Check again, which sends the same nonce.",
+        "A picture goes with its smaller copy (O22), through the same uploadWithPreview as an ordinary message, so readers do not fetch the whole of it.",
         "Files uploaded for a request are remembered, so trying again does not upload them twice; a refusal saying the files are gone forgets them.",
         "A request refused outright (scheduled_limit) is let go at once, since nothing was queued."
       ],

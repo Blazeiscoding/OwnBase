@@ -10,6 +10,7 @@ import {
 } from "./deviceStorage.js";
 import { draftKey } from "./drafts.js";
 import { newNonce } from "./outbox.js";
+import { uploadWithPreview } from "./pictureUpload.js";
 import { ApiError } from "./transport.js";
 import type { WorkspaceClient } from "./workspace.js";
 
@@ -235,9 +236,11 @@ export class ScheduledSends {
   private async upload(channelId: ID, file: File, signal?: AbortSignal): Promise<ID> {
     const done = this.uploads.get(file);
     if (done?.channelId === channelId) return done.id;
-    const { file: uploaded } = await this.client.api.uploadFile(channelId, file, file.name, {
+    const { file: uploaded } = await uploadWithPreview(this.client.api, channelId, file, {
       signal,
     });
+    // Stopping during the smaller copy only leaves the copy out, so ask here.
+    if (signal?.aborted) throw new ApiError(0, "aborted");
     this.uploads.set(file, { channelId, id: uploaded.id });
     return uploaded.id;
   }
