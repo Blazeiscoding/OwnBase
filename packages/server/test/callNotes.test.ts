@@ -125,7 +125,7 @@ async function connect(token: string) {
       f.type === "ephemeral" && f.event.type === "huddle.notes" ? [f.event.notes] : [],
     );
   const snapshot = frames.find((f) => f.type === "ready") as ReadySnapshot;
-  return { send, notes, snapshot };
+  return { ws, send, notes, snapshot };
 }
 
 const general = () => server.store.channels.byName("general")!.id;
@@ -269,7 +269,7 @@ describe("call notes", () => {
   it("show to a late joiner, end for whoever leaves, and are posted when the call ends", async () => {
     // Another host than the model's: the key stays behind.
     const { olive, sam, priya } = await setUp("localhost");
-    const o = await connect(olive.token);
+    let o = await connect(olive.token);
     const s = await connect(sam.token);
     await o.send({ type: "huddle.join", requestId: "o1" });
     await s.send({ type: "huddle.join", requestId: "s1" });
@@ -292,6 +292,14 @@ describe("call notes", () => {
     expect((await speak(sam.token, "Gone already")).status).toBe(403);
     // The piece Sam's device had when they left still comes in.
     expect((await speak(sam.token, "Bye for now", beforeLeaving)).status).toBe(200);
+
+    // Olive, alone in the call now, reloads the page: the notes go on.
+    const told = late.notes().length;
+    o.ws.close(1001);
+    o = await connect(olive.token);
+    await o.send({ type: "huddle.join", requestId: "join-1" });
+    await late.send({ type: "ping" });
+    expect(late.notes()).toHaveLength(told);
 
     // Whoever started them left: anyone still in the call may stop them; here
     // nobody does, and the call ending ends them.

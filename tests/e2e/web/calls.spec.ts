@@ -76,6 +76,63 @@ test("two people in a huddle hear each other and see a camera, in every browser 
   }
 });
 
+test("someone who reloads during a call and joins again sees and is heard within seconds @smoke", async ({
+  browser,
+  browserName,
+}) => {
+  test.skip(browserName === "webkit", "Tried in Chromium and Firefox only.");
+  const a = await mediaContext(browser, browserName);
+  const b = await mediaContext(browser, browserName);
+  try {
+    const alice = await a.newPage();
+    const bobby = await b.newPage();
+    for (const page of [alice, bobby]) {
+      await trackPeers(page);
+      await skipDeviceCheck(page);
+    }
+    await signIn(alice, "alice");
+    await signIn(bobby, "bobby");
+    const join = bobby.getByRole("button", { name: /^Join the huddle with / });
+    const seesCamera = () =>
+      bobby
+        .locator("video")
+        .evaluateAll((videos) => videos.some((v) => (v as HTMLVideoElement).videoWidth > 0));
+    await alice.getByRole("button", { name: "Start a huddle", exact: true }).click();
+    await alice.getByRole("button", { name: "Camera", exact: true, pressed: false }).click();
+    await join.click();
+    await expect.poll(seesCamera).toBe(true);
+
+    // The new page has none of the last one's connections, and Alice's end of
+    // the one between them still looks fine to her for another 15 seconds.
+    await bobby.reload();
+    await join.click();
+    const soon = { timeout: 5_000 };
+    await Promise.all([
+      expect.poll(seesCamera, soon).toBe(true),
+      expect
+        .poll(
+          () =>
+            alice.evaluate(async () => {
+              // Only the connection made after the reload: Firefox never
+              // answers getStats on one that closes meanwhile, as the first does.
+              const [, fresh] = (window as any).peers as RTCPeerConnection[];
+              if (!fresh) return false;
+              let bytes = 0;
+              for (const report of (await fresh.getStats()).values())
+                if (report.type === "inbound-rtp" && report.kind === "audio")
+                  bytes += report.bytesReceived;
+              return bytes > 0;
+            }),
+          soon,
+        )
+        .toBe(true),
+    ]);
+  } finally {
+    await a.close().catch(() => {});
+    await b.close().catch(() => {});
+  }
+});
+
 test(
   "two people register, chat, become friends, reconnect, and exchange real WebRTC media",
   { tag: "@unowned" },

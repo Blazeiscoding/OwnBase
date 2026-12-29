@@ -3,6 +3,7 @@ import {
   customEmojiName,
   isCallReaction,
   isDirect,
+  isRejoin,
   scheduleAllows,
   type HuddleAskRefusal,
   type EphemeralEvent,
@@ -28,6 +29,17 @@ type Frame<T extends HuddleFrame["type"]> = Extract<HuddleFrame, { type: T }>;
 export const HUDDLE_GRACE_MS = 30_000;
 
 /**
+ * The same for a device whose page said it was going away as it closed: a
+ * closed tab, a reload, or another site opened in it. Not at once, because a
+ * proxy in front of the server says so for everyone when its settings are
+ * reloaded, and their apps are back within a second or two.
+ */
+export const HUDDLE_GOING_AWAY_MS = 5_000;
+
+/** The code a socket closes with when its page, or a proxy, goes away (RFC 6455, 7.4.1). */
+const GOING_AWAY = 1001;
+
+/**
  * How long a direct message's huddle rings the people in it before whoever
  * has not answered has missed it (E10), and a channel's rings each person
  * someone in it asked to join (K18).
@@ -50,6 +62,8 @@ interface Ring {
  */
 interface Seat {
   client: Client | null;
+  /** The sign-in that last joined here, which alone may go on with the call after a drop. */
+  session: string;
   released: NodeJS.Timeout | null;
   /** Their hand is up (K17), the how-manieth raised; it goes with the place. */
   hand?: number;
@@ -234,12 +248,37 @@ export class HuddleRooms implements Huddles {
       return;
     }
     let room = this.rooms.get(channelId);
+    // Each admitted join can cause at most one later departure broadcast. Leave,
+    // disconnect and access revocation must still release the seat when exhausted.
+    const admitted = (): boolean => {
+      const admission = this.options.limiter?.take("ephemeral", userId);
+      if (!admission || admission.ok) return true;
+      this.calls.add({ channelId, userId, kind: "refused", reason: "joining too often" });
+      refuse(
+        `Huddle joins are temporarily limited. Wait ${Math.max(1, Math.ceil(admission.retryAfterMs / 1000))} seconds, then try again.`,
+        admission.retryAfterMs,
+      );
+      return false;
+    };
     // Repeated joins are already represented by the room and spend no admission.
-    // Nor does coming back to a place kept for this person, from the device that
-    // lost its connection or from another of theirs; the others see no change.
+    // Nor does going on with the call after a dropped connection, which the
+    // others hear nothing of. Joining afresh where this person has a place
+    // already, after a reload or from another device, spends one as a first
+    // join does, since the others are told.
     const seat = room?.get(userId);
-    if (seat) {
+    if (room && seat) {
       const before = seat.client;
+      const takesOver = before !== client && !isRejoin(requestId);
+      if (takesOver) {
+        if (!admitted()) return;
+        seat.session = client.tokenHash;
+      } else if (seat.session !== client.tokenHash) {
+        // The call moved to another device while this one's connection was
+        // down, so it has not heard. Taking the call back would silence both.
+        this.calls.add({ channelId, userId, kind: "refused", reason: "moved to another device" });
+        this.gateway.tellDevice(client, { type: "huddle.moved", channelId });
+        return;
+      }
       if (seat.released) clearTimeout(seat.released);
       seat.released = null;
       seat.client = client;
@@ -254,6 +293,7 @@ export class HuddleRooms implements Huddles {
         // talk over this one.
         if (before) this.gateway.tellDevice(before, { type: "huddle.moved", channelId });
       }
+      if (takesOver && room.size > 1) this.tellAgain(channelId, userId);
       reply({
         type: "huddle.join.result",
         channelId,
@@ -263,20 +303,10 @@ export class HuddleRooms implements Huddles {
       });
       return;
     }
-    // Each admitted join can cause at most one later departure broadcast. Leave,
-    // disconnect and access revocation must still release the seat when exhausted.
-    const admission = this.options.limiter?.take("ephemeral", userId);
-    if (admission && !admission.ok) {
-      this.calls.add({ channelId, userId, kind: "refused", reason: "joining too often" });
-      refuse(
-        `Huddle joins are temporarily limited. Wait ${Math.max(1, Math.ceil(admission.retryAfterMs / 1000))} seconds, then try again.`,
-        admission.retryAfterMs,
-      );
-      return;
-    }
+    if (!admitted()) return;
     const started = !room;
     if (!room) this.rooms.set(channelId, (room = new Map()));
-    room.set(userId, { client, released: null });
+    room.set(userId, { client, session: client.tokenHash, released: null });
     this.calls.add({ channelId, userId, kind: "joined" });
     this.notes?.joined(channelId, userId);
     if (started) this.gateway.contained("huddle ring", () => this.startRing(channelId, userId));
@@ -312,12 +342,13 @@ export class HuddleRooms implements Huddles {
    * its places up at once, since it is not coming back; those rooms are
    * returned, for the gateway to tell.
    */
-  deviceGone(client: Client, revoked: string | null): ID[] {
+  deviceGone(client: Client, revoked: string | null, closeCode?: number): ID[] {
+    const wait = closeCode === GOING_AWAY ? HUDDLE_GOING_AWAY_MS : HUDDLE_GRACE_MS;
     const left: ID[] = [];
     for (const [channelId, room] of this.rooms) {
       const seat = room.get(client.userId);
       if (!seat || seat.client !== client) continue;
-      if (revoked === null) this.holdSeat(channelId, client.userId, seat);
+      if (revoked === null) this.holdSeat(channelId, client.userId, seat, wait);
       else if (this.drop(channelId, client.userId, revoked)) left.push(channelId);
     }
     return left;
@@ -325,10 +356,10 @@ export class HuddleRooms implements Huddles {
 
   /**
    * Keeps the place of a device whose connection dropped, for it to come
-   * back to. If it has not by the end of the grace, the place is given up and
+   * back to. If it has not by the end of the `wait`, the place is given up and
    * the others are told, as a departure always was.
    */
-  private holdSeat(channelId: ID, userId: ID, seat: Seat): void {
+  private holdSeat(channelId: ID, userId: ID, seat: Seat, wait: number): void {
     seat.client = null;
     if (seat.released) clearTimeout(seat.released);
     seat.released = setTimeout(() => {
@@ -338,7 +369,7 @@ export class HuddleRooms implements Huddles {
         if (this.rooms.get(channelId)?.get(userId) !== seat || seat.client) return;
         this.leave(channelId, userId, "disconnected");
       });
-    }, HUDDLE_GRACE_MS);
+    }, wait);
     seat.released.unref?.();
   }
 
@@ -355,17 +386,31 @@ export class HuddleRooms implements Huddles {
     return true;
   }
 
-  publish(channelId: ID, authorized?: SessionCheck): void {
+  /**
+   * Says someone left and came back, for a place a new page or another device
+   * took over: it has none of the old one's connections, so each of the others
+   * has to close theirs and make one afresh rather than wait 15 seconds for it
+   * to fail. The person never left the room, so rings and notes go on.
+   */
+  private tellAgain(channelId: ID, userId: ID): void {
+    const everyone = this.participants(channelId);
+    this.tellRoster(
+      channelId,
+      everyone.filter((id) => id !== userId),
+    );
+    this.tellRoster(channelId, everyone);
+  }
+
+  private tellRoster(channelId: ID, userIds: ID[], authorized?: SessionCheck): void {
     this.gateway.tellChannel(
       channelId,
-      {
-        type: "huddle.participants",
-        channelId,
-        userIds: this.participants(channelId),
-        ...this.hands(channelId),
-      },
+      { type: "huddle.participants", channelId, userIds, ...this.hands(channelId) },
       authorized,
     );
+  }
+
+  publish(channelId: ID, authorized?: SessionCheck): void {
+    this.tellRoster(channelId, this.participants(channelId), authorized);
     this.gateway.contained("huddle ring", () => this.settleRing(channelId));
   }
 
