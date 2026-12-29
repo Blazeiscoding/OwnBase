@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=c3457d2c27" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=f27edc40a5" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -174,7 +174,10 @@ adds a preview under the message: the site&#39;s name, the page&#39;s title and
 description, and its picture. The server fetches the page and the picture itself,
 so no reader&#39;s device contacts the site because someone else posted its link. The
 picture is kept in <code>workspace.db</code> with the message and served only to people who
-can read that message.</p>
+can read that message. When an upload of the picture&#39;s size would be refused,
+because the <a href="/hosting/attachment-storage#attachment-storage">storage cap</a> is reached or the disk is nearly
+full, the preview is kept without its picture. It stays that way after there is
+room again.</p>
 <p>Every fetch goes through the same guard as app requests, with one difference:
 <code>--allow-private-hooks</code> does not apply. Anyone can post a link, so the server never
 reads a private, loopback or link-local address for a preview, whether the link

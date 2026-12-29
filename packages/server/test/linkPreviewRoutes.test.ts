@@ -207,6 +207,22 @@ describe("link previews", () => {
     ).toBe(404);
   });
 
+  it.each([
+    ["past the storage limit", { maxStorageBytes: PICTURE.length - 1 }],
+    ["on a nearly full disk", { minFreeDiskBytes: 2 ** 52 }],
+  ])("keep their words and leave out their picture %s", async (_, limits) => {
+    await server.stop();
+    await start(limits);
+    const message = await post(peer.token, general, "https://news.example/launch");
+    const [preview] = await previewsOf(general, message.id, ["https://news.example/launch"]);
+    expect(preview).toMatchObject({
+      title: "Launch day",
+      description: "Everything ships at noon.",
+      siteName: "Example News",
+      image: null,
+    });
+  });
+
   it("go with a deleted message, out of the log too", async () => {
     const message = await post(peer.token, general, "https://news.example/launch");
     const [preview] = await previewsOf(general, message.id, ["https://news.example/launch"]);
