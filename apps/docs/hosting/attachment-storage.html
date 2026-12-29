@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=c3457d2c27" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=f27edc40a5" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -179,12 +179,16 @@ simultaneous uploads cannot cross it between them. An upload that would not fit
 is refused with <code>507</code> and leaves nothing behind; the author is told the workspace
 is full and keeps their draft. Deleting a message frees its attachments back
 once the cleanup worker runs.</p>
+<p>The pictures in <a href="/hosting/link-previews#link-previews">link previews</a> are kept in <code>workspace.db</code>, so
+they do not count towards the cap. A picture that would not fit under it is left
+out all the same, and the preview keeps its words.</p>
 <p>Members can see usage under Account settings, including how much is left and the
 per-file maximum. <code>0</code> means unlimited, which is the default.</p>
 <p>Whatever the cap, uploads never take the last of the disk. Attachments share it
 with the database, and a full disk stops every write, messages included. So an
 upload that would leave less than 1 GiB free, or 2% of a disk larger than 50 GiB,
-is refused with the same <code>507</code>, while messages keep working. Set the floor in MiB
+is refused with the same <code>507</code>, while messages keep working. New link previews
+come without their picture then too. Set the floor in MiB
 with <code>--min-free-disk-mb</code> or <code>OWNBASE_MIN_FREE_DISK_MB</code>; <code>0</code> turns it off. The
 desktop app keeps the default floor when it hosts a workspace. If the database
 still finds the disk full, requests answer <code>507</code> with <code>disk_full</code> rather than a

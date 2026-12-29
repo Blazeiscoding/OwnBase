@@ -1650,13 +1650,18 @@ is refused with `507` and leaves nothing behind; the author is told the workspac
 is full and keeps their draft. Deleting a message frees its attachments back
 once the cleanup worker runs.
 
+The pictures in [link previews](#link-previews) are kept in `workspace.db`, so
+they do not count towards the cap. A picture that would not fit under it is left
+out all the same, and the preview keeps its words.
+
 Members can see usage under Account settings, including how much is left and the
 per-file maximum. `0` means unlimited, which is the default.
 
 Whatever the cap, uploads never take the last of the disk. Attachments share it
 with the database, and a full disk stops every write, messages included. So an
 upload that would leave less than 1 GiB free, or 2% of a disk larger than 50 GiB,
-is refused with the same `507`, while messages keep working. Set the floor in MiB
+is refused with the same `507`, while messages keep working. New link previews
+come without their picture then too. Set the floor in MiB
 with `--min-free-disk-mb` or `OWNBASE_MIN_FREE_DISK_MB`; `0` turns it off. The
 desktop app keeps the default floor when it hosts a workspace. If the database
 still finds the disk full, requests answer `507` with `disk_full` rather than a
@@ -2398,7 +2403,10 @@ adds a preview under the message: the site's name, the page's title and
 description, and its picture. The server fetches the page and the picture itself,
 so no reader's device contacts the site because someone else posted its link. The
 picture is kept in `workspace.db` with the message and served only to people who
-can read that message.
+can read that message. When an upload of the picture's size would be refused,
+because the [storage cap](#attachment-storage) is reached or the disk is nearly
+full, the preview is kept without its picture. It stays that way after there is
+room again.
 
 Every fetch goes through the same guard as app requests, with one difference:
 `--allow-private-hooks` does not apply. Anyone can post a link, so the server never

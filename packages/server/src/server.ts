@@ -415,7 +415,7 @@ async function startWorkspaceServer(
 
   const gifs = registerGifs(ctx);
   const ai = registerAi(ctx);
-  const messages = registerMessages(ctx, { gifs });
+  const messages = registerMessages(ctx, { gifs, storage: files.storage });
   const polls = registerPolls(ctx);
   const { posting } = messages;
 

@@ -1025,7 +1025,8 @@
         "Startup inventories regular blob files; reserve adds each accepted chunk to that file's accounting only if the total remains within the configured ceiling.",
         "release removes all counted bytes for a blob after failed upload or successful cleanup, and storedIds enables database/blob reconciliation.",
         "Chunk reservation permits many small uploads without pessimistically reserving the maximum file size for each.",
-        "Two uploads can each reserve part of the remaining space and both need retry; recoverable refusal is the tradeoff for never overspending the limit."
+        "Two uploads can each reserve part of the remaining space and both need retry; recoverable refusal is the tradeoff for never overspending the limit.",
+        "hasRoom answers for link preview pictures, which are kept in the database: whether an upload of that size would be taken now. They are not added to the used total."
       ],
       "concepts": ["storage cap", "concurrent upload", "resource accounting"]
     },
@@ -2499,7 +2500,7 @@
       "summary": "Message routes and reactions, the link preview queue, the posting rules' setup, message removal and the retention sweep.",
       "details": [
         "Every post goes through posting.ts; updateMessage and removeMessage are what apps and moderation use to change a message.",
-        "Link previews are fetched after commit by two workers with a small cache; never in an isolated copy or with previews turned off.",
+        "Link previews are fetched after commit by two workers with a small cache; never in an isolated copy or with previews turned off. A picture an upload of its size would be refused for is left out, and the preview keeps its words.",
         "Retention removes whole threads past the window a pass at a time, each pass its own transaction, and logs one history.removed per conversation.",
         "Removed messages' send keys are pruned hourly once no app could retry them."
       ],
