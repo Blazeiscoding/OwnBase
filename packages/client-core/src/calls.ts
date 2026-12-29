@@ -1,5 +1,6 @@
 import {
   endpoints,
+  rejoinRequestId,
   type EphemeralEvent,
   type HuddleRing,
   type ID,
@@ -376,7 +377,7 @@ export class Calls {
     session.note("The connection to the server came back. Asking to go on with the huddle.");
     this.askToJoin(
       channelId,
-      `rejoin-${attempt}-${++this.rejoins}`,
+      rejoinRequestId(attempt, ++this.rejoins),
       "The huddle did not answer.",
       (error) => {
         if (!error) return back();

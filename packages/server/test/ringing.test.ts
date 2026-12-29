@@ -7,6 +7,7 @@ import {
   type ServerToClient,
 } from "@ownbase/protocol";
 import type { WorkspaceServer } from "../src/server.js";
+import { HUDDLE_GOING_AWAY_MS } from "../src/huddles/rooms.js";
 import { moveableClock, passRing } from "./huddleClock.js";
 import * as harness from "./harness.js";
 import { closeSockets, startServer } from "./harness.js";
@@ -189,6 +190,34 @@ describe("a direct message's huddle", () => {
       "PATCH",
     );
     expect(edit).toMatchObject({ status: 409, data: { error: "call_not_editable" } });
+  });
+
+  it("goes on while the caller's page reloads, and stops five seconds after it is closed", async () => {
+    await start();
+    const alice = await register("alice");
+    const bob = await register("bob");
+    const channelId = await dm(alice, bob);
+    const caller = await connect(alice.token);
+    const callee = await connect(bob.token);
+    moveableClock();
+    caller.send({ type: "huddle.join", channelId, requestId: "join-1" });
+    await expect.poll(() => callee.rings().length).toBe(1);
+
+    caller.ws.close(1001);
+    await expect.poll(() => server.gateway.isOnline(alice.user.id)).toBe(false);
+    const page = await connect(alice.token);
+    page.send({ type: "huddle.join", channelId, requestId: "join-1" });
+    await page.settle();
+    await vi.advanceTimersByTimeAsync(HUDDLE_GOING_AWAY_MS);
+    await callee.settle();
+    expect(callee.rings()).toHaveLength(1);
+    expect(server.huddles.ring(channelId)?.ringing).toEqual([bob.user.id]);
+
+    page.ws.close(1001);
+    await expect.poll(() => server.gateway.isOnline(alice.user.id)).toBe(false);
+    await vi.advanceTimersByTimeAsync(HUDDLE_GOING_AWAY_MS);
+    await expect.poll(() => last(callee.rings())?.ringing).toEqual([]);
+    await expect.poll(async () => (await messages(channelId, bob.token)).length).toBe(1);
   });
 
   it("is in the snapshot of a device that connects while it rings, and gone after", async () => {
