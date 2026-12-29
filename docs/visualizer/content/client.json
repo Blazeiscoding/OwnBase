@@ -248,7 +248,8 @@
         "Each conversation accepts only its newest requested window; the one it replaces stops its transfer (REV-05). Identical requests share one load.",
         "Events that arrive while a page is out are held (at most 2,000) and replayed onto it; too many fail the page so it can be asked again.",
         "jumpToMessage opens a window around a message; loadNewer pages back toward the newest; loadTimeline with unreadAfter opens at the first unread (X3). At most 20 timelines and 20 threads are kept besides the open ones.",
-        "reset, stop and reloadAfterReady are what the client runs when a snapshot replaces history, when it closes, and once the new snapshot says which conversations are still there."
+        "reset, stop and reloadAfterReady are what the client runs when a snapshot replaces history, when it closes, and once the new snapshot says which conversations are still there.",
+        "readAhead, readAheadMessage and readAheadThread ask for a page while the workspace is still connecting. The first load of that same place uses the answer if it is no older than the snapshot. Opening anything else, a lost connection or closing lets go of it all."
       ],
       "concepts": ["history pages", "event replay", "eviction", "REV-05", "G12"]
     },
@@ -1703,7 +1704,8 @@
       "summary": "Remembers the last conversation for this authenticated account on this device.",
       "details": [
         "Uses the stable workspace/account key and validates a channel token when restoring. undefined means still loading and null means no usable memory.",
-        "Repeated writes to the same destination are avoided. A failed save costs a later navigation click and does not block chatting."
+        "Repeated writes to the same destination are avoided. A failed save costs a later navigation click and does not block chatting.",
+        "readAheadLastOpened asks for what the workspace will open on while it is still connecting: a linked message and its thread, the thread the page had open beside its conversation, or the conversation last open here."
       ],
       "concepts": ["navigation memory", "account scope", "write deduplication"]
     },
