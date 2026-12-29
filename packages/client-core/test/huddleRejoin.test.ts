@@ -126,6 +126,30 @@ describe("a call through a dropped connection to the server", () => {
     );
   });
 
+  it("goes on when a slow answer was taken for a lost connection", async () => {
+    const { base, account } = await start();
+    const { client, general, joins, leaves } = await open(base, account.token);
+    await client.calls.joinHuddle(general);
+    const self = client.state.self!.id;
+
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    net.lose(account.token, (frame) => frame.type === "ping");
+    await vi.advanceTimersByTimeAsync(2000);
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(client.state.huddle?.channelId).toBe(general);
+
+    await expect.poll(() => joins(), { timeout: 5000 }).toHaveLength(2);
+    await expect
+      .poll(() => client.calls.callLog().map((line) => line.text))
+      .toContain("Back in the huddle, in the place the server kept.");
+    expect(client.state.status).toBe("online");
+    expect(leaves()).toEqual([]);
+    expect(HuddleSession.prototype.closePeers).not.toHaveBeenCalled();
+    expect(tracks[0]!.stop).not.toHaveBeenCalled();
+    expect(server.huddles.participants(general)).toEqual([self]);
+  });
+
   it("dials afresh when the server let its place go meanwhile", async () => {
     const { base, account } = await start();
     const { client, general, joins } = await open(base, account.token);

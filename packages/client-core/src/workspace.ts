@@ -81,6 +81,23 @@ const REPLAY_HOLD_MS = 1000;
  * back, before the waits grow: long enough for it to update and start again.
  */
 const COME_BACK_MS = 120_000;
+/** With no word from the server for this long, it is asked for one. */
+const QUIET_FOR_MS = 45_000;
+/** How long the server has to answer before its connection is taken for dead. */
+const ANSWER_MS = 10_000;
+/**
+ * How long one try at connecting may take before a new one replaces it: after
+ * a lost signal, a hung try can go on for a minute. A wait between tries that
+ * has grown past this allows a try as long, for slow lines. The first
+ * snapshot, which comes before any answer, has as long too.
+ */
+const TRY_MS = 20_000;
+/** Someone looking at the app replaces a try older than this. */
+const STALE_TRY_MS = 5_000;
+/** News younger than this is good enough for someone looking, and one look is often two events. */
+const FRESH_MS = 1000;
+/** Coming back to the app: its tab is shown, or its window is chosen. */
+const LOOKS = ["visibilitychange", "focus"];
 /** The shortest wait before connecting again. */
 const RECONNECT_FLOOR_MS = 250;
 
@@ -134,6 +151,10 @@ export class WorkspaceClient {
   /** Until when a server that said to come back is tried without longer waits. */
   private expectedBackUntil = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  /** When this connection was last tried, opened or heard from. */
+  private newsAt = 0;
+  /** Gives this connection up unless it opens, or the server speaks, first. */
+  private deadline: ReturnType<typeof setTimeout> | null = null;
   private typingSweep: ReturnType<typeof setInterval> | null = null;
   private stopped = false;
   /**
@@ -257,10 +278,15 @@ export class WorkspaceClient {
     this.reconnectTimer = null;
     this.stopped = false;
     this.openSocket(this.resumeSeq());
-    this.typingSweep ??= setInterval(() => this.sweepTyping(), 2000);
+    this.typingSweep ??= setInterval(() => {
+      this.sweepTyping();
+      // Quiet may mean that nobody spoke, or a connection lost without a word.
+      if (Date.now() - this.newsAt > QUIET_FOR_MS) this.askForAnswer();
+    }, 2000);
     this.readMarks.start();
     if (typeof window !== "undefined" && !this.listeningOnline) {
       window.addEventListener("online", this.onNetworkBack);
+      for (const look of LOOKS) window.addEventListener(look, this.onLook);
       this.listeningOnline = true;
     }
   }
@@ -277,13 +303,51 @@ export class WorkspaceClient {
       this.sender.retryLostSends();
       return;
     }
-    if (this.reconnectTimer && !this.ws) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-      this.reconnectDelay = 1000;
-      this.openSocket(this.resumeSeq());
-    }
+    if (this.reconnectTimer) this.tryNow();
   };
+
+  /**
+   * Someone looks at the app again. A connection lost without a word is found
+   * out by asking the server for an answer; one waiting to be made, or whose
+   * try hangs, is tried now.
+   */
+  private onLook = (): void => {
+    const age = Date.now() - this.newsAt;
+    if (globalThis.document?.hidden || age < FRESH_MS) return;
+    if (this.ws?.readyState === WebSocket.CONNECTING && age > STALE_TRY_MS) this.giveUp();
+    if (this.reconnectTimer) this.tryNow();
+    else this.askForAnswer();
+  };
+
+  private tryNow(): void {
+    this.reconnectDelay = 1000;
+    this.connect();
+  }
+
+  /** Anything the server says is an answer. A try still opening has its own deadline. */
+  private askForAnswer(): void {
+    if (!this.ws || this.deadline) return;
+    this.sendSocket({ type: "ping" });
+    this.giveUpAfter(this.state.status === "online" ? ANSWER_MS : TRY_MS);
+  }
+
+  private giveUpAfter(ms: number): void {
+    this.dropDeadline();
+    this.deadline = setTimeout(() => this.giveUp(), ms);
+  }
+
+  private dropDeadline(): void {
+    if (this.deadline) clearTimeout(this.deadline);
+    this.deadline = null;
+  }
+
+  /** Goes on without this connection: a dead one can take minutes to close by itself. */
+  private giveUp(): void {
+    const { ws } = this;
+    if (!ws) return;
+    this.lostSocket(1006);
+    ws.close();
+  }
 
   destroy(): void {
     this.stopped = true;
@@ -298,8 +362,12 @@ export class WorkspaceClient {
     // Release the microphone before the socket goes, so no call is left open.
     this.calls.leaveHuddle();
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.dropDeadline();
     this.sender.stopWaiting();
-    if (this.listeningOnline) window.removeEventListener("online", this.onNetworkBack);
+    if (this.listeningOnline) {
+      window.removeEventListener("online", this.onNetworkBack);
+      for (const look of LOOKS) window.removeEventListener(look, this.onLook);
+    }
     this.listeningOnline = false;
     if (this.typingSweep) clearInterval(this.typingSweep);
     this.typingSweep = null;
@@ -326,10 +394,14 @@ export class WorkspaceClient {
     const wsUrl = this.baseUrl.replace(/^http/, "ws") + "/ws";
     const ws = new WebSocket(wsUrl);
     this.ws = ws;
+    this.newsAt = Date.now();
+    this.giveUpAfter(Math.max(TRY_MS, this.reconnectDelay));
     // A replay the last socket left unfinished holds no listeners on this one.
     this.store.endBatch();
 
     ws.onopen = () => {
+      if (this.ws !== ws) return;
+      this.heard();
       ws.send(
         JSON.stringify({
           type: "hello",
@@ -342,6 +414,7 @@ export class WorkspaceClient {
 
     ws.onmessage = (e) => {
       if (this.ws !== ws || this.stopped) return;
+      this.heard();
       let msg: ServerToClient;
       try {
         msg = JSON.parse(String(e.data)) as ServerToClient;
@@ -357,36 +430,48 @@ export class WorkspaceClient {
     };
 
     ws.onclose = (event) => {
-      if (this.ws !== ws) return;
-      this.ws = null;
-      // A replay cut short ends here: what it applied is told now.
-      this.store.endBatch();
-      this.history.dropEarly();
-      if (event.code === SOCKET_CLOSE.comeBack) {
-        this.reconnectDelay = 1000;
-        this.expectedBackUntil = Date.now() + COME_BACK_MS;
-      }
-      const refusal = SOCKET_REFUSALS.find((r) => SOCKET_CLOSE[r] === event.code);
-      if (refusal) this.store.setState({ status: refusal });
-      // A refusal lasts until somebody does something, so reconnecting would be
-      // a loop that never ends and never says why.
-      if (this.stopped || SOCKET_REFUSALS.some((r) => r === this.state.status)) {
-        this.calls.leaveHuddle();
-        return;
-      }
-      // A call goes on through a dropped connection: its sound and video do
-      // not pass through this socket, and the server keeps this device's
-      // place a while. `resumeHuddle` takes it back once the socket returns.
-      this.calls.holdHuddle();
-      this.store.setState({ status: "reconnecting" });
-      this.reconnectTimer = setTimeout(() => {
-        if (Date.now() > this.expectedBackUntil)
-          this.reconnectDelay = Math.min(this.reconnectDelay * 2, 30_000);
-        this.openSocket(this.resumeSeq());
-      }, reconnectWait(this.reconnectDelay));
+      if (this.ws === ws) this.lostSocket(event.code);
     };
 
     ws.onerror = () => ws.close();
+  }
+
+  /** This connection is gone, closed with `code`; another follows unless the server refused. */
+  private lostSocket(code: number): void {
+    this.ws = null;
+    this.dropDeadline();
+    // A replay cut short ends here: what it applied is told now.
+    this.store.endBatch();
+    this.history.dropEarly();
+    if (code === SOCKET_CLOSE.comeBack) {
+      this.reconnectDelay = 1000;
+      this.expectedBackUntil = Date.now() + COME_BACK_MS;
+    }
+    const refusal = SOCKET_REFUSALS.find((r) => SOCKET_CLOSE[r] === code);
+    if (refusal) this.store.setState({ status: refusal });
+    // A refusal lasts until somebody does something, so reconnecting would be
+    // a loop that never ends and never says why.
+    if (this.stopped || SOCKET_REFUSALS.some((r) => r === this.state.status)) {
+      this.calls.leaveHuddle();
+      return;
+    }
+    // A call goes on through a dropped connection: its sound and video do
+    // not pass through this socket, and the server keeps this device's
+    // place a while. `resumeHuddle` takes it back once the socket returns.
+    this.calls.holdHuddle();
+    this.store.setState({ status: "reconnecting" });
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (Date.now() > this.expectedBackUntil)
+        this.reconnectDelay = Math.min(this.reconnectDelay * 2, 30_000);
+      this.openSocket(this.resumeSeq());
+    }, reconnectWait(this.reconnectDelay));
+  }
+
+  /** The connection works. */
+  private heard(): void {
+    this.newsAt = Date.now();
+    this.dropDeadline();
   }
 
   /**

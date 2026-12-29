@@ -185,6 +185,22 @@ describe("a send that does not go through", () => {
         .filter((m) => m.text === "Sent from a tunnel"),
     ).toHaveLength(1);
   });
+
+  it("does not send a lost message again because someone looks at the app", async () => {
+    const client = await online();
+    const send = spyOnEndpoint(client.api, endpoints.sendMessage);
+    send.mockRejectedValueOnce(new TypeError("fetch failed"));
+    client.send(general, "Lost once");
+    await until(client, (s) => !!failed(s), "the lost send");
+
+    // The connection answers, so there is nothing to catch up on.
+    vi.setSystemTime(Date.now() + 5000);
+    onTestFinished(() => void vi.useRealTimers());
+    window.dispatchEvent(new Event("focus"));
+    await expect.poll(() => net.heard(token).some((frame) => frame.type === "pong")).toBe(true);
+    expect(send).toHaveBeenCalledOnce();
+    client.discardSend(failed(client.state)!.nonce);
+  });
 });
 
 describe("sends lost on the way and sent again", () => {
