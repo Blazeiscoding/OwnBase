@@ -17,6 +17,7 @@ import type { Client, Gateway, HuddleFrame, Huddles, SessionCheck } from "../gat
 import type { RateLimiter } from "../limits.js";
 import type { Store } from "../store.js";
 import { CallLog } from "./callLog.js";
+import { LastDevices } from "./lastDevice.js";
 
 type HuddleJoinResult = Extract<EphemeralEvent, { type: "huddle.join.result" }>;
 type Frame<T extends HuddleFrame["type"]> = Extract<HuddleFrame, { type: T }>;
@@ -62,8 +63,6 @@ interface Ring {
  */
 interface Seat {
   client: Client | null;
-  /** The sign-in that last joined here, which alone may go on with the call after a drop. */
-  session: string;
   released: NodeJS.Timeout | null;
   /** Their hand is up (K17), the how-manieth raised; it goes with the place. */
   hand?: number;
@@ -101,6 +100,8 @@ export class HuddleRooms implements Huddles {
   private rings = new Map<ID, Ring>();
   /** What happened in huddles lately, for the host (see `CallLog`). */
   readonly calls = new CallLog();
+  /** Which sign-in may go on with a call after a drop: the last to join it. */
+  private lastDevices = new LastDevices();
   /** How many hands have gone up, which orders them (K17). */
   private handsRaised = 0;
   /** Call notes (K30b), once the AI feature has said how to take them. */
@@ -247,6 +248,15 @@ export class HuddleRooms implements Huddles {
       refuse("You're timed out, so you can't start or join calls until it ends.");
       return;
     }
+    const resuming = isRejoin(requestId);
+    if (resuming && this.lastDevices.movedFrom(channelId, userId, client.tokenHash)) {
+      // The person joined on another device while this one's connection was
+      // down, so it has not heard. Taking the call back would silence both, or,
+      // once they left there, put them back in it with the microphone on.
+      this.calls.add({ channelId, userId, kind: "refused", reason: "moved to another device" });
+      this.gateway.tellDevice(client, { type: "huddle.moved", channelId });
+      return;
+    }
     let room = this.rooms.get(channelId);
     // Each admitted join can cause at most one later departure broadcast. Leave,
     // disconnect and access revocation must still release the seat when exhausted.
@@ -268,16 +278,10 @@ export class HuddleRooms implements Huddles {
     const seat = room?.get(userId);
     if (room && seat) {
       const before = seat.client;
-      const takesOver = before !== client && !isRejoin(requestId);
+      const takesOver = before !== client && !resuming;
       if (takesOver) {
         if (!admitted()) return;
-        seat.session = client.tokenHash;
-      } else if (seat.session !== client.tokenHash) {
-        // The call moved to another device while this one's connection was
-        // down, so it has not heard. Taking the call back would silence both.
-        this.calls.add({ channelId, userId, kind: "refused", reason: "moved to another device" });
-        this.gateway.tellDevice(client, { type: "huddle.moved", channelId });
-        return;
+        this.lastDevices.joined(channelId, userId, client.tokenHash);
       }
       if (seat.released) clearTimeout(seat.released);
       seat.released = null;
@@ -306,7 +310,8 @@ export class HuddleRooms implements Huddles {
     if (!admitted()) return;
     const started = !room;
     if (!room) this.rooms.set(channelId, (room = new Map()));
-    room.set(userId, { client, session: client.tokenHash, released: null });
+    room.set(userId, { client, released: null });
+    this.lastDevices.joined(channelId, userId, client.tokenHash);
     this.calls.add({ channelId, userId, kind: "joined" });
     this.notes?.joined(channelId, userId);
     if (started) this.gateway.contained("huddle ring", () => this.startRing(channelId, userId));
