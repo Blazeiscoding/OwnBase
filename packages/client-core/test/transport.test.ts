@@ -169,3 +169,76 @@ describe("the client's REST transport", () => {
     expect(pulled).toBeLessThan(10);
   });
 });
+
+describe("an upload that runs out of time", () => {
+  const LIMIT = endpoints.uploadFile.timeoutMs;
+
+  /** Uploads a file whose progress the test reports; `code` is how it failed. */
+  function upload() {
+    vi.useFakeTimers();
+    const request = Object.assign(new EventTarget(), {
+      upload: new EventTarget(),
+      open: () => {},
+      setRequestHeader: () => {},
+      send: () => {},
+    });
+    vi.stubGlobal(
+      "XMLHttpRequest",
+      vi.fn(function () {
+        return request;
+      }),
+    );
+    const code = new Api("http://host", "token").uploadFile("C1", new Blob(["x"]), "x.bin").then(
+      () => "sent",
+      (error: ApiError) => error.code,
+    );
+    return {
+      /** Reports `from` to `to` of the file going, once a second, over `ms`. */
+      moves(from: number, to: number, ms: number) {
+        for (let at = 1000; at <= ms; at += 1000) {
+          vi.advanceTimersByTime(1000);
+          const loaded = from + ((to - from) * at) / ms;
+          request.upload.dispatchEvent(
+            Object.assign(new Event("progress"), { lengthComputable: true, loaded, total: 1 }),
+          );
+        }
+      },
+      stalls: (ms: number) => void vi.advanceTimersByTime(ms),
+      timesOut() {
+        request.dispatchEvent(new Event("timeout"));
+        return code;
+      },
+    };
+  }
+
+  afterEach(() => void vi.useRealTimers());
+
+  it("was too slow when the file was still on its way", async () => {
+    const file = upload();
+    file.moves(0, 0.9, LIMIT);
+    expect(await file.timesOut()).toBe("upload_timeout");
+  });
+
+  it("was lost when nothing moved at the end", async () => {
+    const file = upload();
+    file.moves(0, 0.5, LIMIT / 2);
+    file.stalls(LIMIT / 2);
+    expect(await file.timesOut()).toBe("network_error");
+  });
+
+  it("was lost when the device slept in the middle and the rest would have fitted", async () => {
+    const file = upload();
+    file.moves(0, 0.4, LIMIT * 0.2);
+    file.stalls(LIMIT * 0.7);
+    file.moves(0.4, 0.6, LIMIT * 0.1);
+    expect(await file.timesOut()).toBe("network_error");
+  });
+
+  it("was too slow for this line even without the sleep", async () => {
+    const file = upload();
+    file.moves(0, 0.1, LIMIT * 0.3);
+    file.stalls(LIMIT * 0.5);
+    file.moves(0.1, 0.2, LIMIT * 0.2);
+    expect(await file.timesOut()).toBe("upload_timeout");
+  });
+});
