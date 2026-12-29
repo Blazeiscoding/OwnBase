@@ -2,9 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION, type ServerToClient } from "@ownbase/protocol";
 import type { WorkspaceServer } from "../src/server.js";
+import { SESSION_TTL_MS } from "../src/auth.js";
+import { LastDevices } from "../src/huddles/lastDevice.js";
 import { HUDDLE_GOING_AWAY_MS } from "../src/huddles/rooms.js";
 import { moveableClock, passGrace } from "./huddleClock.js";
-import { closeSockets, startServer } from "./harness.js";
+import { closeSockets, removeDir, startServer, tempDir } from "./harness.js";
 
 /**
  * A place in a huddle belongs to the device in the call. When that device's
@@ -25,10 +27,8 @@ afterEach(async () => {
   await server?.stop();
 });
 
-async function start() {
-  ({ server, base } = await startServer({
-    dataDir: ":memory:",
-  }));
+async function start(dataDir = ":memory:") {
+  ({ server, base } = await startServer({ dataDir }));
 }
 
 async function request(path: string, token?: string, body?: unknown) {
@@ -173,6 +173,29 @@ describe("a place in a huddle when its device's connection drops", () => {
       kind: "left",
       reason: "disconnected",
     });
+
+    // It may still go on with the call when it does come back.
+    const back = await connect(bob.token);
+    await back.join("rejoin-1-1");
+    expect(back.events("huddle.join.result")).toMatchObject([{ accepted: true }]);
+    expect(server.huddles.participants(general())).toEqual([alice.user.id, bob.user.id]);
+  });
+
+  it("is given again after the server restarted", async () => {
+    const dir = tempDir("rejoin");
+    try {
+      await start(dir);
+      const { bob } = await call();
+      await server.stop();
+      await start(dir);
+      const back = await connect(bob.token);
+      await back.join("rejoin-1-1");
+      expect(back.events("huddle.join.result")).toMatchObject([{ accepted: true }]);
+      expect(server.huddles.participants(general())).toEqual([bob.user.id]);
+    } finally {
+      await server.stop();
+      removeDir(dir);
+    }
   });
 });
 
@@ -297,6 +320,74 @@ describe("a place in a huddle when the person joins from another device", () => 
     await phone.settle();
     expect(laptop.events("huddle.join.result")).toMatchObject([{ accepted: true }]);
     expect(phone.events("huddle.moved")).toHaveLength(1);
+  });
+
+  it("is not given to the first device again once they left on the other", async () => {
+    await start();
+    const { alice, bob, a, b } = await call();
+    b.ws.terminate();
+    await expect.poll(() => server.gateway.isOnline(bob.user.id)).toBe(false);
+    const phone = await connect((await signIn("bob")).token);
+    await phone.join("join-1");
+    phone.send({ type: "huddle.leave", channelId: general() });
+    await phone.settle();
+    await a.settle();
+    const rosters = a.events("huddle.participants").length;
+
+    const laptop = await connect(bob.token);
+    await laptop.join("rejoin-1-1");
+    expect(laptop.events("huddle.moved")).toEqual([{ type: "huddle.moved", channelId: general() }]);
+    expect(laptop.events("huddle.join.result")).toEqual([]);
+    await a.settle();
+    expect(a.events("huddle.participants")).toHaveLength(rosters);
+    expect(server.huddles.participants(general())).toEqual([alice.user.id]);
+
+    // Pressing Join there lets them in, and from then on it may go on after a drop.
+    await laptop.join("join-2");
+    laptop.ws.terminate();
+    const back = await connect(bob.token);
+    await back.join("rejoin-2-1");
+    expect(back.events("huddle.join.result")).toMatchObject([{ accepted: true }]);
+    expect(back.events("huddle.moved")).toEqual([]);
+    expect(server.huddles.participants(general())).toEqual([alice.user.id, bob.user.id]);
+  });
+
+  it("does not start the call again for the first device after everyone left", async () => {
+    await start();
+    const { alice, bob, a, b } = await call();
+    moveableClock();
+    // The laptop is away so long that its place goes before the phone joins,
+    // and the phone's goes because it is never heard from again.
+    b.ws.terminate();
+    await expect.poll(() => server.gateway.isOnline(bob.user.id)).toBe(false);
+    await passGrace();
+    expect(server.huddles.participants(general())).toEqual([alice.user.id]);
+    const phone = await connect((await signIn("bob")).token);
+    await phone.join("join-1");
+    a.send({ type: "huddle.leave", channelId: general() });
+    phone.ws.terminate();
+    await expect.poll(() => server.gateway.isOnline(bob.user.id)).toBe(false);
+    await passGrace();
+    expect(server.huddles.participants(general())).toEqual([]);
+
+    const laptop = await connect(bob.token);
+    await laptop.join("rejoin-1-1");
+    expect(laptop.events("huddle.moved")).toHaveLength(1);
+    expect(server.huddles.participants(general())).toEqual([]);
+  });
+
+  it("is remembered once for each person and call, until no earlier sign-in can be left", () => {
+    let now = 0;
+    const last = new LastDevices(() => now);
+    for (let i = 0; i < 100; i++) last.joined("general", "bob", `session-${i}`);
+    expect(last.size).toBe(1);
+    now = SESSION_TTL_MS - 1;
+    last.joined("general", "alice", "hers");
+    expect(last.movedFrom("general", "bob", "session-1")).toBe(true);
+    now = SESSION_TTL_MS;
+    last.joined("random", "alice", "hers");
+    expect(last.size).toBe(2);
+    expect(last.movedFrom("general", "bob", "session-1")).toBe(false);
   });
 
   it("moves there, tells the first device, and does not let it end the call", async () => {
