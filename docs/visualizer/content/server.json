@@ -354,12 +354,23 @@
       "details": [
         "VACUUM INTO captures a consistent SQLite snapshot including committed WAL content. Only blobs referenced by that snapshot are copied. One already missing or the wrong size is left out and listed under lost in the manifest, with its message and channel (missingFiles.ts), instead of failing every backup; lostAttachmentsNote is the one line callers log.",
         "With linkFrom, the newest earlier backup beside it, an attachment held there at the same id, size and checksum is hard-linked instead of copied, then checked against that checksum; a mismatch is copied afresh. A file whose real path is outside that backup or inside the workspace is copied, the first failed link switches linking off for the rest, and a lost attachment is never linked. Encrypted backups never link. bytesToCopy is what the space check counts, all attachments when a probe link in the folder fails.",
+        "Attachments are copied, linked, checked and restored several at a time (sideBySide.ts). The manifest still lists them in the snapshot's order. Links are tried one at a time until the first is made, so a disk that makes none is asked once. A failure ends the whole backup or restore, after the copies still running have ended and before anything is removed.",
         "A staged capture is checked before publication. The manifest records schema, counts, SHA-256 checksums and attachment sizes; verification also checks integrity, foreign keys, duplicate names and containment. A row listed as lost at the database's size is expected to be absent; every copied file is still checked against its checksum.",
         "inventoryBackup reads older schemas without upgrading them and explains external app destinations, waiting schedules, undelivered events and surviving sessions before a copy is started.",
         "Restore verifies source and staged bytes, moves the old workspace to a superseded folder and publishes the replacement. It preserves the old copy for recovery instead of deleting it.",
         "Q01: restore holds a path lock beside the target through staging, both renames and rollback. The in-folder hold is still released before the renames, since Windows cannot rename a folder with an open file in it, but a concurrent server start or second restore is refused without creating the target."
       ],
       "concepts": ["backup", "checksum", "WAL snapshot", "path lock"]
+    },
+    {
+      "path": "packages/server/src/backups/sideBySide.ts",
+      "plain": "Lets a backup or a restore handle several small files at once, so a workspace with many attachments is done sooner.",
+      "summary": "Runs one piece of work per file, at most eight files and 4 MB at a time, and settles only when none is still running.",
+      "details": [
+        "Small files spend their time being opened and closed, which goes well together. A file over 4 MB goes by itself: large ones are held to the disk's speed either way, and with eight of 100 MB at once, downloads and sign-ins on a running server waited over four seconds.",
+        "After a failure nothing more is started. It waits for what is running, then throws the failure of the earliest file in order, the one that going one at a time would have met. So the caller can remove the unfinished copy without anything still writing to it."
+      ],
+      "concepts": ["backup", "concurrency", "restore"]
     },
     {
       "path": "packages/server/src/backups/backupSchedule.ts",
