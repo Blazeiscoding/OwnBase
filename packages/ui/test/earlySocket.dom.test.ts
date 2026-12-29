@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { takeEarlySocket } from "../src/lib/earlySocket.js";
+import { EARLY_SOCKET_KEY, keepEarlySocket, takeEarlySocket } from "../src/lib/earlySocket.js";
 
 /** The page's early socket, as first-paint.js leaves it for the app to take. */
 function leave(url: string, readyState: number) {
@@ -11,6 +11,7 @@ function leave(url: string, readyState: number) {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  localStorage.removeItem(EARLY_SOCKET_KEY);
 });
 
 describe("the page's early socket", () => {
@@ -34,5 +35,13 @@ describe("the page's early socket", () => {
     const early = leave(url, readyState);
     expect(takeEarlySocket("https://chat.test")).toBeNull();
     expect(early.close).toHaveBeenCalled();
+  });
+
+  it("is never asked for in Safari's engine, where an address kept before goes too", () => {
+    keepEarlySocket("https://chat.test");
+    expect(localStorage.getItem(EARLY_SOCKET_KEY)).toBe("wss://chat.test/ws");
+    vi.stubGlobal("GestureEvent", class {});
+    keepEarlySocket("https://chat.test");
+    expect(localStorage.getItem(EARLY_SOCKET_KEY)).toBeNull();
   });
 });

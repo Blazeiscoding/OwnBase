@@ -13,10 +13,18 @@ const EARLY_FOR_MS = 8_000;
 
 const socketUrl = (serverUrl: string) => serverUrl.replace(/^http/, "ws") + "/ws";
 
+/**
+ * Safari's engine, which every browser on an iPhone uses, opens no early
+ * socket: timed in the iPhone simulator, it was sooner in only half the
+ * openings, though in most on a Mac. It is the one engine that reports
+ * pinches as GestureEvents.
+ */
+const isWebKit = () => "GestureEvent" in globalThis;
+
 /** Keeps the address of the workspace open now for the page's next opening, or none. */
 export function keepEarlySocket(serverUrl: string | null): void {
   try {
-    if (serverUrl) localStorage.setItem(EARLY_SOCKET_KEY, socketUrl(serverUrl));
+    if (serverUrl && !isWebKit()) localStorage.setItem(EARLY_SOCKET_KEY, socketUrl(serverUrl));
     else localStorage.removeItem(EARLY_SOCKET_KEY);
   } catch {
     // Storage refused: the next opening connects once the app runs.

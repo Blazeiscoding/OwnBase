@@ -1521,7 +1521,7 @@
       "plain": "Lets a browser's page start connecting to the workspace last open here while the app is still loading, so messages show sooner.",
       "summary": "Keeps the address first-paint.js opens a socket to, and hands that socket to the workspace client once.",
       "details": [
-        "keepEarlySocket writes the open workspace's socket address to localStorage (ownbase-early-socket), or removes it when no workspace is open. App does so in browsers only.",
+        "keepEarlySocket writes the open workspace's socket address to localStorage (ownbase-early-socket), or removes it when no workspace is open. App does so in browsers only, and in Safari's engine, known by its GestureEvent, none is kept: timed in the iPhone simulator, an early socket was sooner in only half the openings, though in most on a Mac.",
         "takeEarlySocket gives WorkspaceClient.connect the page's socket if it goes to the same address, is opening or open, and the page is under eight seconds old: a server ends a silent socket after ten. Otherwise it closes it and the client opens its own.",
         "Nothing is said on the socket before the client has it, so the server cannot have answered. It may have been lost since the page opened it, so it has eight seconds to open, or the server to answer on it, before the client's own replaces it.",
         "The desktop build drops both functions (surface.ts)."
