@@ -488,7 +488,7 @@
       "summary": "Defines the SQLite schema history and safely opens or upgrades a workspace.",
       "details": [
         "SQLite opens with WAL (cut back to 64 MiB after a larger transaction, journal_size_limit), foreign keys and a busy timeout. All needed migration steps run in one transaction, so failure rolls back to the original schema and releases the file handle.",
-        "An existing database receives a consistent pre-upgrade copy before migration by default. Up to three recognized restorable copies are retained; damaged or unrelated files do not displace a usable copy.",
+        "An existing database receives a consistent pre-upgrade copy before migration by default. Up to three recognized restorable copies are retained; damaged or unrelated files do not displace a usable copy. The database, before SQLite opens it, and each older copy, before its check, are read through once in 4 MiB pieces, so they are in memory when SQLite goes through them a page at a time. A file larger than half the memory there is for it, counting a container's limit, is not, and a read that fails decides nothing.",
         "Schema 37 removes actions from deleted messages and superseded/purged replay copies, and blanks text/file IDs from sent schedules. Current live buttons and every unsent schedule remain usable.",
         "Indexes support mention lookup, delegated managers and due cleanup/retry work instead of repeated broad scans.",
         "A newer schema is refused by an older build. Logical cleanup affects active database records; it does not promise erasure of historical backups or freed disk bytes.",

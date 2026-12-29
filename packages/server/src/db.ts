@@ -1,5 +1,6 @@
 import { DatabaseSync, type StatementSync } from "node:sqlite";
-import { existsSync, readdirSync, rmSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, readSync, readdirSync, rmSync } from "node:fs";
+import { freemem } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { makePrivateDir, makePrivateFile } from "./core/ownership.js";
@@ -1224,6 +1225,70 @@ function metaValue(db: DatabaseSync, key: string): string | null {
 }
 
 /**
+ * The memory the system could keep files in for this process. A container's
+ * limit counts, less what the process itself takes. `process.availableMemory`
+ * would take off the files already kept as well, though they make way for the
+ * next: in a 1 GB container it left too little for one older copy of 400 MB.
+ */
+function memoryForFiles(): number {
+  const limit = process.constrainedMemory();
+  return limit > 0 ? Math.min(freemem(), limit - process.memoryUsage.rss()) : freemem();
+}
+
+/** How much of a file `readThrough` asks the disk for at a time. */
+const READ_THROUGH_BYTES = 4 * 1024 * 1024;
+
+/**
+ * Reads a database from end to end and keeps none of it, so that the system
+ * has the file in memory when SQLite goes through it next. SQLite asks for one
+ * 4 KB page at a time, which from a disk takes several times as long.
+ *
+ * It only saves time and settles nothing: a read that fails is ignored, and
+ * what SQLite then makes of the file is what counts. A file larger than half
+ * the memory there is for it is left alone, since its beginning could be out
+ * of memory again before SQLite got to it.
+ *
+ * Never for a workspace this process has open. Outside Windows, closing any
+ * handle on a file gives up every lock the process has on it, SQLite's among
+ * them, and a sqlite3 shell that looked in would then remove the write-ahead
+ * log in use. Older copies are opened as immutable, without locks.
+ */
+function readThrough(path: string): void {
+  try {
+    const file = openSync(path, "r");
+    try {
+      if (fstatSync(file).size > memoryForFiles() / 2) return;
+      const chunk = Buffer.allocUnsafe(READ_THROUGH_BYTES);
+      while (readSync(file, chunk, 0, chunk.length, null) > 0);
+    } finally {
+      closeSync(file);
+    }
+  } catch {
+    // SQLite meets the same trouble, if it is any, and says what it means.
+  }
+}
+
+/**
+ * The schema version in a database file's header, without opening it as a
+ * database, or 0 when it cannot be read. One still in the write-ahead log does
+ * not show, so this can be behind.
+ */
+function versionInHeader(path: string): number {
+  try {
+    const file = openSync(path, "r");
+    try {
+      const version = Buffer.alloc(4);
+      readSync(file, version, 0, version.length, 60);
+      return version.readInt32BE();
+    } finally {
+      closeSync(file);
+    }
+  } catch {
+    return 0;
+  }
+}
+
+/**
  * Whether a managed copy opens, at the schema its name records, as this
  * workspace, with pages that pass SQLite's quick check.
  */
@@ -1248,6 +1313,7 @@ function isRestorableCopy(path: string, from: number, workspaceId: string | null
     // that can still be restored. quick_check walks every page but not every
     // index entry; foreign keys are not checked, since a workspace can hold
     // rows from before they were enforced and its copies would all fail.
+    readThrough(path);
     const check = copy.prepare("PRAGMA quick_check").all() as { quick_check: string }[];
     return check.length === 1 && check[0]!.quick_check === "ok";
   } catch {
@@ -1314,6 +1380,10 @@ export function openDb(
   if (path !== ":memory:") {
     makePrivateDir(dirname(path));
     makePrivateFile(path);
+    // The copy an upgrade starts with reads the whole file. Both of these read it
+    // before SQLite opens it, so there is no lock to lose; see `readThrough`.
+    const version = versionInHeader(path);
+    if (version > 0 && version < upTo && options.backupBeforeUpgrade !== false) readThrough(path);
   }
   const db = cachePreparedStatements(addSqlFunctions(new DatabaseSync(path)));
   db.exec("PRAGMA journal_mode = WAL");

@@ -1,13 +1,16 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   closeSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   openSync,
+  readFileSync,
+  readSync,
   readdirSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
   writeSync,
 } from "node:fs";
@@ -21,6 +24,12 @@ import {
   UPGRADE_BACKUP_DIR,
   UPGRADE_BACKUPS_KEPT,
 } from "../src/db.js";
+
+// The real one, watched, and made to fail by one test.
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs")>();
+  return { ...actual, readSync: vi.fn(actual.readSync) };
+});
 
 let dir: string;
 let file: string;
@@ -92,12 +101,27 @@ function corruptHistory(path: string) {
   }
 }
 
+/** How many bytes were read of files while `run` ran, leaving out four from a header. */
+function bytesReadIn(run: () => void): number {
+  vi.mocked(readSync).mockClear();
+  run();
+  return vi
+    .mocked(readSync)
+    .mock.results.map(({ value }) => value as number)
+    .filter((bytes) => bytes > 4)
+    .reduce((sum, bytes) => sum + bytes, 0);
+}
+
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "ownbase-upgrade-"));
   file = join(dir, "workspace.db");
 });
 
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => {
+  vi.mocked(readSync).mockReset();
+  vi.restoreAllMocks();
+  rmSync(dir, { recursive: true, force: true });
+});
 
 describe("upgrading a workspace", () => {
   it("copies it first, as it was, and then upgrades it", async () => {
@@ -198,6 +222,67 @@ describe("upgrading a workspace", () => {
     expect(
       kept.filter((name) => !name.startsWith("workspace-v") || !name.includes("2020-")),
     ).toHaveLength(1);
+  });
+
+  it("reads the database and each older copy through first, and nothing on an ordinary start", () => {
+    const from = olderWorkspace();
+    const older = [
+      earlierCopy(from - 2, "2020-01-01T00-00-00-000Z"),
+      earlierCopy(from - 1, "2020-01-02T00-00-00-000Z"),
+    ].map((name) => join(copiesDir(), name));
+    const size = [file, ...older].reduce((sum, path) => sum + statSync(path).size, 0);
+
+    expect(bytesReadIn(() => openDb(file).close())).toBe(size);
+    expect(bytesReadIn(() => openDb(file).close())).toBe(0);
+  });
+
+  it.each([
+    [
+      "cannot be read through first",
+      () =>
+        vi.mocked(readSync).mockImplementation(() => {
+          throw Object.assign(new Error("EIO: i/o error, read"), { code: "EIO" });
+        }),
+    ],
+    [
+      "are too large to read through first",
+      () => vi.spyOn(process, "constrainedMemory").mockReturnValue(4096),
+    ],
+  ])("judges copies that %s by the same check", (_, arrange) => {
+    const from = olderWorkspace();
+    const oldest = earlierCopy(from - 3, "2020-01-01T00-00-00-000Z");
+    const whole = [
+      earlierCopy(from - 2, "2020-01-02T00-00-00-000Z"),
+      earlierCopy(from - 1, "2020-01-03T00-00-00-000Z"),
+    ];
+    const broken = earlierCopy(from, "2020-01-04T00-00-00-000Z");
+    corruptHistory(join(copiesDir(), broken));
+    arrange();
+
+    expect(bytesReadIn(() => openDb(file).close())).toBe(0);
+    expect(versionOf(file)).toBe(SCHEMA_VERSION);
+    const kept = copies().filter((name) => name.endsWith(".db"));
+    // Two whole ones and the one just taken; the damaged one is not counted.
+    expect(kept).toEqual(expect.arrayContaining([...whole, broken]));
+    expect(kept).not.toContain(oldest);
+    expect(kept).toHaveLength(4);
+  });
+
+  // Closing any handle on a file drops the locks the process has on it, on
+  // Linux. Without SQLite's, the sqlite3 shell takes itself for the last to
+  // close the database, and removes the write-ahead log the server writes to.
+  it.runIf(process.platform === "linux")("holds SQLite's lock on the database afterwards", () => {
+    olderWorkspace();
+    const db = openDb(file);
+    try {
+      const held = readFileSync("/proc/locks", "utf8")
+        .split("\n")
+        .filter((line) => line.includes(` ${process.pid} `))
+        .filter((line) => line.includes(`:${statSync(file).ino} `));
+      expect(held).toHaveLength(1);
+    } finally {
+      db.close();
+    }
   });
 
   it("leaves another workspace's copies alone and does not count them", () => {
