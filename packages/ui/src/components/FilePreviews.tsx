@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { FileMeta } from "@ownbase/protocol";
-import { ApiError } from "@ownbase/client-core";
-import { useClient } from "../context.js";
+import { useClient, usePlatform } from "../context.js";
 import { formatBytes } from "../lib/format.js";
 import {
   looksLikeText,
@@ -39,12 +38,16 @@ function mayPlay(mime: string): boolean {
 
 /**
  * A video, played in place on request. Where the page may load it from the
- * server, it streams by a media ticket, range by range; elsewhere one small
- * enough is fetched whole, as a picture is. One that will not play is its card.
+ * server, as the desktop app's may from any workspace, it streams by a media
+ * ticket, range by range; elsewhere one small enough is fetched whole, as a
+ * picture is. One that will not play is its card.
  */
 function VideoPreview({ file, fallback }: { file: FileMeta; fallback: ReactNode }) {
   const client = useClient();
-  const streams = streamsFrom(client.baseUrl);
+  const { allowVideo } = usePlatform();
+  /** Set once it turns out this video cannot be played by its address after all. */
+  const [wholeOnly, setWholeOnly] = useState(false);
+  const streams = !wholeOnly && (allowVideo !== undefined || streamsFrom(client.baseUrl));
   const playable = mayPlay(file.mime) && (streams || file.size <= VIDEO_WHOLE_BYTES);
   const [wanted, setWanted] = useState(false);
   const [streamUrl, setStreamUrl] = useState<string | null>(null);
@@ -52,16 +55,37 @@ function VideoPreview({ file, fallback }: { file: FileMeta; fallback: ReactNode 
   const [broken, setBroken] = useState(false);
   const whole = useFileResource(file.id, wanted && !streams && playable);
   const video = useRef<HTMLVideoElement>(null);
+  // A player taken off the page goes on downloading until it is collected,
+  // seconds later, so it is told to stop. Only once it is really off: React's
+  // strict mode also detaches it and puts it back.
+  const attach = useCallback((player: HTMLVideoElement | null) => {
+    video.current = player;
+    return () => {
+      video.current = null;
+      queueMicrotask(() => {
+        if (!player || player.isConnected) return;
+        player.removeAttribute("src");
+        player.load();
+      });
+    };
+  }, []);
   /** Where to carry on from when a ticket that ran out is replaced. */
   const resumeAt = useRef<number | null>(null);
   const renewed = useRef(false);
 
   const ticket = async () => {
-    const url = await client.mediaUrl(file.id);
-    if (url instanceof ApiError) {
+    const issued = await client.mediaUrl(file.id);
+    // A server from before media tickets has no such route, and says so with a
+    // code of its own; a file that has gone is "file_not_found".
+    if (typeof issued !== "string" && issued.code !== "not_found") {
       setStreamUrl(null);
-      setFailure(fileError(url));
-    } else setStreamUrl(url);
+      setFailure(fileError(issued));
+      return;
+    }
+    const given = typeof issued === "string" ? issued : null;
+    const url = given && allowVideo ? await allowVideo(given).catch(() => null) : given;
+    setStreamUrl(url);
+    if (!url) setWholeOnly(true);
   };
 
   // Taken away (deleted, or no longer readable): it stops, and asks again if played.
@@ -75,10 +99,15 @@ function VideoPreview({ file, fallback }: { file: FileMeta; fallback: ReactNode 
     [client, file.id],
   );
 
+  // One played by its address is not held by the cache, which is told to tell of it.
+  useEffect(() => {
+    if (wanted && streams) return client.files.follow(file.id);
+  }, [client, file.id, wanted, streams]);
+
   if (!playable || broken)
     return (
       <div>
-        {broken && (
+        {(broken || wholeOnly) && (
           <p role="status" className="mb-1 text-xs text-ink-dim">
             This video can't play here. Download it instead.
           </p>
@@ -121,7 +150,7 @@ function VideoPreview({ file, fallback }: { file: FileMeta; fallback: ReactNode 
     <div className="w-[380px] max-w-full">
       {/* eslint-disable-next-line jsx-a11y/media-has-caption -- a video someone attached has no caption track to give */}
       <video
-        ref={video}
+        ref={attach}
         src={url}
         controls
         autoPlay

@@ -210,6 +210,7 @@ export function electronPlatform(bridge: OwnBaseBridge): Platform {
       };
     },
     downloadFile: (url) => call("file:download", url),
+    allowVideo: (url) => call("video:allow", url),
     setUnread: (badge) => tell("unread:set", badge),
     appLogTail: () => call("diagnostics:logTail"),
     downloads: {

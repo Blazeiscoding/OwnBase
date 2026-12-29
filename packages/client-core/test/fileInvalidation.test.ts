@@ -275,6 +275,37 @@ describe("the attachment cache's owners (F07)", () => {
     expect(files.peek("a")).toBeUndefined();
   });
 
+  it("tells a view that plays a file by its address, though it holds none of it", () => {
+    const files = cache(() => Promise.reject(new Error("never fetched")));
+    const told = vi.fn();
+    files.onInvalidate(told);
+    const taken = (take: () => void) => {
+      told.mockClear();
+      take();
+      return told.mock.calls.flat();
+    };
+    // Its message is deleted, removed with its thread, or its conversation lost.
+    const deleted = files.follow("a");
+    expect(taken(() => files.invalidateMessage("M2"))).toEqual([]);
+    expect(taken(() => files.invalidateMessage("M1"))).toEqual(["a"]);
+    deleted();
+    const expired = files.follow("a");
+    expect(taken(() => files.invalidateRoots("C1", ["M1"]))).toEqual(["a"]);
+    expired();
+    const lost = files.follow("a");
+    expect(taken(() => files.invalidateChannel("C2"))).toEqual([]);
+    expect(taken(() => files.invalidateChannel("C1"))).toEqual(["a"]);
+    lost();
+    // Signed out, with two views of one file: told once, and until both have stopped.
+    const first = files.follow("a");
+    const second = files.follow("a");
+    first();
+    expect(taken(() => files.invalidateAll())).toEqual(["a"]);
+    second();
+    files.follow("a")();
+    expect(taken(() => files.invalidateAll())).toEqual([]);
+  });
+
   it("forgets a cancelled transfer's message, and asks again for the next one", async () => {
     const known = new Map<string, { channelId: string; messageId: string } | null>([["d", null]]);
     let finish!: (blob: Blob) => void;

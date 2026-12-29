@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { WorkspaceClient } from "@ownbase/client-core";
+import { ApiError, WorkspaceClient } from "@ownbase/client-core";
 import type { FileMeta } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import type { Platform } from "../src/platform.js";
@@ -38,6 +38,7 @@ beforeEach(() => {
     type === "video/mp4" || type === "video/webm" ? "maybe" : "",
   );
   vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockReturnValue(undefined);
 });
 afterEach(() => {
   for (const client of clients.splice(0)) client.destroy();
@@ -49,6 +50,8 @@ function shown(
   files: FileMeta[],
   ready: (client: WorkspaceClient) => void = () => {},
   server = "http://127.0.0.1:9",
+  /** What the desktop app adds to a browser's platform. */
+  desktop: Partial<Platform> = {},
 ) {
   const client = new WorkspaceClient(server, "test-token-not-a-credential");
   clients.push(client);
@@ -57,6 +60,7 @@ function shown(
     kind: "web",
     storage: { get: async () => null, set: async () => {} },
     notify: () => {},
+    ...desktop,
   };
   render(
     <PlatformContext.Provider value={platform}>
@@ -218,6 +222,74 @@ describe("a video", () => {
     const video = await screen.findByLabelText("Video clip.webm");
     expect(video.getAttribute("src")).toBe("blob:clip");
     expect(media).not.toHaveBeenCalled();
+  });
+
+  describe("in the desktop app", () => {
+    const issued = `http://127.0.0.1:9/api/files/F_V?media=${"a".repeat(64)}`;
+    /** Pressed, with the server answering the request for an address with `answer`. */
+    async function pressed(size: number, answer: string | ApiError, allowVideo = vi.fn(allow)) {
+      const { client, user } = shown(
+        [meta("F_V", "clip.mp4", "video/mp4", size)],
+        (c) => {
+          vi.spyOn(c, "mediaUrl").mockResolvedValue(answer);
+          vi.spyOn(c.files, "get").mockResolvedValue("blob:clip");
+          vi.spyOn(c.files, "peek").mockReturnValue("blob:clip");
+        },
+        undefined,
+        { kind: "desktop", allowVideo },
+      );
+      await user.click(await screen.findByRole("button", { name: "Play video clip.mp4" }));
+      return { client, allowVideo };
+    }
+    const allow = async (url: string) => url;
+    const MB = 1024 * 1024;
+
+    it("streams from any workspace, of any size, by an address the app allowed", async () => {
+      const { client, allowVideo } = await pressed(200 * MB, issued);
+      const video = await screen.findByLabelText("Video clip.mp4");
+      expect(video.getAttribute("src")).toBe(issued);
+      expect(allowVideo).toHaveBeenCalledExactlyOnceWith(issued);
+      expect(client.files.get).not.toHaveBeenCalled();
+
+      // Taken away while it plays: it stops, and can be asked for again.
+      act(() => client.files.invalidateAll());
+      expect(screen.queryByLabelText("Video clip.mp4")).toBeNull();
+      // Off the page a player would go on downloading, unless it is told to stop.
+      await waitFor(() => expect(video).not.toHaveAttribute("src"));
+      expect(vi.mocked(HTMLMediaElement.prototype.load).mock.contexts).toEqual([video]);
+      expect(screen.getByRole("button", { name: "Play video clip.mp4" })).toBeEnabled();
+    });
+
+    it("is fetched whole from a server too old to give an address, or its card over 48 MB", async () => {
+      const old = new ApiError(404, "not_found");
+      const { allowVideo } = await pressed(40 * MB, old);
+      const video = await screen.findByLabelText("Video clip.mp4");
+      expect(video.getAttribute("src")).toBe("blob:clip");
+      expect(allowVideo).not.toHaveBeenCalled();
+      cleanup();
+
+      const { client } = await pressed(60 * MB, old);
+      await screen.findByText("This video can't play here. Download it instead.");
+      expect(screen.getByRole("button", { name: "Download clip.mp4" })).toBeInTheDocument();
+      expect(client.files.get).not.toHaveBeenCalled();
+    });
+
+    it("is fetched whole when the app will not allow its address", async () => {
+      const refuse = vi.fn(async (): Promise<string> => {
+        throw new Error("Invalid video URL");
+      });
+      await pressed(40 * MB, issued, refuse);
+      const video = await screen.findByLabelText("Video clip.mp4");
+      expect(video.getAttribute("src")).toBe("blob:clip");
+    });
+
+    it("says a file that has gone is gone, and fetches nothing", async () => {
+      const { client } = await pressed(40 * MB, new ApiError(404, "file_not_found"));
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "This file is gone, or you no longer have access to it.",
+      );
+      expect(client.files.get).not.toHaveBeenCalled();
+    });
   });
 
   it("is its download card when it cannot play here", async () => {
