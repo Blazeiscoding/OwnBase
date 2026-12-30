@@ -232,6 +232,30 @@ describe("the emoji picker's GIFs tab", () => {
     });
     expect(await accessibilityProblems(screen.getByRole("tablist").parentElement!)).toEqual([]);
   });
+
+  it("fetches a result's picture only once its place is near view", async () => {
+    const near = new Map<Element, () => void>();
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(private readonly seen: (entries: { isIntersecting: boolean }[]) => void) {}
+        observe(place: Element) {
+          near.set(place, () => this.seen([{ isIntersecting: true }]));
+        }
+        disconnect() {}
+      },
+    );
+    const { find, user } = picker();
+    find.mockResolvedValue(page(1, 24));
+    await user.click(screen.getByRole("tab", { name: "GIFs" }));
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(24));
+    const pictures = () =>
+      screen.getAllByRole("option").flatMap((o) => (o.querySelector("img") ? [o.ariaLabel] : []));
+    expect(pictures()).toEqual([]);
+    const ninth = screen.getByRole("option", { name: "cat 9" });
+    act(() => [...near].find(([place]) => ninth.contains(place))![1]());
+    expect(pictures()).toEqual(["cat 9"]);
+  });
 });
 
 describe("/gif", () => {

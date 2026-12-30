@@ -1,6 +1,17 @@
 import { strict as assert } from "node:assert";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
-import { MAX_ATTEMPTS, followUp, macGate } from "./release-mac.mjs";
+import {
+  MAX_ATTEMPTS,
+  followUp,
+  isQueued,
+  isReady,
+  macGate,
+  runUnlessReady,
+} from "./release-mac.mjs";
 
 // The API's answers, cut to the fields the gate reads: the mac job of run
 // 51018816581, which never got a runner, and what GitHub wrote on it.
@@ -24,8 +35,8 @@ const noRunner = says(
   "The job was not acquired by Runner of type hosted even after multiple attempts",
 );
 
-// mac-intel runs only after a mac job without a runner, and then found none
-// either unless a test says otherwise.
+// The stop jobs run only after a Mac build that succeeded; without a runner for
+// mac, mac-intel found none either unless a test says otherwise.
 const results = (mac, over = {}) =>
   Object.fromEntries(
     Object.entries({
@@ -33,7 +44,10 @@ const results = (mac, over = {}) =>
       windows: "success",
       unit: "success",
       mac,
-      "mac-intel": mac === "abandoned" || mac === "cancelled" ? mac : "skipped",
+      // Ends as a success when it stopped itself for the other.
+      "mac-intel": mac,
+      "stop-mac": "skipped",
+      "stop-mac-intel": "skipped",
       ...over,
     }).map(([name, result]) => [name, { result }]),
   );
@@ -55,13 +69,15 @@ const facts = (over = {}) => ({
 });
 
 test("a release from main goes on without a Mac job that never got a runner", () => {
-  assert.deepEqual(macGate(facts()), { mac: "missing" });
+  assert.deepEqual(macGate(facts()), { mac: "missing", from: "none" });
   // On a pull request too, which stops before publishing.
   assert.deepEqual(macGate(facts({ event: "pull_request", ref: "refs/pull/1/merge" })), {
     mac: "missing",
+    from: "none",
   });
   assert.deepEqual(macGate({ needs: results("success"), event: "push", ref: "refs/tags/v1.0.0" }), {
     mac: "built",
+    from: "mac",
   });
 });
 
@@ -98,30 +114,41 @@ test("any other end of the Mac job, or doubt about it, stops the release", () =>
   refused({ jobs: [] }, /lists 0 mac jobs/);
 });
 
-test("an Intel Mac's build counts once the mac job never got a runner", () => {
-  const intel = (result, over = {}) =>
-    macGate(facts({ needs: results("abandoned", { "mac-intel": result }), ...over }));
-  assert.deepEqual(intel("success"), { mac: "built" });
+test("an Intel Mac's build counts when it was ready first and stopped the other", () => {
+  const intel = (result, over = {}, mac = "cancelled") =>
+    macGate(
+      facts({
+        needs: results(mac, {
+          "mac-intel": result,
+          "stop-mac": result === "success" ? "success" : "skipped",
+        }),
+        ...over,
+      }),
+    );
+  const built = { mac: "built", from: "mac-intel" };
+  // Whether the mac job was still queued, already running, or gave up by itself.
+  assert.deepEqual(intel("success"), built);
+  assert.deepEqual(intel("success", {}, "abandoned"), built);
   // A tag or a run by hand needs a Mac build, and an Intel one is one.
-  assert.deepEqual(intel("success", { ref: "refs/tags/v1.0.0" }), { mac: "built" });
-  assert.deepEqual(intel("success", { tagged: ["v0.2.0-alpha.136"] }), { mac: "built" });
-  // Run 51567933965: the rerun for alpha.136's Mac build, before mac-intel.
+  assert.deepEqual(intel("success", { ref: "refs/tags/v1.0.0" }), built);
+  assert.deepEqual(intel("success", { tagged: ["v0.2.0-alpha.136"] }), built);
+  // Both ready at once: the Apple silicon one. It counts whatever became of
+  // the build beside it, stopped while it waited for a runner or failed.
+  for (const result of ["success", "cancelled", "failure"])
+    assert.deepEqual(intel(result, {}, "success"), { mac: "built", from: "mac" });
+  // A mac job that ran and failed stops the release, whatever the other did.
+  assert.match(intel("success", {}, "failure").refused, /mac job ended as failure/);
+  // Nothing says why mac ended if the job that stops it did not run.
+  assert.match(
+    macGate(facts({ needs: results("cancelled", { "mac-intel": "success" }) })).refused,
+    /stop-mac ended as skipped/,
+  );
+  // Run 51567933965: the rerun for alpha.136's Mac build.
   assert.match(
     intel("abandoned", { tagged: ["v0.2.0-alpha.136"] }).refused,
     /alpha\.136 was already released/,
   );
-  // Only after a mac job the API shows without a runner.
-  assert.match(
-    intel("success", {
-      jobs: [{ ...neverStarted, steps: [{ name: "Set up job" }], runner_id: 1000014792 }],
-    }).refused,
-    /mac job got a runner/,
-  );
-  assert.match(
-    intel("success", { annotations: says("The run was canceled by @Blazeiscoding.") }).refused,
-    /canceled by @/,
-  );
-  // A failed, skipped or timed-out Intel build stops the release.
+  // A failed or skipped Intel build stops the release when there is no other.
   for (const result of ["failure", "skipped"])
     assert.match(intel(result).refused, new RegExp(`mac-intel job ended as ${result}`));
   assert.match(
@@ -153,18 +180,19 @@ test("the repeated tests may be skipped only when plan said so", () => {
     plan: { result: "success", outputs: { build: "true", tests } },
   });
   const answer = (needs, over = {}) => macGate(facts({ needs, ...over }));
-  assert.deepEqual(answer(needs("skip")), { mac: "built" });
+  assert.deepEqual(answer(needs("skip")), { mac: "built", from: "mac" });
   assert.deepEqual(answer(needs("skip"), { event: "pull_request", ref: "refs/pull/1/merge" }), {
     mac: "built",
+    from: "mac",
   });
-  // Together with a Mac job that never got a runner.
+  // Together with Mac jobs that never got a runner.
   assert.deepEqual(
     answer({
       ...needs("skip"),
       mac: { result: "abandoned" },
       "mac-intel": { result: "abandoned" },
     }),
-    { mac: "missing" },
+    { mac: "missing", from: "none" },
   );
   for (const tests of ["repeat", "", undefined])
     assert.match(answer(needs(tests)).refused, /unit ended as skipped/);
@@ -209,3 +237,47 @@ test("the follower reruns the newest run from main until the newest release has 
     true,
   );
 });
+
+test("one Mac job tells from the run's jobs how far the other is", () => {
+  const jobs = [
+    { name: "mac", status: "completed", conclusion: "success" },
+    { name: "mac-intel", status: "queued", conclusion: null },
+  ];
+  assert.equal(isReady(jobs, "mac"), true);
+  assert.equal(isReady(jobs, "mac-intel"), false);
+  assert.equal(isReady([neverStarted], "mac"), false);
+  assert.equal(isQueued(jobs, "mac-intel"), true);
+  assert.equal(isQueued(jobs, "mac"), false);
+});
+
+test("a build step runs to its own end unless the other build is ready", async () => {
+  const exits = (code) => [process.execPath, "-e", `process.exit(${code})`];
+  assert.equal(await runUnlessReady(exits(0), null), 0);
+  assert.equal(await runUnlessReady(exits(3), null), 3);
+  assert.equal(await runUnlessReady(exits(3), () => false, 5), 3);
+  // An API that does not answer stops nothing.
+  const fails = () => {
+    throw new Error("502");
+  };
+  const slow = [process.execPath, "-e", "setTimeout(() => process.exit(4), 300)"];
+  assert.equal(await runUnlessReady(slow, fails, 5), 4);
+  await assert.rejects(runUnlessReady(["no-such-command-here"], null), /ENOENT/);
+});
+
+// Process groups are how it stops them, and Windows has none; only Macs run it.
+test(
+  "it stops the step and all it started",
+  { skip: process.platform === "win32", timeout: 10_000 },
+  async () => {
+    // A shell whose child would hold on for a minute; its pid is the last line.
+    const seen = join(mkdtempSync(join(tmpdir(), "ownbase-yield-")), "pid");
+    const step = ["sh", "-c", `sleep 60 & echo $! > '${seen}'; wait`];
+    let looks = 0;
+    const ready = () => ++looks > 2 && existsSync(seen);
+    assert.equal(await runUnlessReady(step, ready, 50), "yielded");
+    const pid = Number(readFileSync(seen, "utf8"));
+    // Dead, or dead and not yet collected by whoever took it over.
+    const state = spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).stdout;
+    assert.match(state.trim(), /^(Z.*)?$/);
+  },
+);

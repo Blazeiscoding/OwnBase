@@ -113,7 +113,7 @@ const MessageRow = memo(function MessageRow({
   highlighted,
 }: Props) {
   // A note about a call nobody answered is rare (E10), so it comes as the workspace opens.
-  const CallNote = messageParts.loaded()?.CallNote ?? LazyCallNote;
+  const [CallNote] = useState(() => messageParts.loaded()?.CallNote ?? LazyCallNote);
   const client = useClient();
   // Only what this row shows, so a change to anyone or anything else does not
   // render it again; your own role decides what you may do to it.

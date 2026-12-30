@@ -209,7 +209,8 @@ export class ChannelStore {
       );
     const level: NotifyLevel =
       input.type === "dm" || input.type === "group_dm" ? "all" : "mentions";
-    for (const uid of input.memberIds) this.addMember(id, uid, level);
+    // Nobody has read or followed anything here yet, so no count changes.
+    for (const uid of input.memberIds) this.insertMember(id, uid, level);
     return this.get(id)!;
   }
 
@@ -387,7 +388,19 @@ export class ChannelStore {
       .map((r) => r.id);
   }
 
+  /**
+   * Puts someone in a conversation. A thread they followed here before keeps
+   * its own cursor, so mentions in it count again as they come back. Whoever
+   * follows no thread at all has none to find, as everyone new here.
+   */
   addMember(channelId: ID, userId: ID, notifyLevel: NotifyLevel = "mentions"): boolean {
+    if (!this.insertMember(channelId, userId, notifyLevel)) return false;
+    if (this.db.prepare("SELECT 1 FROM thread_follows WHERE user_id = ? LIMIT 1").get(userId))
+      this.store.outbox.mentions([userId]);
+    return true;
+  }
+
+  private insertMember(channelId: ID, userId: ID, notifyLevel: NotifyLevel): boolean {
     // What was written before joining is history to read, not news to catch
     // up on, any more than it was this member's to be told about: a new
     // member starts with the channel read, as in Slack, replies and all.
@@ -417,6 +430,8 @@ export class ChannelStore {
     this.store.scheduled.stopRepeatsOf({ userId, channelId }, REPEAT_STOPPED.left);
     this.retireDmKey(channelId);
     this.store.outbox.access(channelId, userId);
+    // What named them here counts no longer, and nothing here is left to read.
+    this.store.outbox.mentions([userId]);
     return true;
   }
 
@@ -762,7 +777,7 @@ export class ChannelStore {
       );
       const after = row?.last_read_seq ?? 0;
       this.store.outbox.person(userId, { type: "channel.read", channelId, seq: after });
-      this.store.outbox.mentions([userId]);
+      this.store.outbox.read(userId);
       if (!before || after <= before.last_read_seq) return { seq: after, threads: [] };
       // Threads with a copy this read passes, and threads marked unread that it
       // reads past where the channel stood: their held copies are read now.

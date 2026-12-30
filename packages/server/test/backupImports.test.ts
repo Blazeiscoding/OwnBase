@@ -40,6 +40,7 @@ describe("what a backup job loads", () => {
         "backups/encryption.ts",
         "backups/missingFiles.ts",
         "backups/sealed.ts",
+        "backups/sideBySide.ts",
         "backups/workspaceCopy.ts",
         "backups/zip.ts",
         "core/ownership.ts",

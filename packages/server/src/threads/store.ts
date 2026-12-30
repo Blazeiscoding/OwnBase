@@ -183,7 +183,10 @@ export class ThreadStore {
         this.nextFollowRevision(),
       );
     this.tellFollow(userId, rootId);
-    return this.follow(userId, rootId);
+    const state = this.follow(userId, rootId);
+    // Starting caught up reads the mentions in the replies already there.
+    if (state?.lastReadSeq !== current.lastReadSeq) this.store.outbox.mentions([userId]);
+    return state;
   }
 
   /**
@@ -233,7 +236,7 @@ export class ThreadStore {
       .run(userId, rootId, target, this.nextFollowRevision());
     this.tellFollow(userId, rootId);
     // Reading a thread, or leaving it unread, moves the mentions in its replies.
-    this.store.outbox.mentions([userId]);
+    this.store.outbox.read(userId);
     return this.follow(userId, rootId);
   }
 
@@ -326,6 +329,8 @@ export class ThreadStore {
     );
     if (!root) return;
 
+    if (this.replyReadsMention(rootId, replierId, replySeq))
+      this.store.outbox.mentions([replierId]);
     this.db
       .prepare(
         `INSERT INTO thread_follows (user_id, root_id, following, last_read_seq, revision)
@@ -348,6 +353,22 @@ export class ThreadStore {
         )
         .run(root.user_id, rootId, Math.max(root.seq, read), this.nextFollowRevision());
     }
+  }
+
+  /**
+   * Whether replying at `replySeq` reads a reply that names this account or
+   * the room, so its mention count changes. Asked before the cursor moves;
+   * most replies pass none, and then nothing is recounted.
+   */
+  private replyReadsMention(rootId: ID, userId: ID, replySeq: number): boolean {
+    const read = this.follow(userId, rootId)?.lastReadSeq ?? 0;
+    return !!this.db
+      .prepare(
+        `SELECT 1 FROM messages m
+         JOIN message_mentions mm ON mm.message_id = m.id AND mm.user_id IN (?, '!')
+         WHERE m.thread_root_id = ? AND m.seq > ? AND m.seq < ? AND m.user_id != ? LIMIT 1`,
+      )
+      .get(userId, rootId, read, replySeq, userId);
   }
 
   /** Every follow row this account can still reach, for the handshake snapshot. */

@@ -4,6 +4,10 @@ import type { ScheduledMessage, User } from "@ownbase/protocol";
 import { ApiError, ScheduledSends, WorkspaceClient } from "../src/index.js";
 import { spyOnEndpoint } from "./endpointSpy.js";
 
+const copy = new Blob(["small"], { type: "image/webp" });
+// Node has no canvas to make one with.
+vi.mock("../src/picturePreview.js", () => ({ makePicturePreview: async () => copy }));
+
 const sam: User = {
   id: "U_SAM",
   handle: "sam",
@@ -81,6 +85,29 @@ describe("scheduling a message", () => {
     expect(kept.size).toBe(0);
   });
 
+  it("keeps the draft and the saved request while its code cannot be fetched, and works once it can", async () => {
+    const { client, sends } = setup();
+    const schedule = spyOnEndpoint(client.api, endpoints.scheduleMessage).mockResolvedValue({
+      scheduled: queued("Ship it"),
+    });
+    const place = { channelId: "C1" };
+    const draft = { text: "Ship it", files: [], sendAt: later };
+    const request = { nonce: "N1", text: "Ship it", sendAt: later };
+    const load = vi.spyOn(sends, "load").mockRejectedValue(new TypeError("Failed to fetch"));
+
+    expect(await sends.schedule(place, draft)).toEqual({
+      ok: false,
+      reason:
+        "Send later could not load. Check your connection and try again. Your draft is still here.",
+      saved: null,
+    });
+    expect(await sends.check(place, request)).toMatchObject({ ok: false, saved: request });
+    expect(schedule).not.toHaveBeenCalled();
+
+    load.mockRestore();
+    expect(await sends.schedule(place, draft)).toMatchObject({ ok: true });
+  });
+
   it("does not upload a file again when scheduling is tried again", async () => {
     const { client, sends } = setup();
     const upload = vi
@@ -95,5 +122,48 @@ describe("scheduling a message", () => {
     await sends.forget({ channelId: "C1" });
     await sends.schedule({ channelId: "C1" }, draft);
     expect(upload).toHaveBeenCalledOnce();
+  });
+
+  describe("with a picture", () => {
+    const photo = new File(["a large photo"], "beach.jpg", { type: "image/jpeg" });
+    const draft = { text: "", files: [photo], sendAt: later };
+
+    function withPicture() {
+      const { client, sends } = setup();
+      vi.spyOn(client.api, "uploadFile").mockResolvedValue({ file: { id: "F1" } } as never);
+      const sendCopy = vi.spyOn(client.api, "uploadFilePreview");
+      const schedule = spyOnEndpoint(client.api, endpoints.scheduleMessage).mockResolvedValue({
+        scheduled: queued(""),
+      });
+      return { sends, sendCopy, schedule };
+    }
+
+    it("uploads its smaller copy before scheduling, and schedules without one that fails", async () => {
+      const { sends, sendCopy, schedule } = withPicture();
+      sendCopy.mockImplementationOnce(async () => {
+        expect(schedule).not.toHaveBeenCalled();
+        return { file: { id: "F1" } } as never;
+      });
+      expect(await sends.schedule({ channelId: "C1" }, draft)).toMatchObject({ ok: true });
+      expect(sendCopy.mock.calls[0]!.slice(0, 2)).toEqual(["F1", copy]);
+
+      sendCopy.mockRejectedValueOnce(new ApiError(0, "network_error"));
+      expect(await sends.schedule({ channelId: "C1" }, draft)).toMatchObject({ ok: true });
+      expect(sendCopy).toHaveBeenCalledTimes(2);
+      expect(schedule.mock.calls.map(([input]) => input.body.fileIds)).toEqual([["F1"], ["F1"]]);
+    });
+
+    it("schedules nothing when stopped while the copy uploads", async () => {
+      const { sends, sendCopy, schedule } = withPicture();
+      const stop = new AbortController();
+      sendCopy.mockImplementationOnce(async (_id, _copy, signal) => {
+        stop.abort();
+        expect(signal?.aborted).toBe(true);
+        throw new ApiError(0, "aborted");
+      });
+      const answer = await sends.schedule({ channelId: "C1" }, draft, stop.signal);
+      expect(answer).toMatchObject({ ok: false, saved: null });
+      expect(schedule).not.toHaveBeenCalled();
+    });
   });
 });

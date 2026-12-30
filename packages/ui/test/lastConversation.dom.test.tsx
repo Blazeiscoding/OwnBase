@@ -101,10 +101,12 @@ describe("the conversation someone last had open", () => {
 describe("reading ahead as a workspace connects", () => {
   afterEach(() => window.history.replaceState(null, "", "/"));
 
-  it("fetches where the workspace will open, and nothing for one message or once forgotten", async () => {
+  it("fetches where the workspace will open, a linked message, and nothing once forgotten", async () => {
     const { platform } = device();
     const { client, result } = open(platform, "U_SAM");
     const readAhead = vi.spyOn(client.history, "readAhead").mockImplementation(() => {});
+    const message = vi.spyOn(client.history, "readAheadMessage").mockResolvedValue();
+    const thread = vi.spyOn(client.history, "readAheadThread").mockImplementation(() => {});
     const asked = async (target: Parameters<typeof readAheadLastOpened>[2]) => {
       readAhead.mockClear();
       await readAheadLastOpened(platform, client, target);
@@ -116,6 +118,17 @@ describe("reading ahead as a workspace connects", () => {
     expect(await asked(null)).toEqual(["C_DESIGN"]);
     expect(await asked({ channelId: "C_OPS" })).toEqual(["C_OPS"]);
     expect(await asked({ channelId: "C_OPS", messageId: "M_1" })).toEqual([]);
+    expect(message.mock.calls).toEqual([["C_OPS", "M_1"]]);
+    window.history.replaceState(
+      { ownbase: { server: client.baseUrl, channelId: "C_OPS", threadRootId: "M_2" } },
+      "",
+    );
+    expect(await asked(null)).toEqual(["C_OPS"]);
+    expect(thread.mock.calls).toEqual([["C_OPS", "M_2"]]);
+    // A link to a whole conversation goes there, not to the thread this page had open.
+    expect(await asked({ channelId: "C_DESIGN" })).toEqual(["C_DESIGN"]);
+    expect(thread).toHaveBeenCalledTimes(1);
+    window.history.replaceState(null, "", "/");
     await forgetLastOpened(platform, client.baseUrl);
     expect(await asked(null)).toEqual([]);
   });

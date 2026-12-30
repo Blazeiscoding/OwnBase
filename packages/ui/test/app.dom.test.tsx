@@ -3,6 +3,7 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WorkspaceClient } from "@ownbase/client-core";
 import { App } from "../src/App.js";
+import { EARLY_SOCKET_KEY } from "../src/lib/earlySocket.js";
 import type { HostingStatus, Platform, SavedServer } from "../src/platform.js";
 import { hostingStub } from "./hostingStub.js";
 
@@ -63,12 +64,15 @@ describe("following links from one workspace to another", () => {
     // An invite to a workspace this browser has never signed in to.
     await follow("ownbase://join?host=127.0.0.1:10&code=ABCD1234");
     await waitFor(() => expect(destroy.mock.contexts).toContain(opened));
+    // Nor does the page's next opening connect to it before the app has run.
+    expect(localStorage.getItem(EARLY_SOCKET_KEY)).toBeNull();
 
     // A link back to a message in the first one opens that workspace again,
     // rather than taking it for the one still on screen. The previous
     // scheme still reads.
     await follow("ownbase://message?host=127.0.0.1:9&channel=C_DESIGN&id=M_PLAN");
     await waitFor(() => expect(connect).toHaveBeenCalledTimes(2));
+    expect(localStorage.getItem(EARLY_SOCKET_KEY)).toBe("ws://127.0.0.1:9/ws");
   });
 });
 

@@ -15,6 +15,7 @@ const net = network();
 let server: WorkspaceServer;
 let client: WorkspaceClient;
 let owner: Api;
+let ownerToken: string;
 let member: { token: string; id: string };
 let channelId: string;
 
@@ -38,6 +39,7 @@ beforeEach(async () => {
     },
   });
   owner = new Api(base, a.token);
+  ownerToken = a.token;
   member = { token: b.token, id: b.user.id };
   client = new WorkspaceClient(base, b.token);
   client.connect();
@@ -142,7 +144,7 @@ describe("mark unread", () => {
     server.store.pruneEvents(1);
     const snapshots = () => net.heard(member.token).filter((frame) => frame.type === "ready");
     const before = snapshots().length;
-    net.restore(member.token);
+    await net.restore(member.token);
     net.networkBack();
     await expect.poll(() => snapshots().length).toBe(before + 1);
     expect(snapshots().at(-1)).toMatchObject({ replayFrom: null });
@@ -536,5 +538,43 @@ describe("joining a channel", () => {
     await expect.poll(() => channel.id in client.state.memberships).toBe(true);
     expect(client.state.memberships[channel.id]).toBeGreaterThanOrEqual(message.seq);
     expect(isMessageRead(message, client.state)).toBe(true);
+  });
+
+  it("knows everyone in a channel made while it watched, though told only of its own join", async () => {
+    const maker = new WorkspaceClient(client.baseUrl, ownerToken);
+    try {
+      maker.connect();
+      await expect.poll(() => maker.state.status).toBe("online");
+      const channel = await maker.createChannel({ name: "launch", type: "public" });
+      if (channel instanceof Error) throw channel;
+      const joins = () =>
+        server.store
+          .eventsSince(0, member.id)!
+          .filter(({ event }) => event.type === "member.joined" && event.channelId === channel.id);
+      expect(joins()).toHaveLength(2);
+      const everyone = [maker.state.self!.id, member.id].sort();
+      for (const each of [maker, client]) {
+        const own = joins().find(
+          ({ event }) => "userId" in event && event.userId === each.state.self!.id,
+        )!;
+        await expect.poll(() => each.state.memberChanges[channel.id]).toBe(own.seq);
+        expect([...((await each.channelMembers(channel.id)) as string[])].sort()).toEqual(everyone);
+      }
+
+      expect(client.state.repliesRead[channel.id]).toBe(client.state.memberships[channel.id]);
+
+      // What comes next reaches both: a message, then someone leaving an open member list.
+      const { message } = await owner.call(endpoints.sendMessage, {
+        params: { id: channel.id },
+        body: { text: "Welcome" },
+      });
+      for (const each of [maker, client])
+        await expect.poll(() => each.state.channelLastSeq[channel.id]).toBe(message.seq);
+      expect(isMessageRead(message, client.state)).toBe(false);
+      await client.api.call(endpoints.leaveChannel, { params: { id: channel.id } });
+      await expect.poll(() => maker.state.memberChanges[channel.id]).toBeGreaterThan(message.seq);
+    } finally {
+      maker.destroy();
+    }
   });
 });

@@ -14,7 +14,7 @@ export async function uploadWithPreview(
   api: Api,
   channelId: ID,
   file: File,
-  opts: { onProgress?: (fraction: number) => void },
+  opts: { onProgress?: (fraction: number) => void; signal?: AbortSignal },
 ) {
   const preview = (PICTURE_PREVIEW_TYPES as readonly string[]).includes(file.type)
     ? import("./picturePreview.js")
@@ -25,7 +25,7 @@ export async function uploadWithPreview(
   const made = await preview;
   if (!made) return uploaded;
   try {
-    return await api.uploadFilePreview(uploaded.file.id, made);
+    return await api.uploadFilePreview(uploaded.file.id, made, opts.signal);
   } catch {
     return uploaded;
   }

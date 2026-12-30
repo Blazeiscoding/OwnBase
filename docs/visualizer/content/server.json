@@ -19,7 +19,7 @@
       "summary": "registerCallNotes (K30b): POST /api/huddles/:id/notes/audio, refused before the audio is even decoded unless its sender chose Include me; and the write-up, posted from the workspace's own account with the transcript as call-notes.txt.",
       "details": [
         "Each piece goes to the transcription server as one multipart request and is dropped once written down. The key goes with it only when that server is the chat model's own host.",
-        "The write-up holds only the words of people still included at the end, names them, and names everyone else who joined as Also joined. If the model fails, the notes say so and the transcript is still attached."
+        "The write-up holds only the words of people still included at the end, names them, and names everyone else who joined as Also joined. If the model fails, the notes say so and the transcript is still attached. If voices could not be written down, all or some, the notes give the transcription server's problem instead of saying nobody was included."
       ],
       "concepts": ["ai", "privacy", "consent", "calls", "feature module"]
     },
@@ -96,8 +96,9 @@
       "plain": "Holds what a change has to tell people's own devices until the change is saved, then sends it.",
       "summary": "Outbox: the store's writes queue personal notices here; they are dropped on rollback and sent once the change commits (untangle U3).",
       "details": [
-        "A write calls person(), admins(), access(), mentions() or mentionsIn() as it changes the rows. Store.transaction begins, commits and rolls back the outbox with the database, so a rolled-back change tells nobody.",
+        "A write calls person(), admins(), access(), mentions(), read() or mentionsIn() as it changes the rows. Store.transaction begins, commits and rolls back the outbox with the database, so a rolled-back change tells nobody.",
         "A notice given as a function is read when it is sent, so it says how things ended however many writes touched them, and only for someone connected (REV-06); a key sends it once per change. Mention counts are recounted once per person per change, last.",
+        "Up to four connected people are recounted at once. More, as after @channel, wait and are recounted in slices of about 8 ms with everything else let through between, so the server does not stop for everyone while it counts. A read mark is answered before its recount: read() puts the reader in the same slices, ahead of everyone who only waits, so many people reading one message do not hold up the server. Any other recount of someone waiting is made at once and ends their wait; close() drops whoever still waits as the server stops.",
         "mutate holds the outbox around a change: notices marked ahead (channel access, a removal note, an anonymous poll's own choices) go before the change's durable events, the rest after them, with each private conversation's audience read once for both (F10).",
         "The gateway is its sink; each notice fails alone and is logged, since the change it follows has happened."
       ],
@@ -353,12 +354,23 @@
       "details": [
         "VACUUM INTO captures a consistent SQLite snapshot including committed WAL content. Only blobs referenced by that snapshot are copied. One already missing or the wrong size is left out and listed under lost in the manifest, with its message and channel (missingFiles.ts), instead of failing every backup; lostAttachmentsNote is the one line callers log.",
         "With linkFrom, the newest earlier backup beside it, an attachment held there at the same id, size and checksum is hard-linked instead of copied, then checked against that checksum; a mismatch is copied afresh. A file whose real path is outside that backup or inside the workspace is copied, the first failed link switches linking off for the rest, and a lost attachment is never linked. Encrypted backups never link. bytesToCopy is what the space check counts, all attachments when a probe link in the folder fails.",
+        "Attachments are copied, linked, checked and restored several at a time (sideBySide.ts). The manifest still lists them in the snapshot's order. Links are tried one at a time until the first is made, so a disk that makes none is asked once. A failure ends the whole backup or restore, after the copies still running have ended and before anything is removed.",
         "A staged capture is checked before publication. The manifest records schema, counts, SHA-256 checksums and attachment sizes; verification also checks integrity, foreign keys, duplicate names and containment. A row listed as lost at the database's size is expected to be absent; every copied file is still checked against its checksum.",
         "inventoryBackup reads older schemas without upgrading them and explains external app destinations, waiting schedules, undelivered events and surviving sessions before a copy is started.",
         "Restore verifies source and staged bytes, moves the old workspace to a superseded folder and publishes the replacement. It preserves the old copy for recovery instead of deleting it.",
         "Q01: restore holds a path lock beside the target through staging, both renames and rollback. The in-folder hold is still released before the renames, since Windows cannot rename a folder with an open file in it, but a concurrent server start or second restore is refused without creating the target."
       ],
       "concepts": ["backup", "checksum", "WAL snapshot", "path lock"]
+    },
+    {
+      "path": "packages/server/src/backups/sideBySide.ts",
+      "plain": "Lets a backup or a restore handle several small files at once, so a workspace with many attachments is done sooner.",
+      "summary": "Runs one piece of work per file, at most eight files and 4 MB at a time, and settles only when none is still running.",
+      "details": [
+        "Small files spend their time being opened and closed, which goes well together. A file over 4 MB goes by itself: large ones are held to the disk's speed either way, and with eight of 100 MB at once, downloads and sign-ins on a running server waited over four seconds.",
+        "After a failure nothing more is started. It waits for what is running, then throws the failure of the earliest file in order, the one that going one at a time would have met. So the caller can remove the unfinished copy without anything still writing to it."
+      ],
+      "concepts": ["backup", "concurrency", "restore"]
     },
     {
       "path": "packages/server/src/backups/backupSchedule.ts",
@@ -487,7 +499,7 @@
       "summary": "Defines the SQLite schema history and safely opens or upgrades a workspace.",
       "details": [
         "SQLite opens with WAL (cut back to 64 MiB after a larger transaction, journal_size_limit), foreign keys and a busy timeout. All needed migration steps run in one transaction, so failure rolls back to the original schema and releases the file handle.",
-        "An existing database receives a consistent pre-upgrade copy before migration by default. Up to three recognized restorable copies are retained; damaged or unrelated files do not displace a usable copy.",
+        "An existing database receives a consistent pre-upgrade copy before migration by default. Up to three recognized restorable copies are retained; damaged or unrelated files do not displace a usable copy. The database, before SQLite opens it, and each older copy, before its check, are read through once in 4 MiB pieces, so they are in memory when SQLite goes through them a page at a time. A file larger than half the memory there is for it, counting a container's limit, is not, and a read that fails decides nothing.",
         "Schema 37 removes actions from deleted messages and superseded/purged replay copies, and blanks text/file IDs from sent schedules. Current live buttons and every unsent schedule remain usable.",
         "Indexes support mention lookup, delegated managers and due cleanup/retry work instead of repeated broad scans.",
         "A newer schema is refused by an older build. Logical cleanup affects active database records; it does not promise erasure of historical backups or freed disk bytes.",
@@ -525,7 +537,7 @@
       "details": [
         "An initial hello checks protocol version, token, account state and forced password change before the socket joins fan-out. The ready snapshot is read completely first.",
         "A reconnect receives authorized missed events when its cursor remains replayable; otherwise the sync contract replaces history. syncVersion 1 ends with a synced marker so clients know catch-up finished.",
-        "Who hears each event is the event registry's: publish reads a durable event's conversation from it, and tellPerson, tellChannel, tellEveryone, tellAdmins and tellDevice take only the events whose audience they are. Public channel events reach all signed-in readers; private and DM events current members. Session authorization is rechecked after admission, including heartbeat and delivery paths.",
+        "Who hears each event is the event registry's: publish reads a durable event's conversation from it, and tellPerson, tellChannel, tellEveryone, tellAdmins and tellDevice take only the events whose audience they are. Public channel events reach all signed-in readers, except a new public channel's founding joins, which reach only the person each names (core/commit.ts); private and DM events current members. Session authorization is rechecked after admission, including heartbeat and delivery paths.",
         "It is the outbox's sink: anyoneOnline, isOnline, tellPerson, tellAdmins and updateChannelAccess.",
         "byUser groups a person's sockets for targeted updates. Presence lists only online accounts, avoiding a second full offline-account listing at every handshake.",
         "What one socket is sent in one turn of the event loop goes out as one write. Notices of typing and presence wait up to 200 ms more, or go just before the next frame sent to that socket, so order is kept.",
@@ -675,9 +687,20 @@
         "People come in deactivated with one password hash of a secret thrown away at once; --owner becomes the owner with a temporary password that must be changed. Bots post under a bot account per name; authors users.json does not list come in deactivated.",
         "Conversations are made first so mentions resolve, then each folder's days are read oldest first and sorted by ts. Each message is written with MessageStore.create's imported time (its id comes from that time), its reactions, pin and files, then recorded as message.created through appendEvent and writeEffects, so seq, thread follows and the mention index come out as for a posted message.",
         "Members are added after the history, which starts them with it read, and threads.readAll reads the threads, so nobody opens the workspace to thousands of unread messages.",
-        "Files: by default a line with the name; --fetch-files fetches each through the outbound guard; an export of this app holds the bytes (export_path). Batches of 2,000 messages per transaction, yielding between them, with synchronous off until the end."
+        "Files: by default a line with the name; --fetch-files fetches each through slackDownloads.ts, and one that never came is listed in missingFiles; an export of this app holds the bytes (export_path). Batches of 2,000 messages per transaction, yielding between them, with synchronous off until the end."
       ],
       "concepts": ["data portability", "Slack import", "event log", "G08"]
+    },
+    {
+      "path": "packages/server/src/import/slackDownloads.ts",
+      "plain": "Fetches the files of a Slack import, and waits and asks again when Slack refuses one for now.",
+      "summary": "SlackDownloads: one file at a time through the outbound guard, tried again on 429, 5xx, a timeout or a dropped connection.",
+      "details": [
+        "Up to six tries for a file. The wait is Retry-After, at most two minutes, or else 4, 8, 16, 32 and 64 seconds. Every try is a new getFromUrl call, so addresses, redirects and size are checked again.",
+        "403, 404, a refused address, a redirect loop and a file too large are not tried again.",
+        "After a file uses up its tries, the next get one try each until one arrives. Trying again may take 30 minutes in all, plus 5 seconds for each file that arrives."
+      ],
+      "concepts": ["Slack import", "retry", "Retry-After", "rate limit"]
     },
     {
       "path": "packages/server/src/import/slackExport.ts",
@@ -823,7 +846,7 @@
         "postToUrl follows no redirect, because a public endpoint could redirect to a private target. The host may deliberately allow private hooks for LAN bots.",
         "Responses have a byte ceiling plus inactivity and whole-request deadlines, preventing an endpoint from holding a connection indefinitely with a slow stream.",
         "Shutdown AbortSignal cancels calls and releases listeners; typed errors distinguish blocked, unreachable, timeout, too-large and aborted failures.",
-        "Both calls share one guarded exchange. getFromUrl (E2) follows at most maxRedirects redirects, parsing each Location against the current address and checking it as a new one, and its timeoutMs covers every hop together; with truncate, a body past maxBytes is cut there instead of refused. blocked replaces the private-range check for tests, which let loopback through and refuse the rest."
+        "Both calls share one guarded exchange. getFromUrl (E2) follows at most maxRedirects redirects, parsing each Location against the current address and checking it as a new one, gives back Retry-After, and its timeoutMs covers every hop together; a connection that drops part way through an answer is unreachable; with truncate, a body past maxBytes is cut there instead of refused. blocked replaces the private-range check for tests, which let loopback through and refuse the rest."
       ],
       "concepts": ["SSRF defense", "deadline", "cancellation"]
     },
@@ -889,12 +912,22 @@
       "concepts": ["WebRTC", "ICE configuration"]
     },
     {
+      "path": "packages/server/src/huddles/lastDevice.ts",
+      "plain": "Remembers which device someone last joined a huddle from, so an earlier one that comes back does not put them in the call again.",
+      "summary": "LastDevices: the sign-in each person last joined each conversation's huddle from.",
+      "details": [
+        "HuddleRooms notes it at every join and asks movedFrom when a device wants to go on with a call after a dropped connection. Another sign-in having joined since means the call moved, whether or not anyone is still in it.",
+        "In memory only. An entry is replaced as the person joins again, and one older than SESSION_TTL_MS (30 days) goes at the next join by anyone: a sign-in unused that long has ended, so no earlier device can come back. After a restart nothing is known and a device may go on."
+      ],
+      "concepts": ["huddle", "memory only"]
+    },
+    {
       "path": "packages/server/src/huddles/rooms.ts",
       "plain": "Keeps track of who is in each huddle and on which device, rings the people in a direct message when a call starts, and passes call setup between the two devices in a call.",
       "summary": "HuddleRooms: live huddle places, the grace for a dropped device, rings and the missed-call note, signal relaying and the call log.",
       "details": [
         "Live state only: a huddle exists only while people are in it, and nothing here is logged or survives a restart. The gateway hands it a signed-in socket's huddle frames (handle) and tells it when a socket is gone (deviceGone); the handshake reads snapshot for huddles and huddleRings.",
-        "A place in a huddle (a Seat) belongs to the socket that joined. When that socket closes, holdSeat keeps the place for HUDDLE_GRACE_MS (30 s, huddleGraceMs in ServerOptions) without telling the room, even if the person has other devices online; a join from them within it takes the place back quietly, logged as having come back. A join from another of their devices moves the place there and sends the old socket huddle.moved; a leave or signal from a socket that does not hold the place is ignored or dropped, and signals for a place waiting on its device are dropped. Leave, lost access, sign-out and deactivation (revoke) release the place at once.",
+        "A place in a huddle (a Seat) belongs to the socket that joined. When that socket closes, holdSeat keeps the place for HUDDLE_GRACE_MS (30 s) without telling the room, even if the person has other devices online, or for HUDDLE_GOING_AWAY_MS (5 s) when the socket closed with 1001, as a page being closed or reloaded says, and a proxy reloading its settings says for everyone. A join named by rejoinRequestId, from the sign-in that last joined, takes the place back quietly, logged as having come back, or a new place if that one was given up; from any other sign-in it is answered with huddle.moved, even once the person left on the other device or the call ended (lastDevice.ts), so the call stays where it moved. A fresh join, from a reloaded page or another device, spends an admission, sends the old socket huddle.moved and tells the room the person left and came back (tellAgain), so the others make their connections again; a leave or signal from a socket that does not hold the place is ignored or dropped, and signals for a place waiting on its device are dropped. Leave, lost access, sign-out and deactivation (revoke) release the place at once.",
         "Joining is rationed on the shared limiter (a refusal says when to try again); decline, signal and report are dropped silently when over it. Signals pass only between the two devices in the same huddle with access to the conversation, never to the person's other devices.",
         "Writes huddle joins, refusals, departures with their reason, relayed offers and answers, signals it could not pass on and why, and clients' huddle.report summaries to an in-memory CallLog.",
         "Rings (E10): the first one into a dm or group_dm huddle rings everyone else in it but bots and deactivated accounts, for HUDDLE_RING_MS (30 s, option huddleRingMs). publish settles it: whoever it rang who is in the huddle answered, and the caller gone ends it. huddle.decline moves someone to declined. huddle.ring tells the caller and everyone rung each change, ringing empty meaning over. A ring that ends with nobody answering and someone missing it calls missedCall, which feature.ts gives it. The snapshot lists an account's rings as huddleRings; rings are live, and stopping announces none."
@@ -921,7 +954,7 @@
       "details": [
         "Scripts are restricted to self; object embedding and framing are denied. Blob/data image and worker sources support previews and compiled assets.",
         "Connections intentionally allow different workspace addresses because one static client may join servers other than the page host.",
-        "The desktop meta policy omits frame-ancestors because browsers cannot enforce that directive through a meta element.",
+        "The desktop meta policy omits frame-ancestors because browsers cannot enforce that directive through a meta element, and adds http and https to media-src, which the desktop app's main process keeps to the videos someone pressed. The browser's policy has neither change.",
         "No-referrer reduces URL-token leakage on external navigation; nosniff and X-Frame-Options supplement the CSP."
       ],
       "concepts": ["CSP", "browser security", "multi-workspace"]
@@ -1013,7 +1046,8 @@
         "Startup inventories regular blob files; reserve adds each accepted chunk to that file's accounting only if the total remains within the configured ceiling.",
         "release removes all counted bytes for a blob after failed upload or successful cleanup, and storedIds enables database/blob reconciliation.",
         "Chunk reservation permits many small uploads without pessimistically reserving the maximum file size for each.",
-        "Two uploads can each reserve part of the remaining space and both need retry; recoverable refusal is the tradeoff for never overspending the limit."
+        "Two uploads can each reserve part of the remaining space and both need retry; recoverable refusal is the tradeoff for never overspending the limit.",
+        "hasRoom answers for link preview pictures, which are kept in the database: whether an upload of that size would be taken now. They are not added to the used total."
       ],
       "concepts": ["storage cap", "concurrent upload", "resource accounting"]
     },
@@ -1309,9 +1343,10 @@
     {
       "path": "packages/protocol/src/callRules.ts",
       "plain": "The small rules both ends of a call share, including which side starts the call so both do not at once.",
-      "summary": "The kinds of ICE route, the least time between reactions, what counts as a reaction, and who sends the offer.",
+      "summary": "The kinds of ICE route, how going on with a call is asked for, the least time between reactions, what counts as a reaction, and who sends the offer.",
       "details": [
         "shouldInitiateOffer uses user-ID ordering so two peers discovering each other do not both offer simultaneously.",
+        "rejoinRequestId and isRejoin name and recognise a request to go on with a call after a dropped connection, apart from one to join it. Released apps send the rejoin- prefix, so it stays.",
         "It imports no zod, unlike huddle.ts, whose schemas these used to sit beside: joining the first call of a session loaded 92 kB of zod for them. scripts/check-web-bundle.mjs checks the built call code for it."
       ],
       "concepts": ["WebRTC", "offer tie-break", "bundle budget"]
@@ -1634,8 +1669,8 @@
       "details": [
         "Each workspace runs ownbase-server on its own loopback port with --public-url https://<slug>.<domain>, --trust-proxy, its plan's --storage-limit-mb and --member-notice, daily backups, and OWNBASE_CLAIM_CODE; only the system's settings and the call relay's are passed on from the control plane's environment.",
         "POST /api/workspaces answers with the owner's claim link, <url>/#/claim/<code>, until someone has claimed the workspace; a workspace that does not start is taken back out, folder and all.",
-        "Suspending stops the server and shows a paused page at the address; export stops it, runs backup and verify-backup into exports/, and starts it again; delete exports first, then removes the folder and keeps the address taken.",
-        "Changes go one at a time. GET /caddy/ask, which needs no token, says whether a name is a workspace's, so Caddy only gets certificates for those."
+        "Suspending stops the server and shows a paused page at the address; export stops it, runs backup and verify-backup into exports/, and starts it again, giving the copy even if the server does not come back at once; delete exports first, then removes the folder and keeps the address taken.",
+        "Changes go one at a time. So does each start after the control plane itself starts, which reads the workspace again first: one paused or deleted meanwhile stays so. GET /caddy/ask, which needs no token, says whether a name is a workspace's, so Caddy only gets certificates for those."
       ],
       "concepts": ["hosting", "control plane", "operator API", "P7"]
     },
@@ -1644,7 +1679,7 @@
       "plain": "Keeps each hosted workspace's server running, and starts it again if it stops on its own.",
       "summary": "Supervisor: one child process per workspace, restarts with growing waits.",
       "details": [
-        "start waits for /api/health to answer (30 s at most), and gives up as soon as the server is stopped instead.",
+        "start waits for /api/health to answer (30 s at most), and gives up as soon as the server is stopped, or stops on its own before it answered.",
         "A server that stops on its own is started again after 1, 2, 5, 10, 30 and then 60 seconds; one that ran for a minute starts the waits over. Its output and each stop go to the workspace's server.log.",
         "stop asks with SIGTERM and kills after 10 seconds; a stopped server is never started again by a waiting timer."
       ],
@@ -1921,6 +1956,7 @@
       "details": [
         "recordEvent appends to the event log, writes the event's declared effects and queues app deliveries inside the caller's transaction.",
         "mutate commits, flushes the outbox's ahead-notices, runs after-commit effects, then publishes; a frame that cannot be sent resynchronizes every socket (REV-10).",
+        "When a public channel is made, each founding member.joined is sent only to the person it names. All of them are still recorded, so apps, shared channels and replays read every one; a join to a channel that was already there still goes to everyone who can read it.",
         "onPublished lets the apps feature start a delivery round after events go out."
       ],
       "concepts": ["transactions", "event log", "publish after commit"]
@@ -2240,9 +2276,10 @@
     {
       "path": "packages/server/src/ai/client.ts",
       "plain": "Asks a model that answers as OpenAI's chat API does, and says in plain words why it did not answer.",
-      "summary": "readModelAddress, modelHost and askModel (K30): one POST to <address>/chat/completions, not streamed, through the outbound guard with a 90-second timeout, a 1 MB answer cap and the key as a Bearer token.",
+      "summary": "readModelAddress, modelHost and askModel (K30): a POST to <address>/chat/completions, not streamed, through the outbound guard with a 90-second timeout, a 1 MB answer cap and the key as a Bearer token.",
       "details": [
-        "A <think> block some local models write before their answer is left out. Each failure (refused key, unknown model, nothing answering, too slow, an answer it could not read) becomes a ModelProblem naming the server's host, never the key or what was asked."
+        "The first request has max_tokens and a temperature, which Ollama, llama.cpp, vLLM and LM Studio expect. When a server answers 400 or 422 and names one of them, it is asked again without it, or with max_completion_tokens in its place: newer OpenAI models refuse the older fields. A model that spent its whole limit thinking gets more room once. All of it fits in the one timeout, three requests at most.",
+        "A <think> block some local models write before their answer is left out. Each failure (refused key, unknown or retired model, nothing answering, too slow, an answer it could not read) becomes a ModelProblem naming the server's host, never the key or what was asked."
       ],
       "concepts": ["ai", "privacy", "third-party api", "outbound guard"]
     },
@@ -2426,7 +2463,9 @@
       "summary": "SearchStore: full-text search over messages and the Activity list's queries.",
       "details": [
         "Few matches are read in full; many are searched within a recent window first (SEARCH_FEW_MATCHES, SEARCH_WINDOW), so a common word stays fast.",
-        "Activity reads mentions from message_mentions by the same rule as the badges (core/sqlRules.ts)."
+        "has:file and type: start from the matching files when there are few (withFile), so looking for a kind of file nobody sent does not read the whole history. The scoring for a search by relevance checks its own matches one by one instead.",
+        "Activity reads mentions from message_mentions by the same rule as the badges (core/sqlRules.ts).",
+        "Activity's Unread and Mentions first gather the ids of the messages that could be on them, then open those newest first and stop at a full page."
       ],
       "concepts": ["search", "FTS", "queries"]
     },
@@ -2458,6 +2497,7 @@
       "summary": "Upload, download, download-ticket, shared-files and storage routes, the blob removal queue and its timers.",
       "details": [
         "Uploads stream to disk under the storage budget; a picture's size is read from its header.",
+        "An upload refused part way (no room, a wrong field, too large a preview) has the rest of its body read and thrown away (withUploadedFile), since a browser reads the answer only once the whole file has gone. The request's time limit still ends one that comes too slowly.",
         "An upload's bytes are flushed, then its folder (syncFolder), before its row is recorded, so a power cut cannot leave a row whose file is gone.",
         "A download ticket is issued through the router (ticketFor) for the file's path; a ticketed download is an attachment, and access is checked again after the disk is read.",
         "A media ticket (mediaTicketFor) is issued only for a video in INLINE_VIDEO_TYPES. A file answers one byte range (206, or 416 past its end; several ranges or an If-Range get it whole), after the same access check, and every file answer opened in place carries `sandbox; default-src 'none'` as its policy, so one opened as a page runs nothing; a download (attachment) keeps the usual policy, since some browsers refuse to save from a sandboxed document.",
@@ -2483,7 +2523,7 @@
       "summary": "Message routes and reactions, the link preview queue, the posting rules' setup, message removal and the retention sweep.",
       "details": [
         "Every post goes through posting.ts; updateMessage and removeMessage are what apps and moderation use to change a message.",
-        "Link previews are fetched after commit by two workers with a small cache; never in an isolated copy or with previews turned off.",
+        "Link previews are fetched after commit by two workers with a small cache; never in an isolated copy or with previews turned off. A picture an upload of its size would be refused for is left out, and the preview keeps its words.",
         "Retention removes whole threads past the window a pass at a time, each pass its own transaction, and logs one history.removed per conversation.",
         "Removed messages' send keys are pruned hourly once no app could retry them."
       ],

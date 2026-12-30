@@ -135,10 +135,37 @@ describe("the client's REST transport", () => {
   it("asks for a file's start by range, and cuts a whole file to it", async () => {
     const asked = serve(() => new Response("0123456789", { status: 206 }));
     const api = new Api("http://host", "token");
-    expect(await (await api.fileStart("F1", 4)).text()).toBe("0123456789");
+    const start = () => api.callBytes(endpoints.file, { params: { id: "F1" } }, { range: [0, 3] });
+    expect(await (await start()).text()).toBe("0123456789");
     expect(asked[0]!.init.headers).toEqual({ authorization: "Bearer token", range: "bytes=0-3" });
     serve(() => new Response("0123456789", { status: 200 }));
-    expect(await (await api.fileStart("F1", 4)).text()).toBe("0123");
+    expect(await (await start()).text()).toBe("0123");
+  });
+
+  it("refuses a whole file sent for an exact part, without reading it", async () => {
+    let pulled = 0;
+    const cancel = vi.fn();
+    const body = () =>
+      new ReadableStream<Uint8Array>({
+        pull(controller) {
+          pulled++;
+          controller.enqueue(new Uint8Array(1024));
+        },
+        cancel,
+      });
+    const part = () =>
+      new Api("http://host", "token").callBytes(
+        endpoints.file,
+        { params: { id: "F1" } },
+        { range: [4096, 8191], exact: true },
+      );
+    serve(() => new Response(body(), { status: 200 }));
+    await expect(part()).rejects.toMatchObject({ status: 200, code: "http_error" });
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(pulled).toBeLessThan(3);
+    const asked = serve(() => new Response("part", { status: 206 }));
+    expect(await (await part()).text()).toBe("part");
+    expect(asked[0]!.init.headers).toMatchObject({ range: "bytes=4096-8191" });
   });
 
   it("reads only the asked-for start of a whole file a server sends anyway", async () => {
@@ -162,10 +189,87 @@ describe("the client's REST transport", () => {
           headers: { "accept-ranges": "none", "content-type": "text/plain" },
         }),
     );
-    const start = await new Api("http://host", "token").fileStart("F1", 25);
+    const start = await new Api("http://host", "token").callBytes(
+      endpoints.file,
+      { params: { id: "F1" } },
+      { range: [0, 24] },
+    );
     expect(await start.text()).toBe("0123456789012345678901234");
     expect(start.type).toBe("text/plain");
     expect(cancelled).toBe(true);
     expect(pulled).toBeLessThan(10);
+  });
+});
+
+describe("an upload that runs out of time", () => {
+  const LIMIT = endpoints.uploadFile.timeoutMs;
+
+  /** Uploads a file whose progress the test reports; `code` is how it failed. */
+  function upload() {
+    vi.useFakeTimers();
+    const request = Object.assign(new EventTarget(), {
+      upload: new EventTarget(),
+      open: () => {},
+      setRequestHeader: () => {},
+      send: () => {},
+    });
+    vi.stubGlobal(
+      "XMLHttpRequest",
+      vi.fn(function () {
+        return request;
+      }),
+    );
+    const code = new Api("http://host", "token").uploadFile("C1", new Blob(["x"]), "x.bin").then(
+      () => "sent",
+      (error: ApiError) => error.code,
+    );
+    return {
+      /** Reports `from` to `to` of the file going, once a second, over `ms`. */
+      moves(from: number, to: number, ms: number) {
+        for (let at = 1000; at <= ms; at += 1000) {
+          vi.advanceTimersByTime(1000);
+          const loaded = from + ((to - from) * at) / ms;
+          request.upload.dispatchEvent(
+            Object.assign(new Event("progress"), { lengthComputable: true, loaded, total: 1 }),
+          );
+        }
+      },
+      stalls: (ms: number) => void vi.advanceTimersByTime(ms),
+      timesOut() {
+        request.dispatchEvent(new Event("timeout"));
+        return code;
+      },
+    };
+  }
+
+  afterEach(() => void vi.useRealTimers());
+
+  it("was too slow when the file was still on its way", async () => {
+    const file = upload();
+    file.moves(0, 0.9, LIMIT);
+    expect(await file.timesOut()).toBe("upload_timeout");
+  });
+
+  it("was lost when nothing moved at the end", async () => {
+    const file = upload();
+    file.moves(0, 0.5, LIMIT / 2);
+    file.stalls(LIMIT / 2);
+    expect(await file.timesOut()).toBe("network_error");
+  });
+
+  it("was lost when the device slept in the middle and the rest would have fitted", async () => {
+    const file = upload();
+    file.moves(0, 0.4, LIMIT * 0.2);
+    file.stalls(LIMIT * 0.7);
+    file.moves(0.4, 0.6, LIMIT * 0.1);
+    expect(await file.timesOut()).toBe("network_error");
+  });
+
+  it("was too slow for this line even without the sleep", async () => {
+    const file = upload();
+    file.moves(0, 0.1, LIMIT * 0.3);
+    file.stalls(LIMIT * 0.5);
+    file.moves(0.1, 0.2, LIMIT * 0.2);
+    expect(await file.timesOut()).toBe("upload_timeout");
   });
 });

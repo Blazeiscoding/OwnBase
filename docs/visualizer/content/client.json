@@ -31,7 +31,7 @@
       "details": [
         "call(endpoint, input) sends any entry of endpoints through the Transport, typed by the table, so no path, response shape or timeout is written here. Each part of the client calls it directly; since code-health item 2 (December 2026) AdminActions, AppActions, AccountActions, Lists, WorkspaceSettings, Preferences, Modals, Commands, MessageActions, ReadMarks, HistoryLoader, Calls and WorkspaceClient do, and the one-line methods they used are gone. The join screens, which ask a server before there is a client, use call as well, and callBytes fetches pictures and files. The methods left do more than send one endpoint: tickets, uploads, extension routes, a password sign-in, search in the reader's time zone, and the message, thread and followed-thread pages, which take their signal beside the query.",
         "Routes an extension offers (sign-in with another service, settings panels) are called at the path the server gave, checked by serverPath, with the shape extensionRoutes declares.",
-        "downloadUrl and workspaceCopyUrl ask for a one-time ticket and build the address with it, so a native download carries no session token; nothing is asked of /api/server-info first. mediaUrl does the same with a media ticket, for a video playing in place; fileStart asks for a file's first bytes by a Range header.",
+        "downloadUrl and workspaceCopyUrl ask for a one-time ticket and build the address with it, so a native download carries no session token; nothing is asked of /api/server-info first. mediaUrl does the same with a media ticket, for a video playing in place.",
         "uploadFile sends a form through the transport's upload, which reports progress; postToWebhook posts to a webhook's own URL without the session, as any other tool would (UX-63).",
         "login always sends twoStep: true (E11). normalizeServerUrl interprets addresses typed by a person, distinct from the stricter exact-address normalization used for local-work trust."
       ],
@@ -54,7 +54,7 @@
       "details": [
         "url() fills the path from the declaration with every id encoded and adds the query; every call gets the endpoint's declared timeout, combined with the caller's own cancellation.",
         "A Blob body is sent as itself with its own type, anything else as JSON. Every answer that is not a success is read into ApiError with its status, ErrorCode, message and Retry-After.",
-        "upload uses XMLHttpRequest, the only browser API that reports an upload's progress; bytes reads files and pictures; postToWebhook sends no session, since a webhook's address is its whole authority.",
+        "upload uses XMLHttpRequest, the only browser API that reports an upload's progress. Out of time, it fails with upload_timeout only when the file was still moving and too big for the line, not counting time stalled or asleep; otherwise with network_error, as a lost connection does. bytes reads files and pictures, or one range of a file; asked for exactly that range, it refuses a server that answers with the whole file. postToWebhook sends no session, since a webhook's address is its whole authority.",
         "A change refused with confirm_required asks whoever is here through confirm, once for all the requests refused together, then sends each again once. Someone who cancels gets confirm_cancelled, which failureText says nothing about.",
         "CallInput types each call's params, query and body from the declaration, so a call that leaves out a path id or sends the wrong body fails to compile."
       ],
@@ -69,6 +69,7 @@
         "A huddle goes on through a dropped socket: holdHuddle keeps the session (its media does not pass through the socket) and only a refusal that will not stop ends it. On the next ready snapshot resumeHuddle asks to go on with huddle.join: if the snapshot still lists this device in the room, every peer connection stays; if not, it closes its peers and dials again once let in. A refused rejoin, or huddle.moved from the server, ends the call and sets huddleEnded with the reason, which useHuddleEndedNotice shows once.",
         "WorkspaceClient combines Api, FileCache and a Zustand store. The store holds authenticated identity, users, channels, memberships, read cursors, loaded history, drafts, pending sends, app replies, forms and huddle state.",
         "The WebSocket hello includes the session token, protocol version and last observed event sequence. Ready snapshots and replay events rebuild the replica; reconnect delay grows up to 30 seconds, and each wait is a random part of it so clients do not all return at once. Authentication, forced-password and protocol refusals stop ordinary reconnect loops.",
+        "A connection can be lost without closing, which some browsers never notice. The client asks for an answer with a ping when someone looks at the app again (visibilitychange, focus) and after 45 seconds without a word from the server. Anything the server says is an answer; with none in 10 seconds, or 20 before the first snapshot, giveUp replaces the connection. A try at connecting gets 20 seconds, as long as the wait between tries once that is longer, or 5 when someone looks. A socket handed to connect, opened by the page before the app ran, gets 8 to open or be answered on, since it may have been lost unnoticed. Each check has the one deadline timer.",
         "Events from the server go through one table per kind, durable and ephemeral, merged in the constructor from each part's own handlers (eventHandlers.ts, messageEvents.ts, directoryEvents.ts and the ephemeral maps of calls.ts, workspaceSettings.ts, preferences.ts, readMarks.ts, messageActions.ts, commands.ts and modals.ts), as the server's event registry is split by feature. The table's type asks for every kind, so an event without a handler does not compile. ownEphemeral keeps the few that change what the client holds itself: friends, blocks, keywords, reminders, presence, typing, reactions seen and channel access. applyReady takes the snapshot's settings, preferences and calls from those parts' fromSnapshot. An error while applying an event is a fault in this client: it is reported, and the connection starts over from a whole snapshot rather than asking for what it missed, which would replay the same event and fail again in a loop (U3).",
         "onIncomingMessage, onMessageDeleted and onReminderDue run through tellApp, which reports a hook's failure to the console and lets the event apply. Before, a hook that threw (Android's Chrome throws from a page's new Notification) stopped the event and was taken for a bad message from the server, which closed the socket, so every message that should have notified cost a reconnect.",
         "History requests carry identity and snapshot watermarks so late HTTP pages can be reconciled with socket events. Identical loads share work; superseded, revoked or evicted history requests are aborted. A timeline holds at most 300 messages and inactive history is bounded by a 20-entry cache limit. loadTimeline({ unreadAfter }) asks GET /messages/since/:seq, in the same request ticket, when the whole newest page is unread and older ones exist, and keeps the newest page from a server without it (X3).",
@@ -233,7 +234,8 @@
       "summary": "Sender owns the outbox as this window shows it, uploads, rate-limit waits, retries and refusals.",
       "details": [
         "send creates a nonce and a PendingMessage, refuses past 50 waiting sends per account, and hands a slash command to Commands. Uploaded file ids are kept so a retry does not upload twice.",
-        "A send turned away for coming too fast waits as long as the server said, at most a minute, and goes again in the order written. One the server refused waits for its author's Retry; one lost on the way goes again once the workspace answers.",
+        "A send turned away for coming too fast waits as long as the server said, at most a minute, and goes again in the order written. One the server refused waits for its author's Retry, and so does an upload too slow for its time limit; one lost on the way goes again once the workspace answers.",
+        "A send that got no answer promises to go again by itself only while the app is offline; while connected it asks for Retry. Files the server cleared since an earlier try are uploaded once more, once.",
         "outboxSnapshot, restoreOutbox and adoptRefusal are what LocalWork uses to keep the outbox across restarts and windows; a restored send older than the retry window, or whose files were not kept, waits and says why."
       ],
       "concepts": ["outbox", "nonce", "rate limits", "GL-02", "G12"]
@@ -245,8 +247,9 @@
       "details": [
         "Each conversation accepts only its newest requested window; the one it replaces stops its transfer (REV-05). Identical requests share one load.",
         "Events that arrive while a page is out are held (at most 2,000) and replayed onto it; too many fail the page so it can be asked again.",
-        "jumpToMessage opens a window around a message; loadNewer pages back toward the newest; loadTimeline with unreadAfter opens at the first unread (X3). At most 20 timelines and 20 threads are kept besides the open ones.",
-        "reset, stop and reloadAfterReady are what the client runs when a snapshot replaces history, when it closes, and once the new snapshot says which conversations are still there."
+        "jumpToMessage opens a window around a message; loadNewer pages back toward the newest; loadTimeline with unreadAfter opens at the first unread (X3), and with around at a message to come back to. At most 20 timelines and 20 threads are kept besides the open ones.",
+        "reset, stop and reloadAfterReady are what the client runs when a snapshot replaces history, when it closes, and once the new snapshot says which conversations are still there. After a snapshot, a conversation nobody is looking at is held again only when its newest page reaches back to what was read; otherwise opening it asks for its first unread. The one on screen is opened again by its timeline (reopen).",
+        "readAhead, readAheadMessage and readAheadThread ask for a page while the workspace is still connecting. The first load of that same place uses the answer if it is no older than the snapshot. Opening anything else, a lost connection or closing lets go of it all."
       ],
       "concepts": ["history pages", "event replay", "eviction", "REV-05", "G12"]
     },
@@ -304,6 +307,7 @@
         "Active views retain their files; idle files follow an LRU-style budget of 8 MiB, since their bytes stay in the browser process (the desktop main process) for as long as the URL does. Object URLs are revoked when trimmed, invalidated or disposed.",
         "Every cached or fetching file remembers its channel, message and thread root when known. N10 adds whole-root invalidation so retention removes reply images even after their original history page was evicted.",
         "Unknown ownership is invalidated conservatively on relevant removals. A held transfer checks that it is still current before creating a URL, and onInvalidate tells an open preview to show unavailability. This removes previously cached content; server access checks still authorize new fetches.",
+        "bytes(endpoint, id) reads a file, or a range of it, and holds nothing. follow(id) is for a view that plays a file by its address or reads parts of it, whose bytes are never here: it remembers the file's message, so onInvalidate tells that view too when the message, the conversation or the session goes.",
         "A link preview's picture is held under previewImageKey(id), preview:<id>, and fetched from its own route; the workspace names the message it belongs to, so it goes with that message as an attachment does (E2)."
       ],
       "concepts": [
@@ -558,10 +562,21 @@
     },
     {
       "path": "packages/client-core/src/scheduling.ts",
-      "plain": "Sends a message later: uploads its files, keeps a copy of the request on this device, then asks the server to queue it, so a request whose answer was lost is asked again rather than queued twice.",
-      "summary": "ScheduledSends: saved, schedule, check and forget, one request per composer under its draft key; each answers what happened as a sentence to show.",
+      "plain": "Sends a message later: keeps one unfinished request per composer on this device, and fetches the part that asks the server when Send later is opened.",
+      "summary": "ScheduledSends: saved, forget, and schedule, check and repeat, which load ScheduleRequests on first use.",
+      "details": [
+        "Every composer reads its saved request as it opens, so that part is in the first download. The rest is not: most visits schedule nothing.",
+        "When that part cannot be fetched, scheduling says so and nothing is lost: the draft, or the saved request, stays."
+      ],
+      "concepts": ["idempotency", "recovery", "untangle round 1"]
+    },
+    {
+      "path": "packages/client-core/src/scheduleRequests.ts",
+      "plain": "Asks the server to send a message later: uploads its files, keeps a copy of the request on this device, then has the server queue it, so a request whose answer was lost is asked again rather than queued twice.",
+      "summary": "ScheduleRequests: schedule, check and repeat; each answers what happened as a sentence to show. Loaded by ScheduledSends when Send later opens.",
       "details": [
         "The request, with its nonce, uploaded file ids and time, is written to the device before it goes, and cleared once the server answers. A lost answer leaves it for Check again, which sends the same nonce.",
+        "A picture goes with its smaller copy (O22), through the same uploadWithPreview as an ordinary message, so readers do not fetch the whole of it.",
         "Files uploaded for a request are remembered, so trying again does not upload them twice; a refusal saying the files are gone forgets them.",
         "A request refused outright (scheduled_limit) is let go at once, since nothing was queued."
       ],
@@ -877,7 +892,7 @@
       "details": [
         "Adding a panel or dialog is its entry here (and its kind in navigation.ts). An entry says what it needs (an open conversation), whether this account may open it (allowed), and draws it in its loading frame.",
         "A dialog this account may not open is never drawn, and one an address names closes once the account is known; one taken away while open, by another admin, says why it closed.",
-        "The Ctrl+K palette, search and the thread panel are preloadable (lib/preloadable.ts): they load as the workspace opens and are then drawn directly, so what is typed straight after Ctrl+K never meets a loading state."
+        "The Ctrl+K palette, search and the thread panel are preloadable (lib/preloadable.ts): they load a second after the workspace opens and are then drawn directly. One opened before that is fetched at once, and Ctrl+K's loading frame keeps what is typed meanwhile."
       ],
       "concepts": ["navigation", "dialogs"]
     },
@@ -1165,7 +1180,7 @@
       "plain": "The things an open workspace keeps doing in the background, such as notifications, telling the server you are away and remembering the workspace icon.",
       "summary": "The workspace screen's effects that draw nothing, as three hooks.",
       "details": [
-        "useWorkspaceServices remembers the workspace icon, reports idleness and an ongoing call, shows why a call ended and preloads the lazy parts once the workspace opens.",
+        "useWorkspaceServices remembers the workspace icon, reports idleness and an ongoing call, shows why a call ended and, a second after the workspace opens, preloads the lazy parts. Asked for at once, their files would hold back the first messages.",
         "useCover tells the navigation store what covers the conversation, and brings the chat back over the call when another conversation opens.",
         "useNotificationServices keeps a browser's push subscription current, tells other windows which conversation is in view, and starts notifications as the screen commits so no message is missed. It returns the preview choice and account an incoming call uses."
       ],
@@ -1258,7 +1273,7 @@
       "summary": "Runs the microphone through GTCRN, a small speech-enhancement network, in an AudioWorklet.",
       "details": [
         "The model is bundled into this chunk as a data URL and decoded in memory, so it loads the same in the browser and from the desktop app's file:// pages; it is compiled on the main thread first, so a page that may not run WebAssembly fails here rather than in the worklet.",
-        "A 48 kHz AudioContext carries the microphone through the worklet into a MediaStreamDestination, whose track is what the call sends. The worklet loads its model on its own and only writes silence if that fails, so the filter listens before it is used: sound in with silence out for 1.5 s, or audio the browser will not start, rejects, and the session falls back to the browser's own suppression.",
+        "A 48 kHz AudioContext carries the microphone through the worklet into a MediaStreamDestination, whose track is what the call sends. The worklet loads its model on its own and only writes silence if that fails, so the filter is tried before it is used, with a faint hiss of its own rather than the microphone, which may be muted and give complete silence. The microphone takes the hiss's place once something comes out. Silence for 1.5 s, or audio the browser will not start, rejects, and the session falls back to the browser's own suppression.",
         "Measured on speech with keyboard clatter, it leaves the pauses about 30 dB quieter than the browser's own suppression, for about 0.5 ms of work per 16 ms of sound and about 30 ms of added delay."
       ],
       "concepts": ["noise suppression", "AudioWorklet", "WebAssembly", "fallback"]
@@ -1513,6 +1528,18 @@
       "concepts": ["credential restore", "strict validation"]
     },
     {
+      "path": "packages/ui/src/lib/earlySocket.ts",
+      "plain": "Lets a browser's page start connecting to the workspace last open here while the app is still loading, so messages show sooner.",
+      "summary": "Keeps the address first-paint.js opens a socket to, and hands that socket to the workspace client once.",
+      "details": [
+        "keepEarlySocket writes the open workspace's socket address to localStorage (ownbase-early-socket), or removes it when no workspace is open. App does so in browsers only, and in Safari's engine, known by its GestureEvent, none is kept: timed in the iPhone simulator, an early socket was sooner in only half the openings, though in most on a Mac.",
+        "takeEarlySocket gives WorkspaceClient.connect the page's socket if it goes to the same address, is opening or open, and the page is under eight seconds old: a server ends a silent socket after ten. Otherwise it closes it and the client opens its own.",
+        "Nothing is said on the socket before the client has it, so the server cannot have answered. It may have been lost since the page opened it, so it has eight seconds to open, or the server to answer on it, before the client's own replaces it.",
+        "The desktop build drops both functions (surface.ts)."
+      ],
+      "concepts": ["connection", "first paint", "startup time"]
+    },
+    {
       "path": "packages/ui/src/lib/workspaceIcon.ts",
       "plain": "Fetches workspace icons for the screen, keeps a small copy of each saved workspace's icon on this device so it shows while its server is off, and reads hosted workspaces' icons through the desktop app.",
       "summary": "Loads, caches and keeps workspace icons for every place that shows one (UX-60).",
@@ -1700,7 +1727,8 @@
       "summary": "Remembers the last conversation for this authenticated account on this device.",
       "details": [
         "Uses the stable workspace/account key and validates a channel token when restoring. undefined means still loading and null means no usable memory.",
-        "Repeated writes to the same destination are avoided. A failed save costs a later navigation click and does not block chatting."
+        "Repeated writes to the same destination are avoided. A failed save costs a later navigation click and does not block chatting.",
+        "readAheadLastOpened asks for what the workspace will open on while it is still connecting: a linked message and its thread, the thread the page had open beside its conversation, or the conversation last open here."
       ],
       "concepts": ["navigation memory", "account scope", "write deduplication"]
     },
@@ -2161,14 +2189,14 @@
       "summary": "previewKindOf, showsAsText, streamsFrom and the preview size limits (item 20).",
       "details": [
         "Text is a text/* type or a known text type such as JSON, or a known code extension when the type says nothing; HTML, XHTML and SVG never are, by type or by name.",
-        "streamsFrom says whether a video may play by its address: only from the page's own origin, which the page's media-src allows. The desktop page on disk never does."
+        "streamsFrom says whether a video may play by its address: only from the page's own origin, which a browser's media-src allows. The desktop app has Platform.allowVideo instead."
       ],
       "concepts": ["inline previews", "content types"]
     },
     {
       "path": "packages/ui/src/lib/preloadable.ts",
-      "plain": "Fetches the parts of the app left out of the first download as soon as a workspace opens, so they are usually there before they are wanted.",
-      "summary": "preloadable(fetch) gives load() and loaded(); preloadAll() fetches every one, from WorkspaceScreen as it opens.",
+      "plain": "Fetches the parts of the app left out of the first download soon after a workspace opens, so they are usually there before they are wanted.",
+      "summary": "preloadable(fetch) gives load() and loaded(); preloadAll() fetches every one, a second after WorkspaceScreen opens.",
       "details": [
         "Made with it: the Ctrl+K palette, search and the thread panel (workspaceViews.tsx), a hint's floating text (Tooltip.tsx), the emoji kit (emoji.ts) and the emoji picker (FormattingToolbar.tsx). Making one adds it to what preloadAll fetches, so there is no second list to keep in step.",
         "load() fetches once and forgets a failure, so wanting the part later tries again; loaded() gives it once it has arrived, for a view to draw it directly rather than through a loading state."
@@ -2252,7 +2280,7 @@
       "summary": "MessageTimeline's scroll state machine: one state object with an explicit mode and the transitions written down in one place.",
       "details": [
         "The view is following (at the newest), reading (scrolled up), restoring (Back, Forward or a reload waiting for the remembered message) or jumping (a linked message centred, its scroll events ignored for half a second). `following`, `place` and `jumping` in one ScrollState say which; the header comment lists every transition.",
-        "Loading older messages rides on any mode: the top row as the request goes out is put back after each render until the page arrives. Rows trimmed off the top of a live conversation give their height back. A conversation with more unread than fits opens at its New line, once, after its first load.",
+        "Loading older messages rides on any mode: the top row as the request goes out is put back after each render until the page arrives. Rows trimmed off the top of a live conversation give their height back. A conversation with more unread than fits opens at its New line, once, after its first load. A fresh snapshot after a long absence opens it again the same way, at the place being read if the reader had scrolled up.",
         "It also counts what arrives while scrolled up for the pill at the bottom, offers the New line above the view, notes the reading position as the reader scrolls (written 200 ms later or on leaving), and reads the tail only while at the newest with the window focused. Paging forward happens only when the reader scrolls down to the bottom of an anchored window.",
         "Its layout effects keep the order MessageTimeline had: stay at the bottom, place at the New line, give back trimmed rows, restore the older-page anchor, centre a jump, then put back a remembered place."
       ],
@@ -2657,11 +2685,34 @@
       "plain": "Plays a video and shows the start of a text or code file right in the message, with a download beside it; anything else stays a download card.",
       "summary": "Lazy FilePreview for videos and text files in a message (item 20), falling back to FileCard.",
       "details": [
-        "A video plays on request. Where the page may load it from the server, it streams by a media ticket the server checks on every range request; elsewhere (the desktop app, another workspace) one up to 48 MB is fetched whole into an object URL, as a picture is. A ticket left unused too long is replaced once, carrying on from the same moment.",
+        "A video plays on request. Where the page may load it from the server, it streams by a media ticket the server checks on every range request; the desktop app streams from any workspace, once Platform.allowVideo has let the address through. Elsewhere (a browser at another address, or a server too old to have the route, which answers not_found) one up to 48 MB is fetched whole into an object URL, as a picture is. A ticket left unused too long is replaced once, carrying on from the same moment.",
         "A text file's first 64 KB is fetched by a Range request once it is near the screen and shown as plain text in a scrolling, focusable block: React text, never markup. One holding a NUL byte, or one that fails, is its download card. Show all fetches up to 1 MB; longer ones are downloaded.",
+        "A PDF opens on request, a page at a time. One over 2 MB is read in pieces (filePieces.ts): its first 64 KB must come as a piece and hold %PDF- before PDF.js is given anything, and otherwise it is fetched whole, as one up to 2 MB always is. A page not drawn within 200 ms says it is loading; a piece that fails twice shows why, with Try again. FileCache.follow tells of lost access, which closes the PDF and asks the server again.",
         "Fetched as the workspace opens through preloadable, so it is not in the first download, behind an error boundary whose fallback is the card."
       ],
       "concepts": ["inline previews", "media tickets", "range requests", "lazy loading"]
+    },
+    {
+      "path": "packages/ui/src/lib/filePieces.ts",
+      "plain": "Fetches parts of a large file, so a long PDF can show its first page without waiting for the rest.",
+      "summary": "pieceReader, which reads the parts of a PDF over 2 MB as PDF.js asks for them.",
+      "details": [
+        "Each piece must be exactly the bytes asked for. One that fails is asked for once more after half a second, unless access is gone or the server sends no pieces.",
+        "At most four are on their way at once, so the rest of the app keeps its share of the browser's six connections. When 16 or more wait, over a third of the file between them, all of it is fetched in one request instead: PDF.js reads every page's entry as it opens a PDF that lists them all in one place, which in a long text PDF touches nearly every piece.",
+        "They skip the browser's cache, which the server forbids anyway: Chromium otherwise sends requests for one address one after another."
+      ],
+      "concepts": ["range requests", "retry", "connection limits"]
+    },
+    {
+      "path": "packages/ui/src/lib/pdfPages.ts",
+      "plain": "Opens a PDF and draws its pages, one at a time, without letting anything in the file run.",
+      "summary": "openPdf over PDF.js, from all of a PDF's bytes or from pieces read as pages need them; its own chunk.",
+      "details": [
+        "PDF.js reads in a worker and draws only pixels: no scripts, text, link or form layer.",
+        "In pieces, automatic fetching is off, and once a page is drawn the next one's pieces are read, so turning to it does not wait. The pictures decoded on the way are let go again.",
+        "PDF.js cannot be told that a piece failed, so its request waits: opening is refused as unreached, a draw tells onStall, and retry asks for the piece again."
+      ],
+      "concepts": ["PDF.js", "web worker", "range requests", "read ahead"]
     },
     {
       "path": "packages/ui/src/components/AudioPlayer.tsx",
@@ -2800,7 +2851,8 @@
       "plain": "The emoji picker's GIFs tab: popular GIFs first, then results for what is typed, and Enter sends the highlighted one.",
       "summary": "GifPicker (K21): a 300 ms pause before each search, more results as the list scrolls, arrows and Enter from the search box as the emoji grid has them, the provider named in the placeholder and under the results as its terms ask.",
       "details": [
-        "Enter waits for a search still on its way rather than sending what an earlier one found."
+        "Enter waits for a search still on its way rather than sending what an earlier one found.",
+        "A result's picture is fetched once its place is within one box height of view, so the ones on screen do not share the line with the rest of the page. A new page of results asks for its pictures the same way."
       ],
       "concepts": ["gifs", "keyboard"]
     },
@@ -4559,7 +4611,7 @@
       "plain": "Says where a message on its way is, the same in a conversation and in a thread.",
       "summary": "Sending, uploading with Cancel, waiting for the connection, or not sent with Retry and Discard.",
       "details": [
-        "A send lost while the connection is down reads 'Waiting for the connection…', since the client sends it again once back; one the server refused shows its reason with Retry and Discard.",
+        "A send lost while the connection is down reads 'Waiting for the connection…', since the client sends it again once back; one the server refused, or whose files are gone, shows its reason with Retry and Discard.",
         "While files upload it offers Cancel, which discards the send."
       ],
       "concepts": ["outbox", "offline"]

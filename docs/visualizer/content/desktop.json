@@ -13,7 +13,7 @@
         "Discovery lists each announcement on up, txt-update and srv-update (a workspace announcing again under the same name, as when its icon changes) and drops it on down; it passes on an icon version only when isIconVersion accepts it.",
         "Owns discovery, the embedded server adapter, native dialogs/downloads/media, settings, worker jobs, network/wake refresh, renderer recovery and coordinated quit.",
         "The embedded server still runs in Electron main. hostedServer.ts starts it, and stops it again if setup fails after it is listening (Q12).",
-        "createWindow puts windowSecurity.ts's permission, display-media and navigation rules on each window it makes. screen:choose carries the picker's Share sound, which the display-media handler passes on only where screenSoundSupported and the page asked for audio.",
+        "createWindow puts windowSecurity.ts's permission, display-media and navigation rules on each window it makes, and VideoAddresses is put on every session as Electron makes it, before any page loads. screen:choose carries the picker's Share sound, which the display-media handler passes on only where screenSoundSupported and the page asked for audio.",
         "hosting:icon answers a listed hosted workspace's icon as a data URL, or null (UX-60).",
         "Makes the window in the theme the page last told it through window:setTheme (kept in the main process's own settings, read from the page's appearance setting before the page has said), and paints it again on that call and on nativeTheme's updated event.",
         "microphone:list, microphone:open and microphone:close reach SystemMicrophones (microphone.ts) behind the same trusted-window guard; open hands the page its end of a MessageChannelMain. A page that navigates, crashes or closes lets go of its microphones, and quitting ends every helper.",
@@ -231,6 +231,7 @@
       "details": [
         "A request must come from the current app window's live top frame, with matching process/routing identity and the expected renderer origin/path.",
         "answering refuses before a handler starts and answers every call with a Reply, so nothing rejects through Electron; appRecipients limits pushed hosting status, invite links and deep links to the trusted app page.",
+        "ticketDownloadUrl and ticketVideoUrl accept only an http(s) address of an endpoint their kind of ticket opens, with that ticket and nothing else in it.",
         "Validates settings keys for type, length and control characters. The boundary does not protect against malicious code already executing inside the trusted app page."
       ],
       "concepts": ["IPC authorization", "least privilege", "recipient validation"]
@@ -303,13 +304,14 @@
     },
     {
       "path": "apps/desktop/src/main/windowSecurity.ts",
-      "plain": "Decides what the desktop window's page may use, such as the microphone or screen sharing, and keeps the window from leaving the app's own page.",
-      "summary": "Holds the window's permission, display-media and navigation rules, the renderer's sandbox boundary, apart from createWindow.",
+      "plain": "Decides what the desktop window's page may use, such as the microphone or screen sharing, keeps the window from leaving the app's own page, and lets a video play only from an address a workspace just gave for it.",
+      "summary": "Holds the window's permission, display-media, navigation and media-address rules, the renderer's sandbox boundary, apart from createWindow.",
       "details": [
         "grantsPermission allows the microphone and camera, display capture, notifications and full screen, and nothing else, and only to the app's own page in its top frame. Full screen was refused until the huddle stage needed it: a refused request never settles, so the stage's Full screen button did nothing.",
         "guardWindow sets the session's permission request and check handlers, which also require the asking contents to be the main window's now; a check with no address is judged by the page the contents show.",
         "Screen sharing goes through the in-app picker (screenShare.ts): the display-media handler shares the source it just chose, or nothing, with no system picker. On a Wayland desktop the system's picker opens instead and hands back only the one chosen there.",
-        "Every will-navigate is refused, so the window never leaves the app's page; links open in the system browser through createWindow's window-open handler. It uses only Electron's types, so tests pass a fake session."
+        "Every will-navigate is refused, so the window never leaves the app's page; links open in the system browser through createWindow's window-open handler. It uses only Electron's types, so tests pass a fake session.",
+        "VideoAddresses cancels every http(s) media request, a redirect's included, whose address was not handed over through video:allow, and keeps the 256 used last, so a server forgets a ticket before the app does. The page's policy allows http and https in media-src only because of it, so tests fail if it is missing, late or replaced: Electron holds one onBeforeRequest listener a session."
       ],
       "concepts": ["sandbox boundary", "permissions", "screen sharing", "pure policy"]
     },
@@ -516,7 +518,7 @@
       "details": [
         "Reads ownbase-first-paint from localStorage, the copy appearance.ts keeps, and sets data-theme and data-density on the root element; with nothing readable it leaves the theme on system, as theme.css does.",
         "Sets the theme-color meta to the light or dark bar colour, following the device when the theme is system.",
-        "A classic script from the app's own origin, which the CSP allows, wrapped so it never throws whatever is stored. It is the same file as apps/web/public/first-paint.js, which firstPaint.dom.test.ts checks."
+        "A classic script from the app's own origin, which the CSP allows, wrapped so it never throws whatever is stored. It is the same file as apps/web/public/first-paint.js, which firstPaint.dom.test.ts checks. Its lines that open a socket early do nothing here, as only browsers keep an address for them."
       ],
       "concepts": ["first paint", "appearance", "trusted document"]
     },
@@ -617,7 +619,7 @@
       "summary": "Provides the browser document shell.",
       "details": [
         "Contains app metadata, the root mount node and browser entry module; it is served by the standalone or embedded server.",
-        "Runs first-paint.js from public/ as a classic script in <head>, which the CSP allows as it comes from the same origin. It puts the theme and density kept by appearance.ts (or the device's, with none kept) and the bar colour on the page before the app's bundle runs."
+        "Runs first-paint.js from public/ as a classic script in <head>, which the CSP allows as it comes from the same origin. It puts the theme and density kept by appearance.ts (or the device's, with none kept) and the bar colour on the page before the app's bundle runs, and starts connecting to the workspace last open here (earlySocket.ts)."
       ],
       "concepts": ["HTML", "browser entry"]
     },
@@ -1100,16 +1102,17 @@
       "plain": "Tests that only OwnBase's own window can use the desktop app's powers or receive private updates.",
       "summary": "Tests native sender and event-recipient authorization.",
       "details": [
-        "Covers wrong/navigated/subframe/destroyed windows, trusted page matching and setting key validation."
+        "Covers wrong/navigated/subframe/destroyed windows, trusted page matching, setting key validation, and which ticketed addresses may be downloaded or played."
       ],
       "concepts": ["regression test", "desktop"]
     },
     {
       "path": "apps/desktop/test/windowSecurity.test.ts",
-      "plain": "Tests that the desktop window's page gets only the permissions it needs, and that no other page or frame gets any.",
+      "plain": "Tests that the desktop window's page gets only the permissions it needs, that no other page or frame gets any, and that media loads from no address that was not handed over.",
       "summary": "Tests the window's permission trust decision through a fake session.",
       "details": [
-        "One test: the app's page in its top frame gets the permissions the app needs; another window, a frame inside the page, another page or a permission not needed is refused, and a check with no address falls back to the page's own."
+        "The app's page in its top frame gets the permissions the app needs; another window, a frame inside the page, another page or a permission not needed is refused, and a check with no address falls back to the page's own.",
+        "VideoAddresses refuses an address with anything added, changed or never handed over, keeps one still in use, and is the only use of webRequest in the app's source."
       ],
       "concepts": ["regression test", "desktop"]
     },
@@ -1316,7 +1319,7 @@
     {
       "path": "scripts/release-mac.test.mjs",
       "plain": "Checks a release goes out without its Mac app only when GitHub never had a Mac for it.",
-      "summary": "node:test cases for release-mac.mjs's macGate() and followUp(), with saved GitHub API answers.",
+      "summary": "node:test cases for release-mac.mjs's macGate() and followUp(), with saved GitHub API answers, and for the build step that stops once the other Mac build is ready.",
       "details": ["Run by the checks job in ci.yml and the manifest job in release.yml."],
       "concepts": ["tooling regression"]
     },
@@ -1413,7 +1416,7 @@
         "The server is built, packed, unpacked and started in one job. The unit suites, split as in ci.yml, and three browser jobs that each test the packed archive run beside it only when scripts/release-tested.mjs did not find that Checks passed on exactly these files; a tag and a run by hand always run them. A task-cache job on main, which nothing waits for, keeps the Turbo cache new pull requests start from.",
         "A push to main that touches the app (desktop, server, web client, shared packages or the lockfile, not tests or docs) is released as the next alpha of package.json's version, counted from the tags so far, and published at once as a normal release marked Latest, though its tag has a hyphen: releases are one line, and GitHub, the website's download script and installed apps all name its newest. A run by hand or from a version tag stays a draft, a pre-release when its tag has a hyphen. Runs from main queue rather than cancel, so a release is never stopped half published. A first job, plan, stops a tag whose release is already published from building again: publishing a draft by hand creates its tag, which would otherwise leave a second draft of the same release.",
         "An image job builds and tests the container image through .github/actions/container-image at the release's version and hands publish an OCI archive with image.json, its digest and the server identity inside it, which the manifest checks against the server archive. Publish, the only job allowed to write packages, pushes that archive with its digests kept to ghcr.io/blazeiscoding/ownbase under the version before creating the release, and moves latest after a release published from main.",
-        "For a release from main, the files go to Cloudflare R2 (dl.ownbase.site) before the release is created, so a failed copy fails the run with nothing published, and latest.json, which the website and installed apps read, is written last."
+        "For a release from main, the files go to Cloudflare R2 (dl.ownbase.site) before the release is created, so a failed copy fails the run with nothing published, and latest.json, which the website and installed apps read, is written last. Then releases older than the newest three are cleared from R2, but for the newest Mac build's and every Windows block map, which an older install needs to download only what changed."
       ],
       "concepts": ["configuration", "CI"]
     },

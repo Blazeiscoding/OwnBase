@@ -42,8 +42,9 @@ import {
  * Transitions:
  * - opening a conversation: `restoring` when Back, Forward or a reload
  *   remembered a place in it, else `following`. A jump opens `jumping`.
+ * - a fresh snapshot replacing its history, after a long absence: as opening.
  * - the reader scrolls: `following` from where they are, the bottom 60 px.
- * - a send of your own, or the pill to the newest: `following`.
+ * - a send of your own, the pill to the newest, or Jump to latest: `following`.
  * - opening with more unread than fits: `reading`, at the New line.
  * - the remembered message renders: back to the reader's own mode there;
  *   loaded without it: `following`.
@@ -209,8 +210,10 @@ export function useTimelineScroll({
       if (kind === "initial") opening.ticket = ticket;
       const load = client.history.loadTimeline(channelId, {
         older: kind === "older",
-        // More missed than one page holds opens at the first of them, not the newest.
-        unreadAfter: kind === "initial" && !scroll.place ? readBoundary.current.seq : undefined,
+        // More missed than one page holds opens at the first of them, not the
+        // newest, unless the reader was somewhere else.
+        unreadAfter: readBoundary.current.seq,
+        around: scroll.place?.messageId,
       });
       if (anchor && client.state.timelineStatus[channelId]?.loading === "older")
         scroll.older = anchor;
@@ -232,17 +235,23 @@ export function useTimelineScroll({
     setUnreadAbove(false);
     // A jump anchors the view. Arriving by Back, Forward or a reload returns
     // to where the conversation was being read; anything else tails the newest.
-    if (!highlightMessageId) {
+    const open = () => {
       const position = rememberedReadingPosition(client.baseUrl, channelId);
       scroll.place = position;
       scroll.following = position === null;
       if (position) lookForPosition();
       requestHistory("initial");
-    }
-    return () => {
-      opening.ticket = null;
     };
-  }, [client, channelId, highlightMessageId, requestHistory, scroll, opening]);
+    if (!highlightMessageId) open();
+    client.history.reopen = () => {
+      opening.loaded = opening.placed = null;
+      readBoundary.current.seq = client.state.memberships[channelId] ?? 0;
+      open();
+    };
+    return () => {
+      opening.ticket = client.history.reopen = null;
+    };
+  }, [client, channelId, highlightMessageId, requestHistory, scroll, opening, readBoundary]);
 
   // Sending brings you down to what you sent, as Discord and Slack do: a reply
   // to something far up would otherwise land out of sight, and stay unread.
@@ -257,13 +266,15 @@ export function useTimelineScroll({
   // jumped-to message and reads as a scroll-to-bottom, which pages forward.
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (!el || !scroll.following) return;
-    if (highlightMessageId || timeline?.hasMoreNewer) return;
-    el.scrollTop = el.scrollHeight;
+    if (!el || highlightMessageId || timeline?.hasMoreNewer) return;
+    // Jump to latest has landed: that is where the reader asked to be.
+    if (client.state.timelineStatus[channelId]?.loading === "latest") scroll.following = true;
+    if (scroll.following) el.scrollTop = el.scrollHeight;
   }, [
     items.length,
     newestId,
     pending,
+    client,
     channelId,
     highlightMessageId,
     timeline?.hasMoreNewer,
@@ -498,7 +509,8 @@ export function useTimelineScroll({
     // Not while a position waits to be put back: that would overwrite it.
     if (!scroll.place) {
       const list = content.current;
-      const anchor = scroll.following || !list ? null : topAnchor(el, list);
+      const atNewest = scroll.following && !timeline?.hasMoreNewer;
+      const anchor = atNewest || !list ? null : topAnchor(el, list);
       reading.current = {
         channelId,
         position: anchor ? { messageId: anchor.id, offset: anchor.offset } : null,

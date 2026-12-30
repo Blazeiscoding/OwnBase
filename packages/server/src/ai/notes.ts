@@ -24,6 +24,8 @@ export interface FinishedNotes {
   /** Everyone who was in the call while notes were taken. */
   joined: ID[];
   lines: NotesLine[];
+  /** Why the last piece that could not be written down was lost, for each person who lost one. */
+  failed: ReadonlyMap<ID, string>;
 }
 
 export interface CallNotesDeps {
@@ -45,6 +47,7 @@ interface Live {
   setup: NotesSetup;
   joined: Set<ID>;
   lines: NotesLine[];
+  failed: Map<ID, string>;
   /** Pieces still being written down, which the write-up waits for. */
   pending: Set<Promise<void>>;
   /** When each person who left the call left it. */
@@ -86,6 +89,7 @@ export class CallNotes {
         setup,
         joined: new Set(this.deps.participants(channelId)),
         lines: [],
+        failed: new Map(),
         pending: new Set(),
         left: new Map(),
         endedAt: null,
@@ -166,11 +170,18 @@ export class CallNotes {
         "notes_not_included",
         "Your voice is not being taken for notes in this call.",
       );
-    const work = this.deps
-      .transcribe(live.setup, { bytes: audio.bytes, mime: audio.mime })
-      .then((text) => {
+    const work = this.deps.transcribe(live.setup, { bytes: audio.bytes, mime: audio.mime }).then(
+      (text) => {
         if (text) live.lines.push({ userId, at: audio.startedAt, text });
-      });
+      },
+      (err: unknown) => {
+        // Only words meant for people are kept for the notes.
+        const why = err instanceof HttpError ? err.message : "Something went wrong here.";
+        live.failed.delete(userId);
+        live.failed.set(userId, why);
+        throw err;
+      },
+    );
     live.pending.add(work);
     try {
       await work;
@@ -191,13 +202,14 @@ export class CallNotes {
       setTimeout(resolve, this.deps.graceMs ?? NOTES_GRACE_MS).unref?.(),
     );
     this.closing.delete(live);
-    // A piece still being written down goes in; one that failed is left out.
+    // A piece still being written down goes in; one that failed is left out, and the notes say so.
     await Promise.allSettled([...live.pending]);
     await this.deps.finish({
       state: live.state,
       setup: live.setup,
       joined: [...live.joined],
       lines: [...live.lines].sort((a, b) => a.at - b.at),
+      failed: live.failed,
     });
   }
 }

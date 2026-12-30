@@ -13,6 +13,14 @@ import { useReportCall } from "./reportCall.js";
 import { useRememberWorkspaceIcon } from "./workspaceIcon.js";
 import type { HuddleView } from "./huddleView.js";
 
+/**
+ * How long the parts left out of the first download wait once a workspace
+ * opens. Asked for at once, their 40 or so files went ahead of the first
+ * messages: a browser opens six connections to a server without HTTP/2. A
+ * part wanted sooner is fetched then.
+ */
+const PRELOAD_AFTER_MS = 1_000;
+
 /** What an open workspace keeps running that draws nothing. */
 export function useWorkspaceServices(platform: Platform, inHuddle: boolean): void {
   const client = useClient();
@@ -23,7 +31,10 @@ export function useWorkspaceServices(platform: Platform, inHuddle: boolean): voi
   // An update never restarts the app during a call.
   useReportCall(inHuddle);
   useHuddleEndedNotice();
-  useEffect(preloadAll, []);
+  useEffect(() => {
+    const timer = setTimeout(preloadAll, PRELOAD_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
 }
 
 /**

@@ -7,6 +7,8 @@ import {
 } from "@playwright/test";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { dismissWelcome } from "./support/auth.js";
@@ -26,6 +28,13 @@ const PACKAGED =
  */
 const FAKE_MEDIA = ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"];
 
+/**
+ * What every scenario starts the app with. Two run side by side, and their
+ * windows open at one place on one screen. Windows tells Chromium that the
+ * window behind is covered, which would then stop drawing, so it is not asked.
+ */
+const ARGS = [...FAKE_MEDIA, "--disable-features=CalculateNativeWinOcclusion"];
+
 let launched: { app: ElectronApplication; data: string } | undefined;
 
 /** A call to the main process through the window's bridge, as the app's own page makes it. */
@@ -37,6 +46,25 @@ async function call<T = any>(page: Page, channel: string, ...args: unknown[]): P
   if (!reply.ok) throw new Error(reply.error.message);
   return reply.value as T;
 }
+
+/**
+ * Hosts a new workspace from the Find your workspace page. On `port`, typed
+ * in as a person would, it is there again after a restart and no other
+ * scenario's app is on it; left out, the app takes its usual 8543, which only
+ * one scenario may do.
+ */
+async function hostWorkspace(page: Page, name: string, port?: number) {
+  await page.getByRole("button", { name: "Host a workspace on this computer" }).click();
+  await page.getByPlaceholder("e.g. Rocket Team").fill(name);
+  if (port !== undefined) {
+    await page.getByText("Choose a port", { exact: true }).click();
+    await page.getByLabel("Port", { exact: true }).fill(String(port));
+  }
+  await page.getByRole("button", { name: "Start hosting", exact: true }).click();
+}
+
+/** The port this worker's scenarios host on, one after another. */
+const ownPort = () => 8600 + test.info().parallelIndex;
 
 /**
  * The app's first window, shown when the tests run on CI. Under OWNBASE_TEST
@@ -86,7 +114,7 @@ test("packaged Windows app boots with sandbox, hosts a workspace, serves the web
   const { ELECTRON_RUN_AS_NODE: _runAsNode, ...inherited } = process.env;
   const app = await electron.launch({
     executablePath: PACKAGED,
-    args: FAKE_MEDIA,
+    args: ARGS,
     env: {
       ...inherited,
       OWNBASE_TEST: "1",
@@ -134,9 +162,7 @@ test("packaged Windows app boots with sandbox, hosts a workspace, serves the web
     };
   });
   const trayMenu = () => app.evaluate(() => (globalThis as any).trayMenus.at(-1));
-  await page.getByRole("button", { name: "Host a workspace on this computer" }).click();
-  await page.getByPlaceholder("e.g. Rocket Team").fill("Desktop Test");
-  await page.getByRole("button", { name: "Start hosting", exact: true }).click();
+  await hostWorkspace(page, "Desktop Test");
   await page.getByLabel("Username", { exact: true }).fill("desktopowner");
   await page.getByLabel("Display name", { exact: true }).fill("Desktop Owner");
   await page.getByLabel("Password", { exact: true }).fill("password123");
@@ -342,7 +368,7 @@ test("restarting offers to host the last workspace again instead of reconnecting
     OWNBASE_USER_DATA_DIR: data,
   };
   const executablePath = PACKAGED;
-  let app = await electron.launch({ executablePath, env, args: FAKE_MEDIA });
+  let app = await electron.launch({ executablePath, env, args: ARGS });
   const killTree = () => {
     const pid = app.process().pid;
     if (process.platform === "win32" && pid)
@@ -352,9 +378,7 @@ test("restarting offers to host the last workspace again instead of reconnecting
   try {
     let page = await firstWindow(app);
     await expect(page.getByText("Find your workspace", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Host a workspace on this computer" }).click();
-    await page.getByPlaceholder("e.g. Rocket Team").fill("Resume Test");
-    await page.getByRole("button", { name: "Start hosting", exact: true }).click();
+    await hostWorkspace(page, "Resume Test", ownPort());
     await page.getByLabel("Username", { exact: true }).fill("resumeowner");
     await page.getByLabel("Display name", { exact: true }).fill("Resume Owner");
     await page.getByLabel("Password", { exact: true }).fill("password123");
@@ -376,7 +400,7 @@ test("restarting offers to host the last workspace again instead of reconnecting
     await firstQuit;
 
     // Relaunch with the same profile: no reconnecting to a stopped server.
-    app = await electron.launch({ executablePath, env, args: FAKE_MEDIA });
+    app = await electron.launch({ executablePath, env, args: ARGS });
     page = await firstWindow(app);
     await expect(page.getByText("Find your workspace", { exact: true })).toBeVisible();
     const resume = page.getByRole("region", { name: "Hosted on this computer" });
@@ -510,7 +534,7 @@ async function launchApp(prefix: string) {
   };
   const app = await electron.launch({
     executablePath: PACKAGED,
-    args: FAKE_MEDIA,
+    args: ARGS,
     env,
     // On Linux, Playwright adds --no-sandbox unless told otherwise; the app
     // is tested as people start it, with Chromium's sandbox.
@@ -535,9 +559,7 @@ for (const closing of ["app quit", "tray quit", "stopped-hosting window close"] 
         return setContextMenu.call(this, menu);
       };
     });
-    await page.getByRole("button", { name: "Host a workspace on this computer" }).click();
-    await page.getByPlaceholder("e.g. Rocket Team").fill("Final Draft Test");
-    await page.getByRole("button", { name: "Start hosting", exact: true }).click();
+    await hostWorkspace(page, "Final Draft Test", ownPort());
     await page.getByLabel("Username", { exact: true }).fill("draftowner");
     await page.getByLabel("Display name", { exact: true }).fill("Draft Owner");
     await page.getByLabel("Password", { exact: true }).fill("password123");
@@ -591,7 +613,7 @@ for (const closing of ["app quit", "tray quit", "stopped-hosting window close"] 
 
     app = await electron.launch({
       executablePath: PACKAGED,
-      args: FAKE_MEDIA,
+      args: ARGS,
       env: first.env,
     });
     launched = { app, data: first.data };
@@ -655,11 +677,115 @@ test("a window that loads the app's preload elsewhere is refused, and told nothi
   expect(await foreign.evaluate(() => (window as any).heard)).toEqual([]);
 });
 
+test("a video plays from its workspace's address, and media from any other address is never asked for", async () => {
+  // The page's policy lets media load over http and https. What keeps that to
+  // the videos someone pressed is the main process (VideoAddresses in
+  // windowSecurity.ts), so this fails if it is missing, or put on too late.
+  const { app, page } = await launchApp("ownbase-desktop-video-");
+  await hostWorkspace(page, "Video Test", ownPort());
+  await page.getByLabel("Username", { exact: true }).fill("videoowner");
+  await page.getByLabel("Display name", { exact: true }).fill("Video Owner");
+  await page.getByLabel("Password", { exact: true }).fill("password123");
+  await page.getByRole("button", { name: /^(Join|Create) workspace$/ }).click();
+  await expect(page.locator("textarea")).toBeVisible();
+  await dismissWelcome(page);
+
+  // Elsewhere: it says what it was asked for, and sends a video on to another address.
+  const asked: string[] = [];
+  const elsewhere = createServer((request, response) => {
+    asked.push(request.url!);
+    if (request.url === "/page") {
+      response.setHeader("content-type", "text/html");
+      response.end(`<video src="/other-window" onerror="document.title = 'refused'"></video>`);
+    } else response.writeHead(302, { location: "/after-redirect" }).end();
+  });
+  await new Promise<void>((done) => elsewhere.listen(0, "127.0.0.1", done));
+  try {
+    const origin = `http://127.0.0.1:${(elsewhere.address() as AddressInfo).port}`;
+
+    // Markup in the app's own page, each kind settled before what was asked is read.
+    const settled = await page.evaluate(async (from) => {
+      const kinds = [
+        `<video src="${from}/video"></video>`,
+        `<audio src="${from}/audio"></audio>`,
+        `<video><source src="${from}/source" type="video/webm"></video>`,
+        // Subtitles load only for a video that has something to play.
+        `<video crossorigin="anonymous" src="blob:none"><track default src="${from}/track"></video>`,
+        `<link rel="preload" as="track" crossorigin href="${from}/preload">`,
+      ];
+      const over = kinds.map((markup) => {
+        const box = document.body.appendChild(document.createElement("div"));
+        box.innerHTML = markup;
+        const loads = box.querySelector("source, track") ?? box.firstElementChild!;
+        return new Promise<string>((done) => {
+          for (const end of ["error", "load"])
+            loads.addEventListener(end, () => {
+              done(`${loads.localName} ${end}`);
+              box.remove();
+            });
+        });
+      });
+      return Promise.all(over);
+    }, origin);
+    expect(settled).toEqual([
+      "video error",
+      "audio error",
+      "source error",
+      "track error",
+      "link error",
+    ]);
+    expect(asked).toEqual([]);
+
+    // An address handed over is asked for, and where it redirects to is not.
+    const handed = `/api/files/01J?media=${"a".repeat(64)}`;
+    const play = await call<string>(page, "video:allow", origin + handed);
+    await page.evaluate(
+      (src) =>
+        new Promise<void>((done) => {
+          const video = document.createElement("video");
+          video.onerror = () => done();
+          video.src = src;
+        }),
+      play,
+    );
+    expect([...new Set(asked)]).toEqual([handed]);
+
+    // Nor does a window with a session of its own play one, from its first request on.
+    asked.length = 0;
+    const title = await app.evaluate(async ({ BrowserWindow }, address) => {
+      const other = new BrowserWindow({
+        show: false,
+        webPreferences: { partition: "elsewhere", sandbox: true },
+      });
+      const refused = new Promise<string>((done) =>
+        other.webContents.on("page-title-updated", (_event, to) => to === "refused" && done(to)),
+      );
+      await other.loadURL(address);
+      const said = await refused;
+      other.destroy();
+      return said;
+    }, `${origin}/page`);
+    expect(title).toBe("refused");
+    expect(asked).not.toContain("/other-window");
+  } finally {
+    elsewhere.close();
+  }
+
+  // A video in a message plays from the workspace itself, not from memory.
+  await page.locator('input[type="file"]').first().setInputFiles("tests/fixtures/clip.webm");
+  await page.getByRole("button", { name: "Send message" }).click();
+  await page.getByRole("button", { name: "Play video clip.webm" }).click();
+  const video = page.getByLabel("Video clip.webm");
+  await expect(video).toHaveAttribute("src", /^http:.*\/api\/files\/[^/]+\?media=[a-f0-9]{64}$/);
+  await expect
+    .poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime))
+    .toBeGreaterThan(0);
+  await call(page, "hosting:stop");
+});
+
 test("a window that keeps crashing comes back where it was, Try again included (F08)", async () => {
   const { app, page } = await launchApp("ownbase-desktop-place-");
-  await page.getByRole("button", { name: "Host a workspace on this computer" }).click();
-  await page.getByPlaceholder("e.g. Rocket Team").fill("Place Test");
-  await page.getByRole("button", { name: "Start hosting", exact: true }).click();
+  await hostWorkspace(page, "Place Test", ownPort());
   await page.getByLabel("Username", { exact: true }).fill("placeowner");
   await page.getByLabel("Display name", { exact: true }).fill("Place Owner");
   await page.getByLabel("Password", { exact: true }).fill("password123");
@@ -728,7 +854,7 @@ test("a workspace chosen to start with OwnBase starts when it opens, and at sign
     OWNBASE_USER_DATA_DIR: data,
   };
   const executablePath = PACKAGED;
-  let app = await electron.launch({ executablePath, env, args: FAKE_MEDIA });
+  let app = await electron.launch({ executablePath, env, args: ARGS });
   const killTree = () => {
     const pid = app.process().pid;
     if (process.platform === "win32" && pid)
@@ -761,9 +887,7 @@ test("a workspace chosen to start with OwnBase starts when it opens, and at sign
   try {
     let page = await firstWindow(app);
     await expect(page.getByText("Find your workspace", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Host a workspace on this computer" }).click();
-    await page.getByPlaceholder("e.g. Rocket Team").fill("Launch Test");
-    await page.getByRole("button", { name: "Start hosting", exact: true }).click();
+    await hostWorkspace(page, "Launch Test", ownPort());
     await page.getByLabel("Username", { exact: true }).fill("launchowner");
     await page.getByLabel("Display name", { exact: true }).fill("Launch Owner");
     await page.getByLabel("Password", { exact: true }).fill("password123");
@@ -854,13 +978,13 @@ test("a workspace chosen to start with OwnBase starts when it opens, and at sign
     await quitHosting(page);
 
     // Opened by the OS at sign-in: hosting starts, and no window opens.
-    app = await electron.launch({ executablePath, env, args: ["--hidden", ...FAKE_MEDIA] });
+    app = await electron.launch({ executablePath, env, args: ["--hidden", ...ARGS] });
     await expect.poll(() => named(hosted.port).catch(() => null)).toBe("Launch Test");
     expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(0);
     await quitHosting();
 
     // Opened by a person: the window opens, and hosting starts with it.
-    app = await electron.launch({ executablePath, env, args: FAKE_MEDIA });
+    app = await electron.launch({ executablePath, env, args: ARGS });
     page = await firstWindow(app);
     await expect.poll(() => named(hosted.port).catch(() => null)).toBe("Launch Test");
     await expect(page.locator("textarea")).toBeVisible();
@@ -901,9 +1025,7 @@ async function bootHostAndHuddle(prefix: string, name: string, shot: string) {
   ).toBe(true);
 
   // The server runs inside the app, on Node's built-in SQLite.
-  await page.getByRole("button", { name: "Host a workspace on this computer" }).click();
-  await page.getByPlaceholder("e.g. Rocket Team").fill(`${name} Test`);
-  await page.getByRole("button", { name: "Start hosting", exact: true }).click();
+  await hostWorkspace(page, `${name} Test`);
   await page.getByLabel("Username", { exact: true }).fill(`${name.toLowerCase()}owner`);
   await page.getByLabel("Display name", { exact: true }).fill(`${name} Owner`);
   await page.getByLabel("Password", { exact: true }).fill("password123");
@@ -929,6 +1051,10 @@ async function bootHostAndHuddle(prefix: string, name: string, shot: string) {
 
 test("packaged Mac app boots with sandbox, hosts a workspace, serves the web client, and joins a huddle", async ({}, info) => {
   test.skip(process.platform !== "darwin", "the Mac app is built and tested on macOS");
+  // GitHub's Intel Macs vary: usually 12 to 30 seconds, once 57, and once past
+  // the usual minute, which stopped a release (run 52281886740). An app that
+  // hangs still fails, only later.
+  test.setTimeout(180_000);
   await bootHostAndHuddle("ownbase-desktop-mac-", "Mac", info.outputPath("mac.png"));
 });
 

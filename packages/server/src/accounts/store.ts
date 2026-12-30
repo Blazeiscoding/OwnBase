@@ -8,13 +8,11 @@ import {
   type User,
 } from "@ownbase/protocol";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
+import { SESSION_TTL_MS } from "../auth.js";
 import { countOf, oneOfOrNull, shape, type RowOf } from "../core/rows.js";
 import { inviteCode, ulid } from "../ids.js";
 import { mayInvite, ROLES, toUser, userRow } from "../people/store.js";
 import type { Store } from "../store.js";
-
-/** How long a session survives without being used. */
-const SESSION_TTL_MS = 30 * 24 * 3600_000;
 
 const twoStepRow = shape({
   two_step_secret: "text?",

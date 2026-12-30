@@ -19,6 +19,9 @@ fail() {
   exit 1
 }
 
+# What the app prints when it was started with --no-sandbox (src/main/index.ts).
+refusal="does not run without its sandbox"
+
 restriction=kernel.apparmor_restrict_unprivileged_userns
 restrict() {
   if sysctl -n "$restriction" >/dev/null 2>&1; then
@@ -34,8 +37,11 @@ restrict() {
 # said so with the right version and revision, with Chromium's sandbox on:
 # no process of it started with --no-sandbox, and every renderer under a
 # seccomp filter (mode 2). 1 when it did not start, 2 when it ran unsandboxed.
+# An app that refuses to run without its sandbox says so in an error box,
+# which nobody is here to close, so it never ends by itself. Ten seconds after
+# it says so are enough to see that it goes no further.
 launch() {
-  local data report pid said="" processes="" renderers="" unsandboxed=""
+  local data report pid said="" processes="" renderers="" unsandboxed="" refused=0
   data=$(mktemp -d)
   report="$data.report.json"
   last_log="$data.log"
@@ -50,6 +56,10 @@ launch() {
     if [ -s "$report" ] && [ -e "$data/Local State" ]; then
       said=$(cat "$report")
       break
+    fi
+    if grep -q "$refusal" "$data.log"; then
+      refused=$((refused + 1))
+      [ "$refused" -le 10 ] || break
     fi
   done
   # Its processes, by the session it was started in, once a page has a renderer.
@@ -138,7 +148,7 @@ APPIMAGE_EXTRACT_AND_RUN=1 launch "$appimage" || started=$?
 case $started in
   0) echo "::notice::The AppImage starts, sandboxed, even where user namespaces are restricted." ;;
   1)
-    grep -q "does not run without its sandbox" "$last_log" ||
+    grep -q "$refusal" "$last_log" ||
       fail "the AppImage did not start where user namespaces are restricted, and did not say it was for want of the sandbox"
     echo "::notice::As expected, the AppImage refuses to run without its sandbox where user namespaces are restricted; the .deb runs there."
     ;;

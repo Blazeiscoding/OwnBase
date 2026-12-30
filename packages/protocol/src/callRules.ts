@@ -15,6 +15,20 @@ export type CandidateKind = (typeof CANDIDATE_KINDS)[number];
 /** The least time between two of one person's reactions in a huddle; the server drops the rest (K17). */
 export const HUDDLE_REACTION_MS = 400;
 
+const REJOIN = "rejoin-";
+
+/**
+ * How a device asks to go on with a huddle it is still in after its connection
+ * to the server dropped, rather than to join it: its connections to the others
+ * may still be up. Every released app names the request this way, so the
+ * prefix cannot change.
+ */
+export const rejoinRequestId = (attempt: number, count: number): string =>
+  `${REJOIN}${attempt}-${count}`;
+
+/** Whether a request to join a huddle goes on with it, by `rejoinRequestId`. */
+export const isRejoin = (requestId: string): boolean => requestId.startsWith(REJOIN);
+
 /**
  * Whether a reaction in a huddle is an emoji, a workspace's `:name:` or one
  * the system draws, and not words, which would float over the call as text.

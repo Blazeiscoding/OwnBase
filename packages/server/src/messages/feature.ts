@@ -17,6 +17,7 @@ import { fetchLinkPreview, previewLinks, type FetchedPreview } from "../linkPrev
 import { createPosting } from "../messages/posting.js";
 import { checkEditRules } from "./postingRules.js";
 import { auditingRuleRefusals, checkMessageContent } from "./contentRules.js";
+import type { StorageBudget } from "../storageBudget.js";
 import type { Store } from "../store.js";
 import type { Keep } from "./store.js";
 import type { Gifs } from "../gifs/feature.js";
@@ -47,8 +48,19 @@ function requireOpenChannel(store: Store, channelId: ID): void {
   if (store.channels.get(channelId)?.archived) throw new HttpError(400, "channel_archived");
 }
 
+interface MessageDeps {
+  gifs: Pick<Gifs, "checkSent">;
+  storage: Pick<StorageBudget, "hasRoom">;
+}
+
+/** A preview as it is kept: without its picture where an upload of that size would be refused. */
+function fitted(preview: FetchedPreview, storage: MessageDeps["storage"]): FetchedPreview {
+  if (!preview.image || storage.hasRoom(preview.image.bytes.length)) return preview;
+  return { ...preview, image: null };
+}
+
 /** Messages: reading, sending, editing, removing and reacting; link previews; and retention. */
-export function registerMessages(ctx: ServerContext, deps: { gifs: Pick<Gifs, "checkSent"> }) {
+export function registerMessages(ctx: ServerContext, deps: MessageDeps) {
   const { opts, app, store, settings, route, ration, recordEvent, mutate, background, lifecycle } =
     ctx;
 
@@ -174,7 +186,8 @@ export function registerMessages(ctx: ServerContext, deps: { gifs: Pick<Gifs, "c
       if (!now || now.text !== message.text || !settings.get("linkPreviews")) return;
       let added = false;
       for (const { position, preview } of found)
-        added = store.messages.addPreview(messageId, position, preview) || added;
+        added =
+          store.messages.addPreview(messageId, position, fitted(preview, deps.storage)) || added;
       if (added)
         emit({
           type: "message.updated",

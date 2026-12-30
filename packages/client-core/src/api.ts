@@ -95,15 +95,6 @@ export class Api {
     });
   }
 
-  /** A file's first `bytes` bytes, or all of it when it is shorter. */
-  fileStart(fileId: ID, bytes: number, signal?: AbortSignal): Promise<Blob> {
-    return this.http.bytes(
-      endpoints.file,
-      { params: { id: fileId } },
-      { signal, range: [0, bytes - 1] },
-    );
-  }
-
   updateFriend(userId: ID, action: "request" | "accept" | "remove") {
     const route = {
       request: endpoints.requestFriend,
@@ -214,10 +205,12 @@ export class Api {
   }
 
   /** Gives an uploaded picture, not yet sent, its smaller copy (O22). */
-  uploadFilePreview(fileId: ID, preview: Blob) {
+  uploadFilePreview(fileId: ID, preview: Blob, signal?: AbortSignal) {
     const form = new FormData();
     form.append("file", preview, "preview");
-    return this.http.upload(endpoints.uploadFilePreview, { params: { id: fileId } }, form);
+    return this.http.upload(endpoints.uploadFilePreview, { params: { id: fileId } }, form, {
+      signal,
+    });
   }
 
   listFollowedThreads(opts: { cursor?: string; unreadOnly?: boolean } = {}, signal?: AbortSignal) {

@@ -1,5 +1,12 @@
 import { endpoints } from "@ownbase/protocol";
-import type { AnswerOf, Channel, EventEnvelope, ID, Message } from "@ownbase/protocol";
+import type {
+  AnswerOf,
+  Channel,
+  EventEnvelope,
+  ID,
+  Message,
+  MessageWindow,
+} from "@ownbase/protocol";
 import type { StoreApi } from "zustand/vanilla";
 import { failureOf } from "./answers.js";
 import { ApiError, type Api } from "./api.js";
@@ -35,6 +42,17 @@ interface CapturedTimeline {
   seqs: Record<ID, number>;
 }
 
+interface TimelineOptions {
+  older?: boolean;
+  latest?: boolean;
+  /** The seq the reader had read up to. */
+  unreadAfter?: number;
+  /** The message the reader was at. */
+  around?: ID;
+  /** Loaded again for a conversation nobody is looking at. */
+  held?: boolean;
+}
+
 interface TimelineLoad {
   ticket: object;
   startSeq: number;
@@ -62,14 +80,11 @@ interface ThreadLoad {
   shared?: Promise<void>;
 }
 
-type EarlyAnswer = Awaited<ReturnType<Api["listMessages"]>>;
-
-/** A conversation's newest page, asked for before the workspace had answered. */
-interface EarlyPage {
-  channelId: ID;
+/** Something asked for before the workspace had answered. */
+interface Early {
   controller: AbortController;
   /** Null when it could not be read, which the ordinary request then finds out for itself. */
-  answer: Promise<EarlyAnswer | null>;
+  answer: Promise<{ seq: number } | null>;
 }
 
 const stoppedOnPurpose = (controller: AbortController) => controller.signal.aborted;
@@ -110,7 +125,13 @@ export class HistoryLoader {
   private threadRecency = new Map<ID, true>();
   private activeConversation: ID | null = null;
   private activeThread: ID | null = null;
-  private early: EarlyPage | null = null;
+  /**
+   * Set by the timeline on screen: opens the focused conversation again where
+   * its reader is, once a fresh snapshot has replaced its history.
+   */
+  reopen: (() => void) | null = null;
+  /** By conversation, linked message, or thread and the reply it opens at. */
+  private early = new Map<string, Early>();
 
   /**
    * Asks for the newest page of the conversation this device is about to open
@@ -121,42 +142,83 @@ export class HistoryLoader {
    * than the snapshot; otherwise it is asked for as usual.
    */
   readAhead(channelId: ID): void {
-    if (this.stopped || this.early || this.state.lastSeq > 0) return;
-    const controller = new AbortController();
-    const answer = this.api
-      .listMessages(channelId, { limit: PAGE_SIZE, signal: controller.signal })
-      .catch(() => null);
-    this.early = { channelId, controller, answer };
+    void this.askEarly(channelId, (signal) =>
+      this.api.listMessages(channelId, { limit: PAGE_SIZE, signal }),
+    );
   }
 
-  /** Lets go of a page read ahead: it says nothing about a later connection. */
+  /** The same for a link to one message, and for its thread once the answer names it. */
+  async readAheadMessage(channelId: ID, messageId: ID): Promise<void> {
+    const window = await this.askEarly(messageId, (signal) =>
+      this.readAround(channelId, messageId, signal),
+    );
+    if (window?.threadRootId) this.readAheadThread(channelId, window.threadRootId, messageId);
+  }
+
+  /** The same for the thread the page opens beside the conversation, at `around` if given. */
+  readAheadThread(channelId: ID, rootId: ID, around?: ID): void {
+    void this.askEarly(`${rootId}:${around ?? ""}`, (signal) =>
+      this.api.threadHistory(channelId, rootId, { around, limit: PAGE_SIZE, signal }),
+    );
+  }
+
+  /** Asks unless the client has stopped or the workspace has answered: then there is no head start. */
+  private async askEarly<T extends { seq: number }>(
+    key: string,
+    read: (signal: AbortSignal) => Promise<T>,
+  ): Promise<T | null> {
+    if (this.stopped || this.early.has(key) || this.state.lastSeq > 0) return null;
+    const controller = new AbortController();
+    const answer = read(controller.signal).catch(() => null);
+    this.early.set(key, { controller, answer });
+    return answer;
+  }
+
+  /** Lets go of what was read ahead: it says nothing about a later connection. */
   dropEarly(): void {
-    this.early?.controller.abort();
-    this.early = null;
+    for (const { controller } of this.early.values()) controller.abort();
+    this.early.clear();
   }
 
   /**
-   * The page read ahead for `channelId`, or null when there is none to use.
-   * Everything heard up to `ticket.startSeq` is in a page read at or after it,
-   * and everything later is held for the ticket; what came between an older
-   * page and the snapshot would be in neither.
+   * What was read ahead for `key`, or null when there is none to use: then
+   * somewhere else was opened, and the rest is let go of too. Everything
+   * heard up to `startSeq` is in an answer read at or after it, and
+   * everything later is held for the load; what came between an older answer
+   * and the snapshot would be in neither.
    */
-  private takeEarly(channelId: ID, ticket: TimelineLoad): Promise<EarlyAnswer | null> | null {
-    const early = this.early;
-    if (early?.channelId !== channelId) {
+  private takeEarly<T extends { seq: number }>(
+    key: string,
+    startSeq: number,
+    load: AbortController,
+  ): Promise<T | null> | null {
+    const early = this.early.get(key);
+    if (!early) {
       this.dropEarly();
       return null;
     }
-    this.early = null;
-    return this.earlyAnswer(early, ticket);
+    this.early.delete(key);
+    return this.earlyAnswer<T>(early, startSeq, load.signal);
   }
 
-  private async earlyAnswer(early: EarlyPage, ticket: TimelineLoad): Promise<EarlyAnswer | null> {
+  private async earlyAnswer<T extends { seq: number }>(
+    early: Early,
+    startSeq: number,
+    signal: AbortSignal,
+  ): Promise<T | null> {
     const stop = () => early.controller.abort();
-    ticket.controller.signal.addEventListener("abort", stop, { once: true });
-    const answer = await early.answer;
-    ticket.controller.signal.removeEventListener("abort", stop);
-    return answer && answer.seq >= ticket.startSeq ? answer : null;
+    signal.addEventListener("abort", stop, { once: true });
+    const answer = (await early.answer) as T | null;
+    signal.removeEventListener("abort", stop);
+    return answer && answer.seq >= startSeq ? answer : null;
+  }
+
+  private readAround(channelId: ID, messageId: ID, signal: AbortSignal) {
+    return this.api.call(
+      endpoints.listMessagesAround,
+      { params: { id: channelId, messageId }, query: { limit: PAGE_SIZE } },
+      { signal },
+    );
   }
 
   private abortHistoryLoads(): void {
@@ -353,12 +415,12 @@ export class HistoryLoader {
    * the newest page is after it and there are older ones, the conversation
    * opens instead on a window around the first unread, so it starts at its
    * New line rather than with the rest of what was missed out of sight above.
+   * `around` is a message to come back to, which goes before the first unread.
+   * With `held`, a conversation that would need such a window is left unloaded
+   * instead, for opening it to ask.
    * Settles once done; how it went is in `timelineStatus`.
    */
-  loadTimeline(
-    channelId: ID,
-    opts: { older?: boolean; latest?: boolean; unreadAfter?: number } = {},
-  ): Promise<void> {
+  loadTimeline(channelId: ID, opts: TimelineOptions = {}): Promise<void> {
     const epoch = this.historyEpoch;
     const tl = this.state.timelines[channelId];
     if (tl?.loaded) this.touchHistory("timeline", channelId);
@@ -371,7 +433,7 @@ export class HistoryLoader {
     if (opts.older && (!tl?.hasMore || tl.ids.length === 0)) return Promise.resolve();
     const before = opts.older ? tl!.ids[0]! : undefined;
     // The same window already on its way: wait for it rather than ask twice.
-    const key = before ? `older:${before}` : "tail";
+    const key = before ? `older:${before}` : opts.held ? "held" : "tail";
     const running = this.timelineHolds.get(channelId);
     if (running?.key === key && running.shared) return running.shared;
     const captured = opts.older ? this.captureTimeline(channelId) : null;
@@ -415,46 +477,51 @@ export class HistoryLoader {
 
   private async fetchTimeline(
     channelId: ID,
-    opts: { older?: boolean; latest?: boolean; unreadAfter?: number },
+    opts: TimelineOptions,
     captured: CapturedTimeline | null,
     epoch: number,
     ticket: TimelineLoad,
     before: ID | undefined,
   ): Promise<void> {
     let answer: Awaited<ReturnType<Api["listMessages"]>>;
-    let since: AnswerOf<(typeof endpoints)["listMessagesSince"]> | null = null;
+    let since: MessageWindow | null = null;
+    const { signal } = ticket.controller;
+    const opening = !opts.older && !opts.latest;
     try {
-      const early = opts.older || opts.latest ? null : this.takeEarly(channelId, ticket);
+      const early = opening
+        ? this.takeEarly<typeof answer>(channelId, ticket.startSeq, ticket.controller)
+        : null;
       answer =
         (early && (await early)) ??
         (await this.api.listMessages(channelId, {
           before,
           limit: PAGE_SIZE,
-          signal: ticket.controller.signal,
+          signal,
         }));
-      const oldest = answer.messages.at(-1);
-      const missed = opts.unreadAfter;
-      if (
-        !opts.older &&
-        !opts.latest &&
-        missed !== undefined &&
-        missed > 0 &&
-        answer.messages.length === PAGE_SIZE &&
-        oldest &&
-        oldest.seq > missed
-      ) {
+      if (opening && answer.messages.length === PAGE_SIZE) {
+        const { around, unreadAfter } = opts;
+        const has = (page: Message[]) => page.some((m) => m.id === around);
         // Still held, so what happens meanwhile is replayed into whichever
         // window is kept. A failure keeps the newest.
-        since = await this.api
-          .call(
-            endpoints.listMessagesSince,
-            { params: { id: channelId, seq: missed }, query: { limit: PAGE_SIZE } },
-            { signal: ticket.controller.signal },
-          )
-          .catch((error: unknown) => {
-            if (stoppedOnPurpose(ticket.controller)) throw error;
-            return null;
-          });
+        const failed = (error: unknown) => {
+          if (signal.aborted) throw error;
+          return null;
+        };
+        if (around && !has(answer.messages)) {
+          since = await this.readAround(channelId, around, signal).catch(failed);
+          // Gone, or a reply, which is answered with its thread's place.
+          if (since && !has(since.messages)) since = null;
+        }
+        if (!since && unreadAfter && answer.messages.at(-1)!.seq > unreadAfter) {
+          if (opts.held) return;
+          since = await this.api
+            .call(
+              endpoints.listMessagesSince,
+              { params: { id: channelId, seq: unreadAfter }, query: { limit: PAGE_SIZE } },
+              { signal },
+            )
+            .catch(failed);
+        }
       }
     } catch (error) {
       if (stoppedOnPurpose(ticket.controller)) return;
@@ -463,52 +530,25 @@ export class HistoryLoader {
       this.releaseTimelineRequest(channelId, ticket);
     }
     if (!this.stillWanted(channelId, epoch, ticket)) return;
-    if (since) {
-      this.landTimeline(
-        channelId,
-        ticket,
-        { messages: [...since.messages].reverse(), seq: since.seq },
-        { hasMore: since.hasMoreOlder, hasMoreNewer: since.hasMoreNewer, snapshotSeq: since.seq },
-        null,
-        "oldest",
-      );
-      return;
-    }
     // Newest first.
-    const { messages, readThroughSeq, seq } = answer;
-    const hasMore = messages.length === PAGE_SIZE;
-    const page = { messages: [...messages].reverse(), seq };
-    if (opts.older && captured) {
-      const { timeline } = captured;
-      this.landTimeline(
-        channelId,
-        ticket,
-        page,
-        {
-          hasMore,
-          hasMoreNewer: timeline.hasMoreNewer,
-          readThroughSeq: timeline.readThroughSeq,
-          snapshotSeq: timeline.snapshotSeq,
-        },
-        { side: "before", captured },
-        // Paging up drops the far end, which is now hundreds of messages
-        // below the viewport, not the history being read.
-        "newest",
-      );
-      return;
-    }
+    const { messages, seq } = since ?? answer;
     this.landTimeline(
       channelId,
       ticket,
-      page,
-      {
-        hasMore,
-        hasMoreNewer: false,
-        readThroughSeq,
-        snapshotSeq: seq,
-      },
-      null,
-      "oldest",
+      { messages: [...messages].reverse(), seq },
+      since
+        ? { hasMore: since.hasMoreOlder, hasMoreNewer: since.hasMoreNewer, snapshotSeq: seq }
+        : {
+            hasMoreNewer: false,
+            readThroughSeq: answer.readThroughSeq,
+            snapshotSeq: seq,
+            ...captured?.timeline,
+            hasMore: messages.length === PAGE_SIZE,
+          },
+      captured && { side: "before", captured },
+      // Paging up drops the far end, which is now hundreds of messages
+      // below the viewport, not the history being read.
+      captured ? "newest" : "oldest",
     );
   }
 
@@ -526,11 +566,15 @@ export class HistoryLoader {
     if (existing?.loaded && !existing.hasMoreNewer && existing.ids.includes(messageId)) return null;
     const timelineTicket = this.beginTimelineRequest(channelId, `around:${messageId}`);
     try {
-      const answer = await this.api.call(
-        endpoints.listMessagesAround,
-        { params: { id: channelId, messageId }, query: { limit: PAGE_SIZE } },
-        { signal: timelineTicket.controller.signal },
+      const { controller, startSeq } = timelineTicket;
+      const early = this.takeEarly<AnswerOf<(typeof endpoints)["listMessagesAround"]>>(
+        messageId,
+        startSeq,
+        controller,
       );
+      const answer =
+        (early && (await early)) ??
+        (await this.readAround(channelId, messageId, controller.signal));
       this.releaseTimelineRequest(channelId, timelineTicket);
       const { messages, hasMoreOlder, hasMoreNewer, threadRootId, seq } = answer;
       if (ticket !== this.messageJump || !this.stillWanted(channelId, epoch, timelineTicket))
@@ -610,7 +654,7 @@ export class HistoryLoader {
       ticket,
       { messages: page, seq },
       {
-        hasMore: timeline.hasMore,
+        ...timeline,
         hasMoreNewer: !reachedTail,
         snapshotSeq: reachedTail ? seq : timeline.snapshotSeq,
         readThroughSeq: Math.max(timeline.readThroughSeq ?? 0, page.at(-1)?.seq ?? 0),
@@ -671,24 +715,22 @@ export class HistoryLoader {
     request: ThreadLoad,
   ): Promise<void> {
     const epoch = this.historyEpoch;
-    this.store.setState((s) => {
-      const previous = s.threadPages[threadRootId];
-      return {
-        threads: { ...s.threads, [threadRootId]: s.threads[threadRootId] ?? [] },
-        threadPages: {
-          ...s.threadPages,
-          [threadRootId]: {
-            channelId,
-            rootGone: previous?.rootGone ?? false,
-            hasMoreOlder: previous?.hasMoreOlder ?? false,
-            hasMoreNewer: previous?.hasMoreNewer ?? false,
-            loaded: previous?.loaded ?? false,
-            loading: true,
-            error: null,
-          },
+    this.store.setState((s) => ({
+      threads: { ...s.threads, [threadRootId]: s.threads[threadRootId] ?? [] },
+      threadPages: {
+        ...s.threadPages,
+        [threadRootId]: {
+          rootGone: false,
+          hasMoreOlder: false,
+          hasMoreNewer: false,
+          loaded: false,
+          ...s.threadPages[threadRootId],
+          channelId,
+          loading: true,
+          error: null,
         },
-      };
-    });
+      },
+    }));
     const current = () =>
       !this.stopped &&
       epoch === this.historyEpoch &&
@@ -696,17 +738,27 @@ export class HistoryLoader {
       this.threadLoads.get(threadRootId) === request;
     this.touchHistory("thread", threadRootId);
     try {
-      const response = await this.api.threadHistory(channelId, threadRootId, {
-        ...(direction === "older"
-          ? { before: from }
-          : direction === "newer"
-            ? { after: from }
-            : around
-              ? { around }
-              : {}),
-        limit: PAGE_SIZE,
-        signal: request.controller.signal,
-      });
+      const early =
+        direction === "latest"
+          ? this.takeEarly<Awaited<ReturnType<Api["threadHistory"]>>>(
+              `${threadRootId}:${around ?? ""}`,
+              this.state.lastSeq,
+              request.controller,
+            )
+          : null;
+      const response =
+        (early && (await early)) ??
+        (await this.api.threadHistory(channelId, threadRootId, {
+          ...(direction === "older"
+            ? { before: from }
+            : direction === "newer"
+              ? { after: from }
+              : around
+                ? { around }
+                : {}),
+          limit: PAGE_SIZE,
+          signal: request.controller.signal,
+        }));
       if (!current()) return;
       if (request.overflow) throw new Error("Thread changed too quickly to reconcile this page");
       this.store.setState((s) => {
@@ -790,11 +842,17 @@ export class HistoryLoader {
     this.threadLoads.clear();
   }
 
-  /** Loads again what was held before a reset, where its conversation is still there. */
+  /**
+   * Loads again what was held before a reset, where its conversation is still
+   * there: from its first unread, which the snapshot now says.
+   */
   reloadAfterReady(channels: Record<ID, Channel>): void {
     for (const id of [...this.reloadChannels]) {
       this.reloadChannels.delete(id);
-      if (channels[id]) void this.loadTimeline(id);
+      if (!channels[id]) continue;
+      const held = id !== this.activeConversation;
+      if (!held && this.reopen) this.reopen();
+      else void this.loadTimeline(id, { unreadAfter: this.state.memberships[id], held });
     }
     for (const [rootId, channelId] of [...this.reloadThreads]) {
       this.reloadThreads.delete(rootId);

@@ -27,13 +27,16 @@ runs:
     - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
       with:
         platforms: arm64
+        # Its own cache of the emulator took 31 MB of the repository's 10 GB
+        # for every pull request, and two seconds to save.
+        cache-image: false
     - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       with:
         # Deleting the builder took six seconds at the end of the job, on a
         # runner that is thrown away.
         cleanup: false
-    # Timestamps from the commit, not the clock, so the second build below
-    # makes the very amd64 image the first one tested.
+    # Timestamps from the commit, not the clock, so both builds below make
+    # the very same amd64 image.
     - name: Date the image by its commit
       id: epoch
       shell: bash
@@ -47,37 +50,6 @@ runs:
     # use.
     # No build summary: for each build it uploaded a record of it as an
     # artifact nobody read, two seconds and artifact storage every time.
-    - name: Build for linux/amd64 and load it to test
-      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
-      with:
-        context: .
-        file: docker/Dockerfile
-        platforms: linux/amd64
-        build-args: |
-          GITHUB_SHA=${{ github.sha }}
-          OWNBASE_VERSION=${{ inputs.version }}
-          SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.epoch }}
-        # Attestations would add "unknown/unknown" entries beside the two
-        # platforms, and their timestamps would change the digest every build.
-        provenance: false
-        sbom: false
-        tags: ownbase:local
-        load: true
-      env:
-        DOCKER_BUILD_SUMMARY: "false"
-    - name: Smoke test
-      shell: bash
-      run: node tests/docker-smoke.mjs
-      env:
-        OWNBASE_EXPECT_REVISION: ${{ github.sha }}
-    # BuildKit applies SOURCE_DATE_EPOCH to every stage, so it is part of each
-    # step's cache key: the test's builds pass the same one, or none of them
-    # could reuse the build above.
-    - name: Dependency layer reuse
-      shell: bash
-      run: node tests/docker-reuse.mjs
-      env:
-        SOURCE_DATE_EPOCH: ${{ steps.epoch.outputs.epoch }}
     - name: Choose where the archive goes
       id: where
       shell: bash
@@ -87,6 +59,9 @@ runs:
         echo "archive=$archive" >> "$GITHUB_OUTPUT"
       env:
         ARCHIVE: ${{ inputs.archive }}
+    # Both architectures at once: the emulated arm64 steps run while the amd64
+    # ones do. The amd64 build after it finds every layer in the builder's
+    # cache and only loads the image.
     - name: Build for linux/amd64 and linux/arm64
       uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
       with:
@@ -97,11 +72,49 @@ runs:
           GITHUB_SHA=${{ github.sha }}
           OWNBASE_VERSION=${{ inputs.version }}
           SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.epoch }}
+        # Attestations would add "unknown/unknown" entries beside the two
+        # platforms, and their timestamps would change the digest every build.
         provenance: false
         sbom: false
         outputs: type=oci,dest=${{ steps.where.outputs.archive }}
       env:
         DOCKER_BUILD_SUMMARY: "false"
+    - name: Build for linux/amd64 and load it to test
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+      with:
+        context: .
+        file: docker/Dockerfile
+        platforms: linux/amd64
+        build-args: |
+          GITHUB_SHA=${{ github.sha }}
+          OWNBASE_VERSION=${{ inputs.version }}
+          SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.epoch }}
+        provenance: false
+        sbom: false
+        tags: ownbase:local
+        load: true
+      env:
+        DOCKER_BUILD_SUMMARY: "false"
+    # Side by side: the smoke test mostly waits for the server in its
+    # container, the reuse test for the builder. An action's steps cannot run
+    # at once, so the shell does it, and fails if either test did.
+    # BuildKit applies SOURCE_DATE_EPOCH to every stage, so it is part of each
+    # step's cache key: the reuse test's builds pass the same one, or none of
+    # them could reuse the builds above.
+    - name: Smoke test and dependency layer reuse
+      shell: bash
+      run: |
+        node tests/docker-reuse.mjs > "$RUNNER_TEMP/docker-reuse.log" 2>&1 &
+        reuse=$!
+        failed=0
+        node tests/docker-smoke.mjs || failed=1
+        wait "$reuse" || { failed=1; echo "::error::The dependency layer reuse test failed"; }
+        echo "Dependency layer reuse:"
+        cat "$RUNNER_TEMP/docker-reuse.log"
+        exit "$failed"
+      env:
+        OWNBASE_EXPECT_REVISION: ${{ github.sha }}
+        SOURCE_DATE_EPOCH: ${{ steps.epoch.outputs.epoch }}
     - name: Check the archive holds the tested image
       id: check
       shell: bash

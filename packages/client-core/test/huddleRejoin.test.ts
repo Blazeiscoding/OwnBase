@@ -93,7 +93,7 @@ async function awayPastGrace(token: string, channelId: string) {
       return server.huddles.participants(channelId);
     })
     .toEqual([]);
-  net.restore(token);
+  await net.restore(token);
   net.networkBack();
 }
 
@@ -124,6 +124,30 @@ describe("a call through a dropped connection to the server", () => {
     expect(client.calls.callLog().map((line) => line.text)).toContain(
       "Back in the huddle, in the place the server kept.",
     );
+  });
+
+  it("goes on when a slow answer was taken for a lost connection", async () => {
+    const { base, account } = await start();
+    const { client, general, joins, leaves } = await open(base, account.token);
+    await client.calls.joinHuddle(general);
+    const self = client.state.self!.id;
+
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    net.lose(account.token, (frame) => frame.type === "ping");
+    await vi.advanceTimersByTimeAsync(2000);
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(client.state.huddle?.channelId).toBe(general);
+
+    await expect.poll(() => joins(), { timeout: 5000 }).toHaveLength(2);
+    await expect
+      .poll(() => client.calls.callLog().map((line) => line.text))
+      .toContain("Back in the huddle, in the place the server kept.");
+    expect(client.state.status).toBe("online");
+    expect(leaves()).toEqual([]);
+    expect(HuddleSession.prototype.closePeers).not.toHaveBeenCalled();
+    expect(tracks[0]!.stop).not.toHaveBeenCalled();
+    expect(server.huddles.participants(general)).toEqual([self]);
   });
 
   it("dials afresh when the server let its place go meanwhile", async () => {
@@ -188,5 +212,37 @@ describe("a call joined on another device", () => {
     expect(tracks[0]!.stop).toHaveBeenCalledOnce();
     expect(phone.client.state.huddle?.channelId).toBe(phone.general);
     expect(server.huddles.participants(phone.general)).toEqual([self]);
+  });
+
+  it("ends here too when its connection returns after they left there, with the microphone off", async () => {
+    const { base, account } = await start();
+    const laptop = await open(base, account.token);
+    await laptop.client.calls.joinHuddle(laptop.general);
+    net.keepDown(account.token);
+    await expect.poll(() => laptop.client.state.status).toBe("reconnecting");
+    const second = (await new Api(base).login({
+      handle: "caller",
+      password: "password123",
+    })) as SignedIn;
+    const phone = await open(base, second.token);
+    await phone.client.calls.joinHuddle(phone.general);
+    phone.client.calls.leaveHuddle();
+    await expect.poll(() => server.huddles.participants(phone.general)).toEqual([]);
+    expect(tracks[0]!.stop).not.toHaveBeenCalled();
+
+    await net.restore(account.token);
+    net.networkBack();
+    await expect.poll(() => laptop.joins(), { timeout: 5000 }).toHaveLength(2);
+    await expect.poll(() => laptop.client.state.huddle).toBeNull();
+    expect(laptop.client.state.huddleEnded).toMatchObject({
+      error: false,
+      message: "You joined this huddle on another device, so it ended here.",
+    });
+    expect(tracks[0]!.stop).toHaveBeenCalledOnce();
+    expect(server.huddles.participants(laptop.general)).toEqual([]);
+
+    // Pressing Join there gets in as usual.
+    await laptop.client.calls.joinHuddle(laptop.general);
+    expect(server.huddles.participants(laptop.general)).toHaveLength(1);
   });
 });

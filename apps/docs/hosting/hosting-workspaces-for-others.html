@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=5cd843361e" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=b17020b564" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -232,7 +232,35 @@ WantedBy=multi-user.target</code></pre>
 <pre tabindex="0"><code class="language-sh">sudo systemctl daemon-reload
 sudo systemctl enable --now ownbase-cloud
 journalctl -u ownbase-cloud -f</code></pre>
-<p><strong>4. A workspace.</strong> The operator API listens on <code>127.0.0.1:8100</code>, so call it from
+<p><strong>4. A limit on the logs.</strong> Each workspace&#39;s server writes about 400 bytes for every
+request, with the caller&#39;s address, to that workspace&#39;s own <code>server.log</code>, and nothing
+limits the file until you do. logrotate, which Ubuntu comes with, can. Save this as
+<code>/etc/logrotate.d/ownbase-cloud</code>:</p>
+<pre tabindex="0"><code>/var/lib/ownbase/workspaces/*/server.log {
+    su ownbase ownbase
+    daily
+    maxsize 10M
+    rotate 14
+    copytruncate
+    compress
+    ifempty
+    missingok
+}</code></pre>
+<p>Callers&#39; addresses are gone after 15 days at most, and the size limit keeps a busy
+workspace from filling the disk. The server keeps running while <code>copytruncate</code> empties
+its file, so lines written in that moment, about a tenth of a second, can be lost.</p>
+<p>logrotate looks once a day by itself. So that a busy day cannot fill the disk, have it
+look every hour: save this as <code>/etc/systemd/system/logrotate.timer.d/hourly.conf</code>
+(make the folder first).</p>
+<pre tabindex="0"><code class="language-ini">[Timer]
+OnCalendar=
+OnCalendar=hourly
+AccuracySec=1m
+RandomizedDelaySec=0</code></pre>
+<pre tabindex="0"><code class="language-sh">sudo systemctl daemon-reload
+sudo systemctl restart logrotate.timer
+sudo logrotate --debug /etc/logrotate.d/ownbase-cloud   # says what it would do, changes nothing</code></pre>
+<p><strong>5. A workspace.</strong> The operator API listens on <code>127.0.0.1:8100</code>, so call it from
 the machine (or through an SSH tunnel). Every request carries the token:</p>
 <pre tabindex="0"><code class="language-sh">TOKEN=$(sudo cat /etc/ownbase/cloud-token)
 curl -s -X POST http://127.0.0.1:8100/api/workspaces \

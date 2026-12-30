@@ -95,7 +95,7 @@ export type {
 export { shownPoll } from "./polls.js";
 export type { PollDraft } from "./polls.js";
 export { WorkspaceClient } from "./workspace.js";
-export { OUTBOX_LIMIT } from "./sender.js";
+export { MISSING_ATTACHMENTS, OUTBOX_LIMIT } from "./sender.js";
 export type { SendAnswer } from "./sender.js";
 export {
   blockedPartner,

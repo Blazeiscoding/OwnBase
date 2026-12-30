@@ -6,11 +6,14 @@ export const TEXT_PREVIEW_BYTES = 64 * 1024;
 export const TEXT_SHOW_ALL_BYTES = 1024 * 1024;
 /**
  * The largest video fetched whole to play, where the page may not stream it
- * from the server (the desktop app, or a workspace other than the page's own).
+ * from the server: in a browser, a workspace other than the page's own; in the
+ * desktop app, a server too old to give a video an address.
  */
 export const VIDEO_WHOLE_BYTES = 48 * 1024 * 1024;
-/** The largest PDF opened in place: it is fetched whole to be drawn. */
+/** The largest PDF opened in place. A server that sends no pieces has it fetched whole. */
 export const PDF_WHOLE_BYTES = 32 * 1024 * 1024;
+/** A PDF over this is read in pieces, as its pages need them; a smaller one arrives soon enough whole. */
+export const PDF_PIECES_BYTES = 2 * 1024 * 1024;
 
 /** Kinds that are pages or drawings; shown in place never, not even as text. */
 const NEVER = /^(text\/html|application\/xhtml\+xml|image\/svg\+xml)$/;
@@ -57,10 +60,10 @@ export function previewKindOf(
 }
 
 /**
- * Whether a video at `serverUrl` may play by its address on this page. The
- * page's policy lets media load from its own origin and from object URLs
- * only, so a workspace on another origin, or the desktop app's page on disk,
- * plays it fetched whole instead.
+ * Whether a video at `serverUrl` may play by its address on this page. A
+ * browser's policy lets media load from the page's own origin and from object
+ * URLs only, so a workspace on another origin plays it fetched whole instead.
+ * The desktop app has a way of its own (`Platform.allowVideo`).
  */
 export function streamsFrom(serverUrl: string): boolean {
   if (typeof location === "undefined" || location.origin === "null") return false;

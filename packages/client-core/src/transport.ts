@@ -69,11 +69,18 @@ type CallInput<E extends EndpointSpec> = ([keyof ParamsIn<E>] extends [never]
   (E extends { query: unknown } ? { query?: QueryIn<E> } : { query?: undefined }) &
   BodyPart<E>;
 
-interface CallOptions {
+export interface CallOptions {
   signal?: AbortSignal;
   /** For bytes: only these, first to last inclusive, by a `Range` header. */
   range?: readonly [first: number, last: number];
+  /** With `range`: a server that sends the whole file instead is refused, with status 200. */
+  exact?: boolean;
+  /** For bytes: how the browser's own cache is used, as `fetch` takes it. */
+  cache?: RequestCache;
 }
+
+/** An upload quiet for this long has stalled: the line is gone, or the device slept. */
+const STALLED_AFTER_MS = 10_000;
 
 /** The arguments of a call: the input may be left out when nothing in it is required. */
 export type CallArgs<E extends EndpointSpec> =
@@ -170,11 +177,16 @@ export class Transport {
   async bytes<E extends Endpoint>(endpoint: E, ...[input, opts]: CallArgs<E>): Promise<Blob> {
     const range = opts?.range;
     const res = await fetch(this.url(endpoint, input), {
+      cache: opts?.cache,
       headers: { ...this.headers(), ...(range ? { range: `bytes=${range[0]}-${range[1]}` } : {}) },
       signal: this.signal(endpoint, opts?.signal),
     });
     if (!res.ok) throw await refusal(res);
     if (!range || res.status !== 200) return res.blob();
+    if (opts.exact) {
+      void res.body?.cancel();
+      throw new ApiError(200, "http_error");
+    }
     // A server that sends the whole file anyway (an older one answers
     // `accept-ranges: none`) is read only as far as was asked for, then cut
     // off, so a preview of a large log never downloads all of it.
@@ -201,6 +213,10 @@ export class Transport {
   /**
    * Sends a form with one file, reporting how much has gone. XMLHttpRequest
    * rather than fetch: only it reports an upload's progress.
+   *
+   * Out of time, it fails with `upload_timeout` only when the file was still
+   * on its way and too big for this line; the time it stalled does not count.
+   * One that stalled fails as a lost connection does, and may go another time.
    */
   upload<E extends Endpoint>(
     endpoint: E,
@@ -217,8 +233,17 @@ export class Transport {
       xhr.open(endpoint.method, this.url(endpoint, input));
       xhr.timeout = endpoint.timeoutMs;
       for (const [name, value] of Object.entries(this.headers())) xhr.setRequestHeader(name, value);
+      const startedAt = Date.now();
+      let movedAt = startedAt;
+      let stalledMs = 0;
+      let sent = 0;
       xhr.upload.addEventListener("progress", (e) => {
-        if (e.lengthComputable) opts.onProgress?.(e.loaded / e.total);
+        const now = Date.now();
+        if (now - movedAt >= STALLED_AFTER_MS) stalledMs += now - movedAt;
+        movedAt = now;
+        if (!e.lengthComputable) return;
+        sent = e.loaded / e.total;
+        opts.onProgress?.(sent);
       });
       xhr.addEventListener("load", () => {
         if (xhr.status < 200 || xhr.status >= 300) {
@@ -233,7 +258,12 @@ export class Transport {
       });
       xhr.addEventListener("error", () => reject(new ApiError(0, "network_error")));
       xhr.addEventListener("abort", () => reject(new ApiError(0, "aborted")));
-      xhr.addEventListener("timeout", () => reject(new ApiError(0, "upload_timeout")));
+      xhr.addEventListener("timeout", () => {
+        const now = Date.now();
+        const wholeMs = (now - startedAt - stalledMs) / sent;
+        const tooSlow = now - movedAt < STALLED_AFTER_MS && wholeMs >= endpoint.timeoutMs;
+        reject(new ApiError(0, tooSlow ? "upload_timeout" : "network_error"));
+      });
       const abort = () => xhr.abort();
       opts.signal?.addEventListener("abort", abort, { once: true });
       xhr.addEventListener("loadend", () => opts.signal?.removeEventListener("abort", abort));
