@@ -95,15 +95,6 @@ export class Api {
     });
   }
 
-  /** A file's first `bytes` bytes, or all of it when it is shorter. */
-  fileStart(fileId: ID, bytes: number, signal?: AbortSignal): Promise<Blob> {
-    return this.http.bytes(
-      endpoints.file,
-      { params: { id: fileId } },
-      { signal, range: [0, bytes - 1] },
-    );
-  }
-
   updateFriend(userId: ID, action: "request" | "accept" | "remove") {
     const route = {
       request: endpoints.requestFriend,

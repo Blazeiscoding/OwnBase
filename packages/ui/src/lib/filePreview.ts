@@ -10,8 +10,10 @@ export const TEXT_SHOW_ALL_BYTES = 1024 * 1024;
  * desktop app, a server too old to give a video an address.
  */
 export const VIDEO_WHOLE_BYTES = 48 * 1024 * 1024;
-/** The largest PDF opened in place: it is fetched whole to be drawn. */
+/** The largest PDF opened in place. A server that sends no pieces has it fetched whole. */
 export const PDF_WHOLE_BYTES = 32 * 1024 * 1024;
+/** A PDF over this is read in pieces, as its pages need them; a smaller one arrives soon enough whole. */
+export const PDF_PIECES_BYTES = 2 * 1024 * 1024;
 
 /** Kinds that are pages or drawings; shown in place never, not even as text. */
 const NEVER = /^(text\/html|application\/xhtml\+xml|image\/svg\+xml)$/;

@@ -73,6 +73,10 @@ interface CallOptions {
   signal?: AbortSignal;
   /** For bytes: only these, first to last inclusive, by a `Range` header. */
   range?: readonly [first: number, last: number];
+  /** With `range`: a server that sends the whole file instead is refused, with status 200. */
+  exact?: boolean;
+  /** For bytes: how the browser's own cache is used, as `fetch` takes it. */
+  cache?: RequestCache;
 }
 
 /** An upload quiet for this long has stalled: the line is gone, or the device slept. */
@@ -173,11 +177,16 @@ export class Transport {
   async bytes<E extends Endpoint>(endpoint: E, ...[input, opts]: CallArgs<E>): Promise<Blob> {
     const range = opts?.range;
     const res = await fetch(this.url(endpoint, input), {
+      cache: opts?.cache,
       headers: { ...this.headers(), ...(range ? { range: `bytes=${range[0]}-${range[1]}` } : {}) },
       signal: this.signal(endpoint, opts?.signal),
     });
     if (!res.ok) throw await refusal(res);
     if (!range || res.status !== 200) return res.blob();
+    if (opts.exact) {
+      void res.body?.cancel();
+      throw new ApiError(200, "http_error");
+    }
     // A server that sends the whole file anyway (an older one answers
     // `accept-ranges: none`) is read only as far as was asked for, then cut
     // off, so a preview of a large log never downloads all of it.

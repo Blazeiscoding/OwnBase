@@ -4,6 +4,7 @@ import { useClient, usePlatform } from "../context.js";
 import { formatBytes } from "../lib/format.js";
 import {
   looksLikeText,
+  PDF_PIECES_BYTES,
   PDF_WHOLE_BYTES,
   previewKindOf,
   streamsFrom,
@@ -11,9 +12,10 @@ import {
   TEXT_SHOW_ALL_BYTES,
   VIDEO_WHOLE_BYTES,
 } from "../lib/filePreview.js";
+import { filePart, PIECE_BYTES, pieceReader } from "../lib/filePieces.js";
 import { fileError, iconFor, useFileDownload, useFileResource } from "./Attachments.js";
 import { Icon } from "./Icon.js";
-import type { PdfPages } from "../lib/pdfPages.js";
+import type { PdfPages, PdfPieces, PdfRefused } from "../lib/pdfPages.js";
 
 /**
  * A video, a text file or a PDF shown in place in a message (item 20), loaded
@@ -237,8 +239,7 @@ function TextPreview({ file, fallback }: { file: FileMeta; fallback: ReactNode }
     const controller = new AbortController();
     const bytes = all ? file.size : Math.min(file.size, TEXT_PREVIEW_BYTES);
     const whole = bytes >= file.size;
-    client
-      .fileStart(file.id, bytes, controller.signal)
+    filePart(client, file.id, [0, bytes - 1], { signal: controller.signal })
       .then(async (blob) => {
         const read = new Uint8Array(await blob.arrayBuffer());
         if (controller.signal.aborted) return;
@@ -340,53 +341,129 @@ type PdfState =
   | { status: "refused"; note: string };
 
 /**
- * A PDF, opened in place on request: fetched whole, as a picture is, and
- * drawn one page at a time by PDF.js into a canvas (pdfPages.ts says why
- * nothing in it can run). One too large, locked or unreadable is its card.
+ * A PDF opened for `file` once it is wanted, and why it could not be. One
+ * over 2 MB is read in pieces as its pages need them. Where its first piece
+ * cannot be had as a piece (an older server, or something in front of it), it
+ * is fetched whole, as a smaller one always is.
  */
-function PdfPreview({ file, fallback }: { file: FileMeta; fallback: ReactNode }) {
+function usePdf({ id, size }: FileMeta) {
+  const client = useClient();
   const [wanted, setWanted] = useState(false);
-  const whole = useFileResource(file.id, wanted);
+  const [wholeOnly, setWholeOnly] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<PdfState>({ status: "loading" });
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const frame = useRef<HTMLDivElement>(null);
+  const inPieces = size > PDF_PIECES_BYTES && !wholeOnly;
+  const whole = useFileResource(id, wanted && !inPieces);
 
   useEffect(() => {
     // Taken away while open: it shows as not yet loaded until asked for again.
-    if (!whole.url) return setState((s) => (s.status === "open" ? { status: "loading" } : s));
-    let active = true;
+    if (!wanted || (!inPieces && !whole.url))
+      return setState((s) => (s.status === "open" ? { status: "loading" } : s));
+    const stop = new AbortController();
     let opened: PdfPages | null = null;
     setState({ status: "loading" });
+    const read = pieceReader(client, { id, size }, stop.signal);
+    /** The whole file, or its first piece and a way to read the rest; null when it sends no pieces. */
+    const source = async (): Promise<Uint8Array | PdfPieces | null> => {
+      if (!inPieces) return new Uint8Array(await (await fetch(whole.url!)).arrayBuffer());
+      const start = await read(0, PIECE_BYTES - 1).catch(() => null);
+      return start && { size, start, read };
+    };
     void (async () => {
       try {
-        const bytes = new Uint8Array(await (await fetch(whole.url!)).arrayBuffer());
-        if (!looksLikePdf(bytes)) throw new Error("not a PDF");
+        const from = await source();
+        if (stop.signal.aborted) return;
+        if (!from) return setWholeOnly(true);
+        if (!looksLikePdf(from instanceof Uint8Array ? from : from.start))
+          throw new Error("not a PDF");
         const { openPdf } = await import("../lib/pdfPages.js");
-        opened = await openPdf(bytes);
-        if (!active) return opened.close();
+        opened = await openPdf(from);
+        if (stop.signal.aborted) return opened.close();
         setState({ status: "open", pages: opened, page: 1 });
       } catch (error) {
-        if (!active) return;
-        const locked = (error as { reason?: string }).reason === "locked";
+        if (stop.signal.aborted) return;
+        const { reason, cause } = error as Partial<PdfRefused>;
+        if (reason === "unreached") {
+          setFailure(fileError(cause));
+          setWanted(false);
+          return;
+        }
         setState({
           status: "refused",
-          note: locked
-            ? "This PDF has a password, so it can't be shown here. Download it instead."
-            : "This PDF can't be shown here. Download it instead.",
+          note:
+            reason === "locked"
+              ? "This PDF has a password, so it can't be shown here. Download it instead."
+              : "This PDF can't be shown here. Download it instead.",
         });
       }
     })();
+    // Read in pieces it is not held by the cache, which is told to tell of it.
+    // Taken away, it closes and asks the server again, which says why.
+    const unfollow = inPieces ? client.files.follow(id) : null;
+    const unhear = client.files.onInvalidate((gone) => {
+      if (inPieces && gone === id) setAttempt((n) => n + 1);
+    });
     return () => {
-      active = false;
+      stop.abort();
       opened?.close();
+      unhear();
+      unfollow?.();
     };
-  }, [whole.url]);
+  }, [client, id, size, wanted, inPieces, whole.url, attempt]);
+
+  const error = failure ?? whole.error;
+  return {
+    state,
+    error,
+    loading: wanted && !error,
+    turn: (pages: PdfPages, page: number) => setState({ status: "open", pages, page }),
+    ask: () => {
+      setFailure(null);
+      setWanted(true);
+      if (!whole.error) return;
+      // It may have been the line that failed, so a large one tries pieces again.
+      if (wholeOnly) setWholeOnly(false);
+      else whole.retry();
+    },
+  };
+}
+
+/** How long a page may take before it is said to be loading: most are drawn sooner. */
+const PAGE_SLOW_MS = 200;
+
+/**
+ * A PDF, opened in place on request and drawn one page at a time by PDF.js
+ * into a canvas (pdfPages.ts says why nothing in it can run). One too large,
+ * locked or unreadable is its card.
+ */
+function PdfPreview({ file, fallback }: { file: FileMeta; fallback: ReactNode }) {
+  const { state, error, loading, turn, ask } = usePdf(file);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  /** What the page asked for is waiting on: more of the file, or, once a piece failed, Try again. */
+  const [waiting, setWaiting] = useState<"loading" | { failure: string } | null>(null);
 
   const open = state.status === "open" ? state : null;
   useEffect(() => {
     if (!open || !canvas.current) return;
+    let active = true;
     const width = Math.min(PDF_WIDTH, frame.current?.clientWidth || PDF_WIDTH);
-    open.pages.draw(open.page, canvas.current, width).catch(() => {});
+    setWaiting(null);
+    const slow = setTimeout(() => setWaiting("loading"), PAGE_SLOW_MS);
+    const settle = (next: { failure: string } | null) => {
+      if (!active) return;
+      clearTimeout(slow);
+      setWaiting(next);
+    };
+    open.pages
+      .draw(open.page, canvas.current, width, (why) => settle({ failure: fileError(why) }))
+      .catch(() => {})
+      .finally(() => settle(null));
+    return () => {
+      active = false;
+      clearTimeout(slow);
+    };
   }, [open]);
 
   if (file.size > PDF_WHOLE_BYTES || state.status === "refused")
@@ -405,38 +482,66 @@ function PdfPreview({ file, fallback }: { file: FileMeta; fallback: ReactNode })
     return (
       <div className="w-[380px] max-w-full">
         <button
-          onClick={() => {
-            setWanted(true);
-            if (whole.error) whole.retry();
-          }}
-          disabled={wanted && !whole.error}
+          onClick={ask}
+          disabled={loading}
           aria-label={`Show PDF ${file.name}`}
           className="flex aspect-video w-full flex-col items-center justify-center gap-1.5 rounded-xl border border-edge bg-lifted text-ink-dim transition-colors hover:border-ink-faint/40"
         >
           <Icon name="fileText" size={24} />
           <span className="max-w-[90%] truncate text-sm font-medium text-ink">{file.name}</span>
           <span className="font-mono text-[11px] text-ink-faint">
-            {wanted && !whole.error ? "loading…" : formatBytes(file.size)}
+            {loading ? "loading…" : formatBytes(file.size)}
           </span>
         </button>
-        {whole.error && (
+        {error && (
           <p role="alert" className="mt-1 text-sm text-alert">
-            {whole.error}
+            {error}
           </p>
         )}
       </div>
     );
 
   const { pages, page } = open;
-  const go = (to: number) => setState({ status: "open", pages, page: to });
   return (
     <figure ref={frame} className="w-[560px] max-w-full">
-      <div className="max-h-[480px] overflow-auto rounded-xl border border-edge bg-white">
-        <canvas ref={canvas} role="img" aria-label={`Page ${page} of ${file.name}`} />
+      <div className="relative">
+        <div
+          aria-busy={waiting === "loading"}
+          className="max-h-[480px] overflow-auto rounded-xl border border-edge bg-white"
+        >
+          {/* Out of sight while it may still hold the page before. */}
+          <canvas
+            ref={canvas}
+            role="img"
+            aria-label={`Page ${page} of ${file.name}`}
+            className={waiting ? "invisible" : ""}
+          />
+        </div>
+        {/* A PDF's page is white in every theme, so this is dark in every theme. */}
+        <p
+          role="status"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-neutral-600"
+        >
+          {waiting === "loading" && `Loading page ${page}…`}
+        </p>
       </div>
+      {waiting && waiting !== "loading" && (
+        <p role="alert" className="mt-1 text-sm text-alert">
+          {waiting.failure}{" "}
+          <button
+            onClick={() => {
+              setWaiting("loading");
+              pages.retry();
+            }}
+            className="font-medium text-ink underline decoration-ink-faint/60 hover:decoration-ink"
+          >
+            Try again
+          </button>
+        </p>
+      )}
       <figcaption className="mt-1 flex items-center gap-2 text-xs text-ink-dim">
         <button
-          onClick={() => go(page - 1)}
+          onClick={() => turn(pages, page - 1)}
           disabled={page <= 1}
           aria-label="Previous page"
           className="rounded px-1.5 py-0.5 font-medium text-ink disabled:text-ink-faint"
@@ -447,7 +552,7 @@ function PdfPreview({ file, fallback }: { file: FileMeta; fallback: ReactNode })
           Page {page} of {pages.pageCount}
         </span>
         <button
-          onClick={() => go(page + 1)}
+          onClick={() => turn(pages, page + 1)}
           disabled={page >= pages.pageCount}
           aria-label="Next page"
           className="rounded px-1.5 py-0.5 font-medium text-ink disabled:text-ink-faint"

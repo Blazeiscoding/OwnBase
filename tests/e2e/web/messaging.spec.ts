@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -583,14 +583,20 @@ test("a browser refetches authenticated file bytes after access is revoked @smok
   expect(first.cacheControl).toBe("no-store");
 });
 
-/** A one-page PDF holding a black square, with a correct cross-reference table. */
-function squarePdf(): Uint8Array<ArrayBuffer> {
-  const content = "0 0 0 rg 40 40 120 120 re f";
+/**
+ * A PDF of black squares, one a page, with a correct cross-reference table.
+ * `padding` bytes of comment follow each page's drawing, as a scan's would be.
+ */
+function squarePdf(pages = 1, padding = 0): Uint8Array<ArrayBuffer> {
+  const content = `0 0 0 rg 40 40 120 120 re f\n%${"x".repeat(padding)}`;
+  const numbers = Array.from({ length: pages }, (_, i) => 3 + i * 2);
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R >>",
-    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    `<< /Type /Pages /Kids [${numbers.map((n) => `${n} 0 R`).join(" ")}] /Count ${pages} >>`,
+    ...numbers.flatMap((n) => [
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents ${n + 1} 0 R >>`,
+      `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    ]),
   ];
   let body = "%PDF-1.4\n";
   const offsets: number[] = [];
@@ -605,16 +611,10 @@ function squarePdf(): Uint8Array<ArrayBuffer> {
   return new Uint8Array(new TextEncoder().encode(body));
 }
 
-test("a PDF opens in place and draws its page, with nothing refused by the page's policy", async ({
-  page,
-}) => {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (m) => {
-    if (/Content.Security.Policy/.test(m.text())) errors.push(m.text());
-  });
+/** A room holding one PDF, `name`, opened in the conversation by someone new. */
+async function pdfRoom(page: Page, handle: string, name: string, pdf: Uint8Array<ArrayBuffer>) {
   await page.goto(base);
-  await register(page, "pdfreader");
+  await register(page, handle);
   const token = await savedToken(page);
   const auth = { authorization: `Bearer ${token}`, "content-type": "application/json" };
   const room = await fetch(`${base}/api/channels`, {
@@ -625,7 +625,7 @@ test("a PDF opens in place and draws its page, with nothing refused by the page'
   expect(room.ok).toBe(true);
   const { channel } = (await room.json()) as { channel: { id: string } };
   const upload = new FormData();
-  upload.append("file", new Blob([squarePdf()], { type: "application/pdf" }), "square.pdf");
+  upload.append("file", new Blob([pdf], { type: "application/pdf" }), name);
   const uploaded = await fetch(`${base}/api/channels/${channel.id}/files`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}` },
@@ -641,10 +641,10 @@ test("a PDF opens in place and draws its page, with nothing refused by the page'
   expect(posted.ok).toBe(true);
 
   await page.getByRole("navigation").getByRole("button", { name: "pdf-room" }).click();
-  await page.getByRole("button", { name: "Show PDF square.pdf", exact: true }).click();
-  await expect(page.getByText("Page 1 of 1", { exact: true })).toBeVisible();
-  const canvas = page.getByRole("img", { name: "Page 1 of square.pdf" });
-  // Drawn: the black square is there in the canvas's pixels.
+}
+
+/** The black square is there in the canvas's pixels. */
+async function expectSquare(canvas: Locator) {
   await expect
     .poll(() =>
       canvas.evaluate((el: HTMLCanvasElement) => {
@@ -655,5 +655,55 @@ test("a PDF opens in place and draws its page, with nothing refused by the page'
       }),
     )
     .toBeGreaterThan(0.2);
+}
+
+test("a PDF opens in place and draws its page, with nothing refused by the page's policy", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (m) => {
+    if (/Content.Security.Policy/.test(m.text())) errors.push(m.text());
+  });
+  await pdfRoom(page, "pdfreader", "square.pdf", squarePdf());
+  await page.getByRole("button", { name: "Show PDF square.pdf", exact: true }).click();
+  await expect(page.getByText("Page 1 of 1", { exact: true })).toBeVisible();
+  await expectSquare(page.getByRole("img", { name: "Page 1 of square.pdf" }));
   expect(errors).toEqual([]);
+});
+
+test("a large PDF opens from a few pieces, reads the next page early, and gets over a lost one", async ({
+  page,
+}) => {
+  // Six pages of 600 kB, so each page's drawing is a piece of its own.
+  const pdf = squarePdf(6, 600_000);
+  const file = /\/api\/files\/[^/]+$/;
+  const parts: number[] = [];
+  page.on("response", async (response) => {
+    if (!file.test(response.url())) return;
+    // A whole file counts as one, and fails the total below.
+    parts.push(Number(await response.headerValue("content-length")));
+  });
+  const read = () => parts.reduce((sum, bytes) => sum + bytes, 0);
+  await pdfRoom(page, "scanreader", "scan.pdf", pdf);
+  await page.getByRole("button", { name: "Show PDF scan.pdf", exact: true }).click();
+  await expect(page.getByText("Page 1 of 6", { exact: true })).toBeVisible();
+  await expectSquare(page.getByRole("img", { name: "Page 1 of scan.pdf" }));
+  // The first page, the next one, and each page's entry: not the rest.
+  await expect.poll(read).toBeGreaterThan(1_200_000);
+  expect(read()).toBeLessThan(pdf.length * 0.7);
+
+  // The line goes: the page read early still opens, and the one after says why it does not.
+  await page.route(file, (route) => route.abort());
+  const next = page.getByRole("button", { name: "Next page" });
+  await next.click();
+  await expectSquare(page.getByRole("img", { name: "Page 2 of scan.pdf" }));
+  await next.click();
+  const again = page.getByRole("button", { name: "Try again" });
+  await expect(again).toBeVisible();
+  await page.unroute(file);
+  await again.click();
+  const third = page.getByRole("img", { name: "Page 3 of scan.pdf" });
+  await expect(third).toBeVisible();
+  await expectSquare(third);
 });
