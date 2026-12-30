@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import type { FileMeta } from "@ownbase/protocol";
+import { endpoints, type FileMeta } from "@ownbase/protocol";
 import { useClient, usePlatform } from "../context.js";
 import { formatBytes } from "../lib/format.js";
 import {
@@ -12,7 +12,7 @@ import {
   TEXT_SHOW_ALL_BYTES,
   VIDEO_WHOLE_BYTES,
 } from "../lib/filePreview.js";
-import { filePart, PIECE_BYTES, pieceReader } from "../lib/filePieces.js";
+import { PIECE_BYTES, pieceReader } from "../lib/filePieces.js";
 import { fileError, iconFor, useFileDownload, useFileResource } from "./Attachments.js";
 import { Icon } from "./Icon.js";
 import type { PdfPages, PdfPieces, PdfRefused } from "../lib/pdfPages.js";
@@ -239,7 +239,8 @@ function TextPreview({ file, fallback }: { file: FileMeta; fallback: ReactNode }
     const controller = new AbortController();
     const bytes = all ? file.size : Math.min(file.size, TEXT_PREVIEW_BYTES);
     const whole = bytes >= file.size;
-    filePart(client, file.id, [0, bytes - 1], { signal: controller.signal })
+    client.files
+      .bytes(endpoints.file, file.id, { signal: controller.signal, range: [0, bytes - 1] })
       .then(async (blob) => {
         const read = new Uint8Array(await blob.arrayBuffer());
         if (controller.signal.aborted) return;

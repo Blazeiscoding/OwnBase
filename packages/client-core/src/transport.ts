@@ -69,7 +69,7 @@ type CallInput<E extends EndpointSpec> = ([keyof ParamsIn<E>] extends [never]
   (E extends { query: unknown } ? { query?: QueryIn<E> } : { query?: undefined }) &
   BodyPart<E>;
 
-interface CallOptions {
+export interface CallOptions {
   signal?: AbortSignal;
   /** For bytes: only these, first to last inclusive, by a `Range` header. */
   range?: readonly [first: number, last: number];

@@ -307,7 +307,7 @@
         "Active views retain their files; idle files follow an LRU-style budget of 8 MiB, since their bytes stay in the browser process (the desktop main process) for as long as the URL does. Object URLs are revoked when trimmed, invalidated or disposed.",
         "Every cached or fetching file remembers its channel, message and thread root when known. N10 adds whole-root invalidation so retention removes reply images even after their original history page was evicted.",
         "Unknown ownership is invalidated conservatively on relevant removals. A held transfer checks that it is still current before creating a URL, and onInvalidate tells an open preview to show unavailability. This removes previously cached content; server access checks still authorize new fetches.",
-        "follow(id) is for a view that plays a file by its address, whose bytes are never here: it remembers the file's message, so onInvalidate tells that view too when the message, the conversation or the session goes.",
+        "bytes(endpoint, id) reads a file, or a range of it, and holds nothing. follow(id) is for a view that plays a file by its address or reads parts of it, whose bytes are never here: it remembers the file's message, so onInvalidate tells that view too when the message, the conversation or the session goes.",
         "A link preview's picture is held under previewImageKey(id), preview:<id>, and fetched from its own route; the workspace names the message it belongs to, so it goes with that message as an attachment does (E2)."
       ],
       "concepts": [
@@ -2685,7 +2685,7 @@
     {
       "path": "packages/ui/src/lib/filePieces.ts",
       "plain": "Fetches parts of a large file, so a long PDF can show its first page without waiting for the rest.",
-      "summary": "filePart, one range of a file, and pieceReader, which reads many for a PDF over 2 MB.",
+      "summary": "pieceReader, which reads the parts of a PDF over 2 MB as PDF.js asks for them.",
       "details": [
         "Each piece must be exactly the bytes asked for. One that fails is asked for once more after half a second, unless access is gone or the server sends no pieces.",
         "At most four are on their way at once, so the rest of the app keeps its share of the browser's six connections. When 16 or more wait, over a third of the file between them, all of it is fetched in one request instead: PDF.js reads every page's entry as it opens a PDF that lists them all in one place, which in a long text PDF touches nearly every piece.",

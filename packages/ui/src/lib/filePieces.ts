@@ -1,17 +1,5 @@
 import { ApiError, type WorkspaceClient } from "@ownbase/client-core";
-import { endpoints, type FileMeta, type ID } from "@ownbase/protocol";
-
-/**
- * Part of a file, its bytes `first` to `last` inclusive, or as many of them
- * as it has; throws as a fetch does. With `exact`, a server that cannot send a
- * part is refused, rather than read from the file's start.
- */
-export const filePart = (
-  client: WorkspaceClient,
-  id: ID,
-  range: readonly [first: number, last: number],
-  opts: { signal: AbortSignal; exact?: boolean; cache?: RequestCache },
-): Promise<Blob> => client.api.callBytes(endpoints.file, { params: { id } }, { ...opts, range });
+import { endpoints, type FileMeta } from "@ownbase/protocol";
 
 /** Reads a file's bytes `first` to `last` inclusive. */
 export type ReadPiece = (first: number, last: number) => Promise<Uint8Array>;
@@ -52,7 +40,8 @@ export function pieceReader(
   const ask = async (first: number, last: number) => {
     const size = last - first + 1;
     const limit = AbortSignal.timeout(PIECE_MS + size / SLOWEST_BYTES_PER_MS);
-    const part = await filePart(client, file.id, [first, last], {
+    const part = await client.files.bytes(endpoints.file, file.id, {
+      range: [first, last],
       signal: AbortSignal.any([signal, limit]),
       exact: true,
       // The server lets none of this be kept. Unless told so beforehand, Chromium
