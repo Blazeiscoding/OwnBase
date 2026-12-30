@@ -92,6 +92,12 @@ const ANSWER_MS = 10_000;
  * snapshot, which comes before any answer, has as long too.
  */
 const TRY_MS = 20_000;
+/**
+ * How long a socket the page opened before this client ran has to open, or to
+ * answer when it is open already. It may have been lost meanwhile without a
+ * word, so its replacement, up to a second later, is made within ten.
+ */
+const EARLY_MS = 8_000;
 /** Someone looking at the app replaces a try older than this. */
 const STALE_TRY_MS = 5_000;
 /** News younger than this is good enough for someone looking, and one look is often two events. */
@@ -150,12 +156,12 @@ export class WorkspaceClient {
   private reconnectDelay = 1000;
   /** Until when a server that said to come back is tried without longer waits. */
   private expectedBackUntil = 0;
-  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   /** When this connection was last tried, opened or heard from. */
   private newsAt = 0;
   /** Gives this connection up unless it opens, or the server speaks, first. */
-  private deadline: ReturnType<typeof setTimeout> | null = null;
-  private typingSweep: ReturnType<typeof setInterval> | null = null;
+  private deadline: ReturnType<typeof setTimeout> | undefined;
+  private typingSweep: ReturnType<typeof setInterval> | undefined;
   private stopped = false;
   /**
    * The next connection asks for a whole snapshot rather than what it missed,
@@ -272,12 +278,16 @@ export class WorkspaceClient {
     return this.wantsSnapshot || this.state.lastSeq === 0 ? null : this.state.lastSeq;
   }
 
-  connect(): void {
+  /**
+   * Connects, on `early` when given: a socket to this server already opening
+   * or open, on which nothing has been said.
+   */
+  connect(early?: WebSocket | null): void {
     if (this.ws) return;
-    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
-    this.reconnectTimer = null;
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = undefined;
     this.stopped = false;
-    this.openSocket(this.resumeSeq());
+    this.openSocket(this.resumeSeq(), early);
     this.typingSweep ??= setInterval(() => {
       this.sweepTyping();
       // Quiet may mean that nobody spoke, or a connection lost without a word.
@@ -337,8 +347,8 @@ export class WorkspaceClient {
   }
 
   private dropDeadline(): void {
-    if (this.deadline) clearTimeout(this.deadline);
-    this.deadline = null;
+    clearTimeout(this.deadline);
+    this.deadline = undefined;
   }
 
   /** Goes on without this connection: a dead one can take minutes to close by itself. */
@@ -361,7 +371,7 @@ export class WorkspaceClient {
     this.readMarks.stop();
     // Release the microphone before the socket goes, so no call is left open.
     this.calls.leaveHuddle();
-    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    clearTimeout(this.reconnectTimer);
     this.dropDeadline();
     this.sender.stopWaiting();
     if (this.listeningOnline) {
@@ -369,8 +379,8 @@ export class WorkspaceClient {
       for (const look of LOOKS) window.removeEventListener(look, this.onLook);
     }
     this.listeningOnline = false;
-    if (this.typingSweep) clearInterval(this.typingSweep);
-    this.typingSweep = null;
+    clearInterval(this.typingSweep);
+    this.typingSweep = undefined;
     this.ws?.close();
     this.ws = null;
     this.store.endBatch();
@@ -390,26 +400,25 @@ export class WorkspaceClient {
     }));
   }
 
-  private openSocket(lastSeq: number | null): void {
-    const wsUrl = this.baseUrl.replace(/^http/, "ws") + "/ws";
-    const ws = new WebSocket(wsUrl);
+  private openSocket(lastSeq: number | null, early?: WebSocket | null): void {
+    const ws = early ?? new WebSocket(this.baseUrl.replace(/^http/, "ws") + "/ws");
     this.ws = ws;
     this.newsAt = Date.now();
-    this.giveUpAfter(Math.max(TRY_MS, this.reconnectDelay));
+    this.giveUpAfter(early ? EARLY_MS : Math.max(TRY_MS, this.reconnectDelay));
     // A replay the last socket left unfinished holds no listeners on this one.
     this.store.endBatch();
 
+    const hello = () =>
+      this.sendSocket({
+        type: "hello",
+        token: this.token,
+        lastSeq,
+        protocolVersion: PROTOCOL_VERSION,
+      });
     ws.onopen = () => {
       if (this.ws !== ws) return;
       this.heard();
-      ws.send(
-        JSON.stringify({
-          type: "hello",
-          token: this.token,
-          lastSeq,
-          protocolVersion: PROTOCOL_VERSION,
-        }),
-      );
+      hello();
     };
 
     ws.onmessage = (e) => {
@@ -434,6 +443,8 @@ export class WorkspaceClient {
     };
 
     ws.onerror = () => ws.close();
+    // Open before it was handed over, which is no news that it still works.
+    if (ws.readyState === WebSocket.OPEN) hello();
   }
 
   /** This connection is gone, closed with `code`; another follows unless the server refused. */
@@ -461,7 +472,7 @@ export class WorkspaceClient {
     this.calls.holdHuddle();
     this.store.setState({ status: "reconnecting" });
     this.reconnectTimer = setTimeout(() => {
-      this.reconnectTimer = null;
+      this.reconnectTimer = undefined;
       if (Date.now() > this.expectedBackUntil)
         this.reconnectDelay = Math.min(this.reconnectDelay * 2, 30_000);
       this.openSocket(this.resumeSeq());

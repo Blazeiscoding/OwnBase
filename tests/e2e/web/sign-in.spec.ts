@@ -5,7 +5,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { UNREAD, freePort } from "../support/server.js";
 import { base, eachScenarioHasAWorkspace } from "../support/workspace.js";
-import { openAuthCard, reachAuthCard, register, totp, signIn } from "../support/auth.js";
+import {
+  openAuthCard,
+  reachAuthCard,
+  register,
+  signIn,
+  takesTyping,
+  totp,
+} from "../support/auth.js";
 
 // Signing in and getting in: the served workspace, deactivation, guests,
 // invite links and two-step sign-in.
@@ -29,6 +36,40 @@ test(
     await expect(page.getByText("serving this page")).toBeVisible();
   },
 );
+
+test("a reload signs in on the socket the page opened before the app ran, and signing out leaves none", async ({
+  page,
+}) => {
+  await signIn(page, "alice");
+  const sockets: { hello: boolean }[] = [];
+  page.on("websocket", (ws) => {
+    const socket = { hello: false };
+    sockets.push(socket);
+    ws.on("framesent", ({ payload }) => {
+      if (String(payload).includes('"hello"')) socket.hello = true;
+    });
+  });
+  // The app's own file waits for a socket, so only the page can have opened it.
+  await page.route("**/assets/index-*.js", async (route) => {
+    await expect.poll(() => sockets.length).toBe(1);
+    await route.continue();
+  });
+  await page.reload();
+  await takesTyping(page.locator("textarea"));
+  expect(sockets).toEqual([{ hello: true }]);
+  await page.unroute("**/assets/index-*.js");
+
+  await page.getByRole("button", { name: /, your account$/ }).click();
+  await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Sign out of this workspace?", exact: true })
+    .getByRole("button", { name: "Sign out", exact: true })
+    .click();
+  await expect(page.getByLabel("Username", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Username", { exact: true })).toBeVisible();
+  expect(sockets).toHaveLength(1);
+});
 
 test("deactivating someone signs them out of the app they already have open", async ({
   browser,

@@ -8,7 +8,7 @@ class FakeSocket {
   static readonly OPEN = 1;
   static all: FakeSocket[] = [];
   readyState = 0;
-  private sent: string[] = [];
+  readonly sent: string[] = [];
   onopen: (() => void) | null = null;
   onclose: ((event: { code: number }) => void) | null = null;
   onmessage: ((event: { data: string }) => void) | null = null;
@@ -178,5 +178,44 @@ describe("a connection still to be made", () => {
     look();
     pass(60);
     expect(sockets()).toBe(before);
+  });
+});
+
+describe("a socket handed over when connecting", () => {
+  const startOn = (early: FakeSocket) => {
+    client.destroy();
+    FakeSocket.all = [early];
+    client = new WorkspaceClient("http://here", "token");
+    client.connect(early as unknown as WebSocket);
+    return early;
+  };
+  const hellos = (socket: FakeSocket) => socket.sent.filter((f) => f.includes('"hello"')).length;
+
+  it.each(["open already", "still opening"])("is signed in on once when it is %s", (state) => {
+    const early = new FakeSocket();
+    if (state === "open already") early.open();
+    startOn(early);
+    if (state === "still opening") early.open();
+    expect(hellos(early)).toBe(1);
+    early.say({ type: "synced", seq: 1 });
+    expect(client.state.status).toBe("online");
+    expect(sockets()).toBe(1);
+    // It serves one connection: the next is the client's own.
+    early.end(1006);
+    pass(1);
+    expect(sockets()).toBe(2);
+  });
+
+  it.each(["open", "opening"])("is replaced within 10 s when it was lost while %s", (state) => {
+    const early = new FakeSocket();
+    if (state === "open") early.open();
+    startOn(early);
+    pass(7);
+    expect(sockets()).toBe(1);
+    pass(2);
+    expect(sockets()).toBe(2);
+    // The client's own try has as long as any other.
+    pass(19);
+    expect(sockets()).toBe(2);
   });
 });
