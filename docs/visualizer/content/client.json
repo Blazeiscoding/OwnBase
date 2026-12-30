@@ -54,7 +54,7 @@
       "details": [
         "url() fills the path from the declaration with every id encoded and adds the query; every call gets the endpoint's declared timeout, combined with the caller's own cancellation.",
         "A Blob body is sent as itself with its own type, anything else as JSON. Every answer that is not a success is read into ApiError with its status, ErrorCode, message and Retry-After.",
-        "upload uses XMLHttpRequest, the only browser API that reports an upload's progress; bytes reads files and pictures; postToWebhook sends no session, since a webhook's address is its whole authority.",
+        "upload uses XMLHttpRequest, the only browser API that reports an upload's progress. Out of time, it fails with upload_timeout only when the file was still moving and too big for the line, not counting time stalled or asleep; otherwise with network_error, as a lost connection does. bytes reads files and pictures; postToWebhook sends no session, since a webhook's address is its whole authority.",
         "A change refused with confirm_required asks whoever is here through confirm, once for all the requests refused together, then sends each again once. Someone who cancels gets confirm_cancelled, which failureText says nothing about.",
         "CallInput types each call's params, query and body from the declaration, so a call that leaves out a path id or sends the wrong body fails to compile."
       ],
@@ -69,7 +69,7 @@
         "A huddle goes on through a dropped socket: holdHuddle keeps the session (its media does not pass through the socket) and only a refusal that will not stop ends it. On the next ready snapshot resumeHuddle asks to go on with huddle.join: if the snapshot still lists this device in the room, every peer connection stays; if not, it closes its peers and dials again once let in. A refused rejoin, or huddle.moved from the server, ends the call and sets huddleEnded with the reason, which useHuddleEndedNotice shows once.",
         "WorkspaceClient combines Api, FileCache and a Zustand store. The store holds authenticated identity, users, channels, memberships, read cursors, loaded history, drafts, pending sends, app replies, forms and huddle state.",
         "The WebSocket hello includes the session token, protocol version and last observed event sequence. Ready snapshots and replay events rebuild the replica; reconnect delay grows up to 30 seconds, and each wait is a random part of it so clients do not all return at once. Authentication, forced-password and protocol refusals stop ordinary reconnect loops.",
-        "A connection can be lost without closing, which some browsers never notice. The client asks for an answer with a ping when someone looks at the app again (visibilitychange, focus) and after 45 seconds without a word from the server. Anything the server says is an answer; with none in 10 seconds, or 20 before the first snapshot, giveUp replaces the connection. A try at connecting gets 20 seconds, as long as the wait between tries once that is longer, or 5 when someone looks. Each check has the one deadline timer.",
+        "A connection can be lost without closing, which some browsers never notice. The client asks for an answer with a ping when someone looks at the app again (visibilitychange, focus) and after 45 seconds without a word from the server. Anything the server says is an answer; with none in 10 seconds, or 20 before the first snapshot, giveUp replaces the connection. A try at connecting gets 20 seconds, as long as the wait between tries once that is longer, or 5 when someone looks. A socket handed to connect, opened by the page before the app ran, gets 8 to open or be answered on, since it may have been lost unnoticed. Each check has the one deadline timer.",
         "Events from the server go through one table per kind, durable and ephemeral, merged in the constructor from each part's own handlers (eventHandlers.ts, messageEvents.ts, directoryEvents.ts and the ephemeral maps of calls.ts, workspaceSettings.ts, preferences.ts, readMarks.ts, messageActions.ts, commands.ts and modals.ts), as the server's event registry is split by feature. The table's type asks for every kind, so an event without a handler does not compile. ownEphemeral keeps the few that change what the client holds itself: friends, blocks, keywords, reminders, presence, typing, reactions seen and channel access. applyReady takes the snapshot's settings, preferences and calls from those parts' fromSnapshot. An error while applying an event is a fault in this client: it is reported, and the connection starts over from a whole snapshot rather than asking for what it missed, which would replay the same event and fail again in a loop (U3).",
         "onIncomingMessage, onMessageDeleted and onReminderDue run through tellApp, which reports a hook's failure to the console and lets the event apply. Before, a hook that threw (Android's Chrome throws from a page's new Notification) stopped the event and was taken for a bad message from the server, which closed the socket, so every message that should have notified cost a reconnect.",
         "History requests carry identity and snapshot watermarks so late HTTP pages can be reconciled with socket events. Identical loads share work; superseded, revoked or evicted history requests are aborted. A timeline holds at most 300 messages and inactive history is bounded by a 20-entry cache limit. loadTimeline({ unreadAfter }) asks GET /messages/since/:seq, in the same request ticket, when the whole newest page is unread and older ones exist, and keeps the newest page from a server without it (X3).",
@@ -234,7 +234,8 @@
       "summary": "Sender owns the outbox as this window shows it, uploads, rate-limit waits, retries and refusals.",
       "details": [
         "send creates a nonce and a PendingMessage, refuses past 50 waiting sends per account, and hands a slash command to Commands. Uploaded file ids are kept so a retry does not upload twice.",
-        "A send turned away for coming too fast waits as long as the server said, at most a minute, and goes again in the order written. One the server refused waits for its author's Retry; one lost on the way goes again once the workspace answers.",
+        "A send turned away for coming too fast waits as long as the server said, at most a minute, and goes again in the order written. One the server refused waits for its author's Retry, and so does an upload too slow for its time limit; one lost on the way goes again once the workspace answers.",
+        "A send that got no answer promises to go again by itself only while the app is offline; while connected it asks for Retry. Files the server cleared since an earlier try are uploaded once more, once.",
         "outboxSnapshot, restoreOutbox and adoptRefusal are what LocalWork uses to keep the outbox across restarts and windows; a restored send older than the retry window, or whose files were not kept, waits and says why."
       ],
       "concepts": ["outbox", "nonce", "rate limits", "GL-02", "G12"]
@@ -247,7 +248,8 @@
         "Each conversation accepts only its newest requested window; the one it replaces stops its transfer (REV-05). Identical requests share one load.",
         "Events that arrive while a page is out are held (at most 2,000) and replayed onto it; too many fail the page so it can be asked again.",
         "jumpToMessage opens a window around a message; loadNewer pages back toward the newest; loadTimeline with unreadAfter opens at the first unread (X3). At most 20 timelines and 20 threads are kept besides the open ones.",
-        "reset, stop and reloadAfterReady are what the client runs when a snapshot replaces history, when it closes, and once the new snapshot says which conversations are still there."
+        "reset, stop and reloadAfterReady are what the client runs when a snapshot replaces history, when it closes, and once the new snapshot says which conversations are still there.",
+        "readAhead, readAheadMessage and readAheadThread ask for a page while the workspace is still connecting. The first load of that same place uses the answer if it is no older than the snapshot. Opening anything else, a lost connection or closing lets go of it all."
       ],
       "concepts": ["history pages", "event replay", "eviction", "REV-05", "G12"]
     },
@@ -564,6 +566,7 @@
       "summary": "ScheduledSends: saved, schedule, check and forget, one request per composer under its draft key; each answers what happened as a sentence to show.",
       "details": [
         "The request, with its nonce, uploaded file ids and time, is written to the device before it goes, and cleared once the server answers. A lost answer leaves it for Check again, which sends the same nonce.",
+        "A picture goes with its smaller copy (O22), through the same uploadWithPreview as an ordinary message, so readers do not fetch the whole of it.",
         "Files uploaded for a request are remembered, so trying again does not upload them twice; a refusal saying the files are gone forgets them.",
         "A request refused outright (scheduled_limit) is let go at once, since nothing was queued."
       ],
@@ -1515,6 +1518,18 @@
       "concepts": ["credential restore", "strict validation"]
     },
     {
+      "path": "packages/ui/src/lib/earlySocket.ts",
+      "plain": "Lets a browser's page start connecting to the workspace last open here while the app is still loading, so messages show sooner.",
+      "summary": "Keeps the address first-paint.js opens a socket to, and hands that socket to the workspace client once.",
+      "details": [
+        "keepEarlySocket writes the open workspace's socket address to localStorage (ownbase-early-socket), or removes it when no workspace is open. App does so in browsers only, and in Safari's engine, known by its GestureEvent, none is kept: timed in the iPhone simulator, an early socket was sooner in only half the openings, though in most on a Mac.",
+        "takeEarlySocket gives WorkspaceClient.connect the page's socket if it goes to the same address, is opening or open, and the page is under eight seconds old: a server ends a silent socket after ten. Otherwise it closes it and the client opens its own.",
+        "Nothing is said on the socket before the client has it, so the server cannot have answered. It may have been lost since the page opened it, so it has eight seconds to open, or the server to answer on it, before the client's own replaces it.",
+        "The desktop build drops both functions (surface.ts)."
+      ],
+      "concepts": ["connection", "first paint", "startup time"]
+    },
+    {
       "path": "packages/ui/src/lib/workspaceIcon.ts",
       "plain": "Fetches workspace icons for the screen, keeps a small copy of each saved workspace's icon on this device so it shows while its server is off, and reads hosted workspaces' icons through the desktop app.",
       "summary": "Loads, caches and keeps workspace icons for every place that shows one (UX-60).",
@@ -1702,7 +1717,8 @@
       "summary": "Remembers the last conversation for this authenticated account on this device.",
       "details": [
         "Uses the stable workspace/account key and validates a channel token when restoring. undefined means still loading and null means no usable memory.",
-        "Repeated writes to the same destination are avoided. A failed save costs a later navigation click and does not block chatting."
+        "Repeated writes to the same destination are avoided. A failed save costs a later navigation click and does not block chatting.",
+        "readAheadLastOpened asks for what the workspace will open on while it is still connecting: a linked message and its thread, the thread the page had open beside its conversation, or the conversation last open here."
       ],
       "concepts": ["navigation memory", "account scope", "write deduplication"]
     },
@@ -2802,7 +2818,8 @@
       "plain": "The emoji picker's GIFs tab: popular GIFs first, then results for what is typed, and Enter sends the highlighted one.",
       "summary": "GifPicker (K21): a 300 ms pause before each search, more results as the list scrolls, arrows and Enter from the search box as the emoji grid has them, the provider named in the placeholder and under the results as its terms ask.",
       "details": [
-        "Enter waits for a search still on its way rather than sending what an earlier one found."
+        "Enter waits for a search still on its way rather than sending what an earlier one found.",
+        "A result's picture is fetched once its place is within one box height of view, so the ones on screen do not share the line with the rest of the page. A new page of results asks for its pictures the same way."
       ],
       "concepts": ["gifs", "keyboard"]
     },
@@ -4561,7 +4578,7 @@
       "plain": "Says where a message on its way is, the same in a conversation and in a thread.",
       "summary": "Sending, uploading with Cancel, waiting for the connection, or not sent with Retry and Discard.",
       "details": [
-        "A send lost while the connection is down reads 'Waiting for the connection…', since the client sends it again once back; one the server refused shows its reason with Retry and Discard.",
+        "A send lost while the connection is down reads 'Waiting for the connection…', since the client sends it again once back; one the server refused, or whose files are gone, shows its reason with Retry and Discard.",
         "While files upload it offers Cancel, which discards the send."
       ],
       "concepts": ["outbox", "offline"]

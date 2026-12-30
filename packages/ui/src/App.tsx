@@ -54,6 +54,8 @@ import { hostedButStopped } from "./lib/resume.js";
 import { forgetCachedIcon, useCachedWorkspaceIcons } from "./lib/workspaceIcon.js";
 import type { SignedOutFrom, SignedOutHow } from "./lib/signOut.js";
 import { forgetLastOpened, readAheadLastOpened } from "./lib/lastConversation.js";
+import { keepEarlySocket, takeEarlySocket } from "./lib/earlySocket.js";
+import "./lib/surface.js";
 import { railOrder } from "./lib/workspaceRail.js";
 import { useOtherWorkspacesUnread } from "./lib/otherUnread.js";
 import type { LinkTarget, Navigation } from "./lib/navigation.js";
@@ -263,7 +265,7 @@ export function App({ platform }: { platform: Platform }) {
       clientRef.current?.destroy();
       const client = new WorkspaceClient(server.url, server.token);
       clientRef.current = client;
-      client.connect();
+      client.connect(__OWNBASE_SURFACE__ === "web" ? takeEarlySocket(server.url) : null);
       void readAheadLastOpened(platform, client, target ?? null);
       // A sign-in this window already held, as against one just made.
       const held = list.some((s) => s.url === server.url && s.token === server.token);
@@ -280,6 +282,12 @@ export function App({ platform }: { platform: Platform }) {
     },
     [changeServers, platform],
   );
+
+  // A browser's page starts connecting here at its next opening, before this
+  // code has run. Nobody has measured it in the desktop app, which does not.
+  useEffect(() => {
+    if (__OWNBASE_SURFACE__ === "web" && session.view !== "loading") keepEarlySocket(openUrl);
+  }, [session.view, openUrl]);
 
   const restoreServers = useCallback(async () => {
     const ticket = ++navigation.current;

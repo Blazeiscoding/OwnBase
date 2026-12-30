@@ -1,5 +1,5 @@
 import { act, render, screen } from "@testing-library/react";
-import { WorkspaceClient, type PendingMessage } from "@ownbase/client-core";
+import { MISSING_ATTACHMENTS, WorkspaceClient, type PendingMessage } from "@ownbase/client-core";
 import type { Channel, Message, User } from "@ownbase/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ClientContext, OpenMessageContext, PlatformContext } from "../src/context.js";
@@ -224,5 +224,14 @@ describe("a message that has not gone", () => {
     expect(screen.queryAllByRole("alert")).toEqual([]);
     vi.useRealTimers();
     expect(await accessibilityProblems()).toEqual([]);
+  });
+
+  it("does not say it waits for the connection when its files are gone", () => {
+    setUp(
+      [pending("a1", "The plan", { failed: true, failureReason: MISSING_ATTACHMENTS })],
+      "reconnecting",
+    );
+    expect(screen.queryByText(/Waiting for the connection/)).toBeNull();
+    expect(screen.getByText(MISSING_ATTACHMENTS)).toBeTruthy();
   });
 });

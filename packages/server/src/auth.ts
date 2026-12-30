@@ -273,6 +273,9 @@ export function needsRehash(storedHash: string): boolean {
   return formatCost(stored.cost) !== formatCost(passwordCost());
 }
 
+/** How long a session survives without being used. */
+export const SESSION_TTL_MS = 30 * 24 * 3600_000;
+
 export function newSessionToken(): { token: string; tokenHash: string } {
   const token = randomBytes(32).toString("hex");
   return { token, tokenHash: hashToken(token) };

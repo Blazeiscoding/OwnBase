@@ -22,18 +22,19 @@ export async function forgetLastOpened(platform: Platform, url: string): Promise
 /**
  * Starts fetching the conversation the workspace will open on while it is
  * still connecting: where a link or the page's address points, or the one
- * last open here. A link to one message opens a window around it instead,
- * so nothing is fetched ahead for that.
+ * last open here. A link to one message opens a window around it instead.
  */
 export async function readAheadLastOpened(
   platform: Platform,
   client: WorkspaceClient,
   target: LinkTarget | null,
 ): Promise<void> {
-  if (target?.messageId) return;
+  if (target?.messageId) return client.history.readAheadMessage(target.channelId, target.messageId);
+  const route = target ? null : currentRoute(client.baseUrl);
+  if (route?.threadRootId) client.history.readAheadThread(route.channelId, route.threadRootId);
   const channelId =
     target?.channelId ??
-    currentRoute(client.baseUrl)?.channelId ??
+    route?.channelId ??
     channelIdOf(await platform.storage.get(lastOpenedKey(client.baseUrl)).catch(() => null));
   if (channelId) client.history.readAhead(channelId);
 }

@@ -912,12 +912,22 @@
       "concepts": ["WebRTC", "ICE configuration"]
     },
     {
+      "path": "packages/server/src/huddles/lastDevice.ts",
+      "plain": "Remembers which device someone last joined a huddle from, so an earlier one that comes back does not put them in the call again.",
+      "summary": "LastDevices: the sign-in each person last joined each conversation's huddle from.",
+      "details": [
+        "HuddleRooms notes it at every join and asks movedFrom when a device wants to go on with a call after a dropped connection. Another sign-in having joined since means the call moved, whether or not anyone is still in it.",
+        "In memory only. An entry is replaced as the person joins again, and one older than SESSION_TTL_MS (30 days) goes at the next join by anyone: a sign-in unused that long has ended, so no earlier device can come back. After a restart nothing is known and a device may go on."
+      ],
+      "concepts": ["huddle", "memory only"]
+    },
+    {
       "path": "packages/server/src/huddles/rooms.ts",
       "plain": "Keeps track of who is in each huddle and on which device, rings the people in a direct message when a call starts, and passes call setup between the two devices in a call.",
       "summary": "HuddleRooms: live huddle places, the grace for a dropped device, rings and the missed-call note, signal relaying and the call log.",
       "details": [
         "Live state only: a huddle exists only while people are in it, and nothing here is logged or survives a restart. The gateway hands it a signed-in socket's huddle frames (handle) and tells it when a socket is gone (deviceGone); the handshake reads snapshot for huddles and huddleRings.",
-        "A place in a huddle (a Seat) belongs to the socket that joined. When that socket closes, holdSeat keeps the place for HUDDLE_GRACE_MS (30 s, huddleGraceMs in ServerOptions) without telling the room, even if the person has other devices online; a join from them within it takes the place back quietly, logged as having come back. A join from another of their devices moves the place there and sends the old socket huddle.moved; a leave or signal from a socket that does not hold the place is ignored or dropped, and signals for a place waiting on its device are dropped. Leave, lost access, sign-out and deactivation (revoke) release the place at once.",
+        "A place in a huddle (a Seat) belongs to the socket that joined. When that socket closes, holdSeat keeps the place for HUDDLE_GRACE_MS (30 s) without telling the room, even if the person has other devices online, or for HUDDLE_GOING_AWAY_MS (5 s) when the socket closed with 1001, as a page being closed or reloaded says, and a proxy reloading its settings says for everyone. A join named by rejoinRequestId, from the sign-in that last joined, takes the place back quietly, logged as having come back, or a new place if that one was given up; from any other sign-in it is answered with huddle.moved, even once the person left on the other device or the call ended (lastDevice.ts), so the call stays where it moved. A fresh join, from a reloaded page or another device, spends an admission, sends the old socket huddle.moved and tells the room the person left and came back (tellAgain), so the others make their connections again; a leave or signal from a socket that does not hold the place is ignored or dropped, and signals for a place waiting on its device are dropped. Leave, lost access, sign-out and deactivation (revoke) release the place at once.",
         "Joining is rationed on the shared limiter (a refusal says when to try again); decline, signal and report are dropped silently when over it. Signals pass only between the two devices in the same huddle with access to the conversation, never to the person's other devices.",
         "Writes huddle joins, refusals, departures with their reason, relayed offers and answers, signals it could not pass on and why, and clients' huddle.report summaries to an in-memory CallLog.",
         "Rings (E10): the first one into a dm or group_dm huddle rings everyone else in it but bots and deactivated accounts, for HUDDLE_RING_MS (30 s, option huddleRingMs). publish settles it: whoever it rang who is in the huddle answered, and the caller gone ends it. huddle.decline moves someone to declined. huddle.ring tells the caller and everyone rung each change, ringing empty meaning over. A ring that ends with nobody answering and someone missing it calls missedCall, which feature.ts gives it. The snapshot lists an account's rings as huddleRings; rings are live, and stopping announces none."
@@ -1333,9 +1343,10 @@
     {
       "path": "packages/protocol/src/callRules.ts",
       "plain": "The small rules both ends of a call share, including which side starts the call so both do not at once.",
-      "summary": "The kinds of ICE route, the least time between reactions, what counts as a reaction, and who sends the offer.",
+      "summary": "The kinds of ICE route, how going on with a call is asked for, the least time between reactions, what counts as a reaction, and who sends the offer.",
       "details": [
         "shouldInitiateOffer uses user-ID ordering so two peers discovering each other do not both offer simultaneously.",
+        "rejoinRequestId and isRejoin name and recognise a request to go on with a call after a dropped connection, apart from one to join it. Released apps send the rejoin- prefix, so it stays.",
         "It imports no zod, unlike huddle.ts, whose schemas these used to sit beside: joining the first call of a session loaded 92 kB of zod for them. scripts/check-web-bundle.mjs checks the built call code for it."
       ],
       "concepts": ["WebRTC", "offer tie-break", "bundle budget"]
@@ -2486,6 +2497,7 @@
       "summary": "Upload, download, download-ticket, shared-files and storage routes, the blob removal queue and its timers.",
       "details": [
         "Uploads stream to disk under the storage budget; a picture's size is read from its header.",
+        "An upload refused part way (no room, a wrong field, too large a preview) has the rest of its body read and thrown away (withUploadedFile), since a browser reads the answer only once the whole file has gone. The request's time limit still ends one that comes too slowly.",
         "An upload's bytes are flushed, then its folder (syncFolder), before its row is recorded, so a power cut cannot leave a row whose file is gone.",
         "A download ticket is issued through the router (ticketFor) for the file's path; a ticketed download is an attachment, and access is checked again after the disk is read.",
         "A media ticket (mediaTicketFor) is issued only for a video in INLINE_VIDEO_TYPES. A file answers one byte range (206, or 416 past its end; several ranges or an If-Range get it whole), after the same access check, and every file answer opened in place carries `sandbox; default-src 'none'` as its policy, so one opened as a page runs nothing; a download (attachment) keeps the usual policy, since some browsers refuse to save from a sandboxed document.",
