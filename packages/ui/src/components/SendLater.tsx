@@ -1,4 +1,4 @@
-import { lazy, Suspense, type Ref, type RefObject } from "react";
+import { lazy, Suspense, useEffect, type Ref, type RefObject } from "react";
 import type { RepeatRule } from "@ownbase/protocol";
 import { formatScheduleShort, schedulePresets } from "../lib/schedule.js";
 import type { ScheduledSend } from "../lib/useScheduledSend.js";
@@ -66,17 +66,19 @@ export function SendLaterButton({
 
 /** The choice of times, open from the clock. */
 export function SendLaterPicker({
+  later,
   anchor,
   withFiles,
   onPick,
-  onClose,
 }: {
+  later: ScheduledSend;
   anchor: RefObject<HTMLButtonElement | null>;
   /** The message has files, so it cannot repeat. */
   withFiles: boolean;
   onPick: (at: Date, repeat?: RepeatRule) => void;
-  onClose: () => void;
 }) {
+  // Here before a time is chosen, so scheduling starts at once.
+  useEffect(() => void later.schedules.load().catch(() => {}), [later.schedules]);
   return (
     <ErrorBoundary
       fallback={
@@ -93,7 +95,7 @@ export function SendLaterPicker({
             at ? `Schedule for ${formatScheduleShort(at.getTime())}` : "Schedule message"
           }
           anchor={anchor}
-          onClose={onClose}
+          onClose={later.close}
           onPick={onPick}
           repeatable={withFiles ? "A message with files cannot repeat." : true}
         />

@@ -562,8 +562,18 @@
     },
     {
       "path": "packages/client-core/src/scheduling.ts",
-      "plain": "Sends a message later: uploads its files, keeps a copy of the request on this device, then asks the server to queue it, so a request whose answer was lost is asked again rather than queued twice.",
-      "summary": "ScheduledSends: saved, schedule, check and forget, one request per composer under its draft key; each answers what happened as a sentence to show.",
+      "plain": "Sends a message later: keeps one unfinished request per composer on this device, and fetches the part that asks the server when Send later is opened.",
+      "summary": "ScheduledSends: saved, forget, and schedule, check and repeat, which load ScheduleRequests on first use.",
+      "details": [
+        "Every composer reads its saved request as it opens, so that part is in the first download. The rest is not: most visits schedule nothing.",
+        "When that part cannot be fetched, scheduling says so and nothing is lost: the draft, or the saved request, stays."
+      ],
+      "concepts": ["idempotency", "recovery", "untangle round 1"]
+    },
+    {
+      "path": "packages/client-core/src/scheduleRequests.ts",
+      "plain": "Asks the server to send a message later: uploads its files, keeps a copy of the request on this device, then has the server queue it, so a request whose answer was lost is asked again rather than queued twice.",
+      "summary": "ScheduleRequests: schedule, check and repeat; each answers what happened as a sentence to show. Loaded by ScheduledSends when Send later opens.",
       "details": [
         "The request, with its nonce, uploaded file ids and time, is written to the device before it goes, and cleared once the server answers. A lost answer leaves it for Check again, which sends the same nonce.",
         "A picture goes with its smaller copy (O22), through the same uploadWithPreview as an ordinary message, so readers do not fetch the whole of it.",
