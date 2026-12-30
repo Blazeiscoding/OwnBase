@@ -20,6 +20,7 @@ import type { LocalLedger, LocalOutcome } from "./localWork.js";
 import { newNonce, storedPending, type OutgoingSend, type StoredPending } from "./outbox.js";
 import { descriptionOf } from "./describedPicture.js";
 import { uploadWithPreview } from "./pictureUpload.js";
+import type { EarlyUploads } from "./earlyUploads.js";
 import type { PollDraft } from "./polls.js";
 import type { LocalAttachment, PendingMessage, WorkspaceState } from "./workspaceState.js";
 
@@ -149,6 +150,7 @@ export class Sender {
     private readonly store: StoreApi<WorkspaceState>,
     private readonly kept: LocalLedger,
     private readonly commands: Commands,
+    private readonly early: () => EarlyUploads | null,
     private readonly settleSent: (message: Message) => void,
     private readonly isStopped: () => boolean,
   ) {}
@@ -264,18 +266,23 @@ export class Sender {
       }));
     };
 
-    // Files an earlier try uploaded, which the server clears after a day unsent.
-    const uploadedBefore = (this.uploadedFiles.get(nonce)?.length ?? 0) > 0;
+    // Files uploaded by an earlier try, or since they were attached, which the
+    // server clears after a day unsent.
+    const uploadedBefore =
+      (this.uploadedFiles.get(nonce)?.length ?? 0) > 0 || files.some((f) => this.early()?.has(f));
     try {
       const fileIds = this.uploadedFiles.get(nonce) ?? [];
       this.uploadedFiles.set(nonce, fileIds);
       for (const [i, file] of files.entries()) {
         if (i < fileIds.length) continue;
         if (!this.stillSending(nonce)) return;
-        const { file: uploaded } = await uploadWithPreview(this.api, channelId, file, {
-          onProgress: (fraction) => setProgress((i + fraction) / files.length),
-        });
-        fileIds.push(uploaded.id);
+        const opts = {
+          onProgress: (fraction: number) => setProgress((i + fraction) / files.length),
+        };
+        fileIds.push(
+          await (this.early()?.take(channelId, file, opts) ??
+            uploadWithPreview(this.api, channelId, file, opts).then((r) => r.file.id)),
+        );
       }
       if (!this.stillSending(nonce)) return;
       if (files.length > 0) setProgress(1);
@@ -299,8 +306,12 @@ export class Sender {
         this.settleSent(message);
       }
     } catch (error) {
-      if (error instanceof ApiError && error.code === "invalid_attachments") {
+      if (
+        error instanceof ApiError &&
+        (error.code === "invalid_attachments" || error.code === "attachments_scheduled")
+      ) {
         this.uploadedFiles.delete(nonce);
+        for (const file of files) this.early()?.forget(file);
         // Uploaded once more: that try has nothing from before, so it is the last.
         if (uploadedBefore && this.stillSending(nonce)) return this.deliver(send, files);
       }
@@ -531,6 +542,7 @@ export class Sender {
   }
 
   discardSend(nonce: string): void {
+    for (const file of this.retryFiles.get(nonce) ?? []) this.early()?.drop(file);
     this.dropPending(nonce);
   }
 

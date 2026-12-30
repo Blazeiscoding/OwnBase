@@ -14,7 +14,12 @@ export async function uploadWithPreview(
   api: Api,
   channelId: ID,
   file: File,
-  opts: { onProgress?: (fraction: number) => void; signal?: AbortSignal },
+  opts: {
+    onProgress?: (fraction: number) => void;
+    /** The file is on the server; its smaller copy may still follow. */
+    onArrived?: (id: ID) => void;
+    signal?: AbortSignal;
+  },
 ) {
   const preview = (PICTURE_PREVIEW_TYPES as readonly string[]).includes(file.type)
     ? import("./picturePreview.js")
@@ -22,6 +27,7 @@ export async function uploadWithPreview(
         .catch(() => null)
     : null;
   const uploaded = await api.uploadFile(channelId, file, file.name, opts);
+  opts.onArrived?.(uploaded.file.id);
   const made = await preview;
   if (!made) return uploaded;
   try {

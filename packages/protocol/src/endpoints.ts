@@ -996,6 +996,17 @@ export const endpoints = {
   }),
 
   /**
+   * Takes back one of the asker's own uploads that is in no message, sent or
+   * scheduled, and its smaller copy with it. Any other file answers 404.
+   */
+  removeUpload: endpoint({
+    method: "DELETE",
+    path: "/api/files/:id",
+    access: "member",
+    answer: json<{ ok: true }>(),
+  }),
+
+  /**
    * A picture's smaller copy (O22), by the picture's own id, for whoever can
    * read the picture: it goes with the picture and is never shown without it.
    */

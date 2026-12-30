@@ -233,12 +233,25 @@
       "plain": "Gets your messages to the workspace: shown at once, files uploaded, tried again when the connection is back, and held when refused.",
       "summary": "Sender owns the outbox as this window shows it, uploads, rate-limit waits, retries and refusals.",
       "details": [
-        "send creates a nonce and a PendingMessage, refuses past 50 waiting sends per account, and hands a slash command to Commands. Uploaded file ids are kept so a retry does not upload twice.",
+        "send creates a nonce and a PendingMessage, refuses past 50 waiting sends per account, and hands a slash command to Commands. Uploaded file ids are kept so a retry does not upload twice. A file attached earlier comes from EarlyUploads, which has often finished it.",
         "A send turned away for coming too fast waits as long as the server said, at most a minute, and goes again in the order written. One the server refused waits for its author's Retry, and so does an upload too slow for its time limit; one lost on the way goes again once the workspace answers.",
-        "A send that got no answer promises to go again by itself only while the app is offline; while connected it asks for Retry. Files the server cleared since an earlier try are uploaded once more, once.",
+        "A send that got no answer promises to go again by itself only while the app is offline; while connected it asks for Retry. Files the server cleared since an earlier try, or since they were attached, are uploaded once more, once.",
         "outboxSnapshot, restoreOutbox and adoptRefusal are what LocalWork uses to keep the outbox across restarts and windows; a restored send older than the retry window, or whose files were not kept, waits and says why."
       ],
       "concepts": ["outbox", "nonce", "rate limits", "GL-02", "G12"]
+    },
+    {
+      "path": "packages/client-core/src/earlyUploads.ts",
+      "plain": "Uploads a file from the moment you attach it, so the message has less left to wait for when you press Send, and takes it back from the server if you remove it.",
+      "summary": "EarlyUploads: attach, take, drop, forget and refusalOf; one per workspace, made by earlyUploadsOf with the first attached or scheduled file.",
+      "details": [
+        "One file nobody has sent goes at a time, only while connected, outside a call and while no sent message's file is going. take, called as a message is sent or scheduled, waits for the upload under way or starts one at once beside whatever is going, so nothing sent waits for something unsent.",
+        "drop stops an upload on its way and deletes one that arrived (DELETE /api/files/:id), asking again until the server answers. A file whose last byte has gone is let finish, since stopping it would leave it on the server under an id nobody knows. An older server answers 404 and clears it after a day.",
+        "A refusal for room, size or time is told at the file, and given once to whoever sends or schedules it without uploading again; asking once more (Retry) uploads it.",
+        "A call stops an unsent upload, which starts over after it; signing out stops all of them. One lost on the way goes again after a reconnect.",
+        "Kept out of the first download: it comes with StagedFileParts, and Sender finds it only once it is there."
+      ],
+      "concepts": ["attachments", "outbox"]
     },
     {
       "path": "packages/client-core/src/historyLoader.ts",
@@ -576,8 +589,8 @@
       "summary": "ScheduleRequests: schedule, check and repeat; each answers what happened as a sentence to show. Loaded by ScheduledSends when Send later opens.",
       "details": [
         "The request, with its nonce, uploaded file ids and time, is written to the device before it goes, and cleared once the server answers. A lost answer leaves it for Check again, which sends the same nonce.",
-        "A picture goes with its smaller copy (O22), through the same uploadWithPreview as an ordinary message, so readers do not fetch the whole of it.",
-        "Files uploaded for a request are remembered, so trying again does not upload them twice; a refusal saying the files are gone forgets them.",
+        "A picture goes with its smaller copy (O22), as in an ordinary message, so readers do not fetch the whole of it.",
+        "Files go through EarlyUploads, so one is uploaded once however often this is tried; when the server cleared them, they are uploaded and scheduled once more. Stopping leaves an upload going, since its file is still attached.",
         "A request refused outright (scheduled_limit) is let go at once, since nothing was queued."
       ],
       "concepts": ["idempotency", "recovery", "untangle round 1"]
@@ -2332,9 +2345,18 @@
       "details": [
         "Up to ten files, none over the workspace's limit and none from a guest; each refusal is a note under the box.",
         "Switching conversations keeps the files in memory, per workspace and conversation, and puts them back on return. A File cannot be saved with the draft, so a reload drops them.",
-        "A picture shows a preview, whose object URL is released when it goes, and can be described for screen readers."
+        "A picture shows a preview, whose object URL is released when it goes. Removing a file, or describing a picture, drops its early upload; attachedIn remembers where each file was attached, since a box changing conversations draws the last one's files once more."
       ],
       "concepts": ["attachments", "message composing"]
+    },
+    {
+      "path": "packages/ui/src/components/StagedFileParts.tsx",
+      "plain": "Starts uploading a file you attached, says beside it when the workspace will not take it, and lets you describe a picture.",
+      "summary": "StagedFileParts: one per attached file, loaded with the first; hands the file to EarlyUploads and shows its refusal.",
+      "details": [
+        "It is not told when the file goes: a box showing another conversation unmounts it while the file stays attached and goes on uploading."
+      ],
+      "concepts": ["attachments", "accessibility"]
     },
     {
       "path": "packages/ui/src/components/useSending.ts",

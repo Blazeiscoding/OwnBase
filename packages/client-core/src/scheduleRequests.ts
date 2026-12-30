@@ -6,8 +6,8 @@ import {
   type StorageHost,
   type WorkspaceStorageKey,
 } from "./deviceStorage.js";
+import { earlyUploadsOf } from "./earlyUploads.js";
 import { newNonce } from "./outbox.js";
-import { uploadWithPreview } from "./pictureUpload.js";
 import type { ScheduleAnswer, ScheduleDraft, SchedulePlace } from "./scheduling.js";
 import { ApiError } from "./transport.js";
 import type { WorkspaceClient } from "./workspace.js";
@@ -17,9 +17,6 @@ import type { WorkspaceClient } from "./workspace.js";
  * most visits schedule nothing, and opening Send later fetches this.
  */
 export class ScheduleRequests {
-  /** Files already uploaded for a request, so trying again does not upload them twice. */
-  private uploads = new WeakMap<File, { channelId: ID; id: ID }>();
-
   constructor(
     private readonly client: WorkspaceClient,
     private readonly host: StorageHost,
@@ -40,10 +37,13 @@ export class ScheduleRequests {
   ): Promise<ScheduleAnswer> {
     const key = this.keyOf(place);
     if (!key) return { ok: false, reason: "Not connected to the workspace yet.", saved: null };
+    // Uploaded once however often this is tried: by the upload begun as each was attached.
+    const uploads = earlyUploadsOf(this.client);
+    const uploadedBefore = draft.files.some((file) => uploads.has(file));
     const fileIds: ID[] = [];
     try {
       for (const file of draft.files)
-        fileIds.push(await this.upload(place.channelId, file, signal));
+        fileIds.push(await uploads.take(place.channelId, file, { signal }));
     } catch (error) {
       return { ok: false, reason: uploadFailure(failureOf(error)), saved: null };
     }
@@ -72,12 +72,16 @@ export class ScheduleRequests {
     }
     const answer = await this.confirm(place.channelId, key, body);
     if (answer.ok) {
-      for (const file of draft.files) this.uploads.delete(file);
+      for (const file of draft.files) uploads.forget(file);
       return answer;
     }
     const error = answer.error;
     if (error.code === "invalid_attachments" || error.code === "attachments_scheduled")
-      for (const file of draft.files) this.uploads.delete(file);
+      for (const file of draft.files) uploads.forget(file);
+    // Cleared from the server after a day unsent, and refused outright: uploaded once
+    // more. That try has nothing from before, so it is the last.
+    if (error.code === "invalid_attachments" && uploadedBefore)
+      return this.schedule(place, draft, signal);
     if (error.code === "scheduled_limit") {
       // Refused outright: nothing was queued, so there is nothing to check.
       const cleared = await this.forget(place);
@@ -160,18 +164,6 @@ export class ScheduleRequests {
     } catch (error) {
       return { ok: false, error: failureOf(error) };
     }
-  }
-
-  private async upload(channelId: ID, file: File, signal?: AbortSignal): Promise<ID> {
-    const done = this.uploads.get(file);
-    if (done?.channelId === channelId) return done.id;
-    const { file: uploaded } = await uploadWithPreview(this.client.api, channelId, file, {
-      signal,
-    });
-    // Stopping during the smaller copy only leaves the copy out, so ask here.
-    if (signal?.aborted) throw new ApiError(0, "aborted");
-    this.uploads.set(file, { channelId, id: uploaded.id });
-    return uploaded.id;
   }
 }
 

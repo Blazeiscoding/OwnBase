@@ -12,6 +12,7 @@
     "./voice": "./src/voice.ts",
     "./gifs": "./src/gifs.ts",
     "./ai": "./src/ai.ts",
+    "./earlyUploads": "./src/earlyUploads.ts",
     "./trustedAddresses": "./src/trustedAddresses.ts",
     "./deviceStorage": "./src/deviceStorage.ts",
     "./addressTrust": "./src/addressTrust.ts",

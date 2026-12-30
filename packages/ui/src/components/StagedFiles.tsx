@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import type { ID } from "@ownbase/protocol";
 import { useClient } from "../context.js";
 import { useMaxFileBytes, withinLimit } from "../lib/fileLimit.js";
 import { formatBytes } from "../lib/format.js";
@@ -6,11 +7,9 @@ import { iconFor } from "./Attachments.js";
 import { ErrorBoundary } from "./ErrorBoundary.js";
 import { Icon } from "./Icon.js";
 
-// Describing a picture before it goes: its button too, which shows once a picture is attached.
-const DescribePicture = lazy(() =>
-  import("./PictureDescriptionDialog.js").then((module) => ({
-    default: module.DescribePicture,
-  })),
+// Uploading a file while its message is written, and describing a picture: wanted once one is attached.
+const StagedFileParts = lazy(() =>
+  import("./StagedFileParts.js").then((module) => ({ default: module.StagedFileParts })),
 );
 
 /**
@@ -24,12 +23,17 @@ function stagedIn(client: object): Map<string, File[]> {
   if (!staged) stagedFiles.set(client, (staged = new Map()));
   return staged;
 }
+/**
+ * The conversation each file was attached in. A box changing conversations
+ * draws the last one's files once more, when its own place is already the next.
+ */
+const attachedIn = new WeakMap<File, ID>();
 
 /**
  * The files attached in one composer and what it says about them. They change
  * with the conversation, as `useDraftSync`'s words do.
  */
-export function useStagedFiles(draftKey: string, scope: unknown, guest: boolean) {
+export function useStagedFiles(draftKey: string, scope: unknown, guest: boolean, channelId: ID) {
   const client = useClient();
   const [files, setFiles] = useState(() => stagedIn(client).get(draftKey) ?? []);
   const [note, setNote] = useState<string | null>(null);
@@ -68,6 +72,7 @@ export function useStagedFiles(draftKey: string, scope: unknown, guest: boolean)
     if (files.length + ok.length > 10)
       notes.push("A message can have up to 10 files. The extra files were not attached.");
     setNote(notes.filter(Boolean).join(" ") || null);
+    for (const file of ok) attachedIn.set(file, channelId);
     if (ok.length > 0) setFiles((now) => [...now, ...ok].slice(0, 10));
   }
 
@@ -77,9 +82,16 @@ export function useStagedFiles(draftKey: string, scope: unknown, guest: boolean)
     note,
     setNote,
     add,
-    remove: (index: number) => setFiles((now) => now.filter((_, i) => i !== index)),
-    replace: (index: number, file: File) =>
-      setFiles((now) => now.map((old, i) => (i === index ? file : old))),
+    remove: (file: File) => {
+      client.earlyUploads?.drop(file);
+      setFiles((now) => now.filter((f) => f !== file));
+    },
+    /** Swaps a picture for the same one described, which is uploaded in its place. */
+    replace: (file: File, next: File) => {
+      client.earlyUploads?.drop(file);
+      attachedIn.set(next, channelId);
+      setFiles((now) => now.map((f) => (f === file ? next : f)));
+    },
     clear: () => setFiles([]),
   };
 }
@@ -104,8 +116,8 @@ export function StagedFiles({ staged }: { staged: ReturnType<typeof useStagedFil
         <StagedFile
           key={`${f.name}-${i}`}
           file={f}
-          onRemove={() => staged.remove(i)}
-          onReplace={(described) => staged.replace(i, described)}
+          onRemove={() => staged.remove(f)}
+          onReplace={(described) => staged.replace(f, described)}
         />
       ))}
     </ul>
@@ -155,13 +167,11 @@ function StagedFile({
         <span className="block max-w-[160px] truncate">{file.name}</span>
         <span className="block font-mono text-[11px] text-ink-faint">{formatBytes(file.size)}</span>
       </span>
-      {file.type.startsWith("image/") && (
-        <ErrorBoundary fallback={null}>
-          <Suspense fallback={null}>
-            <DescribePicture file={file} onReplace={onReplace} />
-          </Suspense>
-        </ErrorBoundary>
-      )}
+      <ErrorBoundary fallback={null}>
+        <Suspense fallback={null}>
+          <StagedFileParts file={file} channelId={attachedIn.get(file)!} onReplace={onReplace} />
+        </Suspense>
+      </ErrorBoundary>
       <button
         onClick={onRemove}
         aria-label={`Remove ${file.name}`}

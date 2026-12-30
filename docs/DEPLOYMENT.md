@@ -1671,15 +1671,19 @@ A request that fails for a reason the server did not expect answers `500` with
 `{"error": "internal", "requestId": "…"}`. Search the server's log for that id:
 the line `request failed` with the same `reqId` carries the error and the route.
 
-An attachment chosen and then thought better of would otherwise hold its bytes
-forever. Uploads never attached to a message are freed after 24 hours, tunable
-with `--abandoned-upload-hours` or `OWNBASE_ABANDONED_UPLOAD_HOURS`.
-Files a
-scheduled message is still waiting to send are never swept, however old they
-are. The window has to outlast the gap between choosing a file and sending it,
+The app uploads a file as soon as someone attaches it, and deletes it from the
+server when they remove it again before sending. One left attached in an app
+that was closed would otherwise hold its bytes forever. Uploads never attached
+to a message are freed after 24 hours, tunable with `--abandoned-upload-hours`
+or `OWNBASE_ABANDONED_UPLOAD_HOURS`. A backup made while such a file waits
+includes it.
+
+Files a scheduled message is still waiting to send are never swept, however old
+they are. The window has to outlast the gap between choosing a file and sending it,
 including a client that goes offline in between: an outbox entry that has been
-waiting longer than the window loses its attachments and says so rather than
-sending the words alone.
+waiting longer than the window uploads its attachments once more by itself, or
+says they are gone when the app no longer holds them, rather than sending the
+words alone.
 
 Blobs left behind by a process killed mid-upload — bytes on disk that no
 database row accounts for — are found and freed at startup.

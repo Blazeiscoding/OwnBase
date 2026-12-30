@@ -305,6 +305,27 @@ export function registerFiles(ctx: ServerContext) {
     );
   });
 
+  /**
+   * A file attached and then removed before it was sent. Everything it must
+   * not take is told apart in one place and answered alike, so an id says
+   * nothing about a file that is not the asker's to remove.
+   */
+  route(endpoints.removeUpload, async ({ user: me, params }) => {
+    const file = store.files.get(params.id);
+    if (
+      !file ||
+      !store.files.unattached([file.id], file.channelId, me.id) ||
+      store.files.heldBySchedule([file.id])
+    )
+      throw new HttpError(404, "file_not_found");
+    store.transaction(() => {
+      store.files.delete([file.id]);
+      store.files.queueDeletions([file.id]);
+    });
+    await flushFileDeletions();
+    return { ok: true as const };
+  });
+
   route(endpoints.listSharedFiles, async ({ user: me, query }) => {
     return store.files.listShared(me.id, query);
   });

@@ -63,6 +63,7 @@ import {
 } from "./messageCache.js";
 import { answerOf, doneOf, failureOf } from "./answers.js";
 import { OptimisticWrites } from "./optimisticWrites.js";
+import type { EarlyUploads } from "./earlyUploads.js";
 import { Preferences } from "./preferences.js";
 import { ReadMarks } from "./readMarks.js";
 import { Sender, type SendAnswer } from "./sender.js";
@@ -150,6 +151,8 @@ export class WorkspaceClient {
   readonly readMarks: ReadMarks;
   private readonly sender: Sender;
   readonly history: HistoryLoader;
+  /** Uploads begun as their files were attached; made with the first one, by `earlyUploadsOf`. */
+  earlyUploads: EarlyUploads | null = null;
   /** The sends waiting to hear whether this device keeps their words (GL-02). */
   readonly kept = new LocalLedger();
   private ws: WebSocket | null = null;
@@ -221,6 +224,7 @@ export class WorkspaceClient {
       this.store,
       this.kept,
       this.commands,
+      () => this.earlyUploads,
       (message) => this.settleSent(message),
       () => this.stopped,
     );
