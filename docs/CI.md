@@ -63,7 +63,7 @@ Every package's `typecheck` runs `tsc --noEmit` from TypeScript 7, the native co
 
 ## Lint
 
-The `checks` job runs `pnpm lint`: oxlint, with only rules that catch bugs, configured in `.oxlintrc.json` at the root. It takes about 5 seconds for the repo on a 12-thread PC; ESLint with the same rules took 55–70 cold. oxlint 1.98.0 and oxlint-tsgolint 7.0.2009 (its type-aware rules) are pinned exactly, as oxfmt is. Formatting stays oxfmt's and types stay tsc's.
+The `checks` job runs `pnpm lint`: oxlint, with only rules that catch bugs, configured in `.oxlintrc.json` at the root. It takes about 5 seconds for the repo on a 12-thread PC; ESLint with the same rules took 55–70 cold. oxlint 1.98.0 and oxlint-tsgolint 7.1.2000 (its type-aware rules) are pinned exactly, as oxfmt is. Formatting stays oxfmt's and types stay tsc's.
 
 - With type information (oxlint-tsgolint, the typescript-eslint rules ported to TypeScript 7): `no-floating-promises`, `no-misused-promises`, `await-thenable`, `switch-exhaustiveness-check` and `no-deprecated`. A `default` branch counts as covering the cases it takes. `no-deprecated` reports a React, DOM, zod or Electron API marked deprecated when it is written, not when a major release removes it.
 - `ownbase/zod-namespace-import` and `ownbase/node-saml-types-only` (`scripts/lint-rules.mjs`), for two imports that cost every server: zod is imported as `import * as z`, so the bundle leaves out what nobody uses, and node-saml only with `import type`, since it loads at the first SAML request. oxlint's `no-restricted-imports` cannot say either: it also refuses `import * as z`, and it counts `await import()`.
@@ -185,6 +185,7 @@ Dependabot (`.github/dependabot.yml`) runs every Monday at 06:00 IST and opens a
 It leaves out:
 
 - Majors, for every package. They change behaviour and come one at a time, by hand (`pnpm outdated -r` lists them). A major that is not in a group would get a pull request of its own each week, which is why the ignore rule covers all packages rather than a list.
+- jsdom 31.3 and later, until a stable vitest can read its Blobs. The comment in `.github/dependabot.yml` says what lets it go.
 
 Its pull requests run Checks like any other, with a read-only token and no secrets, as a fork's would. The `clean-up` job then cannot delete artifacts and prints a warning; the next run of ours deletes them.
 
