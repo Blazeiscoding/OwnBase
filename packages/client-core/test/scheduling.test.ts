@@ -85,6 +85,29 @@ describe("scheduling a message", () => {
     expect(kept.size).toBe(0);
   });
 
+  it("keeps the draft and the saved request while its code cannot be fetched, and works once it can", async () => {
+    const { client, sends } = setup();
+    const schedule = spyOnEndpoint(client.api, endpoints.scheduleMessage).mockResolvedValue({
+      scheduled: queued("Ship it"),
+    });
+    const place = { channelId: "C1" };
+    const draft = { text: "Ship it", files: [], sendAt: later };
+    const request = { nonce: "N1", text: "Ship it", sendAt: later };
+    const load = vi.spyOn(sends, "load").mockRejectedValue(new TypeError("Failed to fetch"));
+
+    expect(await sends.schedule(place, draft)).toEqual({
+      ok: false,
+      reason:
+        "Send later could not load. Check your connection and try again. Your draft is still here.",
+      saved: null,
+    });
+    expect(await sends.check(place, request)).toMatchObject({ ok: false, saved: request });
+    expect(schedule).not.toHaveBeenCalled();
+
+    load.mockRestore();
+    expect(await sends.schedule(place, draft)).toMatchObject({ ok: true });
+  });
+
   it("does not upload a file again when scheduling is tried again", async () => {
     const { client, sends } = setup();
     const upload = vi

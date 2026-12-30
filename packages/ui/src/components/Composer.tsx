@@ -572,10 +572,10 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
           </span>
           {later.open && !replyTarget && (
             <SendLaterPicker
+              later={later}
               anchor={scheduleButton}
               withFiles={attached.length > 0}
               onPick={schedule}
-              onClose={later.close}
             />
           )}
         </div>
