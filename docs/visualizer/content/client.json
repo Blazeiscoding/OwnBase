@@ -1263,7 +1263,7 @@
       "summary": "Runs the microphone through GTCRN, a small speech-enhancement network, in an AudioWorklet.",
       "details": [
         "The model is bundled into this chunk as a data URL and decoded in memory, so it loads the same in the browser and from the desktop app's file:// pages; it is compiled on the main thread first, so a page that may not run WebAssembly fails here rather than in the worklet.",
-        "A 48 kHz AudioContext carries the microphone through the worklet into a MediaStreamDestination, whose track is what the call sends. The worklet loads its model on its own and only writes silence if that fails, so the filter listens before it is used: sound in with silence out for 1.5 s, or audio the browser will not start, rejects, and the session falls back to the browser's own suppression.",
+        "A 48 kHz AudioContext carries the microphone through the worklet into a MediaStreamDestination, whose track is what the call sends. The worklet loads its model on its own and only writes silence if that fails, so the filter is tried before it is used, with a faint hiss of its own rather than the microphone, which may be muted and give complete silence. The microphone takes the hiss's place once something comes out. Silence for 1.5 s, or audio the browser will not start, rejects, and the session falls back to the browser's own suppression.",
         "Measured on speech with keyboard clatter, it leaves the pauses about 30 dB quieter than the browser's own suppression, for about 0.5 ms of work per 16 ms of sound and about 30 ms of added delay."
       ],
       "concepts": ["noise suppression", "AudioWorklet", "WebAssembly", "fallback"]

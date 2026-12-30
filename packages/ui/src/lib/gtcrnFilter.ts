@@ -13,7 +13,7 @@ import { AUDIO_START_MS, running } from "./audioRunning.js";
  * delay.
  */
 
-/** How long the microphone may be heard with nothing coming out before the filter counts as broken. */
+/** How long the filter may be given sound and put out none before it counts as broken. */
 const SILENT_OUTPUT_MS = 1500;
 const POLL_MS = 50;
 
@@ -44,29 +44,43 @@ function heard(analyser: AnalyserNode, samples: Float32Array<ArrayBuffer>): bool
 }
 
 /**
- * Resolves once the filter puts out sound. The worklet loads its model on
- * its own and says nothing if that fails, only writing silence, so this
- * listens: sound in with only silence out for a while means it is broken.
- * A microphone that is itself silent (some virtual ones are, between words)
- * proves nothing either way, and is given until the timeout.
+ * A faint hiss, about as loud as a quiet room, to try the filter with. The
+ * microphone will not do for that: one that is muted may give complete
+ * silence, which says nothing about the filter.
  */
-function started(input: AnalyserNode, output: AnalyserNode): Promise<void> {
-  const samplesIn = new Float32Array(new ArrayBuffer(input.fftSize * 4));
-  const samplesOut = new Float32Array(new ArrayBuffer(output.fftSize * 4));
+function hiss(context: AudioContext): AudioBufferSourceNode {
+  const buffer = context.createBuffer(1, context.sampleRate / 2, context.sampleRate);
+  const samples = buffer.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) samples[i] = (Math.random() - 0.5) * 0.002;
+  const source = context.createBufferSource();
+  source.buffer = buffer;
+  source.loop = true;
+  return source;
+}
+
+/**
+ * Resolves once the filter, which is being given sound, puts some out. The
+ * worklet loads its model on its own and says nothing if that fails, only
+ * writing silence, so silence for a while means it is broken. Checks are
+ * counted rather than time alone, so a page too busy to check does not
+ * reject a filter it never listened to, but no longer than the audio itself
+ * may take to start.
+ */
+function started(output: AnalyserNode): Promise<void> {
+  const samples = new Float32Array(new ArrayBuffer(output.fftSize * 4));
   return new Promise((resolve, reject) => {
     const began = Date.now();
-    let heardFor = 0;
+    let silentFor = 0;
     const timer = setInterval(() => {
-      if (heard(output, samplesOut)) {
+      if (heard(output, samples)) {
         clearInterval(timer);
         resolve();
-      } else if (heard(input, samplesIn) && (heardFor += POLL_MS) >= SILENT_OUTPUT_MS) {
+      } else if (
+        (silentFor += POLL_MS) >= SILENT_OUTPUT_MS ||
+        Date.now() - began >= AUDIO_START_MS
+      ) {
         clearInterval(timer);
-        reject(new Error("the filter heard the microphone but gave out only silence"));
-      } else if (Date.now() - began >= AUDIO_START_MS) {
-        clearInterval(timer);
-        // Nothing came in to judge by; the filter is most likely fine.
-        resolve();
+        reject(new Error("the filter was given sound but gave out only silence"));
       }
     }, POLL_MS);
   });
@@ -86,15 +100,19 @@ export async function filterMicrophone(microphone: MediaStream): Promise<Filtere
     const node = new GtcrnWorkletNode(context, { maxChannels: 1, wasmBinary });
     const output = context.createMediaStreamDestination();
     output.channelCount = 1;
-    const listenIn = context.createAnalyser();
-    const listenOut = context.createAnalyser();
-    source.connect(listenIn);
-    source.connect(node).connect(output);
-    node.connect(listenOut);
+    const listen = context.createAnalyser();
+    // Tried with a sound of its own first. The microphone is connected only
+    // once the filter works, in place of that sound, which nobody hears.
+    const trial = hiss(context);
+    trial.connect(node).connect(output);
+    node.connect(listen);
+    trial.start();
     await running(context);
-    await started(listenIn, listenOut);
-    listenIn.disconnect();
-    listenOut.disconnect();
+    await started(listen);
+    trial.stop();
+    trial.disconnect();
+    node.disconnect(listen);
+    source.connect(node);
     return {
       stream: output.stream,
       stop() {
