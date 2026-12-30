@@ -1,8 +1,9 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { finished } from "node:stream";
 import { promisify } from "node:util";
 import { gzip, gzipSync } from "node:zlib";
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import cors from "@fastify/cors";
 import fastifyStatic from "@fastify/static";
 import multipart from "@fastify/multipart";
@@ -88,6 +89,26 @@ export interface Http {
   runningHandlers: Set<Promise<void>>;
 }
 
+/**
+ * Resolves once a handler has handed back its reply and the connection has
+ * closed. A handler that returns its reply is through at that point, but when
+ * the client left before the whole answer was sent, Fastify leaves the
+ * handler's promise unsettled for good (GHSA-xf8g-mcp2-r5vm: settling it let a
+ * refused request carry on). The connection closing is not enough by itself,
+ * since the handler may still be at work on the database. Call it before the
+ * handler runs. A promise asks for `then` as soon as it is given the reply,
+ * which is how this knows.
+ */
+function handedBack(reply: FastifyReply): Promise<void> {
+  const then = reply.then;
+  return new Promise((resolve) => {
+    reply.then = (fulfilled, rejected) => {
+      if (!reply.sent) finished(reply.raw, () => resolve());
+      then.call(reply, fulfilled, rejected);
+    };
+  });
+}
+
 /** The HTTP server, with everything every route shares and none of the routes. */
 export async function createHttp(opts: HttpOptions): Promise<Http> {
   const started = Date.now().toString(36);
@@ -119,9 +140,10 @@ export async function createHttp(opts: HttpOptions): Promise<Http> {
     if (QUIET_ROUTES.has(route.url)) route.logLevel = "warn";
     const handler = route.handler;
     route.handler = function (req, reply) {
+      const over = handedBack(reply);
       const result = handler.call(this, req, reply) as unknown;
       if (result && typeof (result as PromiseLike<unknown>).then === "function") {
-        const settled = Promise.resolve(result).then(
+        const settled = Promise.race([Promise.resolve(result), over]).then(
           () => {},
           () => {},
         );
