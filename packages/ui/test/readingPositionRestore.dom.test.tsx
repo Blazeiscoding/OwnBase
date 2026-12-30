@@ -7,7 +7,7 @@ import { ConfirmProvider } from "../src/components/Confirm.js";
 import { MessageTimeline } from "../src/components/MessageTimeline.js";
 import { ToastProvider } from "../src/components/Toast.js";
 import { ClientContext, PlatformContext } from "../src/context.js";
-import { writeRoute } from "../src/lib/route.js";
+import { rememberedReadingPosition, writeRoute } from "../src/lib/route.js";
 import type { Platform } from "../src/platform.js";
 import { held } from "./heldMessages.js";
 
@@ -153,6 +153,56 @@ describe("returning to where a conversation was being read", () => {
     expect(screen.getByText("Line 8 of the log")).toBeTruthy();
     // Row 8 starts 400 pixels down and sat 15 above the top of the view.
     expect(set).toContain(415);
+  });
+
+  it("comes back to the message being read when a fresh snapshot replaces the history", () => {
+    const client = new WorkspaceClient(SERVER, "test-token-not-a-credential");
+    const items = Array.from({ length: 20 }, (_, i) => message(i + 1));
+    client.store.setState({
+      self: sam,
+      users: { [sam.id]: sam },
+      channels: { [general.id]: general },
+      memberships: { [general.id]: 20 },
+      ...held({ timelines: { [general.id]: { items } } }),
+      status: "online",
+    });
+    const load = vi.spyOn(client.history, "loadTimeline").mockResolvedValue(undefined);
+    writeRoute(SERVER, { channelId: general.id, threadRootId: null }, "replace");
+    const { unmount } = render(timeline(client, general.id));
+    // Scrolled up to row 8 since.
+    readingRow8();
+    load.mockClear();
+    act(() => {
+      client.store.setState(held({}));
+      client.history.reopen!();
+    });
+    expect(load.mock.calls).toEqual([
+      [general.id, { older: false, around: "M_8", unreadAfter: 20 }],
+    ]);
+    unmount();
+    expect(client.history.reopen).toBeNull();
+  });
+
+  it("notes the place at the end of a window that does not reach the newest", async () => {
+    const client = new WorkspaceClient(SERVER, "test-token-not-a-credential");
+    client.store.setState({
+      self: sam,
+      users: { [sam.id]: sam },
+      channels: { [general.id]: general },
+      memberships: { [general.id]: 20 },
+      ...held({ timelines: { [general.id]: { items: [message(1)], hasMoreNewer: true } } }),
+      status: "online",
+    });
+    vi.spyOn(client.history, "loadTimeline").mockResolvedValue(undefined);
+    vi.spyOn(client.history, "loadNewer").mockResolvedValue(undefined);
+    writeRoute(SERVER, { channelId: general.id, threadRootId: null }, "replace");
+    // Every row reaches into the view: jsdom lays nothing out.
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(50);
+    render(timeline(client, general.id));
+    fireEvent.scroll(screen.getByRole("region", { name: "Message history" }));
+    await waitFor(() =>
+      expect(rememberedReadingPosition(SERVER, general.id)).toMatchObject({ messageId: "M_1" }),
+    );
   });
 });
 

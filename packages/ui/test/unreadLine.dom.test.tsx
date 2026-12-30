@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { WorkspaceClient } from "@ownbase/client-core";
 import type { Channel, Message, User } from "@ownbase/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -124,5 +124,27 @@ describe("the New line", () => {
     expect(screen.getByRole("button", { name: /Jump to latest/ })).toHaveTextContent(
       "Catching up · Jump to latest",
     );
+  });
+
+  it("moves to what was missed when a fresh snapshot replaces the history on screen", () => {
+    const { client, load } = timeline(40, { items: range(30, 80), hasMore: true });
+    expect(below()).toBe("M_041");
+    load.mockClear();
+    // Read to 80 while open, then away for long: the snapshot lets go of it all.
+    act(() => {
+      client.store.setState({ memberships: { [general.id]: 80 }, ...held({}) });
+      client.history.reopen!();
+    });
+    expect(load.mock.calls).toEqual([[general.id, { older: false, unreadAfter: 80 }]]);
+    act(() => {
+      client.store.setState(
+        held({
+          timelines: {
+            [general.id]: { items: range(56, 106), hasMore: true, hasMoreNewer: true },
+          },
+        }),
+      );
+    });
+    expect(below()).toBe("M_081");
   });
 });
