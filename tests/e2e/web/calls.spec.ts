@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { base, claimCode, eachScenarioHasAWorkspace } from "../support/workspace.js";
 import { register, signIn } from "../support/auth.js";
-import { skipDeviceCheck, mediaContext, trackPeers } from "../support/media.js";
+import { skipDeviceCheck, mediaContext, silentMicrophone, trackPeers } from "../support/media.js";
 import { savedToken } from "../support/device.js";
 
 // Huddles and calls between browsers: sound, cameras, WebRTC and ringing.
@@ -132,6 +132,63 @@ test("someone who reloads during a call and joins again sees and is heard within
     await b.close().catch(() => {});
   }
 });
+
+for (const broken of [false, true])
+  test(`a silent microphone ${
+    broken ? "does not hide a broken noise filter" : "does not hold up joining"
+  }, and is heard once it speaks`, async ({ browser, browserName }) => {
+    const a = await mediaContext(browser, browserName);
+    const b = await mediaContext(browser, browserName);
+    try {
+      const alice = await a.newPage();
+      const bobby = await b.newPage();
+      for (const page of [alice, bobby]) await skipDeviceCheck(page);
+      await trackPeers(alice);
+      await silentMicrophone(bobby);
+      // A filter that runs but gives out only silence, as one whose model did not load.
+      if (broken)
+        await bobby.addInitScript(() => {
+          const filter = AudioWorkletNode.prototype as any;
+          const connect = filter.connect;
+          filter.connect = function (this: AudioWorkletNode, to: AudioNode) {
+            const nothing = this.context.createGain();
+            nothing.gain.value = 0;
+            connect.call(this, nothing);
+            return nothing.connect(to);
+          };
+        });
+      await signIn(alice, "alice");
+      await signIn(bobby, "bobby");
+      await alice.getByRole("button", { name: "Start a huddle", exact: true }).click();
+      await bobby.getByRole("button", { name: /^Join the huddle with / }).click();
+      await expect(bobby.getByRole("button", { name: "Leave", exact: true })).toBeVisible();
+
+      const opened: { browserSuppression: boolean; joinedAfter?: number }[] = await bobby.evaluate(
+        () => (window as any).microphones,
+      );
+      expect(opened.map((microphone) => microphone.browserSuppression)).toEqual(
+        broken ? [false, true] : [false],
+      );
+      // It waited 3 s for the microphone to make a sound.
+      if (!broken) expect(opened[0]!.joinedAfter).toBeLessThan(2500);
+
+      /** How much sound has reached Alice so far. */
+      const heard = () =>
+        alice.evaluate(async () => {
+          let energy = 0;
+          for (const pc of (window as any).peers as RTCPeerConnection[])
+            for (const report of (await pc.getStats()).values())
+              if (report.type === "inbound-rtp" && report.kind === "audio")
+                energy += report.totalAudioEnergy ?? 0;
+          return energy;
+        });
+      await bobby.evaluate(() => (window as any).speak());
+      await expect.poll(heard).toBeGreaterThan(0.001);
+    } finally {
+      await a.close().catch(() => {});
+      await b.close().catch(() => {});
+    }
+  });
 
 test(
   "two people register, chat, become friends, reconnect, and exchange real WebRTC media",
