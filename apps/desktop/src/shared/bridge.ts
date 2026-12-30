@@ -52,6 +52,8 @@ type UpdateCalls = Merged<ChannelsOf<DesktopUpdates, "updates">>;
 
 interface Calls extends HostingCalls, UpdateCalls {
   "file:download": (url: string) => void;
+  /** Lets a video play from an address a workspace gave for it; answers what to play. */
+  "video:allow": (url: string) => string;
   /** What waits, for the taskbar button, the dock and the tray (J16). */
   "unread:set": (badge: { count: number; dot: boolean }) => void;
   /** The last lines of ownbase.log, for Diagnostics. */
@@ -136,6 +138,7 @@ export interface OwnBaseBridge {
  */
 const CALL_LIST = {
   "file:download": true,
+  "video:allow": true,
   "unread:set": true,
   "diagnostics:logTail": true,
   "file:showInFolder": true,

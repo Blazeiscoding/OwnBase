@@ -135,12 +135,28 @@ export function settingKey(key: unknown): string {
 }
 
 /**
- * The paths a one-time download ticket opens, from the endpoint table, each
- * matched at the end of the address so a workspace below a path prefix works.
+ * The paths a kind of ticket opens, from the endpoint table, each matched at
+ * the end of the address so a workspace below a path prefix works.
  */
-const TICKET_PATHS = Object.values(endpoints)
-  .filter((endpoint) => "ticket" in endpoint && endpoint.ticket)
-  .map((endpoint) => new RegExp(`${endpoint.path.replace(/:\w+/g, "[^/]+")}$`));
+const pathsOpenedBy = (kind: "ticket" | "mediaTicket") =>
+  Object.values(endpoints)
+    .filter((endpoint) => (endpoint as { [K in typeof kind]?: true })[kind])
+    .map((endpoint) => new RegExp(`${endpoint.path.replace(/:\w+/g, "[^/]+")}$`));
+
+const DOWNLOAD_PATHS = pathsOpenedBy("ticket");
+const VIDEO_PATHS = pathsOpenedBy("mediaTicket");
+
+/** Whether an address is http(s), has no sign-in in it, and is one of `paths` with `query` alone. */
+function isTicketed(url: URL, paths: readonly RegExp[], query: RegExp): boolean {
+  return (
+    /^https?:$/.test(url.protocol) &&
+    !url.username &&
+    !url.password &&
+    paths.some((path) => path.test(url.pathname)) &&
+    query.test(url.search) &&
+    !url.hash
+  );
+}
 
 /**
  * An address the window may have the app download: http(s), no sign-in in
@@ -150,14 +166,15 @@ const TICKET_PATHS = Object.values(endpoints)
 export function ticketDownloadUrl(value: unknown): string {
   if (typeof value !== "string") throw new Error("Invalid download request");
   const url = new URL(value);
-  if (
-    !/^https?:$/.test(url.protocol) ||
-    url.username ||
-    url.password ||
-    !TICKET_PATHS.some((path) => path.test(url.pathname)) ||
-    !/^[a-f0-9]{64}$/.test(url.searchParams.get("download") ?? "") ||
-    [...url.searchParams.keys()].some((key) => key !== "download")
-  )
+  if (!isTicketed(url, DOWNLOAD_PATHS, /^\?download=[a-f0-9]{64}$/))
     throw new Error("Invalid download URL");
+  return url.toString();
+}
+
+/** An address the window may play a video from, held to the same rules with a media ticket. */
+export function ticketVideoUrl(value: unknown): string {
+  if (typeof value !== "string") throw new Error("Invalid video request");
+  const url = new URL(value);
+  if (!isTicketed(url, VIDEO_PATHS, /^\?media=[a-f0-9]{64}$/)) throw new Error("Invalid video URL");
   return url.toString();
 }

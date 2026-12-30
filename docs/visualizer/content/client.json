@@ -307,6 +307,7 @@
         "Active views retain their files; idle files follow an LRU-style budget of 8 MiB, since their bytes stay in the browser process (the desktop main process) for as long as the URL does. Object URLs are revoked when trimmed, invalidated or disposed.",
         "Every cached or fetching file remembers its channel, message and thread root when known. N10 adds whole-root invalidation so retention removes reply images even after their original history page was evicted.",
         "Unknown ownership is invalidated conservatively on relevant removals. A held transfer checks that it is still current before creating a URL, and onInvalidate tells an open preview to show unavailability. This removes previously cached content; server access checks still authorize new fetches.",
+        "follow(id) is for a view that plays a file by its address, whose bytes are never here: it remembers the file's message, so onInvalidate tells that view too when the message, the conversation or the session goes.",
         "A link preview's picture is held under previewImageKey(id), preview:<id>, and fetched from its own route; the workspace names the message it belongs to, so it goes with that message as an attachment does (E2)."
       ],
       "concepts": [
@@ -2178,7 +2179,7 @@
       "summary": "previewKindOf, showsAsText, streamsFrom and the preview size limits (item 20).",
       "details": [
         "Text is a text/* type or a known text type such as JSON, or a known code extension when the type says nothing; HTML, XHTML and SVG never are, by type or by name.",
-        "streamsFrom says whether a video may play by its address: only from the page's own origin, which the page's media-src allows. The desktop page on disk never does."
+        "streamsFrom says whether a video may play by its address: only from the page's own origin, which a browser's media-src allows. The desktop app has Platform.allowVideo instead."
       ],
       "concepts": ["inline previews", "content types"]
     },
@@ -2674,7 +2675,7 @@
       "plain": "Plays a video and shows the start of a text or code file right in the message, with a download beside it; anything else stays a download card.",
       "summary": "Lazy FilePreview for videos and text files in a message (item 20), falling back to FileCard.",
       "details": [
-        "A video plays on request. Where the page may load it from the server, it streams by a media ticket the server checks on every range request; elsewhere (the desktop app, another workspace) one up to 48 MB is fetched whole into an object URL, as a picture is. A ticket left unused too long is replaced once, carrying on from the same moment.",
+        "A video plays on request. Where the page may load it from the server, it streams by a media ticket the server checks on every range request; the desktop app streams from any workspace, once Platform.allowVideo has let the address through. Elsewhere (a browser at another address, or a server too old to have the route, which answers not_found) one up to 48 MB is fetched whole into an object URL, as a picture is. A ticket left unused too long is replaced once, carrying on from the same moment.",
         "A text file's first 64 KB is fetched by a Range request once it is near the screen and shown as plain text in a scrolling, focusable block: React text, never markup. One holding a NUL byte, or one that fails, is its download card. Show all fetches up to 1 MB; longer ones are downloaded.",
         "Fetched as the workspace opens through preloadable, so it is not in the first download, behind an error boundary whose fallback is the card."
       ],

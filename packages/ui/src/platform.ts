@@ -114,6 +114,12 @@ export interface Platform {
   /** Hand a scoped download URL to the browser/OS; completion is managed there. */
   downloadFile?: (url: string) => Promise<void>;
   /**
+   * Lets a video play from an address a workspace gave for it (`mediaUrl`),
+   * and answers the address to play. Desktop only: the app refuses media from
+   * any other. A browser plays by address only from the page's own origin.
+   */
+  allowVideo?: (url: string) => Promise<string>;
+  /**
    * What waits, for the taskbar button, the dock and the tray (J16): mentions
    * counted, or a dot for other unread messages. Zeros clear them.
    */

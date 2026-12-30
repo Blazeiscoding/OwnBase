@@ -954,7 +954,7 @@
       "details": [
         "Scripts are restricted to self; object embedding and framing are denied. Blob/data image and worker sources support previews and compiled assets.",
         "Connections intentionally allow different workspace addresses because one static client may join servers other than the page host.",
-        "The desktop meta policy omits frame-ancestors because browsers cannot enforce that directive through a meta element.",
+        "The desktop meta policy omits frame-ancestors because browsers cannot enforce that directive through a meta element, and adds http and https to media-src, which the desktop app's main process keeps to the videos someone pressed. The browser's policy has neither change.",
         "No-referrer reduces URL-token leakage on external navigation; nosniff and X-Frame-Options supplement the CSP."
       ],
       "concepts": ["CSP", "browser security", "multi-workspace"]

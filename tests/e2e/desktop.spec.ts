@@ -7,6 +7,8 @@ import {
 } from "@playwright/test";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { dismissWelcome } from "./support/auth.js";
@@ -673,6 +675,112 @@ test("a window that loads the app's preload elsewhere is refused, and told nothi
   expect(hosted.port).toBeGreaterThan(0);
   await page.waitForTimeout(1_000);
   expect(await foreign.evaluate(() => (window as any).heard)).toEqual([]);
+});
+
+test("a video plays from its workspace's address, and media from any other address is never asked for", async () => {
+  // The page's policy lets media load over http and https. What keeps that to
+  // the videos someone pressed is the main process (VideoAddresses in
+  // windowSecurity.ts), so this fails if it is missing, or put on too late.
+  const { app, page } = await launchApp("ownbase-desktop-video-");
+  await hostWorkspace(page, "Video Test", ownPort());
+  await page.getByLabel("Username", { exact: true }).fill("videoowner");
+  await page.getByLabel("Display name", { exact: true }).fill("Video Owner");
+  await page.getByLabel("Password", { exact: true }).fill("password123");
+  await page.getByRole("button", { name: /^(Join|Create) workspace$/ }).click();
+  await expect(page.locator("textarea")).toBeVisible();
+  await dismissWelcome(page);
+
+  // Elsewhere: it says what it was asked for, and sends a video on to another address.
+  const asked: string[] = [];
+  const elsewhere = createServer((request, response) => {
+    asked.push(request.url!);
+    if (request.url === "/page") {
+      response.setHeader("content-type", "text/html");
+      response.end(`<video src="/other-window" onerror="document.title = 'refused'"></video>`);
+    } else response.writeHead(302, { location: "/after-redirect" }).end();
+  });
+  await new Promise<void>((done) => elsewhere.listen(0, "127.0.0.1", done));
+  try {
+    const origin = `http://127.0.0.1:${(elsewhere.address() as AddressInfo).port}`;
+
+    // Markup in the app's own page, each kind settled before what was asked is read.
+    const settled = await page.evaluate(async (from) => {
+      const kinds = [
+        `<video src="${from}/video"></video>`,
+        `<audio src="${from}/audio"></audio>`,
+        `<video><source src="${from}/source" type="video/webm"></video>`,
+        // Subtitles load only for a video that has something to play.
+        `<video crossorigin="anonymous" src="blob:none"><track default src="${from}/track"></video>`,
+        `<link rel="preload" as="track" crossorigin href="${from}/preload">`,
+      ];
+      const over = kinds.map((markup) => {
+        const box = document.body.appendChild(document.createElement("div"));
+        box.innerHTML = markup;
+        const loads = box.querySelector("source, track") ?? box.firstElementChild!;
+        return new Promise<string>((done) => {
+          for (const end of ["error", "load"])
+            loads.addEventListener(end, () => {
+              done(`${loads.localName} ${end}`);
+              box.remove();
+            });
+        });
+      });
+      return Promise.all(over);
+    }, origin);
+    expect(settled).toEqual([
+      "video error",
+      "audio error",
+      "source error",
+      "track error",
+      "link error",
+    ]);
+    expect(asked).toEqual([]);
+
+    // An address handed over is asked for, and where it redirects to is not.
+    const handed = `/api/files/01J?media=${"a".repeat(64)}`;
+    const play = await call<string>(page, "video:allow", origin + handed);
+    await page.evaluate(
+      (src) =>
+        new Promise<void>((done) => {
+          const video = document.createElement("video");
+          video.onerror = () => done();
+          video.src = src;
+        }),
+      play,
+    );
+    expect([...new Set(asked)]).toEqual([handed]);
+
+    // Nor does a window with a session of its own play one, from its first request on.
+    asked.length = 0;
+    const title = await app.evaluate(async ({ BrowserWindow }, address) => {
+      const other = new BrowserWindow({
+        show: false,
+        webPreferences: { partition: "elsewhere", sandbox: true },
+      });
+      const refused = new Promise<string>((done) =>
+        other.webContents.on("page-title-updated", (_event, to) => to === "refused" && done(to)),
+      );
+      await other.loadURL(address);
+      const said = await refused;
+      other.destroy();
+      return said;
+    }, `${origin}/page`);
+    expect(title).toBe("refused");
+    expect(asked).not.toContain("/other-window");
+  } finally {
+    elsewhere.close();
+  }
+
+  // A video in a message plays from the workspace itself, not from memory.
+  await page.locator('input[type="file"]').first().setInputFiles("tests/fixtures/clip.webm");
+  await page.getByRole("button", { name: "Send message" }).click();
+  await page.getByRole("button", { name: "Play video clip.webm" }).click();
+  const video = page.getByLabel("Video clip.webm");
+  await expect(video).toHaveAttribute("src", /^http:.*\/api\/files\/[^/]+\?media=[a-f0-9]{64}$/);
+  await expect
+    .poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime))
+    .toBeGreaterThan(0);
+  await call(page, "hosting:stop");
 });
 
 test("a window that keeps crashing comes back where it was, Try again included (F08)", async () => {
