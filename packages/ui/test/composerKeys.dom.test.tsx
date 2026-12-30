@@ -188,9 +188,9 @@ describe("a scheduled send that cannot upload its files", () => {
   it("says the workspace is full and keeps the draft and its file", async () => {
     const user = userEvent.setup();
     const { client, box, filePicker } = await renderComposer();
-    vi.spyOn(client.api, "uploadFile").mockRejectedValue(
-      new ApiError(507, "storage_quota_exceeded"),
-    );
+    const upload = vi
+      .spyOn(client.api, "uploadFile")
+      .mockRejectedValue(new ApiError(507, "storage_quota_exceeded"));
     const schedule = spyOnEndpoint(client.api, endpoints.scheduleMessage);
     await user.type(box, "The quarterly numbers");
     await user.upload(filePicker, new File(["1,2,3"], "numbers.csv", { type: "text/csv" }));
@@ -200,9 +200,12 @@ describe("a scheduled send that cannot upload its files", () => {
     await chooseTime("2099-01-05", "09:00");
     await user.click(screen.getByRole("button", { name: /^Schedule for .*2099 at / }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
+    // The file says it too, since it was refused as it was attached.
+    const said = await screen.findByText(
       "The workspace has no room left for files. Your draft is still here. Ask the host to free space or raise the limit, then try again.",
     );
+    expect(said).toHaveAttribute("role", "alert");
+    expect(upload).toHaveBeenCalledOnce();
     expect(schedule).not.toHaveBeenCalled();
     expect(box).toHaveValue("The quarterly numbers");
     expect(screen.getByText("numbers.csv")).toBeVisible();

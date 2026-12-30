@@ -1,5 +1,5 @@
 export { Api, ApiError, normalizeServerUrl } from "./api.js";
-export { failureOf, refusalReason } from "./answers.js";
+export { failureOf, fileRefusal, refusalReason } from "./answers.js";
 export type { AppDetail, CommandHint, SecondProof, SignedIn } from "./api.js";
 export type { CallArgs } from "./transport.js";
 export { picturePreviewKey, previewImageKey } from "./fileCache.js";

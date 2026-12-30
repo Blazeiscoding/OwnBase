@@ -156,10 +156,9 @@ describe("scheduling a message", () => {
     it("schedules nothing when stopped while the copy uploads", async () => {
       const { sends, sendCopy, schedule } = withPicture();
       const stop = new AbortController();
-      sendCopy.mockImplementationOnce(async (_id, _copy, signal) => {
+      sendCopy.mockImplementationOnce(async () => {
         stop.abort();
-        expect(signal?.aborted).toBe(true);
-        throw new ApiError(0, "aborted");
+        return { file: { id: "F1" } } as never;
       });
       const answer = await sends.schedule({ channelId: "C1" }, draft, stop.signal);
       expect(answer).toMatchObject({ ok: false, saved: null });

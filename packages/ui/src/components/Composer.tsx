@@ -121,7 +121,7 @@ export function Composer({ channelId, threadRootId, placeholder, autoFocus, onLe
   const scheduleScope = selfId ? `${workspaceId ?? ""} ${selfId} ${draftKey}` : null;
   const draft = useDraftSync(draftKey, scheduleScope);
   const { text } = draft;
-  const staged = useStagedFiles(draftKey, scheduleScope, guest);
+  const staged = useStagedFiles(draftKey, scheduleScope, guest, channelId);
   const attached = staged.files;
   const empty = !text.trim() && attached.length === 0;
   const tooLong = text.length > MESSAGE_TEXT_MAX;

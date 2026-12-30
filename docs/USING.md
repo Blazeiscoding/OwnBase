@@ -246,6 +246,17 @@ can be up to 100 MB unless whoever runs the server set a different limit.
 OwnBase tells you as you attach a file that is too big, before it uploads.
 Pictures show in the conversation. Click one to see it larger.
 
+A file starts uploading to your workspace's server as soon as you attach it, so
+your message is sent sooner once you press Send. During a call it waits until
+the call is over, or until you press Send. If the workspace has no room for the
+file, OwnBase says so beside it while you write.
+
+Nobody else in the workspace is shown a file before you send it. If you remove
+it, the server deletes it within seconds. If you close the app with a file still
+attached, the server keeps it for up to a day and then deletes it. Until it is
+gone, whoever runs the server could open it, and a backup made in that time
+includes it.
+
 Videos your browser can play (MP4, WebM, and most MOV files) play in the
 conversation: press the video to start it. Text and code files show their
 first 64 KB in a box you can scroll; **Show all** shows the rest of one up to

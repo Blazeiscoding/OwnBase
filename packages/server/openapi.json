@@ -2911,6 +2911,38 @@
             "$ref": "#/components/responses/Error"
           }
         }
+      },
+      "delete": {
+        "operationId": "deleteFilesById",
+        "tags": [
+          "files"
+        ],
+        "summary": "Takes back one of the asker's own uploads that is in no message, sent or scheduled, and its smaller copy with it.",
+        "description": "Takes back one of the asker's own uploads that is in no message, sent or scheduled, and its smaller copy with it. Any other file answers 404.\n\nNeeds a signed-in account.",
+        "x-access": "member",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
       }
     },
     "/api/files/{id}/preview": {

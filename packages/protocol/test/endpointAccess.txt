@@ -126,6 +126,7 @@ removeFriend             member                                  DELETE  /api/fr
 removeLinkPreview        member                                  DELETE  /api/link-previews/:id
 removePushSubscription   guest                                   DELETE  /api/push/subscription
 removeReaction           guest                                   DELETE  /api/messages/:id/reactions/:emoji
+removeUpload             member                                  DELETE  /api/files/:id
 removeWorkspaceIcon      admin   confirm                         DELETE  /api/admin/workspace/icon
 renameSidebarSection     guest                                   PATCH   /api/sidebar-sections/:id
 renameWorkspace          admin   confirm                         PUT     /api/admin/workspace/name
