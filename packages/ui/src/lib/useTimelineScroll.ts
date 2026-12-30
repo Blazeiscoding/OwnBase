@@ -44,7 +44,7 @@ import {
  *   remembered a place in it, else `following`. A jump opens `jumping`.
  * - a fresh snapshot replacing its history, after a long absence: as opening.
  * - the reader scrolls: `following` from where they are, the bottom 60 px.
- * - a send of your own, or the pill to the newest: `following`.
+ * - a send of your own, the pill to the newest, or Jump to latest: `following`.
  * - opening with more unread than fits: `reading`, at the New line.
  * - the remembered message renders: back to the reader's own mode there;
  *   loaded without it: `following`.
@@ -266,13 +266,15 @@ export function useTimelineScroll({
   // jumped-to message and reads as a scroll-to-bottom, which pages forward.
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (!el || !scroll.following) return;
-    if (highlightMessageId || timeline?.hasMoreNewer) return;
-    el.scrollTop = el.scrollHeight;
+    if (!el || highlightMessageId || timeline?.hasMoreNewer) return;
+    // Jump to latest has landed: that is where the reader asked to be.
+    if (client.state.timelineStatus[channelId]?.loading === "latest") scroll.following = true;
+    if (scroll.following) el.scrollTop = el.scrollHeight;
   }, [
     items.length,
     newestId,
     pending,
+    client,
     channelId,
     highlightMessageId,
     timeline?.hasMoreNewer,
