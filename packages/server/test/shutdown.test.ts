@@ -1,6 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { connect } from "node:net";
+import { Readable } from "node:stream";
 import WebSocket from "ws";
+import { createHttp } from "../src/core/http.js";
 import { OutboundError, postToUrl } from "../src/outbound.js";
 import type { WorkspaceServer } from "../src/server.js";
 import { APP_SCOPES } from "@ownbase/protocol";
@@ -193,6 +196,37 @@ describe("stopping while a request is still being worked on", () => {
     await new Promise((r) => setTimeout(r, 300));
     expect(app.abandoned).toBe(1);
     expect(failures).toEqual([]);
+  });
+});
+
+describe("a handler whose client has gone", () => {
+  it("is waited for until it hands back its reply, and no longer", async () => {
+    const { app: http, runningHandlers } = await createHttp({ maxFileSize: 1024 });
+    let letGo!: () => void;
+    const work = new Promise<void>((resolve) => (letGo = resolve));
+    let gone!: () => void;
+    const clientGone = new Promise<void>((resolve) => (gone = resolve));
+    http.get("/slow", async (_req, reply) => {
+      reply.raw.once("close", gone);
+      client.destroy();
+      await work;
+      // Streamed, as files are: one Fastify never ends once the client has gone.
+      return reply.send(Readable.from(["late"]));
+    });
+    const client = connect(
+      Number(new URL(await http.listen({ port: 0, host: "127.0.0.1" })).port),
+      "127.0.0.1",
+    );
+    client.write("GET /slow HTTP/1.1\r\nhost: localhost\r\n\r\n");
+
+    await clientGone;
+    await new Promise((resolve) => setImmediate(resolve));
+    // It may still have the database to write to.
+    expect(runningHandlers.size).toBe(1);
+
+    letGo();
+    await vi.waitFor(() => expect(runningHandlers.size).toBe(0));
+    await http.close();
   });
 });
 
