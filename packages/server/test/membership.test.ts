@@ -177,6 +177,71 @@ describe("public rooms take in everyone", () => {
     for (const outsider of [gone.id, cleo.id, app.data.botUser.id as string])
       expect(members).not.toContain(outsider);
   });
+
+  /** Who `frames` says joined a room, in the order it was told. */
+  const joinsIn = (frames: ServerToClient[], channelId: string) =>
+    frames.flatMap((f) =>
+      f.type === "event" &&
+      f.envelope.event.type === "member.joined" &&
+      f.envelope.event.channelId === channelId
+        ? [f.envelope.event.userId]
+        : [],
+    );
+  const make = async (type: "public" | "private", name: string) => {
+    const memberIds = type === "private" ? [ana.id, ben.id] : undefined;
+    const made = await request("/api/channels", owner.token, "POST", { type, name, memberIds });
+    expect(made.status).toBe(201);
+    return made.data.channel.id as string;
+  };
+
+  it("tells each person only of their own join when one is made, and everyone of a later one", async () => {
+    const everyone = [owner, ana, ben];
+    const devices = await Promise.all(everyone.map(connect));
+    const settle = () =>
+      Promise.all(
+        devices.map(({ ws, frames }) => {
+          const from = frames.length;
+          ws.send(JSON.stringify({ type: "ping" }));
+          return expect.poll(() => frames.slice(from).some((f) => f.type === "pong")).toBe(true);
+        }),
+      );
+    const before = server.store.currentSeq();
+    const roomId = await make("public", "lobby");
+    await settle();
+    expect(devices.map((d) => joinsIn(d.frames, roomId))).toEqual(everyone.map((p) => [p.id]));
+
+    // Every join is still recorded, which is what apps, shared channels and replays read.
+    const recorded = server.store.eventsSince(before, owner.id)!;
+    expect(recorded.map((e) => e.event.type)).toEqual([
+      "channel.created",
+      "member.joined",
+      "member.joined",
+      "member.joined",
+    ]);
+    // Someone whose connection dropped at their own join is caught up from there.
+    const own = recorded[1]!;
+    const back = await harness.connect(base, owner.token, sockets, own.seq);
+    await expect.poll(() => back.some((f) => f.type === "synced")).toBe(true);
+    expect(back[0]).toMatchObject({ type: "ready", replayFrom: own.seq });
+    expect(back.flatMap((f) => (f.type === "event" ? [f.envelope] : []))).toEqual(
+      recorded.slice(2),
+    );
+
+    // Open member lists follow who comes and goes once the room is there.
+    await request(`/api/channels/${roomId}/leave`, ben.token);
+    await request(`/api/channels/${roomId}/join`, ben.token);
+    for (const device of devices) {
+      await device.heard(left(roomId, ben.id));
+      await expect.poll(() => joinsIn(device.frames, roomId).at(-1)).toBe(ben.id);
+    }
+    expect(joinsIn(devices[1]!.frames, roomId)).toEqual([ana.id, ben.id]);
+
+    // A private room's few founding members hear of each other as before.
+    const privateId = await make("private", "leads");
+    await settle();
+    for (const device of devices)
+      expect(joinsIn(device.frames, privateId).sort()).toEqual(everyone.map((p) => p.id).sort());
+  });
 });
 
 describe("group conversations", () => {

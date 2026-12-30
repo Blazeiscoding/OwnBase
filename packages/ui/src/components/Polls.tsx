@@ -1,4 +1,4 @@
-import { Suspense, lazy, type ComponentProps } from "react";
+import { Suspense, lazy, useState, type ComponentProps } from "react";
 import type { PendingPoll as PendingPollCard, PollCard as PollCardView } from "./PollCard.js";
 import { preloadable } from "../lib/preloadable.js";
 
@@ -24,21 +24,20 @@ function Placeholder() {
 }
 
 export function PollCard(props: ComponentProps<typeof PollCardView>) {
-  const loaded = pollCards.loaded();
-  if (loaded) return <loaded.PollCard {...props} />;
+  // Chosen once: a swap would take the focus from a choice.
+  const [Card] = useState(() => pollCards.loaded()?.PollCard ?? LazyPollCard);
   return (
     <Suspense fallback={<Placeholder />}>
-      <LazyPollCard {...props} />
+      <Card {...props} />
     </Suspense>
   );
 }
 
 export function PendingPoll(props: ComponentProps<typeof PendingPollCard>) {
-  const loaded = pollCards.loaded();
-  if (loaded) return <loaded.PendingPoll {...props} />;
+  const [Card] = useState(() => pollCards.loaded()?.PendingPoll ?? LazyPendingPoll);
   return (
     <Suspense fallback={<Placeholder />}>
-      <LazyPendingPoll {...props} />
+      <Card {...props} />
     </Suspense>
   );
 }

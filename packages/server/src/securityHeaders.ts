@@ -43,12 +43,23 @@ export const CONTENT_SECURITY_POLICY = Object.entries(DIRECTIVES)
   .join("; ");
 
 /**
- * The same policy for a page loaded from disk rather than over HTTP, which is
- * how the desktop app loads its client. A meta element cannot express
- * `frame-ancestors`, and browsers ignore it there rather than failing, so it is
- * left out instead of being written and quietly disregarded.
+ * The policy for a page loaded from disk rather than over HTTP, which is how
+ * the desktop app loads its client. It differs from the one above twice.
+ *
+ * `media-src` also has http and https, so a video can play while it downloads
+ * from a workspace, whose address is not known when the policy is written. The
+ * app's main process refuses every such address it was not handed for a video
+ * someone pressed (VideoAddresses in the desktop app's windowSecurity.ts). A
+ * browser has nothing to do that for it, so its policy stays as it is.
+ *
+ * A meta element cannot express `frame-ancestors`, and browsers ignore it there
+ * rather than failing, so it is left out instead of being written and quietly
+ * disregarded.
  */
-export const CONTENT_SECURITY_POLICY_META = Object.entries(DIRECTIVES)
+export const CONTENT_SECURITY_POLICY_META = Object.entries({
+  ...DIRECTIVES,
+  "media-src": `${DIRECTIVES["media-src"]} http: https:`,
+})
   .filter(([name]) => name !== "frame-ancestors")
   .map(([name, value]) => `${name} ${value}`)
   .join("; ");

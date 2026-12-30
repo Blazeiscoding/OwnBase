@@ -14,6 +14,13 @@ inputs:
       "false" stops after Node, for a job that restores another cache (the
       Electron downloads) before it installs, or that needs no packages.
     default: "true"
+  store:
+    description: >-
+      What happens to pnpm's store cache on Windows. "restore" only reads it.
+      "save" also saves a missing one after the job, for caches.yml on main.
+      "none" leaves it to the workflow, which can restore it in the background.
+      Elsewhere setup-node always restores it, and saves a missing one.
+    default: "restore"
   electron:
     description: >-
       "true" lets the install download Electron's binary; every job that
@@ -34,26 +41,55 @@ outputs:
 runs:
   using: composite
   steps:
-    - if: runner.os != 'Windows'
-      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-    # On Windows that action took 15 to 19 seconds: it installs pnpm with npm,
-    # then has that pnpm install itself again, all on the runner's slow C:
-    # drive. Corepack comes with the image's Node. It downloads the version
-    # package.json names once, checks its signature, and keeps it on D:, where
-    # the runner's temporary folder is. The commands it writes there run on
-    # the Node set up below, not on the image's own.
-    - if: runner.os == 'Windows'
-      name: Set up pnpm with Corepack
+    # pnpm/action-setup installs pnpm with npm, then has that pnpm install
+    # itself again: about 5 seconds on Linux, and 15 to 19 on Windows, whose
+    # C: drive is slow. Corepack comes with the image's Node. It downloads the
+    # version package.json names once, checks its signature, and keeps it in
+    # the runner's temporary folder, on Windows the faster D: drive. The
+    # commands it writes there run on the Node chosen below, not on the
+    # image's default.
+    #
+    # Windows' image has Node 24 already, the one setup-node would choose, so
+    # its folder goes on the path and the store's cache is restored directly,
+    # under setup-node's own key. setup-node does the same, but also runs node,
+    # npm and yarn to print their versions, six seconds there, and looks at the
+    # cache again after the job, two more. It still does the work if the image
+    # has no Node 24, and for caches.yml, since it is what saves the store. On
+    # Linux skipping it made no difference.
+    - if: runner.os == 'Windows' && inputs.store != 'save'
+      name: Use the image's Node 24
+      id: image
       shell: bash
       run: |
-        export COREPACK_HOME="$RUNNER_TEMP\corepack"
+        slot=$(ls -d "$RUNNER_TOOL_CACHE"/node/24.*/x64 2>/dev/null | sort -V | tail -1) || true
+        if [ -z "$slot" ]; then echo "::notice::The image has no Node 24; setup-node fetches it"; exit; fi
+        cygpath -w "$slot" >> "$GITHUB_PATH"
+        echo "version=v$(basename "$(dirname "$slot")")" >> "$GITHUB_OUTPUT"
+    - if: runner.os != 'macOS'
+      name: Set up pnpm with Corepack
+      id: pnpm
+      shell: bash
+      run: |
+        if [ "$RUNNER_OS" = Windows ]; then slash='\'; else slash=/; fi
+        export COREPACK_HOME="$RUNNER_TEMP${slash}corepack"
         echo "COREPACK_HOME=$COREPACK_HOME" >> "$GITHUB_ENV"
-        bin="$RUNNER_TEMP\pnpm-bin"
+        bin="$RUNNER_TEMP${slash}pnpm-bin"
         mkdir -p "$bin"
         corepack enable --install-directory "$bin" pnpm
         echo "$bin" >> "$GITHUB_PATH"
-        "$bin\pnpm" --version
-    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        store=$("$bin${slash}pnpm" store path --silent)
+        echo "store=$store" | tee -a "$GITHUB_OUTPUT"
+    - if: runner.os == 'macOS'
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+    # An older store is better than none: the install fetches what it lacks.
+    - if: steps.image.outputs.version != '' && inputs.store == 'restore'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ${{ steps.pnpm.outputs.store }}
+        key: node-cache-Windows-x64-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: node-cache-Windows-x64-pnpm-
+    - if: steps.image.outputs.version == ''
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
       id: node
       with:
         node-version: 24
@@ -68,7 +104,7 @@ runs:
       if: inputs.task-cache != ''
       shell: bash
       run: |
-        prefix="turbo-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-"
+        prefix="turbo-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.image.outputs.version || steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-"
         echo "own=${prefix}${{ inputs.task-cache }}-" >> "$GITHUB_OUTPUT"
         echo "main=${prefix}main-" >> "$GITHUB_OUTPUT"
         echo "key=${prefix}${{ inputs.task-cache }}-${{ github.sha }}" >> "$GITHUB_OUTPUT"

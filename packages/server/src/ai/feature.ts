@@ -202,7 +202,7 @@ export function registerAi(ctx: ServerContext) {
       throw new HttpError(
         400,
         "ai_setup_incomplete",
-        "Enter the name of the transcription model for call notes, such as whisper-1.",
+        "Enter the name of the transcription model for call notes, such as gpt-transcribe.",
       );
     const next: StoredAi = {
       enabled: body.enabled,

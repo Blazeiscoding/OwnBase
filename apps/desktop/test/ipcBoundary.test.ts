@@ -8,6 +8,7 @@ import {
   rendererUrlTrust,
   settingKey,
   ticketDownloadUrl,
+  ticketVideoUrl,
   type IpcSender,
   type TrustedWindow,
 } from "../src/main/ipcBoundary.js";
@@ -207,5 +208,28 @@ describe("which addresses the window may have the app download", () => {
     ])
       expect(() => ticketDownloadUrl(url)).toThrow("Invalid download URL");
     expect(() => ticketDownloadUrl(42)).toThrow("Invalid download request");
+  });
+
+  it("is a file's media ticket alone for a video, held to the same rules", () => {
+    for (const url of [
+      `https://chat.example.com/api/files/01JABCDEFGHJKMNPQRSTVWXYZ0?media=${TICKET}`,
+      `http://192.168.1.4:4000/team/api/files/01J?media=${TICKET}`,
+    ])
+      expect(ticketVideoUrl(url)).toBe(url);
+    for (const url of [
+      `https://example.com/api/me?media=${TICKET}`,
+      `https://example.com/api/admin/copy/7f0c2a1e?media=${TICKET}`,
+      `https://example.com/api/files/01J/extra?media=${TICKET}`,
+      `https://example.com/api/files/01J?download=${TICKET}`,
+      `https://example.com/api/files/01J?media=${TICKET}&next=1`,
+      `https://example.com/api/files/01J?media=${TICKET}&media=${TICKET}`,
+      `https://example.com/api/files/01J?media=${TICKET}#t=5`,
+      `https://user:pass@example.com/api/files/01J?media=${TICKET}`,
+      `file:///api/files/01J?media=${TICKET}`,
+      "https://example.com/api/files/01J?media=short",
+      "https://example.com/film.mp4",
+    ])
+      expect(() => ticketVideoUrl(url), url).toThrow("Invalid video URL");
+    expect(() => ticketVideoUrl(undefined)).toThrow("Invalid video request");
   });
 });

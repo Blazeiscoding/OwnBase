@@ -27,13 +27,19 @@ describe("the policy itself", () => {
     expect(directive(CONTENT_SECURITY_POLICY, "base-uri")).toBe("'self'");
   });
 
+  it("lets a browser play media from memory and its own address only", () => {
+    // The desktop app's page is allowed more, because its main process checks
+    // each address; nothing does that for a browser.
+    expect(directive(CONTENT_SECURITY_POLICY, "media-src")).toBe("'self' blob:");
+  });
+
   it("refuses to be framed", () => {
     expect(directive(CONTENT_SECURITY_POLICY, "frame-ancestors")).toBe("'none'");
   });
 });
 
 describe("the desktop client's copy of it", () => {
-  it("says the same thing as the server sends", () => {
+  it("says the same thing as the server sends, but for media-src", () => {
     // Two places, one policy. This is what keeps them from drifting apart.
     const here = dirname(fileURLToPath(import.meta.url));
     const html = readFileSync(
@@ -49,6 +55,9 @@ describe("the desktop client's copy of it", () => {
       "the desktop renderer has no Content-Security-Policy meta element",
     ).not.toBeNull();
     expect(found![1]).toBe(CONTENT_SECURITY_POLICY_META);
+    expect(
+      found![1]!.replace("media-src 'self' blob: http: https:", "media-src 'self' blob:"),
+    ).toBe(CONTENT_SECURITY_POLICY.replace("; frame-ancestors 'none'", ""));
   });
 });
 

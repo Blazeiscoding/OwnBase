@@ -159,8 +159,11 @@ const isHuddleFrame = (msg: ClientToServer): msg is HuddleFrame => msg.type.star
 export interface Huddles {
   handle(frame: HuddleFrame, client: Client): void;
   snapshot(userId: ID): Pick<ReadySnapshot, "huddles" | "huddleRings">;
-  /** Holds or gives up the places `client` had; the rooms it left now. */
-  deviceGone(client: Client, revoked: string | null): ID[];
+  /**
+   * Holds or gives up the places `client` had, for how long by the
+   * `closeCode` its socket ended with; the rooms it left now.
+   */
+  deviceGone(client: Client, revoked: string | null, closeCode?: number): ID[];
   /** Tells a room's audience who is in it now. */
   publish(channelId: ID, authorized?: SessionCheck): void;
   leave(channelId: ID, userId: ID, reason: string): void;
@@ -251,7 +254,7 @@ export class Gateway implements OutboxSink {
   private fail(client: Client | null, ws: WebSocket): void {
     // Told about afterwards, not here: telling others reads their sessions,
     // which are failing too, and each failure would tell everyone again.
-    if (client) this.contained("unregister", () => this.unregister(client, true));
+    if (client) this.contained("unregister", () => this.unregister(client, { later: true }));
     try {
       ws.close(1011, "server error");
     } catch {
@@ -575,11 +578,11 @@ export class Gateway implements OutboxSink {
       }
     };
 
-    ws.on("close", () => {
+    ws.on("close", (code) => {
       this.sockets.delete(ws);
       clearTimeout(authTimer);
       const leaving = client;
-      if (leaving) this.contained("close", () => this.unregister(leaving));
+      if (leaving) this.contained("close", () => this.unregister(leaving, { closeCode: code }));
     });
     ws.on("error", () => ws.terminate());
   }
@@ -607,9 +610,16 @@ export class Gateway implements OutboxSink {
    * fan-out, presence and every huddle (F03); each notice then fails alone.
    * A socket `revoked` for a reason is not coming back for its huddle places.
    */
-  private unregister(client: Client, later = false, revoked: string | null = null): void {
+  private unregister(
+    client: Client,
+    {
+      later = false,
+      revoked = null,
+      closeCode,
+    }: { later?: boolean; revoked?: string | null; closeCode?: number } = {},
+  ): void {
     if (!this.clients.delete(client)) return;
-    const left = this.huddles.deviceGone(client, revoked);
+    const left = this.huddles.deviceGone(client, revoked, closeCode);
     const set = this.byUser.get(client.userId);
     if (!set) return;
     set.delete(client);
@@ -733,11 +743,13 @@ export class Gateway implements OutboxSink {
    * Fans a durable event out to every connected client allowed to see it.
    * `audiences` carries each channel's audience across the events of one
    * committed change; the caller drops it when that change is out, so it
-   * never outlives the committed rows it was read from.
+   * never outlives the committed rows it was read from. Given `only`, it goes
+   * to that person's devices alone.
    */
-  publish(envelope: EventEnvelope, audiences?: Audiences): void {
+  publish(envelope: EventEnvelope, audiences?: Audiences, only?: ID): void {
     // With nobody signed in there is nobody to read an audience for.
     if (this.clients.size === 0) return;
+    if (only !== undefined) return this.fanOut({ type: "event", envelope }, new Set([only]));
     const channelId = eventChannel(envelope.event);
     const audience = channelId === null ? null : this.channelAudience(channelId, audiences);
     this.fanOut({ type: "event", envelope }, audience);
@@ -835,7 +847,7 @@ export class Gateway implements OutboxSink {
   private revoke(client: Client, reason: string): void {
     this.send(client.ws, { type: "error", code: "auth_failed", message: reason });
     // Stop fanout and accepting frames immediately, without waiting for the close handshake.
-    this.unregister(client, false, reason);
+    this.unregister(client, { revoked: reason });
     client.ws.close(SOCKET_CLOSE.auth_failed, reason);
   }
 

@@ -19,6 +19,7 @@ const rankedRow = messageRow.with({ score: "number" });
 const reactionGroupRow = shape({ message_id: "text", emoji: "text", at: "number" });
 const reactorRow = shape({ message_id: "text", emoji: "text", user_id: "text" });
 const seenRow = shape({ seen: "number" });
+const filesRow = shape({ n: "number", ids: "text" });
 type MessageRow = ReturnType<typeof messageRow.read>;
 
 type Filter = [sql: string, ...values: (string | number)[]];
@@ -149,9 +150,9 @@ const REACTOR_NOT_BLOCKED =
   "NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE ub.user_id = ? AND ub.blocked_id = r.user_id)";
 
 /**
- * The messages Activity's Unread and Threads lists can hold, found through
- * indexes, for `activity` to check against the whole rule. Every message the
- * rule lists is among them:
+ * The messages Activity's Unread, Threads and Mentions lists can hold, found
+ * through indexes, for `activity` to check against the whole rule. Every
+ * message the rule lists is among them:
  *
  * - A top-level message is unread only past the membership's read cursor.
  * - A reply is listed for a followed thread, for naming this account or the
@@ -161,6 +162,10 @@ const REACTOR_NOT_BLOCKED =
  *   (`UNREAD`), unless it is past the read cursor or its thread is held
  *   unread, which needs a follow row. So it is past the cursor, or in a
  *   thread the account has a row for.
+ * - Mentions are the messages naming this account or the whole room. A message
+ *   can name both, so the two are a `UNION`, which lists it once and can hand
+ *   the ids over in order. `DISTINCT` or `GROUP BY` would list the same, but
+ *   SQLite then opens every message and sorts them at the end.
  *
  * Walking every message in every channel instead took about 90 ms for one
  * member of a 200,000-message channel; this takes about 2 ms. Each list's
@@ -178,6 +183,11 @@ const ACTIVITY_CANDIDATES = {
   threads: {
     sql: `SELECT m.id FROM thread_follows tf JOIN messages m ON m.thread_root_id = tf.root_id
           WHERE tf.user_id = ? AND tf.following = 1`,
+    accounts: 1,
+  },
+  mentions: {
+    sql: `SELECT mm.message_id FROM message_mentions mm WHERE mm.user_id = ?
+          UNION SELECT mm.message_id FROM message_mentions mm WHERE mm.user_id = '!'`,
     accounts: 1,
   },
 } as const;
@@ -238,7 +248,9 @@ export class SearchStore {
       );
     } else {
       // Read from who each message names, not by walking every message.
-      conditions.push(NAMES_ME);
+      conditions.push(
+        `EXISTS (SELECT 1 FROM message_mentions mm WHERE mm.message_id = m.id AND ${NAMES_ME})`,
+      );
       params.push(userId);
     }
     if (opts.cursor) {
@@ -248,27 +260,23 @@ export class SearchStore {
     conditions.push(
       "(m.thread_root_id IS NULL OR EXISTS (SELECT 1 FROM messages root WHERE root.id = m.thread_root_id AND root.deleted_at IS NULL))",
     );
-    // Unread and threads start from the few messages that could be on the
-    // list (see `ACTIVITY_CANDIDATES`) rather than every message in every
-    // channel, and the full rule above then decides. Mentions start from who
-    // each message names, where one message can appear twice (named, and the
-    // whole room), so they are grouped by message.
-    const query =
-      opts.mode !== "mentions"
-        ? `WITH candidates(id) AS MATERIALIZED (${ACTIVITY_CANDIDATES[opts.mode].sql})
-           SELECT m.* FROM candidates k CROSS JOIN messages m ON m.id = k.id
-           CROSS JOIN channels c ON c.id = m.channel_id
-           CROSS JOIN channel_members cm ON cm.channel_id = c.id
-           WHERE ${conditions.join(" AND ")} ORDER BY m.id DESC LIMIT ?`
-        : `SELECT m.* FROM message_mentions mm
-           JOIN channel_members cm ON cm.channel_id = mm.channel_id
-           JOIN channels c ON c.id = mm.channel_id JOIN messages m ON m.id = mm.message_id
-           WHERE ${conditions.join(" AND ")} GROUP BY m.id ORDER BY m.id DESC LIMIT ?`;
+    // Every list starts from the few messages that could be on it (see
+    // `ACTIVITY_CANDIDATES`) rather than every message in every channel, and
+    // the full rule above then decides. The order is given twice on purpose:
+    // the first puts the ids in order, so Unread and Mentions open messages
+    // newest first and only until the page is full, and the last is what
+    // promises the order of the answer. For those two SQLite sees that the rows
+    // already come that way and does not sort again, which
+    // activityCandidates.test.ts checks. Threads still opens all of its few.
+    const query = `WITH candidates(id) AS MATERIALIZED (${ACTIVITY_CANDIDATES[opts.mode].sql})
+      SELECT m.* FROM (SELECT id FROM candidates ORDER BY id DESC) k
+      CROSS JOIN messages m ON m.id = k.id
+      CROSS JOIN channels c ON c.id = m.channel_id
+      CROSS JOIN channel_members cm ON cm.channel_id = c.id
+      WHERE ${conditions.join(" AND ")} ORDER BY k.id DESC LIMIT ?`;
     const rows = messageRow.all(
       this.db.prepare(query),
-      ...(opts.mode === "mentions"
-        ? []
-        : Array<ID>(ACTIVITY_CANDIDATES[opts.mode].accounts).fill(userId)),
+      ...Array<ID>(ACTIVITY_CANDIDATES[opts.mode].accounts).fill(userId),
       ...params,
       opts.limit,
     );
@@ -486,9 +494,10 @@ export class SearchStore {
   /**
    * What every search keeps to, whatever its words: the modifiers
    * (from:/in:/has:/type:/before:/after:) as plain SQL, and what the reader
-   * can see, which is never optional.
+   * can see, which is never optional. `fromFiles` lets has:file and type:
+   * start the search from the files they ask for (see `withFile`).
    */
-  private filtersOf(userId: ID, query: ParsedSearch): Filter[] {
+  private filtersOf(userId: ID, query: ParsedSearch, fromFiles: boolean): Filter[] {
     const filters: Filter[] = [];
     if (query.from.length > 0) {
       filters.push([`u.handle IN (${query.from.map(() => "?").join(",")})`, ...query.from]);
@@ -501,7 +510,7 @@ export class SearchStore {
       filters.push(["(m.text LIKE '%http://%' OR m.text LIKE '%https://%')"]);
     }
     if (query.has.includes("file")) {
-      filters.push(["EXISTS (SELECT 1 FROM files f WHERE f.message_id = m.id)"]);
+      filters.push(this.withFile([], fromFiles));
     }
     if (query.types.length > 0) {
       // By media type, or by the name's ending for a file sent as anything.
@@ -509,11 +518,7 @@ export class SearchStore {
         ...FILE_TYPE_MATCH[type].mime.map((mime): Filter => ["lower(f.mime) LIKE ?", mime]),
         ...FILE_TYPE_MATCH[type].ext.map((ext): Filter => ["lower(f.name) LIKE ?", `%.${ext}`]),
       ]);
-      filters.push([
-        `EXISTS (SELECT 1 FROM files f WHERE f.message_id = m.id
-           AND (${kinds.map(([sql]) => sql).join(" OR ")}))`,
-        ...kinds.flatMap(([, ...values]) => values),
-      ]);
+      filters.push(this.withFile(kinds, fromFiles));
     }
     if (query.before !== null) filters.push(["m.created_at < ?", query.before]);
     if (query.after !== null) filters.push(["m.created_at >= ?", query.after]);
@@ -524,6 +529,33 @@ export class SearchStore {
       userId,
     ]);
     return filters;
+  }
+
+  /**
+   * Messages with a file of one of these kinds, or with any file for none.
+   * Checked message by message, a kind few messages have is looked for
+   * through the whole history: 0.2 s in 200,000 messages when there is no
+   * PDF. So with `fromFiles`, up to SEARCH_FEW_MATCHES such files are read
+   * once, as the list the search starts from. For more of them, walking the
+   * newest messages soon fills a page. The list is of every such file; who
+   * can see which message is for the search it goes into (`filtersOf`).
+   */
+  private withFile(kinds: Filter[], fromFiles: boolean): Filter {
+    const wanted = kinds.length > 0 ? `AND (${kinds.map(([sql]) => sql).join(" OR ")})` : "";
+    const values = kinds.flatMap(([, ...rest]) => rest);
+    if (fromFiles) {
+      const files = filesRow.get(
+        this.db.prepare(
+          `SELECT COUNT(*) AS n, json_group_array(id) AS ids FROM (
+             SELECT f.message_id AS id FROM files f WHERE f.message_id IS NOT NULL ${wanted} LIMIT ?)`,
+        ),
+        ...values,
+        SearchStore.SEARCH_FEW_MATCHES + 1,
+      )!;
+      if (files.n <= SearchStore.SEARCH_FEW_MATCHES)
+        return ["m.id IN (SELECT value FROM json_each(?))", files.ids];
+    }
+    return [`EXISTS (SELECT 1 FROM files f WHERE f.message_id = m.id ${wanted})`, ...values];
   }
 
   /**
@@ -556,10 +588,15 @@ export class SearchStore {
     const scope: Filter[] = [];
     if (opts.cursor) scope.push([`m.id ${past} ?`, opts.cursor]);
     if (opts.channelId) scope.push(["m.channel_id = ?", opts.channelId]);
+    const fts = matchText(query.terms, " ");
+    const many = query.terms.length > 0 && this.matchesMany(fts);
+    // A word in few messages is the shorter list to start from, so the files
+    // are only counted for a search without one.
+    const fromFiles = query.terms.length === 0 || many;
     const filters: Filter[] = [
       ["m.deleted_at IS NULL"],
       ...scope,
-      ...this.filtersOf(userId, query),
+      ...this.filtersOf(userId, query, fromFiles),
     ];
 
     const page = (more: Filter[], count: number) => {
@@ -578,7 +615,6 @@ export class SearchStore {
     };
     if (query.terms.length === 0) return page([], limit);
 
-    const fts = matchText(query.terms, " ");
     const names = namesOf(query.terms);
     const namedSql = names
       ? `OR m.id IN (SELECT f.message_id FROM files f WHERE f.message_id IS NOT NULL
@@ -590,7 +626,6 @@ export class SearchStore {
       fts,
       ...namedValues,
     ];
-    const many = this.matchesMany(fts);
     // The same matches as one list of rows, for a search that starts from
     // them (F13). Asked as "said, or named", SQLite reads the file names once
     // to pick the rows and again to check each one; read once into the list,
@@ -820,7 +855,9 @@ export class SearchStore {
               ...nearValues,
             ],
           ];
-    const filters: Filter[] = [["m.deleted_at IS NULL"], ...this.filtersOf(userId, query)];
+    // Scoring reads every match of its own, so a list of files would only be
+    // read on top of them, which was up to several times slower.
+    const filters: Filter[] = [["m.deleted_at IS NULL"], ...this.filtersOf(userId, query, false)];
     if (channelId) filters.push(["m.channel_id = ?", channelId]);
     if (bounded) filters.push(["m.id >= ?", at.edge!]);
     if (at.phase === 3 && names)

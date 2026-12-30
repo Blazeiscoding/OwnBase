@@ -65,8 +65,8 @@ async function disconnect() {
 }
 
 /** The network is back, and the client tries again at once. */
-function reconnect() {
-  net.restore(memberToken);
+async function reconnect() {
+  await net.restore(memberToken);
   client.connect();
 }
 
@@ -178,7 +178,7 @@ describe("connection recovery", () => {
           params: { id: channelId },
           body: { text: "and more" },
         });
-      reconnect();
+      await reconnect();
       await expect.poll(() => client.state.status).toBe("online");
       await expect.poll(texts).toContain("said since");
       expect(texts()).not.toContain("lost by the server");
@@ -232,7 +232,7 @@ describe("connection recovery", () => {
       params: { id: channelId },
       body: { topic: "latest" },
     });
-    reconnect();
+    await reconnect();
     await expect
       .poll(() => timelineMessages(client.state, channelId).some((m) => m.id === missed.id))
       .toBe(true);
@@ -269,7 +269,7 @@ describe("connection recovery", () => {
       const ids = new Set(timelineMessages(state, channelId).map((m) => m.id));
       told.push(missed.filter((id) => ids.has(id)).length);
     });
-    reconnect();
+    await reconnect();
     await expect.poll(() => synced.held()).toBe(1);
     const ids = timelineMessages(client.state, channelId).map((m) => m.id);
     expect(missed.every((id) => ids.includes(id))).toBe(true);
@@ -297,7 +297,7 @@ describe("connection recovery", () => {
       })
     ).message;
     server.store.pruneEvents(1);
-    reconnect();
+    await reconnect();
     await expect
       .poll(() => timelineMessages(client.state, channelId).some((m) => m.id === newest.id))
       .toBe(true);
@@ -325,7 +325,7 @@ describe("connection recovery", () => {
     const listMessages = vi
       .spyOn(client.api, "listMessages")
       .mockRejectedValueOnce(new ApiError(500, "http_error"));
-    reconnect();
+    await reconnect();
     await expect
       .poll(() => client.state.timelineStatus[channelId])
       .toEqual({ loading: null, error: "initial" });
@@ -343,7 +343,7 @@ describe("connection recovery", () => {
     expect(
       timelineMessages(client.state, channelId).filter((m) => m.text === "HTTP acknowledgement"),
     ).toHaveLength(1);
-    reconnect();
+    await reconnect();
     await expect.poll(() => client.state.status).toBe("online");
     expect(
       timelineMessages(client.state, channelId).filter((m) => m.text === "HTTP acknowledgement"),
@@ -419,7 +419,7 @@ describe("outbox durability", () => {
     const snapshot = client[LOCAL_WORK].outboxSnapshot();
     const base = client.baseUrl;
     client.destroy();
-    net.restore(memberToken);
+    await net.restore(memberToken);
     client = new WorkspaceClient(base, memberToken);
     client.connect();
     await expect.poll(() => client.state.status, { timeout: 5_000 }).toBe("online");
@@ -588,7 +588,7 @@ describe("outbox durability", () => {
     client.send(channelId, "mine");
     const mine = client[LOCAL_WORK].outboxSnapshot().map((e) => ({ ...e, userId: "someone-else" }));
     expect(mine).toHaveLength(1);
-    net.restore(memberToken);
+    await net.restore(memberToken);
     const fresh = new WorkspaceClient(client.baseUrl, memberToken);
     fresh.connect();
     await expect.poll(() => fresh.state.status).toBe("online");
@@ -606,7 +606,7 @@ describe("reconnecting more than once", () => {
       const text = `round ${round}`;
       await owner.call(endpoints.sendMessage, { params: { id: channelId }, body: { text } });
       sent.push(text);
-      reconnect();
+      await reconnect();
       await expect.poll(() => client.state.status).toBe("online");
       await expect
         .poll(() => timelineMessages(client.state, channelId).some((m) => m.text === text))
@@ -707,7 +707,7 @@ describe("sequence numbers with gaps in them", () => {
       body: { text: "nor this either" },
     });
 
-    reconnect();
+    await reconnect();
     await expect
       .poll(() => timelineMessages(client.state, channelId).some((m) => m.id === visible.id))
       .toBe(true);
@@ -720,7 +720,7 @@ describe("sequence numbers with gaps in them", () => {
 
     // And a second reconnection has nothing left to do.
     await disconnect();
-    reconnect();
+    await reconnect();
     await expect.poll(() => client.state.status).toBe("online");
     expect(
       timelineMessages(client.state, channelId).filter((m) => m.id === visible.id),
@@ -749,7 +749,7 @@ describe("a server that has gone backwards", () => {
       })
     ).message;
 
-    reconnect();
+    await reconnect();
     await expect.poll(() => client.state.status).toBe("online");
     await expect
       .poll(() => timelineMessages(client.state, channelId).some((m) => m.id === after.id))
@@ -771,7 +771,7 @@ describe("a refusal that will not stop on its own", () => {
       true,
     );
 
-    reconnect();
+    await reconnect();
     await expect.poll(() => client.state.status).toBe("password_change_required");
     // Retrying cannot help, so it must not keep trying: a loop that never ends
     // and never says why is worse than stopping.

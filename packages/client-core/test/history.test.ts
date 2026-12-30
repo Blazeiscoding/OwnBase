@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { endpoints } from "@ownbase/protocol";
 import type { EventEnvelope, Message } from "@ownbase/protocol";
-import { Api, WorkspaceClient } from "../src/index.js";
+import { Api, ApiError, WorkspaceClient } from "../src/index.js";
 import { threadReplies, threadRootMessage, timelineMessages } from "../src/messageCache.js";
 import { network } from "./network.js";
 import { pastSpies, spyOnEndpoint } from "./endpointSpy.js";
@@ -362,7 +362,7 @@ describe("timeline snapshot reconciliation", () => {
     expect(
       timelineMessages(client.state, channelId).find((m) => m.id === root.id)?.replyCount,
     ).toBe(1);
-    net.restore(memberToken);
+    await net.restore(memberToken);
     net.networkBack();
     await expect.poll(() => client.state.status).toBe("online");
     await caughtUp();
@@ -471,6 +471,152 @@ describe("reading ahead while connecting", () => {
     const { texts, read } = await readingAhead(async () => void (await say("in between")));
     expect(texts.slice(-2)).toEqual(["before", "in between"]);
     expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  const reply = async (root: Message, text: string) =>
+    (
+      await owner.call(endpoints.sendMessage, {
+        params: { id: channelId },
+        body: { text, threadRootId: root.id },
+      })
+    ).message;
+
+  /** Another device of the member's, not connected yet, and what it asks for. */
+  async function newDevice() {
+    const root = (await say("root")).message;
+    const linked = await reply(root, "reply");
+    const device = new WorkspaceClient(client.baseUrl, memberToken);
+    const around = spyOnEndpoint(device.api, endpoints.listMessagesAround);
+    const thread = vi.spyOn(device.api, "threadHistory");
+    const connect = async () => {
+      device.connect();
+      await expect.poll(() => device.state.status).toBe("online");
+    };
+    return { root, linked, device, around, thread, connect };
+  }
+
+  /** A link to a reply, or a page reloaded with its thread open, while something may happen. */
+  async function openingReply(kind: "link" | "reload", between: (root: Message) => Promise<void>) {
+    const { root, linked, device, around, thread, connect } = await newDevice();
+    try {
+      if (kind === "link") await device.history.readAheadMessage(channelId, linked.id);
+      else device.history.readAheadThread(channelId, root.id);
+      await thread.mock.results[0]!.value;
+      await between(root);
+      await connect();
+      const opened =
+        kind === "link" ? await device.history.jumpToMessage(channelId, linked.id) : root.id;
+      if (opened === root.id)
+        await device.history.loadThread(
+          root.id,
+          channelId,
+          "latest",
+          kind === "link" ? linked.id : undefined,
+        );
+      return {
+        opened,
+        replies: threadReplies(device.state, root.id)?.map((m) => m.text),
+        timeline: timelineMessages(device.state, channelId).map((m) => m.text),
+        asked: around.mock.calls.length + thread.mock.calls.length,
+      };
+    } finally {
+      device.destroy();
+    }
+  }
+
+  it("opens a linked reply and its thread on what it already has", async () => {
+    const { replies, timeline, asked } = await openingReply("link", async () => {});
+    expect(replies).toEqual(["reply"]);
+    expect(timeline).toEqual(["root"]);
+    expect(asked).toBe(2);
+  });
+
+  it("asks again for a linked reply when something was said before the snapshot", async () => {
+    const { replies, timeline, asked } = await openingReply("link", async (root) => {
+      await say("later");
+      await reply(root, "later reply");
+    });
+    expect(replies).toEqual(["reply", "later reply"]);
+    expect(timeline).toEqual(["root", "later"]);
+    expect(asked).toBe(4);
+  });
+
+  it("shows nothing read ahead of a thread deleted before the snapshot", async () => {
+    const { opened, replies, timeline } = await openingReply("link", async (root) => {
+      await owner.call(endpoints.deleteMessage, { params: { id: root.id } });
+    });
+    expect(opened).toBeInstanceOf(ApiError);
+    expect(replies).toBeUndefined();
+    expect(timeline).toEqual([]);
+  });
+
+  it("opens a reloaded page's thread on what it already has", async () => {
+    const { replies, asked } = await openingReply("reload", async () => {});
+    expect(replies).toEqual(["reply"]);
+    expect(asked).toBe(1);
+  });
+
+  it.each(["closed", "connected"] as const)(
+    "does not ask for a linked reply's thread once %s",
+    async (then) => {
+      const { linked, device, around, thread, connect } = await newDevice();
+      const hold = holdPage(pastSpies(device.api, endpoints.listMessagesAround));
+      around.mockImplementationOnce(hold.read);
+      try {
+        const ahead = device.history.readAheadMessage(channelId, linked.id);
+        await hold.captured;
+        if (then === "closed") device.destroy();
+        else await connect();
+        hold.release();
+        await ahead;
+        expect(thread).not.toHaveBeenCalled();
+      } finally {
+        device.destroy();
+      }
+    },
+  );
+
+  it.each(["another message is opened", "the connection is lost"] as const)(
+    "lets go of all it read ahead when %s",
+    async (then) => {
+      const { root, linked, device, around, thread, connect } = await newDevice();
+      const other = (await say("other")).message;
+      try {
+        await device.history.readAheadMessage(channelId, linked.id);
+        await connect();
+        if (then === "another message is opened")
+          await device.history.jumpToMessage(channelId, other.id);
+        else {
+          net.drop(memberToken);
+          await expect.poll(() => device.state.status).not.toBe("online");
+        }
+        expect(around.mock.calls[0]![1]!.signal!.aborted).toBe(true);
+        expect(thread.mock.calls[0]![2]!.signal!.aborted).toBe(true);
+        await device.history.loadThread(root.id, channelId, "latest", linked.id);
+        expect(thread).toHaveBeenCalledTimes(2);
+      } finally {
+        device.destroy();
+      }
+    },
+  );
+
+  it("stops what it read ahead when the jump that took it is overtaken", async () => {
+    const { root, linked, device, around, connect } = await newDevice();
+    const hold = holdPage(pastSpies(device.api, endpoints.listMessagesAround));
+    around.mockImplementationOnce(hold.read);
+    try {
+      const ahead = device.history.readAheadMessage(channelId, linked.id);
+      await hold.captured;
+      await connect();
+      const first = device.history.jumpToMessage(channelId, linked.id);
+      expect(await device.history.jumpToMessage(channelId, root.id)).toBeNull();
+      expect(around.mock.calls[0]![1]!.signal!.aborted).toBe(true);
+      hold.release();
+      await ahead;
+      expect(await first).toBeUndefined();
+    } finally {
+      device.destroy();
+    }
   });
 });
 

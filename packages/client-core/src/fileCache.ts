@@ -42,6 +42,8 @@ export class FileCache {
   private activeFetches = 0;
   private sizes = new Map<ID, number>();
   private references = new Map<ID, number>();
+  /** How many views play each file by its address, whose bytes are never here. */
+  private followed = new Map<ID, number>();
   private disposed = false;
 
   constructor(
@@ -60,12 +62,35 @@ export class FileCache {
   ) {}
 
   /**
-   * Calls back with each file whose bytes were taken away, so a preview
-   * showing it can say it is gone rather than go on showing it.
+   * Calls back with each file whose bytes were taken away, or that is followed
+   * and may no longer be read, so a preview showing it can say it is gone
+   * rather than go on showing it.
    */
   onInvalidate(listener: (fileId: ID) => void): () => void {
     this.listeners.add(listener);
     return () => void this.listeners.delete(listener);
+  }
+
+  /**
+   * For a view that plays a file by its address, so none of it is held here:
+   * remembers the message it came with, as for one that is, so
+   * `onInvalidate` tells of it too. Gives back the way to stop.
+   */
+  follow(fileId: ID): () => void {
+    this.followed.set(fileId, (this.followed.get(fileId) ?? 0) + 1);
+    this.owners.set(fileId, this.ownerOf(fileId) ?? this.owners.get(fileId) ?? null);
+    return () => {
+      const left = (this.followed.get(fileId) ?? 1) - 1;
+      if (left > 0) this.followed.set(fileId, left);
+      else this.followed.delete(fileId);
+      this.forgetOwner(fileId);
+    };
+  }
+
+  /** Forgets what a file came with, unless it is held, on its way, or followed. */
+  private forgetOwner(fileId: ID): void {
+    if (!this.urls.has(fileId) && !this.inflight.has(fileId) && !this.followed.has(fileId))
+      this.owners.delete(fileId);
   }
 
   retain(fileId: ID): void {
@@ -86,8 +111,7 @@ export class FileCache {
     this.controllers.get(fileId)?.abort();
     this.controllers.delete(fileId);
     this.inflight.delete(fileId);
-    // Held for neither bytes nor a transfer: what it came with is forgotten too.
-    if (!this.urls.has(fileId)) this.owners.delete(fileId);
+    this.forgetOwner(fileId);
   }
 
   private drain(): void {
@@ -149,7 +173,7 @@ export class FileCache {
       URL.revokeObjectURL(url);
       this.urls.delete(id);
       this.sizes.delete(id);
-      this.owners.delete(id);
+      this.forgetOwner(id);
     }
   }
 
@@ -184,7 +208,7 @@ export class FileCache {
       })
       .catch((err: unknown) => {
         if (this.inflight.get(fileId) === request) this.inflight.delete(fileId);
-        if (!this.urls.has(fileId) && !this.inflight.has(fileId)) this.owners.delete(fileId);
+        this.forgetOwner(fileId);
         if (this.controllers.get(fileId) === controller) this.controllers.delete(fileId);
         throw err;
       });
@@ -199,7 +223,7 @@ export class FileCache {
   }
 
   invalidate(fileId: ID): void {
-    const held = this.urls.has(fileId) || this.inflight.has(fileId);
+    const held = this.urls.has(fileId) || this.inflight.has(fileId) || this.followed.has(fileId);
     this.cancelFetch(fileId);
     const url = this.urls.get(fileId);
     if (url) URL.revokeObjectURL(url);
@@ -261,6 +285,7 @@ export class FileCache {
     this.inflight.clear();
     this.sizes.clear();
     this.references.clear();
+    this.followed.clear();
     this.owners.clear();
     this.listeners.clear();
   }

@@ -4,16 +4,18 @@
 # not the one in apps/docs.
 #
 # The same rules as the landing page's apps/site/_headers, less what only the
-# landing page loads (downloads, the demo video, the headline test). The zone
-# caches .css and .js at the edge as long as these headers allow, so they are
-# checked on every request; the pages link them with a content hash anyway.
+# landing page loads (downloads, the demo video). The zone caches .css and .js
+# at the edge as long as these headers allow, so they are checked on every
+# request; the pages link them with a content hash anyway.
 # Cloudflare Web Analytics adds its beacon on the zone's hosts, which is why
-# static.cloudflareinsights.com may run scripts.
+# static.cloudflareinsights.com may run scripts. Added by the zone, it reports
+# to the site itself; added by the Pages project, as it must be for a domain
+# that is not proxied, it reports to https://cloudflareinsights.com.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
-  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' https://static.cloudflareinsights.com; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' https://static.cloudflareinsights.com; font-src 'self'; connect-src 'self' https://cloudflareinsights.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 
 /fonts/*
   Cache-Control: public, max-age=604800

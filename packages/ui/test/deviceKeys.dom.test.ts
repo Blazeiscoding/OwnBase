@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { GETTING_STARTED_COPY_KEY } from "../src/components/GettingStarted.js";
 import { COLLAPSED_SECTIONS_KEY } from "../src/lib/sidebarLayout.js";
 import { FIRST_PAINT_KEY } from "../src/lib/appearance.js";
+import { EARLY_SOCKET_KEY } from "../src/lib/earlySocket.js";
 import { CHANGE_KEY, JOURNAL_PREFIX, LEGACY_PREFIX, OWNER_KEY } from "../src/lib/deviceStore.js";
 
 /**
@@ -13,6 +14,7 @@ import { CHANGE_KEY, JOURNAL_PREFIX, LEGACY_PREFIX, OWNER_KEY } from "../src/lib
 describe("localStorage keys outside the device store", () => {
   it.each([
     ["the first-paint copy", FIRST_PAINT_KEY],
+    ["the early socket's address", EARLY_SOCKET_KEY],
     ["folded sidebar sections", COLLAPSED_SECTIONS_KEY],
     ["the Getting started copy", GETTING_STARTED_COPY_KEY],
   ])("keeps %s apart from the store's names", (_, key) => {

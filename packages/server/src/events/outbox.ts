@@ -32,10 +32,16 @@ type Notice =
   | { kind: "admins"; key: string; read: () => AdminEvent }
   | { kind: "access"; channelId: ID; userId: ID }
   | { kind: "mentions"; userIds: ID[] }
+  | { kind: "read"; userId: ID }
   | { kind: "mentionsIn"; channelId: ID };
 
 /** Channel audiences one committed change has read already (F10); see `Gateway.publish`. */
 export type Audiences = Map<ID, Set<ID> | null>;
+
+/** Up to this many people are recounted at once, as part of the change itself. */
+const RECOUNT_NOW = 4;
+/** How long recounting more of them may hold up everything else at a time. */
+const RECOUNT_SLICE_MS = 8;
 
 /**
  * What a write has to tell people, kept until the write is committed: each
@@ -47,6 +53,12 @@ export type Audiences = Map<ID, Set<ID> | null>;
  * ended however many writes in one change touched them, and is read only for
  * someone connected: anyone else reads it all from their next handshake
  * (REV-06). Mention counts are recounted once per person per change, last.
+ * When one change needs many, as `@channel` does, they are recounted in short
+ * slices with everything else let through between, since a count takes
+ * milliseconds once a workspace is a year old. A read mark's recount waits its
+ * turn there too, before everyone else's, since a message many are looking at
+ * is read by all of them at once. A count that comes late is never out of
+ * date: it is whole, and read as it is sent.
  *
  * Notices `ahead` of a change go before its durable events, the rest after.
  */
@@ -56,6 +68,11 @@ export class Outbox {
   private held = 0;
   private sink: OutboxSink | null = null;
   private failed: (err: unknown, what: string) => void = () => {};
+  /** Who read something and is still to be recounted, before anyone in `waiting`. */
+  private readers = new Set<ID>();
+  /** Whose mentions are still to be recounted, a slice at a time. */
+  private waiting = new Set<ID>();
+  private nextSlice: NodeJS.Immediate | null = null;
 
   constructor(private reads: OutboxReads) {}
 
@@ -93,6 +110,11 @@ export class Outbox {
   mentions(userIds: Iterable<ID>): void {
     const ids = [...userIds];
     if (ids.length > 0) this.add({ kind: "mentions", userIds: ids });
+  }
+
+  /** This person read something: their mentions are recounted soon, but not as part of the read. */
+  read(userId: ID): void {
+    this.add({ kind: "read", userId });
   }
 
   /** The mention counts of everyone in a conversation may have changed. */
@@ -171,6 +193,9 @@ export class Outbox {
           case "mentions":
             for (const id of notice.userIds) recount.add(id);
             return;
+          case "read":
+            if (sink.isOnline(notice.userId)) this.readers.add(notice.userId);
+            return;
           case "mentionsIn":
             rooms.push(notice.channelId);
             return;
@@ -186,15 +211,48 @@ export class Outbox {
           for (const id of audiences?.get(channelId) ?? this.reads.memberIds(channelId))
             recount.add(id);
         });
-    for (const userId of recount) {
-      if (!sink.isOnline(userId)) continue;
-      this.contained("mentions", () =>
-        sink.tellPerson(userId, {
-          type: "mentions",
-          counts: this.reads.unreadMentionCounts(userId),
-        }),
-      );
-    }
+    const online = [...recount].filter((userId) => sink.isOnline(userId));
+    if (online.length <= RECOUNT_NOW) for (const userId of online) this.recount(userId);
+    else for (const userId of online) this.waiting.add(userId);
+    this.queueSlice();
+  }
+
+  private queueSlice(): void {
+    if (this.readers.size + this.waiting.size > 0)
+      this.nextSlice ??= setImmediate(() => this.recountSlice());
+  }
+
+  private recountSlice(): void {
+    this.nextSlice = null;
+    const until = performance.now() + RECOUNT_SLICE_MS;
+    do {
+      const [next] = this.readers.size > 0 ? this.readers : this.waiting;
+      if (next === undefined) return;
+      this.recount(next);
+    } while (performance.now() < until);
+    this.queueSlice();
+  }
+
+  /** Counts for someone still connected, who then waits for no other count. */
+  private recount(userId: ID): void {
+    this.readers.delete(userId);
+    this.waiting.delete(userId);
+    const sink = this.sink;
+    if (!sink?.isOnline(userId)) return;
+    this.contained("mentions", () =>
+      sink.tellPerson(userId, {
+        type: "mentions",
+        counts: this.reads.unreadMentionCounts(userId),
+      }),
+    );
+  }
+
+  /** Drops the recounts still waiting as the server stops: whoever comes back reads their own. */
+  close(): void {
+    if (this.nextSlice) clearImmediate(this.nextSlice);
+    this.nextSlice = null;
+    this.readers.clear();
+    this.waiting.clear();
   }
 
   /** Each notice fails alone: the change it follows has happened. */

@@ -1617,6 +1617,24 @@ describe("choosing the microphone and camera (Voice & video)", () => {
       expect(FakePeerConnection.instances[0]!.transceivers[0]!.sender.track).toBe(fallback);
       session.destroy();
     });
+
+    it("puts the next microphone through it too, when one is chosen and when one goes", async () => {
+      const [first, chosen, plugged] = [track("audio"), track("audio"), track("audio")];
+      const cleaned = [track("audio"), track("audio"), track("audio")];
+      const { noiseFilter, stops } = filter(...cleaned);
+      const { session, ask, pc } = await inCall(first, { noiseFilter });
+      ask.mockResolvedValueOnce(stream(chosen)).mockResolvedValueOnce(stream(plugged));
+
+      await session.setMicrophone({ deviceId: "usb-mic" });
+      expect(pc.transceivers[0]!.sender.track).toBe(cleaned[1]);
+      // The device itself is watched: what the filter gives out never ends.
+      chosen.onended!();
+      await vi.waitFor(() => expect(pc.transceivers[0]!.sender.track).toBe(cleaned[2]));
+      expect(stops.map((stop) => stop.mock.calls.length)).toEqual([1, 1, 0]);
+      expect(first.stop).toHaveBeenCalled();
+      expect(chosen.stop).toHaveBeenCalled();
+      session.destroy();
+    });
   });
 
   describe("the microphone opened as other apps open it (Windows)", () => {

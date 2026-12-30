@@ -1650,13 +1650,18 @@ is refused with `507` and leaves nothing behind; the author is told the workspac
 is full and keeps their draft. Deleting a message frees its attachments back
 once the cleanup worker runs.
 
+The pictures in [link previews](#link-previews) are kept in `workspace.db`, so
+they do not count towards the cap. A picture that would not fit under it is left
+out all the same, and the preview keeps its words.
+
 Members can see usage under Account settings, including how much is left and the
 per-file maximum. `0` means unlimited, which is the default.
 
 Whatever the cap, uploads never take the last of the disk. Attachments share it
 with the database, and a full disk stops every write, messages included. So an
 upload that would leave less than 1 GiB free, or 2% of a disk larger than 50 GiB,
-is refused with the same `507`, while messages keep working. Set the floor in MiB
+is refused with the same `507`, while messages keep working. New link previews
+come without their picture then too. Set the floor in MiB
 with `--min-free-disk-mb` or `OWNBASE_MIN_FREE_DISK_MB`; `0` turns it off. The
 desktop app keeps the default floor when it hosts a workspace. If the database
 still finds the disk full, requests answer `507` with `disk_full` rather than a
@@ -2197,8 +2202,15 @@ Files need a choice. Slack's export holds links to files, not the files. By defa
 each message keeps a file's name as a line of text. With `--fetch-files` the import
 fetches each one through its link (Slack puts a token on it) and keeps it as an
 upload, up to 100 MB each. A link stops working once the file, its channel or the
-Slack workspace is deleted, so fetch before closing Slack down. A file Slack will
-not give keeps its name and is counted.
+Slack workspace is deleted, so fetch before closing Slack down.
+
+When Slack refuses a file for now, or the connection drops, the import says so,
+waits and asks again, up to six times for one file. It waits as long as Slack asks,
+two minutes at most, or else 4, 8, 16, 32 and 64 seconds. After a file that never
+came, the next ones get one try each until one arrives. All this adds at most half
+an hour to an import, and five seconds for each file it brings. A file Slack will
+not give keeps its name in the message, and the summary lists it with where it was
+shared and why.
 
 Slack's export has no pictures for a workspace's custom emoji, only their names.
 Reactions and words that use one keep its `:name:`, and the import lists the
@@ -2391,7 +2403,10 @@ adds a preview under the message: the site's name, the page's title and
 description, and its picture. The server fetches the page and the picture itself,
 so no reader's device contacts the site because someone else posted its link. The
 picture is kept in `workspace.db` with the message and served only to people who
-can read that message.
+can read that message. When an upload of the picture's size would be refused,
+because the [storage cap](#attachment-storage) is reached or the disk is nearly
+full, the preview is kept without its picture. It stays that way after there is
+room again.
 
 Every fetch goes through the same guard as app requests, with one difference:
 `--allow-private-hooks` does not apply. Anyone can post a link, so the server never
@@ -3459,7 +3474,47 @@ sudo systemctl enable --now ownbase-cloud
 journalctl -u ownbase-cloud -f
 ```
 
-**4. A workspace.** The operator API listens on `127.0.0.1:8100`, so call it from
+**4. A limit on the logs.** Each workspace's server writes about 400 bytes for every
+request, with the caller's address, to that workspace's own `server.log`, and nothing
+limits the file until you do. logrotate, which Ubuntu comes with, can. Save this as
+`/etc/logrotate.d/ownbase-cloud`:
+
+```
+/var/lib/ownbase/workspaces/*/server.log {
+    su ownbase ownbase
+    daily
+    maxsize 10M
+    rotate 14
+    copytruncate
+    compress
+    ifempty
+    missingok
+}
+```
+
+Callers' addresses are gone after 15 days at most, and the size limit keeps a busy
+workspace from filling the disk. The server keeps running while `copytruncate` empties
+its file, so lines written in that moment, about a tenth of a second, can be lost.
+
+logrotate looks once a day by itself. So that a busy day cannot fill the disk, have it
+look every hour: save this as `/etc/systemd/system/logrotate.timer.d/hourly.conf`
+(make the folder first).
+
+```ini
+[Timer]
+OnCalendar=
+OnCalendar=hourly
+AccuracySec=1m
+RandomizedDelaySec=0
+```
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl restart logrotate.timer
+sudo logrotate --debug /etc/logrotate.d/ownbase-cloud   # says what it would do, changes nothing
+```
+
+**5. A workspace.** The operator API listens on `127.0.0.1:8100`, so call it from
 the machine (or through an SSH tunnel). Every request carries the token:
 
 ```sh

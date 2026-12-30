@@ -52,8 +52,15 @@ const RATE_LIMIT_WAIT_MAX_MS = 60_000;
  */
 const PROGRESS_EVERY_MS = 250;
 
-const MISSING_ATTACHMENTS =
+export const MISSING_ATTACHMENTS =
   "The attached files were not kept when the app closed. Attach them again to send this.";
+
+const UPLOAD_TOO_SLOW =
+  `This upload took longer than ${endpoints.uploadFile.timeoutMs / 60_000} minutes, which is the limit. ` +
+  "Send a smaller file, or press Retry on a faster connection.";
+
+const FILES_CLEARED =
+  "The attached files are no longer on the workspace. Press Retry to upload them again.";
 
 const STALE_SEND =
   `Not sent. You wrote this more than ${SEND_RETRY_WINDOW_MS / 86_400_000} days ago, ` +
@@ -62,19 +69,18 @@ const STALE_SEND =
 /**
  * Whether a failed send was answered and refused by the server, as opposed to
  * lost on the way or refused for reasons that pass (signing in, rate limits,
- * a server fault), after which sending the same request again is safe.
+ * a server fault), after which sending the same request again is safe. An
+ * upload too slow for its time limit counts as refused: it would only run out
+ * of time again, so it waits for its author.
  */
 function isRefusal(error: unknown): boolean {
-  return (
-    error instanceof ApiError &&
-    error.status >= 400 &&
-    error.status < 500 &&
-    ![401, 408, 429].includes(error.status)
-  );
+  if (!(error instanceof ApiError)) return false;
+  if (error.code === "upload_timeout") return true;
+  return error.status >= 400 && error.status < 500 && ![401, 408, 429].includes(error.status);
 }
 
-function sendFailureReason(error: unknown): string {
-  // Status 0: an upload that never had an answer (no connection, timed out).
+/** Why a send failed. Only one lost while not `online` is promised to go again by itself. */
+function sendFailureReason(error: unknown, online: boolean): string {
   // The workspace was reached, so waiting to be back online would wait forever.
   if (error instanceof DOMException && error.name === "TimeoutError") {
     return "The workspace did not answer in time. Press Retry to send it again.";
@@ -82,8 +88,12 @@ function sendFailureReason(error: unknown): string {
   if (error instanceof SyntaxError) {
     return "The workspace's answer could not be read. Press Retry to send it again.";
   }
-  if (!(error instanceof ApiError) || error.status === 0) {
-    return "Could not reach the workspace. It is sent again once you're back online.";
+  if (error instanceof ApiError && error.code === "upload_timeout") return UPLOAD_TOO_SLOW;
+  // No answer: lost on the way, or what was sent never fully arrived (408).
+  if (!(error instanceof ApiError) || error.status === 0 || error.status === 408) {
+    return online
+      ? "This did not go through. Press Retry to send it again."
+      : "Could not reach the workspace. It is sent again once you're back online.";
   }
   if (error.status === 429) return "Too much sent at once. It is sent again in a moment.";
   switch (error.code) {
@@ -96,7 +106,7 @@ function sendFailureReason(error: unknown): string {
     case "bad_reply_target":
       return "The message this answers is not in this conversation.";
     case "invalid_attachments":
-      return "The attached files are no longer available.";
+      return FILES_CLEARED;
     case "attachments_scheduled":
       return "One of the attached files is part of a scheduled message.";
     case "message_not_found":
@@ -254,6 +264,8 @@ export class Sender {
       }));
     };
 
+    // Files an earlier try uploaded, which the server clears after a day unsent.
+    const uploadedBefore = (this.uploadedFiles.get(nonce)?.length ?? 0) > 0;
     try {
       const fileIds = this.uploadedFiles.get(nonce) ?? [];
       this.uploadedFiles.set(nonce, fileIds);
@@ -287,11 +299,16 @@ export class Sender {
         this.settleSent(message);
       }
     } catch (error) {
+      if (error instanceof ApiError && error.code === "invalid_attachments") {
+        this.uploadedFiles.delete(nonce);
+        // Uploaded once more: that try has nothing from before, so it is the last.
+        if (uploadedBefore && this.stillSending(nonce)) return this.deliver(send, files);
+      }
       const refused = isRefusal(error);
       // A refusal taken on from another window stays until its author's Retry;
       // not reaching the server from here says nothing new about it.
       if (!refused && this.state.pending.some((p) => p.nonce === nonce && p.refused)) return;
-      this.failPending(nonce, sendFailureReason(error), refused);
+      this.failPending(nonce, sendFailureReason(error, this.state.status === "online"), refused);
       if (error instanceof ApiError && error.status === 429)
         this.waitOutRateLimit(nonce, error.retryAfterMs);
     }
@@ -420,7 +437,7 @@ export class Sender {
       // Going already, after its author's Retry.
       if (p.failed) return;
       // Put back after a restart and not tried yet: it says why it waits.
-      this.failPending(p.nonce, sendFailureReason(new ApiError(429, "too_many_requests")));
+      this.failPending(p.nonce, sendFailureReason(new ApiError(429, "too_many_requests"), true));
     }
     this.rateLimited.add(p.nonce);
   }
@@ -451,13 +468,17 @@ export class Sender {
 
   /**
    * The whole outbox in a form that survives a restart: every send accepted
-   * stays, and a known refusal keeps its reason. Preview URLs are not kept.
+   * stays, and a known refusal keeps its reason, unless that asks for a Retry
+   * with files this window alone holds. Preview URLs are not kept.
    */
   outboxSnapshot(): StoredPending[] {
     return this.state.pending.map((p) =>
       storedPending({
         ...p,
-        ...(p.failed && p.refused
+        ...(p.failed &&
+        p.refused &&
+        p.failureReason !== UPLOAD_TOO_SLOW &&
+        p.failureReason !== FILES_CLEARED
           ? { refusal: p.failureReason ?? "This message was refused." }
           : {}),
       }),

@@ -411,11 +411,14 @@ export class MessageStore {
     return this.store.groups.namedIn(channelId, groups);
   }
 
-  /** Mention counts follow both the people the old words named and those the new ones do. */
+  /**
+   * Call inside a transaction: mention counts follow whom the message named
+   * before the edit as well as whom it names after, and are read once it is
+   * committed. Whom it named is what its rows say, not its old words, which
+   * would name a user group's people as they are now.
+   */
   edit(id: ID, text: string): Message {
-    const before = messageRow
-      .pick("channel_id", "user_id", "text")
-      .get(this.db.prepare("SELECT channel_id, user_id, text FROM messages WHERE id = ?"), id);
+    this.recountNamed("(?)", id);
     const row = messageRow
       .pick("channel_id", "user_id")
       .get(
@@ -427,11 +430,7 @@ export class MessageStore {
         id,
       );
     if (row) this.indexMentions(id, row.channel_id, text, row.user_id);
-    if (before)
-      this.store.outbox.mentions([
-        ...this.mentionedMemberIds(before.channel_id, before.text, before.user_id),
-        ...this.mentionedMemberIds(before.channel_id, text, before.user_id),
-      ]);
+    this.recountNamed("(?)", id);
     // Previews of links the new words no longer have go with the old ones.
     this.prunePreviews(id, previewLinks(text));
     // Every earlier version of the words, wherever the log still holds it. An
@@ -450,12 +449,16 @@ export class MessageStore {
    * Recounts, once the change is out, the mentions of whoever the messages
    * `where` selects named: those people, or everyone in a conversation where
    * one named the whole room. Read before the rows go; a message naming
-   * nobody, as most do, recounts nobody.
+   * nobody, as most do, recounts nobody. Whoever has left since is passed over:
+   * nothing there counts for them.
    */
   private recountNamed(where: string, ...params: SQLInputValue[]): void {
     const rows = mentionRow.all(
       this.db.prepare(
-        `SELECT DISTINCT channel_id, user_id FROM message_mentions WHERE message_id IN ${where}`,
+        `SELECT DISTINCT mm.channel_id, mm.user_id FROM message_mentions mm
+         WHERE mm.message_id IN ${where} AND (mm.user_id = '!' OR EXISTS (
+           SELECT 1 FROM channel_members cm
+           WHERE cm.channel_id = mm.channel_id AND cm.user_id = mm.user_id))`,
       ),
       ...params,
     );

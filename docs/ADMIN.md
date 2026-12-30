@@ -561,7 +561,8 @@ such as OpenAI. Nothing is sent to the model until someone asks for something.
    `http://localhost:11434/v1` for Ollama on the same machine, or
    `https://api.openai.com/v1`.
 3. Enter the **Model** as that server names it, such as `llama3.2` or
-   `gpt-4o-mini`.
+   `gpt-6-luna`. If a service retires the model you chose, people are told so when
+   they ask for something; enter another here.
 4. Enter a **Key** only if the server asks for one. It stays on the server and
    is never shown again; the tab only says that one is saved.
 5. Press **Test**. It sends the model one short request and shows its reply, or
@@ -584,7 +585,7 @@ Then everyone in the workspace, guests included, can use what you turned on:
 **Call notes** are a third feature. Under **Call notes**, enter a
 **Transcription address**, a server that writes down speech as OpenAI's audio
 API does (OpenAI itself, or one you run, such as faster-whisper or Speaches),
-and its **Transcription model**, such as `whisper-1`. Leave the address empty to
+and its **Transcription model**, such as `gpt-transcribe`. Leave the address empty to
 keep call notes off. Anyone in a call can then choose **Take notes** in the
 call's **More call options** menu. Everyone in
 the call is asked first, and only the voices of those who choose **Include me**

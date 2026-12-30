@@ -153,6 +153,43 @@ describe("huddle transition admission", () => {
     expect(server.huddles.participants(secondChannel)).toEqual([]);
   });
 
+  it("rations joining afresh from another device, but not going on after a drop", async () => {
+    await start(2);
+    const person = await register("caller");
+    const other = await register("observer");
+    const channelId = server.store.channels.byName("general")!.id;
+    const laptop = await connect(person.token);
+    const phone = await connect(person.token);
+    const reader = await connect(other.token);
+    const join = async (device: Awaited<ReturnType<typeof connect>>, requestId: string) => {
+      device.ws.send(JSON.stringify({ type: "huddle.join", channelId, requestId }));
+      await device.settle();
+      await reader.settle();
+      return device.frames
+        .flatMap((frame) => (frame.type === "ephemeral" ? [frame.event] : []))
+        .findLast((event) => event.type === "huddle.join.result" || event.type === "huddle.moved");
+    };
+    expect(await join(reader, "join-1")).toMatchObject({ accepted: true });
+    expect(await join(laptop, "join-1")).toMatchObject({ accepted: true });
+    // The second and last of this person's admissions.
+    expect(await join(phone, "join-1")).toMatchObject({ accepted: true });
+    const told = reader.participants().length;
+
+    // Refused, the call stays where it was: nobody is told, and the phone keeps it.
+    expect(await join(laptop, "join-2")).toMatchObject({ requestId: "join-2", accepted: false });
+    expect(reader.participants()).toHaveLength(told);
+    await phone.settle();
+    expect(phone.frames.at(-1)).toEqual({ type: "pong" });
+    expect(server.huddles.participants(channelId)).toEqual([other.user.id, person.user.id]);
+
+    // Its connection drops and returns as often as it likes, with nothing left to spend.
+    for (let i = 1; i <= 5; i++) {
+      const back = await connect(person.token);
+      expect(await join(back, `rejoin-1-${i}`)).toMatchObject({ accepted: true });
+    }
+    expect(reader.participants()).toHaveLength(told);
+  });
+
   it("cleans an exhausted participant on access revocation and closes without a ghost", async () => {
     await start(1);
     const owner = await register("owner");

@@ -48,6 +48,16 @@ export class StorageBudget {
     return true;
   }
 
+  /**
+   * Whether an upload of `bytes` would be taken now, for bytes kept in the
+   * database instead: link preview pictures. They do not count as storage
+   * used, only against the free disk space.
+   */
+  hasRoom(bytes: number): boolean {
+    if (this.limitBytes !== null && bytes > this.limitBytes - this.usedBytes) return false;
+    return !this.floor || this.floor.take(bytes);
+  }
+
   /** How many blobs the budget is counting. */
   get count(): number {
     return this.files.size;

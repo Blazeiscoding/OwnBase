@@ -33,6 +33,7 @@ import { attachmentPlaces } from "./missingFiles.js";
 import { SERVER_VERSION } from "../version.js";
 import type { BackupEncryption } from "./encryption.js";
 import { sealBackup } from "./sealed.js";
+import { sideBySide } from "./sideBySide.js";
 
 /** What a backup directory contains, and what it must still look like on restore. */
 export interface BackupManifest {
@@ -57,6 +58,8 @@ interface BackupEntry {
   bytes: number;
   sha256: string;
 }
+
+const bytesOf = (entry: BackupEntry) => entry.bytes;
 
 /** An attachment left out of a backup because its file was gone or the wrong size. */
 export interface LostAttachment {
@@ -476,11 +479,13 @@ async function captureWorkspace(
     snapshot.close();
   }
 
-  const files: BackupEntry[] = [];
-  const missing = new Map<string, { bytes: number; foundBytes: number | null }>();
+  // Each attachment's outcome goes at its place in the snapshot's inventory, so
+  // the manifest reads the same whichever finishes first.
+  const outcomes = new Array<BackupEntry | { missing: number | null }>(details.files.length);
   const blobDir = join(dataDir, FILES);
   const earlier = await earlierFiles(linkFrom);
   let linking = earlier.size > 0;
+  let linked = false;
   // Linked only from inside that earlier backup, never the live folder: a
   // `files` folder there that is a symlink or junction to the workspace's
   // would make this backup's copy the live attachment itself.
@@ -489,7 +494,8 @@ async function captureWorkspace(
     : null;
   if (!roots) linking = false;
   const [linkRoot, live] = roots ?? ["", ""];
-  for (const file of details.files) {
+  const capture = async (index: number) => {
+    const file = details.files[index]!;
     const name = entrySchema.shape.name.parse(file.id);
     const from = join(blobDir, name);
     const to = join(out, FILES, name);
@@ -497,8 +503,8 @@ async function captureWorkspace(
     // never linked from an earlier backup, which would hide that it is gone.
     const found = await attachmentBytes(from);
     if (found !== file.size) {
-      missing.set(name, { bytes: file.size, foundBytes: found });
-      continue;
+      outcomes[index] = { missing: found };
+      return;
     }
     const before = linking ? earlier.get(name) : undefined;
     let entry: BackupEntry | null = null;
@@ -510,6 +516,7 @@ async function captureWorkspace(
         if (!contains(linkRoot, real) || contains(live, real)) throw new OutsideBackup();
         try {
           await link(source, to);
+          linked = true;
         } catch (error) {
           if (!ONE_FILE_LINK_ERRORS.has((error as NodeJS.ErrnoException).code ?? ""))
             linking = false;
@@ -533,19 +540,39 @@ async function captureWorkspace(
         await copyFile(from, to);
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-        missing.set(name, { bytes: file.size, foundBytes: null });
-        continue;
+        outcomes[index] = { missing: null };
+        return;
       }
       entry = { ...(await checksum(to)), name };
     }
     // Checked as copied: a file that changed size on the way is not kept as whole.
     if (entry.bytes !== file.size) {
       await rm(to, { force: true });
-      missing.set(name, { bytes: file.size, foundBytes: entry.bytes });
-      continue;
+      outcomes[index] = { missing: entry.bytes };
+      return;
     }
-    files.push(entry);
+    outcomes[index] = entry;
+  };
+  // One at a time until a first link is made: a disk that makes none is asked
+  // once, not by several files together.
+  const waiting = new Set(details.files.keys());
+  for (const index of waiting) {
+    if (!linking || linked) break;
+    const file = details.files[index]!;
+    if (earlier.get(file.id)?.bytes !== file.size) continue;
+    waiting.delete(index);
+    await capture(index);
   }
+  await sideBySide([...waiting], (index) => details.files[index]!.size, capture);
+
+  const files: BackupEntry[] = [];
+  const missing = new Map<string, { bytes: number; foundBytes: number | null }>();
+  details.files.forEach((file, index) => {
+    const outcome = outcomes[index]!;
+    if ("missing" in outcome)
+      missing.set(file.id, { bytes: file.size, foundBytes: outcome.missing });
+    else files.push(outcome);
+  });
   let lost: LostAttachment[] = [];
   if (missing.size > 0) {
     const copy = new DatabaseSync(join(out, DATABASE), { readOnly: true });
@@ -598,7 +625,7 @@ export async function verifyBackup(backupDir: string): Promise<BackupManifest> {
       `A newer version of OwnBase made this backup. It uses schema ${manifest.schemaVersion}, and this version reads up to ${SCHEMA_VERSION}. Update OwnBase before restoring it.`,
     );
   }
-  for (const entry of [manifest.database, ...manifest.files]) {
+  await sideBySide([manifest.database, ...manifest.files], bytesOf, async (entry) => {
     const path = entry === manifest.database ? join(dir, DATABASE) : join(dir, FILES, entry.name);
     if (!existsSync(path)) throw new Error(`This backup is incomplete. ${entry.name} is missing.`);
     await regularFile(path);
@@ -609,7 +636,7 @@ export async function verifyBackup(backupDir: string): Promise<BackupManifest> {
     if (actual.sha256 !== entry.sha256 || actual.bytes !== entry.bytes) {
       throw new Error(`This backup is damaged. ${entry.name} does not match its checksum.`);
     }
-  }
+  });
 
   // Read the copy itself, not just its bytes: a file can hash correctly and
   // still be a database this build would refuse to open.
@@ -784,9 +811,10 @@ export async function restoreWorkspace(opts: {
     staged = await mkdtemp(`${dataDir}.restoring-`);
     await mkdir(join(staged, FILES));
     await copyFile(join(source, DATABASE), join(staged, DATABASE));
-    for (const entry of manifest.files) {
-      await copyFile(join(source, FILES, entry.name), join(staged, FILES, entry.name));
-    }
+    const attachments = join(staged, FILES);
+    await sideBySide(manifest.files, bytesOf, (entry) =>
+      copyFile(join(source, FILES, entry.name), join(attachments, entry.name)),
+    );
     await writeFile(join(staged, MANIFEST), JSON.stringify(manifest, null, 2));
     // Check the bytes we will install, not only the source before copying.
     await verifyBackup(staged);

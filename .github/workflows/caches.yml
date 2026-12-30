@@ -29,6 +29,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # Filling the store is the point; setup-node saves it after the job.
       - uses: ./.github/actions/setup
+        with:
+          store: save
 
   # Chromium for every browser job, WebKit and Firefox for the smoke set in
   # them (.github/actions/browsers), each with the Linux packages it needs

@@ -32,4 +32,13 @@
       window.matchMedia("(prefers-color-scheme: light)").matches);
   var bar = document.querySelector('meta[name="theme-color"]');
   if (bar) bar.setAttribute("content", light ? "#e9e9ec" : "#111115");
+  // The workspace last open here starts connecting now, not once the app's code
+  // has run (packages/ui/src/lib/earlySocket.ts). Nothing is said on it:
+  // the app signs in. The desktop app keeps no address, so opens none.
+  try {
+    var address = localStorage.getItem("ownbase-early-socket");
+    if (address) window.ownbaseEarlySocket = new WebSocket(address);
+  } catch (error) {
+    // Refused: the app opens its own.
+  }
 })();

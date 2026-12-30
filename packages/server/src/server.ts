@@ -415,7 +415,7 @@ async function startWorkspaceServer(
 
   const gifs = registerGifs(ctx);
   const ai = registerAi(ctx);
-  const messages = registerMessages(ctx, { gifs });
+  const messages = registerMessages(ctx, { gifs, storage: files.storage });
   const polls = registerPolls(ctx);
   const { posting } = messages;
 
@@ -501,6 +501,7 @@ async function startWorkspaceServer(
     await app.listen({ port, host });
   } catch (err) {
     await gateway.close();
+    store.outbox.close();
     await app.close();
     db.close();
     throw err;
@@ -606,6 +607,7 @@ async function startWorkspaceServer(
       stopping = (async () => {
         if (!stopped.gateway) {
           await gateway.close();
+          store.outbox.close();
           stopped.gateway = true;
         }
         if (!stopped.http) {

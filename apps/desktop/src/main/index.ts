@@ -94,7 +94,7 @@ import {
 } from "./loginItem.js";
 import { isWindowTheme, themeOfAppearance, windowColours } from "./windowTheme.js";
 import { MIN_WINDOW_SIZE, WINDOW_PLACE_KEY, placeToOpen, placeToSave } from "./windowPlace.js";
-import { guardWindow } from "./windowSecurity.js";
+import { VideoAddresses, guardWindow } from "./windowSecurity.js";
 import {
   ZOOM_KEY,
   nextZoomLevel,
@@ -131,6 +131,9 @@ const { rendererUrl: devRendererUrl, fakeMedia } = devSwitches(process.env, {
 });
 const appEnv = (name: string): string | undefined => process.env[`OWNBASE_${name}`];
 const isTest = appEnv("TEST") === "1";
+// Before there is any session, so none is ever without it (windowSecurity.ts).
+const videoAddresses = new VideoAddresses();
+app.on("session-created", (created) => videoAddresses.guard(created));
 app.setName("OwnBase");
 // Settings, credentials and hosted databases live in %APPDATA%\OwnBase (and
 // the same under ~/Library/Application Support and ~/.config).
@@ -660,6 +663,7 @@ const handlers: Handlers<IpcMainInvokeEvent> = {
     if (!mainWindow) throw new Error("Invalid download request");
     mainWindow.webContents.downloadURL(ticketDownloadUrl(value));
   },
+  "video:allow": (_event, value) => videoAddresses.allow(value),
   "file:showInFolder": (_event, id) => savedDownloads.show(id),
   "storage:get": (_event, key, options) =>
     settings.get(settingKey(key), {

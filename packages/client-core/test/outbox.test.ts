@@ -6,6 +6,7 @@ import { endpoints } from "@ownbase/protocol";
 import { createWorkspaceServer, type WorkspaceServer } from "@ownbase/server";
 import { Api, ApiError, WorkspaceClient } from "../src/index.js";
 import type { WorkspaceState } from "../src/index.js";
+import { LOCAL_WORK } from "../src/localWork.js";
 import { network } from "./network.js";
 import { pastSpies, spyOnEndpoint } from "./endpointSpy.js";
 
@@ -52,6 +53,27 @@ async function online() {
 }
 
 const failed = (s: WorkspaceState) => s.pending.find((p) => p.failed);
+
+const notes = () => new File(["hello"], "notes.txt", { type: "text/plain" });
+
+/** Api.uploadFile uses the browser's XHR; Node posts to the same route. */
+const uploadByFetch: Api["uploadFile"] = async (channelId, file, name) => {
+  const form = new FormData();
+  form.append("file", file, name);
+  const response = await fetch(`${base}/api/channels/${channelId}/files`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}` },
+    body: form,
+  });
+  return (await response.json()) as Awaited<ReturnType<Api["uploadFile"]>>;
+};
+
+/** The names of the files of each message posted with these words. */
+const filesSentWith = (text: string) =>
+  server.store.messages
+    .list({ channelId: general, limit: 50 })
+    .filter((m) => m.text === text)
+    .map((m) => m.files.map((f) => f.name));
 
 beforeAll(async () => {
   dataDir = mkdtempSync(join(tmpdir(), "ownbase-outbox-"));
@@ -130,21 +152,101 @@ describe("a send that does not go through", () => {
     expect(client.state.pending).toHaveLength(0);
   });
 
-  it("says a file that could not go up was lost on the way, not refused", async () => {
+  it("promises to send a lost file again by itself only while offline", async () => {
     const client = await online();
-    // What the upload's XHR gives on a dropped connection, and on its timeout.
-    for (const code of ["network_error", "upload_timeout"] as const) {
-      vi.spyOn(client.api, "uploadFile").mockRejectedValueOnce(new ApiError(0, code));
-      client.send(general, `With a file (${code})`, {
-        files: [new File(["hello"], "notes.txt", { type: "text/plain" })],
-      });
-      const state = await until(client, (s) => !!failed(s), `the ${code}`);
-      expect(failed(state)).toMatchObject({
-        refused: false,
-        failureReason: "Could not reach the workspace. It is sent again once you're back online.",
-      });
-      client.discardSend(failed(state)!.nonce);
-    }
+    const lost = async (error: ApiError) => {
+      vi.spyOn(client.api, "uploadFile").mockRejectedValueOnce(error);
+      client.send(general, "With a file", { files: [notes()] });
+      const { nonce, refused, failureReason } = failed(
+        await until(client, (s) => !!failed(s), "the lost upload"),
+      )!;
+      client.discardSend(nonce);
+      expect(refused).toBe(false);
+      return failureReason;
+    };
+    const pressRetry = "This did not go through. Press Retry to send it again.";
+    expect(await lost(new ApiError(0, "network_error"))).toBe(pressRetry);
+    // The server stopped waiting for the rest of it.
+    expect(await lost(new ApiError(408, "http_error"))).toBe(pressRetry);
+
+    net.drop(token);
+    await until(client, (s) => s.status === "reconnecting", "the drop");
+    expect(await lost(new ApiError(0, "network_error"))).toBe(
+      "Could not reach the workspace. It is sent again once you're back online.",
+    );
+  });
+
+  it("does not upload a file again by itself when it was too slow, only on Retry", async () => {
+    const client = await online();
+    const upload = vi
+      .spyOn(client.api, "uploadFile")
+      .mockRejectedValueOnce(new ApiError(0, "upload_timeout"));
+    client.send(general, "The recording", { files: [notes()] });
+    const tooSlow = failed(await until(client, (s) => !!failed(s), "the time limit"))!;
+    expect(tooSlow).toMatchObject({
+      refused: true,
+      failureReason:
+        "This upload took longer than 5 minutes, which is the limit. Send a smaller file, or press Retry on a faster connection.",
+    });
+    // The file is in this window only, so nothing kept for later asks for a Retry.
+    expect(client[LOCAL_WORK].outboxSnapshot()[0]!.refusal).toBeUndefined();
+
+    net.drop(token);
+    await until(client, (s) => s.status === "reconnecting", "the drop");
+    net.networkBack();
+    await until(client, (s) => s.status === "online", "the connection", 10_000);
+    // A send that goes again does so as the connection comes back, before this one.
+    client.send(general, "Said after");
+    await until(client, (s) => s.pending.length === 1, "the message after it");
+    expect(upload).toHaveBeenCalledOnce();
+    expect(client.state.pending[0]).toMatchObject({ nonce: tooSlow.nonce, refused: true });
+
+    upload.mockImplementation(uploadByFetch);
+    client.retrySend(tooSlow.nonce);
+    await until(client, (s) => s.pending.length === 0, "the retry");
+    expect(filesSentWith("The recording")).toEqual([["notes.txt"]]);
+  });
+
+  it("uploads files the server cleared once more by itself, and only once", async () => {
+    const client = await online();
+    const upload = vi.spyOn(client.api, "uploadFile").mockImplementation(uploadByFetch);
+    const send = spyOnEndpoint(client.api, endpoints.sendMessage);
+    const real = pastSpies(client.api, endpoints.sendMessage);
+    const lose = () => send.mockRejectedValueOnce(new TypeError("fetch failed"));
+    const clear = async () => {
+      vi.setSystemTime(Date.now() + 25 * 3_600_000);
+      expect(server.expireAbandonedUploads()).toBe(1);
+      vi.useRealTimers();
+    };
+    onTestFinished(() => void vi.useRealTimers());
+
+    // The file arrives, the message does not, and a day passes before Retry.
+    lose();
+    client.send(general, "Yesterday's notes", { files: [notes()] });
+    const { nonce } = failed(await until(client, (s) => !!failed(s), "the lost send"))!;
+    await clear();
+    client.retrySend(nonce);
+    await until(client, (s) => s.pending.length === 0, "the retry");
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(filesSentWith("Yesterday's notes")).toEqual([["notes.txt"]]);
+
+    // One whose files go missing every time stops and says so.
+    upload.mockClear();
+    lose();
+    client.send(general, "Never there", { files: [notes()] });
+    const again = failed(await until(client, (s) => !!failed(s), "the lost send"))!;
+    send.mockImplementation(async (input) =>
+      input.body.text === "Never there"
+        ? Promise.reject(new ApiError(400, "invalid_attachments"))
+        : real(input),
+    );
+    client.retrySend(again.nonce);
+    await until(client, (s) => !!s.pending[0]?.refused, "the refusal");
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(client.state.pending[0]!.failureReason).toBe(
+      "The attached files are no longer on the workspace. Press Retry to upload them again.",
+    );
+    expect(filesSentWith("Never there")).toEqual([]);
   });
 
   it("sends what came too fast again by itself, once the wait is over", async () => {
@@ -184,6 +286,22 @@ describe("a send that does not go through", () => {
         .list({ channelId: general, limit: 10 })
         .filter((m) => m.text === "Sent from a tunnel"),
     ).toHaveLength(1);
+  });
+
+  it("does not send a lost message again because someone looks at the app", async () => {
+    const client = await online();
+    const send = spyOnEndpoint(client.api, endpoints.sendMessage);
+    send.mockRejectedValueOnce(new TypeError("fetch failed"));
+    client.send(general, "Lost once");
+    await until(client, (s) => !!failed(s), "the lost send");
+
+    // The connection answers, so there is nothing to catch up on.
+    vi.setSystemTime(Date.now() + 5000);
+    onTestFinished(() => void vi.useRealTimers());
+    window.dispatchEvent(new Event("focus"));
+    await expect.poll(() => net.heard(token).some((frame) => frame.type === "pong")).toBe(true);
+    expect(send).toHaveBeenCalledOnce();
+    client.discardSend(failed(client.state)!.nonce);
   });
 });
 
