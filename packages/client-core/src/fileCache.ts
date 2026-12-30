@@ -1,5 +1,6 @@
 import { endpoints, type ID } from "@ownbase/protocol";
 import type { Api } from "./api.js";
+import type { CallOptions } from "./transport.js";
 
 /** The message a file is attached to, and its conversation. */
 interface FileOwner {
@@ -42,7 +43,7 @@ export class FileCache {
   private activeFetches = 0;
   private sizes = new Map<ID, number>();
   private references = new Map<ID, number>();
-  /** How many views play each file by its address, whose bytes are never here. */
+  /** How many views follow each file, whose bytes are never here. */
   private followed = new Map<ID, number>();
   private disposed = false;
 
@@ -72,7 +73,8 @@ export class FileCache {
   }
 
   /**
-   * For a view that plays a file by its address, so none of it is held here:
+   * For a view that plays a file by its address, or reads parts of it with
+   * `bytes`, so none of it is held here:
    * remembers the message it came with, as for one that is, so
    * `onInvalidate` tells of it too. Gives back the way to stop.
    */
@@ -122,12 +124,16 @@ export class FileCache {
     }
   }
 
-  private bytes(
+  /**
+   * A file's bytes straight from the server, or a `range` of them, held
+   * nowhere; throws as a fetch does. The cache's own transfers come this way too.
+   */
+  bytes(
     endpoint: typeof endpoints.previewImage | typeof endpoints.filePreview | typeof endpoints.file,
     id: ID,
-    { signal }: AbortController,
+    opts: CallOptions,
   ): Promise<Blob> {
-    return this.api.callBytes(endpoint, { params: { id } }, { signal });
+    return this.api.callBytes(endpoint, { params: { id } }, opts);
   }
 
   /** A slot covers the full body transfer, not just receipt of the headers. */
@@ -141,14 +147,15 @@ export class FileCache {
       const start = () => {
         controller.signal.removeEventListener("abort", onAbort);
         this.activeFetches++;
+        const opts = { signal: controller.signal };
         void (async () => {
           try {
             resolve(
               await (fileId.startsWith("preview:")
-                ? this.bytes(endpoints.previewImage, fileId.slice("preview:".length), controller)
+                ? this.bytes(endpoints.previewImage, fileId.slice("preview:".length), opts)
                 : fileId.startsWith("picture:")
-                  ? this.bytes(endpoints.filePreview, fileId.slice("picture:".length), controller)
-                  : this.bytes(endpoints.file, fileId, controller)),
+                  ? this.bytes(endpoints.filePreview, fileId.slice("picture:".length), opts)
+                  : this.bytes(endpoints.file, fileId, opts)),
             );
           } catch (err) {
             reject(err);

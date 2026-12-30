@@ -1257,11 +1257,6 @@ export class WorkspaceClient {
     return answerOf(() => this.api.mediaUrl(fileId));
   }
 
-  /** A file's first `bytes` bytes, for showing the start of a text file; throws as a fetch does. */
-  fileStart(fileId: ID, bytes: number, signal?: AbortSignal) {
-    return this.api.fileStart(fileId, bytes, signal);
-  }
-
   reminders(signal?: AbortSignal) {
     return answerOf(
       async () => (await this.api.call(endpoints.listReminders, {}, { signal })).reminders,

@@ -31,7 +31,7 @@
       "details": [
         "call(endpoint, input) sends any entry of endpoints through the Transport, typed by the table, so no path, response shape or timeout is written here. Each part of the client calls it directly; since code-health item 2 (December 2026) AdminActions, AppActions, AccountActions, Lists, WorkspaceSettings, Preferences, Modals, Commands, MessageActions, ReadMarks, HistoryLoader, Calls and WorkspaceClient do, and the one-line methods they used are gone. The join screens, which ask a server before there is a client, use call as well, and callBytes fetches pictures and files. The methods left do more than send one endpoint: tickets, uploads, extension routes, a password sign-in, search in the reader's time zone, and the message, thread and followed-thread pages, which take their signal beside the query.",
         "Routes an extension offers (sign-in with another service, settings panels) are called at the path the server gave, checked by serverPath, with the shape extensionRoutes declares.",
-        "downloadUrl and workspaceCopyUrl ask for a one-time ticket and build the address with it, so a native download carries no session token; nothing is asked of /api/server-info first. mediaUrl does the same with a media ticket, for a video playing in place; fileStart asks for a file's first bytes by a Range header.",
+        "downloadUrl and workspaceCopyUrl ask for a one-time ticket and build the address with it, so a native download carries no session token; nothing is asked of /api/server-info first. mediaUrl does the same with a media ticket, for a video playing in place.",
         "uploadFile sends a form through the transport's upload, which reports progress; postToWebhook posts to a webhook's own URL without the session, as any other tool would (UX-63).",
         "login always sends twoStep: true (E11). normalizeServerUrl interprets addresses typed by a person, distinct from the stricter exact-address normalization used for local-work trust."
       ],
@@ -54,7 +54,7 @@
       "details": [
         "url() fills the path from the declaration with every id encoded and adds the query; every call gets the endpoint's declared timeout, combined with the caller's own cancellation.",
         "A Blob body is sent as itself with its own type, anything else as JSON. Every answer that is not a success is read into ApiError with its status, ErrorCode, message and Retry-After.",
-        "upload uses XMLHttpRequest, the only browser API that reports an upload's progress. Out of time, it fails with upload_timeout only when the file was still moving and too big for the line, not counting time stalled or asleep; otherwise with network_error, as a lost connection does. bytes reads files and pictures; postToWebhook sends no session, since a webhook's address is its whole authority.",
+        "upload uses XMLHttpRequest, the only browser API that reports an upload's progress. Out of time, it fails with upload_timeout only when the file was still moving and too big for the line, not counting time stalled or asleep; otherwise with network_error, as a lost connection does. bytes reads files and pictures, or one range of a file; asked for exactly that range, it refuses a server that answers with the whole file. postToWebhook sends no session, since a webhook's address is its whole authority.",
         "A change refused with confirm_required asks whoever is here through confirm, once for all the requests refused together, then sends each again once. Someone who cancels gets confirm_cancelled, which failureText says nothing about.",
         "CallInput types each call's params, query and body from the declaration, so a call that leaves out a path id or sends the wrong body fails to compile."
       ],
@@ -320,7 +320,7 @@
         "Active views retain their files; idle files follow an LRU-style budget of 8 MiB, since their bytes stay in the browser process (the desktop main process) for as long as the URL does. Object URLs are revoked when trimmed, invalidated or disposed.",
         "Every cached or fetching file remembers its channel, message and thread root when known. N10 adds whole-root invalidation so retention removes reply images even after their original history page was evicted.",
         "Unknown ownership is invalidated conservatively on relevant removals. A held transfer checks that it is still current before creating a URL, and onInvalidate tells an open preview to show unavailability. This removes previously cached content; server access checks still authorize new fetches.",
-        "follow(id) is for a view that plays a file by its address, whose bytes are never here: it remembers the file's message, so onInvalidate tells that view too when the message, the conversation or the session goes.",
+        "bytes(endpoint, id) reads a file, or a range of it, and holds nothing. follow(id) is for a view that plays a file by its address or reads parts of it, whose bytes are never here: it remembers the file's message, so onInvalidate tells that view too when the message, the conversation or the session goes.",
         "A link preview's picture is held under previewImageKey(id), preview:<id>, and fetched from its own route; the workspace names the message it belongs to, so it goes with that message as an attachment does (E2)."
       ],
       "concepts": [
@@ -2709,9 +2709,32 @@
       "details": [
         "A video plays on request. Where the page may load it from the server, it streams by a media ticket the server checks on every range request; the desktop app streams from any workspace, once Platform.allowVideo has let the address through. Elsewhere (a browser at another address, or a server too old to have the route, which answers not_found) one up to 48 MB is fetched whole into an object URL, as a picture is. A ticket left unused too long is replaced once, carrying on from the same moment.",
         "A text file's first 64 KB is fetched by a Range request once it is near the screen and shown as plain text in a scrolling, focusable block: React text, never markup. One holding a NUL byte, or one that fails, is its download card. Show all fetches up to 1 MB; longer ones are downloaded.",
+        "A PDF opens on request, a page at a time. One over 2 MB is read in pieces (filePieces.ts): its first 64 KB must come as a piece and hold %PDF- before PDF.js is given anything, and otherwise it is fetched whole, as one up to 2 MB always is. A page not drawn within 200 ms says it is loading; a piece that fails twice shows why, with Try again. FileCache.follow tells of lost access, which closes the PDF and asks the server again.",
         "Fetched as the workspace opens through preloadable, so it is not in the first download, behind an error boundary whose fallback is the card."
       ],
       "concepts": ["inline previews", "media tickets", "range requests", "lazy loading"]
+    },
+    {
+      "path": "packages/ui/src/lib/filePieces.ts",
+      "plain": "Fetches parts of a large file, so a long PDF can show its first page without waiting for the rest.",
+      "summary": "pieceReader, which reads the parts of a PDF over 2 MB as PDF.js asks for them.",
+      "details": [
+        "Each piece must be exactly the bytes asked for. One that fails is asked for once more after half a second, unless access is gone or the server sends no pieces.",
+        "At most four are on their way at once, so the rest of the app keeps its share of the browser's six connections. When 16 or more wait, over a third of the file between them, all of it is fetched in one request instead: PDF.js reads every page's entry as it opens a PDF that lists them all in one place, which in a long text PDF touches nearly every piece.",
+        "They skip the browser's cache, which the server forbids anyway: Chromium otherwise sends requests for one address one after another."
+      ],
+      "concepts": ["range requests", "retry", "connection limits"]
+    },
+    {
+      "path": "packages/ui/src/lib/pdfPages.ts",
+      "plain": "Opens a PDF and draws its pages, one at a time, without letting anything in the file run.",
+      "summary": "openPdf over PDF.js, from all of a PDF's bytes or from pieces read as pages need them; its own chunk.",
+      "details": [
+        "PDF.js reads in a worker and draws only pixels: no scripts, text, link or form layer.",
+        "In pieces, automatic fetching is off, and once a page is drawn the next one's pieces are read, so turning to it does not wait. The pictures decoded on the way are let go again.",
+        "PDF.js cannot be told that a piece failed, so its request waits: opening is refused as unreached, a draw tells onStall, and retry asks for the piece again."
+      ],
+      "concepts": ["PDF.js", "web worker", "range requests", "read ahead"]
     },
     {
       "path": "packages/ui/src/components/AudioPlayer.tsx",

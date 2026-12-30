@@ -261,7 +261,8 @@ Videos your browser can play (MP4, WebM, and most MOV files) play in the
 conversation: press the video to start it. Text and code files show their
 first 64 KB in a box you can scroll; **Show all** shows the rest of one up to
 1 MB. PDFs up to 32 MB open in the conversation when you press them, a page
-at a time; one with a password shows as a card. Web pages, drawings (SVG) and
+at a time; one with a password shows as a card. A PDF over 2 MB opens before
+all of it has arrived. Web pages, drawings (SVG) and
 other files show as a card: press it to download the file. In a browser signed
 in to a workspace at another address, a video over 48 MB shows as a card too.
 So it does in the desktop app when the workspace's server is older than
