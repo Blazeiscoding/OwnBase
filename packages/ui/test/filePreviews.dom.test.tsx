@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ApiError, WorkspaceClient } from "@ownbase/client-core";
-import type { FileMeta } from "@ownbase/protocol";
+import { endpoints, type FileMeta } from "@ownbase/protocol";
 import { ClientContext, PlatformContext } from "../src/context.js";
 import type { Platform } from "../src/platform.js";
 import { MessageAttachments } from "../src/components/Attachments.js";
@@ -13,6 +13,7 @@ import { render } from "./render.js";
 const pdf = vi.hoisted(() => ({
   openPdf: vi.fn(),
   draw: vi.fn(),
+  retry: vi.fn(),
   close: vi.fn(),
 }));
 // PDF.js itself needs a real canvas and worker; what is drawn is its own concern.
@@ -105,18 +106,27 @@ describe("which files are shown in place", () => {
   });
 });
 
+/** The id of the file a request for bytes is for. */
+const asked = (input: unknown) => (input as { params: { id: string } }).params.id;
+
 describe("a text file", () => {
+  const part = (id: string, first: number, last: number) =>
+    [
+      endpoints.file,
+      { params: { id } },
+      { signal: expect.any(AbortSignal), range: [first, last] },
+    ] as const;
   it("shows its start as text, never as markup", async () => {
     const words = '<b>bold</b><script>alert("x")</script><img src=x onerror=alert(1)>';
     let start!: ReturnType<typeof vi.fn>;
     shown([meta("F_T", "notes.txt", "text/plain", 60)], (client) => {
-      start = vi.spyOn(client, "fileStart").mockResolvedValue(new Blob([words])) as never;
+      start = vi.spyOn(client.api, "callBytes").mockResolvedValue(new Blob([words])) as never;
     });
     const block = await screen.findByText(words, { selector: "pre" });
     expect(block.textContent).toBe(words);
     expect(block.children).toHaveLength(0);
     expect(document.querySelector("script, b, img")).toBeNull();
-    expect(start).toHaveBeenCalledWith("F_T", 60, expect.any(AbortSignal));
+    expect(start).toHaveBeenCalledWith(...part("F_T", 0, 59));
     expect(screen.queryByText(/Showing the first/)).toBeNull();
     expect(screen.getByRole("button", { name: "Download notes.txt" })).toBeInTheDocument();
     expect(await accessibilityProblems()).toEqual([]);
@@ -126,13 +136,13 @@ describe("a text file", () => {
     let start!: ReturnType<typeof vi.fn>;
     const { user } = shown([meta("F_LOG", "server.log", "text/plain", 200_000)], (client) => {
       start = vi
-        .spyOn(client, "fileStart")
+        .spyOn(client.api, "callBytes")
         .mockImplementation(
-          async (_id, bytes) => new Blob([bytes === 200_000 ? "all" : "first"]),
+          async (...[, , opts]) => new Blob([opts?.range?.[1] === 199_999 ? "all" : "first"]),
         ) as never;
     });
     await screen.findByText("first", { selector: "pre" });
-    expect(start).toHaveBeenCalledWith("F_LOG", 64 * 1024, expect.any(AbortSignal));
+    expect(start).toHaveBeenCalledWith(...part("F_LOG", 0, 64 * 1024 - 1));
     expect(screen.getByText(/Showing the first 64/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Show all" }));
     await screen.findByText("all", { selector: "pre" });
@@ -141,7 +151,7 @@ describe("a text file", () => {
 
   it("offers only the download for one over a megabyte", async () => {
     shown([meta("F_BIG", "dump.csv", "text/csv", 5_000_000)], (client) => {
-      vi.spyOn(client, "fileStart").mockResolvedValue(new Blob(["a,b"]));
+      vi.spyOn(client.api, "callBytes").mockResolvedValue(new Blob(["a,b"]));
     });
     await screen.findByText("a,b", { selector: "pre" });
     expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
@@ -152,8 +162,8 @@ describe("a text file", () => {
     shown(
       [meta("F_BIN", "data.txt", "text/plain"), meta("F_GONE", "gone.txt", "text/plain")],
       (client) => {
-        vi.spyOn(client, "fileStart").mockImplementation(async (id) => {
-          if (id === "F_GONE") throw new Error("404");
+        vi.spyOn(client.api, "callBytes").mockImplementation(async (...[, input]) => {
+          if (asked(input) === "F_GONE") throw new Error("404");
           return new Blob([new Uint8Array([0x50, 0, 0x4b])]);
         });
       },
@@ -308,6 +318,8 @@ describe("a video", () => {
 });
 
 describe("a PDF", () => {
+  const MB = 1024 * 1024;
+  const drawn = [expect.any(Number), expect.any(Function)] as const;
   const pdfBytes = () => new Response(new TextEncoder().encode("%PDF-1.7\n%rest"));
   /** A PDF fetched whole as `blob:brief`, holding what `body` gives. */
   function pdfShown(files: FileMeta[], body: () => Response = pdfBytes) {
@@ -319,23 +331,27 @@ describe("a PDF", () => {
   }
   beforeEach(() => {
     pdf.draw.mockReset().mockResolvedValue(undefined);
+    pdf.retry.mockReset();
     pdf.close.mockReset();
-    pdf.openPdf.mockReset().mockResolvedValue({ pageCount: 3, draw: pdf.draw, close: pdf.close });
+    pdf.openPdf.mockReset().mockResolvedValue({ pageCount: 3, ...pdf });
   });
 
   it("opens on asking, a page at a time", async () => {
-    const { client, user } = pdfShown([meta("F_P", "brief.pdf", "application/pdf")]);
+    const { client, user } = pdfShown([meta("F_P", "brief.pdf", "application/pdf", 2 * MB)]);
     const whole = vi.mocked(client.files.get);
+    const part = vi.spyOn(client.api, "callBytes");
     expect(whole).not.toHaveBeenCalled();
     await user.click(await screen.findByRole("button", { name: "Show PDF brief.pdf" }));
     const page = await screen.findByRole("img", { name: "Page 1 of brief.pdf" });
     expect(page.tagName).toBe("CANVAS");
     expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
-    await waitFor(() => expect(pdf.draw).toHaveBeenCalledWith(1, page, expect.any(Number)));
+    await waitFor(() => expect(pdf.draw).toHaveBeenCalledWith(1, page, ...drawn));
+    expect(whole).toHaveBeenCalledWith("F_P");
+    expect(part).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Next page" }));
     expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
-    await waitFor(() => expect(pdf.draw).toHaveBeenLastCalledWith(2, page, expect.any(Number)));
+    await waitFor(() => expect(pdf.draw).toHaveBeenLastCalledWith(2, page, ...drawn));
     await user.click(screen.getByRole("button", { name: "Next page" }));
     expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Download brief.pdf" })).toBeInTheDocument();
@@ -366,7 +382,141 @@ describe("a PDF", () => {
     expect(pdf.openPdf).not.toHaveBeenCalled();
   });
 
-  it("is only its card when too large to fetch whole", async () => {
+  describe("over 2 MB", () => {
+    const scan = meta("F_S", "scan.pdf", "application/pdf", 20 * MB);
+    /** Pressed, with `answer` in place of the server for each piece asked for. */
+    async function pressed(answer: (signal: AbortSignal) => Promise<Blob> = async () => start()) {
+      const { client, user } = pdfShown([scan]);
+      const part = vi
+        .spyOn(client.api, "callBytes")
+        .mockImplementation((...[, , opts]) => answer(opts!.signal!));
+      const show = () => user.click(screen.getByRole("button", { name: "Show PDF scan.pdf" }));
+      await screen.findByRole("button", { name: "Show PDF scan.pdf" });
+      await show();
+      return { client, user, part, show, whole: vi.mocked(client.files.get) };
+    }
+    const start = (says = "%PDF-1.7") => {
+      const bytes = new Uint8Array(64 * 1024);
+      bytes.set(new TextEncoder().encode(says));
+      return new Blob([bytes]);
+    };
+
+    it("opens from its first piece, and is never fetched whole", async () => {
+      const { part, whole } = await pressed();
+      await screen.findByRole("img", { name: "Page 1 of scan.pdf" });
+      expect(pdf.openPdf).toHaveBeenCalledExactlyOnceWith({
+        size: 20 * MB,
+        start: expect.objectContaining({ length: 64 * 1024 }),
+        read: expect.any(Function),
+      });
+      expect(part.mock.calls.map(([, input, opts]) => [input, opts?.range])).toEqual([
+        [{ params: { id: "F_S" } }, [0, 64 * 1024 - 1]],
+      ]);
+      expect(whole).not.toHaveBeenCalled();
+    });
+
+    it("is fetched whole from a server that sends no pieces", async () => {
+      const { part, whole } = await pressed(async () => {
+        throw new ApiError(200, "http_error");
+      });
+      await screen.findByRole("img", { name: "Page 1 of scan.pdf" });
+      expect(part).toHaveBeenCalledOnce();
+      expect(whole).toHaveBeenCalledExactlyOnceWith("F_S");
+      expect(pdf.openPdf).toHaveBeenCalledExactlyOnceWith(expect.any(Uint8Array));
+    });
+
+    it("is never given to PDF.js when its first piece is not a PDF's", async () => {
+      const { whole } = await pressed(async () => start("<html>"));
+      await screen.findByText("This PDF can't be shown here. Download it instead.");
+      expect(pdf.openPdf).not.toHaveBeenCalled();
+      expect(whole).not.toHaveBeenCalled();
+    });
+
+    it("says why it did not open when a piece does not come, and opens on asking again", async () => {
+      const unreached = { reason: "unreached", cause: new TypeError("offline") };
+      pdf.openPdf.mockRejectedValueOnce(Object.assign(new Error(), unreached));
+      const { show } = await pressed();
+      expect(await screen.findByRole("alert")).toHaveTextContent(/Check your connection/);
+      await show();
+      await screen.findByRole("img", { name: "Page 1 of scan.pdf" });
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("says a page is loading, and offers to try again when a piece of it does not come", async () => {
+      const { user } = await pressed();
+      const page = await screen.findByRole("img", { name: "Page 1 of scan.pdf" });
+      await waitFor(() => expect(pdf.draw).toHaveBeenCalledOnce());
+      // Drawn at once, it never says so, and page 2 takes its time.
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
+      let finish!: () => void;
+      pdf.draw.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+      await user.click(screen.getByRole("button", { name: "Next page" }));
+      expect(await screen.findByText("Loading page 2…")).toBeInTheDocument();
+      // The page before is not passed off as this one.
+      expect(page).toHaveClass("invisible");
+
+      act(() => void pdf.draw.mock.lastCall![3](new TypeError("offline")));
+      expect(screen.getByRole("alert")).toHaveTextContent(/Check your connection/);
+      expect(screen.queryByText("Loading page 2…")).toBeNull();
+      expect(await accessibilityProblems()).toEqual([]);
+
+      await user.click(screen.getByRole("button", { name: "Try again" }));
+      expect(pdf.retry).toHaveBeenCalledOnce();
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.getByText("Loading page 2…")).toBeInTheDocument();
+      await act(async () => finish());
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
+      expect(page).not.toHaveClass("invisible");
+    });
+
+    it("closes when it is taken away while open, says it is gone, and opens if it is back", async () => {
+      let gone = false;
+      const { client, part, show, whole } = await pressed(async () => {
+        if (gone) throw new ApiError(404, "file_not_found");
+        return start();
+      });
+      await screen.findByRole("img", { name: "Page 1 of scan.pdf" });
+      gone = true;
+      vi.mocked(client.files.peek).mockReturnValue(undefined);
+      whole.mockRejectedValue(new ApiError(404, "file_not_found"));
+      act(() => client.files.invalidateAll());
+      expect(screen.queryByRole("img", { name: "Page 1 of scan.pdf" })).toBeNull();
+      expect(pdf.close).toHaveBeenCalledOnce();
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "This file is gone, or you no longer have access to it.",
+      );
+      gone = false;
+      await show();
+      await screen.findByRole("img", { name: "Page 1 of scan.pdf" });
+      // In pieces again: the whole file was asked for only while the pieces were refused.
+      expect(part).toHaveBeenCalledTimes(3);
+      expect(whole).toHaveBeenCalledOnce();
+    });
+
+    it("stops reading when it leaves the page, and closes if it opens after that", async () => {
+      let opens!: (pages: unknown) => void;
+      pdf.openPdf.mockReturnValue(new Promise((resolve) => (opens = resolve)));
+      const signals: AbortSignal[] = [];
+      await pressed(async (signal) => {
+        signals.push(signal);
+        return start();
+      });
+      await waitFor(() => expect(pdf.openPdf).toHaveBeenCalledOnce());
+      // A piece on its way as the message goes.
+      const late = expect(
+        pdf.openPdf.mock.calls[0]![0].read(MB, MB + 65535),
+      ).resolves.toBeInstanceOf(Uint8Array);
+      cleanup();
+      expect(signals).toHaveLength(2);
+      expect(signals.every((signal) => signal.aborted)).toBe(true);
+      await late;
+      opens({ pageCount: 3, ...pdf });
+      await waitFor(() => expect(pdf.close).toHaveBeenCalledOnce());
+      expect(pdf.draw).not.toHaveBeenCalled();
+    });
+  });
+
+  it("is only its card when too large to open in place", async () => {
     pdfShown([meta("F_P", "scan.pdf", "application/pdf", 40 * 1024 * 1024)]);
     expect(await screen.findByRole("button", { name: "Download scan.pdf" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Show PDF/ })).toBeNull();
