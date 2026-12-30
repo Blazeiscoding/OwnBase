@@ -35,6 +35,13 @@ updates:
       # fails on a high advisory that only a major fixes.
       - dependency-name: "*"
         update-types: [version-update:semver-major]
+      # 2026-12-30: jsdom 31.3.0 no longer has the file vitest 5.1.2 reads a
+      # Blob's bytes from, so tests that attach or record a file fail with
+      # "Vitest cannot read the bytes of a jsdom Blob". Fixed in vitest by
+      # vitest-dev/vitest#12353, in no stable release yet. Once one has it,
+      # remove this and put jsdom in packages/ui back on a ^ range.
+      - dependency-name: jsdom
+        versions: [">=31.3.0"]
 
   # The base image in docker/Dockerfile (node:24-alpine). Majors of Node are
   # taken by hand, as for npm, so this offers nothing until the image is
