@@ -7,6 +7,7 @@ import {
   describeStartupError,
   olderNodeWarning,
   parseClaimCode,
+  parseLogLevel,
   parseMailSettings,
   parsePort,
   parsePublicUrl,
@@ -145,6 +146,24 @@ describe("a claim code from the host", () => {
     expect(parseClaimCode(undefined)).toBeUndefined();
     expect(parseClaimCode(" abcdefghijklmnop_-0123 ")).toBe("abcdefghijklmnop_-0123");
     expect(parseClaimCode("a".repeat(64))).toBe("a".repeat(64));
+  });
+});
+
+describe("the log level", () => {
+  it("takes the flag or OWNBASE_LOG_LEVEL, and is info's default when neither is set", () => {
+    expect(start([])).not.toHaveProperty("logLevel");
+    expect(start(["--log-level", "warn"]).logLevel).toBe("warn");
+    expect(start([], { LOG_LEVEL: "DEBUG" }).logLevel).toBe("debug");
+    expect(start(["--log-level", "error"], { LOG_LEVEL: "debug" }).logLevel).toBe("error");
+    // An empty variable, as a compose file's ${OWNBASE_LOG_LEVEL:-} sets it, is unset.
+    expect(start([], { LOG_LEVEL: "" })).not.toHaveProperty("logLevel");
+  });
+
+  it("stops the server at a level it does not know, naming the ones it does", () => {
+    expect(() => parseLogLevel("verbose")).toThrow(
+      "--log-level must be one of error, warn, info, debug",
+    );
+    expect(() => start([], { LOG_LEVEL: "trace" })).toThrow(ConfigError);
   });
 });
 

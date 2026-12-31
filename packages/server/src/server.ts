@@ -308,6 +308,7 @@ async function startWorkspaceServer(
 
   const { app, runningHandlers } = await createHttp({
     logger: opts.logger,
+    logLevel: opts.logLevel,
     maxFileSize: maxFileSizeOf(opts),
     webDistPath: opts.webDistPath,
     timeouts: opts.httpTimeouts,
