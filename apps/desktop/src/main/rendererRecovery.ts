@@ -41,6 +41,41 @@ export function isRendererLoadFailure(errorCode: number, isMainFrame: boolean): 
   return isMainFrame && errorCode !== -3;
 }
 
+/** The parts of a window that `askWhenFrozen` listens to. */
+export interface FreezingWindow {
+  on(event: "unresponsive" | "responsive", listener: () => void): unknown;
+  isDestroyed(): boolean;
+}
+
+/**
+ * A page that hangs, in an endless loop or a stuck render, freezes the window
+ * without crashing it. This asks whether to wait for it or reload it: `ask`
+ * resolves true for Reload, and its signal closes the question when the page
+ * answers again. One question at a time, however often the window freezes.
+ */
+export function askWhenFrozen(
+  win: FreezingWindow,
+  ask: (signal: AbortSignal) => Promise<boolean>,
+  reload: () => void,
+): void {
+  let asking: AbortController | null = null;
+  win.on("unresponsive", () => {
+    if (asking || win.isDestroyed()) return;
+    const question = (asking = new AbortController());
+    const done = () => {
+      if (asking === question) asking = null;
+    };
+    void ask(question.signal).then((reloadNow) => {
+      done();
+      if (reloadNow && !question.signal.aborted && !win.isDestroyed()) reload();
+    }, done);
+  });
+  win.on("responsive", () => {
+    asking?.abort();
+    asking = null;
+  });
+}
+
 const PLACE_MAX_BYTES = 32 * 1024;
 
 /** A place as the page reports it: its address and its history entry's state. */

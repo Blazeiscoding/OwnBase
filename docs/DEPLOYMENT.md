@@ -2299,8 +2299,9 @@ list and saved list immediately, and releases its attachments. Specifically:
   cannot be recalled, and one on its way out at that moment may still arrive as
   it was. See [Integration API contract](INTEGRATIONS.md#events).
 - **The request log** never held the text: the server logs methods, paths and
-  status codes, not bodies. Health checks and metrics scrapes are logged only
-  when they fail.
+  status codes, not bodies. Of a query it keeps only paging values such as
+  `limit`, `cursor` and ids, so the words of a search are not logged either.
+  Health checks and metrics scrapes are logged only when they fail.
 - **Backups** taken before the deletion still contain the original text, in full.
   Nothing this server does reaches into a backup you have already made. If a
   deletion has to be permanent, the backups from before it have to go too.
@@ -2422,7 +2423,8 @@ most five seconds and 512 KB, a picture for five seconds and 1 MB, and at most
 three redirects are followed, each checked again. Only HTML pages get a preview,
 and only PNG, JPEG, WebP or GIF pictures whose own first bytes say so are kept;
 the server never decodes one. A busy server previews at most 200 messages at a
-time and skips the rest.
+time and skips the rest. One sender has at most 5 of those places, and senders
+take turns, so one person's links to slow pages cannot hold up everyone else's.
 
 The server therefore makes outbound HTTP and HTTPS requests to addresses its
 members choose. On a server whose firewall blocks outbound web traffic, previews

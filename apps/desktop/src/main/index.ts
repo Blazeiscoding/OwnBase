@@ -70,6 +70,7 @@ import {
   PlaceCheckpoint,
   RENDERER_RECOVERY,
   RendererRecovery,
+  askWhenFrozen,
   isRendererLoadFailure,
 } from "./rendererRecovery.js";
 import {
@@ -1270,8 +1271,36 @@ function createWindow(): void {
     void log.error(`OwnBase: the window could not load (${description}).`);
     void recover(`The window could not load (${description}).`, true);
   });
+  offerReloadWhenFrozen(win);
 
   loadRenderer(win);
+}
+
+/**
+ * Asks whether to wait for a frozen window or reload it. Reload ends the page,
+ * and the recovery from a crashed page loads it again.
+ */
+function offerReloadWhenFrozen(win: BrowserWindow): void {
+  askWhenFrozen(
+    win,
+    async (signal) => {
+      if (hosting.quitting()) return false;
+      void log.error("OwnBase: the window's page stopped responding.");
+      const { response } = await dialog.showMessageBox(win, {
+        type: "warning",
+        title: "OwnBase",
+        message: "OwnBase's window isn't responding.",
+        detail:
+          "Wait for it, or reload it. Messages saved on this computer come back after a reload.",
+        buttons: ["Wait", "Reload"],
+        defaultId: 0,
+        cancelId: 0,
+        signal,
+      });
+      return response === 1;
+    },
+    () => win.webContents.forcefullyCrashRenderer(),
+  );
 }
 
 /** Loads the app's own page into the window: the dev server's, or the built one. */
