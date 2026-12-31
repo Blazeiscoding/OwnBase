@@ -575,6 +575,7 @@
       "summary": "Reads image dimensions from headers without loading a native decoder.",
       "details": [
         "PNG, GIF, WebP variants and JPEG frame headers are recognized; unsupported shapes return null.",
+        "A JPEG's EXIF orientation (tag 0x0112 in its APP1 segment, either byte order) is read on the way to the frame header; 5 to 8 swap width and height, since phones store portrait photos sideways and browsers draw them turned.",
         "The resulting dimensions are attached to file metadata so the client can reserve image space before decoding and reduce timeline layout jumps.",
         "It extracts dimensions, not a proof that the whole file is a valid or trustworthy image."
       ],
@@ -890,13 +891,13 @@
     },
     {
       "path": "packages/server/src/redact.ts",
-      "plain": "Hides invite codes, sign-in keys and other secrets from the server's logs, keeping the rest of each line useful.",
-      "summary": "Keeps request logs useful without copying URL and header credentials.",
+      "plain": "Hides invite codes, sign-in keys, search words and other secrets from the server's logs, keeping the rest of each line useful.",
+      "summary": "Keeps request logs useful without copying URL and header credentials or what people searched for.",
       "details": [
-        "Sensitive path segments cover invitation codes, incoming webhook tokens and command response capabilities. Sensitive query values include download, token, ticket, code and secret.",
+        "Sensitive path segments cover invitation codes, incoming webhook tokens and command response capabilities. Query values are hidden unless their parameter is on a short list of numbers, ids, cursors and fixed choices, so search words, tickets, codes and sign-on states never reach the log, and a new parameter is hidden until it is listed.",
         "Authorization, cookies and signature headers are removed by logger configuration; request URLs are serialized through redactUrl.",
         "N01 catches malformed percent encoding in a query name and masks both name and value instead of throwing before the route error boundary.",
-        "The real child-server regression verifies subsequent requests still succeed. New secret-bearing routes must be added to this explicit inventory."
+        "The real child-server regression verifies subsequent requests still succeed. New routes with a secret in their path must be added to this explicit inventory."
       ],
       "concepts": ["N01", "logging", "credential redaction"]
     },
@@ -991,7 +992,7 @@
         "The workspace's name and who may join belong to the workspace (UX-60). PUT /api/admin/workspace/name and /access-policy, owner or admin only, go through admin/workspace.ts's rename and changeAccessPolicy, the same functions the desktop host's setWorkspaceName, setAccessPolicy and setInviteOnly call, so the two cannot drift. Each writes the audit record in the same transaction (the host as a null actor), tells every socket (workspace.renamed, naming who renamed it or null for the host, and workspace.accessPolicy), signs guests out with their sockets when they are no longer allowed, and tells onWorkspaceChange listeners. The start options workspaceName and accessPolicy (the command line turns --invite-only into accessPolicy invite_only) set up a workspace with no accounts only; once it has one, a start never puts back an older choice.",
         "The workspace's icon (UX-60): PUT /api/admin/workspace/icon takes the image itself as the body (a scoped parser reads every type as bytes, so workspaceIcon.ts's check answers) and DELETE removes it, both for the owner and admins. One changeIcon (admin/workspace.ts) writes the meta rows and a workspace.icon_changed audit entry naming type and size but never the image, broadcasts workspace.icon to everyone signed in and tells onWorkspaceChange. GET /api/workspace/icon serves it to anyone, under the publicByAddress allowance, typed from the checked bytes with nosniff and an ETag; with ?v= of the current version it may be cached for a year, otherwise it is revalidated, and it answers 404 when there is none. /api/server-info carries iconVersion so the join card can show it before sign-in.",
         "A send can carry forwardFrom (E1). The sender must be able to read that message now: a missing, deleted or unreadable one answers 404 message_not_found. A forward with no words or files of its own passes on its original instead, and when the sender cannot read that original or it is gone the send answers 409 forward_unavailable. The forwarded id is part of the send's nonce identity.",
-        "Link previews (E2): after a send or an edit commits, queuePreviews puts the message in a queue of at most 200 worked by two fetches at a time, unless the workspace is an isolated copy or previews are off (meta link_previews). findPreviews fetches the links it has no row for, through a cache of 25 addresses for half an hour shared by concurrent sends, then in one change adds what it found and emits message.updated with previewsOnly, unless the message was edited or deleted meanwhile. Shutdown aborts fetches under way.",
+        "Link previews (E2): after a send or an edit commits, queuePreviews puts the message in a queue of at most 200, and at most 5 from one sender, whose senders take turns and which two fetches work at a time, unless the workspace is an isolated copy or previews are off (meta link_previews). findPreviews fetches the links it has no row for, through a cache of 25 addresses for half an hour shared by concurrent sends, then in one change adds what it found and emits message.updated with previewsOnly, unless the message was edited or deleted meanwhile. Shutdown aborts fetches under way.",
         "GET /api/link-previews/:id/image serves a preview's picture to readers of its message as the type its bytes said, with nosniff, no-store and a sandboxing CSP. DELETE /api/link-previews/:id is for the message's sender. PUT /api/admin/workspace/link-previews, for the owner and admins, records workspace.link_previews_changed and tells everyone signed in with workspace.linkPreviews. ServerOptions.fetchLinkPreview replaces the network fetch in tests.",
         "PUT /api/messages/:id/mute mutes or unmutes a thread root for the account asking, which a guest may too, and tells only that account's devices with thread.follow (E3).",
         "Reminders (E4): PUT /api/messages/:id/reminder sets or moves one (a time in the future, within five years, 200 per account; REMINDER_LIMITS, overridable in reminderLimits), DELETE removes one, GET /api/reminders lists them; guests may use all three. One timer is set for the soonest, and runs on starting, so a reminder due while the server was stopped comes due then; an isolated copy sets none. Coming due tells the account's devices with the message. One whose message is gone, whose account cannot read it or is deactivated is dropped instead, with reminder.removed, and a deleted message's reminders are dropped as the deletion is published.",
@@ -2282,6 +2283,16 @@
         "A <think> block some local models write before their answer is left out. Each failure (refused key, unknown or retired model, nothing answering, too slow, an answer it could not read) becomes a ModelProblem naming the server's host, never the key or what was asked."
       ],
       "concepts": ["ai", "privacy", "third-party api", "outbound guard"]
+    },
+    {
+      "path": "packages/server/src/ai/gate.ts",
+      "plain": "Lets a few AI requests reach the workspace's model at once and makes the rest wait a little, so a small model is not buried.",
+      "summary": "createAiGate (K30): two requests with the model at once, one per person, four waiting up to 20 seconds, then a 503 ai_busy refusal in words.",
+      "details": [
+        "A finished request hands its turn straight to the first in line, so nobody arriving in between can take it. A second request from someone whose first is still out is refused with 429 at once.",
+        "Waiting ends with a refusal after waitMs or when the server stops, and every release gives the turn back exactly once."
+      ],
+      "concepts": ["ai", "rate limit"]
     },
     {
       "path": "packages/server/src/ai/prompts.ts",

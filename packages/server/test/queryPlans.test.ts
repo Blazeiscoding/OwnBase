@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { openDb, openDbAtVersion } from "../src/db.js";
+import { PREVIEW_JOIN } from "../src/files/store.js";
 import { REACTIONS_SHOWN } from "../src/search/store.js";
 
 /**
@@ -273,5 +274,77 @@ describe("Activity's reactions", () => {
       0,
     );
     expect(unseen).toContain("idx_reactions_author");
+  });
+});
+
+describe("one person's sessions and uploads", () => {
+  it("lists, revokes and ends a person's sessions through idx_sessions_user", () => {
+    const devices = plan(
+      `SELECT id, created_at, last_seen_at, expires_at, user_agent FROM sessions
+       WHERE user_id = ? AND expires_at > ? ORDER BY last_seen_at DESC`,
+      "U1",
+      0,
+    );
+    expect(devices).toContain("idx_sessions_user (user_id=?)");
+    expect(devices).not.toContain("SCAN sessions");
+    for (const sql of [
+      "SELECT token_hash FROM sessions WHERE user_id = ? AND token_hash != ?",
+      "DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
+    ])
+      expect(plan(sql, "U1", "T1")).toContain("idx_sessions_user (user_id=?)");
+    const signOutEverywhere = plan("DELETE FROM sessions WHERE user_id = ?", "U1");
+    expect(signOutEverywhere).toContain("idx_sessions_user (user_id=?)");
+    expect(signOutEverywhere).not.toContain("SCAN sessions");
+  });
+
+  it("counts and lists a person's uploads through idx_files_user", () => {
+    const totals = plan(
+      `SELECT COUNT(*) AS count, COALESCE(SUM(f.size + COALESCE(p.size, 0)), 0) AS bytes
+       FROM files f JOIN messages m ON m.id = f.message_id ${PREVIEW_JOIN}
+       WHERE f.user_id = ? AND m.deleted_at IS NULL`,
+      "U1",
+    );
+    expect(totals).toContain("SEARCH f USING INDEX idx_files_user (user_id=?)");
+    expect(totals).not.toContain("SCAN f");
+    const largest = plan(
+      `SELECT f.id, m.channel_id FROM files f
+       JOIN messages m ON m.id = f.message_id
+       JOIN channels c ON c.id = m.channel_id
+       ${PREVIEW_JOIN}
+       WHERE f.user_id = ? AND m.deleted_at IS NULL AND (c.type = 'public' OR EXISTS (
+         SELECT 1 FROM channel_members cm WHERE cm.channel_id = c.id AND cm.user_id = ?))
+       ORDER BY f.size DESC, f.id DESC LIMIT ?`,
+      "U1",
+      "U1",
+      20,
+    );
+    expect(largest).toContain("SEARCH f USING INDEX idx_files_user (user_id=?)");
+    expect(largest).not.toContain("SCAN f");
+  });
+
+  it("finds rows pointing at a user being deleted without scanning either table", () => {
+    expect(plan("SELECT 1 FROM sessions WHERE user_id = ?", "U1")).toContain("idx_sessions_user");
+    expect(plan("SELECT 1 FROM files WHERE user_id = ?", "U1")).toContain("idx_files_user");
+  });
+
+  it("gets both indexes when a workspace is upgraded", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ownbase-query-plans-"));
+    try {
+      const file = join(dir, "workspace.db");
+      openDbAtVersion(file, 79).close();
+      const upgraded = openDb(file, undefined, { backupBeforeUpgrade: false });
+      try {
+        const names = (
+          upgraded
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE '%_user'")
+            .all() as { name: string }[]
+        ).map((row) => row.name);
+        expect(names).toEqual(expect.arrayContaining(["idx_sessions_user", "idx_files_user"]));
+      } finally {
+        upgraded.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

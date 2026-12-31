@@ -107,3 +107,45 @@ it("replays nothing from a private channel or DM to someone outside it", async (
     ["SECRET", "secret-room", room, dm].filter((word) => frames.join("\n").includes(word)),
   ).toEqual([]);
 });
+
+it("sends each missed event's stored words byte for byte as parsing and writing it again would", async () => {
+  const owner = await register("writer");
+  const reader = await register("reader");
+  const general = server.store.channels.byName("general")!.id;
+  const seen = readyOf(await connect(reader.token, null)).seq;
+
+  const send = async (method: string, path: string, body?: unknown) => {
+    const response = await fetch(base + path, {
+      method,
+      headers: {
+        authorization: `Bearer ${owner.token}`,
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    expect(response.status, await response.clone().text()).toBeLessThan(300);
+    return response.status === 204 ? null : ((await response.json()) as any);
+  };
+  // Words JSON writes in more than one way: quotes, backslashes, control
+  // characters, a lone surrogate, other scripts, emoji, and markup.
+  const tricky = 'He said "hi" \\ back\n\ttab \u0001 \ud800 é 日本語 👩🏽‍💻 </script> \u2028';
+  const first = await send("POST", `/api/channels/${general}/messages`, { text: tricky });
+  await send("POST", `/api/channels/${general}/messages`, { text: "1e21 0.1 -0 2.50" });
+  await send("PATCH", `/api/messages/${first.message.id}`, {
+    text: `${tricky} (edited)`,
+    expectedText: first.message.text,
+  });
+  await send("PUT", `/api/messages/${first.message.id}/reactions/tada`);
+  const gone = await send("POST", `/api/channels/${general}/messages`, { text: "to be removed" });
+  await send("DELETE", `/api/messages/${gone.message.id}`);
+
+  const replayed = (await connect(reader.token, seen)).filter(
+    (frame) => (JSON.parse(frame) as { type: string }).type === "event",
+  );
+  // What the replay sent before: each stored event parsed, then written out again.
+  const rewritten = server.store
+    .eventsSince(seen, reader.id)!
+    .map((envelope) => JSON.stringify({ type: "event", envelope }));
+  expect(rewritten.length).toBeGreaterThanOrEqual(5);
+  expect(replayed).toEqual(rewritten);
+});
