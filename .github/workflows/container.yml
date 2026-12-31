@@ -25,6 +25,7 @@ on:
       - ".pnpmfile.cjs"
       - "tsconfig.base.json"
       - "tests/docker-smoke.mjs"
+      - "tests/docker-restore.mjs"
       - "tests/docker-reuse.mjs"
       - "scripts/build-identity.mjs"
       - ".github/actions/container-image/**"
