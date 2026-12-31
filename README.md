@@ -173,9 +173,12 @@ connector for you instead. See
 node ownbase-server.js --data ./data --name "My Team" --invite-only
 ```
 
-`pnpm build` writes that file to `apps/server-cli/dist/`, with the browser client
-in a `web` folder beside it. Copy both. The server needs Node 24+ and nothing
-else. Every dependency is bundled into the one file, and the database is Node's
+Every release publishes that file, with the browser client in a `web` folder
+beside it, as `ownbase-server-<version>.tar.gz`, listed in the release's
+`SHA256SUMS`. Download it, check it and unpack it as in
+[step 2 of the systemd recipe](docs/DEPLOYMENT.md#a-linux-server-with-systemd).
+`pnpm build` in a copy of the repository writes the same to
+`apps/server-cli/dist/`. The server needs Node 24+ and nothing else. Every dependency is bundled into the one file, and the database is Node's
 built-in SQLite.
 
 The flags you are most likely to want are `--port`, `--host`, `--no-mdns`,
