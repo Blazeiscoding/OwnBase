@@ -132,6 +132,9 @@ try {
     "--read-only",
     "--tmpfs",
     "/tmp:size=256m",
+    // The image's own health check, asked every 2 s rather than 30.
+    "--health-interval",
+    "2s",
     "-p",
     "127.0.0.1::8543",
     "-v",
@@ -149,6 +152,11 @@ try {
   );
   base = `http://${docker("port", name, "8543/tcp").split(/\r?\n/)[0]}`;
   await waitFor(async () => (await fetch(base + "/api/health")).ok, "healthy server");
+  // Docker's status comes from the image's HEALTHCHECK, busybox's wget.
+  await waitFor(
+    async () => docker("inspect", "--format", "{{.State.Health.Status}}", name) === "healthy",
+    "Docker's health check",
+  );
   assert.notEqual(docker("exec", name, "id", "-u"), "0");
   // The image says which source it was built from (IMP-08).
   const info = await (await fetch(base + "/api/server-info")).json();
