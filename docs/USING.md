@@ -769,6 +769,12 @@ at most once an hour. It is off until you turn it on.
   If the browser will not turn it on, OwnBase says why. Brave, for one, needs
   **Use Google services for push messaging** turned on in its privacy settings.
 
+Each conversation, and each thread, keeps one notification: a newer message
+replaces the last, and its title counts how many are new, such as "Maya in
+#general (3 new)". Once you read the conversation, on this device or another,
+its notification goes away. One pushed while every tab was closed goes away
+the next time you open the workspace in that browser.
+
 **What notifications show** chooses how much a notification says: **The
 message**, **Only who sent it**, or **Nothing about it**, which shows only "New
 message". **Sounds** picks a sound, or none, for **Messages and mentions** and

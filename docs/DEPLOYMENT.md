@@ -2553,12 +2553,21 @@ What it needs:
 What the server sends: a payload encrypted for that one browser (RFC 8291), so
 the push service passes it on without being able to read it, signed with a key
 pair the server makes on first use and keeps with the workspace's settings
-(RFC 8292). The payload holds the notification's title and words and the ids of
-the conversation and message a click opens. A device set to show nothing about
+(RFC 8292). The payload holds the notification's title and words, the ids of
+the conversation and message a click opens, and where that message stands in
+its conversation and thread, so that a page of the app opened later can close
+the notification once the message has been read. A device set to show nothing about
 messages under **What notifications show** gets only "New message". Each push
 also names a contact for the push services, `https://ownbase.site` unless
 `--push-contact` (or `OWNBASE_PUSH_CONTACT`) gives a `mailto:` or `https:`
 address of your own.
+
+A browser shows one notification per conversation, a thread being one of its
+own: a newer push replaces the last. Read on another device, a conversation's
+pushes close the next time a page of the workspace opens in that browser. They
+cannot close sooner: a push must show a notification, and Safari stops sending
+to a site whose pushes show none, so the server sends no push only to close
+one.
 
 Who is pushed to: the same rule the app notifies by (mentions, direct messages,
 each conversation's level, muted conversations and threads, Do Not Disturb),

@@ -936,7 +936,8 @@
       "details": [
         "A message on screen here (Navigation.onScreen) or in another focused window of this account is not news. The rest is judged by client-core's decideNotification; live ones notify at once, caught-up ones are held by CatchUpSummary and told once.",
         "It also reads what reaches the conversation on screen to a screen reader, and a click on a notification opens its message through the same jump links use.",
-        "Someone coming into or leaving the call plays its sound; a change that keeps the same people in the same order, such as someone starting to talk, is passed over before any set is built."
+        "Someone coming into or leaving the call plays its sound; a change that keeps the same people in the same order, such as someone starting to talk, is passed over before any set is built.",
+        "One notification per conversation (conversationTag: the channel, or a thread for a reply only in it): a newer one replaces it, counts what is new in its title and closes the server's push for the same conversation. When the read marks change, on any device, Platform.closeNotifications closes every notification whose messages are now read, and the count starts again."
       ],
       "concepts": ["notifications"]
     },
@@ -1114,7 +1115,8 @@
       "details": [
         "Android's Chrome grants notification permission but throws Illegal constructor from a page's new Notification; only ServiceWorkerRegistration.showNotification works. webPlatform's notify falls back to this when the constructor throws.",
         "The first notification registers /notification-worker.js (apps/web/public) and waits for it to be ready; a refused registration, such as on a page served over plain HTTP, is tried again next time.",
-        "Each notification carries a random click id. The worker posts the id to every page of the site on a click and brings the one used last to the front; the page holding that id runs what it was given, opening the message. It keeps the last 50 click ids. With no page left, the worker opens the app."
+        "Each notification carries a random click id. The worker posts the id to every page of the site on a click and brings the one used last to the front; the page holding that id runs what it was given, opening the message. It keeps the last 50 click ids. With no page left, the worker opens the app.",
+        "Each also carries what it tells of (NotificationAbout: channel, seq, thread), as the worker keeps it for a push too. closeWorkerNotifications closes those now read, or those with one tag; ShownNotifications does the same for what a page or the desktop window showed itself. A tagged notification that is not silent sounds again when it replaces one (renotify)."
       ],
       "concepts": ["service worker", "Android", "notification clicks"]
     },

@@ -38,10 +38,28 @@ const PUSH_BODY_LENGTH = 180;
 interface PushPayload {
   title: string;
   body: string;
-  /** One notification per conversation: a newer push replaces the one before. */
+  /**
+   * One notification per conversation, a thread being one of its own: a
+   * newer push replaces the one before.
+   */
   tag: string;
   channelId: string;
   messageId: string;
+  /**
+   * Where a new message stands, so a page of the app that opens later can
+   * close its notification once it has been read on any device. Not given
+   * for a reminder, whose message was often read long before.
+   */
+  seq?: number;
+  threadRootId?: string | null;
+  broadcast?: boolean;
+}
+
+/** The conversation a message's push replaces the last of: its thread, or its channel. */
+export function pushTag(message: Pick<Message, "channelId" | "threadRootId" | "broadcast">) {
+  return message.threadRootId && !message.broadcast
+    ? `t:${message.threadRootId}`
+    : `c:${message.channelId}`;
 }
 
 /** Cut at a whole character, with an ellipsis, so a long message stays one line or two. */
@@ -153,6 +171,9 @@ export function registerPush(ctx: ServerContext) {
         tag,
         channelId: message.channelId,
         messageId: message.id,
+        ...(kind === "message"
+          ? { seq: message.seq, threadRootId: message.threadRootId, broadcast: message.broadcast }
+          : {}),
       };
       const json = JSON.stringify(payload);
       if (Buffer.byteLength(json) > MAX_PUSH_PLAINTEXT) continue;
@@ -178,7 +199,7 @@ export function registerPush(ctx: ServerContext) {
       recipients++;
       if (!spaced(userId, message.channelId, now)) continue;
       const keyword = decision.reason === "keyword" ? decision.keyword : undefined;
-      deliver(userId, "message", message, channel, `c:${message.channelId}`, keyword);
+      deliver(userId, "message", message, channel, pushTag(message), keyword);
     }
   };
 
