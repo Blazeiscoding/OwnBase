@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=60ed80eef4" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=b8200f141d" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -202,7 +202,10 @@ and a small <code>/tmp</code>, caps its memory at 1 GB and its processes at 256,
 at most five log files of 10 MB. Commented lines show the settings for email and
 a storage limit.
 <code>OWNBASE_VERSION</code> in the environment or a <code>.env</code> beside the file pins a release.
-To build from source, run <code>docker compose -f docker/docker-compose.yml up -d --build</code>
+Image tags have no leading <code>v</code>: <code>0.2.0-alpha.5</code>, not the <code>v0.2.0-alpha.5</code> GitHub
+shows in a release&#39;s name. The compose file only pulls, so a tag that does not
+exist fails with the pull. To build from source, run
+<code>docker compose -f docker/docker-compose.yml -f docker/compose.build.yml up -d --build</code>
 from a clone.
 Data lives in a named volume at <code>/data</code>; the server runs as a non-root user (see
 <a href="#data-in-a-folder-of-your-own">Data in a folder of your own</a> to use a host folder).</p>
