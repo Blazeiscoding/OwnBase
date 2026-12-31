@@ -1,4 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { readdirSync } from "node:fs";
+import { totalmem } from "node:os";
 import type { WorkspaceStatus } from "@ownbase/protocol";
 import type { FastifyInstance } from "fastify";
 import { SERVER_VERSION } from "./version.js";
@@ -61,6 +63,69 @@ function family(
     );
 }
 
+/** When this process started, in seconds since 1970, as Prometheus's own clients give it. */
+const START_TIME_SECONDS = Math.round(Date.now() / 1000 - process.uptime());
+
+/** Files this process has open, where /proc says (Linux); null elsewhere. */
+function openFiles(): number | null {
+  try {
+    // Less one: the listing itself holds the folder open while it reads.
+    return readdirSync("/proc/self/fd").length - 1;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The memory the system lets this process use, such as a container's limit,
+ * or null when nothing holds it below the machine's own memory.
+ */
+function memoryLimit(): number | null {
+  const limit = process.constrainedMemory();
+  return limit > 0 && limit < totalmem() ? limit : null;
+}
+
+/**
+ * The process's own memory, CPU and files, under the names Prometheus's
+ * client libraries use, so dashboards and alerts written for them work.
+ */
+function processFamilies(out: string[]) {
+  const memory = process.memoryUsage();
+  const cpu = process.cpuUsage();
+  family(out, "process_resident_memory_bytes", "gauge", "Resident memory size in bytes.", [
+    { value: memory.rss },
+  ]);
+  family(
+    out,
+    "process_cpu_seconds_total",
+    "counter",
+    "User and system CPU time spent, in seconds.",
+    [{ value: (cpu.user + cpu.system) / 1e6 }],
+  );
+  family(
+    out,
+    "process_start_time_seconds",
+    "gauge",
+    "When the process started, in seconds since 1970.",
+    [{ value: START_TIME_SECONDS }],
+  );
+  family(out, "nodejs_heap_size_used_bytes", "gauge", "JavaScript heap in use, in bytes.", [
+    { value: memory.heapUsed },
+  ]);
+  const files = openFiles();
+  if (files !== null)
+    family(out, "process_open_fds", "gauge", "Open file descriptors.", [{ value: files }]);
+  const limit = memoryLimit();
+  if (limit !== null)
+    family(
+      out,
+      "ownbase_memory_limit_bytes",
+      "gauge",
+      "The memory the system lets the process use, such as a container's limit.",
+      [{ value: limit }],
+    );
+}
+
 interface RouteStats {
   method: string;
   route: string;
@@ -113,6 +178,7 @@ export function createMetrics(app: FastifyInstance, token: string) {
     family(out, "ownbase_uptime_seconds", "gauge", "Seconds since the server started.", [
       { value: status.uptimeSeconds },
     ]);
+    processFamilies(out);
     family(out, "ownbase_open_sockets", "gauge", "Sockets open now, signed in or not yet.", [
       { value: status.connections.sockets },
     ]);
