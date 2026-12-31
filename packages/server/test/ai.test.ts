@@ -42,14 +42,22 @@ let answer:
   | { words: string }
   | { status: number }
   | { decide: (body: Asked["body"]) => { status: number; json: unknown } };
+/** While set, the stub holds every answer until it settles, as a busy model would. */
+let hold: Promise<void> | null;
+/** Requests the stub is holding now, and the most it has held at once. */
+let atOnce: number;
+let mostAtOnce: number;
 
 function startStub(): Promise<void> {
   asked = [];
   answer = { words: "Hello team" };
+  hold = null;
+  atOnce = 0;
+  mostAtOnce = 0;
   stub = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (c: Buffer) => chunks.push(c));
-    req.on("end", () => {
+    const answerIt = () => {
       if (req.method !== "POST" || req.url !== "/v1/chat/completions") {
         res.writeHead(404).end();
         return;
@@ -77,6 +85,14 @@ function startStub(): Promise<void> {
           choices: [{ index: 0, message: { role: "assistant", content: answer.words } }],
         }),
       );
+    };
+    req.on("end", () => {
+      atOnce++;
+      mostAtOnce = Math.max(mostAtOnce, atOnce);
+      void Promise.resolve(hold).then(() => {
+        atOnce--;
+        answerIt();
+      });
     });
   });
   return new Promise((resolve) =>
@@ -641,6 +657,34 @@ describe("what a model's server takes", () => {
     expect(refused.body.problem).toContain("answered with an error (400)");
     expect(refused.raw).not.toContain(KEY);
     expect(asked).toHaveLength(1);
+  });
+});
+
+describe("requests at once", () => {
+  it("sends the model two at a time, lines up the rest, and refuses a second from the same person", async () => {
+    await setUp();
+    await turnOn();
+    const priya = await register("priya", "Priya Shah");
+    await request(`/api/channels/${general}/join`, priya.token);
+    await send(owner.token, general, "Hello");
+    let answerNow!: () => void;
+    hold = new Promise((resolve) => (answerNow = resolve));
+
+    const asking = [summarise(sam.token, { channelId: general })];
+    await expect.poll(() => atOnce).toBe(1);
+    for (const who of [owner, priya]) asking.push(summarise(who.token, { channelId: general }));
+    await expect.poll(() => atOnce).toBe(2);
+    // Sam's first is still with the model, so a second is refused in words at once.
+    const again = await summarise(sam.token, { channelId: general });
+    expect(again.status).toBe(429);
+    expect(again.body.message).toBe(
+      "Your last request to the workspace's AI is still being answered. Try again when it finishes.",
+    );
+
+    answerNow();
+    expect((await Promise.all(asking)).map((r) => r.status)).toEqual([200, 200, 200]);
+    expect(asked).toHaveLength(3);
+    expect(mostAtOnce).toBe(2);
   });
 });
 

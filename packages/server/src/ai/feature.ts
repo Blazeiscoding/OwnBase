@@ -19,6 +19,7 @@ import {
   type ServerContext,
 } from "../core/context.js";
 import { HttpError } from "../httpError.js";
+import { AI_CALLS_AT_ONCE } from "../limits.js";
 import {
   askModel,
   ModelProblem,
@@ -26,6 +27,7 @@ import {
   readModelAddress,
   type ModelConnection,
 } from "./client.js";
+import { createAiGate } from "./gate.js";
 import {
   plainWords,
   summaryTurns,
@@ -142,17 +144,23 @@ export function registerAi(ctx: ServerContext) {
     );
   };
 
+  /** A few requests with the model at once; the rest wait briefly, then are refused. */
+  const gate = createAiGate(AI_CALLS_AT_ONCE);
+
   const ask = async (
+    userId: ID,
     connection: ModelConnection,
     turns: Parameters<typeof askModel>[1],
     maxTokens: number,
   ) => {
     try {
-      return await askModel(connection, turns, {
-        maxTokens,
-        signal: lifecycle.signal,
-        allowPrivate: !opts.refusePrivateAddresses,
-      });
+      return await gate.run(userId, lifecycle.signal, () =>
+        askModel(connection, turns, {
+          maxTokens,
+          signal: lifecycle.signal,
+          allowPrivate: !opts.refusePrivateAddresses,
+        }),
+      );
     } catch (err) {
       if (!(err instanceof ModelProblem)) throw err;
       // The problem names the model's host, never what was asked.
@@ -328,6 +336,7 @@ export function registerAi(ctx: ServerContext) {
     }));
     const where = isRoom(channel.type) ? `#${channel.name}` : "a direct message";
     const text = await ask(
+      me.id,
       connection,
       summaryTurns({ where, thread: !!root, lines, language: body.language }),
       SUMMARY_TOKENS,
@@ -362,6 +371,7 @@ export function registerAi(ctx: ServerContext) {
       throw new HttpError(404, "message_not_found", "That message has no words to translate.");
     spend(me.id);
     const text = await ask(
+      me.id,
       connection,
       translationTurns(message.text, body.language),
       TRANSLATION_TOKENS,
