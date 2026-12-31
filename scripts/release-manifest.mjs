@@ -308,6 +308,7 @@ export function prepareRelease({
   if (problems.length > 0) throw new Error(problems.join("\n"));
 
   const sums = files.map((file) => `${sha256(join(dir, file))}  ${file}`).join("\n") + "\n";
+  const serverArchive = files.find((file) => PUBLISHED.server[0].file.test(file));
   const notes = [
     ...(withoutMac
       ? [
@@ -331,6 +332,8 @@ export function prepareRelease({
     "```",
     `docker run -p 8543:8543 -v ownbase-data:/data ${IMAGE_NAME}@${image.digest}`,
     "```",
+    "",
+    `Without Docker, \`${serverArchive}\` runs the server on Node 24; [DEPLOYMENT.md](${REPOSITORY}/blob/main/docs/DEPLOYMENT.md#a-linux-server-with-systemd) says how to check it and run it as a service.`,
     "",
     "Diagnostics in the app, and `/api/server-info` on a server, report the same revision.",
     "",

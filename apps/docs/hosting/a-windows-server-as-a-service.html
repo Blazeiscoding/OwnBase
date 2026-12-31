@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=399c32a1b1" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=aaf39cc803" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -180,22 +180,30 @@ closes its database before it exits.</p>
 <code>C:\Program Files\OwnBase</code> and the workspace in <code>C:\ProgramData\OwnBase</code>.</p>
 <p><strong>1. Node 24.</strong> Install Node.js 24 from nodejs.org with the Windows Installer
 (<code>.msi</code>) and its default choices. It puts <code>node.exe</code> in <code>C:\Program Files\nodejs</code>.</p>
-<p><strong>2. The server and NSSM.</strong> Build the archive as in step 2 of
-<a href="/hosting/a-linux-server-with-systemd#a-linux-server-with-systemd">A Linux server with systemd</a>. The same archive runs
-on both. To build it in PowerShell, run <code>$env:ELECTRON_SKIP_BINARY_DOWNLOAD = 1</code>
-on a line of its own, then <code>pnpm install</code> without that prefix. Unpack the
-archive, and copy in the 64-bit <code>nssm.exe</code> from NSSM 2.24. nssm.cc is often
-unavailable, so the second download line takes the same file from the Internet
-Archive. NSSM is not signed, so either way the third line checks the file before
-it is used. nssm.cc publishes its SHA-1, <code>be7b3577c6e3a280e5106a9e9db5b3775931cefc</code>,
-and the SHA-256 there is of that same file.</p>
-<pre tabindex="0"><code class="language-powershell">New-Item -ItemType Directory -Force &quot;C:\Program Files\OwnBase\server&quot; | Out-Null
-tar -xzf ownbase-server.tar.gz -C &quot;C:\Program Files\OwnBase\server&quot;
+<p><strong>2. The server and NSSM.</strong> The first five lines download the newest server
+archive and check it against the release&#39;s <code>SHA256SUMS</code>. It is the same archive
+as in step 2 of <a href="/hosting/a-linux-server-with-systemd#a-linux-server-with-systemd">A Linux server with systemd</a>, which
+runs on both. Then copy in the 64-bit <code>nssm.exe</code> from NSSM 2.24. nssm.cc is often
+unavailable, so the second download line for it takes the same file from the
+Internet Archive. NSSM is not signed, so either way the line after checks the file
+before it is used. nssm.cc publishes its SHA-1,
+<code>be7b3577c6e3a280e5106a9e9db5b3775931cefc</code>, and the SHA-256 there is of that same
+file.</p>
+<pre tabindex="0"><code class="language-powershell">$release = &quot;https://github.com/Blazeiscoding/OwnBase/releases/latest/download&quot;
+Invoke-WebRequest &quot;$release/SHA256SUMS&quot; -OutFile SHA256SUMS
+$hash, $file = (Select-String &#39;ownbase-server-.*\.tar\.gz&#39; SHA256SUMS).Line -split &#39;  &#39;, 2
+Invoke-WebRequest &quot;$release/$file&quot; -OutFile $file
+if ((Get-FileHash $file).Hash -ne $hash) { throw &quot;$file does not match SHA256SUMS&quot; }
+New-Item -ItemType Directory -Force &quot;C:\Program Files\OwnBase\server&quot; | Out-Null
+tar -xzf $file -C &quot;C:\Program Files\OwnBase\server&quot;
 try { Invoke-WebRequest https://nssm.cc/release/nssm-2.24.zip -OutFile nssm-2.24.zip }
 catch { Invoke-WebRequest https://web.archive.org/web/20250206084707id_/https://nssm.cc/release/nssm-2.24.zip -OutFile nssm-2.24.zip }
 if ((Get-FileHash nssm-2.24.zip).Hash -ne &quot;727D1E42275C605E0F04ABA98095C38A8E1E46DEF453CDFFCE42869428AA6743&quot;) { throw &quot;nssm-2.24.zip is not NSSM 2.24&quot; }
 Expand-Archive nssm-2.24.zip -DestinationPath .
 Copy-Item nssm-2.24\win64\nssm.exe &quot;C:\Program Files\OwnBase\&quot;</code></pre>
+<p>To build the archive yourself instead, follow the Linux step&#39;s second block. In
+PowerShell, run <code>$env:ELECTRON_SKIP_BINARY_DOWNLOAD = 1</code> on a line of its own,
+then <code>pnpm install</code> without that prefix, and set <code>$file</code> to the archive&#39;s name.</p>
 <p>nssm.cc also offers a later build, 2.24-101, made for programs that failed to
 start under 2.24 on Windows 10 1703. Use 2.24 all the same. On Windows Server 2025,
 2.24 did everything in this section, while 2.24-101 never started the server
@@ -244,14 +252,23 @@ network.</p>
 <code>--public-url</code>, as in <a href="/hosting/behind-a-reverse-proxy#behind-a-reverse-proxy">Behind a reverse proxy</a>.</p>
 <p><strong>Day to day.</strong></p>
 <ul>
-<li><code>Get-Content &quot;$data\logs\server.log&quot; -Wait -Tail 50</code> follows the log. NSSM starts
-a new file past 10 MB and keeps the old ones beside it.</li>
-<li>To update, <code>Stop-Service OwnBase</code>, unpack the new archive over the server&#39;s
-folder, and <code>Start-Service OwnBase</code>.</li>
-<li>Commands that change the workspace, such as <code>restore</code> and <code>recover</code>, run with the
+<li><p><code>Get-Content &quot;$data\logs\server.log&quot; -Wait -Tail 50</code> follows the log. NSSM starts
+a new file past 10 MB and keeps the old ones beside it.</p></li>
+<li><p>To update, download and check the new archive as in step 2, unpack it into a
+fresh folder and swap that in, so no file the new version dropped stays behind.
+<code>server.old</code> keeps the version before until the next update:</p>
+<pre tabindex="0"><code class="language-powershell">$dir = &quot;C:\Program Files\OwnBase&quot;
+Remove-Item -Recurse -Force &quot;$dir\server.new&quot;, &quot;$dir\server.old&quot; -ErrorAction SilentlyContinue
+New-Item -ItemType Directory &quot;$dir\server.new&quot; | Out-Null
+tar -xzf $file -C &quot;$dir\server.new&quot;
+Stop-Service OwnBase
+Rename-Item &quot;$dir\server&quot; server.old
+Rename-Item &quot;$dir\server.new&quot; server
+Start-Service OwnBase</code></pre></li>
+<li><p>Commands that change the workspace, such as <code>restore</code> and <code>recover</code>, run with the
 service stopped, from an Administrator PowerShell:
-<code>node &quot;C:\Program Files\OwnBase\server\ownbase-server.js&quot; recover --data C:\ProgramData\OwnBase\data</code>.</li>
-<li><code>&amp; $nssm remove OwnBase confirm</code> removes the service and leaves the workspace.</li>
+<code>node &quot;C:\Program Files\OwnBase\server\ownbase-server.js&quot; recover --data C:\ProgramData\OwnBase\data</code>.</p></li>
+<li><p><code>&amp; $nssm remove OwnBase confirm</code> removes the service and leaves the workspace.</p></li>
 </ul>
 <p><strong>Tried</strong> on 2026-10-28 on a new GitHub Actions machine with Windows Server 2025.
 A script ran each block above as written in Windows PowerShell 5.1 as
@@ -278,7 +295,8 @@ that machine&#39;s setting, and Windows ended Node.</li>
 <li><code>nssm remove</code> left the workspace&#39;s folder.</li>
 </ul>
 <p>Not tried: the firewall rule from another machine, starting at boot, and NSSM&#39;s
-log rotation.</p>
+log rotation. Step 2&#39;s download of the release&#39;s archive and the update&#39;s swap
+came later, on 2026-12-31, and have not run on Windows.</p>
         </article>
         <nav class="docs-pager" aria-label="Pages"><a class="docs-prev" href="/hosting/a-linux-server-with-systemd"><span>Previous</span>A Linux server with systemd</a><a class="docs-next" href="/hosting/behind-a-reverse-proxy"><span>Next</span>Behind a reverse proxy</a></nav>
         <p class="docs-edit"><a href="https://github.com/Blazeiscoding/OwnBase/edit/main/docs/DEPLOYMENT.md"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>Edit this page on GitHub</a></p>

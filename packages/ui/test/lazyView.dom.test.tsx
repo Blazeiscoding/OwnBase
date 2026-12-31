@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { lazy, useLayoutEffect, type ComponentType } from "react";
 import { act, screen } from "@testing-library/react";
 import { render } from "./render.js";
@@ -35,6 +35,57 @@ describe("a panel loaded on first use", () => {
     await act(async () => finish(() => <aside aria-label="Scheduled">Nothing queued</aside>));
     expect(screen.getByRole("complementary", { name: "Scheduled" })).toBeVisible();
     expect(screen.queryByRole("status")).toBeNull();
+  });
+});
+
+describe("a view whose download failed", () => {
+  /** Fails every download while the network is gone, and serves the view once it is back. */
+  const network = { up: false };
+  const flaky = (view: ComponentType) =>
+    vi.fn(() =>
+      network.up
+        ? Promise.resolve({ default: view })
+        : Promise.reject(new TypeError("Failed to fetch dynamically imported module")),
+    );
+  beforeEach(() => {
+    network.up = false;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("opens in its panel after Try again", async () => {
+    const user = userEvent.setup();
+    const load = flaky(() => <aside aria-label="Members">Everyone here</aside>);
+    const View = lazyView(load);
+    render(
+      <LazyPanel name="Members" onClose={() => {}}>
+        <View />
+      </LazyPanel>,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("Members could not load.");
+    const tries = load.mock.calls.length;
+    network.up = true;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("complementary", { name: "Members" })).toBeVisible();
+    expect(load).toHaveBeenCalledTimes(tries + 1);
+  });
+
+  it("downloads again when it is opened again, as after the network came back", async () => {
+    const load = flaky(() => <p>Everyone here</p>);
+    const View = lazyView(load);
+    const open = () =>
+      render(
+        <LazyDialog loading="Loading people" onClose={() => {}}>
+          <View />
+        </LazyDialog>,
+      );
+    const first = open();
+    expect(await screen.findByRole("dialog", { name: "This view could not load" })).toBeVisible();
+    first.unmount();
+    const tries = load.mock.calls.length;
+    network.up = true;
+    open();
+    expect(await screen.findByText("Everyone here")).toBeVisible();
+    expect(load).toHaveBeenCalledTimes(tries + 1);
   });
 });
 
@@ -83,6 +134,7 @@ describe("a dialog loaded on first use", () => {
     );
     await act(async () => fail(new Error("Failed to fetch dynamically imported module")));
     expect(screen.getByRole("dialog", { name: "This view could not load" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Reload app" })).toBeVisible();
     await user.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalledTimes(1);

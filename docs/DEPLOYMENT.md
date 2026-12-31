@@ -601,6 +601,8 @@ cached for a year, since a name added again gets a new id. An animated picture
 plays as its file says, also when the device asks for reduced motion.
 `GET /api/health` checks the process and database. Docker's health status reports
 failures; the restart policy restarts exited processes, not merely unhealthy ones.
+The image asks it on port 8543. To listen on another port inside the container,
+set `OWNBASE_PORT` rather than adding `--port`, so the server and the check agree.
 
 ### Data in a folder of your own
 
@@ -948,23 +950,42 @@ sudo apt-get install -y nodejs
 ```
 
 **2. The server.** It is one file, `ownbase-server.js`, with the browser client in
-`web/` beside it. Build both in a copy of the repository, on any machine with
-Node 24 and pnpm, and pack them the way the release workflow does. The first line
-installs only what the server needs, as the Docker image does, and skips the
-desktop app's Electron download:
+`web/` beside it. Every release publishes the two packed as
+`ownbase-server-<version>.tar.gz`, the archive the release workflow tested, with
+its SHA-256 in the release's `SHA256SUMS`. On the server, download the newest and check it:
+
+```sh
+release=https://github.com/Blazeiscoding/OwnBase/releases/latest/download
+curl -fsSLO "$release/SHA256SUMS"
+file=$(grep -o 'ownbase-server-.*\.tar\.gz' SHA256SUMS)
+curl -fsSLO "$release/$file"
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+For one version in particular, `release` is
+`https://github.com/Blazeiscoding/OwnBase/releases/download/v<version>` instead,
+and `https://dl.ownbase.site/v<version>` has the same files. With the
+[GitHub CLI](https://cli.github.com) signed in,
+`gh attestation verify "$file" --repo Blazeiscoding/OwnBase` also checks that this
+repository's release workflow built the archive and nothing changed it since.
+
+To build it yourself instead, in a copy of the repository on any machine with
+Node 24 and pnpm, pack it the way the release workflow does, then copy it to the
+server. The first line installs only what the server needs, as the Docker image
+does, and skips the desktop app's Electron download:
 
 ```sh
 ELECTRON_SKIP_BINARY_DOWNLOAD=1 pnpm install --frozen-lockfile --filter "ownbase-server..."
 pnpm --filter @ownbase/web build && pnpm --filter ownbase-server build
-tar -czf ownbase-server.tar.gz -C apps/server-cli/dist .
+file=ownbase-server.tar.gz
+tar -czf "$file" -C apps/server-cli/dist .
 ```
 
-Copy the archive to the machine, unpack it, and add a user for the server that
-cannot sign in:
+Unpack the archive and add a user for the server that cannot sign in:
 
 ```sh
 sudo mkdir -p /opt/ownbase
-sudo tar -xzf ownbase-server.tar.gz -C /opt/ownbase
+sudo tar -xzf "$file" -C /opt/ownbase
 sudo useradd --system --no-create-home --home-dir /var/lib/ownbase \
   --shell /usr/sbin/nologin ownbase
 ```
@@ -1083,9 +1104,24 @@ first account still needs the claim code.
 - `sudo journalctl -u ownbase -f` follows the log.
 - After changing the settings file, `sudo systemctl restart ownbase`. After
   changing the unit, `sudo systemctl daemon-reload` first.
-- To update, unpack the new archive over `/opt/ownbase` and restart. Before the
+- To update, download and check the new archive as in step 2, unpack it into a
+  fresh folder and swap that in. Unpacked over the old one, it would leave behind
+  the files the new version no longer has:
+
+  ```sh
+  sudo rm -rf /opt/ownbase.new && sudo mkdir /opt/ownbase.new
+  sudo tar -xzf "$file" -C /opt/ownbase.new
+  sudo systemctl stop ownbase
+  sudo rm -rf /opt/ownbase.old && sudo mv /opt/ownbase /opt/ownbase.old
+  sudo mv /opt/ownbase.new /opt/ownbase
+  sudo systemctl start ownbase
+  ```
+
+  `/opt/ownbase.old` keeps the version before until the next update. Before the
   new version changes the database's layout, it copies the workspace into
-  `data/pre-upgrade/` (see [Backups, restore, updates](#backups-restore-updates)).
+  `data/pre-upgrade/`, which going back to the old version needs (see
+  [Backups, restore, updates](#backups-restore-updates)).
+
 - Commands that change the workspace, such as `restore` and `recover`, run with the
   service stopped and as the `ownbase` user, so the files stay its own:
 
@@ -1114,7 +1150,9 @@ and Node 24.22.1 from NodeSource:
 - Without the four flags, it listened on the machine's address, printed it, and
   an mDNS lookup like the desktop app's found "My Workspace (OwnBase)".
 
-Not tried: starting at boot. The service is enabled.
+Not tried: starting at boot. The service is enabled. Step 2's download of the
+release's archive and the update's swap came later, on 2026-12-31, and were not
+part of that run.
 
 ## A Windows server, as a service
 
@@ -1132,25 +1170,34 @@ Run these in PowerShell as Administrator. They put the program in
 **1. Node 24.** Install Node.js 24 from nodejs.org with the Windows Installer
 (`.msi`) and its default choices. It puts `node.exe` in `C:\Program Files\nodejs`.
 
-**2. The server and NSSM.** Build the archive as in step 2 of
-[A Linux server with systemd](#a-linux-server-with-systemd). The same archive runs
-on both. To build it in PowerShell, run `$env:ELECTRON_SKIP_BINARY_DOWNLOAD = 1`
-on a line of its own, then `pnpm install` without that prefix. Unpack the
-archive, and copy in the 64-bit `nssm.exe` from NSSM 2.24. nssm.cc is often
-unavailable, so the second download line takes the same file from the Internet
-Archive. NSSM is not signed, so either way the third line checks the file before
-it is used. nssm.cc publishes its SHA-1, `be7b3577c6e3a280e5106a9e9db5b3775931cefc`,
-and the SHA-256 there is of that same file.
+**2. The server and NSSM.** The first five lines download the newest server
+archive and check it against the release's `SHA256SUMS`. It is the same archive
+as in step 2 of [A Linux server with systemd](#a-linux-server-with-systemd), which
+runs on both. Then copy in the 64-bit `nssm.exe` from NSSM 2.24. nssm.cc is often
+unavailable, so the second download line for it takes the same file from the
+Internet Archive. NSSM is not signed, so either way the line after checks the file
+before it is used. nssm.cc publishes its SHA-1,
+`be7b3577c6e3a280e5106a9e9db5b3775931cefc`, and the SHA-256 there is of that same
+file.
 
 ```powershell
+$release = "https://github.com/Blazeiscoding/OwnBase/releases/latest/download"
+Invoke-WebRequest "$release/SHA256SUMS" -OutFile SHA256SUMS
+$hash, $file = (Select-String 'ownbase-server-.*\.tar\.gz' SHA256SUMS).Line -split '  ', 2
+Invoke-WebRequest "$release/$file" -OutFile $file
+if ((Get-FileHash $file).Hash -ne $hash) { throw "$file does not match SHA256SUMS" }
 New-Item -ItemType Directory -Force "C:\Program Files\OwnBase\server" | Out-Null
-tar -xzf ownbase-server.tar.gz -C "C:\Program Files\OwnBase\server"
+tar -xzf $file -C "C:\Program Files\OwnBase\server"
 try { Invoke-WebRequest https://nssm.cc/release/nssm-2.24.zip -OutFile nssm-2.24.zip }
 catch { Invoke-WebRequest https://web.archive.org/web/20250206084707id_/https://nssm.cc/release/nssm-2.24.zip -OutFile nssm-2.24.zip }
 if ((Get-FileHash nssm-2.24.zip).Hash -ne "727D1E42275C605E0F04ABA98095C38A8E1E46DEF453CDFFCE42869428AA6743") { throw "nssm-2.24.zip is not NSSM 2.24" }
 Expand-Archive nssm-2.24.zip -DestinationPath .
 Copy-Item nssm-2.24\win64\nssm.exe "C:\Program Files\OwnBase\"
 ```
+
+To build the archive yourself instead, follow the Linux step's second block. In
+PowerShell, run `$env:ELECTRON_SKIP_BINARY_DOWNLOAD = 1` on a line of its own,
+then `pnpm install` without that prefix, and set `$file` to the archive's name.
 
 nssm.cc also offers a later build, 2.24-101, made for programs that failed to
 start under 2.24 on Windows 10 1703. Use 2.24 all the same. On Windows Server 2025,
@@ -1225,8 +1272,21 @@ For people outside your network, put the server behind HTTPS and set
 
 - `Get-Content "$data\logs\server.log" -Wait -Tail 50` follows the log. NSSM starts
   a new file past 10 MB and keeps the old ones beside it.
-- To update, `Stop-Service OwnBase`, unpack the new archive over the server's
-  folder, and `Start-Service OwnBase`.
+- To update, download and check the new archive as in step 2, unpack it into a
+  fresh folder and swap that in, so no file the new version dropped stays behind.
+  `server.old` keeps the version before until the next update:
+
+  ```powershell
+  $dir = "C:\Program Files\OwnBase"
+  Remove-Item -Recurse -Force "$dir\server.new", "$dir\server.old" -ErrorAction SilentlyContinue
+  New-Item -ItemType Directory "$dir\server.new" | Out-Null
+  tar -xzf $file -C "$dir\server.new"
+  Stop-Service OwnBase
+  Rename-Item "$dir\server" server.old
+  Rename-Item "$dir\server.new" server
+  Start-Service OwnBase
+  ```
+
 - Commands that change the workspace, such as `restore` and `recover`, run with the
   service stopped, from an Administrator PowerShell:
   `node "C:\Program Files\OwnBase\server\ownbase-server.js" recover --data C:\ProgramData\OwnBase\data`.
@@ -1257,7 +1317,8 @@ Administrator, with the archive built from this version:
 - `nssm remove` left the workspace's folder.
 
 Not tried: the firewall rule from another machine, starting at boot, and NSSM's
-log rotation.
+log rotation. Step 2's download of the release's archive and the update's swap
+came later, on 2026-12-31, and have not run on Windows.
 
 ## Voice and huddles
 
@@ -2307,8 +2368,9 @@ list and saved list immediately, and releases its attachments. Specifically:
   cannot be recalled, and one on its way out at that moment may still arrive as
   it was. See [Integration API contract](INTEGRATIONS.md#events).
 - **The request log** never held the text: the server logs methods, paths and
-  status codes, not bodies. Health checks and metrics scrapes are logged only
-  when they fail.
+  status codes, not bodies. Of a query it keeps only paging values such as
+  `limit`, `cursor` and ids, so the words of a search are not logged either.
+  Health checks and metrics scrapes are logged only when they fail.
 - **Backups** taken before the deletion still contain the original text, in full.
   Nothing this server does reaches into a backup you have already made. If a
   deletion has to be permanent, the backups from before it have to go too.
@@ -2430,7 +2492,8 @@ most five seconds and 512 KB, a picture for five seconds and 1 MB, and at most
 three redirects are followed, each checked again. Only HTML pages get a preview,
 and only PNG, JPEG, WebP or GIF pictures whose own first bytes say so are kept;
 the server never decodes one. A busy server previews at most 200 messages at a
-time and skips the rest.
+time and skips the rest. One sender has at most 5 of those places, and senders
+take turns, so one person's links to slow pages cannot hold up everyone else's.
 
 The server therefore makes outbound HTTP and HTTPS requests to addresses its
 members choose. On a server whose firewall blocks outbound web traffic, previews
