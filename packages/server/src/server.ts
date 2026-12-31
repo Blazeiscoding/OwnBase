@@ -466,7 +466,6 @@ async function startWorkspaceServer(
     files,
   });
 
-  // Read once: the client's files change with the server's, and it restarts.
   const webBuild = servedWebBuild(opts.webDistPath);
   gateway.useSnapshot(
     (user) => ({

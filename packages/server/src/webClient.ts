@@ -31,7 +31,8 @@ export function isMissingAsset(url: string): boolean {
  * from, as the build wrote it into `build.json`. Sent in the socket's first
  * message, so a tab opened before an update can tell the files it loads later
  * are gone and offer a reload. Null without a client, or with one built
- * without that file (from source, or by hand).
+ * without that file (from source, or by hand). Read once at start: the
+ * client's files change only with the server's, which then restarts.
  */
 export function servedWebBuild(root: string | undefined): string | null {
   if (!root) return null;
