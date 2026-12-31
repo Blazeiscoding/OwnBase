@@ -575,6 +575,7 @@
       "summary": "Reads image dimensions from headers without loading a native decoder.",
       "details": [
         "PNG, GIF, WebP variants and JPEG frame headers are recognized; unsupported shapes return null.",
+        "A JPEG's EXIF orientation (tag 0x0112 in its APP1 segment, either byte order) is read on the way to the frame header; 5 to 8 swap width and height, since phones store portrait photos sideways and browsers draw them turned.",
         "The resulting dimensions are attached to file metadata so the client can reserve image space before decoding and reduce timeline layout jumps.",
         "It extracts dimensions, not a proof that the whole file is a valid or trustworthy image."
       ],
