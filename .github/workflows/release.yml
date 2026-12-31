@@ -660,7 +660,7 @@ jobs:
           pattern: release-{server,image,desktop,linux,${{ needs.mac-gate.outputs.from }}}
           path: release
           merge-multiple: true
-      - run: node --test scripts/release-manifest.test.mjs scripts/release-changes.test.mjs scripts/release-feed.test.mjs scripts/release-mac.test.mjs scripts/release-tested.test.mjs
+      - run: node --test scripts/release-manifest.test.mjs scripts/release-changes.test.mjs scripts/release-warnings.test.mjs scripts/release-feed.test.mjs scripts/release-mac.test.mjs scripts/release-tested.test.mjs
       # Without a Mac build, the newest one there is, from the latest.json now
       # on dl.ownbase.site, for the notes and the new latest.json to point to.
       # Outside release/, like the list of changes. If it cannot be read, the
@@ -671,6 +671,10 @@ jobs:
       # The notes open with the pull requests merged since the release before.
       # The list is kept outside release/, where every file must be one a build
       # staged, and a release goes out without it rather than not at all.
+      # Above it, "Before you update" when the database moves to a newer
+      # version or a commit marked a change that may stop a setup from
+      # starting. That needs only git, and when it cannot be read the release
+      # stops: notes that leave out a database move would be wrong.
       - name: Write the notes and sums
         env:
           GH_TOKEN: ${{ github.token }}
@@ -685,7 +689,8 @@ jobs:
           else
             echo "::warning::Could not list the pull requests since the release before; the notes leave out what changed."
           fi
-          node scripts/release-manifest.mjs release --revision "$GITHUB_SHA" --tag "$TAG" --notes release/notes.md "${changes[@]}" "${mac[@]}"
+          node scripts/release-warnings.mjs --revision "$GITHUB_SHA" --tag "$TAG" --out warnings.json
+          node scripts/release-manifest.mjs release --revision "$GITHUB_SHA" --tag "$TAG" --notes release/notes.md "${changes[@]}" --warnings warnings.json "${mac[@]}"
       # dl.ownbase.site/latest.json as publish uploads it, with every file's
       # size and SHA-512, in release/feed/, a folder, so it is not a release
       # file. Written on every run, so a pull request proves it too; only a

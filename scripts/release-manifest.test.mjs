@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
 import {
+  beforeYouUpdate,
   bindAssets,
   identityProblem,
   prepareRelease,
@@ -547,5 +548,89 @@ test("the command reads the list from --changes", () => {
     rmSync(dir, { recursive: true, force: true });
     rmSync(notes, { force: true });
     rmSync(changes, { force: true });
+  }
+});
+
+const SCHEMA_LINE =
+  "- This version moves the workspace database from version 80 to 82. OwnBase v0.2.0-alpha.186 and older cannot open it afterwards, so take a backup before you update.";
+
+test("before you update says nothing when nothing needs doing first", () => {
+  assert.equal(beforeYouUpdate({ previousTag: "v0.2.0-alpha.186", schema: null, setup: [] }), "");
+  // The first release has no release before to update from.
+  assert.equal(beforeYouUpdate({ previousTag: null, schema: null, setup: [] }), "");
+});
+
+test("before you update names the database's move and every marked change", () => {
+  assert.equal(
+    beforeYouUpdate({
+      previousTag: "v0.2.0-alpha.186",
+      schema: { from: 80, to: 82 },
+      setup: [
+        "A name in --trusted-proxies now stops the server; use addresses. Thanks @someone | x",
+      ],
+    }),
+    [
+      "## Before you update",
+      "",
+      SCHEMA_LINE,
+      String.raw`- A name in --trusted-proxies now stops the server; use addresses. Thanks ` +
+        "`@someone` \\| x",
+      "",
+    ].join("\n"),
+  );
+  assert.equal(
+    beforeYouUpdate({ previousTag: "v1", setup: ["Set OWNBASE_DATA first."] }),
+    "## Before you update\n\n- Set OWNBASE_DATA first.\n",
+  );
+});
+
+test("the notes open with before you update, above the missing Mac and what changed", () => {
+  const dir = release();
+  const warnings = { previousTag: "v0.2.0-alpha.186", schema: { from: 80, to: 82 }, setup: [] };
+  const changes = { previousTag: "v0.2.0-alpha.186", changes: [{ number: 9, title: "a line" }] };
+  try {
+    for (const file of ["mac.assets.json", "mac.build.json", DISK_IMAGE]) rmSync(join(dir, file));
+    const withoutMac = { tag: "v0.1.9", url: "https://dl.ownbase.site/v0.1.9/x.dmg" };
+    const prepare = (over) =>
+      prepareRelease({ dir, revision: REVISION, tag: "v0.2.0", changes, withoutMac, ...over })
+        .notes;
+    assert.ok(
+      prepare({ warnings }).startsWith(
+        `## Before you update\n\n${SCHEMA_LINE}\n\n**This release has no Mac app**`,
+      ),
+    );
+    // With nothing to warn about, or no list at all, the notes open as before.
+    assert.match(
+      prepare({ warnings: { ...warnings, schema: null } }),
+      /^\*\*This release has no Mac app/,
+    );
+    assert.match(prepare({ warnings: null }), /^\*\*This release has no Mac app/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the command reads the warnings from --warnings", () => {
+  const dir = release();
+  const notes = join(dir, "..", `notes-${Date.now()}.md`);
+  const warnings = join(dir, "..", `warnings-${Date.now()}.json`);
+  try {
+    writeFileSync(
+      warnings,
+      JSON.stringify({ previousTag: "v0.1.0", schema: null, setup: ["Check the proxy."] }),
+    );
+    const args = ["--revision", REVISION, "--tag", "v0.2.0", "--notes", notes];
+    const run = spawnSync(process.execPath, [SCRIPT, dir, ...args, "--warnings", warnings], {
+      encoding: "utf8",
+    });
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(
+      readFileSync(notes, "utf8"),
+      /^## Before you update\n\n- Check the proxy\.\n\nBuilt and tested/,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(notes, { force: true });
+    rmSync(warnings, { force: true });
   }
 });
