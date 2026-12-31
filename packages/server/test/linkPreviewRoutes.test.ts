@@ -235,6 +235,37 @@ describe("link previews", () => {
         .status,
     ).toBe(404);
   });
+
+  it("wait their turn, so one sender's slow links leave room for everyone else's", async () => {
+    // Pages under slow.example answer only once let go, as a slow site would.
+    const waiting: (() => void)[] = [];
+    let slow = true;
+    await server.stop();
+    await start({
+      fetchLinkPreview: async (url: string) => {
+        fetched.push(url);
+        if (url.startsWith("https://slow.example/") && slow)
+          await new Promise<void>((resolve) => waiting.push(resolve));
+        const shown = PAGES[url];
+        return shown ? { url, ...shown } : null;
+      },
+    });
+    // Two are fetched at once, five more of one sender's wait, and the rest go without.
+    for (let i = 1; i <= 10; i++) await post(owner.token, general, `https://slow.example/${i}`);
+    await expect.poll(() => fetched.length).toBe(2);
+    const theirs = await post(peer.token, general, "https://news.example/launch");
+
+    slow = false;
+    for (const resolve of waiting.splice(0)) resolve();
+    await previewsOf(general, theirs.id, ["https://news.example/launch"]);
+    // The peer's link was taken after at most one more of the owner's.
+    expect(fetched.indexOf("https://news.example/launch")).toBeLessThanOrEqual(3);
+    await expect.poll(() => fetched.length).toBe(8);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(fetched.filter((url) => url.startsWith("https://slow.example/")).sort()).toEqual(
+      [1, 2, 3, 4, 5, 6, 7].map((i) => `https://slow.example/${i}`).sort(),
+    );
+  });
 });
 
 const ready = (frames: ServerToClient[]) =>

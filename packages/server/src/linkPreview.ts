@@ -116,13 +116,13 @@ export function readPage(html: string, pageUrl: string): PageSummary | null {
   const end = html.search(/<\/head\s*>/i);
   const head = end === -1 ? html : html.slice(0, end);
   const meta = new Map<string, string>();
-  for (const tag of head.matchAll(/<meta\b[^>]*>/gi)) {
-    const attrs = attributes(tag[0]);
+  for (const tag of tags(head, "meta")) {
+    const attrs = attributes(tag);
     const key = decodeEntities(attrs.get("property") ?? attrs.get("name") ?? "").toLowerCase();
     const value = attrs.get("content");
     if (key && value !== undefined && !meta.has(key)) meta.set(key, value);
   }
-  const titleTag = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(head)?.[1] ?? "";
+  const titleTag = titleText(head);
   const pick = (...keys: string[]) => {
     for (const key of keys) {
       const value = clean(meta.get(key) ?? "");
@@ -153,18 +153,97 @@ export function readPage(html: string, pageUrl: string): PageSummary | null {
   return { title, description, siteName, imageUrl: image ? absolute(image, pageUrl) : null };
 }
 
+/*
+ * The page is a stranger's, up to PAGE_BYTES long, and is read on the main
+ * thread. So nothing below scans it with a regex that can start over at every
+ * character: `<meta\b[^>]*>` over a head of `<meta ` with no `>` took 17 s on
+ * 512 KB. Each scanner here looks at a character a bounded number of times.
+ */
+
 /**
- * A tag's attributes as the page wrote them. Entities are left for clean(),
- * which decodes every value once: decoded here too, a page writing about
- * `&lt;b&gt;` would show `<b>`.
+ * The text of each `<name ...>` tag in `html`, from its `<` to the first `>`,
+ * as `/<name\b[^>]*>/gi` matches them.
+ */
+function* tags(html: string, name: string): Generator<string> {
+  const start = new RegExp(`<${name}\\b`, "gi");
+  for (;;) {
+    const m = start.exec(html);
+    if (!m) return;
+    const end = html.indexOf(">", start.lastIndex);
+    // With no `>` after this tag, no later tag has one either.
+    if (end === -1) return;
+    yield html.slice(m.index, end + 1);
+    start.lastIndex = end + 1;
+  }
+}
+
+/** The words of the first `<title>`, as `/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i` finds them. */
+function titleText(head: string): string {
+  const open = /<title\b/i.exec(head);
+  if (!open) return "";
+  const from = head.indexOf(">", open.index);
+  if (from === -1) return "";
+  const close = /<\/title\s*>/gi;
+  close.lastIndex = from + 1;
+  const m = close.exec(head);
+  // With no end after the first title, none comes after a later one either.
+  return m ? head.slice(from + 1, m.index) : "";
+}
+
+const isNameStart = (c: number) =>
+  (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || c === 95 || c === 58; // a-z A-Z _ :
+const isNameChar = (c: number) => isNameStart(c) || (c >= 48 && c <= 57) || c === 45 || c === 46; // 0-9 - .
+/** What `\s` matches, one character at a time. */
+const isSpace = (c: number) =>
+  c === 32 || (c >= 9 && c <= 13) || (c > 127 && /\s/.test(String.fromCharCode(c)));
+/** What may not be in an unquoted value: space, quotes, `=`, `<`, `>` and backtick. */
+const endsUnquoted = (c: number) =>
+  isSpace(c) || c === 34 || c === 39 || c === 61 || c === 60 || c === 62 || c === 96;
+
+/**
+ * A tag's attributes as the page wrote them, the first of each name. Entities
+ * are left for clean(), which decodes every value once: decoded here too, a
+ * page writing about `&lt;b&gt;` would show `<b>`.
  */
 function attributes(tag: string): Map<string, string> {
   const out = new Map<string, string>();
-  for (const m of tag.matchAll(
-    /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g,
-  )) {
-    const name = m[1]!.toLowerCase();
-    if (!out.has(name)) out.set(name, m[2] ?? m[3] ?? m[4] ?? "");
+  const n = tag.length;
+  // Where each quote next appears is remembered, so a run of unclosed quotes
+  // does not search to the end once for each.
+  const nextQuote: Record<number, number> = { 34: -2, 39: -2 };
+  let i = 0;
+  while (i < n) {
+    if (!isNameStart(tag.charCodeAt(i))) {
+      i++;
+      continue;
+    }
+    let j = i + 1;
+    while (j < n && isNameChar(tag.charCodeAt(j))) j++;
+    const name = tag.slice(i, j);
+    // Whatever follows, the scan goes on after the name, never inside it.
+    i = j;
+    let k = j;
+    while (k < n && isSpace(tag.charCodeAt(k))) k++;
+    if (tag.charCodeAt(k) !== 61) continue; // =
+    k++;
+    while (k < n && isSpace(tag.charCodeAt(k))) k++;
+    const q = tag.charCodeAt(k);
+    let value: string;
+    if (q === 34 || q === 39) {
+      if (nextQuote[q]! !== -1 && nextQuote[q]! <= k) nextQuote[q] = tag.indexOf(tag[k]!, k + 1);
+      const close = nextQuote[q]!;
+      if (close === -1) continue;
+      value = tag.slice(k + 1, close);
+      i = close + 1;
+    } else {
+      let e = k;
+      while (e < n && !endsUnquoted(tag.charCodeAt(e))) e++;
+      if (e === k) continue;
+      value = tag.slice(k, e);
+      i = e;
+    }
+    const key = name.toLowerCase();
+    if (!out.has(key)) out.set(key, value);
   }
   return out;
 }
@@ -207,10 +286,26 @@ function decodeEntities(text: string): string {
 
 /** One line of plain text: tags, control characters and runs of spaces gone. */
 function clean(text: string): string {
-  return decodeEntities(text.replace(/<[^>]*>/g, " "))
+  return decodeEntities(withoutTags(text))
     .replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/** Each `<...>` as one space, as `text.replace(/<[^>]*>/g, " ")` would have it. */
+function withoutTags(text: string): string {
+  let out = "";
+  let i = 0;
+  for (;;) {
+    const lt = text.indexOf("<", i);
+    if (lt === -1) break;
+    const gt = text.indexOf(">", lt + 1);
+    // With no `>` after this `<`, none comes after a later one either.
+    if (gt === -1) break;
+    out += `${text.slice(i, lt)} `;
+    i = gt + 1;
+  }
+  return out + text.slice(i);
 }
 
 function cut(text: string, max: number): string {
