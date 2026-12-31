@@ -2284,6 +2284,16 @@
       "concepts": ["ai", "privacy", "third-party api", "outbound guard"]
     },
     {
+      "path": "packages/server/src/ai/gate.ts",
+      "plain": "Lets a few AI requests reach the workspace's model at once and makes the rest wait a little, so a small model is not buried.",
+      "summary": "createAiGate (K30): two requests with the model at once, one per person, four waiting up to 20 seconds, then a 503 ai_busy refusal in words.",
+      "details": [
+        "A finished request hands its turn straight to the first in line, so nobody arriving in between can take it. A second request from someone whose first is still out is refused with 429 at once.",
+        "Waiting ends with a refusal after waitMs or when the server stops, and every release gives the turn back exactly once."
+      ],
+      "concepts": ["ai", "rate limit"]
+    },
+    {
       "path": "packages/server/src/ai/prompts.ts",
       "plain": "Writes what the model is asked: summarise these numbered messages, or translate this one, in the reader's language.",
       "summary": "summaryTurns, translationTurns and TEST_TURNS (K30), all prompts in one place: short, no greeting, answer in the reader's language, cite messages as [n].",
