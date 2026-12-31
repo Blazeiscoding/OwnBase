@@ -464,6 +464,69 @@ describe("summaries", () => {
   });
 });
 
+describe("access after the model answers", () => {
+  /** The model's answer, given only after `meanwhile` has run, as if it ran during the wait. */
+  const answerAfter = (meanwhile: () => void, words: string) => ({
+    decide: () => {
+      meanwhile();
+      return {
+        status: 200,
+        json: { choices: [{ index: 0, message: { role: "assistant", content: words } }] },
+      };
+    },
+  });
+
+  const secretRoom = async () => {
+    const made = await request("/api/channels", owner.token, {
+      type: "private",
+      name: "secret-plans",
+      memberIds: [sam.id],
+    });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const secret = made.body.channel.id as string;
+    return { secret, said: await send(owner.token, secret, "The launch date is a secret") };
+  };
+
+  it("refuses a summary to someone removed from the conversation while the model answered", async () => {
+    await setUp();
+    await turnOn();
+    const { secret, said } = await secretRoom();
+    const removeSam = () => server.store.channels.removeMember(secret, sam.id);
+    answer = answerAfter(removeSam, "- The launch is on 3 March [1]");
+
+    const res = await summarise(sam.token, { channelId: secret });
+    expect(asked).toHaveLength(1);
+    expect(res.status).toBe(404);
+    expect(res.body.error).toBe("channel_not_found");
+    expect(res.raw).not.toContain("3 March");
+    expect(res.raw).not.toContain(said.id);
+  });
+
+  it("refuses a translation to someone removed or signed out while the model answered", async () => {
+    await setUp();
+    await turnOn();
+    const { secret, said } = await secretRoom();
+    answer = answerAfter(() => server.store.channels.removeMember(secret, sam.id), "Le secret");
+    const removed = await request("/api/ai/translate", sam.token, {
+      messageId: said.id,
+      language: "fr",
+    });
+    expect(removed.status).toBe(404);
+    expect(removed.body.error).toBe("message_not_found");
+    expect(removed.raw).not.toContain("Le secret");
+
+    // Signed out everywhere during the wait: the answer is not sent to a session that has ended.
+    answer = answerAfter(() => server.store.accounts.deleteSessionsFor(owner.id), "Le secret");
+    const signedOut = await request("/api/ai/translate", owner.token, {
+      messageId: said.id,
+      language: "fr",
+    });
+    expect(signedOut.status).toBe(401);
+    expect(signedOut.raw).not.toContain("Le secret");
+    expect(asked).toHaveLength(2);
+  });
+});
+
 describe("translation", () => {
   it("translates one message the reader can read, into their language, with its marks", async () => {
     await setUp();
