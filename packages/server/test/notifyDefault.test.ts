@@ -104,6 +104,28 @@ describe("the default for what notifies", () => {
       CREATE INDEX idx_download_tokens_file ON download_tokens(file_id);
       CREATE INDEX idx_download_tokens_session ON download_tokens(session_hash);
     `);
+    // v81 kept each preview's picture in its own row; its image_id has a
+    // foreign key, so no column can be dropped and the table is made again.
+    db.exec(`
+      DROP TABLE link_previews;
+      DROP TABLE link_preview_images;
+      CREATE TABLE link_previews (
+        id TEXT PRIMARY KEY,
+        message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        url TEXT NOT NULL,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL,
+        site_name TEXT NOT NULL,
+        image BLOB,
+        image_type TEXT,
+        image_width INTEGER,
+        image_height INTEGER,
+        removed INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        UNIQUE (message_id, url)
+      );
+    `);
     db.exec(`
       DROP INDEX idx_sessions_user;
       DROP INDEX idx_files_user;
