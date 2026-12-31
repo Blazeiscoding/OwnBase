@@ -43,7 +43,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      # No token in .git/config: the install below runs packages' own scripts,
+      # and the rebuilds run their code, so the push alone is given it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       # The atlas generator parses with TypeScript and embeds the web app's
       # fonts. The docs generator needs nothing installed.
       - uses: ./.github/actions/setup
@@ -87,17 +91,27 @@ jobs:
         if: steps.docs.outputs.stale == 'true'
         env:
           DOCS_STALE: ${{ steps.docs.outputs.stale }}
+          PUSH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if [ "$DOCS_STALE" = "true" ]; then
             # -A: a section renamed or removed leaves a page to delete.
             git add -A apps/docs
-            git commit --quiet -m "docs(site): rebuild the docs pages for ${GITHUB_SHA::7}"
+            git -c core.hooksPath=/dev/null commit --quiet -m "docs(site): rebuild the docs pages for ${GITHUB_SHA::7}"
           fi
-          if git push origin "HEAD:$GITHUB_REF_NAME"; then exit 0; fi
+          # The token as checkout would have kept it, but in this one
+          # command's environment, with no hooks, instead of on disk.
+          auth=$(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          authed() {
+            GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \
+              GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" \
+              git -c core.hooksPath=/dev/null "$@"
+          }
+          if authed push origin "HEAD:$GITHUB_REF_NAME"; then exit 0; fi
           # A newer commit landed while this ran: its own run rebuilds the pages.
-          git fetch --quiet origin "$GITHUB_REF_NAME"
+          authed fetch --quiet origin "$GITHUB_REF_NAME"
           if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
             echo "::notice::$GITHUB_REF_NAME moved on while this ran; the run for its newest commit rebuilds the pages."
             exit 0

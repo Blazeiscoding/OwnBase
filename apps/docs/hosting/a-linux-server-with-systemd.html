@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=399c32a1b1" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=b8200f141d" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -177,17 +177,31 @@ way; the rest was only tried on Ubuntu.</p>
 <pre tabindex="0"><code class="language-sh">curl -fsSL https://deb.nodesource.com/setup_24.x | sudo bash -
 sudo apt-get install -y nodejs</code></pre>
 <p><strong>2. The server.</strong> It is one file, <code>ownbase-server.js</code>, with the browser client in
-<code>web/</code> beside it. Build both in a copy of the repository, on any machine with
-Node 24 and pnpm, and pack them the way the release workflow does. The first line
-installs only what the server needs, as the Docker image does, and skips the
-desktop app&#39;s Electron download:</p>
+<code>web/</code> beside it. Every release publishes the two packed as
+<code>ownbase-server-&lt;version&gt;.tar.gz</code>, the archive the release workflow tested, with
+its SHA-256 in the release&#39;s <code>SHA256SUMS</code>. On the server, download the newest and check it:</p>
+<pre tabindex="0"><code class="language-sh">release=https://github.com/Blazeiscoding/OwnBase/releases/latest/download
+curl -fsSLO &quot;$release/SHA256SUMS&quot;
+file=$(grep -o &#39;ownbase-server-.*\.tar\.gz&#39; SHA256SUMS)
+curl -fsSLO &quot;$release/$file&quot;
+sha256sum --check --ignore-missing SHA256SUMS</code></pre>
+<p>For one version in particular, <code>release</code> is
+<code>https://github.com/Blazeiscoding/OwnBase/releases/download/v&lt;version&gt;</code> instead,
+and <code>https://dl.ownbase.site/v&lt;version&gt;</code> has the same files. With the
+<a href="https://cli.github.com">GitHub CLI</a> signed in,
+<code>gh attestation verify &quot;$file&quot; --repo Blazeiscoding/OwnBase</code> also checks that this
+repository&#39;s release workflow built the archive and nothing changed it since.</p>
+<p>To build it yourself instead, in a copy of the repository on any machine with
+Node 24 and pnpm, pack it the way the release workflow does, then copy it to the
+server. The first line installs only what the server needs, as the Docker image
+does, and skips the desktop app&#39;s Electron download:</p>
 <pre tabindex="0"><code class="language-sh">ELECTRON_SKIP_BINARY_DOWNLOAD=1 pnpm install --frozen-lockfile --filter &quot;ownbase-server...&quot;
 pnpm --filter @ownbase/web build &amp;&amp; pnpm --filter ownbase-server build
-tar -czf ownbase-server.tar.gz -C apps/server-cli/dist .</code></pre>
-<p>Copy the archive to the machine, unpack it, and add a user for the server that
-cannot sign in:</p>
+file=ownbase-server.tar.gz
+tar -czf &quot;$file&quot; -C apps/server-cli/dist .</code></pre>
+<p>Unpack the archive and add a user for the server that cannot sign in:</p>
 <pre tabindex="0"><code class="language-sh">sudo mkdir -p /opt/ownbase
-sudo tar -xzf ownbase-server.tar.gz -C /opt/ownbase
+sudo tar -xzf &quot;$file&quot; -C /opt/ownbase
 sudo useradd --system --no-create-home --home-dir /var/lib/ownbase \
   --shell /usr/sbin/nologin ownbase</code></pre>
 <p>The files in <code>/opt/ownbase</code> stay root&#39;s, so the server cannot change its own code.</p>
@@ -280,14 +294,24 @@ app finds it in its list of servers on the network. From another machine, the
 first account still needs the claim code.</p>
 <p><strong>Day to day.</strong></p>
 <ul>
-<li><code>sudo journalctl -u ownbase -f</code> follows the log.</li>
-<li>After changing the settings file, <code>sudo systemctl restart ownbase</code>. After
-changing the unit, <code>sudo systemctl daemon-reload</code> first.</li>
-<li>To update, unpack the new archive over <code>/opt/ownbase</code> and restart. Before the
+<li><p><code>sudo journalctl -u ownbase -f</code> follows the log.</p></li>
+<li><p>After changing the settings file, <code>sudo systemctl restart ownbase</code>. After
+changing the unit, <code>sudo systemctl daemon-reload</code> first.</p></li>
+<li><p>To update, download and check the new archive as in step 2, unpack it into a
+fresh folder and swap that in. Unpacked over the old one, it would leave behind
+the files the new version no longer has:</p>
+<pre tabindex="0"><code class="language-sh">sudo rm -rf /opt/ownbase.new &amp;&amp; sudo mkdir /opt/ownbase.new
+sudo tar -xzf &quot;$file&quot; -C /opt/ownbase.new
+sudo systemctl stop ownbase
+sudo rm -rf /opt/ownbase.old &amp;&amp; sudo mv /opt/ownbase /opt/ownbase.old
+sudo mv /opt/ownbase.new /opt/ownbase
+sudo systemctl start ownbase</code></pre>
+<p><code>/opt/ownbase.old</code> keeps the version before until the next update. Before the
 new version changes the database&#39;s layout, it copies the workspace into
-<code>data/pre-upgrade/</code> (see <a href="/hosting/backups-restore-updates#backups-restore-updates">Backups, restore, updates</a>).</li>
-<li>Commands that change the workspace, such as <code>restore</code> and <code>recover</code>, run with the
-service stopped and as the <code>ownbase</code> user, so the files stay its own:</li>
+<code>data/pre-upgrade/</code>, which going back to the old version needs (see
+<a href="/hosting/backups-restore-updates#backups-restore-updates">Backups, restore, updates</a>).</p></li>
+<li><p>Commands that change the workspace, such as <code>restore</code> and <code>recover</code>, run with the
+service stopped and as the <code>ownbase</code> user, so the files stay its own:</p></li>
 </ul>
 <pre tabindex="0"><code class="language-sh">sudo systemctl stop ownbase
 sudo -u ownbase node /opt/ownbase/ownbase-server.js recover --data /var/lib/ownbase/data
@@ -311,7 +335,9 @@ user&#39;s own.</li>
 <li>Without the four flags, it listened on the machine&#39;s address, printed it, and
 an mDNS lookup like the desktop app&#39;s found &quot;My Workspace (OwnBase)&quot;.</li>
 </ul>
-<p>Not tried: starting at boot. The service is enabled.</p>
+<p>Not tried: starting at boot. The service is enabled. Step 2&#39;s download of the
+release&#39;s archive and the update&#39;s swap came later, on 2026-12-31, and were not
+part of that run.</p>
         </article>
         <nav class="docs-pager" aria-label="Pages"><a class="docs-prev" href="/hosting/docker-and-vps"><span>Previous</span>Docker and VPS</a><a class="docs-next" href="/hosting/a-windows-server-as-a-service"><span>Next</span>A Windows server, as a service</a></nav>
         <p class="docs-edit"><a href="https://github.com/Blazeiscoding/OwnBase/edit/main/docs/DEPLOYMENT.md"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>Edit this page on GitHub</a></p>

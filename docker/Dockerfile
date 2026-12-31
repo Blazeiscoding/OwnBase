@@ -53,7 +53,11 @@ ENV NODE_COMPILE_CACHE=/app/.compile-cache
 RUN node ownbase-server.js --help > /dev/null
 VOLUME /data
 EXPOSE 8543
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["node", "-e", "fetch('http://127.0.0.1:8543/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+# busybox's wget, not a second node: a check then costs a few milliseconds
+# rather than about 90 ms of CPU and 60 MB of memory every 30 seconds. A port
+# other than 8543 is set with OWNBASE_PORT, which the server and this check
+# both read; --port alone would leave the check asking the wrong one.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD wget -q -O /dev/null "http://127.0.0.1:${OWNBASE_PORT:-8543}/api/health" || exit 1
 # The source label is what links the package on GitHub to the repository.
 ARG GITHUB_SHA=unknown
 ARG OWNBASE_VERSION=

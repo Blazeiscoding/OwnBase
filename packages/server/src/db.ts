@@ -1063,6 +1063,13 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE users ADD COLUMN notify_email INTEGER NOT NULL DEFAULT 0;
   `,
+  // v80 — one person's sessions and uploads by an index rather than a scan of
+  // every row: the devices list, signing out everywhere, "Your uploads", and
+  // the look SQLite makes in both tables for rows pointing at a deleted user.
+  `
+  CREATE INDEX idx_sessions_user ON sessions(user_id);
+  CREATE INDEX idx_files_user ON files(user_id);
+  `,
 ];
 
 /** The schema this build understands. A workspace above it cannot be opened. */
