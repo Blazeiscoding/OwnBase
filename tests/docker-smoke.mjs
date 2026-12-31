@@ -176,6 +176,15 @@ try {
     "https://github.com/Blazeiscoding/OwnBase",
   );
   assert.equal(labels["org.opencontainers.image.revision"], info.build?.revision);
+  // What the bundle holds from npm, where a scanner finds it, and those
+  // packages' license texts beside it (apps/server-cli/scripts/third-party.mjs).
+  const sbom = JSON.parse(docker("exec", name, "cat", "/app/ownbase-server.cdx.json"));
+  assert.equal(sbom.bomFormat, "CycloneDX");
+  assert(sbom.components.length > 50, `${sbom.components.length} packages in the SBOM`);
+  assert(sbom.components.every((component) => component.purl?.startsWith("pkg:npm/")));
+  assert(sbom.components.some((component) => component.name === "fastify"));
+  const licenses = docker("exec", name, "cat", "/app/THIRD-PARTY-LICENSES.txt");
+  assert.match(licenses, new RegExp(`bundles these ${sbom.components.length} npm packages`));
   const page = await (await fetch(base)).text();
   assert.match(page, /<div id="root">/);
   // The image keeps the client's compressed copies (REV-13): the entry script
