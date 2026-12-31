@@ -557,7 +557,10 @@ and a small `/tmp`, caps its memory at 1 GB and its processes at 256, and keeps
 at most five log files of 10 MB. Commented lines show the settings for email and
 a storage limit.
 `OWNBASE_VERSION` in the environment or a `.env` beside the file pins a release.
-To build from source, run `docker compose -f docker/docker-compose.yml up -d --build`
+Image tags have no leading `v`: `0.2.0-alpha.5`, not the `v0.2.0-alpha.5` GitHub
+shows in a release's name. The compose file only pulls, so a tag that does not
+exist fails with the pull. To build from source, run
+`docker compose -f docker/docker-compose.yml -f docker/compose.build.yml up -d --build`
 from a clone.
 Data lives in a named volume at `/data`; the server runs as a non-root user (see
 [Data in a folder of your own](#data-in-a-folder-of-your-own) to use a host folder).
