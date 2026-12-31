@@ -169,6 +169,21 @@ export class Store {
 
   /** Events after `afterSeq` visible to the user. Null = too far behind, client must resync. */
   eventsSince(afterSeq: number, userId: ID, limit = 2000): EventEnvelope[] | null {
+    const rows = this.storedEventsSince(afterSeq, userId, limit);
+    return (
+      rows?.map((r) => ({ seq: r.seq, event: JSON.parse(r.payload) as WorkspaceEvent })) ?? null
+    );
+  }
+
+  /**
+   * `eventsSince` as stored: each event's JSON as it was written, for a
+   * replay to send as it is rather than parse and write out again.
+   */
+  storedEventsSince(
+    afterSeq: number,
+    userId: ID,
+    limit = 2000,
+  ): { seq: number; payload: string }[] | null {
     const min = this.minSeq();
     if (min > 0 && afterSeq < min - 1) return null;
     const rows = this.db
@@ -183,8 +198,7 @@ export class Store {
          ORDER BY e.seq LIMIT ?`,
       )
       .all(afterSeq, userId, limit + 1) as { seq: number; payload: string }[];
-    if (rows.length > limit) return null;
-    return rows.map((r) => ({ seq: r.seq, event: JSON.parse(r.payload) as WorkspaceEvent }));
+    return rows.length > limit ? null : rows;
   }
 
   pruneEvents(keep = EVENTS_KEPT): void {

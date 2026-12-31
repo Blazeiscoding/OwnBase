@@ -308,13 +308,15 @@ export class WorkspaceClient {
   private listeningOnline = false;
   /**
    * The device's network is back. A socket that never noticed it was gone
-   * sends what was lost on the way now; one waiting out its backoff, up to
-   * half a minute, tries at once.
+   * sends what was lost on the way now and is asked for an answer, since a
+   * changed network often leaves it dead without a word; one waiting out its
+   * backoff, up to half a minute, tries at once.
    */
   private onNetworkBack = (): void => {
     if (this.stopped) return;
     if (this.state.status === "online") {
       this.sender.retryLostSends();
+      this.askForAnswer();
       return;
     }
     if (this.reconnectTimer) this.tryNow();
