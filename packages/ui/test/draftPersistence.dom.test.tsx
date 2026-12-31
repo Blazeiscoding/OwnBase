@@ -1,6 +1,12 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ApiError, OUTBOX_LIMIT, WorkspaceClient, readStoredOutbox } from "@ownbase/client-core";
+import {
+  ApiError,
+  OUTBOX_LIMIT,
+  WorkspaceClient,
+  readStoredOutbox,
+  type PendingMessage,
+} from "@ownbase/client-core";
 import { outboxRevision } from "@ownbase/client-core/outbox";
 import { endpoints, SEND_RETRY_WINDOW_MS, type Channel, type User } from "@ownbase/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -555,5 +561,46 @@ describe("words sent before their draft was ever saved", () => {
     await waitFor(() =>
       expect(values.get(draftsKey(next.client))).toEqual({ [design.id]: "first words" }),
     );
+  });
+});
+
+describe("closing a browser tab while a message with files is going", () => {
+  const sending = (failed = false): PendingMessage => ({
+    nonce: "n-chart",
+    channelId: design.id,
+    threadRootId: null,
+    broadcast: false,
+    text: "the chart",
+    userId: sam.id,
+    createdAt: Date.now(),
+    failed,
+    failureReason: failed ? "Not sent." : null,
+    attachments: [{ name: "chart.png", size: 3, mime: "image/png", previewUrl: null }],
+    uploadProgress: failed ? null : 0.4,
+  });
+  /** Whether closing the page now would ask first. */
+  const asks = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+
+  it("asks first until the message has gone", async () => {
+    const { client } = signedIn();
+    mount(client, { ...device().platform, kind: "web" });
+    expect(asks()).toBe(false);
+    act(() => client.store.setState({ pending: [sending()] }));
+    expect(asks()).toBe(true);
+    act(() => client.store.setState({ pending: [] }));
+    expect(asks()).toBe(false);
+  });
+
+  it("does not ask for a send that already failed, or in the desktop app", async () => {
+    const web = signedIn().client;
+    const view = mount(web, { ...device().platform, kind: "web" });
+    act(() => web.store.setState({ pending: [sending(true)] }));
+    expect(asks()).toBe(false);
+    view.unmount();
+
+    const desktop = signedIn().client;
+    mount(desktop, device().platform);
+    act(() => desktop.store.setState({ pending: [sending()] }));
+    expect(asks()).toBe(false);
   });
 });
