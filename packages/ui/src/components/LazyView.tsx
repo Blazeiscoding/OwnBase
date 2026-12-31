@@ -1,4 +1,12 @@
-import { lazy, Suspense, useLayoutEffect, useReducer, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useLayoutEffect,
+  useReducer,
+  type ComponentProps,
+  type ComponentType,
+  type ReactNode,
+} from "react";
 import { Dialog } from "./Dialog.js";
 import { ErrorBoundary } from "./ErrorBoundary.js";
 
@@ -8,16 +16,27 @@ const waiting = new Set<() => void>();
 /**
  * React's `lazy`, for a view inside LazyPanel or LazyDialog. By itself React
  * leaves a loading state up for 300 ms, however soon the code is here, unless
- * something draws again meanwhile.
+ * something draws again meanwhile. And React remembers a failed download for
+ * good, so after one the next try at the view starts a new download: a panel
+ * opened while the network was gone opens once it is back.
  */
-export const lazyView: typeof lazy = (load) =>
-  lazy(() => {
-    const loading = load();
-    // A step later than React hears of it, so that drawing again finds it.
-    const heard = () => queueMicrotask(() => waiting.forEach((draw) => draw()));
-    loading.then(heard, () => undefined);
-    return loading;
-  });
+export function lazyView<T extends ComponentType<any>>(
+  load: () => Promise<{ default: T }>,
+): ComponentType<ComponentProps<T>> {
+  const attempt = () =>
+    lazy(() => {
+      const loading = load();
+      // A step later than React hears of it, so that drawing again finds it.
+      const heard = () => queueMicrotask(() => waiting.forEach((draw) => draw()));
+      loading.then(heard, () => void (current = attempt()));
+      return loading;
+    });
+  let current = attempt();
+  return function LazyLoaded(props: ComponentProps<T>) {
+    const View = current;
+    return <View {...props} />;
+  };
+}
 
 function useArrivals() {
   const [, draw] = useReducer((arrivals: number) => arrivals + 1, 0);
@@ -33,18 +52,19 @@ function useArrivals() {
  */
 export function LazyPanel(props: { name: string; onClose: () => void; children: ReactNode }) {
   useArrivals();
+  const [tries, tryAgain] = useReducer((count: number) => count + 1, 0);
   return (
     <ErrorBoundary
+      key={tries}
       fallback={
         <aside
           aria-label={`${props.name} unavailable`}
           className="w-[420px] max-w-full border-l border-edge p-5 text-sm"
         >
-          <p role="alert">
-            {props.name} could not load. Close it to keep chatting, or reload the app to try again.
-          </p>
-          <div className="mt-3 flex gap-4 font-medium text-ink">
+          <p role="alert">{props.name} could not load. Close it to keep chatting, or try again.</p>
+          <div className="mt-3 flex flex-wrap gap-4 font-medium text-ink">
             <button onClick={props.onClose}>Close {props.name.toLowerCase()}</button>
+            <button onClick={tryAgain}>Try again</button>
             <button onClick={() => window.location.reload()}>Reload app</button>
           </div>
         </aside>
@@ -85,19 +105,17 @@ export function LazyDialog(props: {
   children: ReactNode;
 }) {
   useArrivals();
+  const [tries, tryAgain] = useReducer((count: number) => count + 1, 0);
   return (
     <ErrorBoundary
+      key={tries}
       fallback={
         <Dialog title="This view could not load" onClose={props.onClose}>
-          <p className="text-sm text-ink-dim">
-            Close this view to keep chatting, or reload the app to try again.
-          </p>
-          <button
-            className="mt-3 text-sm font-medium text-ink"
-            onClick={() => window.location.reload()}
-          >
-            Reload app
-          </button>
+          <p className="text-sm text-ink-dim">Close this view to keep chatting, or try again.</p>
+          <div className="mt-3 flex flex-wrap gap-4 text-sm font-medium text-ink">
+            <button onClick={tryAgain}>Try again</button>
+            <button onClick={() => window.location.reload()}>Reload app</button>
+          </div>
         </Dialog>
       }
     >

@@ -111,6 +111,45 @@ describe("what a page says about itself", () => {
     );
     expect(summary?.title).toBe("Write &lt;b&gt; for bold");
   });
+
+  it("reads a hostile 512 KB page in well under 100 ms", () => {
+    // Each of these took seconds to minutes when the page was read with
+    // regexes that start over at every character, and no request was served
+    // meanwhile.
+    const size = 512 * 1024;
+    const fill = (s: string) => s.repeat(Math.ceil(size / s.length)).slice(0, size);
+    const pages = {
+      "a head of <meta with no >": `<html><head>${fill("<meta ")}`,
+      "a title full of <": `<html><head><title>${fill("<")}</title></head>`,
+      "a content value full of <": `<html><head><meta property="og:title" content="${fill("<")}">`,
+      "one attribute name filling a tag": `<html><head><meta ${fill("a")}>`,
+      "titles that never end": `<html><head>${fill("<title>")}`,
+      "title tags with no >": `<html><head>${fill("<title ")}`,
+    };
+    for (const [name, html] of Object.entries(pages)) {
+      const started = performance.now();
+      readPage(html, "https://hostile.example/");
+      expect(performance.now() - started, name).toBeLessThan(100);
+    }
+  });
+
+  it("finds a title, a quoted value with > and the first of each attribute as before", () => {
+    expect(
+      readPage(
+        page(
+          `<TITLE lang=en>First</title ><title>Second</title>
+           <meta name=description content=unquoted-words>
+           <meta property="og:site_name" property="ignored" content='Site "One"'>`,
+        ),
+        "https://x.example/",
+      ),
+    ).toEqual({
+      title: "First",
+      description: "unquoted-words",
+      siteName: 'Site "One"',
+      imageUrl: null,
+    });
+  });
 });
 
 describe("fetching a preview through the guard", () => {

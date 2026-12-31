@@ -21,8 +21,8 @@ describe("redacting a url", () => {
     expect(redactUrl("/api/files/01ABC?download=tk_s3cret")).toBe(
       "/api/files/01ABC?download=REDACTED",
     );
-    expect(redactUrl("/api/files/01ABC?download=tk_s3cret&inline=1")).toBe(
-      "/api/files/01ABC?download=REDACTED&inline=1",
+    expect(redactUrl("/api/files/01ABC?download=tk_s3cret&limit=1")).toBe(
+      "/api/files/01ABC?download=REDACTED&limit=1",
     );
     expect(redactUrl("/api/files/01ABC?media=mt_s3cret")).toBe("/api/files/01ABC?media=REDACTED");
   });
@@ -41,7 +41,29 @@ describe("redacting a url", () => {
       "/api/health?REDACTED=REDACTED&REDACTED=REDACTED&REDACTED&limit=5",
     );
     expect(redactUrl("/api/health?%74oken=private&DOWNLOAD&empty=&q=notes")).toBe(
-      "/api/health?%74oken=REDACTED&DOWNLOAD=REDACTED&empty=&q=notes",
+      "/api/health?%74oken=REDACTED&DOWNLOAD&empty=&q=REDACTED",
+    );
+  });
+
+  it("hides the words of every search, and keeps how the list was paged", () => {
+    expect(
+      redactUrl(
+        "/api/search?q=salary%20review&limit=30&cursor=0.5:01ABC&channelId=01CH&sort=relevant&tz=Europe%2FOslo",
+      ),
+    ).toBe(
+      "/api/search?q=REDACTED&limit=30&cursor=0.5:01ABC&channelId=01CH&sort=relevant&tz=REDACTED",
+    );
+    expect(redactUrl("/api/files?q=offer%20letter&kind=document&userId=01US&limit=30")).toBe(
+      "/api/files?q=REDACTED&kind=document&userId=01US&limit=30",
+    );
+    expect(redactUrl("/api/gifs?q=happy%20birthday&pos=12")).toBe(
+      "/api/gifs?q=REDACTED&pos=REDACTED",
+    );
+  });
+
+  it("hides the value of any parameter it was not told is safe, whatever its spelling", () => {
+    expect(redactUrl("/api/new-route?words=private&Limit=private&%6Cimit=5&challenge=x")).toBe(
+      "/api/new-route?words=REDACTED&Limit=REDACTED&%6Cimit=5&challenge=REDACTED",
     );
   });
 
@@ -159,12 +181,16 @@ describe("what actually reaches the log", () => {
       headers: { authorization: `Bearer ${token}` },
     });
     await fetch(`${base}/api/me`, { headers: { authorization: `Bearer ${token}` } });
+    const searchWords = "words-searched-should-not-appear";
+    await fetch(`${base}/api/search?q=${searchWords}&tz=UTC&limit=7`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
 
     await new Promise((r) => setTimeout(r, 100));
     const log = lines.join("");
     expect(log.length).toBeGreaterThan(0);
 
-    for (const secret of [webhookSecret, responseSecret, downloadSecret, token]) {
+    for (const secret of [webhookSecret, responseSecret, downloadSecret, token, searchWords]) {
       expect(log).not.toContain(secret);
     }
     // Still a useful log: the routes that were called are all there. The file
@@ -174,5 +200,6 @@ describe("what actually reaches the log", () => {
     expect(log).toContain("/api/commands/response/REDACTED");
     expect(log).toContain("download=REDACTED");
     expect(log).toContain("/api/me");
+    expect(log).toContain("/api/search?q=REDACTED&tz=REDACTED&limit=7");
   });
 });

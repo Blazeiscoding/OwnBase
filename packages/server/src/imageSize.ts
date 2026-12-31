@@ -15,7 +15,8 @@ export function imageTypeOf(bytes: Uint8Array): ImageType | null {
 /**
  * Reads pixel dimensions straight out of image headers — no native decoder.
  * Clients use these to reserve space before the image loads, so timelines
- * don't jump. Returns null for anything unrecognized.
+ * don't jump. A JPEG's are as it shows, its EXIF orientation applied, as
+ * browsers draw it. Returns null for anything unrecognized.
  */
 export function imageSize(buf: Buffer): { width: number; height: number } | null {
   if (buf.length < 24) return null;
@@ -49,15 +50,19 @@ export function imageSize(buf: Buffer): { width: number; height: number } | null
     return null;
   }
 
-  // JPEG: walk the marker segments to the SOFn frame header.
+  // JPEG: walk the marker segments to the SOFn frame header, noting the EXIF
+  // orientation on the way, since a phone stores a portrait photo sideways.
   if (type === "image/jpeg") {
     let offset = 2;
+    let orientation: number | null = null;
     while (offset + 9 < buf.length) {
       if (buf[offset] !== 0xff) {
         offset++;
         continue;
       }
       const marker = buf[offset + 1]!;
+      const end = Math.min(buf.length, offset + 2 + buf.readUInt16BE(offset + 2));
+      if (marker === 0xe1) orientation ??= exifOrientation(buf, offset + 4, end);
       // SOFn frames carry the dimensions; SOF4/8/12 are not frame headers.
       if (
         marker >= 0xc0 &&
@@ -66,11 +71,43 @@ export function imageSize(buf: Buffer): { width: number; height: number } | null
         marker !== 0xc8 &&
         marker !== 0xcc
       ) {
-        return { height: buf.readUInt16BE(offset + 5), width: buf.readUInt16BE(offset + 7) };
+        const height = buf.readUInt16BE(offset + 5);
+        const width = buf.readUInt16BE(offset + 7);
+        // 5 to 8 turn it a quarter, so it shows with its sides swapped.
+        return orientation !== null && orientation >= 5 && orientation <= 8
+          ? { width: height, height: width }
+          : { width, height };
       }
       offset += 2 + buf.readUInt16BE(offset + 2);
     }
   }
 
+  return null;
+}
+
+/**
+ * The EXIF orientation (tag 0x0112) in a JPEG's APP1 segment, read between
+ * `start` and `end`, or null when the segment is not EXIF or does not say.
+ * Only the first directory is read, where cameras put it.
+ */
+function exifOrientation(buf: Buffer, start: number, end: number): number | null {
+  // "Exif" and two zeros, then a TIFF header: byte order, 42, and where the first directory is.
+  if (end - start < 14 || buf.toString("latin1", start, start + 6) !== "Exif\0\0") return null;
+  const tiff = start + 6;
+  const order = buf.toString("latin1", tiff, tiff + 2);
+  if (order !== "II" && order !== "MM") return null;
+  const u16 = (at: number) => (order === "II" ? buf.readUInt16LE(at) : buf.readUInt16BE(at));
+  const u32 = (at: number) => (order === "II" ? buf.readUInt32LE(at) : buf.readUInt32BE(at));
+  if (u16(tiff + 2) !== 42) return null;
+  const directory = tiff + u32(tiff + 4);
+  if (directory + 2 > end) return null;
+  const entries = u16(directory);
+  for (let i = 0; i < entries; i++) {
+    // Each entry: tag, type, count, then the value itself when it fits in four bytes.
+    const entry = directory + 2 + i * 12;
+    if (entry + 12 > end) return null;
+    if (u16(entry) !== 0x0112) continue;
+    return u16(entry + 2) === 3 ? u16(entry + 8) : null;
+  }
   return null;
 }
