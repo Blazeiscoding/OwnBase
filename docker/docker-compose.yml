@@ -1,13 +1,11 @@
 # `docker compose up -d` runs the published image; this file works on its own,
-# with no copy of the repository. From a clone, `docker compose up -d --build`
-# builds the image from source instead. OWNBASE_VERSION pins a release
-# (0.2.0-alpha.5); unset, it is the newest.
+# with no copy of the repository. It never builds: compose.build.yml beside it
+# builds the image from a clone's source instead. OWNBASE_VERSION pins a
+# release by its version without the v (0.2.0-alpha.5, not v0.2.0-alpha.5);
+# unset, it is the newest.
 services:
   ownbase:
     image: ghcr.io/blazeiscoding/ownbase:${OWNBASE_VERSION:-latest}
-    build:
-      context: ..
-      dockerfile: docker/Dockerfile
     # Only this machine reaches the server, at http://localhost:8543: put a
     # reverse proxy on it in front for HTTPS (docs/DEPLOYMENT.md, "Behind a
     # reverse proxy"). To open it to other machines with no proxy, on a LAN

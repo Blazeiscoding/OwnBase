@@ -71,6 +71,9 @@ try {
   );
   assert.equal(service.read_only, true);
   assert.deepEqual(service.tmpfs, ["/tmp:size=256m"]);
+  // It only pulls: an image it cannot pull is an error, not a build from
+  // whatever folder is above the file. compose.build.yml adds the build.
+  assert.equal(service.build, undefined);
   assert.deepEqual(
     service.volumes.map((volume) => volume.target),
     ["/data", "/backups"],
