@@ -279,7 +279,7 @@ export function registerAi(ctx: ServerContext) {
     channel: (id: string) => store.channels.get(id)?.name ?? null,
   };
 
-  route(endpoints.summarise, async ({ user: me, body }): Promise<AiSummary> => {
+  route(endpoints.summarise, async ({ req, user: me, body }): Promise<AiSummary> => {
     const connection = requireFeature("summaries");
     // Only what the asker can read now: a conversation they left is refused.
     const channel = requireChannelAccess(store, body.channelId, me);
@@ -332,6 +332,8 @@ export function registerAi(ctx: ServerContext) {
       summaryTurns({ where, thread: !!root, lines, language: body.language }),
       SUMMARY_TOKENS,
     );
+    // The model may have taken a while: sign-out or leaving the conversation since is refused.
+    requireChannelAccess(store, channel.id, ctx.requireUser(req));
     // Only numbers the model was given become links; anything else it wrote is dropped later.
     const cited = new Set([...text.matchAll(/\[(\d{1,4})\]/g)].map((m) => Number(m[1])));
     const sources: AiSource[] = oldestFirst
@@ -353,7 +355,7 @@ export function registerAi(ctx: ServerContext) {
     };
   });
 
-  route(endpoints.translate, async ({ user: me, body }) => {
+  route(endpoints.translate, async ({ req, user: me, body }) => {
     const connection = requireFeature("translation");
     const message = requireVisibleMessage(store, body.messageId, me);
     if (!message.text.trim())
@@ -364,6 +366,7 @@ export function registerAi(ctx: ServerContext) {
       translationTurns(message.text, body.language),
       TRANSLATION_TOKENS,
     );
+    requireVisibleMessage(store, message.id, ctx.requireUser(req));
     return { messageId: message.id, language: body.language, text };
   });
 
