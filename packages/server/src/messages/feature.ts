@@ -60,6 +60,31 @@ function fitted(preview: FetchedPreview, storage: MessageDeps["storage"]): Fetch
 }
 
 /** Messages: reading, sending, editing, removing and reacting; link previews; and retention. */
+/**
+ * The most of one sender's messages waiting for link previews at once. Each
+ * link can take seconds, so without a share one person posting links to slow
+ * pages would fill the queue and everyone else's links would go without.
+ */
+const PREVIEW_QUEUE_EACH = 5;
+
+/** Puts a message at the end of its sender's turn; false once they have their share. */
+function joinTurns(queue: Map<ID, ID[]>, sender: ID, id: ID): boolean {
+  const theirs = queue.get(sender) ?? [];
+  if (theirs.length >= PREVIEW_QUEUE_EACH) return false;
+  if (theirs.length === 0) queue.set(sender, theirs);
+  theirs.push(id);
+  return true;
+}
+
+/** The next message, from the sender whose turn it is, who then goes to the back. */
+function takeTurn(queue: Map<ID, ID[]>): ID {
+  const [sender, theirs] = queue.entries().next().value!;
+  const id = theirs.shift()!;
+  queue.delete(sender);
+  if (theirs.length > 0) queue.set(sender, theirs);
+  return id;
+}
+
 export function registerMessages(ctx: ServerContext, deps: MessageDeps) {
   const { opts, app, store, settings, route, ration, recordEvent, mutate, background, lifecycle } =
     ctx;
@@ -111,12 +136,6 @@ export function registerMessages(ctx: ServerContext, deps: MessageDeps) {
   const PREVIEW_WORKERS = 2;
   const PREVIEW_QUEUE = 200;
   /**
-   * The most of one sender's messages waiting at once. Each link can take
-   * seconds, so without a share one person posting links to slow pages would
-   * fill the queue and everyone else's links would go without.
-   */
-  const PREVIEW_QUEUE_EACH = 5;
-  /**
    * A link posted again soon after is not fetched again. Pictures are held
    * here too, so this stays small: 25 links, each for half an hour.
    */
@@ -155,26 +174,14 @@ export function registerMessages(ctx: ServerContext, deps: MessageDeps) {
     if (lifecycle.closing || opts.isolated || !settings.get("linkPreviews")) return;
     if (previewLinks(message.text).length === 0 || previewQueued.has(message.id)) return;
     if (previewQueued.size >= PREVIEW_QUEUE) return;
-    const theirs = previewQueue.get(message.userId) ?? [];
-    if (theirs.length >= PREVIEW_QUEUE_EACH) return;
-    if (theirs.length === 0) previewQueue.set(message.userId, theirs);
-    theirs.push(message.id);
+    if (!joinTurns(previewQueue, message.userId, message.id)) return;
     previewQueued.add(message.id);
     pumpPreviews();
   };
 
-  /** The next message to look at, from the sender whose turn it is. */
-  const nextPreview = (): ID => {
-    const [sender, theirs] = previewQueue.entries().next().value!;
-    const id = theirs.shift()!;
-    previewQueue.delete(sender);
-    if (theirs.length > 0) previewQueue.set(sender, theirs);
-    return id;
-  };
-
   const pumpPreviews = (): void => {
     while (!lifecycle.closing && previewsRunning < PREVIEW_WORKERS && previewQueued.size > 0) {
-      const id = nextPreview();
+      const id = takeTurn(previewQueue);
       previewQueued.delete(id);
       previewsRunning++;
       void findPreviews(id)
