@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { ConfigError } from "../config.js";
+import { ConfigError, olderNodeWarning } from "../config.js";
 import type { CommandLineExtension } from "../extensions.js";
 import { parseCommandLine, type CommandContext } from "./args.js";
 import { backupCommand } from "./commands/backup.js";
@@ -41,6 +41,8 @@ export async function runServerCli({ extensions = [], script }: CliOptions): Pro
   // its process with its window and keeps the umask it has; the server makes
   // the workspace's folders private itself either way.
   if (process.platform !== "win32") process.umask(0o077);
+  const oldNode = olderNodeWarning(process.versions.node);
+  if (oldNode) console.warn(`Warning: ${oldNode}`);
   const { values, positionals } = (() => {
     try {
       return parseCommandLine(extensions);

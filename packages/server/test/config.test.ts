@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   ConfigError,
   describeStartupError,
+  olderNodeWarning,
   parseClaimCode,
   parseMailSettings,
   parsePort,
@@ -163,6 +164,17 @@ describe("the proxies whose forwarded address is believed", () => {
     expect(old.trustProxy).toBe(true);
     expect(old).not.toHaveProperty("trustedProxies");
     expect(start([]).trustProxy).toBe(false);
+  });
+});
+
+describe("an older Node", () => {
+  it("is warned about below Node 24, naming the version, and not from 24 on", () => {
+    expect(olderNodeWarning("22.24.0")).toBe(
+      "OwnBase needs Node 24 or later, and this is Node 22.24.0. It is not tested on this version: install Node 24.",
+    );
+    expect(olderNodeWarning("v20.1.0")).toMatch(/this is Node 20\.1\.0\./);
+    for (const fine of ["24.0.0", "24.24.0", "25.1.0", "100.0.0", "not a version"])
+      expect(olderNodeWarning(fine), fine).toBeUndefined();
   });
 });
 

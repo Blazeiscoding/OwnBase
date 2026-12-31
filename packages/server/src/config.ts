@@ -300,6 +300,20 @@ export function parseWholeNumber(raw: string | undefined, flag: string, fallback
   return Number(text);
 }
 
+/** The oldest Node the server is built for and tested on (package.json's engines). */
+export const OLDEST_NODE = 24;
+
+/**
+ * A warning for a Node older than the server is tested on, or undefined. It
+ * may still start there, as Node 22 does with only SQLite's "experimental"
+ * notice, but nothing checks that it then works.
+ */
+export function olderNodeWarning(version: string): string | undefined {
+  const major = Number(/^v?(\d+)\./.exec(version)?.[1]);
+  if (!Number.isInteger(major) || major >= OLDEST_NODE) return undefined;
+  return `OwnBase needs Node ${OLDEST_NODE} or later, and this is Node ${version.replace(/^v/, "")}. It is not tested on this version: install Node ${OLDEST_NODE}.`;
+}
+
 /**
  * What to tell someone whose server would not start, for the failures a host
  * can do something about. Anything else is returned as its own message.
