@@ -19,6 +19,7 @@ import {
   type ServerContext,
 } from "../core/context.js";
 import { HttpError } from "../httpError.js";
+import { AI_CALLS_AT_ONCE } from "../limits.js";
 import {
   askModel,
   ModelProblem,
@@ -26,6 +27,7 @@ import {
   readModelAddress,
   type ModelConnection,
 } from "./client.js";
+import { createAiGate } from "./gate.js";
 import {
   plainWords,
   summaryTurns,
@@ -142,17 +144,23 @@ export function registerAi(ctx: ServerContext) {
     );
   };
 
+  /** A few requests with the model at once; the rest wait briefly, then are refused. */
+  const gate = createAiGate(AI_CALLS_AT_ONCE);
+
   const ask = async (
+    userId: ID,
     connection: ModelConnection,
     turns: Parameters<typeof askModel>[1],
     maxTokens: number,
   ) => {
     try {
-      return await askModel(connection, turns, {
-        maxTokens,
-        signal: lifecycle.signal,
-        allowPrivate: !opts.refusePrivateAddresses,
-      });
+      return await gate.run(userId, lifecycle.signal, () =>
+        askModel(connection, turns, {
+          maxTokens,
+          signal: lifecycle.signal,
+          allowPrivate: !opts.refusePrivateAddresses,
+        }),
+      );
     } catch (err) {
       if (!(err instanceof ModelProblem)) throw err;
       // The problem names the model's host, never what was asked.
@@ -279,7 +287,7 @@ export function registerAi(ctx: ServerContext) {
     channel: (id: string) => store.channels.get(id)?.name ?? null,
   };
 
-  route(endpoints.summarise, async ({ user: me, body }): Promise<AiSummary> => {
+  route(endpoints.summarise, async ({ req, user: me, body }): Promise<AiSummary> => {
     const connection = requireFeature("summaries");
     // Only what the asker can read now: a conversation they left is refused.
     const channel = requireChannelAccess(store, body.channelId, me);
@@ -328,10 +336,13 @@ export function registerAi(ctx: ServerContext) {
     }));
     const where = isRoom(channel.type) ? `#${channel.name}` : "a direct message";
     const text = await ask(
+      me.id,
       connection,
       summaryTurns({ where, thread: !!root, lines, language: body.language }),
       SUMMARY_TOKENS,
     );
+    // The model may have taken a while: sign-out or leaving the conversation since is refused.
+    requireChannelAccess(store, channel.id, ctx.requireUser(req));
     // Only numbers the model was given become links; anything else it wrote is dropped later.
     const cited = new Set([...text.matchAll(/\[(\d{1,4})\]/g)].map((m) => Number(m[1])));
     const sources: AiSource[] = oldestFirst
@@ -353,17 +364,19 @@ export function registerAi(ctx: ServerContext) {
     };
   });
 
-  route(endpoints.translate, async ({ user: me, body }) => {
+  route(endpoints.translate, async ({ req, user: me, body }) => {
     const connection = requireFeature("translation");
     const message = requireVisibleMessage(store, body.messageId, me);
     if (!message.text.trim())
       throw new HttpError(404, "message_not_found", "That message has no words to translate.");
     spend(me.id);
     const text = await ask(
+      me.id,
       connection,
       translationTurns(message.text, body.language),
       TRANSLATION_TOKENS,
     );
+    requireVisibleMessage(store, message.id, ctx.requireUser(req));
     return { messageId: message.id, language: body.language, text };
   });
 

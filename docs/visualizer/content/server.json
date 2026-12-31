@@ -890,13 +890,13 @@
     },
     {
       "path": "packages/server/src/redact.ts",
-      "plain": "Hides invite codes, sign-in keys and other secrets from the server's logs, keeping the rest of each line useful.",
-      "summary": "Keeps request logs useful without copying URL and header credentials.",
+      "plain": "Hides invite codes, sign-in keys, search words and other secrets from the server's logs, keeping the rest of each line useful.",
+      "summary": "Keeps request logs useful without copying URL and header credentials or what people searched for.",
       "details": [
-        "Sensitive path segments cover invitation codes, incoming webhook tokens and command response capabilities. Sensitive query values include download, token, ticket, code and secret.",
+        "Sensitive path segments cover invitation codes, incoming webhook tokens and command response capabilities. Query values are hidden unless their parameter is on a short list of numbers, ids, cursors and fixed choices, so search words, tickets, codes and sign-on states never reach the log, and a new parameter is hidden until it is listed.",
         "Authorization, cookies and signature headers are removed by logger configuration; request URLs are serialized through redactUrl.",
         "N01 catches malformed percent encoding in a query name and masks both name and value instead of throwing before the route error boundary.",
-        "The real child-server regression verifies subsequent requests still succeed. New secret-bearing routes must be added to this explicit inventory."
+        "The real child-server regression verifies subsequent requests still succeed. New routes with a secret in their path must be added to this explicit inventory."
       ],
       "concepts": ["N01", "logging", "credential redaction"]
     },
@@ -2282,6 +2282,16 @@
         "A <think> block some local models write before their answer is left out. Each failure (refused key, unknown or retired model, nothing answering, too slow, an answer it could not read) becomes a ModelProblem naming the server's host, never the key or what was asked."
       ],
       "concepts": ["ai", "privacy", "third-party api", "outbound guard"]
+    },
+    {
+      "path": "packages/server/src/ai/gate.ts",
+      "plain": "Lets a few AI requests reach the workspace's model at once and makes the rest wait a little, so a small model is not buried.",
+      "summary": "createAiGate (K30): two requests with the model at once, one per person, four waiting up to 20 seconds, then a 503 ai_busy refusal in words.",
+      "details": [
+        "A finished request hands its turn straight to the first in line, so nobody arriving in between can take it. A second request from someone whose first is still out is refused with 429 at once.",
+        "Waiting ends with a refusal after waitMs or when the server stops, and every release gives the turn back exactly once."
+      ],
+      "concepts": ["ai", "rate limit"]
     },
     {
       "path": "packages/server/src/ai/prompts.ts",

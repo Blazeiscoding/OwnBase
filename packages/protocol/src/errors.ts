@@ -176,6 +176,7 @@ export const ERROR_CODES = [
   "ai_off",
   "ai_setup_incomplete",
   "ai_failed",
+  "ai_busy",
   "nothing_to_summarise",
   "notes_not_included",
 
