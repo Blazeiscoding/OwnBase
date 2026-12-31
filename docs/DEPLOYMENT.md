@@ -771,6 +771,12 @@ is counted under `unmatched`.
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------ |
 | `ownbase_info{version}`                                | Always 1; the label carries the server's version                                     |
 | `ownbase_uptime_seconds`                               | Seconds since the server started                                                     |
+| `process_resident_memory_bytes`                        | The server's resident memory                                                         |
+| `nodejs_heap_size_used_bytes`                          | The part of it that is JavaScript heap in use                                        |
+| `process_cpu_seconds_total`                            | Counter of CPU time used; `rate()` of it is how many cores are busy                  |
+| `process_start_time_seconds`                           | When the server started, in seconds since 1970                                       |
+| `process_open_fds`                                     | Files and sockets the server holds open, on Linux                                    |
+| `ownbase_memory_limit_bytes`                           | Memory the system allows the server, such as `mem_limit`; absent without a limit     |
 | `ownbase_open_sockets`                                 | Sockets open now, signed in or not yet                                               |
 | `ownbase_connected_people`                             | People connected now, each counted once however many devices they use                |
 | `ownbase_signed_in_sessions`                           | Sessions signed in and not expired                                                   |
@@ -803,6 +809,10 @@ of these and what to do when it is not. Good first alerts:
 `ownbase_disk_free_bytes` below one backup's size,
 `ownbase_app_deliveries{state="failed"} > 0`, and
 `ownbase_shared_channels_failing > 0` for an hour.
+[`docs/monitoring/ownbase.rules.yml`](monitoring/ownbase.rules.yml) holds these
+four as Prometheus alerting rules, with one more for memory past 80% of
+`ownbase_memory_limit_bytes`. Download it and name it under `rule_files:` in
+`prometheus.yml`; change its 24 if backups run more or less often than daily.
 
 ### An hour of steady use
 
