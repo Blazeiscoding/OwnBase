@@ -890,13 +890,13 @@
     },
     {
       "path": "packages/server/src/redact.ts",
-      "plain": "Hides invite codes, sign-in keys and other secrets from the server's logs, keeping the rest of each line useful.",
-      "summary": "Keeps request logs useful without copying URL and header credentials.",
+      "plain": "Hides invite codes, sign-in keys, search words and other secrets from the server's logs, keeping the rest of each line useful.",
+      "summary": "Keeps request logs useful without copying URL and header credentials or what people searched for.",
       "details": [
-        "Sensitive path segments cover invitation codes, incoming webhook tokens and command response capabilities. Sensitive query values include download, token, ticket, code and secret.",
+        "Sensitive path segments cover invitation codes, incoming webhook tokens and command response capabilities. Query values are hidden unless their parameter is on a short list of numbers, ids, cursors and fixed choices, so search words, tickets, codes and sign-on states never reach the log, and a new parameter is hidden until it is listed.",
         "Authorization, cookies and signature headers are removed by logger configuration; request URLs are serialized through redactUrl.",
         "N01 catches malformed percent encoding in a query name and masks both name and value instead of throwing before the route error boundary.",
-        "The real child-server regression verifies subsequent requests still succeed. New secret-bearing routes must be added to this explicit inventory."
+        "The real child-server regression verifies subsequent requests still succeed. New routes with a secret in their path must be added to this explicit inventory."
       ],
       "concepts": ["N01", "logging", "credential redaction"]
     },
