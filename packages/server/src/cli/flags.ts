@@ -31,11 +31,11 @@ export const FLAGS = {
   },
   port: {
     type: "string",
-    default: String(DEFAULT_PORT),
+    env: "PORT",
     cloud: true,
     help: {
       usage: "--port <port>",
-      lines: [`Port to listen on (default ${DEFAULT_PORT})`],
+      lines: [`Port to listen on (default ${DEFAULT_PORT}). Also`, "settable with OWNBASE_PORT"],
     },
   },
   host: {
