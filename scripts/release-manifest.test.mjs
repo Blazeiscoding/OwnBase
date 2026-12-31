@@ -140,6 +140,7 @@ test("every published file is hashed, and the notes name the tested revision", (
     assert.match(notes, /ghcr\.io\/blazeiscoding\/ownbase:0\.2\.0/);
     assert.match(notes, new RegExp(`ghcr\\.io/blazeiscoding/ownbase@${DIGEST}`));
     assert.match(notes, /linux\/amd64 and linux\/arm64/);
+    assert.match(notes, /Without Docker, `ownbase-server-0\.2\.0\.tar\.gz` runs the server/);
     // Signing status is stated as it is.
     assert.match(notes, /not code-signed/);
     assert.match(notes, /Mac app is signed ad hoc[\s\S]*Open Anyway/);
