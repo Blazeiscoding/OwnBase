@@ -2420,7 +2420,8 @@ most five seconds and 512 KB, a picture for five seconds and 1 MB, and at most
 three redirects are followed, each checked again. Only HTML pages get a preview,
 and only PNG, JPEG, WebP or GIF pictures whose own first bytes say so are kept;
 the server never decodes one. A busy server previews at most 200 messages at a
-time and skips the rest.
+time and skips the rest. One sender has at most 5 of those places, and senders
+take turns, so one person's links to slow pages cannot hold up everyone else's.
 
 The server therefore makes outbound HTTP and HTTPS requests to addresses its
 members choose. On a server whose firewall blocks outbound web traffic, previews

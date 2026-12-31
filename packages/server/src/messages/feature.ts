@@ -111,12 +111,22 @@ export function registerMessages(ctx: ServerContext, deps: MessageDeps) {
   const PREVIEW_WORKERS = 2;
   const PREVIEW_QUEUE = 200;
   /**
+   * The most of one sender's messages waiting at once. Each link can take
+   * seconds, so without a share one person posting links to slow pages would
+   * fill the queue and everyone else's links would go without.
+   */
+  const PREVIEW_QUEUE_EACH = 5;
+  /**
    * A link posted again soon after is not fetched again. Pictures are held
    * here too, so this stays small: 25 links, each for half an hour.
    */
   const PREVIEW_CACHE = 25;
   const PREVIEW_CACHE_MS = 30 * 60_000;
-  const previewQueue: ID[] = [];
+  /**
+   * Each sender's waiting messages, oldest first. Senders take turns: one
+   * message is taken from the first, who then goes to the back.
+   */
+  const previewQueue = new Map<ID, ID[]>();
   const previewQueued = new Set<ID>();
   let previewsRunning = 0;
   const previewCache = new Map<string, { at: number; found: Promise<FetchedPreview | null> }>();
@@ -144,15 +154,27 @@ export function registerMessages(ctx: ServerContext, deps: MessageDeps) {
   const queuePreviews = (message: Message): void => {
     if (lifecycle.closing || opts.isolated || !settings.get("linkPreviews")) return;
     if (previewLinks(message.text).length === 0 || previewQueued.has(message.id)) return;
-    if (previewQueue.length >= PREVIEW_QUEUE) return;
+    if (previewQueued.size >= PREVIEW_QUEUE) return;
+    const theirs = previewQueue.get(message.userId) ?? [];
+    if (theirs.length >= PREVIEW_QUEUE_EACH) return;
+    if (theirs.length === 0) previewQueue.set(message.userId, theirs);
+    theirs.push(message.id);
     previewQueued.add(message.id);
-    previewQueue.push(message.id);
     pumpPreviews();
   };
 
+  /** The next message to look at, from the sender whose turn it is. */
+  const nextPreview = (): ID => {
+    const [sender, theirs] = previewQueue.entries().next().value!;
+    const id = theirs.shift()!;
+    previewQueue.delete(sender);
+    if (theirs.length > 0) previewQueue.set(sender, theirs);
+    return id;
+  };
+
   const pumpPreviews = (): void => {
-    while (!lifecycle.closing && previewsRunning < PREVIEW_WORKERS && previewQueue.length > 0) {
-      const id = previewQueue.shift()!;
+    while (!lifecycle.closing && previewsRunning < PREVIEW_WORKERS && previewQueued.size > 0) {
+      const id = nextPreview();
       previewQueued.delete(id);
       previewsRunning++;
       void findPreviews(id)
