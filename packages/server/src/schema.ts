@@ -658,4 +658,8 @@ BEGIN
   INSERT OR IGNORE INTO pending_file_deletions (file_id, queued_at)
   VALUES (OLD.id, CAST(unixepoch('subsec') * 1000 AS INTEGER));
 END;
+
+CREATE INDEX idx_sessions_user ON sessions(user_id);
+
+CREATE INDEX idx_files_user ON files(user_id);
 `;
