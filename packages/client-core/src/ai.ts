@@ -30,6 +30,7 @@ export function aiFor(client: WorkspaceClient): AiActions {
 /** Refusals whose words the server wrote for the person who asked: the model's problem, or a limit. */
 const SAID_BY_SERVER = new Set([
   "ai_failed",
+  "ai_busy",
   "ai_off",
   "too_many_requests",
   "nothing_to_summarise",

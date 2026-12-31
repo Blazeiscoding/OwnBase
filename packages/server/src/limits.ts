@@ -170,6 +170,14 @@ export const DEFAULT_LIMITS: Limits = {
 export const APP_CALLS_IN_FLIGHT = { perAccount: 4, perApp: 16 };
 
 /**
+ * Requests to the workspace's model at once (K30): two for the whole
+ * workspace, one for each person, and four more waiting up to 20 seconds for
+ * a turn. The model may be a laptop that answers one or two at a time, so
+ * more at once would only make every one of them time out.
+ */
+export const AI_CALLS_AT_ONCE = { running: 2, perPerson: 1, waiting: 4, waitMs: 20_000 };
+
+/**
  * Capabilities handed to apps that may be alive at once (INT-01). At the
  * `appCall` rate one account can mint 1,800 response urls in their half hour,
  * so it is the number of accounts that left these unbounded. Past a ceiling
