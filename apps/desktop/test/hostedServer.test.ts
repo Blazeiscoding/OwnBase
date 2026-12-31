@@ -176,6 +176,20 @@ describe("starting a hosted workspace's server", () => {
     await hosted.stop();
   });
 
+  it("leaves looking for a newer release to the app, which updates itself", async () => {
+    const asked: Parameters<HostedServerHost["createServer"]>[0][] = [];
+    const real = host.createServer;
+    host.createServer = (options) => {
+      asked.push(options);
+      return real(options);
+    };
+
+    const hosted = await startHostedServer({ dataDir, port: 0 }, host);
+
+    expect(asked[0]).toMatchObject({ releaseCheck: false });
+    await hosted.stop();
+  });
+
   it("keeps a restored copy being looked inside to this computer, unannounced and untracked", async () => {
     const asked: Parameters<HostedServerHost["createServer"]>[0][] = [];
     const real = host.createServer;

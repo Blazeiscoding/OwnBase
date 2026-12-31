@@ -31,7 +31,12 @@ export default defineConfig({
       "const require = __createRequire(import.meta.url);",
     ].join("\n"),
   },
-  define: { __OWNBASE_BUILD__: JSON.stringify(identity) },
+  define: {
+    __OWNBASE_BUILD__: JSON.stringify(identity),
+    // The Release workflow names the version it builds; only such a build
+    // looks for a newer release (packages/server/src/releaseCheck.ts).
+    __OWNBASE_RELEASE__: JSON.stringify(!!process.env.OWNBASE_VERSION),
+  },
   clean: true,
   async onSuccess() {
     writeFileSync("dist/build.json", JSON.stringify(identity, null, 2) + "\n");

@@ -78,6 +78,10 @@ services:
       # which also needs --public-url in the command above.
       # OWNBASE_SMTP_URL: ${OWNBASE_SMTP_URL:-}
       # OWNBASE_MAIL_FROM: ${OWNBASE_MAIL_FROM:-}
+      # The server looks once a day for a newer release and tells the owner
+      # and admins in the app (docs/DEPLOYMENT.md, "Hearing about a new
+      # release"); the request sends nothing but this host's address. Off:
+      # OWNBASE_RELEASE_CHECK: "off"
       # The most every attachment together may take, in MiB; 0 is no limit.
       # OWNBASE_STORAGE_LIMIT_MB: "10240"
 

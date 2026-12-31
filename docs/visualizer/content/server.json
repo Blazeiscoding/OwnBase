@@ -1108,6 +1108,27 @@
       "concepts": ["build identity", "lightweight imports"]
     },
     {
+      "path": "packages/server/src/releaseCheck.ts",
+      "plain": "Looks once a day for a newer OwnBase release and tells the owner and admins in the app, with a link to its release notes.",
+      "summary": "registerReleaseCheck, startReleaseCheck, releaseTag and releaseNotice: the daily look at dl.ownbase.site/latest.json (item 33).",
+      "details": [
+        "Only a server the Release workflow built looks (SERVER_RELEASE), a minute after it starts and every 24 hours after. --no-release-check or OWNBASE_RELEASE_CHECK=off turns it off; the desktop app's hosted workspaces and isolated copies never look.",
+        "The request is a plain GET with nothing about the workspace or the server's version, so the feed's host learns only the address it came from. Only the tag is read, and the notice links to that tag's release notes on GitHub; nothing is downloaded.",
+        "The notice joins the extensions' notices in the owner's and admins' snapshot, under one id, so Not now holds for two weeks across releases. A feed that cannot be read is said once in the log until a look works again."
+      ],
+      "concepts": ["updates", "notices", "privacy"]
+    },
+    {
+      "path": "packages/protocol/src/versions.ts",
+      "plain": "Puts OwnBase's versions in order, so the desktop app and the server agree on which release is newer.",
+      "summary": "compareVersions and isOffered: semantic versioning's order, with pre-releases offered only to a pre-release.",
+      "details": [
+        "0.2.0-alpha.9 comes before 0.2.0-alpha.10, and every alpha before 0.2.0. A leading v is allowed, as tags have.",
+        "The desktop app's updates and the server's release notice both use it, moved here from the app's updates.ts."
+      ],
+      "concepts": ["updates", "versions"]
+    },
+    {
       "path": "packages/server/src/webClient.ts",
       "plain": "Tells browsers how long to keep saved copies of the web version's files, so pages load fast and updates arrive cleanly.",
       "summary": "Applies cache rules that keep static delivery fast and upgrades coherent.",

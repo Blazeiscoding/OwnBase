@@ -31,6 +31,7 @@ export * from "./profile.js";
 export * from "./sharedChannels.js";
 export * from "./endpoint.js";
 export * from "./endpoints.js";
+export * from "./versions.js";
 
 /** Every request schema by its name, for the server to find what the endpoint table names. */
 export * as requestSchemas from "./rest.js";

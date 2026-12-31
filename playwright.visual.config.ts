@@ -4,6 +4,8 @@ import { defineConfig } from "@playwright/test";
 // app, inherit this: they sign in many times, and the real password cost
 // takes about a fifth of a second and 64 MiB each.
 process.env.OWNBASE_PASSWORD_COST ??= "ln=4,r=8,p=1";
+// Nor does a release built for testing look for a newer one (item 33).
+process.env.OWNBASE_RELEASE_CHECK ??= "off";
 
 /**
  * The visual check (UX-15): tests/visual/visual.spec.ts. Its pictures are

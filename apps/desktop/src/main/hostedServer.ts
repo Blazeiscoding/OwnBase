@@ -56,6 +56,8 @@ export async function startHostedServer(
     // only, sends nothing queued, calls no app, and is not announced.
     ...(isolated ? { isolated: true, host: "127.0.0.1" } : {}),
     mdns: !isolated,
+    // The app updates itself and the server inside it, and says so itself.
+    releaseCheck: false,
     // Automatic backups are the app's, so the status sends owners to it.
     desktopBackups: true,
     webDistPath: host.webDistPath,
