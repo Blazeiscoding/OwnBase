@@ -69,6 +69,7 @@ import { registerWelcome } from "./welcome/feature.js";
 import { EVENT_PRUNE_STEP, Store } from "./store.js";
 import { registerThreads } from "./threads/feature.js";
 import { SERVER_VERSION } from "./version.js";
+import { servedWebBuild } from "./webClient.js";
 import type { WorkspaceIcon } from "./core/workspaceIcon.js";
 
 export type { ServerOptions } from "./options.js";
@@ -465,6 +466,8 @@ async function startWorkspaceServer(
     files,
   });
 
+  // Read once: the client's files change with the server's, and it restarts.
+  const webBuild = servedWebBuild(opts.webDistPath);
   gateway.useSnapshot(
     (user) => ({
       ...reminders.snapshot(user),
@@ -480,6 +483,7 @@ async function startWorkspaceServer(
       ...groups.snapshot(user),
       ...search.snapshot(user),
       logId,
+      ...(webBuild ? { webBuild } : {}),
     }),
     () => store.people.listJson(),
   );

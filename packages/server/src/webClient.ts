@@ -1,4 +1,5 @@
-import { relative, resolve, sep } from "node:path";
+import { readFileSync } from "node:fs";
+import { join, relative, resolve, sep } from "node:path";
 
 /**
  * How the browser client's files are cached (REV-13). The build names every
@@ -23,4 +24,23 @@ export function webCacheControl(root: string, file: string): string {
  */
 export function isMissingAsset(url: string): boolean {
   return url.startsWith(`/${ASSETS_DIR}/`);
+}
+
+/**
+ * Which browser client `root` holds: the hash of the files its build was made
+ * from, as the build wrote it into `build.json`. Sent in the socket's first
+ * message, so a tab opened before an update can tell the files it loads later
+ * are gone and offer a reload. Null without a client, or with one built
+ * without that file (from source, or by hand).
+ */
+export function servedWebBuild(root: string | undefined): string | null {
+  if (!root) return null;
+  try {
+    const { inputs } = JSON.parse(readFileSync(join(root, "build.json"), "utf8")) as {
+      inputs?: unknown;
+    };
+    return typeof inputs === "string" && inputs.length > 0 && inputs.length <= 128 ? inputs : null;
+  } catch {
+    return null;
+  }
 }

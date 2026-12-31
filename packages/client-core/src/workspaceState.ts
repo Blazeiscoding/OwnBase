@@ -96,6 +96,12 @@ export interface WorkspaceState extends MessageCache {
    * a license running out. Empty for everyone else.
    */
   serverNotices: ServerNotice[];
+  /**
+   * Which browser client the server hands out now, as of connecting (its
+   * build's hash of inputs); null when it did not say. A browser tab built
+   * otherwise was opened before an update.
+   */
+  servedWebBuild: string | null;
   status: ConnectionStatus;
   workspaceName: string;
   /**
@@ -280,6 +286,7 @@ export const initialState: WorkspaceState = {
   openReports: null,
   memberNotice: null,
   serverNotices: [],
+  servedWebBuild: null,
   status: "connecting",
   workspaceName: "",
   workspaceRenamedBy: null,

@@ -1114,7 +1114,8 @@
       "details": [
         "Content-hashed assets receive a one-year immutable cache lifetime because changing content produces a different filename.",
         "HTML and other stable names use no-cache so a browser revalidates the page that points to the current asset hashes.",
-        "A missing /assets/ request returns a genuine asset miss rather than the single-page application's HTML; an obsolete JavaScript chunk should not be delivered as HTML."
+        "A missing /assets/ request returns a genuine asset miss rather than the single-page application's HTML; an obsolete JavaScript chunk should not be delivered as HTML.",
+        "servedWebBuild reads the hash of the client's inputs from its build.json once at start, and the socket's snapshot carries it as webBuild, so a tab opened before an update offers a reload (item 24)."
       ],
       "concepts": ["HTTP caching", "static assets", "upgrade coherence"]
     },
