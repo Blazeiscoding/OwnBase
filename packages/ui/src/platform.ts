@@ -15,7 +15,7 @@ import type {
   SystemMicrophones,
   UpdateStatus,
 } from "@ownbase/protocol/desktop";
-import { deviceStore } from "./lib/deviceStore.js";
+import { deviceStore, keepLocalDataOnce } from "./lib/deviceStore.js";
 import type { SavedServer, SignInChange } from "@ownbase/client-core/savedSignIns";
 import { parseDeepLink } from "./lib/deeplink.js";
 import {
@@ -243,6 +243,7 @@ type Telling<T, K extends keyof T> = Omit<T, K> & {
 /** Browser fallback platform — used by the web client and in dev. */
 export function webPlatform(): Platform {
   const device = deviceStore();
+  const keepLocalData = keepLocalDataOnce();
   let workers: WorkerNotifications | undefined;
   return {
     kind: "web",
@@ -273,8 +274,10 @@ export function webPlatform(): Platform {
         await device.apply(key, { kind: "set", value });
       },
       initialize: (key, value) => device.apply(key, { kind: "initialize", value }),
-      mergeOutbox: (key, changes, enveloped) =>
-        device.apply(key, { kind: "outbox", changes, enveloped }) as Promise<StoredOutbox>,
+      mergeOutbox: (key, changes, enveloped) => {
+        if (changes.put.length > 0) keepLocalData();
+        return device.apply(key, { kind: "outbox", changes, enveloped }) as Promise<StoredOutbox>;
+      },
       watchOutbox: (key, cb) => device.watch(key, cb),
       mergeDrafts: (key, changes, enveloped) =>
         device.apply(key, { kind: "drafts", changes, enveloped }) as Promise<

@@ -738,3 +738,30 @@ export function deviceStore(options: { tab?: string } = {}): DeviceStore {
     },
   };
 }
+
+/**
+ * Asks the browser, once, to keep this site's storage when the disk runs low.
+ * Kept "best effort", the unsent messages written offline may be cleared with
+ * the rest. Chrome answers by itself, by how the site is used; Firefox asks
+ * the person. So the answer is called for only once something is waiting to
+ * be sent (`webPlatform`'s outbox), never by a page simply loading, at most
+ * once a page, and not at all where the browser already keeps it.
+ */
+export function keepLocalDataOnce(
+  storage: Pick<StorageManager, "persist" | "persisted"> | undefined = globalThis.navigator
+    ?.storage,
+): () => void {
+  let asked = false;
+  return () => {
+    if (asked || typeof storage?.persist !== "function") return;
+    asked = true;
+    void (async () => {
+      try {
+        if (typeof storage.persisted === "function" && (await storage.persisted())) return;
+        await storage.persist();
+      } catch {
+        // Not kept, as before: the outbox is still written.
+      }
+    })();
+  };
+}

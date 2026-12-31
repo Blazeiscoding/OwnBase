@@ -159,6 +159,36 @@ describe("the web platform over device storage (F01)", () => {
     expect(fromSecond).toEqual(expect.arrayContaining([home, all[2]]));
   });
 
+  it("asks the browser to keep its storage once a send waits in the outbox, not before", async () => {
+    const manager = { persisted: vi.fn(async () => false), persist: vi.fn(async () => true) };
+    Object.defineProperty(navigator, "storage", { value: manager, configurable: true });
+    try {
+      const tab = webPlatform();
+      await tab.storage.get("outbox:k");
+      await tab.storage.mergeOutbox!(
+        "outbox:k",
+        { put: [], remove: [{ nonce: "n1", rev: 1 }] },
+        true,
+      );
+      expect(manager.persist).not.toHaveBeenCalled();
+      const waiting = {
+        nonce: "n2",
+        rev: 2,
+        channelId: "C1",
+        threadRootId: null,
+        broadcast: false,
+        text: "written on the train",
+        userId: "U1",
+        createdAt: 2,
+        attachments: [],
+      };
+      await tab.storage.mergeOutbox!("outbox:k", { put: [waiting], remove: [] }, true);
+      await vi.waitFor(() => expect(manager.persist).toHaveBeenCalledTimes(1));
+    } finally {
+      delete (navigator as { storage?: unknown }).storage;
+    }
+  });
+
   describe("saved sign-ins over plain http, with no navigator.locks", () => {
     const signIn = (port: number, workspaceName: string) => ({
       url: `http://192.168.1.20:${port}`,
