@@ -1,5 +1,5 @@
 import { dirname, join, resolve } from "node:path";
-import { ACCESS_POLICIES, isAccessPolicy } from "@ownbase/protocol";
+import { ACCESS_POLICIES, DEFAULT_PORT, isAccessPolicy } from "@ownbase/protocol";
 import type { ScheduledBackups } from "../backups/backupSchedule.js";
 import type { BackupEncryption } from "../backups/encryption.js";
 import { OffsiteBackups, parseOffsiteUrl } from "../backups/offsite.js";
@@ -74,7 +74,9 @@ export function parseStartOptions(
     "--abandoned-upload-hours",
     24,
   );
-  const port = parsePort(values.port);
+  // The image's health check reads OWNBASE_PORT too, so the two agree. Empty,
+  // as a compose file's ${OWNBASE_PORT:-} sets it, is unset.
+  const port = parsePort(values.port ?? (env("PORT")?.trim() || String(DEFAULT_PORT)));
   // Whole days: 1.5 would otherwise be announced as 1.5 and applied as 2.
   const retentionDays = parseWholeNumber(
     flagOrEnv(values, "retention-days", env),

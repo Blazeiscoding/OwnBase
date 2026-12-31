@@ -6,8 +6,9 @@
  * secret therefore turns every log line into a copy of that secret, valid for
  * as long as the secret is.
  *
- * **A new route whose path or query carries a token has to be added here.**
- * Nothing detects that automatically, so it is part of writing such a route.
+ * **A new route whose path carries a token has to be added here.** Nothing
+ * detects that automatically, so it is part of writing such a route. A query
+ * needs nothing: its values are hidden unless named in LOGGED_QUERY_PARAMS.
  */
 const SECRET_PATH_PREFIXES = [
   // An invite code is what lets a stranger into an invite-only workspace, and
@@ -20,21 +21,33 @@ const SECRET_PATH_PREFIXES = [
 ];
 
 /**
- * Query parameters that carry a credential. Matched case-insensitively, and by
- * whole name, so an ordinary `q=token` search is not mangled. `link` and
- * `state` carry a single sign-on under way: `/api/saml/start?link=`,
- * `/api/saml/finish?state=` and their OpenID Connect counterparts. `media` is
- * the ticket a video or text preview is played from, good for many requests.
+ * The only query parameters whose values are logged: numbers, ids, cursors and
+ * fixed choices, which say how a list was paged and nothing anyone wrote. Every
+ * other value is hidden, so a parameter added later is hidden until it is named
+ * here. That covers the words of a search (`q` of messages, shared files and
+ * GIFs), the reader's time zone, and every ticket, code, link and state that
+ * would still work if copied: `download` and `media` for files, `link`,
+ * `state`, `code` and `challenge` for a single sign-on under way. Names are
+ * matched as the route reads them, after decoding and case-sensitively.
  */
-const SECRET_QUERY_PARAMS = new Set([
-  "download",
-  "media",
-  "token",
-  "ticket",
-  "code",
-  "secret",
-  "link",
-  "state",
+const LOGGED_QUERY_PARAMS = new Set([
+  "limit",
+  "cursor",
+  "before",
+  "after",
+  "around",
+  "threadRootId",
+  "channelId",
+  "userId",
+  "kind",
+  "sort",
+  "mode",
+  "unreadOnly",
+  "v",
+  "confirm",
+  // SCIM's paging; its `filter` names a person, so it stays hidden.
+  "startIndex",
+  "count",
 ]);
 
 const MASK = "REDACTED";
@@ -42,8 +55,8 @@ const MASK = "REDACTED";
 /**
  * Rewrites a request URL so it can be logged without handing over what it
  * carries. The shape is kept — which route, which file, which parameters were
- * present — because that is what makes a log worth having; only the values that
- * would still work if copied are replaced.
+ * present — because that is what makes a log worth having; the values that
+ * would still work if copied, or that someone wrote, are replaced.
  */
 export function redactUrl(url: string): string {
   if (!url) return url;
@@ -67,14 +80,16 @@ export function redactUrl(url: string): string {
     const name = eq === -1 ? pair : pair.slice(0, eq);
     let decoded: string;
     try {
-      decoded = decodeURIComponent(name).toLowerCase();
+      decoded = decodeURIComponent(name);
     } catch {
       // Request logging runs before the handler's error boundary. A name
       // that cannot be decoded must neither throw nor expose its value in
       // a fallback log; even the malformed name may contain private data.
       return eq === -1 ? MASK : `${MASK}=${MASK}`;
     }
-    return SECRET_QUERY_PARAMS.has(decoded) ? `${name}=${MASK}` : pair;
+    // A name alone, or with nothing after its `=`, has no value to hide.
+    if (eq === -1 || eq === pair.length - 1 || LOGGED_QUERY_PARAMS.has(decoded)) return pair;
+    return `${name}=${MASK}`;
   });
   return `${path}?${parts.join("&")}`;
 }

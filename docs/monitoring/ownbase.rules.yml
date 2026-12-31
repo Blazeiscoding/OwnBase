@@ -1,0 +1,72 @@
+# Prometheus alerting rules for an OwnBase server, the "good first alerts" of
+# docs/DEPLOYMENT.md (Metrics for Prometheus) and one for memory. Add this file
+# under rule_files: in prometheus.yml, scraping /metrics as that section shows.
+# Each alert names what to look at; DEPLOYMENT.md's "Reading the workspace
+# status" says what is ordinary and what to do.
+groups:
+  - name: ownbase
+    rules:
+      # Twice the time between backups: 48 hours for the default
+      # --backup-every-hours 24. Change the 24 if you back up more or less often.
+      - alert: OwnBaseBackupsLate
+        expr: ownbase_backup_last_success_age_seconds > 2 * 24 * 3600
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: No backup has finished well for {{ $value | humanizeDuration }}
+          description: >-
+            The last scheduled backup that finished well was more than twice the
+            time between backups ago. The server's log says why ("scheduled
+            backup failed"): usually no room on the disk, or no permission to
+            write to --backup-dir.
+
+      # A backup copies the database and every attachment (later ones share
+      # unchanged files with the one before, so this is the most it needs).
+      - alert: OwnBaseDiskLow
+        expr: ownbase_disk_free_bytes < ownbase_database_bytes + ownbase_files_stored_bytes
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: Less free space than one backup of the workspace needs
+          description: >-
+            {{ $value | humanize1024 }}B free where the workspace is kept, less
+            than its database and attachments together. Free space, or move the
+            backups to another disk, before uploads or the next backup fail.
+
+      - alert: OwnBaseAppDeliveriesFailed
+        expr: ownbase_app_deliveries{state="failed"} > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: The server gave up delivering {{ $value }} events to apps
+          description: >-
+            An app's endpoint used up its retries. Repair the endpoint, then
+            retry in Apps and integrations.
+
+      - alert: OwnBaseSharedChannelsFailing
+        expr: ownbase_shared_channels_failing > 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value }} shared channels have not reached the other server for an hour"
+          description: >-
+            The other server is down or has moved. Workspace settings, Shared
+            channels, says which and why; changes wait and go once it answers.
+
+      # Only where something limits the process's memory, such as the compose
+      # file's mem_limit; the server reports that limit itself.
+      - alert: OwnBaseMemoryHigh
+        expr: process_resident_memory_bytes / ownbase_memory_limit_bytes > 0.8
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: The server uses {{ $value | humanizePercentage }} of its memory limit
+          description: >-
+            Past the limit the system ends the server. DEPLOYMENT.md's "How many
+            people a server holds" says how much memory a workspace needs; raise
+            the limit or look at what grew.

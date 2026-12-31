@@ -32,6 +32,7 @@ data/
 !/docs/ADMIN.md
 !/docs/diagrams/
 !/docs/PLANS.md
+!/docs/monitoring/
 
 # The Windows microphone helper, built from apps/desktop/native/OwnBaseMicrophone.cs.
 /apps/desktop/native/bin/

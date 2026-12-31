@@ -6,7 +6,7 @@ import type { Platform, SavedServer } from "./platform.js";
 import { parseDeepLink } from "./lib/deeplink.js";
 import { normalizeServerUrlSafe } from "./lib/deeplinkHelpers.js";
 import { WorkspaceScreen } from "./screens/WorkspaceScreen.js";
-import { LazyDialog } from "./components/LazyView.js";
+import { LazyDialog, lazyView } from "./components/LazyView.js";
 import { useHostingStatus, useLastHosted } from "./lib/hosting.js";
 import { useApplyAppearance } from "./lib/appearance.js";
 import { buttonClass } from "./components/Button.js";
@@ -20,7 +20,7 @@ const JoinScreen = lazy(() =>
 );
 
 // Only the desktop app hosts, and only now and then, so its dialog loads on first use.
-const HostDialog = lazy(() =>
+const HostDialog = lazyView(() =>
   import("./components/HostDialog.js").then((module) => ({ default: module.HostDialog })),
 );
 
