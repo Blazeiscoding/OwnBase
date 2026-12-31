@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { LocalWork } from "@ownbase/client-core";
-import { useClient } from "../context.js";
+import { useClient, useWorkspace } from "../context.js";
 import type { Platform } from "../platform.js";
 
 const FAILED = {
@@ -11,7 +11,8 @@ const FAILED = {
 /**
  * Keeps this window's drafts and unsent messages on the device while it is
  * open (`LocalWork`), writing at once when the page is hidden or closing, and
- * says when that fails.
+ * says when that fails. A browser tab asks before it closes while a message
+ * with files is still going, since files cannot be kept on the device.
  */
 export function DraftPersistence({ platform }: { platform: Platform }) {
   const client = useClient();
@@ -34,6 +35,20 @@ export function DraftPersistence({ platform }: { platform: Platform }) {
       stop();
     };
   }, [work, platform]);
+
+  // Files go only from this page: closed before its message has gone, the
+  // message stops for want of them. Web only: Electron shows no question for
+  // this and would keep the window open without a word.
+  const sendingFiles = useWorkspace((s) =>
+    s.pending.some((p) => !p.failed && p.attachments.length > 0),
+  );
+  useEffect(() => {
+    if (platform.kind !== "web" || !sendingFiles) return;
+    // Listened for only meanwhile: a page that always asks is kept out of the back/forward cache.
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [platform.kind, sendingFiles]);
 
   if (failed)
     return (
