@@ -102,7 +102,7 @@ export function parseMetricsToken(raw: string | undefined): string | undefined {
 }
 
 /** What --log-level takes, from the fewest lines to the most. */
-export const LOG_LEVELS = ["error", "warn", "info", "debug"] as const;
+const LOG_LEVELS = ["error", "warn", "info", "debug"] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
 /** --log-level: the least a log line must matter to be written. */
