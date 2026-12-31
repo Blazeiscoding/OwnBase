@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { existsSync } from "node:fs";
+import { totalmem } from "node:os";
 import { Writable } from "node:stream";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION } from "@ownbase/protocol";
@@ -145,6 +147,32 @@ describe("the log of what is asked every few seconds", () => {
 });
 
 describe("what it counts", () => {
+  it("has the process's memory, CPU, start time and open files, as Prometheus's clients name them", async () => {
+    await start(TOKEN);
+    const { text, values } = await samples();
+    expect(text).toContain("# TYPE process_resident_memory_bytes gauge");
+    expect(text).toContain("# TYPE process_cpu_seconds_total counter");
+    expect(values.get("process_resident_memory_bytes")).toBeGreaterThan(10 * 1024 * 1024);
+    expect(values.get("process_cpu_seconds_total")).toBeGreaterThan(0);
+    expect(values.get("nodejs_heap_size_used_bytes")).toBeGreaterThan(0);
+    expect(values.get("nodejs_heap_size_used_bytes")).toBeLessThan(
+      values.get("process_resident_memory_bytes")!,
+    );
+    const started = values.get("process_start_time_seconds")!;
+    expect(Math.abs(started - (Date.now() / 1000 - process.uptime()))).toBeLessThanOrEqual(1);
+    if (existsSync("/proc/self/fd")) expect(values.get("process_open_fds")).toBeGreaterThan(2);
+    else expect(values.has("process_open_fds")).toBe(false);
+    // Only where something holds the process below the machine's memory.
+    const limit = process.constrainedMemory();
+    if (limit > 0 && limit < totalmem())
+      expect(values.get("ownbase_memory_limit_bytes")).toBe(limit);
+    else expect(values.has("ownbase_memory_limit_bytes")).toBe(false);
+
+    const cpu = values.get("process_cpu_seconds_total")!;
+    for (let spin = Date.now(); Date.now() - spin < 50;);
+    expect((await samples()).values.get("process_cpu_seconds_total")).toBeGreaterThan(cpu);
+  });
+
   it("has each metric, moving when the thing it counts happens", async () => {
     await start(TOKEN);
     const before = (await samples()).values;

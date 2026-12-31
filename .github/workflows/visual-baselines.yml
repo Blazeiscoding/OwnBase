@@ -43,9 +43,12 @@ jobs:
     env:
       BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
     steps:
+      # No token in .git/config: the install and the build run packages' own
+      # code, which could push with it. The push below is given it alone.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ env.BRANCH }}
+          persist-credentials: false
       - uses: ./.github/actions/setup
       - run: pnpm build --concurrency=2
       - uses: ./.github/actions/browsers
@@ -67,8 +70,14 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "test(visual): take the pictures that changed, on Linux"
-          git push origin "HEAD:$BRANCH"
+          git -c core.hooksPath=/dev/null commit -m "test(visual): take the pictures that changed, on Linux"
+          # The token as checkout would have kept it, but in this one
+          # command's environment, with no hooks, instead of on disk.
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" \
+            git -c core.hooksPath=/dev/null push origin "HEAD:$BRANCH"
           # GitHub holds the runs a workflow's own push starts until someone
           # approves them. Approve them, so the pull request's checks run as
           # for any push. Where none can be (a branch with no pull request,

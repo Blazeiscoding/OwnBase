@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { EventEmitter } from "node:events";
 import {
   PlaceCheckpoint,
   RendererRecovery,
+  askWhenFrozen,
   isRendererLoadFailure,
 } from "../src/main/rendererRecovery.js";
 import { rendererUrlTrust } from "../src/main/ipcBoundary.js";
@@ -68,5 +70,54 @@ describe("the page's place across a recovery", () => {
     expect(place.recover()).toBe(null);
     // Up to 32 KiB is small enough.
     expect(place.remember(PAGE, { big: "x".repeat(32 * 1024 - 20) })).toBe(true);
+  });
+});
+
+/** When the window's page hangs without crashing. */
+describe("a frozen window", () => {
+  /** A window, the questions it was asked, and how often it was reloaded. */
+  function frozen() {
+    const win = Object.assign(new EventEmitter(), { isDestroyed: () => false });
+    const questions: { signal: AbortSignal; answer: (reload: boolean) => void }[] = [];
+    const reload = vi.fn();
+    askWhenFrozen(
+      win,
+      (signal) => new Promise((answer) => questions.push({ signal, answer })),
+      reload,
+    );
+    return { win, questions, reload };
+  }
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("is reloaded when the person chooses Reload", async () => {
+    const { win, questions, reload } = frozen();
+    win.emit("unresponsive");
+    expect(questions).toHaveLength(1);
+    questions[0]!.answer(true);
+    await settled();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("is left to finish on Wait, and asked about again if it freezes again", async () => {
+    const { win, questions, reload } = frozen();
+    win.emit("unresponsive");
+    questions[0]!.answer(false);
+    await settled();
+    expect(reload).not.toHaveBeenCalled();
+    win.emit("unresponsive");
+    expect(questions).toHaveLength(2);
+  });
+
+  it("asks once while the question is up, and closes it when the page answers again", async () => {
+    const { win, questions, reload } = frozen();
+    win.emit("unresponsive");
+    win.emit("unresponsive");
+    expect(questions).toHaveLength(1);
+    win.emit("responsive");
+    expect(questions[0]!.signal.aborted).toBe(true);
+    // A closed question answers as Wait, and even a late Reload does nothing.
+    questions[0]!.answer(true);
+    await settled();
+    expect(reload).not.toHaveBeenCalled();
   });
 });

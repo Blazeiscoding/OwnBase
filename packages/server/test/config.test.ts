@@ -19,12 +19,31 @@ import { parseArgsOptions } from "../src/cli/flags.js";
 import { parseStartOptions } from "../src/cli/startOptions.js";
 import { createWorkspaceServer } from "../src/server.js";
 
+const start = (args: string[], env: Record<string, string> = {}) =>
+  parseStartOptions(
+    parseArgs({ args, options: parseArgsOptions(), allowPositionals: true }).values,
+    {
+      env: (name) => env[name],
+      readFile: () => "",
+      exists: () => false,
+      script: "/opt/ownbase/ownbase-server.js",
+    },
+  );
+
 describe("a port", () => {
   it("is refused with the flag and the value named, rather than as a stack trace", () => {
     for (const bad of ["abc", "70000", "-1", "1.5", "", "80abc", "0x50"]) {
       expect(() => parsePort(bad), bad).toThrow(ConfigError);
     }
     expect(() => parsePort("abc")).toThrow('--port needs a port number from 0 to 65535, not "abc"');
+  });
+
+  it("is 8543 unless --port or OWNBASE_PORT, which the image's health check reads, says otherwise", () => {
+    expect(start([]).port).toBe(8543);
+    expect(start([], { PORT: "9000" }).port).toBe(9000);
+    expect(start([], { PORT: " " }).port).toBe(8543);
+    expect(start(["--port", "9100"], { PORT: "9000" }).port).toBe(9100);
+    expect(() => start([], { PORT: "nine" })).toThrow(/^--port needs a port number/);
   });
 });
 
@@ -130,17 +149,6 @@ describe("a claim code from the host", () => {
 });
 
 describe("the proxies whose forwarded address is believed", () => {
-  const start = (args: string[], env: Record<string, string> = {}) =>
-    parseStartOptions(
-      parseArgs({ args, options: parseArgsOptions(), allowPositionals: true }).values,
-      {
-        env: (name) => env[name],
-        readFile: () => "",
-        exists: () => false,
-        script: "/opt/ownbase/ownbase-server.js",
-      },
-    );
-
   it("stops the server at a list it cannot read, naming the flag and the entry", () => {
     expect(() => parseTrustedProxies("172.16.0.0/40")).toThrow(ConfigError);
     expect(() => start(["--trusted-proxies", "10.0.0.0/8,docker"])).toThrow(

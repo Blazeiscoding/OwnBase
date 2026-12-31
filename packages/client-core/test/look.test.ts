@@ -119,6 +119,26 @@ describe("a connection lost without a word", () => {
     expect(sockets()).toBe(2);
   });
 
+  it("is replaced within 11 s of the network coming back, as after a Wi-Fi switch", () => {
+    const socket = online();
+    window.dispatchEvent(new Event("online"));
+    expect(socket.pings).toBe(1);
+    pass(10);
+    expect(client.state.status).toBe("reconnecting");
+    pass(1);
+    expect(sockets()).toBe(2);
+  });
+
+  it("is kept when it answers after the network comes back", () => {
+    const socket = online();
+    window.dispatchEvent(new Event("online"));
+    pass(2);
+    socket.say({ type: "pong" });
+    pass(30);
+    expect(sockets()).toBe(1);
+    expect(client.state.status).toBe("online");
+  });
+
   it("is not asked by a page being hidden, or by a client let go", () => {
     const socket = online();
     page.hidden = true;

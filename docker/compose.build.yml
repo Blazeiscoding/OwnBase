@@ -1,0 +1,13 @@
+# Builds the image from a clone's source instead of pulling the published one.
+# It adds to docker-compose.yml, which on its own only pulls, so a tag that
+# cannot be pulled says so rather than building from whatever folder is above
+# it. From the top of a clone:
+#   docker compose -f docker/docker-compose.yml -f docker/compose.build.yml up -d --build
+services:
+  ownbase:
+    # Its own name, so the build is never taken for the published image and
+    # `docker compose pull` never replaces it.
+    image: ownbase:local
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile

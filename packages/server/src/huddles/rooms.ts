@@ -425,17 +425,18 @@ export class HuddleRooms implements Huddles {
     // Only relay between the two devices in the same huddle: not to the
     // person's other devices, and not while theirs is reconnecting.
     const room = this.rooms.get(channelId);
-    const target = room?.get(to);
-    const refused =
-      room?.get(userId)?.client !== client
-        ? "the sender is not in the huddle on this device"
-        : !target
-          ? "the other person is not in the huddle"
-          : !target.client
-            ? "the other person's connection is down"
-            : !this.store.canAccess(channelId, userId) || !this.store.canAccess(channelId, to)
-              ? "no access to the conversation"
-              : null;
+    // Refused without a line in the call log: a sender not in the huddle on
+    // this device is a stale page, or anyone at all naming any conversation,
+    // and written down those would push the host's real lines out of the log.
+    if (room?.get(userId)?.client !== client) return;
+    const target = room.get(to);
+    const refused = !target
+      ? "the other person is not in the huddle"
+      : !target.client
+        ? "the other person's connection is down"
+        : !this.store.canAccess(channelId, userId) || !this.store.canAccess(channelId, to)
+          ? "no access to the conversation"
+          : null;
     // Routes and media notices come by the dozen; the setup is what tells.
     if (refused)
       this.calls.add({

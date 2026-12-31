@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=399c32a1b1" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=60ed80eef4" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -243,7 +243,9 @@ same upload allowance as files. Messages and reactions name an emoji as
 cached for a year, since a name added again gets a new id. An animated picture
 plays as its file says, also when the device asks for reduced motion.
 <code>GET /api/health</code> checks the process and database. Docker&#39;s health status reports
-failures; the restart policy restarts exited processes, not merely unhealthy ones.</p>
+failures; the restart policy restarts exited processes, not merely unhealthy ones.
+The image asks it on port 8543. To listen on another port inside the container,
+set <code>OWNBASE_PORT</code> rather than adding <code>--port</code>, so the server and the check agree.</p>
 <h2 id="data-in-a-folder-of-your-own">Data in a folder of your own<a class="doc-anchor" href="#data-in-a-folder-of-your-own" aria-label="Link to Data in a folder of your own">#</a></h2>
 <p>The server in the image runs as the account <code>ownbase</code>. To keep the workspace in
 a folder on the host rather than in the named volumes, look up that account&#39;s
@@ -373,6 +375,12 @@ is counted under <code>unmatched</code>.</p>
 <tbody>
 <tr><td><code>ownbase_info{version}</code></td><td>Always 1; the label carries the server&#39;s version</td></tr>
 <tr><td><code>ownbase_uptime_seconds</code></td><td>Seconds since the server started</td></tr>
+<tr><td><code>process_resident_memory_bytes</code></td><td>The server&#39;s resident memory</td></tr>
+<tr><td><code>nodejs_heap_size_used_bytes</code></td><td>The part of it that is JavaScript heap in use</td></tr>
+<tr><td><code>process_cpu_seconds_total</code></td><td>Counter of CPU time used; <code>rate()</code> of it is how many cores are busy</td></tr>
+<tr><td><code>process_start_time_seconds</code></td><td>When the server started, in seconds since 1970</td></tr>
+<tr><td><code>process_open_fds</code></td><td>Files and sockets the server holds open, on Linux</td></tr>
+<tr><td><code>ownbase_memory_limit_bytes</code></td><td>Memory the system allows the server, such as <code>mem_limit</code>; absent without a limit</td></tr>
 <tr><td><code>ownbase_open_sockets</code></td><td>Sockets open now, signed in or not yet</td></tr>
 <tr><td><code>ownbase_connected_people</code></td><td>People connected now, each counted once however many devices they use</td></tr>
 <tr><td><code>ownbase_signed_in_sessions</code></td><td>Sessions signed in and not expired</td></tr>
@@ -405,7 +413,11 @@ of these and what to do when it is not. Good first alerts:
 <code>ownbase_backup_last_success_age_seconds</code> past twice the time between backups,
 <code>ownbase_disk_free_bytes</code> below one backup&#39;s size,
 <code>ownbase_app_deliveries{state=&quot;failed&quot;} &gt; 0</code>, and
-<code>ownbase_shared_channels_failing &gt; 0</code> for an hour.</p>
+<code>ownbase_shared_channels_failing &gt; 0</code> for an hour.
+<a href="https://github.com/Blazeiscoding/OwnBase/blob/main/docs/monitoring/ownbase.rules.yml"><code>docs/monitoring/ownbase.rules.yml</code></a> holds these
+four as Prometheus alerting rules, with one more for memory past 80% of
+<code>ownbase_memory_limit_bytes</code>. Download it and name it under <code>rule_files:</code> in
+<code>prometheus.yml</code>; change its 24 if backups run more or less often than daily.</p>
 <h2 id="an-hour-of-steady-use">An hour of steady use<a class="doc-anchor" href="#an-hour-of-steady-use" aria-label="Link to An hour of steady use">#</a></h2>
 <p><code>scripts/measure-soak.mts</code> runs one server for a set time against scripted
 people who post, reply, edit, delete, react, upload and remove files, join and
