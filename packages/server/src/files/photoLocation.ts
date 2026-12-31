@@ -122,7 +122,7 @@ export function bytesInMemory(buffer: Buffer): Bytes {
   };
 }
 
-export async function bytesOnDisk(handle: FileHandle): Promise<Bytes> {
+async function bytesOnDisk(handle: FileHandle): Promise<Bytes> {
   const { size } = await handle.stat();
   return {
     size,
@@ -147,7 +147,7 @@ const GPS_DIRECTORY_TAG = 0x8825;
  * read no further than `end`: its entries, and the values they point to.
  * True when anything was there to remove.
  */
-export function clearTiffLocation(buf: Buffer, tiff: number, end: number): boolean {
+function clearTiffLocation(buf: Buffer, tiff: number, end: number): boolean {
   end = Math.min(end, buf.length);
   if (tiff < 0 || tiff + 8 > end) return false;
   const order = buf.toString("latin1", tiff, tiff + 2);
