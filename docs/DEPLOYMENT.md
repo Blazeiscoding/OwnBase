@@ -601,6 +601,8 @@ cached for a year, since a name added again gets a new id. An animated picture
 plays as its file says, also when the device asks for reduced motion.
 `GET /api/health` checks the process and database. Docker's health status reports
 failures; the restart policy restarts exited processes, not merely unhealthy ones.
+The image asks it on port 8543. To listen on another port inside the container,
+set `OWNBASE_PORT` rather than adding `--port`, so the server and the check agree.
 
 ### Data in a folder of your own
 
