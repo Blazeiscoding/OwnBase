@@ -301,7 +301,7 @@ export function parseWholeNumber(raw: string | undefined, flag: string, fallback
 }
 
 /** The oldest Node the server is built for and tested on (package.json's engines). */
-export const OLDEST_NODE = 24;
+const OLDEST_NODE = 24;
 
 /**
  * A warning for a Node older than the server is tested on, or undefined. It
