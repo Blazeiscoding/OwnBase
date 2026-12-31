@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=399c32a1b1" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=80e769ec33" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -213,8 +213,9 @@ receives them in order. An event already delivered belongs to that app and
 cannot be recalled, and one on its way out at that moment may still arrive as
 it was. See <a href="/integrations/events#events">Integration API contract</a>.</li>
 <li><strong>The request log</strong> never held the text: the server logs methods, paths and
-status codes, not bodies. Health checks and metrics scrapes are logged only
-when they fail.</li>
+status codes, not bodies. Of a query it keeps only paging values such as
+<code>limit</code>, <code>cursor</code> and ids, so the words of a search are not logged either.
+Health checks and metrics scrapes are logged only when they fail.</li>
 <li><strong>Backups</strong> taken before the deletion still contain the original text, in full.
 Nothing this server does reaches into a backup you have already made. If a
 deletion has to be permanent, the backups from before it have to go too.</li>

@@ -44,6 +44,9 @@ const hashFirstPaint: Plugin = {
   },
 };
 
+/** React and what it brings, as pnpm lays them out under node_modules. */
+const REACT = /[\\/]node_modules[\\/](?:react|react-dom|scheduler)[\\/]/;
+
 export default defineConfig({
   define: {
     __OWNBASE_BUILD__: JSON.stringify(identity),
@@ -75,7 +78,17 @@ export default defineConfig({
         // Rolldown would otherwise put each module the first screen shares with
         // a lazy chunk into a file of its own (38 of them), where Rollup kept
         // them in the entry. The desktop renderer's config does the same.
-        codeSplitting: { groups: [{ name: "index", tags: ["$initial"] }] },
+        // React comes first, in a file of its own: it changes only when React
+        // does, so a browser keeps it across updates of the app, which give
+        // the entry a new name every time. The page preloads it with the
+        // entry, and check-web-bundle counts both. The desktop app reads its
+        // files from disk, so its renderer keeps React in the entry.
+        codeSplitting: {
+          groups: [
+            { name: "react", test: REACT, priority: 1 },
+            { name: "index", tags: ["$initial"] },
+          ],
+        },
       },
     },
   },

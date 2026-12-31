@@ -131,7 +131,7 @@ rewriting the branch. Give test keys obviously fake, low-entropy values such as
 `"test-signing-secret-not-a-credential"`, or generate them at runtime, so the scan
 never has anything to find.
 
-Use Node 24+ and pnpm 10.23.0 (`corepack enable`). Install with
+Use Node 24+ and pnpm 10.34.10 (`corepack enable`). Install with
 `pnpm install --frozen-lockfile`, then run `pnpm format`, `pnpm build`,
 `pnpm typecheck`, `pnpm typecheck:automation` (the browser and desktop tests,
 their configs and `scripts/`), and `pnpm test` before submitting a pull

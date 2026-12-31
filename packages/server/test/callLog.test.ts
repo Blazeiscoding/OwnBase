@@ -131,6 +131,39 @@ describe("the call log", () => {
     expect(JSON.stringify(entries)).not.toContain("v=0");
   });
 
+  it("writes down a refused setup only from someone in that huddle on that device", async () => {
+    const a = await connect(owner.token);
+    const b = await connect(member.token);
+    a.send({ type: "huddle.join", channelId: general, requestId: "1" });
+    await expect.poll(async () => (await calls(owner.token)).length).toBe(1);
+    // Not in the huddle: as many as the allowance lets through leave no line.
+    for (let i = 0; i < 20; i++)
+      b.send({
+        type: "huddle.signal",
+        channelId: general,
+        to: owner.user.id,
+        signal: { kind: "offer", sdp: "v=0" },
+      });
+    b.send({ type: "huddle.join", channelId: general, requestId: "1" });
+    b.send({
+      type: "huddle.signal",
+      channelId: general,
+      to: "01NOBODY0000000000000000000",
+      signal: { kind: "offer", sdp: "v=0" },
+    });
+    await expect.poll(async () => (await calls(owner.token)).length).toBe(3);
+    expect(kinds(await calls(owner.token))).toEqual([
+      ["joined", owner.user.id, null, null],
+      ["joined", member.user.id, null, null],
+      [
+        "dropped",
+        member.user.id,
+        "01NOBODY0000000000000000000",
+        "offer: the other person is not in the huddle",
+      ],
+    ]);
+  });
+
   it("is for the owner and admins, and only for conversations they can see", async () => {
     expect((await call("GET", "/api/admin/calls", member.token)).status).toBe(403);
     const room = (

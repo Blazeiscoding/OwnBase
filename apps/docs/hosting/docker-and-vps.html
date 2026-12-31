@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=399c32a1b1" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=80e769ec33" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -243,7 +243,9 @@ same upload allowance as files. Messages and reactions name an emoji as
 cached for a year, since a name added again gets a new id. An animated picture
 plays as its file says, also when the device asks for reduced motion.
 <code>GET /api/health</code> checks the process and database. Docker&#39;s health status reports
-failures; the restart policy restarts exited processes, not merely unhealthy ones.</p>
+failures; the restart policy restarts exited processes, not merely unhealthy ones.
+The image asks it on port 8543. To listen on another port inside the container,
+set <code>OWNBASE_PORT</code> rather than adding <code>--port</code>, so the server and the check agree.</p>
 <h2 id="data-in-a-folder-of-your-own">Data in a folder of your own<a class="doc-anchor" href="#data-in-a-folder-of-your-own" aria-label="Link to Data in a folder of your own">#</a></h2>
 <p>The server in the image runs as the account <code>ownbase</code>. To keep the workspace in
 a folder on the host rather than in the named volumes, look up that account&#39;s

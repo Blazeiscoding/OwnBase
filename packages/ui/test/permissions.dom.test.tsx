@@ -116,6 +116,8 @@ describe("@channel in the composer", () => {
   it("is refused in the box, words and all, while kept to owners and admins", async () => {
     const { box, send, user } = await composer(sam, { notifyChannel: "admins" });
     await user.type(box, "@chan");
+    // The mention list's code arrives on its own, so Tab only once it shows.
+    await screen.findByRole("listbox", { name: "Mentions" });
     await user.keyboard("{Tab}");
     await user.type(box, "lunch?{Enter}");
     expect(send).not.toHaveBeenCalled();
