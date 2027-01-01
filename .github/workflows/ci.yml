@@ -102,6 +102,7 @@ jobs:
           scripts/build-identity.test.mjs
           scripts/release-manifest.test.mjs
           scripts/release-changes.test.mjs
+          scripts/release-warnings.test.mjs
           scripts/release-feed.test.mjs
           scripts/release-mac.test.mjs
           scripts/release-tested.test.mjs

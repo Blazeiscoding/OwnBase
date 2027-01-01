@@ -130,18 +130,13 @@ export const LOGGER_OPTIONS = {
     remove: true,
   },
   serializers: {
-    req(request: {
-      method: string;
-      url: string;
-      routeOptions?: { url?: string };
-      ip?: string;
-      socket?: { remotePort?: number };
-    }) {
+    req(request: { method: string; url: string; routeOptions?: { url?: string }; ip?: string }) {
+      // No remote port: it names a connection, not a caller, and a line for
+      // every request is worth keeping short.
       return {
         method: request.method,
         url: redactUrl(request.url),
         remoteAddress: request.ip,
-        remotePort: request.socket?.remotePort,
       };
     },
   },

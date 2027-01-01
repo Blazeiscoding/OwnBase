@@ -1,7 +1,9 @@
 import { lookup as dnsLookup } from "node:dns";
 import { isIP } from "node:net";
-import { request as httpRequest } from "node:http";
+import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
+import { Transform, type Writable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 
 /**
  * Outbound HTTP for integrations.
@@ -185,6 +187,19 @@ function refusal(parsed: URL, opts: OutboundOptions): OutboundError | null {
   return null;
 }
 
+interface ExchangeOptions extends OutboundOptions {
+  /** Cut a body at `maxBytes` rather than refuse it. */
+  truncate?: boolean;
+  /**
+   * Where a body with this status goes as it comes, in place of being kept:
+   * still at most `maxBytes`, and the call ends once it is all written.
+   * Null keeps the body, as for a refusal to read.
+   */
+  into?: (status: number) => Writable | null;
+  /** The most of a body kept rather than given to `into`; `maxBytes` when unset. */
+  keptBytes?: number;
+}
+
 /**
  * One request to one address, guarded: the address is checked inside the
  * socket's own DNS lookup, and the whole call, not just a quiet socket, has a
@@ -195,10 +210,11 @@ function exchange(
   method: "GET" | "POST",
   payload: Buffer | null,
   headers: Record<string, string>,
-  opts: OutboundOptions & { truncate?: boolean },
+  opts: ExchangeOptions,
 ): Promise<RawResponse> {
   const timeoutMs = opts.timeoutMs ?? OUTBOUND_TIMEOUT_MS;
-  const maxBytes = opts.maxBytes ?? OUTBOUND_MAX_BYTES;
+  const sinkBytes = opts.maxBytes ?? OUTBOUND_MAX_BYTES;
+  const maxBytes = opts.keptBytes ?? sinkBytes;
   const refused = refusal(parsed, opts);
   if (refused) return Promise.reject(refused);
   if (opts.signal?.aborted) {
@@ -251,17 +267,29 @@ function exchange(
         },
       },
       (res) => {
+        const sink = opts.into?.(res.statusCode ?? 0);
+        if (sink) {
+          // A failure on either side, a deadline or a shutdown tears both down,
+          // so whoever reads `sink` hears that the copy stopped.
+          pipeBody(res, sink, sinkBytes).then(
+            () =>
+              finish(() => resolve({ ...answer(res), body: Buffer.alloc(0), truncated: false })),
+            (err: unknown) =>
+              finish(() => {
+                req.destroy();
+                reject(
+                  err instanceof OutboundError
+                    ? err
+                    : new OutboundError("unreachable", "the copy stopped part way"),
+                );
+              }),
+          );
+          return;
+        }
         const chunks: Buffer[] = [];
         let size = 0;
         const done = (truncated: boolean) =>
-          finish(() =>
-            resolve({
-              status: res.statusCode ?? 0,
-              headers: res.headers,
-              body: Buffer.concat(chunks),
-              truncated,
-            }),
-          );
+          finish(() => resolve({ ...answer(res), body: Buffer.concat(chunks), truncated }));
         res.on("data", (chunk: Buffer) => {
           if (settled) return;
           if (size + chunk.byteLength > maxBytes) {
@@ -336,6 +364,22 @@ function exchange(
     if (payload) req.end(payload);
     else req.end();
   });
+}
+
+/** An answer's status and headers. */
+const answer = (res: IncomingMessage) => ({ status: res.statusCode ?? 0, headers: res.headers });
+
+/** Writes `res`'s body into `sink` as it comes, refusing it past `limit` bytes. */
+function pipeBody(res: IncomingMessage, sink: Writable, limit: number): Promise<void> {
+  let written = 0;
+  const meter = new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      written += chunk.byteLength;
+      if (written > limit) done(new OutboundError("too_large", "response body too large"));
+      else done(null, chunk);
+    },
+  });
+  return pipeline(res, meter, sink);
 }
 
 function parseUrl(url: string): URL | OutboundError {
@@ -451,6 +495,30 @@ export async function getFromUrl(
       retryAfter: res.headers["retry-after"]?.toString() ?? null,
     };
   }
+}
+
+/**
+ * GETs an address with no redirects followed, as `getFromUrl` does, but a
+ * body with a status `into` takes is written there as it comes rather than
+ * held: a file of any size costs the same little memory. Done once it is all
+ * written; a body past `maxBytes` is refused part way and `into`'s stream is
+ * destroyed, as it is when the call fails or the deadline passes. Any other
+ * body is kept, up to `keptBytes`, and given back as `getFromUrl` gives it.
+ */
+export async function streamFromUrl(
+  url: string,
+  into: (status: number) => Writable | null,
+  opts: OutboundOptions & { accept: string; keptBytes?: number },
+): Promise<Omit<FetchedPage, "url" | "truncated">> {
+  const parsed = parseUrl(url);
+  if (parsed instanceof OutboundError) throw parsed;
+  const res = await exchange(parsed, "GET", null, { accept: opts.accept }, { ...opts, into });
+  return {
+    status: res.status,
+    contentType: String(res.headers["content-type"] ?? ""),
+    body: res.body,
+    retryAfter: res.headers["retry-after"]?.toString() ?? null,
+  };
 }
 
 /**

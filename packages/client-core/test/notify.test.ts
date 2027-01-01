@@ -69,6 +69,7 @@ function state(over: Partial<WorkspaceState> = {}): WorkspaceState {
     openReports: null,
     memberNotice: null,
     serverNotices: [],
+    servedWebBuild: null,
     status: "online",
     workspaceName: "W",
     workspaceRenamedBy: null,
