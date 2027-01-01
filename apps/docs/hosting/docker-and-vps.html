@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=271b8fcb9c" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=b4aa63806a" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -272,6 +272,14 @@ release run of this repository built, or one changed since. Use
 release notes to check the exact image you will run, and pin that digest in the
 compose file (<code>image: ghcr.io/blazeiscoding/ownbase@sha256:&lt;digest&gt;</code>) so a
 moved tag cannot change it.</p>
+<p>The server&#39;s npm packages are bundled into its one file, where a scanner cannot
+see them, so the image lists them in <code>/app/ownbase-server.cdx.json</code>, a
+CycloneDX SBOM with each package&#39;s name, version, purl and license. Trivy and
+Syft read it from the image by its ending, and so check those packages against
+their advisories too. The license texts those packages ship with are in
+<code>/app/THIRD-PARTY-LICENSES.txt</code>. The server&#39;s release download has both files
+beside <code>ownbase-server.js</code>. The build stops when a bundled package has no
+license text.</p>
 <h2 id="updating-and-backing-up-with-docker">Updating and backing up with Docker<a class="doc-anchor" href="#updating-and-backing-up-with-docker" aria-label="Link to Updating and backing up with Docker">#</a></h2>
 <p>The compose file mounts a second volume, <code>ownbase-backups</code>, at <code>/backups</code> and
 passes <code>--backup-dir /backups</code>, so the server takes a verified backup there
