@@ -641,6 +641,15 @@ release notes to check the exact image you will run, and pin that digest in the
 compose file (`image: ghcr.io/blazeiscoding/ownbase@sha256:<digest>`) so a
 moved tag cannot change it.
 
+The server's npm packages are bundled into its one file, where a scanner cannot
+see them, so the image lists them in `/app/ownbase-server.cdx.json`, a
+CycloneDX SBOM with each package's name, version, purl and license. Trivy and
+Syft read it from the image by its ending, and so check those packages against
+their advisories too. The license texts those packages ship with are in
+`/app/THIRD-PARTY-LICENSES.txt`. The server's release download has both files
+beside `ownbase-server.js`. The build stops when a bundled package has no
+license text.
+
 ### Updating and backing up with Docker
 
 The compose file mounts a second volume, `ownbase-backups`, at `/backups` and
