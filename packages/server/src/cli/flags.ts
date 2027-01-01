@@ -355,6 +355,20 @@ export const FLAGS = {
       ],
     },
   },
+  "log-level": {
+    type: "string",
+    env: "LOG_LEVEL",
+    help: {
+      usage: "--log-level <level>",
+      gapBefore: true,
+      lines: [
+        "error, warn, info (default) or debug: the least a log line",
+        "must matter to be written. info writes one line for each",
+        "request; warn leaves those out; debug adds health checks",
+        "and scrapes. Also settable with OWNBASE_LOG_LEVEL.",
+      ],
+    },
+  },
   "push-contact": {
     type: "string",
     env: "PUSH_CONTACT",

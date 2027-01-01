@@ -60,12 +60,16 @@ services:
     # a backup running beside it. Raise it for a larger workspace.
     mem_limit: 1g
     pids_limit: 256
+    # One line a request at the default log level, info: these 50 MB hold
+    # about 145,000 requests. OWNBASE_LOG_LEVEL=warn leaves them out
+    # (docs/DEPLOYMENT.md, "The server's log").
     logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "5"
     environment:
+      OWNBASE_LOG_LEVEL: ${OWNBASE_LOG_LEVEL:-}
       OWNBASE_ICE_SERVERS: ${OWNBASE_ICE_SERVERS:-[]}
       # Your own TURN relay sharing a secret with the server (coturn's
       # use-auth-secret): both, or neither.
