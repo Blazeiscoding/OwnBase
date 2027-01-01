@@ -244,7 +244,8 @@ To attach a file, press the **+** button, **Add to message**, and choose
 **Upload a file**, drag files onto the conversation, or paste them. Each file
 can be up to 100 MB unless whoever runs the server set a different limit.
 OwnBase tells you as you attach a file that is too big, before it uploads.
-Pictures show in the conversation. Click one to see it larger.
+Pictures show in the conversation. Click one to see it larger. The server takes
+out where a photo was taken (its GPS location) before anyone can download it.
 
 A file starts uploading to your workspace's server as soon as you attach it, so
 your message is sent sooner once you press Send. During a call it waits until
