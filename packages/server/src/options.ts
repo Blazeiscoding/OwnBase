@@ -3,7 +3,7 @@ import type { AccessPolicy, MemberNotice } from "@ownbase/protocol";
 import type { BackupManifest } from "./backups/backup.js";
 import type { ScheduledBackups } from "./backups/backupSchedule.js";
 import type { BackupEncryption } from "./backups/encryption.js";
-import type { MailSettings } from "./config.js";
+import type { LogLevel, MailSettings } from "./config.js";
 import type { HttpTimeouts } from "./core/http.js";
 import type { ServerExtension } from "./extensions.js";
 import type { Limits } from "./limits.js";
@@ -103,6 +103,12 @@ export interface ServerOptions {
    * actually written.
    */
   logger?: boolean | { stream: NodeJS.WritableStream };
+  /**
+   * The least a log line must matter to be written: "error", "warn", "info"
+   * (the default, with a line for each request) or "debug" (health checks and
+   * scrapes too). "warn" leaves out the request lines.
+   */
+  logLevel?: LogLevel;
   /** Private deployments default to LAN-only media with no external ICE service. */
   iceServers?: { urls: string | string[]; username?: string; credential?: string }[];
   /**

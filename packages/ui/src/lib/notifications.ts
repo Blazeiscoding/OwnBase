@@ -12,8 +12,9 @@ import {
   isMessageRead,
   notificationBody,
   type WorkspaceClient,
+  type WorkspaceState,
 } from "@ownbase/client-core";
-import type { Platform } from "../platform.js";
+import type { NotificationAbout, Platform } from "../platform.js";
 import type { Heard } from "../components/MessageAnnouncer.js";
 import { CatchUpSummary, namesList } from "./catchUp.js";
 import { onScreenElsewhere } from "./focusedView.js";
@@ -23,6 +24,20 @@ import { preloadable } from "./preloadable.js";
 
 // The app's notification sounds, fetched as the workspace opens (K10).
 const sounds = preloadable(() => import("./sounds.js"));
+
+/** The most conversations whose count is kept, the longest unheard of let go first. */
+const KEPT_CONVERSATIONS = 200;
+
+/**
+ * Which conversation a message is in, as its notification's tag names it: a
+ * thread is one of its own, unless the reply was also sent to its channel.
+ * The server's pushes use the same names (packages/server/src/push).
+ */
+export function conversationTag(
+  msg: Pick<Message, "channelId" | "threadRootId" | "broadcast">,
+): string {
+  return msg.threadRootId && !msg.broadcast ? `t:${msg.threadRootId}` : `c:${msg.channelId}`;
+}
 
 export interface NotificationOptions {
   client: WorkspaceClient;
@@ -74,17 +89,37 @@ export function startNotifications(options: NotificationOptions): () => void {
     return loaded.soundNotification(platform, direct ? "direct" : "message", options.account(), id);
   };
 
+  /**
+   * What this window told of in each conversation since it was last read:
+   * how many messages, and the latest, which the notification shows.
+   */
+  const told = new Map<string, { count: number; latest: Message }>();
   const tell = (msg: Message, decision: NotifyDecision) => {
     const state = client.state;
+    const conversation = conversationTag(msg);
+    const count = (told.get(conversation)?.count ?? 0) + 1;
+    told.delete(conversation);
+    told.set(conversation, { count, latest: msg });
+    if (told.size > KEPT_CONVERSATIONS) told.delete(told.keys().next().value!);
     const { title, body } = notificationContent(options.preview(), {
       from: from(msg),
       channelName: state.channels[msg.channelId]?.name,
       body: notificationBody(state, msg),
       keyword: decision.notify && decision.reason === "keyword" ? decision.keyword : undefined,
     });
-    platform.notify(title, body, open(msg), {
-      tag: `${options.account()} ${msg.id}`,
+    // One notification per conversation: this one replaces the last, and the
+    // one the server pushed about it while the app was closed.
+    const counted =
+      count === 1
+        ? title
+        : options.preview() === "none"
+          ? `${count} new messages`
+          : `${title} (${count} new)`;
+    platform.notify(counted, body, open(msg), {
+      tag: `${options.account()} ${conversation}`,
       silent: sound(msg, msg.id),
+      about: [msg],
+      replaces: conversation,
     });
   };
 
@@ -112,11 +147,31 @@ export function startNotifications(options: NotificationOptions): () => void {
       platform.notify(title, body, open(first), {
         tag: `${options.account()} catch-up ${first.id}`,
         silent: sound(first, `catch-up ${first.id}`),
+        about: messages,
       });
     },
   });
 
+  /**
+   * Read here or on another device, a conversation's notifications close,
+   * and what it counted starts again. Asked as the read marks change, the
+   * first snapshot after a reconnect included.
+   */
+  const closeRead = (state: WorkspaceState) => {
+    const read = (about: NotificationAbout) => isMessageRead(about, state);
+    for (const [conversation, { latest }] of told) if (read(latest)) told.delete(conversation);
+    platform.closeNotifications?.(read);
+  };
+
   const stops = [
+    client.store.subscribe((state, before) => {
+      if (
+        state.memberships !== before.memberships ||
+        state.threadFollows !== before.threadFollows ||
+        state.repliesRead !== before.repliesRead
+      )
+        closeRead(state);
+    }),
     client.on("messageDeleted", (id) => catchUp.drop(id)),
     client.on("message", (msg, { live }) => {
       const state = client.state;

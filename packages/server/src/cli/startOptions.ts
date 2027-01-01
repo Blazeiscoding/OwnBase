@@ -7,6 +7,7 @@ import {
   ConfigError,
   parseBackupPassphrase,
   parseClaimCode,
+  parseLogLevel,
   parseMailSettings,
   parseMemberNotice,
   parseMetricsToken,
@@ -105,6 +106,8 @@ export function parseStartOptions(
   const trustedProxiesRaw = flagOrEnv(values, "trusted-proxies", env)?.trim() || undefined;
   // Read here so a list it cannot use stops the server with the flag named.
   if (trustedProxiesRaw !== undefined) parseTrustedProxies(trustedProxiesRaw);
+  // Empty is unset, as a compose file's ${OWNBASE_LOG_LEVEL:-} leaves it.
+  const logLevel = parseLogLevel(flagOrEnv(values, "log-level", env)?.trim() || undefined);
   const pushContact = parsePushContact(flagOrEnv(values, "push-contact", env)?.trim() || undefined);
   if (abandonedUploadHours <= 0)
     throw new ConfigError("--abandoned-upload-hours must be greater than zero");
@@ -151,6 +154,7 @@ export function parseStartOptions(
     iceServers,
     relay,
     gifTestBase: env("GIF_TEST_BASE") || undefined,
+    ...(logLevel === undefined ? {} : { logLevel }),
   };
 }
 

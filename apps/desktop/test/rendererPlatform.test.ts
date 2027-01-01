@@ -298,6 +298,7 @@ describe("notifications", () => {
       constructor(title: string, options?: NotificationOptions) {
         made.push({ title, body: options?.body, tag: options?.tag });
       }
+      close() {}
     };
     const platform = electronPlatform(fakeBridge().bridge);
     // How WorkspaceScreen tags a message: the account, then the message.
@@ -320,6 +321,39 @@ describe("notifications", () => {
     expect(made[0]!.tag).not.toBe(made[1]!.tag);
     expect(made[2]!.tag).toBe(made[0]!.tag);
     expect(made[3]!.tag).toBeUndefined();
+  });
+
+  it("closes a conversation's notification once its message is read here or elsewhere", () => {
+    const closed: string[] = [];
+    (globalThis as { Notification?: unknown }).Notification = class {
+      onclose: (() => void) | null = null;
+      constructor(readonly title: string) {}
+      close() {
+        closed.push(this.title);
+        this.onclose?.();
+      }
+    };
+    const platform = electronPlatform(fakeBridge().bridge);
+    const about = (channelId: string, seq: number) => ({
+      channelId,
+      seq,
+      threadRootId: null,
+      broadcast: false,
+    });
+    platform.notify("Bob in #general", "lunch?", undefined, {
+      tag: "account c:C1",
+      about: [about("C1", 4)],
+    });
+    platform.notify("Bob in #design", "draft", undefined, {
+      tag: "account c:C2",
+      about: [about("C2", 9)],
+    });
+    // A reminder tells of no message to read, and stays.
+    platform.notify("Reminder: Bob", "about a message", undefined, { tag: "account reminder R1" });
+    platform.closeNotifications!((one) => one.channelId === "C1" && one.seq <= 4);
+    expect(closed).toEqual(["Bob in #general"]);
+    platform.closeNotifications!(() => true);
+    expect(closed).toEqual(["Bob in #general", "Bob in #design"]);
   });
 });
 

@@ -7,6 +7,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
+import { reloadKeepingWork, useNewerClientServed } from "../lib/clientUpdate.js";
 import { Dialog } from "./Dialog.js";
 import { ErrorBoundary } from "./ErrorBoundary.js";
 
@@ -47,6 +48,55 @@ function useArrivals() {
 }
 
 /**
+ * A panel whose code did not arrive. After the server was updated under this
+ * tab its files are gone for good, so it offers the reload that brings the
+ * new ones rather than trying again.
+ */
+function PanelFailed(props: { name: string; onClose: () => void; tryAgain: () => void }) {
+  const updated = useNewerClientServed();
+  return (
+    <aside
+      aria-label={`${props.name} unavailable`}
+      className="w-[420px] max-w-full border-l border-edge p-5 text-sm"
+    >
+      <p role="alert">
+        {updated
+          ? `OwnBase was updated. Reload to open ${props.name.toLowerCase()}.`
+          : `${props.name} could not load. Close it to keep chatting, or try again.`}
+      </p>
+      <div className="mt-3 flex flex-wrap gap-4 font-medium text-ink">
+        {updated && <button onClick={() => void reloadKeepingWork()}>Reload</button>}
+        <button onClick={props.onClose}>Close {props.name.toLowerCase()}</button>
+        {!updated && <button onClick={props.tryAgain}>Try again</button>}
+        {!updated && <button onClick={() => window.location.reload()}>Reload app</button>}
+      </div>
+    </aside>
+  );
+}
+
+/** A dialog whose code did not arrive, with the same offer as a panel. */
+function DialogFailed(props: { onClose: () => void; tryAgain: () => void }) {
+  if (useNewerClientServed())
+    return (
+      <Dialog title="OwnBase was updated" onClose={props.onClose}>
+        <p className="text-sm text-ink-dim">Reload to open this view.</p>
+        <div className="mt-3 flex flex-wrap gap-4 text-sm font-medium text-ink">
+          <button onClick={() => void reloadKeepingWork()}>Reload</button>
+        </div>
+      </Dialog>
+    );
+  return (
+    <Dialog title="This view could not load" onClose={props.onClose}>
+      <p className="text-sm text-ink-dim">Close this view to keep chatting, or try again.</p>
+      <div className="mt-3 flex flex-wrap gap-4 text-sm font-medium text-ink">
+        <button onClick={props.tryAgain}>Try again</button>
+        <button onClick={() => window.location.reload()}>Reload app</button>
+      </div>
+    </Dialog>
+  );
+}
+
+/**
  * A side panel loaded on first use: says so while it loads, and offers a way
  * out if it cannot, since a failed download must not take the workspace with it.
  */
@@ -56,19 +106,7 @@ export function LazyPanel(props: { name: string; onClose: () => void; children: 
   return (
     <ErrorBoundary
       key={tries}
-      fallback={
-        <aside
-          aria-label={`${props.name} unavailable`}
-          className="w-[420px] max-w-full border-l border-edge p-5 text-sm"
-        >
-          <p role="alert">{props.name} could not load. Close it to keep chatting, or try again.</p>
-          <div className="mt-3 flex flex-wrap gap-4 font-medium text-ink">
-            <button onClick={props.onClose}>Close {props.name.toLowerCase()}</button>
-            <button onClick={tryAgain}>Try again</button>
-            <button onClick={() => window.location.reload()}>Reload app</button>
-          </div>
-        </aside>
-      }
+      fallback={<PanelFailed name={props.name} onClose={props.onClose} tryAgain={tryAgain} />}
     >
       <Suspense
         fallback={
@@ -109,15 +147,7 @@ export function LazyDialog(props: {
   return (
     <ErrorBoundary
       key={tries}
-      fallback={
-        <Dialog title="This view could not load" onClose={props.onClose}>
-          <p className="text-sm text-ink-dim">Close this view to keep chatting, or try again.</p>
-          <div className="mt-3 flex flex-wrap gap-4 text-sm font-medium text-ink">
-            <button onClick={tryAgain}>Try again</button>
-            <button onClick={() => window.location.reload()}>Reload app</button>
-          </div>
-        </Dialog>
-      }
+      fallback={<DialogFailed onClose={props.onClose} tryAgain={tryAgain} />}
     >
       <Suspense
         fallback={

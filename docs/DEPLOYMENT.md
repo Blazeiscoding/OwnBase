@@ -554,7 +554,7 @@ that (see [A proxy on another address](#a-proxy-on-another-address-such-as-in-do
 reach it from other machines with no proxy, change its `ports` line to
 `"8543:8543"`. It also runs the container read-only apart from its two volumes
 and a small `/tmp`, caps its memory at 1 GB and its processes at 256, and keeps
-at most five log files of 10 MB. Commented lines show the settings for email and
+at most five log files of 10 MB (see [The server's log](#the-servers-log)). Commented lines show the settings for email and
 a storage limit.
 `OWNBASE_VERSION` in the environment or a `.env` beside the file pins a release.
 Image tags have no leading `v`: `0.2.0-alpha.5`, not the `v0.2.0-alpha.5` GitHub
@@ -641,6 +641,15 @@ release notes to check the exact image you will run, and pin that digest in the
 compose file (`image: ghcr.io/blazeiscoding/ownbase@sha256:<digest>`) so a
 moved tag cannot change it.
 
+The server's npm packages are bundled into its one file, where a scanner cannot
+see them, so the image lists them in `/app/ownbase-server.cdx.json`, a
+CycloneDX SBOM with each package's name, version, purl and license. Trivy and
+Syft read it from the image by its ending, and so check those packages against
+their advisories too. The license texts those packages ship with are in
+`/app/THIRD-PARTY-LICENSES.txt`. The server's release download has both files
+beside `ownbase-server.js`. The build stops when a bundled package has no
+license text.
+
 ### Updating and backing up with Docker
 
 The compose file mounts a second volume, `ownbase-backups`, at `/backups` and
@@ -684,25 +693,48 @@ release.
 
 To restore, stop the server and run `restore` in a one-off container with the
 same volumes. `restore` swaps folders beside the one it replaces, and `/data` is
-the volume itself, so restore into a folder in the backups volume and then move
-it in, keeping the workspace it replaces:
+the volume itself, so the backup is restored into a folder on the data volume,
+`/data/.restored`, and then moved into place. Moving on the same volume renames
+and copies nothing, so the backup is copied once, and the workspace it replaces
+is kept in a dated `/data/.replaced-` folder:
 
 ```sh
 docker compose stop ownbase
 docker compose run --rm --entrypoint sh ownbase -c '
-  node ownbase-server.js restore --from /backups/before-update --data /backups/restored &&
-  mkdir /backups/replaced &&
-  find /data -mindepth 1 -maxdepth 1 -exec mv {} /backups/replaced/ \; &&
-  find /backups/restored -mindepth 1 -maxdepth 1 -exec mv {} /data/ \; &&
-  rmdir /backups/restored'
+  set -e
+  node ownbase-server.js restore --from /backups/before-update --data /data/.restored
+  old=/data/.replaced-$(date -u +%Y-%m-%dT%H-%M-%SZ)
+  mkdir "$old"
+  for f in /data/* /data/.[!.]*; do
+    case "$f" in /data/.restored*|/data/.replaced-*) continue ;; esac
+    if [ -e "$f" ]; then mv "$f" "$old"/; fi
+  done
+  for f in /data/.restored/* /data/.restored/.[!.]*; do
+    if [ -e "$f" ]; then mv "$f" /data/; fi
+  done
+  rmdir /data/.restored'
 docker compose start ownbase
 ```
 
+The one-off container runs as the image's `ownbase` account, so what it
+restores belongs to the server, in a named volume or a folder of your own. The
+data volume needs room for the restored copy beside the workspace it replaces.
+`restore` checks the backup before anything is moved, so a backup it refuses
+leaves the workspace as it was. On a new machine, or into a new volume, run the
+same `run` command and then `docker compose up -d`; there is nothing to keep, so
+its `.replaced-` folder is empty.
+
 `--from` also takes a scheduled backup's folder, such as
 `/backups/backup-2026-10-25T03-00-00Z`, or a downloaded copy's `.zip` copied
-into the volume with `docker compose cp`. The workspace it replaced stays in
-`/backups/replaced` until you remove it. Never run `docker compose down -v`
-on a real workspace: `-v` deletes both volumes.
+into the volume with `docker compose cp`. Once the restored workspace is what
+you wanted, remove the one it replaced:
+`docker compose run --rm --entrypoint sh ownbase -c 'rm -rf /data/.replaced-*'`.
+Never run `docker compose down -v` on a real workspace: `-v` deletes both
+volumes.
+
+`tests/docker-restore.mjs` runs these steps on every image CI builds: it takes
+a backup the way above, restores it over the running workspace and into a new
+volume, and starts the server on each.
 
 `GET /api/admin/status`, signed in as the owner or an admin, says whether the
 server is keeping up: schema version, uptime, the database and its log on disk,
@@ -818,6 +850,46 @@ of these and what to do when it is not. Good first alerts:
 four as Prometheus alerting rules, with one more for memory past 80% of
 `ownbase_memory_limit_bytes`. Download it and name it under `rule_files:` in
 `prometheus.yml`; change its 24 if backups run more or less often than daily.
+
+### The server's log
+
+The server writes its log to standard output as JSON lines: `docker logs` with
+the image, the journal under systemd. Each request gets one line, written when
+its answer has gone, with its method, its address (tokens, search words and
+other values in it replaced by `REDACTED`), the caller's address, the status,
+the time taken in milliseconds and, when the answer says its length, its size
+in bytes:
+
+```json
+{
+  "level": 30,
+  "time": 1798735413781,
+  "pid": 1,
+  "hostname": "3f1c2a9b8e7d",
+  "reqId": "mybsmfhu-2",
+  "req": { "method": "GET", "url": "/api/me", "remoteAddress": "172.18.0.1" },
+  "res": { "statusCode": 200 },
+  "responseTime": 1.2,
+  "bytes": 224,
+  "msg": "request completed"
+}
+```
+
+Health checks and scrapes of `/metrics` that work are left out, and those that
+fail are written as warnings. `--log-level`, or `OWNBASE_LOG_LEVEL`, chooses
+the least a line must matter to be written:
+
+| Level            | What is written                                                    |
+| ---------------- | ------------------------------------------------------------------ |
+| `error`          | Failures only, such as `request failed` with its error             |
+| `warn`           | Those and warnings, with no line for requests that went through    |
+| `info` (default) | Those, what the server did on its own, and a line for each request |
+| `debug`          | All of it, health checks and scrapes that work included            |
+
+Docker keeps the compose file's log in five files of 10 MB, which hold about
+145,000 requests at `info` (about 360 bytes each as Docker stores them), under
+two hours with 200 people at once. Set `warn` if the requests are of no use to
+you, or raise `max-size` to keep them longer.
 
 ### An hour of steady use
 
@@ -1728,7 +1800,8 @@ once the cleanup worker runs.
 
 The pictures in [link previews](#link-previews) are kept in `workspace.db`, so
 they do not count towards the cap. A picture that would not fit under it is left
-out all the same, and the preview keeps its words.
+out all the same, and the preview keeps its words, unless the same picture is kept
+already for another preview.
 
 Members can see usage under Account settings, including how much is left and the
 per-file maximum. `0` means unlimited, which is the default.
@@ -2510,10 +2583,11 @@ When a message links to web pages, the server reads the first three of them and
 adds a preview under the message: the site's name, the page's title and
 description, and its picture. The server fetches the page and the picture itself,
 so no reader's device contacts the site because someone else posted its link. The
-picture is kept in `workspace.db` with the message and served only to people who
-can read that message. When an upload of the picture's size would be refused,
-because the [storage cap](#attachment-storage) is reached or the disk is nearly
-full, the preview is kept without its picture. It stays that way after there is
+picture is kept in `workspace.db`, once however many messages show it, and a
+preview's picture is served only to people who can read its message. It goes when
+the last preview showing it does. When an upload of the picture's size would be
+refused, because the [storage cap](#attachment-storage) is reached or the disk is
+nearly full, the preview is kept without its picture. It stays that way after there is
 room again.
 
 Every fetch goes through the same guard as app requests, with one difference:
@@ -2582,12 +2656,21 @@ What it needs:
 What the server sends: a payload encrypted for that one browser (RFC 8291), so
 the push service passes it on without being able to read it, signed with a key
 pair the server makes on first use and keeps with the workspace's settings
-(RFC 8292). The payload holds the notification's title and words and the ids of
-the conversation and message a click opens. A device set to show nothing about
+(RFC 8292). The payload holds the notification's title and words, the ids of
+the conversation and message a click opens, and where that message stands in
+its conversation and thread, so that a page of the app opened later can close
+the notification once the message has been read. A device set to show nothing about
 messages under **What notifications show** gets only "New message". Each push
 also names a contact for the push services, `https://ownbase.site` unless
 `--push-contact` (or `OWNBASE_PUSH_CONTACT`) gives a `mailto:` or `https:`
 address of your own.
+
+A browser shows one notification per conversation, a thread being one of its
+own: a newer push replaces the last. Read on another device, a conversation's
+pushes close the next time a page of the workspace opens in that browser. They
+cannot close sooner: a push must show a notification, and Safari stops sending
+to a site whose pushes show none, so the server sends no push only to close
+one.
 
 Who is pushed to: the same rule the app notifies by (mentions, direct messages,
 each conversation's level, muted conversations and threads, Do Not Disturb),

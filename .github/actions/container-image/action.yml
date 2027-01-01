@@ -95,19 +95,22 @@ runs:
         load: true
       env:
         DOCKER_BUILD_SUMMARY: "false"
-    # Side by side: the smoke test mostly waits for the server in its
-    # container, the reuse test for the builder. An action's steps cannot run
-    # at once, so the shell does it, and fails if either test did.
+    # Side by side: the smoke test, and the restore test after it, mostly wait
+    # for the server in their containers, the reuse test for the builder. An
+    # action's steps cannot run at once, so the shell does it, and fails if
+    # any test did. The restore test pulls the newest published image to
+    # update from.
     # BuildKit applies SOURCE_DATE_EPOCH to every stage, so it is part of each
     # step's cache key: the reuse test's builds pass the same one, or none of
     # them could reuse the builds above.
-    - name: Smoke test and dependency layer reuse
+    - name: Smoke test, restore test and dependency layer reuse
       shell: bash
       run: |
         node tests/docker-reuse.mjs > "$RUNNER_TEMP/docker-reuse.log" 2>&1 &
         reuse=$!
         failed=0
         node tests/docker-smoke.mjs || failed=1
+        node tests/docker-restore.mjs || { failed=1; echo "::error::The Docker restore test failed"; }
         wait "$reuse" || { failed=1; echo "::error::The dependency layer reuse test failed"; }
         echo "Dependency layer reuse:"
         cat "$RUNNER_TEMP/docker-reuse.log"

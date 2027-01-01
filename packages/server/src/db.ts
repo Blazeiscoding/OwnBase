@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { closeSync, existsSync, fstatSync, openSync, readSync, readdirSync, rmSync } from "node:fs";
 import { freemem } from "node:os";
@@ -1070,6 +1071,43 @@ const MIGRATIONS: string[] = [
   CREATE INDEX idx_sessions_user ON sessions(user_id);
   CREATE INDEX idx_files_user ON files(user_id);
   `,
+  // v81 — a link preview's picture kept once, by its SHA-256, however many
+  // previews show it: a site's picture used to be stored again with every
+  // message linking there, up to 1 MB each, and every backup copied each one.
+  // Pictures already kept move over, one for each different picture. One
+  // goes when the last preview showing it does, whatever removes that: an
+  // edit, its sender, its message's deletion or retention, by the cascade too.
+  `
+  CREATE TABLE link_preview_images (
+    id INTEGER PRIMARY KEY,
+    hash TEXT NOT NULL UNIQUE,
+    image BLOB NOT NULL,
+    image_type TEXT NOT NULL
+  );
+  INSERT INTO link_preview_images (hash, image, image_type)
+    SELECT ownbase_sha256(image), image, MIN(image_type) FROM link_previews
+    WHERE image IS NOT NULL AND image_type IS NOT NULL
+    GROUP BY 1;
+  ALTER TABLE link_previews ADD COLUMN image_id INTEGER REFERENCES link_preview_images(id);
+  UPDATE link_previews
+    SET image_id = (SELECT id FROM link_preview_images WHERE hash = ownbase_sha256(link_previews.image))
+    WHERE image IS NOT NULL AND image_type IS NOT NULL;
+  ALTER TABLE link_previews DROP COLUMN image;
+  ALTER TABLE link_previews DROP COLUMN image_type;
+  CREATE INDEX idx_link_previews_image ON link_previews(image_id);
+  CREATE TRIGGER link_preview_image_dropped AFTER DELETE ON link_previews
+    WHEN OLD.image_id IS NOT NULL
+  BEGIN
+    DELETE FROM link_preview_images WHERE id = OLD.image_id
+      AND NOT EXISTS (SELECT 1 FROM link_previews WHERE image_id = OLD.image_id);
+  END;
+  CREATE TRIGGER link_preview_image_changed AFTER UPDATE OF image_id ON link_previews
+    WHEN OLD.image_id IS NOT NULL AND OLD.image_id IS NOT NEW.image_id
+  BEGIN
+    DELETE FROM link_preview_images WHERE id = OLD.image_id
+      AND NOT EXISTS (SELECT 1 FROM link_previews WHERE image_id = OLD.image_id);
+  END;
+  `,
 ];
 
 /** The schema this build understands. A workspace above it cannot be opened. */
@@ -1331,18 +1369,26 @@ function isRestorableCopy(path: string, from: number, workspaceId: string | null
 }
 
 /**
- * The functions the schema's triggers call. The search index's triggers call
- * `ownbase_search_text` on every write to a message's words, so a connection
- * that writes messages needs it: `openDb` adds it, and so must anything else
- * that opens the file to write one. Without it (the sqlite3 shell, say) a
- * connection can read but not change a message's words.
+ * The functions the schema's triggers and migrations call. The search index's
+ * triggers call `ownbase_search_text` on every write to a message's words, so a
+ * connection that writes messages needs it: `openDb` adds it, and so must
+ * anything else that opens the file to write one. Without it (the sqlite3
+ * shell, say) a connection can read but not change a message's words.
  */
 export function addSqlFunctions(db: DatabaseSync): DatabaseSync {
   db.function("ownbase_search_text", { deterministic: true }, (text) =>
     typeof text === "string" ? searchText(text) : text,
   );
+  // Migration 81 keys the link preview pictures it moves by this.
+  db.function("ownbase_sha256", { deterministic: true }, (bytes) =>
+    bytes instanceof Uint8Array ? sha256Hex(bytes) : null,
+  );
   return db;
 }
+
+/** The SHA-256 of `bytes`, in lowercase hex: how a link preview's picture is known. */
+export const sha256Hex = (bytes: Uint8Array): string =>
+  createHash("sha256").update(bytes).digest("hex");
 
 /** How many prepared statements one connection keeps; past it the oldest used goes. */
 const PREPARED_STATEMENTS_KEPT = 1000;

@@ -1,4 +1,5 @@
-import { getFromUrl, OutboundError, postToUrl } from "../outbound.js";
+import type { Writable } from "node:stream";
+import { getFromUrl, OutboundError, postToUrl, streamFromUrl } from "../outbound.js";
 import { refusalAnswer } from "./wire.js";
 import { signRequest } from "./signing.js";
 
@@ -36,10 +37,23 @@ export interface PeerCalls {
     maxBytes: number,
     timeoutMs?: number,
   ): Promise<{ type: string; bytes: Buffer }>;
+  /**
+   * GETs a file into `into` as it comes, at most `maxBytes` of it; `into` is
+   * destroyed when the copy fails part way. A refusal is read and thrown.
+   */
+  download(
+    target: PeerTarget,
+    path: string,
+    maxBytes: number,
+    into: Writable,
+    timeoutMs?: number,
+  ): Promise<{ type: string }>;
 }
 
 /** The largest answer to a JSON call: an accept answer lists the channel's people. */
 const JSON_MAX_BYTES = 4 * 1024 * 1024;
+/** The most of a refusal read in place of a file. */
+const REFUSAL_MAX_BYTES = 64 * 1024;
 
 /**
  * Whether `url` may be another server's address: https, or http only where
@@ -122,6 +136,22 @@ export function peerCalls(opts: { allowPrivate: boolean; signal: AbortSignal }):
       if (res.status < 200 || res.status >= 300)
         throw refusalOf(res.status, res.body.toString("utf8"));
       return { type: res.contentType, bytes: res.body };
+    },
+
+    async download(target, path, maxBytes, into, timeoutMs = 60_000) {
+      const headers = target.secret ? signRequest(target.secret, "GET", path, "") : {};
+      const ok = (status: number) => status >= 200 && status < 300;
+      const res = await streamFromUrl(target.url + path, (status) => (ok(status) ? into : null), {
+        accept: "*/*",
+        allowPrivate: opts.allowPrivate,
+        timeoutMs,
+        maxBytes,
+        keptBytes: REFUSAL_MAX_BYTES,
+        headers,
+        signal: opts.signal,
+      }).catch(fail);
+      if (!ok(res.status)) throw refusalOf(res.status, res.body.toString("utf8"));
+      return { type: res.contentType };
     },
   };
 }

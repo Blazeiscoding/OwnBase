@@ -2,6 +2,7 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { LocalWork } from "@ownbase/client-core";
 import { useClient, useWorkspace } from "../context.js";
 import type { Platform } from "../platform.js";
+import { onPrepareReload } from "../lib/clientUpdate.js";
 
 const FAILED = {
   save: "Could not save your drafts and unsent messages on this device. Keep OwnBase open and press Retry.",
@@ -28,10 +29,12 @@ export function DraftPersistence({ platform }: { platform: Platform }) {
     window.addEventListener("pagehide", flush);
     document.addEventListener("visibilitychange", onHide);
     const stopPreparing = platform.onPrepareClose?.("persist", () => work.prepareClose());
+    const stopReloading = onPrepareReload("persist", () => work.prepareClose());
     return () => {
       window.removeEventListener("pagehide", flush);
       document.removeEventListener("visibilitychange", onHide);
       stopPreparing?.();
+      stopReloading();
       stop();
     };
   }, [work, platform]);

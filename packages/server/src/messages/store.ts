@@ -20,6 +20,7 @@ import {
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { shape, type RowOf } from "../core/rows.js";
 import { IN_CHANNEL_TIMELINE } from "../core/sqlRules.js";
+import { sha256Hex } from "../db.js";
 import { FILE_META_COLUMNS, fileMetaRow, PREVIEW_JOIN, toFileMeta } from "../files/store.js";
 import { orderedUlid, ulid, ulidFloor } from "../ids.js";
 import { previewLinks, type FetchedPreview } from "../linkPreview.js";
@@ -67,7 +68,10 @@ const attachedFileRow = fileMetaRow.with({ message_id: "text" });
 const reactionRow = shape({ message_id: "text", emoji: "text", user_id: "text" });
 const reactionAuthorRow = shape({ author_id: "text?" });
 
-/** A `link_previews` row; `has_image` stands for the picture when only whether there is one is read. */
+/**
+ * A `link_previews` row. Its picture is a `link_preview_images` row, kept
+ * once however many previews show it; `has_image` says whether there is one.
+ */
 const previewRow = shape({
   id: "text",
   message_id: "text",
@@ -75,8 +79,7 @@ const previewRow = shape({
   title: "text",
   description: "text",
   site_name: "text",
-  image: "bytes?",
-  image_type: "text?",
+  image_id: "number?",
   image_width: "number?",
   image_height: "number?",
   removed: "number",
@@ -85,8 +88,8 @@ const shownPreviewRow = previewRow
   .pick("id", "message_id", "url", "title", "description", "site_name")
   .with({ image_width: "number?", image_height: "number?", has_image: "number" });
 const previewOwnerRow = shape({ message_id: "text", channel_id: "text", user_id: "text" });
-// Read only where `image IS NOT NULL`, and written with its type.
 const previewImageRow = shape({ image: "bytes", image_type: "text" });
+const previewImageIdRow = shape({ id: "number" });
 const mentionRow = shape({ channel_id: "text", user_id: "text" });
 
 /**
@@ -523,14 +526,19 @@ export class MessageStore {
     return changed;
   }
 
-  /** Adds a preview the server found for one of a message's links. False if it had one. */
+  /**
+   * Adds a preview the server found for one of a message's links. False if it
+   * had one. Its picture is kept once, by its SHA-256: a picture already kept
+   * for another preview, of this link or any other, is shared, not stored again.
+   */
   addPreview(messageId: ID, position: number, preview: FetchedPreview): boolean {
+    const imageId = preview.image ? this.keepPreviewImage(preview.image) : null;
     const res = this.db
       .prepare(
         `INSERT OR IGNORE INTO link_previews
            (id, message_id, position, url, title, description, site_name,
-            image, image_type, image_width, image_height, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            image_id, image_width, image_height, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         ulid(),
@@ -540,13 +548,47 @@ export class MessageStore {
         preview.title,
         preview.description,
         preview.siteName,
-        preview.image?.bytes ?? null,
-        preview.image?.type ?? null,
+        imageId,
         preview.image?.width ?? null,
         preview.image?.height ?? null,
         Date.now(),
       );
-    return Number(res.changes) > 0;
+    const added = Number(res.changes) > 0;
+    // A picture kept just now for a preview that was not added goes again.
+    if (!added && imageId !== null) this.dropPreviewImageIfUnused(imageId);
+    return added;
+  }
+
+  /** Whether this picture is already kept for some preview, so showing it again takes no room. */
+  hasPreviewImage(bytes: Uint8Array): boolean {
+    return (
+      this.db.prepare("SELECT 1 FROM link_preview_images WHERE hash = ?").get(sha256Hex(bytes)) !==
+      undefined
+    );
+  }
+
+  /** The id of the kept copy of this picture, keeping it first if it is new. */
+  private keepPreviewImage(image: { bytes: Uint8Array; type: string }): number {
+    const hash = sha256Hex(image.bytes);
+    this.db
+      .prepare(
+        `INSERT INTO link_preview_images (hash, image, image_type) VALUES (?, ?, ?)
+         ON CONFLICT (hash) DO NOTHING`,
+      )
+      .run(hash, image.bytes, image.type);
+    return previewImageIdRow.get(
+      this.db.prepare("SELECT id FROM link_preview_images WHERE hash = ?"),
+      hash,
+    )!.id;
+  }
+
+  private dropPreviewImageIfUnused(imageId: number): void {
+    this.db
+      .prepare(
+        `DELETE FROM link_preview_images WHERE id = ?
+           AND NOT EXISTS (SELECT 1 FROM link_previews WHERE image_id = ?)`,
+      )
+      .run(imageId, imageId);
   }
 
   /** Where one preview is and who wrote its message, or null if it is not there. */
@@ -572,7 +614,7 @@ export class MessageStore {
     this.db
       .prepare(
         `UPDATE link_previews SET removed = 1, title = '', description = '', site_name = '',
-           image = NULL, image_type = NULL, image_width = NULL, image_height = NULL
+           image_id = NULL, image_width = NULL, image_height = NULL
          WHERE id = ?`,
       )
       .run(id);
@@ -582,7 +624,9 @@ export class MessageStore {
   previewImage(id: ID): { bytes: Uint8Array; type: string } | null {
     const row = previewImageRow.get(
       this.db.prepare(
-        "SELECT image, image_type FROM link_previews WHERE id = ? AND removed = 0 AND image IS NOT NULL",
+        `SELECT i.image, i.image_type FROM link_previews p
+         JOIN link_preview_images i ON i.id = p.image_id
+         WHERE p.id = ? AND p.removed = 0`,
       ),
       id,
     );
@@ -1154,7 +1198,7 @@ export class MessageStore {
       for (const p of shownPreviewRow.all(
         this.db.prepare(
           `SELECT id, message_id, url, title, description, site_name, image_width, image_height,
-             image IS NOT NULL AS has_image
+             image_id IS NOT NULL AS has_image
            FROM link_previews
            WHERE removed = 0 AND message_id IN (${live.map(() => "?").join(",")})
            ORDER BY message_id, position`,
