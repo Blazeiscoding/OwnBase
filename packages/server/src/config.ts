@@ -101,6 +101,18 @@ export function parseMetricsToken(raw: string | undefined): string | undefined {
   return raw;
 }
 
+/** What --log-level takes, from the fewest lines to the most. */
+const LOG_LEVELS = ["error", "warn", "info", "debug"] as const;
+export type LogLevel = (typeof LOG_LEVELS)[number];
+
+/** --log-level: the least a log line must matter to be written. */
+export function parseLogLevel(raw: string | undefined): LogLevel | undefined {
+  if (raw === undefined) return undefined;
+  const level = LOG_LEVELS.find((name) => name === raw.trim().toLowerCase());
+  if (!level) throw new ConfigError(`--log-level must be one of ${LOG_LEVELS.join(", ")}`);
+  return level;
+}
+
 /**
  * --push-contact: how push services reach whoever runs this server. RFC 8292
  * allows only a `mailto:` or `https:` address, and a push service may refuse

@@ -94,6 +94,14 @@ Its files are release assets, so the clean-up below never touches them. The
 run itself. A pull request that changes the release workflow or its scripts
 runs every step except publishing.
 
+A change that may stop an existing setup from starting after an update, such
+as an option that now refuses a value it used to take, gets a line in one of
+its commit messages that starts `Before you update:`, followed by one or two
+plain sentences on who is affected and what to do. The release's notes then
+open with it under "Before you update", beside the database's move to a newer
+version, which is found on its own
+([docs/CI.md](docs/CI.md#release-notes)).
+
 CI also deletes what it leaves behind. GitHub counts storage for every hour an
 artifact exists, and deleting one later does not give those hours back. So the
 browser report a failing run uploads expires after a day, and the next run
@@ -311,6 +319,11 @@ process it hands back is that shell, and killing it leaves the app running.
 Docker checks: `docker build -f docker/Dockerfile -t ownbase:local .`, then
 `node tests/docker-smoke.mjs`. The smoke test starts an isolated container,
 tests restart persistence and 6,000 socket deliveries, and removes its test data.
+`node tests/docker-restore.mjs` takes a backup with the compose file the way
+DEPLOYMENT.md says, restores it with the commands it reads from there, over the
+workspace and into a new volume, and then starts the image on a workspace the
+newest published image wrote (`OWNBASE_PREVIOUS_IMAGE` names another, or
+`none`).
 The image fetches its dependencies from the lockfile alone, before copying the
 source, so a rebuild after a source edit reuses that work; `node
 tests/docker-reuse.mjs` (needs `docker buildx`) checks that a source edit

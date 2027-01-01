@@ -936,7 +936,8 @@
       "details": [
         "A message on screen here (Navigation.onScreen) or in another focused window of this account is not news. The rest is judged by client-core's decideNotification; live ones notify at once, caught-up ones are held by CatchUpSummary and told once.",
         "It also reads what reaches the conversation on screen to a screen reader, and a click on a notification opens its message through the same jump links use.",
-        "Someone coming into or leaving the call plays its sound; a change that keeps the same people in the same order, such as someone starting to talk, is passed over before any set is built."
+        "Someone coming into or leaving the call plays its sound; a change that keeps the same people in the same order, such as someone starting to talk, is passed over before any set is built.",
+        "One notification per conversation (conversationTag: the channel, or a thread for a reply only in it): a newer one replaces it, counts what is new in its title and closes the server's push for the same conversation. When the read marks change, on any device, Platform.closeNotifications closes every notification whose messages are now read, and the count starts again."
       ],
       "concepts": ["notifications"]
     },
@@ -1114,7 +1115,8 @@
       "details": [
         "Android's Chrome grants notification permission but throws Illegal constructor from a page's new Notification; only ServiceWorkerRegistration.showNotification works. webPlatform's notify falls back to this when the constructor throws.",
         "The first notification registers /notification-worker.js (apps/web/public) and waits for it to be ready; a refused registration, such as on a page served over plain HTTP, is tried again next time.",
-        "Each notification carries a random click id. The worker posts the id to every page of the site on a click and brings the one used last to the front; the page holding that id runs what it was given, opening the message. It keeps the last 50 click ids. With no page left, the worker opens the app."
+        "Each notification carries a random click id. The worker posts the id to every page of the site on a click and brings the one used last to the front; the page holding that id runs what it was given, opening the message. It keeps the last 50 click ids. With no page left, the worker opens the app.",
+        "Each also carries what it tells of (NotificationAbout: channel, seq, thread), as the worker keeps it for a push too. closeWorkerNotifications closes those now read, or those with one tag; ShownNotifications does the same for what a page or the desktop window showed itself. A tagged notification that is not silent sounds again when it replaces one (renotify)."
       ],
       "concepts": ["service worker", "Android", "notification clicks"]
     },
@@ -1764,6 +1766,17 @@
         "Unknown until storage answers, so a snoozed notice does not flash first; a read that fails counts as not snoozed, and a write that fails still puts the notice away for now."
       ],
       "concepts": ["notices", "device storage"]
+    },
+    {
+      "path": "packages/ui/src/lib/clientUpdate.ts",
+      "plain": "Tells a browser tab that the workspace was updated since it opened, and reloads it only after drafts are saved.",
+      "summary": "newerClientServed, useNewerClientServed, onPrepareReload and reloadKeepingWork (item 24).",
+      "details": [
+        "The socket's snapshot says which client the server hands out (webBuild, the hash of its build's inputs). A tab built from other files was opened before an update, and the files it loads later are gone.",
+        "Never in the desktop app, whose client is its own and is updated with the app, nor when either side does not know its build.",
+        "reloadKeepingWork runs what composers and DraftPersistence registered, as the desktop app's close does, and stays on the page when the save fails."
+      ],
+      "concepts": ["updates", "banner place", "drafts"]
     },
     {
       "path": "packages/ui/src/lib/recentSearches.ts",
@@ -3943,6 +3956,16 @@
         "It comes after the ask to turn on notifications and before the plan's member notice, which waits while it shows."
       ],
       "concepts": ["banner place", "notices", "P6"]
+    },
+    {
+      "path": "packages/ui/src/components/ClientUpdate.tsx",
+      "plain": "Says that the workspace was updated since this tab opened, and offers a reload.",
+      "summary": "ClientUpdateBanner: a quiet status in the banner place with Reload and Later (item 24).",
+      "details": [
+        "It never reloads by itself, since someone may be typing; Reload saves drafts first. Later puts it away until the server is updated again.",
+        "It is in the first download rather than loaded later, because it speaks when the later files are gone."
+      ],
+      "concepts": ["updates", "banner place"]
     },
     {
       "path": "packages/ui/src/components/Updates.tsx",

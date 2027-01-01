@@ -1,5 +1,5 @@
 import type { DesktopErrorCode, DesktopHosting, DesktopUpdates } from "@ownbase/protocol/desktop";
-import type { OpenedSystemMicrophone, Platform } from "@ownbase/ui";
+import { ShownNotifications, type OpenedSystemMicrophone, type Platform } from "@ownbase/ui";
 import {
   CHANNELS,
   MICROPHONE_PORT,
@@ -201,6 +201,7 @@ export function electronPlatform(bridge: OwnBaseBridge): Platform {
       tell("window:preparedClose", id, saved);
     })();
   });
+  const shown = new ShownNotifications<Notification>();
   return {
     kind: "desktop",
     onPrepareClose: (phase, prepare) => {
@@ -235,7 +236,11 @@ export function electronPlatform(bridge: OwnBaseBridge): Platform {
     },
     notify: (title, body, onClick, options) => {
       const tag = options?.tag === undefined ? undefined : windowsTag(options.tag);
+      // Shown afresh rather than replaced, it comes up on screen again.
+      shown.closeTag(tag);
       const note = new Notification(title, { body, silent: options?.silent ?? false, tag });
+      // So it closes once its messages are read, here or on another device.
+      shown.add(note, { tag, about: options?.about });
       if (onClick) {
         note.onclick = (event) => {
           event.preventDefault();
@@ -247,6 +252,7 @@ export function electronPlatform(bridge: OwnBaseBridge): Platform {
         };
       }
     },
+    closeNotifications: (isRead) => shown.close(isRead),
     // Without one, the huddle asks for a screen as a browser would, and the
     // system's picker answers (setDisplayMediaRequestHandler in main).
     ...(capabilities.systemScreenPicker

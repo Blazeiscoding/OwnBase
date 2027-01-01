@@ -388,7 +388,7 @@
         "Only a build the Release workflow made looks at all: at start, then every four hours, and a day after a version is downloaded. With Update automatically off it makes no request unless the person presses Check now.",
         "At most one version is offered a day; Later puts it off until the next day.",
         "Restart to update is refused during a call, and asks first while a workspace is hosted here. Nothing ever restarts on its own: a downloaded version installs when OwnBase next quits.",
-        "Windows downloads and installs through an injected feed; the Mac, signed ad hoc, only compares the version dl.ownbase.site/latest.json names with its own. isOffered keeps pre-releases for copies that are pre-releases."
+        "Windows downloads and installs through an injected feed; the Mac, signed ad hoc, only compares the version dl.ownbase.site/latest.json names with its own. isOffered, from packages/protocol/src/versions.ts, keeps pre-releases for copies that are pre-releases."
       ],
       "concepts": ["updates", "release gates", "calls"]
     },

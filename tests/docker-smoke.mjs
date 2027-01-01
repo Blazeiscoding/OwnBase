@@ -48,6 +48,7 @@ try {
   const composed = (settings) => {
     const env = { ...process.env, ...settings };
     for (const key of [
+      "OWNBASE_LOG_LEVEL",
       "OWNBASE_ICE_SERVERS",
       "OWNBASE_TURN_URLS",
       "OWNBASE_TURN_SECRET",
@@ -79,24 +80,27 @@ try {
     ["/data", "/backups"],
   );
   const stun = (host) => JSON.stringify([{ urls: `stun:${host}:3478` }]);
-  const noRelay = {
+  // What is not set arrives empty: no relay, and the default log level.
+  const unset = {
+    OWNBASE_LOG_LEVEL: "",
     OWNBASE_TURN_URLS: "",
     OWNBASE_TURN_SECRET: "",
     OWNBASE_CLOUDFLARE_TURN_KEY_ID: "",
     OWNBASE_CLOUDFLARE_TURN_API_TOKEN: "",
   };
-  assert.deepEqual(composed({}).environment, { OWNBASE_ICE_SERVERS: "[]", ...noRelay });
+  assert.deepEqual(composed({}).environment, { OWNBASE_ICE_SERVERS: "[]", ...unset });
   assert.deepEqual(composed({ OWNBASE_ICE_SERVERS: stun("new.example.org") }).environment, {
     OWNBASE_ICE_SERVERS: stun("new.example.org"),
-    ...noRelay,
+    ...unset,
   });
+  assert.equal(composed({ OWNBASE_LOG_LEVEL: "warn" }).environment.OWNBASE_LOG_LEVEL, "warn");
   const relay = {
     OWNBASE_CLOUDFLARE_TURN_KEY_ID: "turn-key-id",
     OWNBASE_CLOUDFLARE_TURN_API_TOKEN: "turn-key-token",
   };
   assert.deepEqual(composed(relay).environment, {
     OWNBASE_ICE_SERVERS: "[]",
-    ...noRelay,
+    ...unset,
     ...relay,
   });
   const ownRelay = {
@@ -105,7 +109,7 @@ try {
   };
   assert.deepEqual(composed(ownRelay).environment, {
     OWNBASE_ICE_SERVERS: "[]",
-    ...noRelay,
+    ...unset,
     ...ownRelay,
   });
 } finally {
@@ -138,6 +142,9 @@ try {
     // The image's own health check, asked every 2 s rather than 30.
     "--health-interval",
     "2s",
+    // A release image tested here looks for no newer release.
+    "-e",
+    "OWNBASE_RELEASE_CHECK=off",
     "-p",
     "127.0.0.1::8543",
     "-v",
@@ -176,6 +183,15 @@ try {
     "https://github.com/Blazeiscoding/OwnBase",
   );
   assert.equal(labels["org.opencontainers.image.revision"], info.build?.revision);
+  // What the bundle holds from npm, where a scanner finds it, and those
+  // packages' license texts beside it (apps/server-cli/scripts/third-party.mjs).
+  const sbom = JSON.parse(docker("exec", name, "cat", "/app/ownbase-server.cdx.json"));
+  assert.equal(sbom.bomFormat, "CycloneDX");
+  assert(sbom.components.length > 50, `${sbom.components.length} packages in the SBOM`);
+  assert(sbom.components.every((component) => component.purl?.startsWith("pkg:npm/")));
+  assert(sbom.components.some((component) => component.name === "fastify"));
+  const licenses = docker("exec", name, "cat", "/app/THIRD-PARTY-LICENSES.txt");
+  assert.match(licenses, new RegExp(`bundles these ${sbom.components.length} npm packages`));
   const page = await (await fetch(base)).text();
   assert.match(page, /<div id="root">/);
   // The image keeps the client's compressed copies (REV-13): the entry script

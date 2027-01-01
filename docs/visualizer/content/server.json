@@ -508,6 +508,7 @@
         "Schema 40 adds channel_members.starred, one member's star on a conversation (UX-20). It sits on the membership beside muted, so leaving drops it, joining again starts unstarred, and an archived channel keeps it.",
         "Schema 41 adds messages.forwarded_from_id, the message a forward passes on (E1). It has no foreign key, so a forward outlives an original removed with older history, and a partial index lets an edit or deletion find the forwards of one message.",
         "Schema 42 adds link_previews (E2): one row per previewed link of a message, with its position, address, title, description, site name and picture bytes, type and size, and a removed flag the sender sets. UNIQUE(message_id, url), and ON DELETE CASCADE, so purging a message's row takes its previews.",
+        "Schema 81 moves link preview pictures into link_preview_images, one row per different picture keyed by its SHA-256 (ownbase_sha256, an SQL function openDb adds), and gives link_previews an image_id in place of its bytes and type. Triggers on deleting a preview or changing its image_id remove a picture no preview shows any more, so a message's cascade takes it too.",
         "Schema 43 adds thread_follows.muted (E3): a thread one account muted, kept unfollowed when that account replies.",
         "Schema 44 adds reminders (E4): one per account and message, with remind_at and due_at (NULL while it waits), going with the account or the message row, and indexed for the soonest waiting one and for a message's reminders.",
         "Schema 45 adds polls and poll_votes (E6): a poll per message, its choices in order as JSON, multiple, anonymous and closed_at; and one row per choice an account made, keyed by message, account and choice. Both go with the message's row, votes with the account too, and votes are indexed by account for the choices each account is sent.",
@@ -1083,7 +1084,7 @@
         "A member's own choices for a conversation (notify level, muted, starred) live on their membership row, read in one shape by toPrefs for the ready snapshot, channel.access and the prefs route. Another member's row, and so their choices, is never touched.",
         "deleteMeta removes a meta row, as removing the workspace icon does.",
         "A forward keeps forwarded_from_id. Hydration reads each original as it now is, with its files, in one batch per page. Its words, files and author show only when the original is in a public channel or the forward's own conversation; otherwise the card is hidden, and a deleted or removed original says so. forwardSource answers a send's check, and reforwardEvents rewrites the log's copies of forwards after an edit, deletion or purge.",
-        "Link previews (E2): hydration reads each live message's previews in one batch per page, without the picture bytes, and leaves the field out when there are none. editMessage prunes previews of links the new words no longer have and keeps the rest in their new order; deleteMessage deletes them; redactEventRows empties previews in the log's copies. addPreview inserts or ignores; removePreview blanks a row and keeps it removed, so an edit keeping the link does not bring it back; previewOwner and previewImage answer the image and removal routes.",
+        "Link previews (E2): hydration reads each live message's previews in one batch per page, without the picture bytes, and leaves the field out when there are none. editMessage prunes previews of links the new words no longer have and keeps the rest in their new order; deleteMessage deletes them; redactEventRows empties previews in the log's copies. addPreview inserts or ignores, its picture kept once by SHA-256 and shared by every preview showing the same bytes (a picture kept for a preview that was not added goes again); removePreview blanks a row and keeps it removed, so an edit keeping the link does not bring it back; previewOwner and previewImage answer the image and removal routes.",
         "setThreadMute (E3) unfollows a thread and keeps its read cursor where it was, so a mention from before stays unread. autoFollowThread leaves a muted thread unfollowed when its muter replies, catching the cursor up to the reply; the root's author keeps a mute as it keeps an unfollow. Following or marking the thread unread ends the mute. A muted thread is unfollowed, so Activity, the Threads list and its badge leave its replies out, apart from mentions, which still count.",
         "Reminders (E4): setReminder sets one or moves it, waiting again; listReminders and reminders give those the account can still reach, the list due first, the latest first, then waiting, the soonest first, each with its message; dueReminders, markReminderDue and nextReminderAt serve the timer, and dropMessageReminders a deletion.",
         "Polls (E6): hydration reads each live message's poll and its votes in one batch per page and counts them, naming voters on each choice only when the poll is not anonymous. createPoll, pollRules, pollChoices, setPollChoices (which says whether anything changed), closePoll and anonymousPollChoices (for the snapshot, those the account can still read) serve the routes; deleteMessage deletes the poll and redactEventRows drops poll from the log's copies.",
@@ -1108,13 +1109,35 @@
       "concepts": ["build identity", "lightweight imports"]
     },
     {
+      "path": "packages/server/src/releaseCheck.ts",
+      "plain": "Looks once a day for a newer OwnBase release and tells the owner and admins in the app, with a link to its release notes.",
+      "summary": "registerReleaseCheck, startReleaseCheck, releaseTag and releaseNotice: the daily look at dl.ownbase.site/latest.json (item 33).",
+      "details": [
+        "Only a server the Release workflow built looks (SERVER_RELEASE), a minute after it starts and every 24 hours after. --no-release-check or OWNBASE_RELEASE_CHECK=off turns it off; the desktop app's hosted workspaces and isolated copies never look.",
+        "The request is a plain GET with nothing about the workspace or the server's version, so the feed's host learns only the address it came from. Only the tag is read, and the notice links to that tag's release notes on GitHub; nothing is downloaded.",
+        "The notice joins the extensions' notices in the owner's and admins' snapshot, under one id, so Not now holds for two weeks across releases. A feed that cannot be read is said once in the log until a look works again."
+      ],
+      "concepts": ["updates", "notices", "privacy"]
+    },
+    {
+      "path": "packages/protocol/src/versions.ts",
+      "plain": "Puts OwnBase's versions in order, so the desktop app and the server agree on which release is newer.",
+      "summary": "compareVersions and isOffered: semantic versioning's order, with pre-releases offered only to a pre-release.",
+      "details": [
+        "0.2.0-alpha.9 comes before 0.2.0-alpha.10, and every alpha before 0.2.0. A leading v is allowed, as tags have.",
+        "The desktop app's updates and the server's release notice both use it, moved here from the app's updates.ts."
+      ],
+      "concepts": ["updates", "versions"]
+    },
+    {
       "path": "packages/server/src/webClient.ts",
       "plain": "Tells browsers how long to keep saved copies of the web version's files, so pages load fast and updates arrive cleanly.",
       "summary": "Applies cache rules that keep static delivery fast and upgrades coherent.",
       "details": [
         "Content-hashed assets receive a one-year immutable cache lifetime because changing content produces a different filename.",
         "HTML and other stable names use no-cache so a browser revalidates the page that points to the current asset hashes.",
-        "A missing /assets/ request returns a genuine asset miss rather than the single-page application's HTML; an obsolete JavaScript chunk should not be delivered as HTML."
+        "A missing /assets/ request returns a genuine asset miss rather than the single-page application's HTML; an obsolete JavaScript chunk should not be delivered as HTML.",
+        "servedWebBuild reads the hash of the client's inputs from its build.json once at start, and the socket's snapshot carries it as webBuild, so a tab opened before an update offers a reload (item 24)."
       ],
       "concepts": ["HTTP caching", "static assets", "upgrade coherence"]
     },
@@ -2102,7 +2125,8 @@
         "GET /api/push/key gives the server's public key; PUT and DELETE /api/push/subscription keep or drop this session's browser. An endpoint must be HTTPS on a public address, checked when it is kept, unless --allow-private-hooks.",
         "After message.created events are published, on a later turn and off the request path, each member with a subscription and no open socket is run through protocol's notifyDecision by awayDecisions, which reads all their settings in one go; at most PUSH_LIMITS.recipientsPerMessage are pushed to, and one person gets one push per conversation per gapMs.",
         "registerReminders calls reminderDue when a reminder comes due; it pushes with high urgency unless the person is online or in Do Not Disturb.",
-        "pushWords mirrors the page's notificationContent and reminderContent for the device's preview choice; preview none says only New message. An isolated copy pushes to nobody."
+        "pushWords mirrors the page's notificationContent and reminderContent for the device's preview choice; preview none says only New message. An isolated copy pushes to nobody.",
+        "pushTag names the conversation a push replaces the last of: the channel, or the thread for a reply only in it. A message's push also says where it stands (seq, thread, broadcast), so a page opened later closes it once read; a reminder's does not."
       ],
       "concepts": ["web push", "notify rule", "G09"]
     },
@@ -2517,6 +2541,18 @@
         "Storage where it belongs (F13): /api/storage, the workspace's use and limit, is for the owner and admins. /api/me/storage gives anyone their own uploads (FileStore.ownUploads) and only how much room the workspace has left, as plenty, low (80% of the limit) or full."
       ],
       "concepts": ["attachments", "storage budget", "feature module"]
+    },
+    {
+      "path": "packages/server/src/files/photoLocation.ts",
+      "plain": "Takes where a photo was taken out of it when it is uploaded, so nobody who downloads it can see the sender's home.",
+      "summary": "Empties the EXIF GPS directory and blanks XMP GPS properties in place, without decoding the picture.",
+      "details": [
+        "JPEG (APP1 EXIF and XMP, and the extra pictures an MPF index names), PNG (eXIf and uncompressed XMP in iTXt, checksums written again), WebP (EXIF and XMP chunks) and HEIF, so HEIC and AVIF (the Exif and XMP items iloc points to, in the file or in idat).",
+        "Nothing moves: the GPS directory and the values it points to become zeros, and XMP's GPS properties spaces, so the file keeps its size, its orientation and every other byte, and the storage already counted for it stays right.",
+        "Uploads (files/feature.ts receive) are cleaned on disk after the bytes arrive and before the row is recorded; a copy from a shared channel's other server is cleaned in memory before it is written.",
+        "Walks are bounded (10,000 segments or chunks, 16 MiB of metadata) and XMP is read in one pass, so a crafted file cannot hold the server."
+      ],
+      "concepts": ["attachments", "privacy"]
     },
     {
       "path": "packages/server/src/files/store.ts",

@@ -347,6 +347,7 @@ describe("self-hosted product", () => {
       db.exec("DROP TABLE reminders");
       db.exec("ALTER TABLE thread_follows DROP COLUMN muted");
       db.exec("DROP TABLE link_previews");
+      db.exec("DROP TABLE link_preview_images");
       db.exec("DROP INDEX idx_messages_forwarded_from");
       db.exec("ALTER TABLE messages DROP COLUMN forwarded_from_id");
       db.exec("ALTER TABLE channel_members DROP COLUMN starred");

@@ -37,6 +37,8 @@ import { useStartHuddle } from "../lib/startHuddle.js";
 import { focusOrigin } from "../lib/opener.js";
 import { HuddleButton } from "../components/HuddleButton.js";
 import { Banner, BannerAction, BannerQueue } from "../components/Banner.js";
+// In the first download, not loaded later: it speaks when later files are gone.
+import { ClientUpdateBanner } from "../components/ClientUpdate.js";
 import {
   ConversationMenu,
   ConversationSearch,
@@ -697,7 +699,8 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
           )}
           {/* One banner at a time, the most pressing (UX-25): a message that could
               not be opened, then what the app could not save, then the ask to
-              turn on notifications, then a message on its way, then what
+              turn on notifications, then a message on its way, then that
+              the workspace was updated since this tab opened, then what
               the server's extensions say (P6), then a new version of the
               desktop app, then a workspace with more members than its plan
               includes (P5). */}
@@ -734,6 +737,9 @@ function WorkspaceLayout(props: { restore: boolean; banner?: ReactNode }) {
                   </Courtesy>
                 )),
               navigating && <Banner tone="status">Opening message…</Banner>,
+              // The desktop app's client is updated with the app (UpdateBanner).
+              __OWNBASE_SURFACE__ === "web" &&
+                ((onShowing) => <ClientUpdateBanner onShowing={onShowing} />),
               (onShowing) => (
                 <Courtesy>
                   <ServerNoticeBanner onShowing={onShowing} />

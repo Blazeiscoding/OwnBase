@@ -244,7 +244,8 @@ To attach a file, press the **+** button, **Add to message**, and choose
 **Upload a file**, drag files onto the conversation, or paste them. Each file
 can be up to 100 MB unless whoever runs the server set a different limit.
 OwnBase tells you as you attach a file that is too big, before it uploads.
-Pictures show in the conversation. Click one to see it larger.
+Pictures show in the conversation. Click one to see it larger. The server takes
+out where a photo was taken (its GPS location) before anyone can download it.
 
 A file starts uploading to your workspace's server as soon as you attach it, so
 your message is sent sooner once you press Send. During a call it waits until
@@ -768,6 +769,12 @@ at most once an hour. It is off until you turn it on.
   be on an `https://` address.
   If the browser will not turn it on, OwnBase says why. Brave, for one, needs
   **Use Google services for push messaging** turned on in its privacy settings.
+
+Each conversation, and each thread, keeps one notification: a newer message
+replaces the last, and its title counts how many are new, such as "Maya in
+#general (3 new)". Once you read the conversation, on this device or another,
+its notification goes away. One pushed while every tab was closed goes away
+the next time you open the workspace in that browser.
 
 **What notifications show** chooses how much a notification says: **The
 message**, **Only who sent it**, or **Nothing about it**, which shows only "New

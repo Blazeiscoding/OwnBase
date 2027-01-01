@@ -3,6 +3,11 @@
 OwnBase is released under the MIT License (see [LICENSE](LICENSE)). It also
 contains material from the projects below, each under its own license.
 
+The server bundles its npm packages into one file, `ownbase-server.js`. Its
+build writes their license texts beside it, in `THIRD-PARTY-LICENSES.txt`, and
+lists them in `ownbase-server.cdx.json`, a CycloneDX SBOM. Both are in the
+server's release download and in the Docker image's `/app`.
+
 ## Its Hover
 
 - Project: <https://github.com/itshover/itshover> (<https://www.itshover.com>)

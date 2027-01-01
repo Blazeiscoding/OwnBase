@@ -53,9 +53,17 @@ interface MessageDeps {
   storage: Pick<StorageBudget, "hasRoom">;
 }
 
-/** A preview as it is kept: without its picture where an upload of that size would be refused. */
-function fitted(preview: FetchedPreview, storage: MessageDeps["storage"]): FetchedPreview {
+/**
+ * A preview as it is kept: without its picture where an upload of that size
+ * would be refused, unless that picture is kept already and takes no more room.
+ */
+function fitted(
+  preview: FetchedPreview,
+  storage: MessageDeps["storage"],
+  store: Store,
+): FetchedPreview {
   if (!preview.image || storage.hasRoom(preview.image.bytes.length)) return preview;
+  if (store.messages.hasPreviewImage(preview.image.bytes)) return preview;
   return { ...preview, image: null };
 }
 
@@ -216,7 +224,8 @@ export function registerMessages(ctx: ServerContext, deps: MessageDeps) {
       let added = false;
       for (const { position, preview } of found)
         added =
-          store.messages.addPreview(messageId, position, fitted(preview, deps.storage)) || added;
+          store.messages.addPreview(messageId, position, fitted(preview, deps.storage, store)) ||
+          added;
       if (added)
         emit({
           type: "message.updated",

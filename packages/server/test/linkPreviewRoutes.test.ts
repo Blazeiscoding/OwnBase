@@ -50,6 +50,13 @@ const PAGES: Record<string, Omit<FetchedPreview, "url">> = {
     siteName: "Docs",
     image: null,
   },
+  // Another page of the same site, showing the same picture.
+  "https://news.example/later": {
+    title: "Later that day",
+    description: "It shipped.",
+    siteName: "Example News",
+    image: { bytes: Buffer.from(PICTURE), type: "image/png", width: 1200, height: 630 },
+  },
   "https://blog.example/post": {
     title: "A post",
     description: "Words about things.",
@@ -234,6 +241,86 @@ describe("link previews", () => {
       (await request(`/api/link-previews/${preview!.id}/image`, peer.token, undefined, "GET"))
         .status,
     ).toBe(404);
+  });
+
+  /** The pictures kept for previews, however many previews show them, and their bytes. */
+  const keptPictures = () =>
+    server.store.db
+      .prepare(
+        "SELECT COUNT(*) AS count, COALESCE(SUM(length(image)), 0) AS bytes FROM link_preview_images",
+      )
+      .get() as { count: number; bytes: number };
+  const pictureOf = async (id: string) => {
+    const got = await request(`/api/link-previews/${id}/image`, owner.token, undefined, "GET");
+    return got.status === 200 ? (got.body as Buffer) : got.status;
+  };
+
+  it("keep a picture once however many messages show it", async () => {
+    const previews = [];
+    for (let i = 0; i < 10; i++) {
+      const message = await post(peer.token, general, `look https://news.example/launch ${i}`);
+      previews.push(...(await previewsOf(general, message.id, ["https://news.example/launch"])));
+    }
+    // Another page of the site with the same picture shares it too.
+    const later = await post(peer.token, general, "https://news.example/later");
+    previews.push(...(await previewsOf(general, later.id, ["https://news.example/later"])));
+    expect(keptPictures()).toEqual({ count: 1, bytes: PICTURE.length });
+    for (const preview of previews) {
+      expect(preview.image).toEqual({ width: 1200, height: 630 });
+      expect(await pictureOf(preview.id)).toEqual(PICTURE);
+    }
+  });
+
+  it("keep a shared picture until the last preview showing it goes", async () => {
+    const first = await post(peer.token, general, "https://news.example/launch");
+    const second = await post(peer.token, general, "https://news.example/launch again");
+    const third = await post(peer.token, general, "https://news.example/later");
+    const [a] = await previewsOf(general, first.id, ["https://news.example/launch"]);
+    const [b] = await previewsOf(general, second.id, ["https://news.example/launch"]);
+    const [c] = await previewsOf(general, third.id, ["https://news.example/later"]);
+    expect(keptPictures().count).toBe(1);
+
+    // Its message deleted.
+    await request(`/api/messages/${first.id}`, peer.token, undefined, "DELETE");
+    expect(await pictureOf(a!.id)).toBe(404);
+    expect(await pictureOf(b!.id)).toEqual(PICTURE);
+    // Taken off by its sender.
+    expect(
+      (await request(`/api/link-previews/${b!.id}`, peer.token, undefined, "DELETE")).status,
+    ).toBe(200);
+    expect(await pictureOf(c!.id)).toEqual(PICTURE);
+    expect(keptPictures().count).toBe(1);
+    // Edited away, the last one: the picture goes with it.
+    const edited = await request(
+      `/api/messages/${third.id}`,
+      peer.token,
+      { text: "no link any more", expectedText: "https://news.example/later" },
+      "PATCH",
+    );
+    expect(edited.status).toBe(200);
+    expect(server.store.messages.previewRows(third.id)).toEqual([]);
+    expect(keptPictures()).toEqual({ count: 0, bytes: 0 });
+  });
+
+  it("let a picture go when retention takes the last message showing it", async () => {
+    const message = await post(peer.token, general, "https://news.example/launch");
+    await previewsOf(general, message.id, ["https://news.example/launch"]);
+    expect(keptPictures().count).toBe(1);
+    // The rows go by the cascade from their message, not one by one.
+    server.store.transaction(() => server.store.messages.purgeBefore(Date.now() + 1000));
+    expect(server.store.messages.get(message.id)).toBeNull();
+    expect(keptPictures()).toEqual({ count: 0, bytes: 0 });
+  });
+
+  it("show a kept picture again on a full workspace, since it takes no more room", async () => {
+    const message = await post(peer.token, general, "https://news.example/launch");
+    await previewsOf(general, message.id, ["https://news.example/launch"]);
+    await server.stop();
+    await start({ maxStorageBytes: PICTURE.length - 1 });
+    const later = await post(peer.token, general, "https://news.example/later");
+    const [preview] = await previewsOf(general, later.id, ["https://news.example/later"]);
+    expect(preview!.image).toEqual({ width: 1200, height: 630 });
+    expect(keptPictures().count).toBe(1);
   });
 
   it("wait their turn, so one sender's slow links leave room for everyone else's", async () => {

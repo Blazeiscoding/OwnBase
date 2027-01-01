@@ -18,6 +18,7 @@ import type { ServerContext } from "../core/context.js";
 import { HttpError } from "../httpError.js";
 import { secretToken } from "../ids.js";
 import { checkedPicture, type WorkspaceIcon } from "../core/workspaceIcon.js";
+import { registerReleaseCheck } from "../releaseCheck.js";
 
 /** A change to the workspace itself, as `WorkspaceServer.onWorkspaceChange` reports it. */
 export interface WorkspaceChange {
@@ -266,13 +267,17 @@ export function createWorkspace(ctx: ServerContext) {
     return timeout ? { timeout } : {};
   };
 
-  /** The plan's member notice and the extensions' notices, when there are any. */
+  const releaseNotice = registerReleaseCheck(ctx);
+  /**
+   * The plan's member notice, the extensions' notices and a newer release,
+   * when there are any.
+   */
   const notices = (): { memberNotice?: MemberNotice; notices?: ServerNotice[] } => {
     const notice = opts.memberNotice ?? null;
-    const told = (opts.extensions ?? []).flatMap((extension) => {
-      const said = extension.notice?.();
-      return said ? [said] : [];
-    });
+    const told = [
+      ...(opts.extensions ?? []).map((extension) => extension.notice?.()),
+      releaseNotice(),
+    ].filter((said): said is ServerNotice => !!said);
     return {
       ...(notice ? { memberNotice: notice } : {}),
       ...(told.length > 0 ? { notices: told } : {}),

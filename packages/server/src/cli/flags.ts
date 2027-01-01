@@ -87,6 +87,20 @@ export const FLAGS = {
       lines: ["Do not advertise on the local network"],
     },
   },
+  "no-release-check": {
+    type: "boolean",
+    default: false,
+    cloud: true,
+    help: {
+      usage: "--no-release-check",
+      lines: [
+        "Do not look once a day for a newer OwnBase release. A",
+        "release build asks dl.ownbase.site, sending nothing but",
+        "the request, and tells the owner and admins in the app.",
+        "Also settable with OWNBASE_RELEASE_CHECK=off.",
+      ],
+    },
+  },
   "storage-limit-mb": {
     type: "string",
     env: "STORAGE_LIMIT_MB",
@@ -355,6 +369,20 @@ export const FLAGS = {
       ],
     },
   },
+  "log-level": {
+    type: "string",
+    env: "LOG_LEVEL",
+    help: {
+      usage: "--log-level <level>",
+      gapBefore: true,
+      lines: [
+        "error, warn, info (default) or debug: the least a log line",
+        "must matter to be written. info writes one line for each",
+        "request; warn leaves those out; debug adds health checks",
+        "and scrapes. Also settable with OWNBASE_LOG_LEVEL.",
+      ],
+    },
+  },
   "push-contact": {
     type: "string",
     env: "PUSH_CONTACT",
@@ -508,6 +536,8 @@ export const ENV_SETTINGS = {
   CLAIM_CODE: {},
   /** `off` turns rationing off, as --no-rate-limits does. */
   RATE_LIMITS: {},
+  /** `off` stops the daily look for a newer release, as --no-release-check does. */
+  RELEASE_CHECK: { cloud: true },
   ICE_SERVERS: { cloud: true },
   TURN_URLS: { cloud: true },
   TURN_SECRET: { cloud: true },

@@ -3,13 +3,14 @@ import type { AccessPolicy, MemberNotice } from "@ownbase/protocol";
 import type { BackupManifest } from "./backups/backup.js";
 import type { ScheduledBackups } from "./backups/backupSchedule.js";
 import type { BackupEncryption } from "./backups/encryption.js";
-import type { MailSettings } from "./config.js";
+import type { LogLevel, MailSettings } from "./config.js";
 import type { HttpTimeouts } from "./core/http.js";
 import type { ServerExtension } from "./extensions.js";
 import type { Limits } from "./limits.js";
 import type { FetchedPreview } from "./linkPreview.js";
 import type { ServerRelay } from "./huddles/relay.js";
 import type { PushLimits } from "./push/sender.js";
+import type { ReleaseCheckOptions } from "./releaseCheck.js";
 
 /** How a workspace server is started: by the command line, the desktop app or a test. */
 export interface ServerOptions {
@@ -30,6 +31,15 @@ export interface ServerOptions {
   accessPolicy?: AccessPolicy;
   /** Advertise on the LAN via mDNS. Default true. */
   mdns?: boolean;
+  /**
+   * Whether to look once a day for a newer OwnBase release, and tell the
+   * owner and admins in the app when there is one (`releaseCheck.ts`). On by
+   * default for a server the Release workflow built, so a host hears about
+   * security fixes; a build from source never looks. `false` turns it off.
+   * The object form is for tests, which give the running version and the
+   * feed's answer instead of the network.
+   */
+  releaseCheck?: boolean | ReleaseCheckOptions;
   /** Directory with the built web client; served at / so browsers can join too. */
   webDistPath?: string;
   /** Max upload size in bytes. Default 100 MB. */
@@ -93,6 +103,12 @@ export interface ServerOptions {
    * actually written.
    */
   logger?: boolean | { stream: NodeJS.WritableStream };
+  /**
+   * The least a log line must matter to be written: "error", "warn", "info"
+   * (the default, with a line for each request) or "debug" (health checks and
+   * scrapes too). "warn" leaves out the request lines.
+   */
+  logLevel?: LogLevel;
   /** Private deployments default to LAN-only media with no external ICE service. */
   iceServers?: { urls: string | string[]; username?: string; credential?: string }[];
   /**

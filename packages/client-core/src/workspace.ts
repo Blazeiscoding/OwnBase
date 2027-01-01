@@ -643,6 +643,7 @@ export class WorkspaceClient {
       openReports: snap.openReports ?? null,
       memberNotice: snap.memberNotice ?? null,
       serverNotices: snap.notices ?? [],
+      servedWebBuild: snap.webBuild ?? null,
       lastSeq: reset || prev.lastSeq === 0 ? snap.seq : (snap.replayFrom ?? prev.lastSeq),
       typing: {},
     }));

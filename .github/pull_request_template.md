@@ -3,6 +3,7 @@
 ## What changes
 
 <!-- What someone using OwnBase will notice, then what changed underneath. -->
+<!-- If it may stop an existing setup from starting, put a "Before you update:" line in a commit message (CONTRIBUTING.md). -->
 
 ## Checked
 
