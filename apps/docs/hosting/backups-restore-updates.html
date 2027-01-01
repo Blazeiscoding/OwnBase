@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=bab49ae4e3" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=70ad2fbce5" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -169,6 +169,7 @@
           <li class="toc-3"><a href="#backups-somewhere-else">Backups somewhere else</a></li>
           <li class="toc-3"><a href="#encrypted-backups">Encrypted backups</a></li>
           <li class="toc-3"><a href="#a-copy-for-the-owner-to-download">A copy for the owner to download</a></li>
+          <li class="toc-3"><a href="#hearing-about-a-new-release">Hearing about a new release</a></li>
           <li class="toc-3"><a href="#updating-the-desktop-app">Updating the desktop app</a></li>
           <li class="toc-3"><a href="#signed-updates">Signed updates</a></li>
         </ul>
@@ -488,6 +489,29 @@ start after the upgrade, before anyone can sign in: about 0.4 seconds for 100,00
 messages and 5 seconds for a million on a desktop PC. From v58 the index is kept
 up to date by a function the server adds to its own database connection, so the
 <code>sqlite3</code> shell can read messages but cannot change their words or add new ones.</p>
+<h2 id="hearing-about-a-new-release">Hearing about a new release<a class="doc-anchor" href="#hearing-about-a-new-release" aria-label="Link to Hearing about a new release">#</a></h2>
+<p>A server the Release workflow built (the Docker image, or the server archive
+run with systemd or as a Windows service) looks once a day for a newer release,
+a minute after it starts and every 24 hours after that, and tells the owner and
+admins under the conversation&#39;s header: &quot;OwnBase 0.2.0-alpha.190 is out. This
+server runs 0.2.0-alpha.186.&quot;, with a link to that release&#39;s notes on GitHub.
+Members never see it. <strong>Not now</strong> puts it away for two weeks on that device,
+however many releases come out meanwhile. The notice appears the next time the
+app connects after the server heard; it downloads and installs nothing, and
+updating stays yours to do (for Docker, see
+<a href="/hosting/docker-and-vps#updating-and-backing-up-with-docker">Updating and backing up with Docker</a>).</p>
+<p>It reads <code>https://dl.ownbase.site/latest.json</code>, the file the desktop app and
+the website read. The request is a plain <code>GET</code> of that file and carries nothing
+about the workspace, its people or this server&#39;s version, so the one thing it
+tells Cloudflare, which serves the file, is the address the server reaches the
+internet from. When the file cannot be read, as on a server with no way out,
+the log says so in one line and the server tries again the next day; it says
+it again only after a look that worked.</p>
+<p>It is on by default because a server that never hears of a release never hears
+of a security fix. Turn it off with <code>--no-release-check</code>, or
+<code>OWNBASE_RELEASE_CHECK=off</code> in the environment (the compose file has the line,
+commented out). A server built from source never looks, and the workspaces the
+desktop app hosts leave it to the app, which updates itself.</p>
 <h2 id="updating-the-desktop-app">Updating the desktop app<a class="doc-anchor" href="#updating-the-desktop-app" aria-label="Link to Updating the desktop app">#</a></h2>
 <p>The Windows app and the Linux AppImage from a release update themselves from
 <code>dl.ownbase.site</code>, the Release workflow&#39;s copy of each release on Cloudflare R2,

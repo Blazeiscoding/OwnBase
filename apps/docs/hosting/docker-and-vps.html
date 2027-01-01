@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=bab49ae4e3" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=70ad2fbce5" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -297,7 +297,9 @@ docker compose exec ownbase node ownbase-server.js verify-backup --from /backups
 <p><code>--out</code> must be a new folder. If an attachment is deleted while it copies, the
 backup fails rather than leave it out; run it again. To keep a copy off the
 machine, copy it out of the volume: <code>docker compose cp ownbase:/backups/before-update ./before-update</code>.</p>
-<p>To update to the newest release, or to the one <code>OWNBASE_VERSION</code> names:</p>
+<p>The owner and admins are told in the app when a newer release is out (see
+<a href="/hosting/backups-restore-updates#hearing-about-a-new-release">Hearing about a new release</a>). To update to the
+newest release, or to the one <code>OWNBASE_VERSION</code> names:</p>
 <pre tabindex="0"><code class="language-sh">docker compose pull
 docker compose up -d</code></pre>
 <p><code>up -d</code> replaces the container and keeps both volumes. A release that changes
