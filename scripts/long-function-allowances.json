@@ -116,7 +116,7 @@
     "createRouter": 200
   },
   "packages/server/src/server.ts": {
-    "startWorkspaceServer": 360
+    "startWorkspaceServer": 362
   },
   "packages/server/src/sharing/feature.ts": {
     "registerSharing": 560
