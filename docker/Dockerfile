@@ -44,6 +44,9 @@ RUN addgroup -S ownbase && adduser -S ownbase -G ownbase
 RUN mkdir -p /data /backups /app && chown ownbase:ownbase /data /backups /app
 USER ownbase
 WORKDIR /app
+# With the server come ownbase-server.cdx.json, a CycloneDX SBOM of the npm
+# packages bundled into it, which image scanners read, and
+# THIRD-PARTY-LICENSES.txt, their license texts.
 COPY --from=build /repo/apps/server-cli/dist ./
 # Node keeps the server's compiled code here, so a start skips compiling the
 # 5 MB bundle (about 50 ms of a 200 ms start). Filled once now, as the image's

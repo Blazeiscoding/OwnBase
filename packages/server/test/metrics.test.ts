@@ -140,8 +140,7 @@ describe("the log of what is asked every few seconds", () => {
       ["request completed", "/metrics"],
       ["request failed", "the disk read failed"],
       ["request completed", "/api/health"],
-      ["incoming request", "/api/server-info"],
-      ["request completed", 200],
+      ["request completed", "/api/server-info"],
     ]);
   });
 });

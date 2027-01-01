@@ -1768,6 +1768,17 @@
       "concepts": ["notices", "device storage"]
     },
     {
+      "path": "packages/ui/src/lib/clientUpdate.ts",
+      "plain": "Tells a browser tab that the workspace was updated since it opened, and reloads it only after drafts are saved.",
+      "summary": "newerClientServed, useNewerClientServed, onPrepareReload and reloadKeepingWork (item 24).",
+      "details": [
+        "The socket's snapshot says which client the server hands out (webBuild, the hash of its build's inputs). A tab built from other files was opened before an update, and the files it loads later are gone.",
+        "Never in the desktop app, whose client is its own and is updated with the app, nor when either side does not know its build.",
+        "reloadKeepingWork runs what composers and DraftPersistence registered, as the desktop app's close does, and stays on the page when the save fails."
+      ],
+      "concepts": ["updates", "banner place", "drafts"]
+    },
+    {
       "path": "packages/ui/src/lib/recentSearches.ts",
       "plain": "Remembers your ten most recent searches for each account, moving a repeated search back to the top.",
       "summary": "Maintains up to ten recent searches within an account's workspace scope.",
@@ -3945,6 +3956,16 @@
         "It comes after the ask to turn on notifications and before the plan's member notice, which waits while it shows."
       ],
       "concepts": ["banner place", "notices", "P6"]
+    },
+    {
+      "path": "packages/ui/src/components/ClientUpdate.tsx",
+      "plain": "Says that the workspace was updated since this tab opened, and offers a reload.",
+      "summary": "ClientUpdateBanner: a quiet status in the banner place with Reload and Later (item 24).",
+      "details": [
+        "It never reloads by itself, since someone may be typing; Reload saves drafts first. Later puts it away until the server is updated again.",
+        "It is in the first download rather than loaded later, because it speaks when the later files are gone."
+      ],
+      "concepts": ["updates", "banner place"]
     },
     {
       "path": "packages/ui/src/components/Updates.tsx",
