@@ -6,7 +6,12 @@ import { join } from "node:path";
 import { brotliCompressSync, brotliDecompressSync, gunzipSync, gzipSync } from "node:zlib";
 import { createWorkspaceServer, type WorkspaceServer } from "../src/index.js";
 import { CONTENT_SECURITY_POLICY } from "../src/securityHeaders.js";
-import { HASHED_ASSET_CACHE, REVALIDATED_CACHE, webCacheControl } from "../src/webClient.js";
+import {
+  HASHED_ASSET_CACHE,
+  REVALIDATED_CACHE,
+  servedWebBuild,
+  webCacheControl,
+} from "../src/webClient.js";
 
 /**
  * The browser client as the server sends it (REV-13): each text file in the
@@ -56,6 +61,35 @@ describe("which files are cached for good", () => {
     expect(webCacheControl(root, join(root, ENTRY))).toBe(HASHED_ASSET_CACHE);
     expect(webCacheControl(root, join(root, `${ENTRY}.br`))).toBe(HASHED_ASSET_CACHE);
     expect(webCacheControl(`${root}/`, join(root, STYLE))).toBe(HASHED_ASSET_CACHE);
+  });
+});
+
+describe("which browser client the server says it hands out", () => {
+  it("reads the hash of the build's inputs from its build.json", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ownbase-web-build-"));
+    try {
+      writeFileSync(
+        join(dir, "build.json"),
+        JSON.stringify({ revision: "abc", inputs: "inputs-1" }),
+      );
+      expect(servedWebBuild(dir)).toBe("inputs-1");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("says nothing without a client, without a build.json, or with one it cannot read", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ownbase-web-build-"));
+    try {
+      expect(servedWebBuild(undefined)).toBeNull();
+      expect(servedWebBuild(dir)).toBeNull();
+      writeFileSync(join(dir, "build.json"), "{ not json");
+      expect(servedWebBuild(dir)).toBeNull();
+      writeFileSync(join(dir, "build.json"), JSON.stringify({ inputs: 42 }));
+      expect(servedWebBuild(dir)).toBeNull();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
