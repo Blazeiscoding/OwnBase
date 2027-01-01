@@ -385,6 +385,14 @@ export interface ReadySnapshot {
    * license running out (P6). Given to them only; absent when there is none.
    */
   notices?: ServerNotice[];
+  /**
+   * Which browser client this server hands out now: the hash of the files its
+   * build was made from (`inputs` in the web build's `build.json`). A tab
+   * whose own build differs was opened before an update, and the files it
+   * loads later are gone. Absent when the server serves no client, or one
+   * without a `build.json`.
+   */
+  webBuild?: string;
 }
 
 /**
