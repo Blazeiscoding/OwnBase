@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=745101cbaf" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=bab49ae4e3" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -181,7 +181,8 @@ is full and keeps their draft. Deleting a message frees its attachments back
 once the cleanup worker runs.</p>
 <p>The pictures in <a href="/hosting/link-previews#link-previews">link previews</a> are kept in <code>workspace.db</code>, so
 they do not count towards the cap. A picture that would not fit under it is left
-out all the same, and the preview keeps its words.</p>
+out all the same, and the preview keeps its words, unless the same picture is kept
+already for another preview.</p>
 <p>Members can see usage under Account settings, including how much is left and the
 per-file maximum. <code>0</code> means unlimited, which is the default.</p>
 <p>Whatever the cap, uploads never take the last of the disk. Attachments share it
