@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=b4aa63806a" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=d3c23c218f" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -308,21 +308,42 @@ release afterwards, restore the backup taken before the update and pin that
 release.</p>
 <p>To restore, stop the server and run <code>restore</code> in a one-off container with the
 same volumes. <code>restore</code> swaps folders beside the one it replaces, and <code>/data</code> is
-the volume itself, so restore into a folder in the backups volume and then move
-it in, keeping the workspace it replaces:</p>
+the volume itself, so the backup is restored into a folder on the data volume,
+<code>/data/.restored</code>, and then moved into place. Moving on the same volume renames
+and copies nothing, so the backup is copied once, and the workspace it replaces
+is kept in a dated <code>/data/.replaced-</code> folder:</p>
 <pre tabindex="0"><code class="language-sh">docker compose stop ownbase
 docker compose run --rm --entrypoint sh ownbase -c &#39;
-  node ownbase-server.js restore --from /backups/before-update --data /backups/restored &amp;&amp;
-  mkdir /backups/replaced &amp;&amp;
-  find /data -mindepth 1 -maxdepth 1 -exec mv {} /backups/replaced/ \; &amp;&amp;
-  find /backups/restored -mindepth 1 -maxdepth 1 -exec mv {} /data/ \; &amp;&amp;
-  rmdir /backups/restored&#39;
+  set -e
+  node ownbase-server.js restore --from /backups/before-update --data /data/.restored
+  old=/data/.replaced-$(date -u +%Y-%m-%dT%H-%M-%SZ)
+  mkdir &quot;$old&quot;
+  for f in /data/* /data/.[!.]*; do
+    case &quot;$f&quot; in /data/.restored*|/data/.replaced-*) continue ;; esac
+    if [ -e &quot;$f&quot; ]; then mv &quot;$f&quot; &quot;$old&quot;/; fi
+  done
+  for f in /data/.restored/* /data/.restored/.[!.]*; do
+    if [ -e &quot;$f&quot; ]; then mv &quot;$f&quot; /data/; fi
+  done
+  rmdir /data/.restored&#39;
 docker compose start ownbase</code></pre>
+<p>The one-off container runs as the image&#39;s <code>ownbase</code> account, so what it
+restores belongs to the server, in a named volume or a folder of your own. The
+data volume needs room for the restored copy beside the workspace it replaces.
+<code>restore</code> checks the backup before anything is moved, so a backup it refuses
+leaves the workspace as it was. On a new machine, or into a new volume, run the
+same <code>run</code> command and then <code>docker compose up -d</code>; there is nothing to keep, so
+its <code>.replaced-</code> folder is empty.</p>
 <p><code>--from</code> also takes a scheduled backup&#39;s folder, such as
 <code>/backups/backup-2026-10-25T03-00-00Z</code>, or a downloaded copy&#39;s <code>.zip</code> copied
-into the volume with <code>docker compose cp</code>. The workspace it replaced stays in
-<code>/backups/replaced</code> until you remove it. Never run <code>docker compose down -v</code>
-on a real workspace: <code>-v</code> deletes both volumes.</p>
+into the volume with <code>docker compose cp</code>. Once the restored workspace is what
+you wanted, remove the one it replaced:
+<code>docker compose run --rm --entrypoint sh ownbase -c &#39;rm -rf /data/.replaced-*&#39;</code>.
+Never run <code>docker compose down -v</code> on a real workspace: <code>-v</code> deletes both
+volumes.</p>
+<p><code>tests/docker-restore.mjs</code> runs these steps on every image CI builds: it takes
+a backup the way above, restores it over the running workspace and into a new
+volume, and starts the server on each.</p>
 <p><code>GET /api/admin/status</code>, signed in as the owner or an admin, says whether the
 server is keeping up: schema version, uptime, the database and its log on disk,
 attachment storage against its limit, free disk space, waiting and failed app
