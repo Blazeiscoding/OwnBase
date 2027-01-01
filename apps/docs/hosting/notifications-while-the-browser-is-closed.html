@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=d3c23c218f" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=745101cbaf" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -193,12 +193,20 @@ nothing else.</li>
 <p>What the server sends: a payload encrypted for that one browser (RFC 8291), so
 the push service passes it on without being able to read it, signed with a key
 pair the server makes on first use and keeps with the workspace&#39;s settings
-(RFC 8292). The payload holds the notification&#39;s title and words and the ids of
-the conversation and message a click opens. A device set to show nothing about
+(RFC 8292). The payload holds the notification&#39;s title and words, the ids of
+the conversation and message a click opens, and where that message stands in
+its conversation and thread, so that a page of the app opened later can close
+the notification once the message has been read. A device set to show nothing about
 messages under <strong>What notifications show</strong> gets only &quot;New message&quot;. Each push
 also names a contact for the push services, <code>https://ownbase.site</code> unless
 <code>--push-contact</code> (or <code>OWNBASE_PUSH_CONTACT</code>) gives a <code>mailto:</code> or <code>https:</code>
 address of your own.</p>
+<p>A browser shows one notification per conversation, a thread being one of its
+own: a newer push replaces the last. Read on another device, a conversation&#39;s
+pushes close the next time a page of the workspace opens in that browser. They
+cannot close sooner: a push must show a notification, and Safari stops sending
+to a site whose pushes show none, so the server sends no push only to close
+one.</p>
 <p>Who is pushed to: the same rule the app notifies by (mentions, direct messages,
 each conversation&#39;s level, muted conversations and threads, Do Not Disturb),
 and only people with no connection open, since an open app notifies by itself.
