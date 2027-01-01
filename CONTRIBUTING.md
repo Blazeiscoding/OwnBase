@@ -319,6 +319,11 @@ process it hands back is that shell, and killing it leaves the app running.
 Docker checks: `docker build -f docker/Dockerfile -t ownbase:local .`, then
 `node tests/docker-smoke.mjs`. The smoke test starts an isolated container,
 tests restart persistence and 6,000 socket deliveries, and removes its test data.
+`node tests/docker-restore.mjs` takes a backup with the compose file the way
+DEPLOYMENT.md says, restores it with the commands it reads from there, over the
+workspace and into a new volume, and then starts the image on a workspace the
+newest published image wrote (`OWNBASE_PREVIOUS_IMAGE` names another, or
+`none`).
 The image fetches its dependencies from the lockfile alone, before copying the
 source, so a rebuild after a source edit reuses that work; `node
 tests/docker-reuse.mjs` (needs `docker buildx`) checks that a source edit
