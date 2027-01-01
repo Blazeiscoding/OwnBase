@@ -24,6 +24,12 @@ import { HttpError } from "../httpError.js";
 import { ulid } from "../ids.js";
 import { imageSize, imageTypeOf } from "../imageSize.js";
 import { DiskFloor, StorageBudget, syncFolder } from "../storageBudget.js";
+import {
+  bytesInMemory,
+  locatedFormatOf,
+  removeLocation,
+  removeLocationFromFile,
+} from "./photoLocation.js";
 
 /** Upload size limit when the host sets none: 100 MB. */
 export const maxFileSizeOf = (opts: { maxFileSize?: number }) =>
@@ -214,8 +220,12 @@ export function registerFiles(ctx: ServerContext) {
       // The bytes, then the file's name, reach the disk before its row is recorded.
       await pipeline(file, meter, createWriteStream(blobPath(id), { flags: "wx", flush: true }));
       if (file.truncated) throw tooLarge();
+      let head: Buffer = Buffer.concat(header);
+      // Where a photo was taken goes before anyone can download it; its size stays.
+      if (locatedFormatOf(head) && (await removeLocationFromFile(blobPath(id))))
+        head = await readHead(blobPath(id), head.length);
       await syncFolder(filesDir!);
-      return record(id, size, Buffer.concat(header));
+      return record(id, size, head);
     } catch (err) {
       try {
         await unlink(blobPath(id));
@@ -446,6 +456,8 @@ export function registerFiles(ctx: ServerContext) {
     bytes: Buffer;
   }): Promise<FileMeta | null> => {
     if (!filesDir || input.bytes.length > maxFileSize) return null;
+    // A server that kept the place a photo was taken still sends it; it stops here.
+    await removeLocation(bytesInMemory(input.bytes));
     const id = ulid();
     if (!storage.reserve(id, input.bytes.length)) return null;
     try {
@@ -562,6 +574,18 @@ export function registerFiles(ctx: ServerContext) {
 }
 
 export type Files = ReturnType<typeof registerFiles>;
+
+/** The first `length` bytes of the file at `path`. */
+async function readHead(path: string, length: number): Promise<Buffer> {
+  const handle = await open(path, "r");
+  try {
+    const head = Buffer.alloc(length);
+    const { bytesRead } = await handle.read(head, 0, length, 0);
+    return head.subarray(0, bytesRead);
+  } finally {
+    await handle.close();
+  }
+}
 
 /**
  * Runs `take` on the one file an upload carries. When the upload is refused
