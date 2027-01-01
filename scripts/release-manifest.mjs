@@ -5,7 +5,7 @@
  * source, or from a version the tag does not name, so a downloaded build
  * always identifies the revision its tests ran against.
  *
- *   node scripts/release-manifest.mjs <dir> --revision <sha> --tag <tag> --notes <file> [--signed] [--changes <file>] [--without-mac <file>]
+ *   node scripts/release-manifest.mjs <dir> --revision <sha> --tag <tag> --notes <file> [--signed] [--changes <file>] [--warnings <file>] [--without-mac <file>]
  *   node scripts/release-manifest.mjs bind <dir> <artifact> <file>...
  *
  * In <dir>, each `<artifact>.build.json` is the identity an artifact was built
@@ -24,6 +24,9 @@
  * `--changes` names a JSON file, `{ previousTag, changes: [{ number, title }] }`
  * as scripts/release-changes.mjs writes it, outside <dir>; the notes then open
  * with the pull requests merged since the release before.
+ * `--warnings` names the JSON file scripts/release-warnings.mjs writes; when
+ * the database moves to a newer version or a change is marked as one that may
+ * stop a setup from starting, the notes open with "Before you update".
  * `--without-mac` says GitHub had no Mac to build on (scripts/release-mac.mjs
  * decides that), and names the newest Mac build there is, as
  * scripts/release-feed.mjs newest-mac writes it, for the notes to point to.
@@ -192,6 +195,7 @@ export function prepareRelease({
   signed = false,
   notes: notesName = null,
   changes = null,
+  warnings = null,
   withoutMac = null,
 }) {
   const version = tagVersion(tag);
@@ -310,6 +314,7 @@ export function prepareRelease({
   const sums = files.map((file) => `${sha256(join(dir, file))}  ${file}`).join("\n") + "\n";
   const serverArchive = files.find((file) => PUBLISHED.server[0].file.test(file));
   const notes = [
+    ...(warnings ? [beforeYouUpdate(warnings)].filter(Boolean) : []),
     ...(withoutMac
       ? [
           `**This release has no Mac app**, because GitHub had no Mac free to build it on. On a Mac, take [OwnBase ${withoutMac.tag}](${REPOSITORY}/releases/tag/${withoutMac.tag}), the newest version with one ([download](${withoutMac.url})). A later release brings the Mac app up to date.`,
@@ -394,6 +399,24 @@ export function whatChanged({ changes, previousTag, tag }) {
   ].join("\n");
 }
 
+/**
+ * The "Before you update" section that opens a release's notes, or "" when
+ * there is nothing to warn about: the database moving to a newer version,
+ * which the release before cannot open, and each line a commit marked
+ * `Before you update:` (scripts/release-warnings.mjs).
+ */
+export function beforeYouUpdate({ previousTag, schema = null, setup = [] }) {
+  const lines = [
+    ...(schema
+      ? [
+          `- This version moves the workspace database from version ${schema.from} to ${schema.to}. ${previousTag ? `OwnBase ${previousTag} and older` : "Older versions"} cannot open it afterwards, so take a backup before you update.`,
+        ]
+      : []),
+    ...setup.map((line) => `- ${safeTitle(line)}`),
+  ];
+  return lines.length ? ["## Before you update", "", ...lines, ""].join("\n") : "";
+}
+
 /** Records the files a job staged for `artifact`, with their SHA-256, in `dir`. */
 export function bindAssets(dir, artifact, paths) {
   const files = Object.fromEntries(paths.map((path) => [basename(path), sha256(path)]));
@@ -426,10 +449,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href && process.arg
   const tag = option("tag");
   const notesPath = option("notes");
   const changesPath = option("changes");
+  const warningsPath = option("warnings");
   const macPath = option("without-mac");
   if (!dir || !revision || !tag || !notesPath) {
     console.error(
-      "usage: release-manifest.mjs <dir> --revision <sha> --tag <tag> --notes <file> [--signed] [--changes <file>] [--without-mac <file>]",
+      "usage: release-manifest.mjs <dir> --revision <sha> --tag <tag> --notes <file> [--signed] [--changes <file>] [--warnings <file>] [--without-mac <file>]",
     );
     process.exit(2);
   }
@@ -441,6 +465,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href && process.arg
       signed: rest.includes("--signed"),
       notes: dirname(resolve(notesPath)) === resolve(dir) ? basename(notesPath) : null,
       changes: changesPath ? JSON.parse(readFileSync(resolve(changesPath), "utf8")) : null,
+      warnings: warningsPath ? JSON.parse(readFileSync(resolve(warningsPath), "utf8")) : null,
       withoutMac: macPath ? JSON.parse(readFileSync(resolve(macPath), "utf8")) : null,
     });
     writeFileSync(join(resolve(dir), SUMS), sums);

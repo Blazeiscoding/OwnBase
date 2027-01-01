@@ -32,6 +32,9 @@ export default defineConfig({
     ].join("\n"),
   },
   define: { __OWNBASE_BUILD__: JSON.stringify(identity) },
+  // The list of files it bundled, from which scripts/postbuild.mjs writes the
+  // SBOM and the license texts, and then deletes it.
+  metafile: true,
   clean: true,
   async onSuccess() {
     writeFileSync("dist/build.json", JSON.stringify(identity, null, 2) + "\n");

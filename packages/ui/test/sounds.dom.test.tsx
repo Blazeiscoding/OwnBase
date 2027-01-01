@@ -150,10 +150,7 @@ describe("notification sounds", () => {
       expect.any(String),
       expect.any(String),
       expect.any(Function),
-      {
-        tag: "sam@test M1",
-        silent: false,
-      },
+      expect.objectContaining({ tag: `sam@test c:${dm.id}`, silent: false }),
     );
     expect(played).toEqual([]);
     await waitFor(() => {

@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/docs.css?v=2e5be15f3d" />
     <script src="/docs.js?v=61793513b7" defer></script>
   </head>
-  <body class="docs-body" data-search="/search.json?v=b8200f141d" data-guide="hosting">
+  <body class="docs-body" data-search="/search.json?v=d3c23c218f" data-guide="hosting">
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="dh">
@@ -169,6 +169,7 @@
           <li class="toc-3"><a href="#updating-and-backing-up-with-docker">Updating and backing up with Docker</a></li>
           <li class="toc-3"><a href="#reading-the-workspace-status">Reading the workspace status</a></li>
           <li class="toc-3"><a href="#metrics-for-prometheus">Metrics for Prometheus</a></li>
+          <li class="toc-3"><a href="#the-servers-log">The server&#39;s log</a></li>
           <li class="toc-3"><a href="#an-hour-of-steady-use">An hour of steady use</a></li>
           <li class="toc-3"><a href="#how-many-people-a-server-holds">How many people a server holds</a></li>
         </ul>
@@ -199,7 +200,7 @@ that (see <a href="/hosting/behind-a-reverse-proxy#a-proxy-on-another-address-su
 reach it from other machines with no proxy, change its <code>ports</code> line to
 <code>&quot;8543:8543&quot;</code>. It also runs the container read-only apart from its two volumes
 and a small <code>/tmp</code>, caps its memory at 1 GB and its processes at 256, and keeps
-at most five log files of 10 MB. Commented lines show the settings for email and
+at most five log files of 10 MB (see <a href="#the-servers-log">The server&#39;s log</a>). Commented lines show the settings for email and
 a storage limit.
 <code>OWNBASE_VERSION</code> in the environment or a <code>.env</code> beside the file pins a release.
 Image tags have no leading <code>v</code>: <code>0.2.0-alpha.5</code>, not the <code>v0.2.0-alpha.5</code> GitHub
@@ -271,6 +272,14 @@ release run of this repository built, or one changed since. Use
 release notes to check the exact image you will run, and pin that digest in the
 compose file (<code>image: ghcr.io/blazeiscoding/ownbase@sha256:&lt;digest&gt;</code>) so a
 moved tag cannot change it.</p>
+<p>The server&#39;s npm packages are bundled into its one file, where a scanner cannot
+see them, so the image lists them in <code>/app/ownbase-server.cdx.json</code>, a
+CycloneDX SBOM with each package&#39;s name, version, purl and license. Trivy and
+Syft read it from the image by its ending, and so check those packages against
+their advisories too. The license texts those packages ship with are in
+<code>/app/THIRD-PARTY-LICENSES.txt</code>. The server&#39;s release download has both files
+beside <code>ownbase-server.js</code>. The build stops when a bundled package has no
+license text.</p>
 <h2 id="updating-and-backing-up-with-docker">Updating and backing up with Docker<a class="doc-anchor" href="#updating-and-backing-up-with-docker" aria-label="Link to Updating and backing up with Docker">#</a></h2>
 <p>The compose file mounts a second volume, <code>ownbase-backups</code>, at <code>/backups</code> and
 passes <code>--backup-dir /backups</code>, so the server takes a verified backup there
@@ -299,21 +308,42 @@ release afterwards, restore the backup taken before the update and pin that
 release.</p>
 <p>To restore, stop the server and run <code>restore</code> in a one-off container with the
 same volumes. <code>restore</code> swaps folders beside the one it replaces, and <code>/data</code> is
-the volume itself, so restore into a folder in the backups volume and then move
-it in, keeping the workspace it replaces:</p>
+the volume itself, so the backup is restored into a folder on the data volume,
+<code>/data/.restored</code>, and then moved into place. Moving on the same volume renames
+and copies nothing, so the backup is copied once, and the workspace it replaces
+is kept in a dated <code>/data/.replaced-</code> folder:</p>
 <pre tabindex="0"><code class="language-sh">docker compose stop ownbase
 docker compose run --rm --entrypoint sh ownbase -c &#39;
-  node ownbase-server.js restore --from /backups/before-update --data /backups/restored &amp;&amp;
-  mkdir /backups/replaced &amp;&amp;
-  find /data -mindepth 1 -maxdepth 1 -exec mv {} /backups/replaced/ \; &amp;&amp;
-  find /backups/restored -mindepth 1 -maxdepth 1 -exec mv {} /data/ \; &amp;&amp;
-  rmdir /backups/restored&#39;
+  set -e
+  node ownbase-server.js restore --from /backups/before-update --data /data/.restored
+  old=/data/.replaced-$(date -u +%Y-%m-%dT%H-%M-%SZ)
+  mkdir &quot;$old&quot;
+  for f in /data/* /data/.[!.]*; do
+    case &quot;$f&quot; in /data/.restored*|/data/.replaced-*) continue ;; esac
+    if [ -e &quot;$f&quot; ]; then mv &quot;$f&quot; &quot;$old&quot;/; fi
+  done
+  for f in /data/.restored/* /data/.restored/.[!.]*; do
+    if [ -e &quot;$f&quot; ]; then mv &quot;$f&quot; /data/; fi
+  done
+  rmdir /data/.restored&#39;
 docker compose start ownbase</code></pre>
+<p>The one-off container runs as the image&#39;s <code>ownbase</code> account, so what it
+restores belongs to the server, in a named volume or a folder of your own. The
+data volume needs room for the restored copy beside the workspace it replaces.
+<code>restore</code> checks the backup before anything is moved, so a backup it refuses
+leaves the workspace as it was. On a new machine, or into a new volume, run the
+same <code>run</code> command and then <code>docker compose up -d</code>; there is nothing to keep, so
+its <code>.replaced-</code> folder is empty.</p>
 <p><code>--from</code> also takes a scheduled backup&#39;s folder, such as
 <code>/backups/backup-2026-10-25T03-00-00Z</code>, or a downloaded copy&#39;s <code>.zip</code> copied
-into the volume with <code>docker compose cp</code>. The workspace it replaced stays in
-<code>/backups/replaced</code> until you remove it. Never run <code>docker compose down -v</code>
-on a real workspace: <code>-v</code> deletes both volumes.</p>
+into the volume with <code>docker compose cp</code>. Once the restored workspace is what
+you wanted, remove the one it replaced:
+<code>docker compose run --rm --entrypoint sh ownbase -c &#39;rm -rf /data/.replaced-*&#39;</code>.
+Never run <code>docker compose down -v</code> on a real workspace: <code>-v</code> deletes both
+volumes.</p>
+<p><code>tests/docker-restore.mjs</code> runs these steps on every image CI builds: it takes
+a backup the way above, restores it over the running workspace and into a new
+volume, and starts the server on each.</p>
 <p><code>GET /api/admin/status</code>, signed in as the owner or an admin, says whether the
 server is keeping up: schema version, uptime, the database and its log on disk,
 attachment storage against its limit, free disk space, waiting and failed app
@@ -421,6 +451,41 @@ of these and what to do when it is not. Good first alerts:
 four as Prometheus alerting rules, with one more for memory past 80% of
 <code>ownbase_memory_limit_bytes</code>. Download it and name it under <code>rule_files:</code> in
 <code>prometheus.yml</code>; change its 24 if backups run more or less often than daily.</p>
+<h2 id="the-servers-log">The server&#39;s log<a class="doc-anchor" href="#the-servers-log" aria-label="Link to The server&#39;s log">#</a></h2>
+<p>The server writes its log to standard output as JSON lines: <code>docker logs</code> with
+the image, the journal under systemd. Each request gets one line, written when
+its answer has gone, with its method, its address (tokens, search words and
+other values in it replaced by <code>REDACTED</code>), the caller&#39;s address, the status,
+the time taken in milliseconds and, when the answer says its length, its size
+in bytes:</p>
+<pre tabindex="0"><code class="language-json">{
+  &quot;level&quot;: 30,
+  &quot;time&quot;: 1798735413781,
+  &quot;pid&quot;: 1,
+  &quot;hostname&quot;: &quot;3f1c2a9b8e7d&quot;,
+  &quot;reqId&quot;: &quot;mybsmfhu-2&quot;,
+  &quot;req&quot;: { &quot;method&quot;: &quot;GET&quot;, &quot;url&quot;: &quot;/api/me&quot;, &quot;remoteAddress&quot;: &quot;172.18.0.1&quot; },
+  &quot;res&quot;: { &quot;statusCode&quot;: 200 },
+  &quot;responseTime&quot;: 1.2,
+  &quot;bytes&quot;: 224,
+  &quot;msg&quot;: &quot;request completed&quot;
+}</code></pre>
+<p>Health checks and scrapes of <code>/metrics</code> that work are left out, and those that
+fail are written as warnings. <code>--log-level</code>, or <code>OWNBASE_LOG_LEVEL</code>, chooses
+the least a line must matter to be written:</p>
+<div class="doc-table" tabindex="0" role="region" aria-label="Table"><table>
+<thead><tr><th>Level</th><th>What is written</th></tr></thead>
+<tbody>
+<tr><td><code>error</code></td><td>Failures only, such as <code>request failed</code> with its error</td></tr>
+<tr><td><code>warn</code></td><td>Those and warnings, with no line for requests that went through</td></tr>
+<tr><td><code>info</code> (default)</td><td>Those, what the server did on its own, and a line for each request</td></tr>
+<tr><td><code>debug</code></td><td>All of it, health checks and scrapes that work included</td></tr>
+</tbody>
+</table></div>
+<p>Docker keeps the compose file&#39;s log in five files of 10 MB, which hold about
+145,000 requests at <code>info</code> (about 360 bytes each as Docker stores them), under
+two hours with 200 people at once. Set <code>warn</code> if the requests are of no use to
+you, or raise <code>max-size</code> to keep them longer.</p>
 <h2 id="an-hour-of-steady-use">An hour of steady use<a class="doc-anchor" href="#an-hour-of-steady-use" aria-label="Link to An hour of steady use">#</a></h2>
 <p><code>scripts/measure-soak.mts</code> runs one server for a set time against scripted
 people who post, reply, edit, delete, react, upload and remove files, join and

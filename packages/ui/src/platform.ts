@@ -19,10 +19,16 @@ import { deviceStore, keepLocalDataOnce } from "./lib/deviceStore.js";
 import type { SavedServer, SignInChange } from "@ownbase/client-core/savedSignIns";
 import { parseDeepLink } from "./lib/deeplink.js";
 import {
+  closeWorkerNotifications,
+  notificationOptions,
   onOpenLink,
+  ShownNotifications,
   workerNotifications,
+  type NotificationAbout,
   type WorkerNotifications,
 } from "./lib/workerNotifications.js";
+
+export type { NotificationAbout };
 
 export type {
   AutoBackup,
@@ -103,14 +109,30 @@ export interface Platform {
    */
   /**
    * `silent` when the app sounds the notification itself (K10), so the
-   * system's sound does not play over it.
+   * system's sound does not play over it. A newer one with the same tag
+   * replaces the one before, and sounds again unless silent. `about` names
+   * the messages it tells of, for `closeNotifications`. `replaces` is the tag
+   * the server's pushes give the same conversation: in a browser, a push shown
+   * while no page was open closes as this one shows.
    */
   notify: (
     title: string,
     body: string,
     onClick?: () => void,
-    options?: { tag?: string; silent?: boolean },
+    options?: {
+      tag?: string;
+      silent?: boolean;
+      about?: readonly NotificationAbout[];
+      replaces?: string;
+    },
   ) => void;
+  /**
+   * Closes every notification about messages that `isRead` now says were all
+   * read, on this device or another: those this window showed, and in a
+   * browser those its service worker shows, pushed while no page was open
+   * included. Absent where nothing can be closed.
+   */
+  closeNotifications?: (isRead: (about: NotificationAbout) => boolean) => void;
   /** Hand a scoped download URL to the browser/OS; completion is managed there. */
   downloadFile?: (url: string) => Promise<void>;
   /**
@@ -245,6 +267,7 @@ export function webPlatform(): Platform {
   const device = deviceStore();
   const keepLocalData = keepLocalDataOnce();
   let workers: WorkerNotifications | undefined;
+  const shown = new ShownNotifications<Notification>();
   return {
     kind: "web",
     downloadFile: async (url) => {
@@ -296,15 +319,22 @@ export function webPlatform(): Platform {
       if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
       let note: Notification;
       try {
-        note = new Notification(title, { body, tag: options?.tag, silent: options?.silent });
+        shown.closeTag(options?.tag);
+        note = new Notification(title, notificationOptions(body, options));
       } catch {
         // Android's Chrome shows only what a service worker asks for.
         if (navigator.serviceWorker) {
           workers ??= workerNotifications(navigator.serviceWorker);
-          void workers.show(title, body, onClick, options?.tag, options?.silent);
+          void workers.show(title, body, onClick, options);
+          // And the server's push about the same conversation, as below.
+          if (options?.replaces)
+            void closeWorkerNotifications(navigator.serviceWorker, options.replaces);
         }
         return;
       }
+      shown.add(note, options);
+      if (options?.replaces && navigator.serviceWorker)
+        void closeWorkerNotifications(navigator.serviceWorker, options.replaces);
       if (onClick) {
         note.onclick = (event) => {
           event.preventDefault();
@@ -313,6 +343,10 @@ export function webPlatform(): Platform {
           note.close();
         };
       }
+    },
+    closeNotifications: (isRead) => {
+      shown.close(isRead);
+      if (navigator.serviceWorker) void closeWorkerNotifications(navigator.serviceWorker, isRead);
     },
     deepLinks: {
       consumePending: async () => takeLinkFromAddress(),

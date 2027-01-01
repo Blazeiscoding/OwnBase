@@ -102,6 +102,7 @@ jobs:
           scripts/build-identity.test.mjs
           scripts/release-manifest.test.mjs
           scripts/release-changes.test.mjs
+          scripts/release-warnings.test.mjs
           scripts/release-feed.test.mjs
           scripts/release-mac.test.mjs
           scripts/release-tested.test.mjs
@@ -113,6 +114,7 @@ jobs:
           scripts/entry-report.test.mjs
           scripts/generate-project-visualizer.test.mjs
           scripts/generate-docs-site.test.mjs
+          scripts/third-party.test.mjs
       - name: Verify task-cache inputs
         background: true
         run: node scripts/check-ci-cache.mjs

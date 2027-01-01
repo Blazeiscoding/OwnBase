@@ -97,17 +97,41 @@ describe("a push from the server", () => {
     tag: "c:C1",
     channelId: "C1",
     messageId: "M1",
+    seq: 42,
+    threadRootId: null,
+    broadcast: false,
   };
 
-  it("is shown when no window of the app is in front", async () => {
+  it("is shown when no window of the app is in front, replacing the last about its conversation", async () => {
     const behind = page();
     const { push, self } = worker([behind]);
     await push(sent);
     expect(self.registration.showNotification).toHaveBeenCalledWith("Priya in #design", {
       body: "The launch moves to Friday",
       tag: "c:C1",
-      data: { link: "https://chat.example/#/c/C1/m/M1" },
+      // A newer one for the same conversation still sounds.
+      renotify: true,
+      // What a page of the app needs to close it once the message is read.
+      data: {
+        link: "https://chat.example/#/c/C1/m/M1",
+        about: [{ channelId: "C1", seq: 42, threadRootId: null, broadcast: false }],
+      },
     });
+  });
+
+  it("keeps nothing to close by when what it names is not a message's place", async () => {
+    const { push, self } = worker([]);
+    // A reminder's push, which says nothing of where its message stands.
+    await push({ ...sent, tag: "r:M1", seq: undefined });
+    expect(self.registration.showNotification).toHaveBeenLastCalledWith(
+      "Priya in #design",
+      expect.objectContaining({ data: { link: "https://chat.example/#/c/C1/m/M1" } }),
+    );
+    await push({ ...sent, threadRootId: "../x" });
+    expect(self.registration.showNotification).toHaveBeenLastCalledWith(
+      "Priya in #design",
+      expect.objectContaining({ data: { link: "https://chat.example/#/c/C1/m/M1" } }),
+    );
   });
 
   it("is left to the page when a window of the app is in front, which notified already", async () => {
@@ -122,12 +146,14 @@ describe("a push from the server", () => {
     expect(self.registration.showNotification).toHaveBeenCalledWith("Priya in #design", {
       body: "The launch moves to Friday",
       tag: undefined,
+      renotify: false,
       data: { link: "https://chat.example/" },
     });
     await push(undefined);
     expect(self.registration.showNotification).toHaveBeenLastCalledWith("OwnBase", {
       body: "",
       tag: undefined,
+      renotify: false,
       data: { link: "https://chat.example/" },
     });
   });

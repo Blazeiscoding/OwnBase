@@ -31,6 +31,24 @@ self.addEventListener("push", function (event) {
     isToken(data.channelId) && isToken(data.messageId)
       ? self.registration.scope + "#/c/" + data.channelId + "/m/" + data.messageId
       : self.registration.scope;
+  // Which message it tells of, so a page of the app can close it once that
+  // message is read, here or on another device
+  // (packages/ui/src/lib/workerNotifications.ts reads it back).
+  var about =
+    isToken(data.channelId) &&
+    Number.isSafeInteger(data.seq) &&
+    (data.threadRootId === null || isToken(data.threadRootId)) &&
+    typeof data.broadcast === "boolean"
+      ? [
+          {
+            channelId: data.channelId,
+            seq: data.seq,
+            threadRootId: data.threadRootId,
+            broadcast: data.broadcast,
+          },
+        ]
+      : undefined;
+  var tag = typeof data.tag === "string" ? data.tag : undefined;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (pages) {
       // Someone with the app in front sees the message there, or its page
@@ -38,9 +56,11 @@ self.addEventListener("push", function (event) {
       for (var i = 0; i < pages.length; i++) if (pages[i].focused) return;
       return self.registration.showNotification(String(data.title || "OwnBase"), {
         body: String(data.body || ""),
-        // A newer push about the same conversation replaces the older one.
-        tag: typeof data.tag === "string" ? data.tag : undefined,
-        data: { link: link },
+        // A newer push about the same conversation replaces the older one,
+        // and still sounds.
+        tag: tag,
+        renotify: tag !== undefined,
+        data: about ? { link: link, about: about } : { link: link },
       });
     }),
   );

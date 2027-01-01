@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import WebSocket from "ws";
 import { PROTOCOL_VERSION } from "@ownbase/protocol";
 import { hashToken } from "../src/auth.js";
+import { pushTag } from "../src/push/feature.js";
 import { PushSender, PUSH_LIMITS, type PostPush } from "../src/push/sender.js";
 import type { PushSubscription } from "../src/push/store.js";
 import { b64url, makeVapidKeys } from "../src/push/webPush.js";
@@ -179,7 +180,7 @@ const post = async (text: string, auth = peer.token, channel = channelId) => {
     auth,
   );
   expect(sent.status).toBe(201);
-  return sent.body.message as { id: string };
+  return sent.body.message as { id: string; seq: number };
 };
 
 const pushesTo = (device: Browser) => received.filter((r) => r.path === device.path);
@@ -312,6 +313,10 @@ describe("a new message", () => {
       tag: `c:${channelId}`,
       channelId,
       messageId: message.id,
+      // Where it stands, so a page opened later closes it once it is read.
+      seq: message.seq,
+      threadRootId: null,
+      broadcast: false,
     });
   });
 
@@ -330,7 +335,7 @@ describe("a new message", () => {
         peer.token,
       );
       expect(sent.status).toBe(201);
-      return sent.body.message as { id: string };
+      return sent.body.message as { id: string; seq: number };
     };
     const quiet = await post("Retro notes", owner.token);
     const asked = await post("Who has the deck?", owner.token);
@@ -350,9 +355,13 @@ describe("a new message", () => {
       {
         title: "Peer in #general",
         body: "I do, sending it now",
-        tag: `c:${channelId}`,
+        // A thread is a conversation of its own: its replies replace each other.
+        tag: `t:${asked.id}`,
         channelId,
         messageId: answer.id,
+        seq: answer.seq,
+        threadRootId: asked.id,
+        broadcast: false,
       },
     ]);
   });
@@ -488,5 +497,13 @@ describe("the push sender", () => {
     await sender.settled();
     expect(posted.map((url) => url.split("/").pop())).toEqual(["1", "4", "5"]);
     expect(sender.counts).toEqual({ sent: 3, failed: 0, dropped: 2 });
+  });
+});
+
+describe("which push a newer one replaces", () => {
+  it("is the last about the same conversation, a thread being one of its own", () => {
+    expect(pushTag({ channelId: "C1", threadRootId: null, broadcast: false })).toBe("c:C1");
+    expect(pushTag({ channelId: "C1", threadRootId: "M9", broadcast: false })).toBe("t:M9");
+    expect(pushTag({ channelId: "C1", threadRootId: "M9", broadcast: true })).toBe("c:C1");
   });
 });
