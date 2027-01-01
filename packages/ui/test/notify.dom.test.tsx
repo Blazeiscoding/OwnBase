@@ -130,17 +130,31 @@ describe("a notification", () => {
     platform.notify("Sam in #design", "pong", () => opened.push("pong"));
     await vi.waitFor(() => expect(worker.shown).toHaveLength(2));
     expect(worker.register.mock.calls).toEqual([["/notification-worker.js"]]);
-    expect(worker.shown[0]).toMatchObject({
+    const shown = (body: string) => worker.shown.find((one) => one.options.body === body)!;
+    expect(shown("ping")).toMatchObject({
       title: "Sam in #design",
       options: { body: "ping", tag: "account m1" },
     });
 
     // The worker hands a click back naming the notification, which opens its message.
-    worker.relayClick(worker.shown[1]!.options.data.click);
+    worker.relayClick(shown("pong").options.data.click);
     expect(opened).toEqual(["pong"]);
     // One another page showed is not this page's to open.
     worker.relayClick("another page's");
     expect(opened).toEqual(["pong"]);
+  });
+
+  it("closes the server's push about the same conversation there too", async () => {
+    installPageRefusingNotifications();
+    const worker = installServiceWorker();
+    const pushed = { tag: "c:general", closed: false, close: () => (pushed.closed = true) };
+    worker.pushed.push(pushed);
+    webPlatform().notify("Sam in #general", "ping", undefined, {
+      tag: "account general",
+      replaces: "c:general",
+    });
+    await vi.waitFor(() => expect(worker.shown).toHaveLength(1));
+    await vi.waitFor(() => expect(pushed.closed).toBe(true));
   });
 });
 
@@ -165,14 +179,22 @@ function installServiceWorker() {
     title: string;
     options: NotificationOptions & { data: { click: string } };
   }> = [];
+  // What the worker already shows, such as the server's pushes.
+  const pushed: Array<{ tag: string; closed: boolean; close: () => void }> = [];
   const registration = {
     showNotification: async (title: string, options: (typeof shown)[number]["options"]) => {
       shown.push({ title, options });
     },
+    getNotifications: async (filter?: { tag?: string }) =>
+      pushed.filter((one) => !one.closed && (!filter?.tag || one.tag === filter.tag)),
   };
   const container = new EventTarget();
   const register = vi.fn(async (_url: string) => registration);
-  Object.assign(container, { register, ready: Promise.resolve(registration) });
+  Object.assign(container, {
+    register,
+    ready: Promise.resolve(registration),
+    getRegistration: async () => registration,
+  });
   Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: container });
   onTestFinished(() => {
     delete (navigator as { serviceWorker?: unknown }).serviceWorker;
@@ -181,5 +203,5 @@ function installServiceWorker() {
     container.dispatchEvent(
       new MessageEvent("message", { data: { type: "ownbase:notification-click", click } }),
     );
-  return { shown, register, relayClick };
+  return { shown, pushed, register, relayClick };
 }

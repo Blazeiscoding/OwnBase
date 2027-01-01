@@ -2103,7 +2103,8 @@
         "GET /api/push/key gives the server's public key; PUT and DELETE /api/push/subscription keep or drop this session's browser. An endpoint must be HTTPS on a public address, checked when it is kept, unless --allow-private-hooks.",
         "After message.created events are published, on a later turn and off the request path, each member with a subscription and no open socket is run through protocol's notifyDecision by awayDecisions, which reads all their settings in one go; at most PUSH_LIMITS.recipientsPerMessage are pushed to, and one person gets one push per conversation per gapMs.",
         "registerReminders calls reminderDue when a reminder comes due; it pushes with high urgency unless the person is online or in Do Not Disturb.",
-        "pushWords mirrors the page's notificationContent and reminderContent for the device's preview choice; preview none says only New message. An isolated copy pushes to nobody."
+        "pushWords mirrors the page's notificationContent and reminderContent for the device's preview choice; preview none says only New message. An isolated copy pushes to nobody.",
+        "pushTag names the conversation a push replaces the last of: the channel, or the thread for a reply only in it. A message's push also says where it stands (seq, thread, broadcast), so a page opened later closes it once read; a reminder's does not."
       ],
       "concepts": ["web push", "notify rule", "G09"]
     },
