@@ -12,6 +12,7 @@ import {
 } from "@ownbase/protocol";
 import type { FastifyRequest } from "fastify";
 import { randomBytes } from "node:crypto";
+import { PassThrough } from "node:stream";
 import { hashToken } from "../auth.js";
 import { requireChannelAccess, type ServerContext } from "../core/context.js";
 import { checkedPicture, type WorkspaceIcon } from "../core/workspaceIcon.js";
@@ -33,6 +34,7 @@ import {
   verifyAnswer,
   verifyRequest,
   type AcceptAnswer,
+  type FileWire,
   type MessageWire,
   type PersonWire,
   type WireEvent,
@@ -48,6 +50,33 @@ import {
  * people do arrives the same way and is applied as if done here.
  */
 
+/** Files copied in from other servers at once; the rest wait their turn. */
+const COPIES_IN = 4;
+/** Files one link may have this server send at once. */
+const COPIES_OUT_PER_LINK = 4;
+
+/** At most `limit` at once; the rest wait, first come first served. */
+class Turns {
+  private running = 0;
+  private readonly waiting: (() => void)[] = [];
+  constructor(private readonly limit: number) {}
+
+  /** Waits for a turn, and gives back what ends it. */
+  async take(): Promise<() => void> {
+    if (this.running >= this.limit) await new Promise<void>((go) => this.waiting.push(go));
+    else this.running++;
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      const next = this.waiting.shift();
+      // The turn passes straight on, so `running` stays as it is.
+      if (next) next();
+      else this.running--;
+    };
+  }
+}
+
 /** How soon a failed delivery is tried again, doubling up to the longest. */
 const RETRY_FIRST_MS = 5_000;
 const RETRY_LONGEST_MS = 10 * 60_000;
@@ -60,7 +89,7 @@ export function registerSharing(
     posting: Posting;
     updateMessage(existing: Message, text: string): Message;
     removeMessage(existing: Message): void;
-    files: Pick<Files, "keepCopy" | "readBlob" | "maxFileSize">;
+    files: Pick<Files, "keepStream" | "openBlob" | "maxFileSize">;
   },
 ) {
   const { store, settings, route, mutate, onRecorded, onPublished, network, lifecycle, log } = ctx;
@@ -71,6 +100,11 @@ export function registerSharing(
   const workspaceName = () => settings.get("workspaceName");
 
   const target = (link: LinkRow): PeerTarget => ({ url: link.peer_url!, secret: link.secret });
+
+  /** Files being copied in from other servers, all links together. */
+  const copiesIn = new Turns(COPIES_IN);
+  /** Files being sent to the other server, by link. */
+  const copiesOut = new Map<ID, number>();
   const linkPath = (link: LinkRow, rest: string) =>
     `/api/federation/v1/links/${encodeURIComponent(link.peer_link_id!)}/${rest}`;
 
@@ -218,27 +252,58 @@ export function registerSharing(
     const ids: ID[] = [];
     for (const file of message.files) {
       if (file.size > deps.files.maxFileSize) continue;
+      const release = await copiesIn.take();
       try {
-        const got = await calls.get(
-          target(link),
-          linkPath(link, `files/${encodeURIComponent(file.id)}`),
-          Math.max(1, file.size),
-        );
-        if (got.bytes.length !== file.size) continue;
-        const kept = await deps.files.keepCopy({
-          channelId: link.channel_id!,
-          userId: authorId,
-          name: file.name,
-          mime: file.mime,
-          ...(file.voice ? { voice: file.voice } : {}),
-          bytes: got.bytes,
-        });
-        if (kept) ids.push(kept.id);
+        const kept = await copyIn(link, file, authorId);
+        if (kept) ids.push(kept);
       } catch (err) {
         log.warn({ err, linkId: link.id }, "could not copy a file from a shared channel");
+      } finally {
+        release();
       }
     }
     return ids;
+  };
+
+  /**
+   * One file from the other server, written to disk as it comes, never held
+   * whole: the bytes go straight from the answer into the blob, cut off past
+   * the size the message gave. Either side stopping stops both, and the blob
+   * is removed.
+   */
+  const copyIn = async (link: LinkRow, file: FileWire, authorId: ID): Promise<ID | null> => {
+    const bytes = new PassThrough();
+    const kept = deps.files.keepStream({
+      channelId: link.channel_id!,
+      userId: authorId,
+      name: file.name,
+      mime: file.mime,
+      ...(file.voice ? { voice: file.voice } : {}),
+      size: file.size,
+      body: bytes,
+    });
+    const got = calls.download(
+      target(link),
+      linkPath(link, `files/${encodeURIComponent(file.id)}`),
+      file.size,
+      bytes,
+    );
+    // A refusal, or a call that fails before any bytes, never touches the stream.
+    got.catch((err: unknown) => bytes.destroy(err instanceof Error ? err : undefined));
+    const [copied, fetched] = await Promise.allSettled([kept, got]);
+    if (copied.status === "rejected") throw copied.reason;
+    const meta = copied.value;
+    // Not kept here (no room, or larger than this server takes): the call was cut off for it.
+    if (!meta) return null;
+    if (fetched.status === "rejected") {
+      // Whole on disk, yet the call failed after: keep nothing a failure brought.
+      store.transaction(() => {
+        store.files.delete([meta.id]);
+        store.files.queueDeletions([meta.id]);
+      });
+      throw fetched.reason;
+    }
+    return meta.id;
   };
 
   /** Brings someone's picture over when it is not the one this copy has. */
@@ -376,20 +441,49 @@ export function registerSharing(
     return { receivedUpto: await run };
   });
 
-  /** A file of this workspace's, on a message in the link's channel. */
+  /**
+   * A file of this workspace's, on a message in the link's channel, streamed
+   * from disk rather than read into memory. A few at a time per link, which
+   * an OwnBase server on the other side never goes past, since it copies one
+   * file at a time; past that, a link is told to wait.
+   */
   route(endpoints.federationFile, async ({ req, reply, params }) => {
     const link = signedLink(req, params.id, Buffer.alloc(0), ["active"]);
     const file = store.files.get(params.fileId);
     // A picture's preview (O22) is not sent: the copy there is shown whole.
     if (!file || file.previewOf || file.channelId !== link.channel_id || !ours(file.userId))
       throw new HttpError(404, "file_not_found");
-    const bytes = await deps.files.readBlob(file.id);
-    if (!bytes) throw new HttpError(404, "file_not_found");
+    const sending = copiesOut.get(link.id) ?? 0;
+    if (sending >= COPIES_OUT_PER_LINK)
+      throw new HttpError(429, "too_many_requests", "Too many files at once.", 5);
+    copiesOut.set(link.id, sending + 1);
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      const now = (copiesOut.get(link.id) ?? 1) - 1;
+      if (now > 0) copiesOut.set(link.id, now);
+      else copiesOut.delete(link.id);
+    };
+    const blob = await deps.files.openBlob(file.id).catch(() => null);
+    if (!blob) {
+      release();
+      throw new HttpError(404, "file_not_found");
+    }
+    // Finished, failed or cut off by the other side: the stream closes its file either way.
+    reply.raw.once("close", release);
+    // Gone while the file was opened, so no close is still to come.
+    if (reply.raw.destroyed) {
+      release();
+      blob.stream.destroy();
+      return reply;
+    }
     return reply
       .header("content-type", file.mime)
+      .header("content-length", String(blob.size))
       .header("x-content-type-options", "nosniff")
       .header("cache-control", "no-store")
-      .send(bytes);
+      .send(blob.stream);
   });
 
   /** The picture of one of this workspace's people in the link's channel. */

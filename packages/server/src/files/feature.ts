@@ -15,7 +15,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { createWriteStream } from "node:fs";
 import { open, stat, unlink, writeFile, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
-import { Transform } from "node:stream";
+import { Transform, type Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { BackupManifest } from "../backups/backup.js";
 import { requireChannelAccess, type ServerContext } from "../core/context.js";
@@ -24,6 +24,7 @@ import { HttpError } from "../httpError.js";
 import { ulid } from "../ids.js";
 import { imageSize, imageTypeOf } from "../imageSize.js";
 import { DiskFloor, StorageBudget, syncFolder } from "../storageBudget.js";
+import { locatedFormatOf, removeLocationFromFile } from "./photoLocation.js";
 
 /** Upload size limit when the host sets none: 100 MB. */
 export const maxFileSizeOf = (opts: { maxFileSize?: number }) =>
@@ -214,8 +215,12 @@ export function registerFiles(ctx: ServerContext) {
       // The bytes, then the file's name, reach the disk before its row is recorded.
       await pipeline(file, meter, createWriteStream(blobPath(id), { flags: "wx", flush: true }));
       if (file.truncated) throw tooLarge();
+      let head: Buffer = Buffer.concat(header);
+      // Where a photo was taken goes before anyone can download it; its size stays.
+      if (locatedFormatOf(head) && (await removeLocationFromFile(blobPath(id))))
+        head = await readHead(blobPath(id), head.length);
       await syncFolder(filesDir!);
-      return record(id, size, Buffer.concat(header));
+      return record(id, size, head);
     } catch (err) {
       try {
         await unlink(blobPath(id));
@@ -433,9 +438,9 @@ export function registerFiles(ctx: ServerContext) {
   });
 
   /**
-   * Keeps a copy of a file from the other server of a shared channel (K32),
-   * as an upload is kept: counted against storage, waiting to be attached.
-   * Null when files are not kept here, it is too large, or there is no room.
+   * Keeps a file the server made itself, such as call notes, as an upload is
+   * kept: counted against storage, waiting to be attached. Null when files
+   * are not kept here, it is too large, or there is no room.
    */
   const keepCopy = async (input: {
     channelId: ID;
@@ -472,29 +477,74 @@ export function registerFiles(ctx: ServerContext) {
   };
 
   /**
-   * A stored file's bytes, as they are on disk now; null when they are not
-   * whole, or for a preview (O22), which goes nowhere without its picture.
+   * Keeps a file from the other server of a shared channel (K32) as its bytes
+   * arrive, as an upload is kept: written to disk as they come, counted
+   * against storage, cut off past `size`, the size it was said to be, and
+   * left waiting to be attached. Null when files are not kept here, it is
+   * larger than this server takes, or there is no room; a copy that stops
+   * part way, or comes short or long, leaves nothing behind and rejects.
    */
-  const readBlob = async (fileId: ID): Promise<Buffer | null> => {
+  const keepStream = async (input: {
+    channelId: ID;
+    userId: ID;
+    name: string;
+    mime: string;
+    voice?: VoiceNote;
+    size: number;
+    body: NodeJS.ReadableStream;
+  }): Promise<FileMeta | null> => {
+    if (!filesDir || input.size > maxFileSize) {
+      (input.body as Readable).destroy?.();
+      return null;
+    }
+    try {
+      return await receive(input.body, input.size, (id, size, header) => {
+        if (size !== input.size) throw new Error("the copy was shorter than its file");
+        const dims = input.mime.startsWith("image/") ? imageSize(header) : null;
+        return store.files.create({
+          id,
+          channelId: input.channelId,
+          userId: input.userId,
+          name: input.name.slice(0, 255),
+          mime: input.mime,
+          size,
+          width: dims?.width ?? null,
+          height: dims?.height ?? null,
+          ...(input.voice ? { voice: input.voice } : {}),
+        });
+      });
+    } catch (err) {
+      if (err instanceof HttpError && err.statusCode === 507) return null;
+      throw err;
+    }
+  };
+
+  /**
+   * A stored file's bytes as a stream from disk, with their size; null when
+   * they are not whole, or for a preview (O22), which goes nowhere without its
+   * picture. The stream closes the file once read or destroyed.
+   */
+  const openBlob = async (fileId: ID): Promise<{ stream: Readable; size: number } | null> => {
     const file = store.files.get(fileId);
     if (!file || file.previewOf || !filesDir) return null;
     let handle;
     try {
       handle = await open(blobPath(file.id), "r");
-      const bytes = await handle.readFile();
-      return bytes.length === file.size ? bytes : null;
+      const stored = await handle.stat();
+      if (!stored.isFile() || stored.size !== file.size) throw new Error("file unavailable");
     } catch {
-      return null;
-    } finally {
       await handle?.close();
+      return null;
     }
+    return { stream: handle.createReadStream(), size: file.size };
   };
 
   return {
     storage,
     maxFileSize,
     keepCopy,
-    readBlob,
+    keepStream,
+    openBlob,
     flushFileDeletions,
     expireAbandonedUploads,
     /**
@@ -517,6 +567,18 @@ export function registerFiles(ctx: ServerContext) {
 }
 
 export type Files = ReturnType<typeof registerFiles>;
+
+/** The first `length` bytes of the file at `path`. */
+async function readHead(path: string, length: number): Promise<Buffer> {
+  const handle = await open(path, "r");
+  try {
+    const head = Buffer.alloc(length);
+    const { bytesRead } = await handle.read(head, 0, length, 0);
+    return head.subarray(0, bytesRead);
+  } finally {
+    await handle.close();
+  }
+}
 
 /**
  * Runs `take` on the one file an upload carries. When the upload is refused

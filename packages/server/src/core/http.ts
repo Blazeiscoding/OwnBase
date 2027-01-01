@@ -3,16 +3,24 @@ import { join } from "node:path";
 import { finished } from "node:stream";
 import { promisify } from "node:util";
 import { gzip, gzipSync } from "node:zlib";
-import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
+import Fastify, {
+  LogController,
+  type FastifyInstance,
+  type FastifyReply,
+  type FastifyRequest,
+} from "fastify";
 import cors from "@fastify/cors";
 import fastifyStatic from "@fastify/static";
 import multipart from "@fastify/multipart";
+import type { LogLevel } from "../config.js";
 import { LOGGER_OPTIONS } from "../redact.js";
 import { SECURITY_HEADERS } from "../securityHeaders.js";
 import { isMissingAsset, webCacheControl } from "../webClient.js";
 
 export interface HttpOptions {
   logger?: boolean | { stream: NodeJS.WritableStream };
+  /** The least a line must matter to be written. Default "info". */
+  logLevel?: LogLevel;
   maxFileSize: number;
   webDistPath?: string;
   /** Shorter limits, for tests. */
@@ -78,6 +86,42 @@ const HEADERS_TIMEOUT_MS = 60_000;
  */
 const QUIET_ROUTES = new Set(["/api/health", "/metrics"]);
 
+/**
+ * One line for each request, written when its answer has gone. Fastify's own
+ * writes a line as a request arrives and another as it ends, and only the
+ * first says what was asked, so the compose file's 50 MB of log held about an
+ * hour of a workspace with 200 people. The line carries the request through
+ * the redacting serialiser in redact.ts, so it says what Fastify's did and no
+ * more.
+ *
+ * At "info". Health checks and scrapes that work are at "debug", and those
+ * that fail at "warn", since they are asked every few seconds.
+ */
+class RequestLines extends LogController {
+  override incomingRequest(): void {}
+
+  override requestCompleted(
+    error: Error | null | undefined,
+    request: FastifyRequest,
+    reply: FastifyReply,
+  ): void {
+    const length = Number(reply.getHeader("content-length"));
+    const line = {
+      req: request,
+      res: reply,
+      // A tenth of a millisecond is finer than anything a reader acts on.
+      responseTime: Math.round(reply.elapsedTime * 10) / 10,
+      // Only when the answer says its length: a streamed one may not.
+      ...(Number.isFinite(length) ? { bytes: length } : {}),
+    };
+    if (error) reply.log.error({ ...line, err: error }, "request errored");
+    else if (!QUIET_ROUTES.has(request.routeOptions.url ?? ""))
+      reply.log.info(line, "request completed");
+    else if (reply.statusCode >= 400) reply.log.warn(line, "request completed");
+    else reply.log.debug(line, "request completed");
+  }
+}
+
 export interface Http {
   app: FastifyInstance;
   /**
@@ -126,8 +170,13 @@ export async function createHttp(opts: HttpOptions): Promise<Http> {
     // Redacting where the log is configured rather than at each call site: the
     // leak is Fastify's own request logging, which no route goes through.
     logger: opts.logger
-      ? { ...LOGGER_OPTIONS, ...(typeof opts.logger === "object" ? opts.logger : {}) }
+      ? {
+          ...LOGGER_OPTIONS,
+          level: opts.logLevel ?? "info",
+          ...(typeof opts.logger === "object" ? opts.logger : {}),
+        }
       : false,
+    logController: new RequestLines(),
     // Fastify's own ids count up from 1 at every start, so one quoted from an
     // answer could name a request in each run of the server.
     genReqId: () => `${started}-${(requests += 1)}`,
@@ -137,7 +186,6 @@ export async function createHttp(opts: HttpOptions): Promise<Http> {
   const runningHandlers = new Set<Promise<void>>();
   // Before any route, since it only applies to routes added after.
   app.addHook("onRoute", (route) => {
-    if (QUIET_ROUTES.has(route.url)) route.logLevel = "warn";
     const handler = route.handler;
     route.handler = function (req, reply) {
       const over = handedBack(reply);
@@ -152,10 +200,6 @@ export async function createHttp(opts: HttpOptions): Promise<Http> {
       }
       return result as ReturnType<typeof handler>;
     };
-  });
-  app.addHook("onResponse", async (req, reply) => {
-    if (reply.statusCode >= 400 && QUIET_ROUTES.has(req.routeOptions.url ?? ""))
-      req.log.warn({ req, res: reply }, "request completed");
   });
   // The default allow-list is GET/HEAD/POST only, which silently breaks
   // reactions, edits, deletes, pins and saves in the browser.

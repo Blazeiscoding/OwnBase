@@ -88,7 +88,7 @@
     "registerEmail": 280
   },
   "packages/server/src/files/feature.ts": {
-    "registerFiles": 390
+    "registerFiles": 421
   },
   "packages/server/src/gifs/feature.ts": {
     "registerGifs": 390
@@ -116,10 +116,10 @@
     "createRouter": 200
   },
   "packages/server/src/server.ts": {
-    "startWorkspaceServer": 360
+    "startWorkspaceServer": 362
   },
   "packages/server/src/sharing/feature.ts": {
-    "registerSharing": 560
+    "registerSharing": 596
   },
   "packages/ui/src/App.tsx": {
     "App": 550
