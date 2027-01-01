@@ -1,25 +1,37 @@
 // Maintainer command: node scripts/generate-emoji.mjs
 //
 // Writes the files the emoji in the app come from. All are checked in, so a
-// build needs neither this script nor the two packages it reads:
+// build needs neither this script nor the packages it reads:
 //
 //   packages/ui/src/lib/emojiData.json  every emoji the pickers offer, with
 //     the names Slack knows them by, from @emoji-mart/data
-//   packages/ui/fonts/noto-color-emoji.woff2  Noto Color Emoji, from
+//   packages/ui/fonts/noto-color-emoji-*.woff2  Noto Color Emoji, from
 //     @fontsource/noto-color-emoji, without the copy of every glyph it does
-//     not need
+//     not need, cut into the package's slices (see emoji-font.mjs)
+//   packages/ui/fonts/noto-color-emoji.json  what the slices were cut from,
+//     and each one's hash, so --check needs no Python
 //   packages/ui/fonts/OFL.txt  the font's license, which travels with it
-//   packages/ui/src/emoji.css  the face that loads the font
+//   packages/ui/src/emoji.css  the faces that load the font's slices
 //   packages/server/src/import/slackEmoji.json  Slack's reaction names and
 //     the emoji each stands for, for bringing in a Slack export
 //
 // Run it again after changing the version of either package. With --check it
 // writes nothing and fails if a file is not what it would write.
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { brotliCompressSync, brotliDecompressSync, constants } from "node:zlib";
+import { brotliDecompressSync } from "node:zlib";
+import {
+  FONTTOOLS,
+  KNOWN_TAGS,
+  sfnt,
+  sfntTables,
+  subset,
+  woff2,
+  woffTables,
+} from "./emoji-font.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const installed = createRequire(join(root, "package.json"));
@@ -144,12 +156,6 @@ export function slackEmoji() {
 
 const fontPackage = () => dirname(installed.resolve("@fontsource/noto-color-emoji/package.json"));
 
-/** The tags a WOFF2 table directory names by number, in the format's order. */
-const KNOWN_TAGS =
-  "cmap head hhea hmtx maxp name OS/2 post cvt  fpgm glyf loca prep CFF  VORG EBDT EBLC gasp hdmx kern LTSH PCLT VDMX vhea vmtx BASE GDEF GPOS GSUB EBSC JSTF MATH CBDT CBLC COLR CPAL SVG  sbix acnt avar bdat bloc bsln cvar fdsc feat fmtx fvar gvar hsty just lcar mort morx opbd prop trak Zapf Silf Glat Gloc Feat Sill"
-    .match(/.{4} ?/g)
-    .map((tag) => tag.slice(0, 4));
-
 /** A WOFF2 font's tables, each with its directory entry and its stored bytes. */
 export function woff2Tables(font) {
   if (font.toString("latin1", 0, 4) !== "wOF2") throw new Error("Not a WOFF2 font");
@@ -196,75 +202,112 @@ export function woff2Tables(font) {
 }
 
 /**
+ * The slices @fontsource/noto-color-emoji cuts the emoji into, in its order:
+ * each one's number and the characters it is for.
+ */
+function emojiSliceRanges() {
+  const css = readFileSync(join(fontPackage(), "index.css"), "utf8");
+  const slices = [];
+  for (const [, name, ranges] of css.matchAll(
+    /\/\* noto-color-emoji-\[(\d+)\]-400-normal \*\/[^}]*?unicode-range: ([^;]+);/g,
+  )) {
+    const codes = new Set();
+    for (const range of ranges.split(",")) {
+      const [from, to = from] = range.trim().slice(2).split("-");
+      for (let code = parseInt(from, 16); code <= parseInt(to, 16); code++) codes.add(code);
+    }
+    slices.push({ name, codes: [...codes].sort((a, b) => a - b) });
+  }
+  if (slices.length === 0) throw new Error("Found no slices in the font package");
+  return slices;
+}
+
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+/** The whole font as the package ships it, packed as WOFF (version 1). */
+const emojiSource = () =>
+  readFileSync(join(fontPackage(), "files/noto-color-emoji-emoji-400-normal.woff"));
+
+let slicesMade;
+/**
  * Noto Color Emoji as one file holds every glyph twice: as layered vectors
  * (COLR), which Chromium and Firefox draw, and as SVG, which only Safari and
  * Firefox do and which is four fifths of the file. Safari is left with the
- * device's own emoji (see emoji.css), so the SVG copy is dropped.
+ * device's own emoji (see emoji.css), so the SVG copy is dropped. What is left
+ * is cut into the package's slices, so the first emoji fetches its slice
+ * rather than 2 MB: each slice's number and its WOFF2.
  */
-function emojiFontTables() {
-  const font = readFileSync(join(fontPackage(), "files/noto-color-emoji-emoji-400-normal.woff2"));
-  const tables = woff2Tables(font);
+function emojiSlices() {
+  if (slicesMade) return slicesMade;
+  const { flavor, tables } = woffTables(emojiSource());
   if (!tables.some((table) => table.tag === "COLR")) throw new Error("The font has no COLR table");
-  return { header: font.subarray(0, 48), tables: tables.filter((table) => table.tag !== "SVG ") };
-}
-
-export function emojiFont() {
-  const { header: original, tables } = emojiFontTables();
-  const stream = Buffer.concat(tables.map((table) => table.data));
-  const compressed = brotliCompressSync(stream, {
-    params: {
-      [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_FONT,
-      [constants.BROTLI_PARAM_QUALITY]: 11,
-      [constants.BROTLI_PARAM_LGWIN]: 24,
-      [constants.BROTLI_PARAM_SIZE_HINT]: stream.length,
-    },
-  });
-  const directory = Buffer.concat(tables.map((table) => table.entry));
-  const end = 48 + directory.length + compressed.length;
-  const length = Math.ceil(end / 4) * 4;
-  const header = Buffer.from(original);
-  header.writeUInt32BE(length, 8);
-  header.writeUInt16BE(tables.length, 12);
-  // What the font takes unpacked: its header, a directory row and the padded bytes per table.
-  header.writeUInt32BE(
-    tables.reduce((sum, table) => sum + 16 + Math.ceil(table.length / 4) * 4, 12),
-    16,
+  const whole = sfnt(
+    flavor,
+    tables.filter((table) => table.tag !== "SVG "),
   );
-  header.writeUInt32BE(compressed.length, 20);
-  return Buffer.concat([header, directory, compressed, Buffer.alloc(length - end)]);
+  slicesMade = emojiSliceRanges().map(({ name, codes }) => {
+    const cut = sfntTables(subset(whole, codes));
+    for (const tag of ["COLR", "CPAL"])
+      if (!cut.tables.some((table) => table.tag === tag))
+        throw new Error(`Slice ${name} came out with no ${tag} table`);
+    return { name, font: woff2(cut.flavor, cut.tables) };
+  });
+  return slicesMade;
 }
 
-/** Whether a font on disk holds the tables this would write. Its packing may differ by Node version. */
-function emojiFontIsCurrent(file) {
-  let current;
+const MANIFEST = "packages/ui/fonts/noto-color-emoji.json";
+
+/**
+ * What the slices were cut from and with, and each one's hash, so the checks
+ * can tell they are current without Python: a slice is current when its hash
+ * is the one written, and the manifest when the package it names is the one
+ * installed.
+ */
+function emojiManifest() {
+  const { version } = JSON.parse(readFileSync(join(fontPackage(), "package.json"), "utf8"));
+  return {
+    font: `@fontsource/noto-color-emoji@${version}`,
+    source: sha256(emojiSource()),
+    fonttools: FONTTOOLS,
+    slices: Object.fromEntries(emojiSlices().map(({ name, font }) => [name, sha256(font)])),
+  };
+}
+
+function readManifest() {
   try {
-    current = woff2Tables(readFileSync(file));
+    return JSON.parse(readFileSync(join(root, MANIFEST), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function manifestIsCurrent(file) {
+  let written;
+  try {
+    written = JSON.parse(readFileSync(file, "utf8"));
   } catch {
     return false;
   }
-  const wanted = emojiFontTables().tables;
+  const { version } = JSON.parse(readFileSync(join(fontPackage(), "package.json"), "utf8"));
+  const names = emojiSliceRanges().map((slice) => slice.name);
   return (
-    current.length === wanted.length &&
-    current.every(
-      (table, i) => table.entry.equals(wanted[i].entry) && table.data.equals(wanted[i].data),
-    )
+    written.font === `@fontsource/noto-color-emoji@${version}` &&
+    written.source === sha256(emojiSource()) &&
+    written.fonttools === FONTTOOLS &&
+    JSON.stringify(Object.keys(written.slices ?? {})) === JSON.stringify(names)
   );
 }
 
-export function emojiCss() {
-  const pkg = fontPackage();
-  const { version } = JSON.parse(readFileSync(join(pkg, "package.json"), "utf8"));
-  // The package's own faces cut the emoji into slices; together they say which
-  // characters the font is for.
-  const css = readFileSync(join(pkg, "index.css"), "utf8");
-  const covered = new Set();
-  for (const [, ranges] of css.matchAll(/unicode-range: ([^;]+);/g))
-    for (const range of ranges.split(",")) {
-      const [from, to = from] = range.trim().slice(2).split("-");
-      for (let code = parseInt(from, 16); code <= parseInt(to, 16); code++) covered.add(code);
-    }
-  if (covered.size === 0) throw new Error("Found no unicode-range in the font package");
-  const codes = [...covered].sort((a, b) => a - b);
+function sliceIsCurrent(file, name) {
+  try {
+    return sha256(readFileSync(file)) === readManifest()?.slices?.[name];
+  } catch {
+    return false;
+  }
+}
+
+/** Characters as a unicode-range value, wrapped to fit in the file. */
+function unicodeRange(codes) {
   const ranges = [];
   for (let i = 0; i < codes.length; i++) {
     const from = codes[i];
@@ -275,30 +318,40 @@ export function emojiCss() {
   const lines = [];
   for (let line = "", i = 0; i <= ranges.length; i++) {
     const next = ranges[i];
-    if (next === undefined || line.length + next.length + 2 > 78) {
-      lines.push(`      ${line}${next === undefined ? ";" : ","}`);
+    if (next === undefined || line.length + next.length + 2 > 76) {
+      lines.push(`        ${line}${next === undefined ? ";" : ","}`);
       line = "";
     }
     if (next !== undefined) line += (line ? ", " : "") + next;
   }
+  return lines.join("\n");
+}
+
+export function emojiCss() {
+  const { version } = JSON.parse(readFileSync(join(fontPackage(), "package.json"), "utf8"));
+  const faces = emojiSliceRanges().map(
+    ({ name, codes }) => `  @font-face {
+    font-family: "Noto Color Emoji";
+    font-display: block;
+    src: url("../fonts/noto-color-emoji-${name}.woff2") format("woff2");
+    unicode-range:
+${unicodeRange(codes)}
+  }`,
+  );
   return `/*
  * Noto Color Emoji ${version}, written by scripts/generate-emoji.mjs: do not edit.
  *
- * One face, bundled, so emoji look the same on every device and with no
- * internet. Its glyphs are layered vectors (COLRv1), which Safari cannot draw:
- * it is left with the emoji of the device it runs on, and so is any browser
- * that cannot say it draws them. The range keeps the font from being fetched
- * for a character it does not have. Emoji stay hidden until it arrives, rather
- * than showing in the device's own and then changing.
+ * Bundled, so emoji look the same on every device and with no internet. Its
+ * glyphs are layered vectors (COLRv1), which Safari cannot draw: it is left
+ * with the emoji of the device it runs on, and so is any browser that cannot
+ * say it draws them. The font is cut into slices, each fetched only for the
+ * characters in its range; where ranges overlap, the face written last is
+ * tried first, so the common emoji come from slice 9 alone. Emoji stay hidden
+ * until theirs arrives, rather than showing in the device's own and then
+ * changing.
  */
 @supports (font-tech(color-COLRv1)) {
-  @font-face {
-    font-family: "Noto Color Emoji";
-    font-display: block;
-    src: url("../fonts/noto-color-emoji.woff2") format("woff2");
-    unicode-range:
-${lines.join("\n")}
-  }
+${faces.join("\n\n")}
 }
 `;
 }
@@ -321,9 +374,19 @@ export const OUTPUTS = {
   "packages/ui/fonts/OFL.txt": text(() =>
     readFileSync(join(fontPackage(), "LICENSE"), "utf8").replace(/\r\n/g, "\n"),
   ),
-  "packages/ui/fonts/noto-color-emoji.woff2": {
-    write: emojiFont,
-    current: (file) => emojiFontIsCurrent(file),
+  ...Object.fromEntries(
+    emojiSliceRanges().map(({ name }) => [
+      `packages/ui/fonts/noto-color-emoji-${name}.woff2`,
+      {
+        write: () => emojiSlices().find((slice) => slice.name === name).font,
+        current: (file) => sliceIsCurrent(file, name),
+      },
+    ]),
+  ),
+  // After the slices, whose hashes it keeps.
+  [MANIFEST]: {
+    write: () => `${JSON.stringify(emojiManifest(), null, 2)}\n`,
+    current: (file) => manifestIsCurrent(file),
   },
 };
 

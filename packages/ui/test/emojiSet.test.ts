@@ -78,7 +78,7 @@ describe("the emoji files", () => {
     const stale = Object.entries(OUTPUTS)
       .filter(([path, output]) => {
         const file = join(root, path);
-        // The font is checked by its tables, without packing it again.
+        // The slices are checked by their hashes, without cutting them again.
         const wanted = output.current.length > 1 ? output.write() : undefined;
         return !output.current(file, wanted);
       })
@@ -90,7 +90,29 @@ describe("the emoji files", () => {
     const css = readFileSync(join(process.cwd(), "src/emoji.css"), "utf8");
     expect(css).toMatch(/@supports \(font-tech\(color-COLRv1\)\) \{\s*@font-face/);
     expect(css).toContain("font-display: block;");
-    expect(css).toContain('src: url("../fonts/noto-color-emoji.woff2")');
+    expect(css).toContain('src: url("../fonts/noto-color-emoji-0.woff2")');
     expect(css).toContain("U+1f1e6-1f1ff");
+    // One face per slice, each for its own characters.
+    expect(css.match(/@font-face/g)).toHaveLength(11);
+  });
+
+  it("are slices with the colour layers and without the SVG copy", async () => {
+    const { woff2Tables } = (await import(
+      pathToFileURL(join(root, "scripts/generate-emoji.mjs")).href
+    )) as { woff2Tables: (font: Buffer) => { tag: string }[] };
+    const manifest = JSON.parse(
+      readFileSync(join(process.cwd(), "fonts/noto-color-emoji.json"), "utf8"),
+    ) as { slices: Record<string, string> };
+    let total = 0;
+    for (const name of Object.keys(manifest.slices)) {
+      const font = readFileSync(join(process.cwd(), `fonts/noto-color-emoji-${name}.woff2`));
+      total += font.length;
+      const tags = woff2Tables(font).map((table) => table.tag);
+      expect(tags, name).toEqual(expect.arrayContaining(["COLR", "CPAL", "cmap", "glyf"]));
+      expect(tags, name).not.toContain("SVG ");
+    }
+    // The common emoji's slice is a small part of the whole.
+    const common = readFileSync(join(process.cwd(), "fonts/noto-color-emoji-9.woff2")).length;
+    expect(common).toBeLessThan(total / 10);
   });
 });
