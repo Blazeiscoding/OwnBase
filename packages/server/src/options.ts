@@ -10,6 +10,7 @@ import type { Limits } from "./limits.js";
 import type { FetchedPreview } from "./linkPreview.js";
 import type { ServerRelay } from "./huddles/relay.js";
 import type { PushLimits } from "./push/sender.js";
+import type { ReleaseCheckOptions } from "./releaseCheck.js";
 
 /** How a workspace server is started: by the command line, the desktop app or a test. */
 export interface ServerOptions {
@@ -30,6 +31,15 @@ export interface ServerOptions {
   accessPolicy?: AccessPolicy;
   /** Advertise on the LAN via mDNS. Default true. */
   mdns?: boolean;
+  /**
+   * Whether to look once a day for a newer OwnBase release, and tell the
+   * owner and admins in the app when there is one (`releaseCheck.ts`). On by
+   * default for a server the Release workflow built, so a host hears about
+   * security fixes; a build from source never looks. `false` turns it off.
+   * The object form is for tests, which give the running version and the
+   * feed's answer instead of the network.
+   */
+  releaseCheck?: boolean | ReleaseCheckOptions;
   /** Directory with the built web client; served at / so browsers can join too. */
   webDistPath?: string;
   /** Max upload size in bytes. Default 100 MB. */

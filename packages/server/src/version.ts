@@ -15,3 +15,18 @@ export const SERVER_BUILD =
   typeof __OWNBASE_BUILD__ === "undefined"
     ? null
     : { revision: __OWNBASE_BUILD__.revision, dirty: __OWNBASE_BUILD__.dirty };
+
+/** Set when the Release workflow built this server (apps/server-cli/tsup.config.ts). */
+declare const __OWNBASE_RELEASE__: boolean | undefined;
+
+/**
+ * The release this server is, such as 0.2.0-alpha.186, or null when the
+ * Release workflow did not build it. Only a release looks for a newer one:
+ * a build from source has no release to be behind.
+ */
+export const SERVER_RELEASE: string | null =
+  typeof __OWNBASE_RELEASE__ !== "undefined" &&
+  __OWNBASE_RELEASE__ &&
+  typeof __OWNBASE_BUILD__ !== "undefined"
+    ? __OWNBASE_BUILD__.version
+    : null;

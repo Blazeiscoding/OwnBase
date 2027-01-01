@@ -138,6 +138,9 @@ export function parseStartOptions(
       ? { accessPolicy: accessPolicy ?? "invite_only" }
       : {}),
     mdns: !values["no-mdns"],
+    ...(values["no-release-check"] || env("RELEASE_CHECK") === "off"
+      ? { releaseCheck: false }
+      : {}),
     isolated: values.isolated,
     webDistPath,
     publicUrl,

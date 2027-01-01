@@ -675,7 +675,9 @@ backup fails rather than leave it out; run it again. To keep a copy off the
 machine, copy it out of the volume: `docker compose cp
 ownbase:/backups/before-update ./before-update`.
 
-To update to the newest release, or to the one `OWNBASE_VERSION` names:
+The owner and admins are told in the app when a newer release is out (see
+[Hearing about a new release](#hearing-about-a-new-release)). To update to the
+newest release, or to the one `OWNBASE_VERSION` names:
 
 ```sh
 docker compose pull
@@ -2241,6 +2243,33 @@ start after the upgrade, before anyone can sign in: about 0.4 seconds for 100,00
 messages and 5 seconds for a million on a desktop PC. From v58 the index is kept
 up to date by a function the server adds to its own database connection, so the
 `sqlite3` shell can read messages but cannot change their words or add new ones.
+
+### Hearing about a new release
+
+A server the Release workflow built (the Docker image, or the server archive
+run with systemd or as a Windows service) looks once a day for a newer release,
+a minute after it starts and every 24 hours after that, and tells the owner and
+admins under the conversation's header: "OwnBase 0.2.0-alpha.190 is out. This
+server runs 0.2.0-alpha.186.", with a link to that release's notes on GitHub.
+Members never see it. **Not now** puts it away for two weeks on that device,
+however many releases come out meanwhile. The notice appears the next time the
+app connects after the server heard; it downloads and installs nothing, and
+updating stays yours to do (for Docker, see
+[Updating and backing up with Docker](#updating-and-backing-up-with-docker)).
+
+It reads `https://dl.ownbase.site/latest.json`, the file the desktop app and
+the website read. The request is a plain `GET` of that file and carries nothing
+about the workspace, its people or this server's version, so the one thing it
+tells Cloudflare, which serves the file, is the address the server reaches the
+internet from. When the file cannot be read, as on a server with no way out,
+the log says so in one line and the server tries again the next day; it says
+it again only after a look that worked.
+
+It is on by default because a server that never hears of a release never hears
+of a security fix. Turn it off with `--no-release-check`, or
+`OWNBASE_RELEASE_CHECK=off` in the environment (the compose file has the line,
+commented out). A server built from source never looks, and the workspaces the
+desktop app hosts leave it to the app, which updates itself.
 
 ### Updating the desktop app
 

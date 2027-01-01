@@ -4,6 +4,8 @@ import { defineConfig } from "@playwright/test";
 // app, inherit this: they sign in many times, and the real password cost
 // takes about a fifth of a second and 64 MiB each.
 process.env.OWNBASE_PASSWORD_COST ??= "ln=4,r=8,p=1";
+// Nor does a release built for testing look for a newer one (item 33).
+process.env.OWNBASE_RELEASE_CHECK ??= "off";
 
 export default defineConfig({
   // The scenarios, one file per area; their helpers are in tests/e2e/support.

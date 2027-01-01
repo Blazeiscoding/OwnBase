@@ -142,6 +142,9 @@ try {
     // The image's own health check, asked every 2 s rather than 30.
     "--health-interval",
     "2s",
+    // A release image tested here looks for no newer release.
+    "-e",
+    "OWNBASE_RELEASE_CHECK=off",
     "-p",
     "127.0.0.1::8543",
     "-v",
