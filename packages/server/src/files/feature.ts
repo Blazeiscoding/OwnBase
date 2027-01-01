@@ -24,12 +24,7 @@ import { HttpError } from "../httpError.js";
 import { ulid } from "../ids.js";
 import { imageSize, imageTypeOf } from "../imageSize.js";
 import { DiskFloor, StorageBudget, syncFolder } from "../storageBudget.js";
-import {
-  bytesInMemory,
-  locatedFormatOf,
-  removeLocation,
-  removeLocationFromFile,
-} from "./photoLocation.js";
+import { locatedFormatOf, removeLocationFromFile } from "./photoLocation.js";
 
 /** Upload size limit when the host sets none: 100 MB. */
 export const maxFileSizeOf = (opts: { maxFileSize?: number }) =>
@@ -456,8 +451,6 @@ export function registerFiles(ctx: ServerContext) {
     bytes: Buffer;
   }): Promise<FileMeta | null> => {
     if (!filesDir || input.bytes.length > maxFileSize) return null;
-    // A server that kept the place a photo was taken still sends it; it stops here.
-    await removeLocation(bytesInMemory(input.bytes));
     const id = ulid();
     if (!storage.reserve(id, input.bytes.length)) return null;
     try {
