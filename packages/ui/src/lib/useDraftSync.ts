@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useClient, usePlatform, useWorkspace } from "../context.js";
+import { onPrepareReload } from "./clientUpdate.js";
 
 /**
  * The words in the composer and the saved draft they belong to. The box
@@ -75,10 +76,12 @@ export function useDraftSync(draftKey: string, scope: unknown) {
     window.addEventListener("pagehide", handOver, true);
     document.addEventListener("visibilitychange", onHide, true);
     const stopPreparing = platform.onPrepareClose?.("capture", handOver);
+    const stopReloading = onPrepareReload("capture", handOver);
     return () => {
       window.removeEventListener("pagehide", handOver, true);
       document.removeEventListener("visibilitychange", onHide, true);
       stopPreparing?.();
+      stopReloading();
     };
   }, [client, draftKey, platform]);
 

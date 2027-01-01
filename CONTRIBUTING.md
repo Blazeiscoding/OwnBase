@@ -94,6 +94,14 @@ Its files are release assets, so the clean-up below never touches them. The
 run itself. A pull request that changes the release workflow or its scripts
 runs every step except publishing.
 
+A change that may stop an existing setup from starting after an update, such
+as an option that now refuses a value it used to take, gets a line in one of
+its commit messages that starts `Before you update:`, followed by one or two
+plain sentences on who is affected and what to do. The release's notes then
+open with it under "Before you update", beside the database's move to a newer
+version, which is found on its own
+([docs/CI.md](docs/CI.md#release-notes)).
+
 CI also deletes what it leaves behind. GitHub counts storage for every hour an
 artifact exists, and deleting one later does not give those hours back. So the
 browser report a failing run uploads expires after a day, and the next run

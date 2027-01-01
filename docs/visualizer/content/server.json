@@ -1114,7 +1114,8 @@
       "details": [
         "Content-hashed assets receive a one-year immutable cache lifetime because changing content produces a different filename.",
         "HTML and other stable names use no-cache so a browser revalidates the page that points to the current asset hashes.",
-        "A missing /assets/ request returns a genuine asset miss rather than the single-page application's HTML; an obsolete JavaScript chunk should not be delivered as HTML."
+        "A missing /assets/ request returns a genuine asset miss rather than the single-page application's HTML; an obsolete JavaScript chunk should not be delivered as HTML.",
+        "servedWebBuild reads the hash of the client's inputs from its build.json once at start, and the socket's snapshot carries it as webBuild, so a tab opened before an update offers a reload (item 24)."
       ],
       "concepts": ["HTTP caching", "static assets", "upgrade coherence"]
     },
@@ -2517,6 +2518,18 @@
         "Storage where it belongs (F13): /api/storage, the workspace's use and limit, is for the owner and admins. /api/me/storage gives anyone their own uploads (FileStore.ownUploads) and only how much room the workspace has left, as plenty, low (80% of the limit) or full."
       ],
       "concepts": ["attachments", "storage budget", "feature module"]
+    },
+    {
+      "path": "packages/server/src/files/photoLocation.ts",
+      "plain": "Takes where a photo was taken out of it when it is uploaded, so nobody who downloads it can see the sender's home.",
+      "summary": "Empties the EXIF GPS directory and blanks XMP GPS properties in place, without decoding the picture.",
+      "details": [
+        "JPEG (APP1 EXIF and XMP, and the extra pictures an MPF index names), PNG (eXIf and uncompressed XMP in iTXt, checksums written again), WebP (EXIF and XMP chunks) and HEIF, so HEIC and AVIF (the Exif and XMP items iloc points to, in the file or in idat).",
+        "Nothing moves: the GPS directory and the values it points to become zeros, and XMP's GPS properties spaces, so the file keeps its size, its orientation and every other byte, and the storage already counted for it stays right.",
+        "Uploads (files/feature.ts receive) are cleaned on disk after the bytes arrive and before the row is recorded; a copy from a shared channel's other server is cleaned in memory before it is written.",
+        "Walks are bounded (10,000 segments or chunks, 16 MiB of metadata) and XMP is read in one pass, so a crafted file cannot hold the server."
+      ],
+      "concepts": ["attachments", "privacy"]
     },
     {
       "path": "packages/server/src/files/store.ts",

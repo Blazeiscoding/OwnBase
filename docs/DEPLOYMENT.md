@@ -554,7 +554,7 @@ that (see [A proxy on another address](#a-proxy-on-another-address-such-as-in-do
 reach it from other machines with no proxy, change its `ports` line to
 `"8543:8543"`. It also runs the container read-only apart from its two volumes
 and a small `/tmp`, caps its memory at 1 GB and its processes at 256, and keeps
-at most five log files of 10 MB. Commented lines show the settings for email and
+at most five log files of 10 MB (see [The server's log](#the-servers-log)). Commented lines show the settings for email and
 a storage limit.
 `OWNBASE_VERSION` in the environment or a `.env` beside the file pins a release.
 Image tags have no leading `v`: `0.2.0-alpha.5`, not the `v0.2.0-alpha.5` GitHub
@@ -640,6 +640,15 @@ release run of this repository built, or one changed since. Use
 release notes to check the exact image you will run, and pin that digest in the
 compose file (`image: ghcr.io/blazeiscoding/ownbase@sha256:<digest>`) so a
 moved tag cannot change it.
+
+The server's npm packages are bundled into its one file, where a scanner cannot
+see them, so the image lists them in `/app/ownbase-server.cdx.json`, a
+CycloneDX SBOM with each package's name, version, purl and license. Trivy and
+Syft read it from the image by its ending, and so check those packages against
+their advisories too. The license texts those packages ship with are in
+`/app/THIRD-PARTY-LICENSES.txt`. The server's release download has both files
+beside `ownbase-server.js`. The build stops when a bundled package has no
+license text.
 
 ### Updating and backing up with Docker
 
@@ -839,6 +848,46 @@ of these and what to do when it is not. Good first alerts:
 four as Prometheus alerting rules, with one more for memory past 80% of
 `ownbase_memory_limit_bytes`. Download it and name it under `rule_files:` in
 `prometheus.yml`; change its 24 if backups run more or less often than daily.
+
+### The server's log
+
+The server writes its log to standard output as JSON lines: `docker logs` with
+the image, the journal under systemd. Each request gets one line, written when
+its answer has gone, with its method, its address (tokens, search words and
+other values in it replaced by `REDACTED`), the caller's address, the status,
+the time taken in milliseconds and, when the answer says its length, its size
+in bytes:
+
+```json
+{
+  "level": 30,
+  "time": 1798735413781,
+  "pid": 1,
+  "hostname": "3f1c2a9b8e7d",
+  "reqId": "mybsmfhu-2",
+  "req": { "method": "GET", "url": "/api/me", "remoteAddress": "172.18.0.1" },
+  "res": { "statusCode": 200 },
+  "responseTime": 1.2,
+  "bytes": 224,
+  "msg": "request completed"
+}
+```
+
+Health checks and scrapes of `/metrics` that work are left out, and those that
+fail are written as warnings. `--log-level`, or `OWNBASE_LOG_LEVEL`, chooses
+the least a line must matter to be written:
+
+| Level            | What is written                                                    |
+| ---------------- | ------------------------------------------------------------------ |
+| `error`          | Failures only, such as `request failed` with its error             |
+| `warn`           | Those and warnings, with no line for requests that went through    |
+| `info` (default) | Those, what the server did on its own, and a line for each request |
+| `debug`          | All of it, health checks and scrapes that work included            |
+
+Docker keeps the compose file's log in five files of 10 MB, which hold about
+145,000 requests at `info` (about 360 bytes each as Docker stores them), under
+two hours with 200 people at once. Set `warn` if the requests are of no use to
+you, or raise `max-size` to keep them longer.
 
 ### An hour of steady use
 

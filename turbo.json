@@ -41,7 +41,8 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/docs/INTEGRATIONS.md",
-        "$TURBO_ROOT$/apps/desktop/src/renderer/index.html"
+        "$TURBO_ROOT$/apps/desktop/src/renderer/index.html",
+        "$TURBO_ROOT$/scripts/release-warnings.mjs"
       ]
     },
     "@ownbase/ui#test": {
