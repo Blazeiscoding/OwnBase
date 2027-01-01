@@ -1,7 +1,11 @@
+import { createHash } from "node:crypto";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Channel, Message, SharedChannelLink, User, WorkspaceStatus } from "@ownbase/protocol";
 import type { WorkspaceServer } from "../src/server.js";
+import { ulid } from "../src/ids.js";
 import { signRequest } from "../src/sharing/signing.js";
 import { removeDir, startServer, tempDir } from "./harness.js";
 
@@ -15,6 +19,7 @@ type Account = { token: string; id: string };
 interface Side {
   server: WorkspaceServer;
   base: string;
+  dataDir: string;
   owner: Account;
   member: Account;
 }
@@ -99,6 +104,7 @@ async function start(workspaceName: string, owner: string, member: string): Prom
   const side = {
     server,
     base,
+    dataDir,
     owner: await register(base, owner),
     member: await register(base, member),
   };
@@ -415,6 +421,146 @@ describe("files and pictures", () => {
     const sam = () => remotePeople(beta).find((u) => u.handle === "sam.alpha")!;
     await expect.poll(() => sam().avatarVersion).toBeTruthy();
     expect(Buffer.from(beta.server.store.people.avatar(sam().id)!.bytes)).toEqual(picture);
+  });
+
+  /** Uploads `bytes` on alpha as its member, into `channelId`, unsent. */
+  const uploadOnAlpha = async (channelId: string, bytes: Buffer, name: string) => {
+    const form = new FormData();
+    form.append("file", new Blob([new Uint8Array(bytes)]), name);
+    const uploaded = await fetch(`${alpha.base}/api/channels/${channelId}/files`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${alpha.member.token}` },
+      body: form,
+    });
+    expect(uploaded.status).toBe(201);
+    return ((await uploaded.json()) as { file: { id: string } }).file.id;
+  };
+  const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+  /** The blobs in a side's files folder that no file row names: none, after a failed copy. */
+  const strayBlobs = (side: Side) => {
+    const known = side.server.store.files.blobSizes();
+    return readdirSync(join(side.dataDir, "files")).filter((name) => !known.has(name));
+  };
+
+  it("copies a large file across whole, written as it comes", async () => {
+    const { alphaChannel, betaChannel } = await pair();
+    const bytes = Buffer.alloc(24 * 1024 * 1024);
+    for (let i = 0; i < bytes.length; i += 4096) bytes.writeUInt32BE(i, i);
+    const fileId = await uploadOnAlpha(alphaChannel.id, bytes, "big.bin");
+    expect(
+      (await post(alpha, alpha.member.token, alphaChannel.id, { text: "", fileIds: [fileId] }))
+        .status,
+    ).toBe(201);
+    await expect.poll(() => messagesIn(beta, betaChannel.id).length, { timeout: 20_000 }).toBe(1);
+    const copy = messagesIn(beta, betaChannel.id)[0]!;
+    expect(copy.files.map((f) => [f.name, f.size])).toEqual([["big.bin", bytes.length]]);
+    const download = await fetch(`${beta.base}/api/files/${copy.files[0]!.id}`, {
+      headers: { authorization: `Bearer ${beta.owner.token}` },
+    });
+    expect(sha(Buffer.from(await download.arrayBuffer()))).toBe(sha(bytes));
+    expect(strayBlobs(beta)).toEqual([]);
+  });
+
+  /**
+   * Sends beta, as alpha would, a message by alpha's member carrying one of
+   * alpha's files said to be `size` bytes long, whatever it really is.
+   */
+  async function forgeFileMessage(betaChannelId: string, fileId: string, size: number) {
+    const link = beta.server.store.sharing.list()[0]!;
+    const path = `/api/federation/v1/links/${link.id}/events`;
+    const message = {
+      id: ulid(),
+      userId: alpha.member.id,
+      text: "",
+      threadRootId: null,
+      broadcast: false,
+      files: [
+        {
+          id: fileId,
+          name: "said.bin",
+          mime: "application/octet-stream",
+          size,
+          width: null,
+          height: null,
+        },
+      ],
+      createdAt: Date.now(),
+    };
+    const body = JSON.stringify({
+      from: link.received_upto + 1,
+      events: [{ type: "message", message }],
+    });
+    const before = messagesIn(beta, betaChannelId).length;
+    const sent = await fetch(`${beta.base}${path}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...signRequest(link.secret!, "POST", path, body),
+      },
+      body,
+    });
+    expect(sent.status).toBe(200);
+    await expect.poll(() => messagesIn(beta, betaChannelId).length).toBe(before + 1);
+    return messagesIn(beta, betaChannelId).at(-1)!;
+  }
+
+  it("cuts off a file that comes longer or shorter than said, or not at all, keeping nothing", async () => {
+    const { alphaChannel, betaChannel } = await pair();
+    // Beta knows alpha's member once one message has come.
+    await post(alpha, alpha.member.token, alphaChannel.id, { text: "hello" });
+    await expect.poll(() => messagesIn(beta, betaChannel.id).length).toBe(1);
+    const bytes = Buffer.alloc(4 * 1024 * 1024, 9);
+    const fileId = await uploadOnAlpha(alphaChannel.id, bytes, "real.bin");
+    const usedBytes = async () =>
+      (await call<{ usedBytes: number }>(beta.base, "/api/storage", beta.owner.token)).data
+        .usedBytes;
+    const used = await usedBytes();
+
+    for (const [id, said] of [
+      [fileId, 1024],
+      [fileId, bytes.length + 1024],
+      // Refused before any bytes come.
+      [ulid(), 1024],
+    ] as const) {
+      const copy = await forgeFileMessage(betaChannel.id, id, said);
+      expect(copy.files).toEqual([]);
+      expect(copy.text).toBe("_A file that could not be copied here._");
+      expect(strayBlobs(beta)).toEqual([]);
+      expect(await usedBytes()).toBe(used);
+    }
+  });
+
+  it("sends a few files at once to one link, and tells it to wait past that", async () => {
+    const { alphaChannel } = await pair();
+    const bytes = Buffer.alloc(24 * 1024 * 1024, 5);
+    const fileId = await uploadOnAlpha(alphaChannel.id, bytes, "big.bin");
+    const link = alpha.server.store.sharing.list()[0]!;
+    const path = `/api/federation/v1/links/${link.id}/files/${fileId}`;
+    const ask = (signal?: AbortSignal) =>
+      fetch(`${alpha.base}${path}`, {
+        headers: signRequest(link.secret!, "GET", path, ""),
+        ...(signal ? { signal } : {}),
+      });
+    // Four answers started and left unread: each waits on the reader, not in memory.
+    const stop = new AbortController();
+    const open = await Promise.all([1, 2, 3, 4].map(() => ask(stop.signal)));
+    for (const res of open) {
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-length")).toBe(String(bytes.length));
+    }
+    const fifth = await ask();
+    expect(fifth.status).toBe(429);
+    await fifth.arrayBuffer();
+    // Given up by the other side: their turns come back.
+    stop.abort();
+    await expect
+      .poll(async () => {
+        const res = await ask();
+        const status = res.status;
+        await res.body?.cancel();
+        return status;
+      })
+      .toBe(200);
   });
 
   it("keeps out files of the other channel and of people who are not ours", async () => {
