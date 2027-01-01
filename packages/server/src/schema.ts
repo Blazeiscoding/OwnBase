@@ -411,12 +411,11 @@ CREATE TABLE link_previews (
   title TEXT NOT NULL,
   description TEXT NOT NULL,
   site_name TEXT NOT NULL,
-  image BLOB,
-  image_type TEXT,
   image_width INTEGER,
   image_height INTEGER,
   removed INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
+  image_id INTEGER REFERENCES link_preview_images(id),
   UNIQUE (message_id, url)
 );
 
@@ -662,4 +661,27 @@ END;
 CREATE INDEX idx_sessions_user ON sessions(user_id);
 
 CREATE INDEX idx_files_user ON files(user_id);
+
+CREATE TABLE link_preview_images (
+  id INTEGER PRIMARY KEY,
+  hash TEXT NOT NULL UNIQUE,
+  image BLOB NOT NULL,
+  image_type TEXT NOT NULL
+);
+
+CREATE INDEX idx_link_previews_image ON link_previews(image_id);
+
+CREATE TRIGGER link_preview_image_dropped AFTER DELETE ON link_previews
+  WHEN OLD.image_id IS NOT NULL
+BEGIN
+  DELETE FROM link_preview_images WHERE id = OLD.image_id
+    AND NOT EXISTS (SELECT 1 FROM link_previews WHERE image_id = OLD.image_id);
+END;
+
+CREATE TRIGGER link_preview_image_changed AFTER UPDATE OF image_id ON link_previews
+  WHEN OLD.image_id IS NOT NULL AND OLD.image_id IS NOT NEW.image_id
+BEGIN
+  DELETE FROM link_preview_images WHERE id = OLD.image_id
+    AND NOT EXISTS (SELECT 1 FROM link_previews WHERE image_id = OLD.image_id);
+END;
 `;

@@ -1798,7 +1798,8 @@ once the cleanup worker runs.
 
 The pictures in [link previews](#link-previews) are kept in `workspace.db`, so
 they do not count towards the cap. A picture that would not fit under it is left
-out all the same, and the preview keeps its words.
+out all the same, and the preview keeps its words, unless the same picture is kept
+already for another preview.
 
 Members can see usage under Account settings, including how much is left and the
 per-file maximum. `0` means unlimited, which is the default.
@@ -2553,10 +2554,11 @@ When a message links to web pages, the server reads the first three of them and
 adds a preview under the message: the site's name, the page's title and
 description, and its picture. The server fetches the page and the picture itself,
 so no reader's device contacts the site because someone else posted its link. The
-picture is kept in `workspace.db` with the message and served only to people who
-can read that message. When an upload of the picture's size would be refused,
-because the [storage cap](#attachment-storage) is reached or the disk is nearly
-full, the preview is kept without its picture. It stays that way after there is
+picture is kept in `workspace.db`, once however many messages show it, and a
+preview's picture is served only to people who can read its message. It goes when
+the last preview showing it does. When an upload of the picture's size would be
+refused, because the [storage cap](#attachment-storage) is reached or the disk is
+nearly full, the preview is kept without its picture. It stays that way after there is
 room again.
 
 Every fetch goes through the same guard as app requests, with one difference:
